@@ -7,6 +7,7 @@ Open items only.
 - Reach tracks at most 96 open windows (`REACH_MAX_OPEN_WINDOWS`, `include/reach/core/limits.h`); later windows are likely missing from Stage and the Dock. Raising it also raises the render group budget, which Stage's static assert in `stage_render.cpp` enforces.
 - Stage covers only the primary monitor, so windows on other monitors stay in place while it is open. Low priority.
 - Validate on a laptop: brightness keys show the brightness HUD, and plugging in or unplugging the charger does not (`reach_system_controls_observe_brightness`).
+- Planned by the owner: show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
 
 
 ## Bugs
@@ -48,7 +49,8 @@ Open items only.
 - Folder opens duplicate the launcher's ShellExecute and foreground handover (`explorer_service_win32.cpp:36`, `diagnostics_log_win32.cpp:314`); move them into `app_launcher_win32.cpp`.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
 - Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:960`, `:970`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot).
-- Validate `reachctl` on a real install: `--install`, sign out and back in, then `--start`, leaves Reach running with the right work area on every monitor (the first-start work area repair is gone).
+- Validate on two monitors: after `reachctl --reset`, `--install`, ending Explorer and `--start`, the second monitor has its full work area.
+- After `reachctl --reset`, a Reach that Windows restarted kept running beside Explorer (pid 14624, claim failed, 2026-11-30), although the install check should have refused it. Cause unknown.
 - Validate after a reboot: each tray icon appears once and responds to clicks, and the wallpaper is right on both monitors (startup broadcasts no longer wait).
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 

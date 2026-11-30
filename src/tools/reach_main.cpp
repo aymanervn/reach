@@ -176,6 +176,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     int exit_code = 0;
     reach_app *app = nullptr;
     reach_host_desc desc = {};
+    desc.owns_shell = claim == REACH_OK;
 
     reach_result result = reach_app_create(&desc, &app);
     if (result == REACH_OK)

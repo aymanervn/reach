@@ -415,7 +415,6 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                  reach_host_dependencies *owned_dependencies,
                                                  reach_host **out_shell)
 {
-    (void)desc;
     REACH_ASSERT(owned_dependencies != nullptr);
     if (out_shell == nullptr || owned_dependencies == nullptr)
     {
@@ -465,6 +464,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->window_thumbnails = dependencies->window_thumbnails;
     host->input_source = dependencies->input_source;
     host->monitors = dependencies->monitors;
+    host->owns_shell = desc != nullptr && desc->owns_shell;
     host->window_manager = dependencies->window_manager;
     host->application_resolver = dependencies->application_resolver;
     host->foreground_watcher = dependencies->foreground_watcher;
@@ -740,8 +740,38 @@ void reach_host_set_initial_foreground(reach_host *host, uintptr_t window)
     reach_window_tracking_note_foreground(host->window_tracking, window);
 }
 
+// A shell that ended without sign-out leaves its reservations behind. The primary monitor gets its
+// work area from the surfaces' claims; no surface claims the others.
+static void reach_host_clear_unclaimed_work_areas(reach_host *host)
+{
+    if (!host->owns_shell || host->monitors.ops.count == nullptr ||
+        host->monitors.ops.get == nullptr || host->monitors.ops.set_work_area == nullptr)
+    {
+        return;
+    }
+
+    size_t count = host->monitors.ops.count(host->monitors.list);
+    for (size_t index = 0; index < count; ++index)
+    {
+        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
+        if (monitor == nullptr || monitor->primary)
+        {
+            continue;
+        }
+        const reach_rect_i32 bounds = monitor->bounds;
+        const reach_rect_i32 work_area = monitor->work_area;
+        if (work_area.left != bounds.left || work_area.top != bounds.top ||
+            work_area.right != bounds.right || work_area.bottom != bounds.bottom)
+        {
+            (void)host->monitors.ops.set_work_area(host->monitors.list, bounds, bounds);
+        }
+    }
+}
+
 static reach_result reach_host_start_runtime(reach_host *host)
 {
+    reach_host_clear_unclaimed_work_areas(host);
+
     reach_result result = REACH_OK;
     if (host->window_manager.ops.start != nullptr)
     {

@@ -687,6 +687,7 @@ typedef struct reach_host_pointer_move_state
 struct reach_host
 {
     reach_monitor_port monitors;
+    int32_t owns_shell;
 
     size_t surface_count;
     reach_surface_runtime surfaces[REACH_HOST_SURFACE_CAPACITY];

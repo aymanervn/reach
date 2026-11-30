@@ -49,6 +49,8 @@ extern "C"
     typedef struct reach_host_desc
     {
         const uint16_t *config_path;
+        // Nonzero when this process holds the shell window, so no other shell reserves space.
+        int32_t owns_shell;
     } reach_host_desc;
 
     typedef struct reach_host_dependencies
