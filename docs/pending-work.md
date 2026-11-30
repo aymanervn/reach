@@ -47,7 +47,8 @@ Open items only.
 - A hung app in front keeps the focus: Alt+Tab hands the foreground to the next app, then dwm's "Not Responding" ghost window takes it back, and a Reach panel opened over it does not get focus either (0/3 each, 2026-11-25). Reach and reachService stay responsive (9/9; window actions on it give up after 750 ms), so it is friction until the app recovers or is ended, not a freeze. Untested: whether a mouse click on another window or the ghost's close button escapes it. Needs an investigation of how the ghost takes the foreground.
 - Folder opens duplicate the launcher's ShellExecute and foreground handover (`explorer_service_win32.cpp:36`, `diagnostics_log_win32.cpp:314`); move them into `app_launcher_win32.cpp`.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
-- Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:960`, `:970`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot). The work area code is shared with `reachctl`, so changing it needs the owner.
+- Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:960`, `:970`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot).
+- Validate `reachctl` on a real install: `--install`, sign out and back in, then `--start`, leaves Reach running with the right work area on every monitor (the first-start work area repair is gone).
 - Validate after a reboot: each tray icon appears once and responds to clicks, and the wallpaper is right on both monitors (startup broadcasts no longer wait).
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 

@@ -564,8 +564,6 @@ add_executable(reachctl
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/config_ini.cpp
     src/adapters/windows/config_path_win32.cpp
-    src/adapters/windows/monitor_win32.cpp
-    src/adapters/windows/wallpaper_win32.cpp
     src/adapters/windows/taskbar_pin_blob.cpp
     src/adapters/windows/taskbar_pins_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp
@@ -582,10 +580,8 @@ target_link_libraries(reachctl PRIVATE
     reach_features
     shell32
     shlwapi
-    shcore
     user32
     advapi32
-    dwmapi
     ole32
     oleaut32
     taskschd

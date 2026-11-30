@@ -5,11 +5,9 @@
 #include "reachctl_service.h"
 
 #include "reach/platform/shell_registration.h"
-#include "reach/platform/windows_adapters.h"
 
 #include <windows.h>
 #include <shlwapi.h>
-#include <shlobj.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <cwchar>
@@ -20,77 +18,6 @@ struct reachctl_monitor_list_state
 {
     size_t index;
 };
-
-static reach_result reachctl_first_start_repair_marker_path(wchar_t *path, DWORD path_count)
-{
-    if (path == nullptr || path_count == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    path[0] = 0;
-    PWSTR local_app_data = nullptr;
-    HRESULT hr =
-        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &local_app_data);
-    if (FAILED(hr) || local_app_data == nullptr)
-    {
-        return REACH_ERROR;
-    }
-
-    wcscpy_s(path, path_count, local_app_data);
-    CoTaskMemFree(local_app_data);
-
-    if (!PathAppendW(path, L"Reach"))
-    {
-        return REACH_ERROR;
-    }
-
-    (void)CreateDirectoryW(path, nullptr);
-
-    if (!PathAppendW(path, L"first-start-repair.pending"))
-    {
-        return REACH_ERROR;
-    }
-
-    return REACH_OK;
-}
-
-static reach_result reachctl_mark_first_start_repair_pending(void)
-{
-    wchar_t marker_path[MAX_PATH] = {};
-    if (reachctl_first_start_repair_marker_path(marker_path, MAX_PATH) != REACH_OK)
-    {
-        return REACH_ERROR;
-    }
-
-    HANDLE file = CreateFileW(marker_path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        return REACH_ERROR;
-    }
-
-    CloseHandle(file);
-    return REACH_OK;
-}
-
-static int32_t reachctl_consume_first_start_repair_pending(void)
-{
-    wchar_t marker_path[MAX_PATH] = {};
-    if (reachctl_first_start_repair_marker_path(marker_path, MAX_PATH) != REACH_OK)
-    {
-        return 0;
-    }
-
-    DWORD attributes = GetFileAttributesW(marker_path);
-    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
-    {
-        return 0;
-    }
-
-    (void)DeleteFileW(marker_path);
-    return 1;
-}
 
 reach_result reachctl_start_process(const wchar_t *path, const wchar_t *arguments,
                                     const wchar_t *working_directory)
@@ -190,29 +117,6 @@ static reach_result reachctl_terminate_processes_by_name(const wchar_t *process_
     return result;
 }
 
-static reach_result reachctl_reset_monitor_work_areas(void)
-{
-    reach_monitor_port monitors = {};
-    reach_result result = reach_windows_create_monitor_list(&monitors);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
-    size_t count = monitors.ops.count(monitors.list);
-    for (size_t index = 0; index < count; ++index)
-    {
-        const reach_monitor_info *monitor = monitors.ops.get(monitors.list, index);
-        if (monitor == nullptr ||
-            monitors.ops.set_work_area(monitors.list, monitor->bounds, monitor->bounds) != REACH_OK)
-        {
-            result = REACH_ERROR;
-        }
-    }
-    monitors.ops.destroy(monitors.list);
-    return result;
-}
-
 static reach_result reachctl_start_explorer_shell(void)
 {
     wchar_t windows_dir[MAX_PATH] = {};
@@ -294,12 +198,6 @@ static reach_result reachctl_launch_reach(const uint16_t *reach_exe)
 
 reach_result reachctl_start_reach_session(const uint16_t *reach_exe)
 {
-    reach_result work_area_result = REACH_OK;
-    if (reachctl_consume_first_start_repair_pending())
-    {
-        work_area_result = reachctl_reset_monitor_work_areas();
-    }
-
     reach_result start_result = REACH_OK;
     if (reachctl_reach_is_running())
     {
@@ -313,7 +211,7 @@ reach_result reachctl_start_reach_session(const uint16_t *reach_exe)
         start_result =
             reach_windows_process_elevated() ? REACH_ERROR : reachctl_launch_reach(reach_exe);
     }
-    return work_area_result == REACH_OK && start_result == REACH_OK ? REACH_OK : REACH_ERROR;
+    return start_result;
 }
 
 static BOOL CALLBACK reachctl_print_monitor_proc(HMONITOR monitor, HDC dc, LPRECT rect,
@@ -427,11 +325,5 @@ reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)
         return context_result;
     }
 
-    reach_result shell_result = reach_windows_shell_install_current_user(reach_exe);
-    if (shell_result != REACH_OK)
-    {
-        return shell_result;
-    }
-
-    return reachctl_mark_first_start_repair_pending();
+    return reach_windows_shell_install_current_user(reach_exe);
 }
