@@ -11,6 +11,9 @@ struct reach_wallpaper_service
     int32_t com_initialized;
 };
 
+static reach_result reach_wallpaper_current(reach_wallpaper_service *service, uint16_t *out_path,
+                                            size_t out_path_count);
+
 static reach_result reach_wallpaper_set(reach_wallpaper_service *service, const uint16_t *path)
 {
     if (service == nullptr || path == nullptr || path[0] == 0)
@@ -31,6 +34,14 @@ static reach_result reach_wallpaper_set(reach_wallpaper_service *service, const 
         {
             return REACH_OK;
         }
+    }
+
+    // Setting the same path again makes Windows broadcast and wait on every window.
+    uint16_t current[260] = {};
+    if (service->desktop == nullptr && reach_wallpaper_current(service, current, 260) == REACH_OK &&
+        reach_path_equals(current, path))
+    {
+        return REACH_OK;
     }
 
     BOOL ok = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0,

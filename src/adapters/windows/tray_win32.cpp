@@ -773,8 +773,8 @@ static void reach_tray_broadcast_taskbar_created(reach_tray_provider *provider)
         return;
     }
 
-    SendMessageTimeoutW(HWND_BROADCAST, provider->taskbar_created_message, 0, 0,
-                        SMTO_ABORTIFHUNG | SMTO_NORMAL, 2000, nullptr);
+    // Runs on the UI thread, which a waiting broadcast blocks on every busy window.
+    (void)SendNotifyMessageW(HWND_BROADCAST, provider->taskbar_created_message, 0, 0);
 }
 
 static LRESULT CALLBACK reach_tray_host_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
