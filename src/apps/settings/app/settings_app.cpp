@@ -646,6 +646,7 @@ static void reach_settings_load_widget_config(reach_settings_app *app, int32_t a
         reach_config_service_snapshot(app->config_service, snapshot.get()) == REACH_OK)
     {
         reach_settings_model_set_desktop_widgets(&app->model, snapshot->desktop_widgets, animate);
+        reach_settings_model_set_glass_widgets(&app->model, snapshot->glass_widgets, animate);
     }
 }
 
@@ -725,6 +726,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_windows_system_theme(model) == snapshot->windows_system_theme &&
            reach_settings_model_windows_app_theme(model) == snapshot->windows_app_theme &&
            model->desktop_widgets == snapshot->desktop_widgets &&
+           model->glass_widgets == snapshot->glass_widgets &&
            reach_settings_model_top_bar_style(model) == snapshot->top_bar_style &&
            reach_settings_model_top_bar_mode(model) == snapshot->top_bar_mode &&
            reach_settings_model_top_bar_icon_only(model) == snapshot->top_bar_icon_only &&
@@ -1887,7 +1889,8 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD:
         detail = (uint32_t)hit.account_field;
         break;
-    case REACH_SETTINGS_HIT_WIDGET_TOGGLE:
+    case REACH_SETTINGS_HIT_WIDGET_CHECKBOX:
+    case REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE:
         detail = (uint32_t)hit.widget_index;
         break;
     case REACH_SETTINGS_HIT_STARTUP_TOGGLE:
@@ -2384,11 +2387,19 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
     }
     else if (app->model.selected_page == REACH_SETTINGS_PAGE_WIDGETS)
     {
-        if (hit.type == REACH_SETTINGS_HIT_WIDGET_TOGGLE)
+        if (hit.type == REACH_SETTINGS_HIT_WIDGET_CHECKBOX)
         {
             const int32_t enabled = (app->model.desktop_widgets & (1u << hit.widget_index)) == 0;
             (void)reach_config_service_set_desktop_widget(app->config_service, hit.widget_index,
                                                           enabled);
+            reach_settings_load_widget_config(app, 1);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE)
+        {
+            const int32_t enabled = (app->model.glass_widgets & (1u << hit.widget_index)) == 0;
+            (void)reach_config_service_set_widget_glass(app->config_service, hit.widget_index,
+                                                        enabled);
             reach_settings_load_widget_config(app, 1);
             app->dirty = 1;
         }

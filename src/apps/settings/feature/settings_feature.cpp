@@ -106,29 +106,46 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_power_mark_applied(model);
 }
 
-void reach_settings_model_set_desktop_widgets(reach_settings_model *model, uint32_t mask,
-                                              int32_t animate)
+static void reach_settings_set_widget_mask(uint32_t *current,
+                                           reach_motion (&toggles)[REACH_MAX_DESKTOP_WIDGETS],
+                                           uint32_t mask, int32_t animate,
+                                           reach_motion_preset preset)
 {
-    if (model == nullptr)
-    {
-        return;
-    }
     mask &= REACH_DESKTOP_WIDGET_MASK;
-    const uint32_t changed = model->desktop_widgets ^ mask;
-    model->desktop_widgets = mask;
+    const uint32_t changed = *current ^ mask;
+    *current = mask;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const uint32_t bit = 1u << index;
         const float target = (mask & bit) != 0 ? 1.0f : 0.0f;
         if (!animate)
         {
-            reach_motion_set(&model->widget_toggles[index], target);
+            reach_motion_set(&toggles[index], target);
         }
         else if (changed & bit)
         {
-            reach_settings_animate(&model->widget_toggles[index], target,
-                                   REACH_MOTION_PRESET_BOUNCY);
+            reach_settings_animate(&toggles[index], target, preset);
         }
+    }
+}
+
+void reach_settings_model_set_desktop_widgets(reach_settings_model *model, uint32_t mask,
+                                              int32_t animate)
+{
+    if (model != nullptr)
+    {
+        reach_settings_set_widget_mask(&model->desktop_widgets, model->widget_checks, mask, animate,
+                                       REACH_MOTION_PRESET_FADE_IN);
+    }
+}
+
+void reach_settings_model_set_glass_widgets(reach_settings_model *model, uint32_t mask,
+                                            int32_t animate)
+{
+    if (model != nullptr)
+    {
+        reach_settings_set_widget_mask(&model->glass_widgets, model->widget_glass_toggles, mask,
+                                       animate, REACH_MOTION_PRESET_BOUNCY);
     }
 }
 
@@ -525,9 +542,18 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         {
             const float y = rows_top + index * (row_height + row_gap);
             layout.widget_rows[index] = reach_settings_rect(x, y, width, row_height);
-            layout.widget_toggles[index] = reach_settings_rect(
-                x + width - 56.0f * scale, y + (row_height - 22.0f * scale) * 0.5f, 40.0f * scale,
-                22.0f * scale);
+            const float checkbox_size = 18.0f * scale;
+            layout.widget_checkboxes[index] =
+                reach_settings_rect(x + 16.0f * scale, y + (row_height - checkbox_size) * 0.5f,
+                                    checkbox_size, checkbox_size);
+            const float glass_x = x + width - 56.0f * scale;
+            const float label_x = glass_x - 44.0f * scale;
+            layout.widget_glass_toggles[index] = reach_settings_rect(
+                glass_x, y + (row_height - 22.0f * scale) * 0.5f, 40.0f * scale, 22.0f * scale);
+            layout.widget_glass_labels[index] =
+                reach_settings_rect(label_x, y, 36.0f * scale, row_height);
+            layout.widget_glass_controls[index] =
+                reach_settings_rect(label_x, y, x + width - label_x, row_height);
         }
         return layout;
     }
@@ -1109,9 +1135,15 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         }
         for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
         {
+            if (reach_settings_rect_contains(layout->widget_glass_controls[index], x, y))
+            {
+                result.type = REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE;
+                result.widget_index = index;
+                return result;
+            }
             if (reach_settings_rect_contains(layout->widget_rows[index], x, y))
             {
-                result.type = REACH_SETTINGS_HIT_WIDGET_TOGGLE;
+                result.type = REACH_SETTINGS_HIT_WIDGET_CHECKBOX;
                 result.widget_index = index;
                 return result;
             }

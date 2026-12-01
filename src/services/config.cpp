@@ -32,6 +32,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
+    REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
     REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS,
     REACH_CONFIG_OPERATION_SET_WIDGET_PLACEMENT,
     REACH_CONFIG_OPERATION_SET_DOCK_SIZE,
@@ -184,6 +185,15 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
                                                         : snapshot->desktop_widgets & ~bit;
         *out_changed = next != snapshot->desktop_widgets;
         snapshot->desktop_widgets = next;
+        return REACH_OK;
+    }
+    case REACH_CONFIG_OPERATION_SET_WIDGET_GLASS:
+    {
+        const uint32_t bit = 1u << operation->target_index;
+        const uint32_t next = operation->widget_enabled ? snapshot->glass_widgets | bit
+                                                        : snapshot->glass_widgets & ~bit;
+        *out_changed = next != snapshot->glass_widgets;
+        snapshot->glass_widgets = next;
         return REACH_OK;
     }
     case REACH_CONFIG_OPERATION_SET_DOCK_SIZE:
@@ -789,6 +799,20 @@ reach_result reach_config_service_set_desktop_widget(reach_config_service *servi
     }
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET;
+    operation.target_index = index;
+    operation.widget_enabled = enabled != 0;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_widget_glass(reach_config_service *service, size_t index,
+                                                   int32_t enabled)
+{
+    if (index >= REACH_MAX_DESKTOP_WIDGETS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_WIDGET_GLASS;
     operation.target_index = index;
     operation.widget_enabled = enabled != 0;
     return reach_config_service_commit(service, &operation);

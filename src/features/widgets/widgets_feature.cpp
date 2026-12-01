@@ -55,6 +55,7 @@ struct reach_widgets
     bool drag_interrupted;
     bool layout_dirty;
     uint32_t enabled_mask;
+    uint32_t glass_mask;
     reach_config_top_bar_style top_bar_style;
     reach_pressable control_pressable;
     double stopwatch_elapsed;
@@ -791,6 +792,16 @@ int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask)
     return 1;
 }
 
+int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask)
+{
+    if (widgets == nullptr || widgets->glass_mask == (mask & REACH_DESKTOP_WIDGET_MASK))
+    {
+        return 0;
+    }
+    widgets->glass_mask = mask & REACH_DESKTOP_WIDGET_MASK;
+    return 1;
+}
+
 int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top_bar_style style)
 {
     if (widgets == nullptr || widgets->top_bar_style == style)
@@ -899,19 +910,21 @@ static void reach_widgets_text(reach_render_command_buffer *commands, reach_rect
 }
 
 static void reach_widgets_card(reach_render_command_buffer *commands, const reach_theme *theme,
-                               reach_rect_f32 rect, float radius, float scale)
+                               reach_rect_f32 rect, float radius, float scale, reach_glass glass)
 {
     float border = reach_theme_border_thickness(theme, scale);
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = rect;
     shape.radius = radius;
+    shape.glass = glass;
     (void)reach_render_push_bordered_background(commands, &shape, theme->widgets_accent_background,
                                                 theme->border, border, &theme->shadow, scale);
 }
 
 static void reach_widgets_decorate(reach_render_command_buffer *commands, reach_rect_f32 inner,
-                                   float radius, reach_color decoration, reach_color ribbon_color)
+                                   float radius, reach_color decoration, reach_color ribbon_color,
+                                   reach_glass glass)
 {
     reach_render_command tint = {};
     tint.type = REACH_RENDER_COMMAND_RECT;
@@ -919,6 +932,7 @@ static void reach_widgets_decorate(reach_render_command_buffer *commands, reach_
     tint.radius = radius;
     tint.color = decoration;
     tint.fill_gradient = REACH_RENDER_FILL_EASED_FADE_DOWN;
+    tint.glass = glass;
     (void)reach_render_command_buffer_push(commands, &tint);
 
     const float span = inner.width * 1.38f;
@@ -932,6 +946,7 @@ static void reach_widgets_decorate(reach_render_command_buffer *commands, reach_
         ribbon.color = ribbon_color;
         ribbon.clip_rect = inner;
         ribbon.clip_radius = radius;
+        ribbon.glass = glass;
         (void)reach_render_command_buffer_push(commands, &ribbon);
     }
 }
@@ -1511,12 +1526,16 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         }
         rect.x = 0;
         rect.y = 0;
-        reach_widgets_card(commands, actual, rect, card_radius, scale);
+        const reach_glass glass =
+            (widgets->glass_mask & (1u << index)) != 0 ? actual->glass : reach_glass{};
+        reach_widgets_card(commands, actual, rect, card_radius, scale, glass);
         const auto inner = reach_theme_border_content_rect(actual, scale, rect);
         const float inner_radius =
             reach_nested_radius(card_radius, reach_theme_border_thickness(actual, scale));
         const bool has_artwork =
             index == REACH_WIDGET_NOW_PLAYING && widgets->media_snapshot.cover_image_id != 0;
+        reach_render_command_buffer_set_scissor(
+            commands, {0, 0, std::ceil(rect.width), std::ceil(rect.height)});
         if (has_artwork)
         {
             reach_now_playing_artwork_render_input artwork = {};
@@ -1525,10 +1544,12 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             artwork.blur = REACH_NOW_PLAYING_ARTWORK_BLUR;
             artwork.cover_image_id = widgets->media_snapshot.cover_image_id;
             artwork.overlay = actual->widgets_artwork_overlay;
+            artwork.glass = glass;
             (void)reach_now_playing_artwork_build_render_commands(&artwork, commands);
         }
         reach_widgets_decorate(commands, inner, inner_radius, actual->accent.tint,
-                               actual->accent.faint);
+                               actual->accent.faint, has_artwork ? reach_glass{} : glass);
+        reach_render_command_buffer_clear_scissor(commands);
         const auto chrome =
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));
         reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure, commands);

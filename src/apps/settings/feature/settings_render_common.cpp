@@ -76,6 +76,22 @@ void reach_settings_push_icon(reach_render_command_buffer *commands, reach_rect_
     (void)reach_render_command_buffer_push(commands, &command);
 }
 
+void reach_settings_push_checkbox(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands, reach_rect_f32 rect,
+                                  reach_color background, int32_t checked)
+{
+    const reach_theme *theme = input->theme;
+    reach_settings_push_bordered_background(
+        commands, rect, reach_settings_scale(input, theme->radius_small),
+        reach_settings_scale(input, 1.5f), checked ? theme->accent.fill : background,
+        checked ? theme->accent.fill : theme->text.secondary);
+    if (checked)
+    {
+        reach_settings_push_icon(commands, rect, theme->text.primary, REACH_VECTOR_ICON_CHECK,
+                                 0.18f);
+    }
+}
+
 void reach_settings_push_app_icon(reach_render_command_buffer *commands, reach_rect_f32 rect,
                                   uint64_t icon_id, float alpha)
 {

@@ -89,6 +89,8 @@ extern "C"
                                                            reach_config_widget_placement placement);
     reach_result reach_config_service_set_desktop_widget(reach_config_service *service,
                                                          size_t index, int32_t enabled);
+    reach_result reach_config_service_set_widget_glass(reach_config_service *service, size_t index,
+                                                       int32_t enabled);
 
     reach_result reach_config_service_set_dock_size(reach_config_service *service, int32_t size);
     reach_result reach_config_service_set_dock_auto_hide(reach_config_service *service,

@@ -100,7 +100,8 @@ extern "C"
         REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE,
-        REACH_SETTINGS_HIT_WIDGET_TOGGLE,
+        REACH_SETTINGS_HIT_WIDGET_CHECKBOX,
+        REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE,
         REACH_SETTINGS_HIT_WIDGET_RESET,
         REACH_SETTINGS_HIT_DOCK_SIZE,
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
@@ -284,7 +285,9 @@ extern "C"
         int32_t top_bar_overlay;
         reach_motion top_bar_push_toggle;
         uint32_t desktop_widgets;
-        reach_motion widget_toggles[REACH_MAX_DESKTOP_WIDGETS];
+        reach_motion widget_checks[REACH_MAX_DESKTOP_WIDGETS];
+        uint32_t glass_widgets;
+        reach_motion widget_glass_toggles[REACH_MAX_DESKTOP_WIDGETS];
         int32_t dock_size;
         int32_t dock_auto_hide;
         reach_motion dock_auto_hide_toggle;
@@ -442,7 +445,10 @@ extern "C"
         reach_rect_f32 top_bar_style_subtitle;
         reach_rect_f32 top_bar_style_selector;
         reach_rect_f32 widget_rows[REACH_MAX_DESKTOP_WIDGETS];
-        reach_rect_f32 widget_toggles[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_checkboxes[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_glass_controls[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_glass_labels[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_glass_toggles[REACH_MAX_DESKTOP_WIDGETS];
         reach_rect_f32 widget_reset;
         reach_settings_slider_card_layout dock_size;
         reach_rect_f32 dock_auto_hide_card;
@@ -567,6 +573,8 @@ extern "C"
     void reach_settings_model_init(reach_settings_model *model);
     void reach_settings_model_set_desktop_widgets(reach_settings_model *model, uint32_t mask,
                                                   int32_t animate);
+    void reach_settings_model_set_glass_widgets(reach_settings_model *model, uint32_t mask,
+                                                int32_t animate);
     void reach_settings_model_select_page(reach_settings_model *model, reach_settings_page page);
     double reach_settings_model_caret_deadline(const reach_settings_model *model);
     int32_t reach_settings_model_update_caret(reach_settings_model *model, double now_seconds);

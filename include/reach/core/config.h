@@ -92,6 +92,7 @@ extern "C"
         uint16_t monitor_wallpaper_paths[REACH_MAX_WALLPAPER_MONITORS][260];
         float dock_height;
         uint32_t desktop_widgets;
+        uint32_t glass_widgets;
         reach_config_widget_placement widget_placements[REACH_MAX_DESKTOP_WIDGETS];
         int32_t dock_size;
         int32_t dock_auto_hide;

@@ -180,12 +180,17 @@ static reach_result reach_config_store_load(reach_config_store *store,
                              reinterpret_cast<wchar_t *>(out_snapshot->version), 32, path);
     out_snapshot->dock_height = (float)GetPrivateProfileIntW(L"dock", L"height", 64, path);
     const uint32_t saved_widgets = (uint32_t)GetPrivateProfileIntW(L"widgets", L"enabled", 0, path);
+    const uint32_t saved_glass = (uint32_t)GetPrivateProfileIntW(L"widgets", L"glass", -1, path);
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const size_t slot = reach_widget_definition_at(index)->ini_slot;
         if ((saved_widgets & (1u << slot)) != 0)
         {
             out_snapshot->desktop_widgets |= 1u << index;
+        }
+        if ((saved_glass & (1u << slot)) != 0)
+        {
+            out_snapshot->glass_widgets |= 1u << index;
         }
         wchar_t section[24] = {};
         swprintf_s(section, L"widget_%zu", slot);
@@ -383,15 +388,22 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(L"\r\nrecycle_bin=");
     text.append(std::to_wstring(snapshot->dock_recycle_bin ? 1 : 0));
     uint32_t saved_widgets = 0;
+    uint32_t saved_glass = 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         if ((snapshot->desktop_widgets & (1u << index)) != 0)
         {
             saved_widgets |= 1u << reach_widget_definition_at(index)->ini_slot;
         }
+        if ((snapshot->glass_widgets & (1u << index)) != 0)
+        {
+            saved_glass |= 1u << reach_widget_definition_at(index)->ini_slot;
+        }
     }
     text.append(L"\r\n\r\n[widgets]\r\nenabled=");
     text.append(std::to_wstring(saved_widgets));
+    text.append(L"\r\nglass=");
+    text.append(std::to_wstring(saved_glass));
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const auto &placement = snapshot->widget_placements[index];

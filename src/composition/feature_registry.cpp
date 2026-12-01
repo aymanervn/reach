@@ -864,6 +864,7 @@ static void reach_feature_notify_widgets(void *capsule,
         {
             int32_t changed =
                 reach_widgets_set_enabled(widgets, notification->config->desktop_widgets) |
+                reach_widgets_set_glass(widgets, notification->config->glass_widgets) |
                 reach_widgets_set_top_bar_style(widgets, notification->config->top_bar_style);
             for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
             {

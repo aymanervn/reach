@@ -20,6 +20,9 @@ void reach_settings_push_text(reach_render_command_buffer *commands, reach_rect_
                               reach_color color, int32_t ellipsis);
 void reach_settings_push_icon(reach_render_command_buffer *commands, reach_rect_f32 rect,
                               reach_color color, reach_vector_icon_id icon_id, float inset_ratio);
+void reach_settings_push_checkbox(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands, reach_rect_f32 rect,
+                                  reach_color background, int32_t checked);
 void reach_settings_push_app_icon(reach_render_command_buffer *commands, reach_rect_f32 rect,
                                   uint64_t icon_id, float alpha);
 
