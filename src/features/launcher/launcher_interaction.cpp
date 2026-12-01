@@ -128,6 +128,7 @@ void reach_launcher_pointer_down(reach_launcher *launcher, int32_t x, int32_t y,
         hit.index < state->model.result_count)
     {
         (void)reach_launcher_set_selected_result_state(state, hit.index);
+        reach_launcher_update_suggestion(launcher);
         out->redraw = 1;
     }
 

@@ -55,6 +55,7 @@ extern "C"
         size_t result_count;
         size_t selected_result_index;
         int32_t selection_moved;
+        int32_t selection_none;
         size_t visible_result_capacity;
         int32_t search_error;
     } reach_launcher_model;

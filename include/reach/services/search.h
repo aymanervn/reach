@@ -27,6 +27,9 @@ extern "C"
 
     void reach_search_service_cancel(reach_search_service *service);
 
+    size_t reach_search_service_match_names(reach_search_service *service, const uint16_t *query,
+                                            reach_search_candidate *out_results, size_t capacity);
+
     int32_t reach_search_service_take_names(reach_search_service *service, uint32_t *out_generation,
                                             reach_search_candidate *out_results, size_t *out_count);
 

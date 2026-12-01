@@ -41,6 +41,73 @@ static float reach_launcher_scale(const reach_launcher_render_input *input, floa
     return value * scale;
 }
 
+static void reach_launcher_push_completion(const reach_launcher_render_input *input,
+                                           reach_render_command_buffer *out_commands)
+{
+    if (input->suggestion == nullptr || !input->completion_visible)
+        return;
+    const reach_theme *theme = input->theme;
+    const reach_launcher_layout *layout = input->layout;
+    const uint16_t *query = input->model->query;
+    const uint16_t *name = input->suggestion->name;
+    const uint16_t *label = (const uint16_t *)L"- Open";
+    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+    auto measure = [&](const uint16_t *text)
+    {
+        return ceilf(reach_text_width_or_estimate(&input->text_measure, text, size,
+                                                  REACH_TEXT_WEIGHT_NORMAL, 0.6f));
+    };
+    int32_t prefix = reach_search_match_name(name, query) >= REACH_SEARCH_MATCH_PREFIX;
+    if (prefix)
+        name += input->model->query_length;
+
+    float padding = reach_launcher_scale(input, 6.0f);
+    float height = reach_launcher_scale(input, 32.0f);
+    float left = layout->search_text_input.x - layout->bounds.x;
+    float right = left + layout->search_text_input.width;
+    float x = left + size * REACH_TEXTBOX_INSET_RATIO + measure(query) +
+              reach_launcher_scale(input, prefix ? 2.0f : 8.0f);
+    float name_width = name[0] != 0 ? measure(name) + 1.0f : 0.0f;
+    float label_gap = name[0] != 0 ? size * 0.4f : 0.0f;
+    float label_width = measure(label) + 1.0f;
+    float fixed_width = padding * 2.0f + label_gap + label_width;
+    float available = right - x - fixed_width;
+    if (available < fminf(name_width, size * 2.0f))
+        return;
+    name_width = fminf(name_width, available);
+
+    reach_render_command command = {};
+    command.type = REACH_RENDER_COMMAND_RECT;
+    command.rect =
+        reach_render_pixel_aligned_rect({x,
+                                         layout->search_text_input.y - layout->bounds.y +
+                                             (layout->search_text_input.height - height) * 0.5f,
+                                         fixed_width + name_width, height});
+    command.color = theme->fill.tertiary;
+    command.radius = reach_launcher_scale(input, theme->radius_small);
+    reach_render_command_buffer_push(out_commands, &command);
+
+    command = {};
+    command.type = REACH_RENDER_COMMAND_TEXT;
+    command.rect = {x + padding, layout->search_text_input.y - layout->bounds.y, name_width,
+                    layout->search_text_input.height};
+    command.color = theme->text.primary;
+    command.text_size = size;
+    command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+    command.text_alignment = input->text_alignment_leading;
+    command.text_ellipsis = 1;
+    if (name[0] != 0)
+    {
+        reach_copy_utf16(command.text, 260, name);
+        reach_render_command_buffer_push(out_commands, &command);
+    }
+    command.rect.x += name_width + label_gap;
+    command.rect.width = label_width;
+    command.color = theme->text.tertiary;
+    reach_copy_utf16(command.text, 260, label);
+    reach_render_command_buffer_push(out_commands, &command);
+}
+
 reach_result reach_launcher_build_render_commands(const reach_launcher_render_input *input,
                                                   reach_render_command_buffer *out_commands)
 {
@@ -126,6 +193,19 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     command.icon_id = REACH_VECTOR_ICON_SEARCH;
     command.color = theme->text.tertiary;
     reach_render_command_buffer_push(out_commands, &command);
+
+    reach_launcher_push_completion(input, out_commands);
+    if (input->suggestion != nullptr && input->suggestion_icon_id != 0)
+    {
+        command = {};
+        command.type = REACH_RENDER_COMMAND_ICON;
+        command.rect = layout->search_suggestion_icon;
+        command.rect.x -= layout->bounds.x;
+        command.rect.y -= layout->bounds.y;
+        command.icon_id = input->suggestion_icon_id;
+        command.color.a = 1.0f;
+        reach_render_command_buffer_push(out_commands, &command);
+    }
 
     if (results_attached)
     {
@@ -459,6 +539,16 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
                                     &input.selection_end);
     input.body_height = reach_launcher_body_height_motion(launcher);
     input.results_opacity = reach_launcher_results_opacity_motion(launcher);
+    input.text_measure = ctx->text_measure;
+    input.suggestion = reach_launcher_suggestion(launcher);
+    input.completion_visible = reach_launcher_completion_visible(launcher);
+    if (input.suggestion != nullptr)
+    {
+        const uint16_t *icon = input.suggestion->icon_ref[0] != 0 ? input.suggestion->icon_ref
+                                                                  : input.suggestion->path;
+        input.suggestion_icon_id =
+            icon[0] != 0 ? reach_icon_service_get(reach_launcher_icons(launcher), icon, 32) : 0;
+    }
 
     return reach_launcher_build_render_commands(&input, out_commands);
 }

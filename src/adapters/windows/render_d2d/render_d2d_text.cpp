@@ -564,7 +564,7 @@ static HRESULT reach_d2d_make_textbox_layout(reach_render_backend *backend,
                                           ? static_cast<DWRITE_FONT_WEIGHT>(command->text_weight)
                                           : DWRITE_FONT_WEIGHT_NORMAL;
 
-    const float inset = font_size * 0.5f;
+    const float inset = font_size * REACH_TEXTBOX_INSET_RATIO;
     const float content_left = command->rect.x + inset;
     const float content_top = command->rect.y;
     const float content_width =

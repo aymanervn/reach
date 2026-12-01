@@ -14,6 +14,7 @@
 #include "reach/features/common/text_edit.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/ports/text_measure.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/search.h"
 
@@ -97,6 +98,10 @@ extern "C"
         int32_t selection_end;
         reach_motion body_height;
         reach_motion results_opacity;
+        const reach_search_candidate *suggestion;
+        uint64_t suggestion_icon_id;
+        int32_t completion_visible;
+        reach_text_measure_port text_measure;
     } reach_launcher_render_input;
 
     struct reach_launcher_state
@@ -118,6 +123,7 @@ extern "C"
         const reach_launcher_layout *layout;
         float dpi_scale;
         int32_t retained_supported;
+        reach_text_measure_port text_measure;
     } reach_launcher_render_context;
 
     reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
@@ -125,7 +131,8 @@ extern "C"
                                                        reach_render_command_buffer *out_commands);
     reach_result reach_launcher_append_surface_render_commands(
         reach_launcher *launcher, const reach_theme *theme, float dpi_scale,
-        int32_t retained_supported, reach_render_command_buffer *out_commands);
+        int32_t retained_supported, const reach_text_measure_port *text_measure,
+        reach_render_command_buffer *out_commands);
 #ifdef __cplusplus
 }
 #endif

@@ -403,6 +403,12 @@ void reach_search_build_rank_key(const uint16_t *query, const reach_search_candi
     }
 }
 
+int32_t reach_search_candidate_suggestable(const reach_search_candidate *candidate)
+{
+    return candidate != nullptr && candidate->source == REACH_SEARCH_SOURCE_NAME &&
+           candidate->match_tier >= REACH_SEARCH_MATCH_WORD_PREFIX;
+}
+
 int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
                                        const reach_search_rank_key *b)
 {

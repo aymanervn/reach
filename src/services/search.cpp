@@ -386,6 +386,21 @@ void reach_search_service_cancel(reach_search_service *service)
     }
 }
 
+size_t reach_search_service_match_names(reach_search_service *service, const uint16_t *query,
+                                        reach_search_candidate *out_results, size_t capacity)
+{
+    if (service == nullptr || query == nullptr || query[0] == 0 || out_results == nullptr)
+    {
+        return 0;
+    }
+    std::shared_ptr<const reach_search_name_list> list;
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        list = service->list;
+    }
+    return list != nullptr ? reach_search_service_match(*list, query, out_results, capacity) : 0;
+}
+
 static int32_t reach_search_service_take(reach_search_service *service, reach_search_lane *lane,
                                          uint32_t *out_generation,
                                          reach_search_candidate *out_results, size_t *out_count,

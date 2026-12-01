@@ -105,6 +105,7 @@ extern "C"
 
     void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,
                                      reach_search_rank_key *out_key);
+    int32_t reach_search_candidate_suggestable(const reach_search_candidate *candidate);
     int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
                                            const reach_search_rank_key *b);
 
