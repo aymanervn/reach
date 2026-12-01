@@ -169,7 +169,6 @@ struct reach_service_shared_state
     uint32_t version;
     uint32_t layout_size;
     uint32_t writer_pid;
-    uint32_t generation;
     volatile uint64_t publish_sequence;
     uint64_t window_sequence;
     uint64_t hotkey_sequence;

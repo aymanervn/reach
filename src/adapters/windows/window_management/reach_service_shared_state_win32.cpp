@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <sddl.h>
 
-#include <new>
 #include <cstring>
 #include <type_traits>
 
@@ -30,7 +29,6 @@ struct reach_shared_reader
     int32_t lock_initialized;
     int32_t connected;
     DWORD writer_pid;
-    uint64_t last_publish_sequence;
     uint64_t last_window_sequence;
     uint64_t last_hotkey_sequence;
     uint64_t last_game_mode_sequence;
@@ -41,15 +39,15 @@ struct reach_shared_reader
 
 struct reach_shared_writer
 {
+    SRWLOCK publish_lock;
     HANDLE mapping;
     HANDLE update_event;
     reach_service_shared_state *view;
-    uint32_t generation;
     uint64_t next_hotkey_event;
 };
 
 static reach_shared_reader g_reader;
-static reach_shared_writer g_writer;
+static reach_shared_writer g_writer = {SRWLOCK_INIT};
 
 static SECURITY_ATTRIBUTES reach_shared_security(PSECURITY_DESCRIPTOR *sd)
 {
@@ -221,7 +219,6 @@ static void reach_shared_reader_set_disconnected(void)
     was_connected = g_reader.connected;
     g_reader.connected = 0;
     std::memset(&g_reader.cache, 0, sizeof(g_reader.cache));
-    g_reader.last_publish_sequence = 0;
     g_reader.last_window_sequence = 0;
     g_reader.last_hotkey_sequence = 0;
     g_reader.last_game_mode_sequence = 0;
@@ -261,7 +258,6 @@ static void reach_shared_reader_accept_state(const reach_service_shared_state *s
     game_mode_changed = state->game_mode_sequence != g_reader.last_game_mode_sequence;
     manipulation_changed = state->manipulation_sequence != g_reader.last_manipulation_sequence;
     g_reader.cache = *state;
-    g_reader.last_publish_sequence = state->publish_sequence;
     g_reader.last_window_sequence = state->window_sequence;
     g_reader.last_hotkey_sequence = state->hotkey_sequence;
     g_reader.last_game_mode_sequence = state->game_mode_sequence;
@@ -399,7 +395,6 @@ static void reach_shared_reader_stop_if_unused(void)
     reach_shared_reader_lock();
     g_reader.connected = 0;
     std::memset(&g_reader.cache, 0, sizeof(g_reader.cache));
-    g_reader.last_publish_sequence = 0;
     g_reader.last_window_sequence = 0;
     g_reader.last_hotkey_sequence = 0;
     g_reader.last_game_mode_sequence = 0;
@@ -621,13 +616,11 @@ reach_result reach_service_shared_writer_start(void)
         return REACH_ERROR;
     }
 
-    g_writer.generation = GetTickCount();
     g_writer.next_hotkey_event = 1;
     std::memset(g_writer.view, 0, sizeof(*g_writer.view));
     g_writer.view->version = reach_service_protocol_version();
     g_writer.view->layout_size = sizeof(reach_service_shared_state);
     g_writer.view->writer_pid = GetCurrentProcessId();
-    g_writer.view->generation = g_writer.generation;
     g_writer.view->publish_sequence = 2;
     SetEvent(g_writer.update_event);
     return REACH_OK;
@@ -654,17 +647,14 @@ void reach_service_shared_writer_stop(void)
 
 static void reach_shared_writer_begin_publish(void)
 {
-    uint64_t sequence = g_writer.view->publish_sequence;
-    if ((sequence & 1u) == 0)
-    {
-        g_writer.view->publish_sequence = sequence + 1;
-    }
+    AcquireSRWLockExclusive(&g_writer.publish_lock);
+    g_writer.view->publish_sequence = g_writer.view->publish_sequence + 1;
 }
 
 static void reach_shared_writer_end_publish(void)
 {
-    uint64_t sequence = g_writer.view->publish_sequence;
-    g_writer.view->publish_sequence = (sequence & 1u) != 0 ? sequence + 1 : sequence + 2;
+    g_writer.view->publish_sequence = g_writer.view->publish_sequence + 1;
+    ReleaseSRWLockExclusive(&g_writer.publish_lock);
     if (g_writer.update_event != nullptr)
     {
         SetEvent(g_writer.update_event);
@@ -731,10 +721,6 @@ reach_result reach_service_shared_publish_windows(const reach_service_window_sna
     }
 
     reach_shared_writer_begin_publish();
-    g_writer.view->version = reach_service_protocol_version();
-    g_writer.view->layout_size = sizeof(reach_service_shared_state);
-    g_writer.view->writer_pid = GetCurrentProcessId();
-    g_writer.view->generation = g_writer.generation;
     g_writer.view->window_count = window_count;
     for (uint32_t index = 0; index < window_count; ++index)
     {
@@ -792,10 +778,6 @@ reach_service_shared_finish_window_manipulation(const reach_service_window_snaps
     }
 
     reach_shared_writer_begin_publish();
-    g_writer.view->version = reach_service_protocol_version();
-    g_writer.view->layout_size = sizeof(reach_service_shared_state);
-    g_writer.view->writer_pid = GetCurrentProcessId();
-    g_writer.view->generation = g_writer.generation;
     g_writer.view->window_count = window_count;
     for (uint32_t index = 0; index < window_count; ++index)
     {
@@ -827,10 +809,6 @@ reach_result reach_service_shared_publish_game_mode(int32_t active)
     }
 
     reach_shared_writer_begin_publish();
-    g_writer.view->version = reach_service_protocol_version();
-    g_writer.view->layout_size = sizeof(reach_service_shared_state);
-    g_writer.view->writer_pid = GetCurrentProcessId();
-    g_writer.view->generation = g_writer.generation;
     g_writer.view->game_mode_active = active;
     ++g_writer.view->game_mode_sequence;
     reach_shared_writer_end_publish();
@@ -873,15 +851,8 @@ static reach_result reach_service_shared_append_record(uint32_t key, uint32_t ac
     record.ui_event = ui_event;
     g_writer.view->hotkeys[index] = record;
 
-    if (g_writer.view->hotkey_queue_count == 1)
-    {
-        g_writer.view->first_hotkey_event_number = record.event_number;
-    }
-    else
-    {
-        uint32_t first_index = g_writer.view->hotkey_queue_start;
-        g_writer.view->first_hotkey_event_number = g_writer.view->hotkeys[first_index].event_number;
-    }
+    g_writer.view->first_hotkey_event_number =
+        g_writer.view->hotkeys[g_writer.view->hotkey_queue_start].event_number;
     g_writer.view->last_hotkey_event_number = record.event_number;
     ++g_writer.view->hotkey_sequence;
     reach_shared_writer_end_publish();
