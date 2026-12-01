@@ -401,10 +401,14 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     float border = reach_theme_border_thickness(
         ctx->theme != nullptr ? ctx->theme : reach_theme_default(), scale);
-    float available_results_height = ctx->monitor_bounds.height - 48.0f * scale -
-                                     (52.0f * scale + border * 2.0f) - 16.0f * scale;
+    float available_results_height = ctx->monitor_bounds.height -
+                                     REACH_LAUNCHER_SCREEN_MARGIN_DP * 2.0f * scale -
+                                     (REACH_LAUNCHER_SEARCH_HEIGHT_DP * scale + border * 2.0f) -
+                                     REACH_LAUNCHER_RESULTS_PADDING_DP * 2.0f * scale;
     size_t visible_capacity =
-        available_results_height > 0.0f ? (size_t)(available_results_height / (56.0f * scale)) : 1;
+        available_results_height > 0.0f
+            ? (size_t)(available_results_height / (REACH_LAUNCHER_ROW_HEIGHT_DP * scale))
+            : 1;
     if (visible_capacity < 1)
     {
         visible_capacity = 1;
@@ -434,7 +438,7 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
                       reach_rect_equal(launcher->pointer_layout.search_box, layout.search_box);
     reach_launcher_set_pointer_context(launcher, &layout);
     launcher->dpi_scale = scale;
-    launcher->row_pitch = 56.0f * scale;
+    launcher->row_pitch = REACH_LAUNCHER_ROW_HEIGHT_DP * scale;
     reach_scroll_view_config scroll = launcher->state.scroll.config;
     scroll.unit = launcher->row_pitch;
     scroll.minimum_thumb = 22.0f * scale;

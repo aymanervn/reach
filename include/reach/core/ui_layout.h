@@ -33,6 +33,11 @@ extern "C"
     } reach_dock_layout;
 
 #define REACH_LAUNCHER_BOUNCE_HEADROOM_DP 48.0f
+#define REACH_LAUNCHER_SCREEN_MARGIN_DP 24.0f
+#define REACH_LAUNCHER_WIDTH_DP 560.0f
+#define REACH_LAUNCHER_SEARCH_HEIGHT_DP 48.0f
+#define REACH_LAUNCHER_ROW_HEIGHT_DP 50.0f
+#define REACH_LAUNCHER_RESULTS_PADDING_DP 8.0f
 
     typedef struct reach_launcher_layout
     {

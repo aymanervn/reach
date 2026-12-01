@@ -66,15 +66,15 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
 
     float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
     float border_thickness = input->border_thickness > 0.0f ? input->border_thickness : 0.0f;
-    float screen_margin = reach_scale(24.0f, scale);
+    float screen_margin = reach_scale(REACH_LAUNCHER_SCREEN_MARGIN_DP, scale);
     float available_width = input->monitor_bounds.width - screen_margin * 2.0f;
     if (available_width <= 0.0f)
     {
         screen_margin = 0.0f;
         available_width = input->monitor_bounds.width;
     }
-    float search_content_width = reach_scale(640.0f, scale);
-    float search_content_height = reach_scale(52.0f, scale);
+    float search_content_width = reach_scale(REACH_LAUNCHER_WIDTH_DP, scale);
+    float search_content_height = reach_scale(REACH_LAUNCHER_SEARCH_HEIGHT_DP, scale);
 
     out_layout->search_box.width = search_content_width + border_thickness * 2.0f;
     if (out_layout->search_box.width > available_width)
@@ -95,8 +95,10 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     size_t visible_capacity = launcher->visible_result_capacity > 0
                                   ? launcher->visible_result_capacity
                                   : REACH_SEARCH_VISIBLE_RESULTS;
-    float envelope_height =
-        out_layout->search_box.height + reach_scale(16.0f + 56.0f * (float)visible_capacity, scale);
+    float envelope_height = out_layout->search_box.height +
+                            reach_scale(REACH_LAUNCHER_RESULTS_PADDING_DP * 2.0f +
+                                            REACH_LAUNCHER_ROW_HEIGHT_DP * (float)visible_capacity,
+                                        scale);
     float maximum_y =
         input->monitor_bounds.y + input->monitor_bounds.height - screen_margin - envelope_height;
     if (out_layout->search_box.y > maximum_y)
@@ -142,8 +144,9 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     }
     out_layout->search_text_input.height = search_content_height - search_text_padding_y * 2.0f;
 
-    float search_results_top_padding = reach_scale(8.0f, scale);
-    float search_results_bottom_padding = reach_scale(8.0f, scale) + border_thickness;
+    float search_results_top_padding = reach_scale(REACH_LAUNCHER_RESULTS_PADDING_DP, scale);
+    float search_results_bottom_padding =
+        reach_scale(REACH_LAUNCHER_RESULTS_PADDING_DP, scale) + border_thickness;
     out_layout->search_results.x = out_layout->search_box.x;
     out_layout->search_results.y =
         out_layout->search_box.y + out_layout->search_box.height - border_thickness;
@@ -153,7 +156,9 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
                                    ? visible_result_count
                                    : (reach_launcher_error_row_visible(launcher) ? 1 : 0);
     float search_results_items_height =
-        visible_row_count > 0 ? reach_scale(56.0f * (float)visible_row_count, scale) : 0.0f;
+        visible_row_count > 0
+            ? reach_scale(REACH_LAUNCHER_ROW_HEIGHT_DP * (float)visible_row_count, scale)
+            : 0.0f;
     out_layout->search_results.height = visible_row_count > 0 ? search_results_top_padding +
                                                                     search_results_items_height +
                                                                     search_results_bottom_padding
