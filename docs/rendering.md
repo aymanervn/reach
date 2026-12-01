@@ -13,6 +13,7 @@
 
 - On a composed or mapped motion (`reach_motion_affine` on a mapped motion, `reach_motion_combine`, `reach_motion_min`/`max`, `reach_motion_clamp`, layout-progress channels), `.from`/`.to` are the underlying progress, not the output. Read the settled value with `reach_motion_value_at(m, reach_motion_deadline(m))`. Use `.to` only on plain motions.
 - Structurally fixed positions come from metrics, DPI and page only. Never derive them from data or runtime size, clamp them, or default them to 0 and update them later.
+- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the user names an exception. Exceptions: Launcher open and height growth.
 
 ## Scrolling
 
@@ -38,7 +39,7 @@
 
 ## Shapes and text
 
-- A rounded rectangle inside another uses the outer radius minus the gap between their edges (including borders), clamped at zero: `reach_nested_radius` in `include/reach/core/geometry.h`, from the actual inset. Never pick an independent radius token for nested shapes. Half-height capsules are not nested corners.
+- A rounded rectangle inside another uses the outer radius minus the gap between their edges (including borders), clamped at zero: `reach_nested_radius` in `include/reach/core/geometry.h`, from the actual inset. Never pick an independent radius token for nested shapes. Half-height capsules are not nested corners. The Launcher's autocomplete pill uses `radius_small`.
 - Every rounded border uses the pixel-aligned opaque outer fill plus inset inner fill (`reach_render_push_bordered_background`). There is no rounded-rectangle stroke command.
 - `reach_theme.border_thickness` is a DP metric. Padding and content metrics describe the inner box; outer size and placement account for both border sides (`reach_theme_border_content_rect`).
 - All UI text uses the tokens in `include/reach/core/typography.h`: xsmall 10, small 11, medium 13, large 15, xlarge 20, heading 22 (dp). Weight and color express hierarchy; features never use numeric text sizes.
