@@ -665,10 +665,6 @@ static void reach_helper_publish_game_mode(void)
     HWND foreground = GetForegroundWindow();
     int32_t fullscreen = reach_helper_window_is_fullscreen(foreground);
     int32_t game_mode_active = reach_helper_window_is_game(foreground, fullscreen);
-    if (game_mode_active)
-    {
-        reach_helper_clear_hotkey_state();
-    }
     InterlockedExchange(&g_game_mode_active, game_mode_active ? 1 : 0);
     (void)reach_service_shared_publish_game_mode(game_mode_active);
 }

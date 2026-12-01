@@ -10,6 +10,7 @@
 struct reach_helper_hotkey_state
 {
     HHOOK hook;
+    HWINEVENTHOOK desktop_switch_hook;
     HANDLE thread;
     DWORD thread_id;
 
@@ -19,7 +20,8 @@ struct reach_helper_hotkey_state
 
     int32_t left_win_down;
     int32_t right_win_down;
-    int32_t windows_key_used_as_chord;
+    int32_t windows_tap_armed;
+    int32_t game_mode;
 
     uint64_t captured_win_chord_keys;
 };
@@ -167,11 +169,6 @@ static void reach_helper_reconcile_modifier_state(void)
                            reach_helper_virtual_key_down(VK_RSHIFT);
     g_hotkeys.left_win_down = reach_helper_virtual_key_down(VK_LWIN);
     g_hotkeys.right_win_down = reach_helper_virtual_key_down(VK_RWIN);
-
-    if (!reach_helper_windows_key_down())
-    {
-        g_hotkeys.windows_key_used_as_chord = 0;
-    }
 }
 
 static uint32_t reach_helper_hotkey_modifiers(void)
@@ -237,17 +234,32 @@ static void reach_helper_clear_captured_win_chord_key(uint32_t key)
     }
 }
 
-void reach_helper_clear_hotkey_state(void)
+static void reach_helper_cancel_alt_tab(void)
 {
-    g_hotkeys.alt_down = 0;
-    g_hotkeys.shift_down = 0;
-    g_hotkeys.alt_tab_active = 0;
+    if (g_hotkeys.alt_tab_active)
+    {
+        g_hotkeys.alt_tab_active = 0;
+        reach_helper_append_hotkey(REACH_SERVICE_HOTKEY_ESCAPE, REACH_SERVICE_HOTKEY_PRESSED,
+                                   reach_helper_hotkey_modifiers());
+    }
+}
 
-    g_hotkeys.left_win_down = 0;
-    g_hotkeys.right_win_down = 0;
-    g_hotkeys.windows_key_used_as_chord = 0;
-
+static void CALLBACK reach_helper_hotkeys_desktop_switched(HWINEVENTHOOK hook, DWORD event,
+                                                           HWND hwnd, LONG object, LONG child,
+                                                           DWORD thread, DWORD time)
+{
+    (void)hook;
+    (void)event;
+    (void)hwnd;
+    (void)object;
+    (void)child;
+    (void)thread;
+    (void)time;
+    reach_helper_touchpad_cancel_switch();
+    reach_helper_cancel_alt_tab();
+    g_hotkeys.windows_tap_armed = 0;
     g_hotkeys.captured_win_chord_keys = 0;
+    reach_helper_reconcile_modifier_state();
 }
 
 static int32_t reach_helper_game_mode_active(void)
@@ -256,9 +268,29 @@ static int32_t reach_helper_game_mode_active(void)
 }
 
 static reach_helper_key_decision
+reach_helper_handle_captured_chord_key(const reach_helper_key_event *event)
+{
+    if (!reach_helper_captured_win_chord_key_down(event->key))
+    {
+        return REACH_HELPER_KEY_CONTINUE;
+    }
+    if (event->up)
+    {
+        reach_helper_clear_captured_win_chord_key(event->key);
+    }
+    return REACH_HELPER_KEY_CONSUME;
+}
+
+static reach_helper_key_decision
 reach_helper_handle_game_mode_key(const reach_helper_key_event *event)
 {
-    if (!reach_helper_game_mode_active())
+    const int32_t game_mode = reach_helper_game_mode_active();
+    if (g_hotkeys.game_mode != game_mode)
+    {
+        g_hotkeys.game_mode = game_mode;
+        g_hotkeys.windows_tap_armed = 0;
+    }
+    if (!game_mode)
     {
         return REACH_HELPER_KEY_CONTINUE;
     }
@@ -268,7 +300,8 @@ reach_helper_handle_game_mode_key(const reach_helper_key_event *event)
          (g_hotkeys.alt_tab_active || reach_helper_physical_alt_down())) ||
         (event->key == REACH_SERVICE_HOTKEY_TAB &&
          (g_hotkeys.alt_tab_active || reach_helper_physical_alt_down())) ||
-        (event->key == REACH_SERVICE_HOTKEY_ESCAPE && g_hotkeys.alt_tab_active))
+        (event->key == REACH_SERVICE_HOTKEY_ESCAPE &&
+         (g_hotkeys.alt_tab_active || reach_helper_touchpad_switching())))
     {
         return REACH_HELPER_KEY_CONTINUE;
     }
@@ -293,6 +326,14 @@ reach_helper_handle_alt_tab_key(const reach_helper_key_event *event)
         reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_PRESSED,
                                    reach_helper_hotkey_modifiers());
         return REACH_HELPER_KEY_CONSUME;
+    }
+
+    if (event->key == REACH_SERVICE_HOTKEY_ESCAPE && event->down &&
+        reach_helper_touchpad_switching())
+    {
+        reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_PRESSED,
+                                   reach_helper_hotkey_modifiers());
+        return REACH_HELPER_KEY_PASS;
     }
 
     if (event->key == REACH_SERVICE_HOTKEY_ALT && event->up && g_hotkeys.alt_tab_active)
@@ -326,95 +367,100 @@ reach_helper_handle_windows_key(const reach_helper_key_event *event)
 
     if (event->down)
     {
-        if (!reach_helper_windows_key_down())
+        if (!reach_helper_virtual_key_down((int)event->vk))
         {
-            g_hotkeys.windows_key_used_as_chord = 0;
+            g_hotkeys.windows_tap_armed =
+                !reach_helper_virtual_key_down(VK_LWIN) && !reach_helper_virtual_key_down(VK_RWIN);
         }
-
         reach_helper_update_modifier_state(event->key, 1);
-        reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_PRESSED,
-                                   reach_helper_hotkey_modifiers());
         return REACH_HELPER_KEY_PASS;
     }
 
-    if (event->up)
+    if (g_hotkeys.windows_tap_armed)
     {
-        uint32_t modifiers = reach_helper_hotkey_modifiers();
-        if (g_hotkeys.windows_key_used_as_chord)
-        {
-            modifiers |= REACH_SERVICE_MODIFIER_CHORD;
-        }
-
-        reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_RELEASED, modifiers);
-
-        reach_helper_update_modifier_state(event->key, 0);
-
-        if (!reach_helper_windows_key_down())
-        {
-            g_hotkeys.windows_key_used_as_chord = 0;
-        }
-
-        return REACH_HELPER_KEY_PASS;
+        g_hotkeys.windows_tap_armed = 0;
+        reach_helper_append_hotkey(REACH_SERVICE_HOTKEY_WINDOWS_TAP, REACH_SERVICE_HOTKEY_PRESSED,
+                                   0);
     }
-
-    return REACH_HELPER_KEY_CONTINUE;
+    reach_helper_update_modifier_state(event->key, 0);
+    return REACH_HELPER_KEY_PASS;
 }
 
 static reach_helper_key_decision
 reach_helper_handle_owned_win_chord(const reach_helper_key_event *event)
 {
-    const int32_t captured = reach_helper_captured_win_chord_key_down(event->key);
-    if (!captured && !reach_helper_is_owned_win_chord_key(event->key))
+    if (!event->down || !reach_helper_windows_key_down() ||
+        !reach_helper_is_owned_win_chord_key(event->key))
     {
         return REACH_HELPER_KEY_CONTINUE;
     }
 
-    if (!reach_helper_windows_key_down() && !captured)
-    {
-        return REACH_HELPER_KEY_CONTINUE;
-    }
-
-    g_hotkeys.windows_key_used_as_chord = 1;
-
-    if (event->down)
-    {
-        if (!captured)
-        {
-            reach_helper_set_captured_win_chord_key(event->key);
-            reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_PRESSED,
-                                       reach_helper_hotkey_modifiers());
-        }
-
-        return REACH_HELPER_KEY_CONSUME;
-    }
-
-    if (event->up)
-    {
-        if (captured)
-        {
-            reach_helper_clear_captured_win_chord_key(event->key);
-            reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_RELEASED,
-                                       reach_helper_hotkey_modifiers());
-        }
-
-        return REACH_HELPER_KEY_CONSUME;
-    }
-
-    return REACH_HELPER_KEY_CONTINUE;
+    reach_helper_set_captured_win_chord_key(event->key);
+    reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_PRESSED,
+                               reach_helper_hotkey_modifiers());
+    return REACH_HELPER_KEY_CONSUME;
 }
 
-static reach_helper_key_decision
-reach_helper_handle_modifier_key(const reach_helper_key_event *event)
+static void reach_helper_handle_modifier_key(const reach_helper_key_event *event)
 {
-    if (!reach_helper_hotkey_is_modifier(event->key))
+    reach_helper_update_modifier_state(event->key, event->down ? 1 : 0);
+    if (event->key == REACH_SERVICE_HOTKEY_ALT && event->up)
     {
-        return REACH_HELPER_KEY_CONTINUE;
+        reach_helper_append_hotkey(event->key, REACH_SERVICE_HOTKEY_RELEASED,
+                                   reach_helper_hotkey_modifiers());
+    }
+}
+
+static reach_helper_key_decision reach_helper_handle_key(const reach_helper_key_event *event)
+{
+    if (g_hotkeys.alt_tab_active && !reach_helper_physical_alt_down())
+    {
+        reach_helper_cancel_alt_tab();
     }
 
-    reach_helper_update_modifier_state(event->key, event->down ? 1 : 0);
-    reach_helper_append_hotkey(
-        event->key, event->down ? REACH_SERVICE_HOTKEY_PRESSED : REACH_SERVICE_HOTKEY_RELEASED,
-        reach_helper_hotkey_modifiers());
+    reach_helper_key_decision decision = reach_helper_handle_captured_chord_key(event);
+    if (decision != REACH_HELPER_KEY_CONTINUE)
+    {
+        return decision;
+    }
+
+    decision = reach_helper_handle_game_mode_key(event);
+    if (decision != REACH_HELPER_KEY_CONTINUE)
+    {
+        return decision;
+    }
+
+    if (event->down && !reach_helper_hotkey_is_windows_key(event->key))
+    {
+        g_hotkeys.windows_tap_armed = 0;
+    }
+    if (!reach_helper_hotkey_is_modifier(event->key))
+    {
+        reach_helper_reconcile_modifier_state();
+    }
+
+    decision = reach_helper_handle_alt_tab_key(event);
+    if (decision != REACH_HELPER_KEY_CONTINUE)
+    {
+        return decision;
+    }
+
+    decision = reach_helper_handle_windows_key(event);
+    if (decision != REACH_HELPER_KEY_CONTINUE)
+    {
+        return decision;
+    }
+
+    decision = reach_helper_handle_owned_win_chord(event);
+    if (decision != REACH_HELPER_KEY_CONTINUE)
+    {
+        return decision;
+    }
+
+    if (reach_helper_hotkey_is_modifier(event->key))
+    {
+        reach_helper_handle_modifier_key(event);
+    }
     return REACH_HELPER_KEY_PASS;
 }
 
@@ -427,11 +473,6 @@ static LRESULT CALLBACK reach_helper_keyboard_proc(int code, WPARAM wparam, LPAR
 
     const KBDLLHOOKSTRUCT *keyboard = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lparam);
     if (keyboard == nullptr)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    if ((keyboard->flags & LLKHF_INJECTED) != 0)
     {
         return reach_helper_pass_key_event(code, wparam, lparam);
     }
@@ -449,80 +490,18 @@ static LRESULT CALLBACK reach_helper_keyboard_proc(int code, WPARAM wparam, LPAR
     event.down = key_down;
     event.up = key_up;
 
-    reach_helper_key_decision decision = reach_helper_handle_game_mode_key(&event);
-    if (decision == REACH_HELPER_KEY_CONSUME)
+    const int32_t injected = (keyboard->flags & LLKHF_INJECTED) != 0;
+    const int32_t ends_alt_tab =
+        g_hotkeys.alt_tab_active && event.key == REACH_SERVICE_HOTKEY_ALT && event.up;
+    if (injected && !ends_alt_tab)
+    {
+        return reach_helper_pass_key_event(code, wparam, lparam);
+    }
+
+    if (reach_helper_handle_key(&event) == REACH_HELPER_KEY_CONSUME)
     {
         return 1;
     }
-    if (decision == REACH_HELPER_KEY_PASS)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    if (!reach_helper_hotkey_is_modifier(event.key))
-    {
-        reach_helper_reconcile_modifier_state();
-    }
-
-    decision = reach_helper_handle_alt_tab_key(&event);
-    if (decision == REACH_HELPER_KEY_CONSUME)
-    {
-        return 1;
-    }
-    if (decision == REACH_HELPER_KEY_PASS)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    if (event.key == 0)
-    {
-        if (event.down && reach_helper_windows_key_down())
-        {
-            g_hotkeys.windows_key_used_as_chord = 1;
-        }
-
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    decision = reach_helper_handle_windows_key(&event);
-    if (decision == REACH_HELPER_KEY_CONSUME)
-    {
-        return 1;
-    }
-    if (decision == REACH_HELPER_KEY_PASS)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    if (event.down && reach_helper_windows_key_down())
-    {
-        g_hotkeys.windows_key_used_as_chord = 1;
-    }
-
-    decision = reach_helper_handle_owned_win_chord(&event);
-    if (decision == REACH_HELPER_KEY_CONSUME)
-    {
-        return 1;
-    }
-    if (decision == REACH_HELPER_KEY_PASS)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    decision = reach_helper_handle_modifier_key(&event);
-    if (decision == REACH_HELPER_KEY_CONSUME)
-    {
-        return 1;
-    }
-    if (decision == REACH_HELPER_KEY_PASS)
-    {
-        return reach_helper_pass_key_event(code, wparam, lparam);
-    }
-
-    reach_helper_append_hotkey(
-        event.key, event.down ? REACH_SERVICE_HOTKEY_PRESSED : REACH_SERVICE_HOTKEY_RELEASED,
-        reach_helper_hotkey_modifiers());
-
     return reach_helper_pass_key_event(code, wparam, lparam);
 }
 
@@ -536,6 +515,9 @@ static DWORD WINAPI reach_helper_hotkey_thread(void *param)
     g_hotkeys.thread_id = GetCurrentThreadId();
     g_hotkeys.hook =
         SetWindowsHookExW(WH_KEYBOARD_LL, reach_helper_keyboard_proc, GetModuleHandleW(nullptr), 0);
+    g_hotkeys.desktop_switch_hook =
+        SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr,
+                        reach_helper_hotkeys_desktop_switched, 0, 0, WINEVENT_OUTOFCONTEXT);
     reach_helper_touchpad_start();
 
     while (GetMessageW(&message, nullptr, 0, 0) > 0)
@@ -543,6 +525,12 @@ static DWORD WINAPI reach_helper_hotkey_thread(void *param)
         DispatchMessageW(&message);
     }
     reach_helper_touchpad_stop();
+
+    if (g_hotkeys.desktop_switch_hook != nullptr)
+    {
+        UnhookWinEvent(g_hotkeys.desktop_switch_hook);
+        g_hotkeys.desktop_switch_hook = nullptr;
+    }
 
     if (g_hotkeys.hook != nullptr)
     {

@@ -35,6 +35,8 @@ Open items only.
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
 - A capsule tick's `request_update` does not keep frames running (`host_update.cpp:158`). Audit CPU animations that rely on it.
+- Validate the key cleanup where it was not tested (the rest passed 2026-12-01): Shift and Windows held into and out of game mode, Escape during a three-finger swipe in game mode, and a key remapped to Alt.
+- `reachctl --start` refused with "Another shell is running in this session" while Reach owned both the shell window and `Shell_TrayWnd` (2026-12-01 23:50). An `explorer.exe /factory` folder process was running; suspect `reach_windows_other_shell_running` counts it. Unconfirmed; `reachctl` needs the owner.
 - `reach_frame_wait_tests` segfaults intermittently under `ctest` (14/20 runs on 2026-11-22 at `a0d362f`), never when run directly.
 - Retire-queue overflow: Clipboard leaks the payload (`clipboard_feature.cpp:287`); tray never releases the cached icon (`tray_win32.cpp:222`).
 - Parallel Windows-adapter builds contend for one PDB.

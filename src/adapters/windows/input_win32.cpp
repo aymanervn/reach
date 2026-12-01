@@ -32,11 +32,7 @@ struct reach_input_source
     HWND window;
     ATOM window_class;
     uint64_t last_hotkey_event;
-    int32_t alt_down;
-    int32_t shift_down;
     reach_input_switch_owner switch_owner;
-    int32_t windows_key_down;
-    int32_t windows_key_chord;
     uint32_t registered_media_hotkeys;
     reach_mouse_hook *pointer_hook;
     /* The hook runs on the shared hook thread, so the region table is shared with it. */
@@ -186,7 +182,12 @@ static void reach_input_reset_helper_hotkey_state(reach_input_source *source)
     }
 
     reach_input_reset_hotkey_state(source);
-    source->last_hotkey_event = 0;
+    uint32_t record_count = 0;
+    int32_t missed = 0;
+    uint64_t newest = 0;
+    (void)reach_service_shared_copy_hotkeys_since(0, nullptr, 0, &record_count, &missed, nullptr,
+                                                  &newest);
+    source->last_hotkey_event = newest;
 }
 
 static UINT reach_input_media_hotkey_vk(int hotkey_id)
@@ -329,31 +330,23 @@ static void reach_input_post_manipulation_changed(reach_input_source *source)
     }
 }
 
-static int32_t reach_input_hotkey_has_win_modifier(const reach_service_hotkey_record *record)
+static void reach_input_post_win_chord_event(reach_input_source *source,
+                                             const reach_service_hotkey_record *record)
 {
-    return record != nullptr && (record->modifiers & (REACH_SERVICE_MODIFIER_LEFT_WIN |
-                                                      REACH_SERVICE_MODIFIER_RIGHT_WIN)) != 0;
-}
-
-static int32_t reach_input_try_post_win_chord_event(reach_input_source *source,
-                                                    const reach_service_hotkey_record *record,
-                                                    int32_t pressed)
-{
-    if (source == nullptr || record == nullptr || !pressed ||
-        !reach_input_hotkey_has_win_modifier(record))
+    const uint32_t windows_modifiers =
+        REACH_SERVICE_MODIFIER_LEFT_WIN | REACH_SERVICE_MODIFIER_RIGHT_WIN;
+    if (record->action != REACH_SERVICE_HOTKEY_PRESSED ||
+        (record->modifiers & windows_modifiers) == 0)
     {
-        return 0;
+        return;
     }
 
     const reach_service_win_chord *entry =
         reach_service_find_win_chord(record->key, record->modifiers);
-    if (entry == nullptr)
+    if (entry != nullptr)
     {
-        return 0;
+        reach_input_post_ui_event(source, (reach_ui_event_type)entry->ui_event, 0);
     }
-    source->windows_key_chord = 1;
-    reach_input_post_ui_event(source, (reach_ui_event_type)entry->ui_event, 0);
-    return 1;
 }
 
 static void reach_input_reset_hotkey_state(reach_input_source *source)
@@ -367,10 +360,6 @@ static void reach_input_reset_hotkey_state(reach_input_source *source)
         reach_input_post_ui_event(source, REACH_UI_EVENT_APP_SWITCH_CANCEL, 0);
     }
     source->switch_owner = REACH_INPUT_SWITCH_OWNER_NONE;
-    source->alt_down = 0;
-    source->shift_down = 0;
-    source->windows_key_down = 0;
-    source->windows_key_chord = 0;
 }
 
 static int32_t reach_input_is_gesture_switch_event(uint32_t type)
@@ -423,18 +412,14 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
     switch (record->key)
     {
     case REACH_SERVICE_HOTKEY_ALT:
-        source->alt_down = pressed;
         if (!pressed && source->switch_owner == REACH_INPUT_SWITCH_OWNER_KEYBOARD)
         {
             source->switch_owner = REACH_INPUT_SWITCH_OWNER_NONE;
             reach_input_post_ui_event(source, REACH_UI_EVENT_APP_SWITCH_COMMIT, 0);
         }
         break;
-    case REACH_SERVICE_HOTKEY_SHIFT:
-        source->shift_down = pressed;
-        break;
     case REACH_SERVICE_HOTKEY_TAB:
-        if (pressed && (source->alt_down || (record->modifiers & REACH_SERVICE_MODIFIER_ALT) != 0))
+        if (pressed && (record->modifiers & REACH_SERVICE_MODIFIER_ALT) != 0)
         {
             if (source->switch_owner == REACH_INPUT_SWITCH_OWNER_GESTURE)
             {
@@ -446,8 +431,7 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
                 reach_input_post_ui_event(source, REACH_UI_EVENT_APP_SWITCH_BEGIN, 0);
                 break;
             }
-            int32_t shift_down =
-                source->shift_down || ((record->modifiers & REACH_SERVICE_MODIFIER_SHIFT) != 0);
+            int32_t shift_down = (record->modifiers & REACH_SERVICE_MODIFIER_SHIFT) != 0;
             reach_ui_event_type direction =
                 shift_down ? REACH_UI_EVENT_APP_SWITCH_PREVIOUS : REACH_UI_EVENT_APP_SWITCH_NEXT;
             reach_input_post_ui_event(source, direction, 0);
@@ -463,41 +447,14 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
     case REACH_SERVICE_HOTKEY_GESTURE:
         reach_input_handle_gesture(source, record->ui_event);
         break;
-    case REACH_SERVICE_HOTKEY_LEFT_WIN:
-    case REACH_SERVICE_HOTKEY_RIGHT_WIN:
-        if (source->switch_owner == REACH_INPUT_SWITCH_OWNER_KEYBOARD)
+    case REACH_SERVICE_HOTKEY_WINDOWS_TAP:
+        if (source->switch_owner != REACH_INPUT_SWITCH_OWNER_KEYBOARD)
         {
-            source->windows_key_down = 0;
-            source->windows_key_chord = 0;
-            break;
-        }
-        if (pressed)
-        {
-            source->windows_key_down = 1;
-            source->windows_key_chord = 0;
-        }
-        else if (source->windows_key_down)
-        {
-            int32_t chord = source->windows_key_chord ||
-                            ((record->modifiers & REACH_SERVICE_MODIFIER_CHORD) != 0);
-            source->windows_key_down = 0;
-            source->windows_key_chord = 0;
-            if (!chord)
-            {
-                reach_input_post_ui_event(source, REACH_UI_EVENT_WINDOWS_KEY, 0);
-            }
+            reach_input_post_ui_event(source, REACH_UI_EVENT_WINDOWS_KEY, 0);
         }
         break;
     default:
-
-        if (!reach_input_try_post_win_chord_event(source, record, pressed))
-        {
-            if ((pressed && source->windows_key_down) ||
-                (!pressed && reach_input_hotkey_has_win_modifier(record)))
-            {
-                source->windows_key_chord = 1;
-            }
-        }
+        reach_input_post_win_chord_event(source, record);
         break;
     }
 }
@@ -513,10 +470,9 @@ static void reach_input_process_shared_hotkeys(reach_input_source *source)
     uint32_t record_count = 0;
     int32_t missed = 0;
     uint64_t first_available = 0;
-    uint64_t last_available = 0;
-    if (reach_service_shared_copy_hotkeys_since(
-            source->last_hotkey_event, records, REACH_SERVICE_HOTKEY_QUEUE_CAPACITY, &record_count,
-            &missed, &first_available, &last_available) != REACH_OK)
+    if (reach_service_shared_copy_hotkeys_since(source->last_hotkey_event, records,
+                                                REACH_SERVICE_HOTKEY_QUEUE_CAPACITY, &record_count,
+                                                &missed, &first_available, nullptr) != REACH_OK)
     {
         return;
     }
@@ -676,6 +632,7 @@ static reach_result reach_input_start(reach_input_source *source,
     }
 
     (void)reach_service_shared_reader_subscribe(reach_input_shared_callback, source);
+    reach_input_reset_helper_hotkey_state(source);
     reach_input_register_media_hotkeys(source);
     return REACH_OK;
 }

@@ -15,7 +15,6 @@ static const USHORT REACH_HELPER_HID_USAGE_TOUCHPAD = 0x05;
 struct reach_helper_touchpad
 {
     HWND window;
-    HWINEVENTHOOK desktop_switch_hook;
     reach_touchpad_reports *reports;
     reach_touchpad_swipe swipe;
 };
@@ -34,7 +33,12 @@ static void reach_helper_touchpad_handle_frame(const reach_touchpad_frame *frame
     }
 }
 
-static void reach_helper_touchpad_cancel_switch(void)
+int32_t reach_helper_touchpad_switching(void)
+{
+    return reach_touchpad_swipe_switching(&g_touchpad.swipe);
+}
+
+void reach_helper_touchpad_cancel_switch(void)
 {
     /* Never leave reach.exe with a switcher only this swipe could close. */
     if (reach_touchpad_swipe_switching(&g_touchpad.swipe))
@@ -62,22 +66,6 @@ static LRESULT CALLBACK reach_helper_touchpad_window_proc(HWND hwnd, UINT messag
         /* DefWindowProc releases the raw input buffer. */
     }
     return DefWindowProcW(hwnd, message, wparam, lparam);
-}
-
-static void CALLBACK reach_helper_touchpad_desktop_switched(HWINEVENTHOOK hook, DWORD event,
-                                                            HWND hwnd, LONG object, LONG child,
-                                                            DWORD thread, DWORD time)
-{
-    (void)hook;
-    (void)event;
-    (void)hwnd;
-    (void)object;
-    (void)child;
-    (void)thread;
-    (void)time;
-    /* UAC prompts and Ctrl+Alt+Del show the secure desktop without locking the session; no
-       touchpad reports arrive there, so the fingers' lift would never be seen. */
-    reach_helper_touchpad_cancel_switch();
 }
 
 void reach_helper_touchpad_start(void)
@@ -118,18 +106,11 @@ void reach_helper_touchpad_start(void)
     /* Machines without a precision touchpad simply never send reports. */
     (void)RegisterRawInputDevices(&device, 1, sizeof(device));
     (void)WTSRegisterSessionNotification(g_touchpad.window, NOTIFY_FOR_THIS_SESSION);
-    g_touchpad.desktop_switch_hook =
-        SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr,
-                        reach_helper_touchpad_desktop_switched, 0, 0, WINEVENT_OUTOFCONTEXT);
 }
 
 void reach_helper_touchpad_stop(void)
 {
     reach_helper_touchpad_cancel_switch();
-    if (g_touchpad.desktop_switch_hook != nullptr)
-    {
-        UnhookWinEvent(g_touchpad.desktop_switch_hook);
-    }
     if (g_touchpad.window != nullptr)
     {
         (void)WTSUnRegisterSessionNotification(g_touchpad.window);

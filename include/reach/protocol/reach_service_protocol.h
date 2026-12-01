@@ -99,6 +99,7 @@ enum reach_service_hotkey_key : uint32_t
     REACH_SERVICE_HOTKEY_S = 14,
     /* Not a key: a recognized touchpad gesture whose reach_ui_event_type is in ui_event. */
     REACH_SERVICE_HOTKEY_GESTURE = 15,
+    REACH_SERVICE_HOTKEY_WINDOWS_TAP = 16,
 };
 
 enum reach_service_hotkey_action : uint32_t
@@ -113,7 +114,6 @@ enum reach_service_hotkey_modifier : uint32_t
     REACH_SERVICE_MODIFIER_SHIFT = 1u << 1,
     REACH_SERVICE_MODIFIER_LEFT_WIN = 1u << 2,
     REACH_SERVICE_MODIFIER_RIGHT_WIN = 1u << 3,
-    REACH_SERVICE_MODIFIER_CHORD = 1u << 4,
 };
 
 typedef struct reach_service_win_chord
