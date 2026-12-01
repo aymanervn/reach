@@ -68,6 +68,7 @@ extern "C"
         float notch_center_x;
         int32_t notch_side;
         float dpi_scale;
+        float corner_radius;
         reach_color background_color_override;
         int32_t has_background_color_override;
         int32_t hide_notch;

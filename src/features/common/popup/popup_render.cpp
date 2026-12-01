@@ -302,13 +302,19 @@ float reach_popup_clamp_notch_center_scaled(float notch_center_x, float width, f
     return notch_center_x;
 }
 
+static float reach_popup_input_radius(const reach_popup_background_input *input)
+{
+    return input->corner_radius > 0.0f ? input->corner_radius
+                                       : reach_popup_radius_scaled(input->theme, input->dpi_scale);
+}
+
 static reach_render_command reach_popup_shape(const reach_popup_background_input *input)
 {
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_NOTCHED_ROUNDED_RECT;
     shape.rect.width = input->bounds.width;
     shape.rect.height = input->bounds.height;
-    shape.radius = reach_popup_radius_scaled(input->theme, input->dpi_scale);
+    shape.radius = reach_popup_input_radius(input);
     shape.notch_center_x = reach_popup_clamp_notch_center_scaled(
         input->notch_center_x, input->bounds.width, input->dpi_scale);
     shape.notch_width = reach_popup_notch_width_scaled(input->dpi_scale);
@@ -402,7 +408,7 @@ reach_result reach_popup_push_height_background(const reach_popup_background_inp
     source.parent_id = parent_id;
     source.bounds = {-pad.left, -pad.top, ceilf(input->bounds.width + pad.left + pad.right), 0};
     reach_popup_background_input shape = *input;
-    float radius = reach_popup_radius_scaled(input->theme, input->dpi_scale);
+    float radius = reach_popup_input_radius(input);
     float extent = reach_theme_shadow_extent(&input->theme->shadow, input->dpi_scale);
     float notch = reach_popup_notch_height_scaled(input->dpi_scale);
     reach_render_stretch stretch = {};
@@ -546,7 +552,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
          height_minimum <= 0 || height_maximum > input->bounds.height))
         return REACH_INVALID_ARGUMENT;
     bool height_changes = height_minimum != height_maximum;
-    float radius = reach_popup_radius_scaled(input->theme, input->dpi_scale);
+    float radius = reach_popup_input_radius(input);
     float notch_height = reach_popup_notch_height_scaled(input->dpi_scale);
     if (input->bounds.height <= notch_height)
         return REACH_INVALID_ARGUMENT;
