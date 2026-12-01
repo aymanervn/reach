@@ -4,6 +4,8 @@
 #include "reach/support/search_types.h"
 
 #include <windows.h>
+#include <shlobj.h>
+#include <shobjidl.h>
 
 #include <new>
 #include <memory>
@@ -11,10 +13,9 @@
 
 static const size_t REACH_CATALOG_ENTRY_CAP = 4096;
 
-struct reach_windows_search_catalog
+struct reach_windows_search_names
 {
     std::vector<reach_search_name_entry> entries;
-    int32_t built;
 };
 
 static uint16_t reach_catalog_lower(uint16_t ch)
@@ -78,23 +79,15 @@ static int32_t reach_catalog_is_packaged_path(const uint16_t *path)
     return 0;
 }
 
-static void reach_catalog_append(reach_windows_search_catalog *catalog, const uint16_t *name,
+static void reach_catalog_append(reach_windows_search_names *names, const uint16_t *name,
                                  const uint16_t *path, const uint16_t *arguments,
-                                 const uint16_t *app_user_model_id, reach_search_name_kind kind,
-                                 size_t alias_index = 0, int32_t has_alias = 0)
+                                 const uint16_t *app_user_model_id, const uint16_t *icon_ref,
+                                 reach_search_name_kind kind, size_t alias_index = 0,
+                                 int32_t has_alias = 0)
 {
-    if (catalog->entries.size() >= REACH_CATALOG_ENTRY_CAP)
+    if (names->entries.size() >= REACH_CATALOG_ENTRY_CAP)
     {
         return;
-    }
-
-    for (const reach_search_name_entry &existing : catalog->entries)
-    {
-        if (reach_catalog_equals_ci(existing.path, path) &&
-            reach_catalog_equals_ci(existing.arguments, arguments))
-        {
-            return;
-        }
     }
 
     reach_search_name_entry entry = {};
@@ -102,13 +95,34 @@ static void reach_catalog_append(reach_windows_search_catalog *catalog, const ui
     reach_copy_utf16(entry.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
     reach_copy_utf16(entry.arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY, arguments);
     reach_copy_utf16(entry.app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY, app_user_model_id);
+    reach_copy_utf16(entry.icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY, icon_ref);
     entry.kind = kind;
     entry.alias_index = alias_index;
     entry.has_alias = has_alias;
-    catalog->entries.push_back(entry);
+
+    for (reach_search_name_entry &existing : names->entries)
+    {
+        if (reach_catalog_equals_ci(existing.path, entry.path) &&
+            reach_catalog_equals_ci(existing.arguments, entry.arguments))
+        {
+            return;
+        }
+        if (existing.kind != kind && existing.kind != REACH_SEARCH_NAME_SYSTEM_FILE &&
+            kind != REACH_SEARCH_NAME_SYSTEM_FILE &&
+            reach_catalog_equals_ci(existing.name, entry.name))
+        {
+            if (existing.icon_ref[0] == 0)
+            {
+                reach_copy_utf16(existing.icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                                 entry.icon_ref);
+            }
+            return;
+        }
+    }
+    names->entries.push_back(entry);
 }
 
-static void reach_catalog_build_aliases(reach_windows_search_catalog *catalog,
+static void reach_catalog_build_aliases(reach_windows_search_names *names,
                                         const wchar_t *system_directory)
 {
     size_t count = reach_search_alias_count();
@@ -154,12 +168,12 @@ static void reach_catalog_build_aliases(reach_windows_search_catalog *catalog,
         reach_copy_ascii_to_utf16(name, REACH_SEARCH_RESULT_NAME_CAPACITY, alias->display);
         reach_copy_ascii_to_utf16(arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
                                   alias->arguments);
-        reach_catalog_append(catalog, name, path, arguments, nullptr, REACH_SEARCH_NAME_TOOL, index,
-                             1);
+        reach_catalog_append(names, name, path, arguments, nullptr, nullptr, REACH_SEARCH_NAME_TOOL,
+                             index, 1);
     }
 }
 
-static void reach_catalog_build_system_pattern(reach_windows_search_catalog *catalog,
+static void reach_catalog_build_system_pattern(reach_windows_search_names *names,
                                                const wchar_t *system_directory,
                                                const wchar_t *pattern)
 {
@@ -190,15 +204,15 @@ static void reach_catalog_build_system_pattern(reach_windows_search_catalog *cat
         {
             continue;
         }
-        reach_catalog_append(catalog, reinterpret_cast<const uint16_t *>(found.cFileName),
+        reach_catalog_append(names, reinterpret_cast<const uint16_t *>(found.cFileName),
                              reinterpret_cast<const uint16_t *>(combined), nullptr, nullptr,
-                             REACH_SEARCH_NAME_SYSTEM_FILE);
+                             nullptr, REACH_SEARCH_NAME_SYSTEM_FILE);
     } while (FindNextFileW(handle, &found));
 
     FindClose(handle);
 }
 
-static void reach_catalog_build_app_paths(reach_windows_search_catalog *catalog, HKEY root)
+static void reach_catalog_build_app_paths(reach_windows_search_names *names, HKEY root)
 {
     static const wchar_t key_path[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths";
 
@@ -269,92 +283,111 @@ static void reach_catalog_build_app_paths(reach_windows_search_catalog *catalog,
             continue;
         }
 
-        reach_catalog_append(catalog, reach_catalog_file_name(path), path, nullptr, nullptr,
+        reach_catalog_append(names, reach_catalog_file_name(path), path, nullptr, nullptr, nullptr,
                              REACH_SEARCH_NAME_SYSTEM_FILE);
     }
 
     RegCloseKey(key);
 }
 
-static void reach_catalog_build(reach_windows_search_catalog *catalog)
+static void reach_catalog_build_control_panel(reach_windows_search_names *names,
+                                              const wchar_t *system_directory)
 {
-    if (catalog->built)
+    HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(com_result) && com_result != RPC_E_CHANGED_MODE)
     {
         return;
     }
-    catalog->built = 1;
 
+    wchar_t control[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
+    IShellItem *folder = nullptr;
+    IEnumShellItems *items = nullptr;
+    if (_snwprintf_s(control, REACH_SEARCH_RESULT_PATH_CAPACITY, _TRUNCATE, L"%s\\control.exe",
+                     system_directory) >= 0 &&
+        SUCCEEDED(SHCreateItemFromParsingName(L"shell:ControlPanelFolder", nullptr,
+                                              IID_PPV_ARGS(&folder))) &&
+        SUCCEEDED(folder->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(&items))))
+    {
+        IShellItem *item = nullptr;
+        while (items->Next(1, &item, nullptr) == S_OK)
+        {
+            PWSTR name = nullptr;
+            PWSTR parsing_name = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) &&
+                SUCCEEDED(item->GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING, &parsing_name)) &&
+                name[0] != 0)
+            {
+                const wchar_t *id = wcsrchr(parsing_name, L'{');
+                wchar_t key[96] = {};
+                wchar_t canonical[96] = {};
+                wchar_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY] = {};
+                DWORD bytes = sizeof(canonical);
+                if (id != nullptr && _snwprintf_s(key, 96, _TRUNCATE, L"CLSID\\%s", id) >= 0 &&
+                    RegGetValueW(HKEY_CLASSES_ROOT, key, L"System.ApplicationName", RRF_RT_REG_SZ,
+                                 nullptr, canonical, &bytes) == ERROR_SUCCESS &&
+                    _snwprintf_s(arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY, _TRUNCATE,
+                                 L"/name %s", canonical) >= 0)
+                {
+                    reach_catalog_append(names, reinterpret_cast<const uint16_t *>(name),
+                                         reinterpret_cast<const uint16_t *>(control),
+                                         reinterpret_cast<const uint16_t *>(arguments), nullptr,
+                                         reinterpret_cast<const uint16_t *>(parsing_name),
+                                         REACH_SEARCH_NAME_PAGE);
+                }
+            }
+            CoTaskMemFree(parsing_name);
+            CoTaskMemFree(name);
+            item->Release();
+            item = nullptr;
+        }
+    }
+    if (items != nullptr)
+    {
+        items->Release();
+    }
+    if (folder != nullptr)
+    {
+        folder->Release();
+    }
+    if (SUCCEEDED(com_result))
+    {
+        CoUninitialize();
+    }
+}
+
+reach_result reach_windows_list_search_names(reach_search_name_visit visit, void *user)
+{
     wchar_t system_directory[MAX_PATH] = {};
+    if (visit == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
     if (GetSystemDirectoryW(system_directory, MAX_PATH) == 0)
     {
-        return;
+        return REACH_ERROR;
     }
 
-    reach_catalog_build_aliases(catalog, system_directory);
-    reach_catalog_build_system_pattern(catalog, system_directory, L"*.msc");
-    reach_catalog_build_system_pattern(catalog, system_directory, L"*.cpl");
-    reach_catalog_build_app_paths(catalog, HKEY_LOCAL_MACHINE);
-    reach_catalog_build_app_paths(catalog, HKEY_CURRENT_USER);
+    reach_windows_search_names names = {};
+    reach_catalog_build_aliases(&names, system_directory);
+    reach_catalog_build_control_panel(&names, system_directory);
+    reach_catalog_build_system_pattern(&names, system_directory, L"*.msc");
+    reach_catalog_build_system_pattern(&names, system_directory, L"*.cpl");
+    reach_catalog_build_app_paths(&names, HKEY_LOCAL_MACHINE);
+    reach_catalog_build_app_paths(&names, HKEY_CURRENT_USER);
 
     std::unique_ptr<reach_installed_app_list> apps(new (std::nothrow) reach_installed_app_list());
-    if (apps != nullptr && reach_windows_collect_installed_apps(apps.get()) == REACH_OK)
+    if (apps != nullptr && reach_windows_collect_installed_apps(apps.get(), 0) == REACH_OK)
     {
         for (size_t index = 0; index < apps->count; ++index)
         {
             const reach_installed_app *app = &apps->entries[index];
-            reach_catalog_append(catalog, app->display_name, app->launch_path, nullptr,
-                                 app->app_user_model_id, REACH_SEARCH_NAME_APP);
+            reach_catalog_append(&names, app->display_name, app->launch_path, nullptr,
+                                 app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP);
         }
     }
-}
-
-reach_result reach_windows_search_catalog_create(reach_windows_search_catalog **out_catalog)
-{
-    if (out_catalog == nullptr)
+    for (const reach_search_name_entry &entry : names.entries)
     {
-        return REACH_INVALID_ARGUMENT;
+        visit(user, &entry);
     }
-
-    reach_windows_search_catalog *catalog = new (std::nothrow) reach_windows_search_catalog();
-    if (catalog == nullptr)
-    {
-        return REACH_ERROR;
-    }
-    catalog->built = 0;
-    *out_catalog = catalog;
     return REACH_OK;
-}
-
-void reach_windows_search_catalog_destroy(reach_windows_search_catalog *catalog)
-{
-    delete catalog;
-}
-
-size_t reach_windows_search_catalog_collect(reach_windows_search_catalog *catalog,
-                                            const uint16_t *query,
-                                            reach_search_candidate *out_candidates, size_t capacity)
-{
-    if (catalog == nullptr || query == nullptr || query[0] == 0 || out_candidates == nullptr ||
-        capacity == 0)
-    {
-        return 0;
-    }
-
-    reach_catalog_build(catalog);
-
-    std::vector<reach_search_candidate> matches;
-    for (const reach_search_name_entry &entry : catalog->entries)
-    {
-        reach_search_candidate candidate = {};
-        if (reach_search_name_match(&entry, query, &candidate))
-        {
-            matches.push_back(candidate);
-        }
-    }
-    size_t count = reach_search_rank_candidates(query, matches.data(), matches.size(), capacity);
-    for (size_t index = 0; index < count; ++index)
-    {
-        out_candidates[index] = matches[index];
-    }
-    return count;
 }

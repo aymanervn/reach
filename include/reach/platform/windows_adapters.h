@@ -113,7 +113,8 @@ extern "C"
 
     reach_result reach_windows_create_startup_apps(reach_startup_apps_port *out_port);
     reach_result reach_windows_create_installed_apps(reach_installed_apps_port *out_port);
-    reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_list);
+    reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_list,
+                                                      int32_t include_management);
     size_t reach_windows_collect_startup_apps(reach_app_launch_request *out_requests,
                                               size_t capacity);
     reach_result reach_windows_collect_taskbar_pins(reach_pinned_app_model *out_pins,

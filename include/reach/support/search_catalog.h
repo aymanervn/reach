@@ -33,6 +33,7 @@ extern "C"
         uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY];
         uint16_t app_user_model_id[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
         reach_search_name_kind kind;
         size_t alias_index;
         int32_t has_alias;

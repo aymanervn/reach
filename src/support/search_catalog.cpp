@@ -188,6 +188,8 @@ int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint
                      entry->arguments);
     reach_copy_utf16(out_candidate->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
                      entry->app_user_model_id);
+    reach_copy_utf16(out_candidate->icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                     entry->icon_ref[0] != 0 ? entry->icon_ref : entry->path);
     out_candidate->kind = entry->kind == REACH_SEARCH_NAME_SYSTEM_FILE
                               ? reach_search_classify_result(entry->path, 0)
                               : REACH_SEARCH_RESULT_APP;

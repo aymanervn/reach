@@ -13,6 +13,13 @@ static constexpr size_t reach_launcher_row_window = REACH_LAUNCHER_ROW_CAPACITY 
 #include "reach/core/blink.h"
 #include "reach/support/util.h"
 
+struct reach_launcher_found
+{
+    reach_search_candidate results[REACH_SEARCH_MAX_RESULTS];
+    size_t count;
+    int32_t ready;
+};
+
 struct reach_launcher
 {
     reach_motion body_height;
@@ -46,6 +53,10 @@ struct reach_launcher
     reach_launcher_state state;
     reach_search_service *search;
     uint32_t search_generation;
+    reach_launcher_found names;
+    reach_launcher_found files;
+    int32_t files_error;
+    reach_search_candidate merged[REACH_SEARCH_MERGE_CAPACITY];
     reach_icon_service *icons;
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
     reach_launcher_layout pointer_layout;
@@ -639,7 +650,9 @@ reach_result reach_launcher_set_results_state(reach_launcher_state *state,
         reach_launcher_result *result = &state->model.results[index];
         reach_copy_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, results[index].name);
         reach_copy_utf16(result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY, results[index].path);
-        reach_copy_utf16(result->icon_path, REACH_SEARCH_RESULT_PATH_CAPACITY, results[index].path);
+        reach_copy_utf16(result->icon_path, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                         results[index].icon_ref[0] != 0 ? results[index].icon_ref
+                                                         : results[index].path);
         result->visual_kind = results[index].kind;
         result->action = REACH_LAUNCHER_RESULT_OPEN_SEARCH;
         result->payload.search = results[index];
@@ -810,6 +823,7 @@ int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
     if (open)
     {
         (void)reach_launcher_open_state(&launcher->state);
+        (void)reach_launcher_start(launcher);
         reach_launcher_reset_text_edit(launcher);
     }
     else
@@ -913,7 +927,16 @@ static reach_result reach_launcher_submit_search(reach_launcher *launcher)
         return REACH_INVALID_ARGUMENT;
     }
     uint32_t generation = ++launcher->search_generation;
+    launcher->names.ready = 0;
+    launcher->files.ready = 0;
     return reach_search_service_submit(launcher->search, launcher->state.model.query, generation);
+}
+
+reach_result reach_launcher_start(reach_launcher *launcher)
+{
+    return launcher != nullptr && launcher->search != nullptr
+               ? reach_search_service_refresh_names(launcher->search)
+               : REACH_OK;
 }
 
 void reach_launcher_cancel_search(reach_launcher *launcher)
@@ -923,33 +946,37 @@ void reach_launcher_cancel_search(reach_launcher *launcher)
         return;
     }
     ++launcher->search_generation;
+    launcher->names.ready = 0;
+    launcher->files.ready = 0;
     if (launcher->search != nullptr)
     {
         reach_search_service_cancel(launcher->search);
     }
 }
 
-int32_t reach_launcher_take_search_results(reach_launcher *launcher,
-                                           reach_search_candidate *out_results, size_t *out_count,
-                                           int32_t *out_error)
+static int32_t reach_launcher_take_found(reach_launcher *launcher)
 {
-    if (launcher == nullptr || launcher->search == nullptr || out_results == nullptr ||
-        out_count == nullptr)
-    {
-        return 0;
-    }
     uint32_t generation = 0;
-    if (!reach_search_service_take_completed(launcher->search, &generation, out_results, out_count,
-                                             out_error))
+    int32_t taken = 0;
+    if (launcher->search == nullptr)
     {
         return 0;
     }
-
-    if (generation != launcher->search_generation || !launcher->state.model.open)
+    if (reach_search_service_take_names(launcher->search, &generation, launcher->names.results,
+                                        &launcher->names.count) &&
+        generation == launcher->search_generation)
     {
-        return 0;
+        launcher->names.ready = 1;
+        taken = 1;
     }
-    return 1;
+    if (reach_search_service_take_files(launcher->search, &generation, launcher->files.results,
+                                        &launcher->files.count, &launcher->files_error) &&
+        generation == launcher->search_generation)
+    {
+        launcher->files.ready = 1;
+        taken = 1;
+    }
+    return taken && launcher->state.model.open;
 }
 
 const reach_ui_event_type *reach_launcher_activation_events(size_t *out_count)
@@ -1089,15 +1116,16 @@ static void reach_launcher_capsule_reset(void *capsule)
 
 static int32_t reach_launcher_drain_search_results(reach_launcher *launcher)
 {
-    reach_search_candidate results[REACH_SEARCH_MAX_RESULTS] = {};
-    size_t count = 0;
-    int32_t error = 0;
-    if (!reach_launcher_take_search_results(launcher, results, &count, &error))
+    if (launcher == nullptr || !reach_launcher_take_found(launcher) || !launcher->names.ready ||
+        !launcher->files.ready)
     {
         return 0;
     }
-    (void)reach_launcher_set_results(launcher, results, count);
-    reach_launcher_set_search_error(launcher, error);
+    size_t count = reach_search_merge_candidates(
+        launcher->state.model.query, launcher->names.results, launcher->names.count,
+        launcher->files.results, launcher->files.count, launcher->merged);
+    (void)reach_launcher_set_results(launcher, launcher->merged, count);
+    reach_launcher_set_search_error(launcher, launcher->files_error && launcher->names.count == 0);
     return 1;
 }
 

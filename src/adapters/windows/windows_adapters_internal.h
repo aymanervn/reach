@@ -94,14 +94,7 @@ extern "C"
     reach_result reach_windows_create_wifi(reach_wifi_port *out_port);
     reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port);
 
-    typedef struct reach_windows_search_catalog reach_windows_search_catalog;
-
-    reach_result reach_windows_search_catalog_create(reach_windows_search_catalog **out_catalog);
-    void reach_windows_search_catalog_destroy(reach_windows_search_catalog *catalog);
-    size_t reach_windows_search_catalog_collect(reach_windows_search_catalog *catalog,
-                                                const uint16_t *query,
-                                                reach_search_candidate *out_candidates,
-                                                size_t capacity);
+    reach_result reach_windows_list_search_names(reach_search_name_visit visit, void *user);
     reach_result reach_windows_create_app_launcher(reach_app_launcher_port *out_port);
     reach_result
     reach_windows_create_application_resolver(reach_application_resolver_port *out_port);
@@ -159,7 +152,8 @@ extern "C"
     reach_result reach_windows_default_config_path(uint16_t *path, uint32_t path_count);
     reach_result reach_windows_create_startup_apps(reach_startup_apps_port *out_port);
     reach_result reach_windows_create_installed_apps(reach_installed_apps_port *out_port);
-    reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_list);
+    reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_list,
+                                                      int32_t include_management);
     size_t reach_windows_collect_startup_apps(reach_app_launch_request *out_requests,
                                               size_t capacity);
     reach_result reach_windows_collect_taskbar_pins(reach_pinned_app_model *out_pins,

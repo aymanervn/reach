@@ -18,9 +18,6 @@ typedef struct reach_launcher_text_event_result
 
 void reach_launcher_handle_text_event(reach_launcher *launcher, const reach_ui_event *event,
                                       reach_launcher_text_event_result *out_result);
-int32_t reach_launcher_take_search_results(reach_launcher *launcher,
-                                           reach_search_candidate *out_results, size_t *out_count,
-                                           int32_t *out_error);
 reach_icon_service *reach_launcher_icons(reach_launcher *launcher);
 uint32_t reach_launcher_search_generation(const reach_launcher *launcher);
 void reach_launcher_set_retained_supported(reach_launcher *launcher, int32_t supported);

@@ -17,6 +17,7 @@ extern "C"
 #define REACH_SEARCH_SCROLL_STEP 4
 #define REACH_SEARCH_MAX_RESULTS 50
 #define REACH_SEARCH_RANK_CANDIDATE_CAP 1024
+#define REACH_SEARCH_MERGE_CAPACITY (REACH_SEARCH_MAX_RESULTS * 2)
 
     typedef enum reach_search_result_kind
     {
@@ -70,6 +71,7 @@ extern "C"
         uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY];
         uint16_t app_user_model_id[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
         reach_search_result_kind kind;
         int32_t source;
         int32_t match_tier;
@@ -108,6 +110,11 @@ extern "C"
 
     size_t reach_search_rank_candidates(const uint16_t *query, reach_search_candidate *candidates,
                                         size_t candidate_count, size_t max_results);
+
+    size_t reach_search_merge_candidates(const uint16_t *query, const reach_search_candidate *names,
+                                         size_t name_count, const reach_search_candidate *files,
+                                         size_t file_count,
+                                         reach_search_candidate out[REACH_SEARCH_MERGE_CAPACITY]);
 
 #ifdef __cplusplus
 }

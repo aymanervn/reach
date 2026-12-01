@@ -197,6 +197,11 @@ static reach_result reach_feature_start_quick_settings(void *capsule)
     return REACH_OK;
 }
 
+static reach_result reach_feature_start_launcher(void *capsule)
+{
+    return reach_launcher_start(static_cast<reach_launcher *>(capsule));
+}
+
 static void reach_feature_stop_launcher(void *capsule)
 {
     reach_launcher_cancel_search(static_cast<reach_launcher *>(capsule));
@@ -1684,6 +1689,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                                   reach_feature_destroy<reach_launcher, reach_launcher_destroy>};
             definition.lifecycle.attach = reach_feature_attach_launcher;
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_launcher>;
+            definition.lifecycle.start = reach_feature_start_launcher;
             definition.lifecycle.stop = reach_feature_stop_launcher;
             definition.capsule_ops = reach_launcher_capsule_ops();
             definition.surface_ops = &reach_launcher_surface_ops;

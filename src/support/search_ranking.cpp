@@ -1,5 +1,7 @@
 #include "reach/support/search_types.h"
 
+#include "reach/support/util.h"
+
 static uint16_t reach_search_ascii_lower(uint16_t ch)
 {
     return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
@@ -519,4 +521,44 @@ size_t reach_search_rank_candidates(const uint16_t *query, reach_search_candidat
         ++matched_count;
     }
     return matched_count;
+}
+
+size_t reach_search_merge_candidates(const uint16_t *query, const reach_search_candidate *names,
+                                     size_t name_count, const reach_search_candidate *files,
+                                     size_t file_count,
+                                     reach_search_candidate out[REACH_SEARCH_MERGE_CAPACITY])
+{
+    if (query == nullptr || out == nullptr || (names == nullptr && name_count > 0) ||
+        (files == nullptr && file_count > 0))
+    {
+        return 0;
+    }
+    if (name_count > REACH_SEARCH_MAX_RESULTS)
+    {
+        name_count = REACH_SEARCH_MAX_RESULTS;
+    }
+    if (file_count > REACH_SEARCH_MAX_RESULTS)
+    {
+        file_count = REACH_SEARCH_MAX_RESULTS;
+    }
+
+    size_t count = 0;
+    for (size_t index = 0; index < name_count; ++index)
+    {
+        out[count++] = names[index];
+    }
+    for (size_t index = 0; index < file_count; ++index)
+    {
+        int32_t listed = 0;
+        for (size_t scan = 0; scan < name_count && !listed; ++scan)
+        {
+            listed = names[scan].arguments[0] == 0 &&
+                     reach_path_equals(names[scan].path, files[index].path);
+        }
+        if (!listed)
+        {
+            out[count++] = files[index];
+        }
+    }
+    return reach_search_rank_candidates(query, out, count, REACH_SEARCH_MAX_RESULTS);
 }

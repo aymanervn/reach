@@ -21,7 +21,6 @@ struct reach_search_provider
 {
     HANDLE pipe;
     HANDLE io_event;
-    reach_windows_search_catalog *catalog;
     reach_search_candidate results[REACH_SEARCH_MAX_RESULTS];
     size_t result_count;
 };
@@ -353,14 +352,6 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
     std::vector<reach_search_candidate> candidates;
     candidates.reserve(REACH_RETRIEVER_REQUEST_CAP);
 
-    reach_search_candidate catalog_candidates[REACH_SEARCH_MAX_RESULTS] = {};
-    size_t catalog_count = reach_windows_search_catalog_collect(
-        provider->catalog, query, catalog_candidates, REACH_SEARCH_MAX_RESULTS);
-    for (size_t index = 0; index < catalog_count; ++index)
-    {
-        candidates.push_back(catalog_candidates[index]);
-    }
-
     uint64_t deadline_ms = GetTickCount64() + REACH_RETRIEVER_QUERY_BUDGET_MS;
     uint32_t modes = reach_retriever_select_modes(query);
     int32_t any_pass_ok = 0;
@@ -381,7 +372,7 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
                                                &candidates) == REACH_OK;
     }
 
-    if (!any_pass_ok && catalog_count == 0)
+    if (!any_pass_ok)
     {
         return REACH_ERROR;
     }
@@ -392,10 +383,6 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
     for (size_t index = 0; index < count; ++index)
     {
         provider->results[index] = candidates[index];
-        if (provider->results[index].source != REACH_SEARCH_SOURCE_INDEX)
-        {
-            continue;
-        }
         DWORD attributes =
             GetFileAttributesW(reinterpret_cast<LPCWSTR>(provider->results[index].path));
         provider->results[index].is_directory =
@@ -405,6 +392,12 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
     }
 
     return REACH_OK;
+}
+
+static reach_result reach_search_retriever_list_names(reach_search_provider *,
+                                                      reach_search_name_visit visit, void *user)
+{
+    return reach_windows_list_search_names(visit, user);
 }
 
 static size_t reach_search_retriever_result_count(const reach_search_provider *provider)
@@ -447,7 +440,6 @@ static void reach_search_retriever_destroy(reach_search_provider *provider)
     {
         CloseHandle(provider->io_event);
     }
-    reach_windows_search_catalog_destroy(provider->catalog);
     delete provider;
 }
 
@@ -471,14 +463,9 @@ reach_result reach_windows_create_search_provider(reach_search_provider_port *ou
         delete provider;
         return REACH_ERROR;
     }
-    if (reach_windows_search_catalog_create(&provider->catalog) != REACH_OK)
-    {
-        CloseHandle(provider->io_event);
-        delete provider;
-        return REACH_ERROR;
-    }
 
     out_port->provider = provider;
+    out_port->ops.list_names = reach_search_retriever_list_names;
     out_port->ops.query = reach_search_retriever_query;
     out_port->ops.result_count = reach_search_retriever_result_count;
     out_port->ops.result_at = reach_search_retriever_result_at;

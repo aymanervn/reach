@@ -56,6 +56,7 @@ extern "C"
 
     void reach_launcher_attach_icons(reach_launcher *launcher, reach_icon_service *icons);
     void reach_launcher_set_terminal_icon_ref(reach_launcher *launcher, const uint16_t *icon_ref);
+    reach_result reach_launcher_start(reach_launcher *launcher);
     void reach_launcher_cancel_search(reach_launcher *launcher);
 
     const reach_ui_event_type *reach_launcher_activation_events(size_t *out_count);

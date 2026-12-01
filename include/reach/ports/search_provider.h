@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "reach/support/search_catalog.h"
 #include "reach/support/search_types.h"
 #include "reach/support/util.h"
 
@@ -27,8 +28,12 @@ extern "C"
         int32_t score;
     } reach_search_result;
 
+    typedef void (*reach_search_name_visit)(void *user, const reach_search_name_entry *entry);
+
     typedef struct reach_search_provider_ops
     {
+        reach_result (*list_names)(reach_search_provider *provider, reach_search_name_visit visit,
+                                   void *user);
         reach_result (*query)(reach_search_provider *provider, const uint16_t *query);
         size_t (*result_count)(const reach_search_provider *provider);
         reach_result (*result_at)(const reach_search_provider *provider, size_t index,
