@@ -13,7 +13,7 @@
 
 - On a composed or mapped motion (`reach_motion_affine` on a mapped motion, `reach_motion_combine`, `reach_motion_min`/`max`, `reach_motion_clamp`, layout-progress channels), `.from`/`.to` are the underlying progress, not the output. Read the settled value with `reach_motion_value_at(m, reach_motion_deadline(m))`. Use `.to` only on plain motions.
 - Structurally fixed positions come from metrics, DPI and page only. Never derive them from data or runtime size, clamp them, or default them to 0 and update them later.
-- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the user names an exception. Exceptions: Launcher open and height growth.
+- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the user names an exception. Exceptions: Launcher open and height changes.
 
 ## Scrolling
 

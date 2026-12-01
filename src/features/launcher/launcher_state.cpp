@@ -71,6 +71,7 @@ struct reach_launcher
     reach_search_candidate suggestion;
     int32_t suggestion_valid;
     int32_t completion_dismissed;
+    int32_t query_restored;
     reach_icon_service *icons;
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
     reach_launcher_layout pointer_layout;
@@ -97,7 +98,7 @@ static void reach_launcher_load_motion_specs(reach_launcher *launcher, const rea
 {
     launcher->open_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE);
     launcher->grow_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_GROW_BOUNCE);
-    launcher->shrink_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SMOOTH);
+    launcher->shrink_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_BOUNCY);
     launcher->fade_in_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_IN);
     launcher->fade_out_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_OUT);
     launcher->theme = *theme;
@@ -871,6 +872,12 @@ int32_t reach_launcher_completion_visible(const reach_launcher *launcher)
                (int32_t)launcher->state.launcher_text_edit.length;
 }
 
+int32_t reach_launcher_completion_replaces_query(const reach_launcher *launcher)
+{
+    return reach_launcher_completion_visible(launcher) && launcher->state.model.selection_moved &&
+           !reach_launcher_completes(&launcher->suggestion, launcher->state.model.query);
+}
+
 void reach_launcher_update_suggestion(reach_launcher *launcher)
 {
     if (launcher == nullptr)
@@ -977,7 +984,7 @@ static void reach_launcher_restore_query(reach_launcher *launcher)
 {
     reach_launcher_reset_text_edit(launcher);
     reach_text_edit_set_text(&launcher->state.launcher_text_edit, launcher->state.model.query);
-    reach_text_edit_select_all(&launcher->state.launcher_text_edit);
+    launcher->query_restored = launcher->state.model.query[0] != 0;
     if (launcher->state.model.query[0] == 0 || reach_launcher_terminal_command_mode(launcher))
     {
         return;
@@ -1248,8 +1255,14 @@ void reach_launcher_handle_text_event(reach_launcher *launcher, const reach_ui_e
 
     reach_text_edit *edit = &launcher->state.launcher_text_edit;
     reach_text_edit_event te = REACH_TEXT_EDIT_EVENT_NONE;
+    int32_t replaces_query = reach_launcher_completion_replaces_query(launcher);
+    if (event->type == REACH_UI_EVENT_TEXT_CHAR && (launcher->query_restored || replaces_query))
+    {
+        reach_text_edit_select_all(edit);
+    }
+    launcher->query_restored = 0;
     if (event->type == REACH_UI_EVENT_TEXT_EDIT && event->id == REACH_UI_EDIT_KEY_BACKSPACE &&
-        (event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0)
+        ((event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0 || replaces_query))
     {
         if (reach_launcher_completion_visible(launcher))
         {

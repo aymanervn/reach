@@ -20,6 +20,7 @@ void reach_launcher_handle_text_event(reach_launcher *launcher, const reach_ui_e
 reach_icon_service *reach_launcher_icons(reach_launcher *launcher);
 const reach_search_candidate *reach_launcher_suggestion(const reach_launcher *launcher);
 int32_t reach_launcher_completion_visible(const reach_launcher *launcher);
+int32_t reach_launcher_completion_replaces_query(const reach_launcher *launcher);
 void reach_launcher_update_suggestion(reach_launcher *launcher);
 uint32_t reach_launcher_search_generation(const reach_launcher *launcher);
 void reach_launcher_set_retained_supported(reach_launcher *launcher, int32_t supported);

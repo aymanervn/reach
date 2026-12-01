@@ -125,7 +125,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
         out_layout->search_icon.x + search_icon_size + reach_scale(4.0f, scale);
     out_layout->search_text_input.y =
         out_layout->search_box.y + border_thickness + search_text_padding_y;
-    float suggestion_icon_size = reach_scale(28.0f, scale);
+    float suggestion_icon_size = reach_scale(22.0f, scale);
     out_layout->search_suggestion_icon.width = suggestion_icon_size;
     out_layout->search_suggestion_icon.height = suggestion_icon_size;
     out_layout->search_suggestion_icon.x = out_layout->search_box.x + border_thickness +

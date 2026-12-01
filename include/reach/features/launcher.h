@@ -101,6 +101,7 @@ extern "C"
         const reach_search_candidate *suggestion;
         uint64_t suggestion_icon_id;
         int32_t completion_visible;
+        int32_t completion_replaces_query;
         reach_text_measure_port text_measure;
     } reach_launcher_render_input;
 
