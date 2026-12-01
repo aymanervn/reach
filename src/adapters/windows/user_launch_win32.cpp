@@ -95,6 +95,10 @@ static HRESULT reach_windows_activate_package(const reach_windows_user_launch *l
     {
         return result;
     }
+    if (FAILED(CoAllowSetForegroundWindow(manager, nullptr)))
+    {
+        reach_log_info("app launch: the activation manager could not be given the foreground");
+    }
     DWORD process_id = 0;
     result = manager->ActivateApplication(
         launch->app_user_model_id,
@@ -159,7 +163,10 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
         return REACH_INVALID_ARGUMENT;
     }
 
-    (void)AllowSetForegroundWindow(ASFW_ANY);
+    if (!AllowSetForegroundWindow(ASFW_ANY))
+    {
+        reach_log_info("app launch: the foreground could not be handed over");
+    }
 
     HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     int32_t packaged = reach_windows_is_packaged(launch);
