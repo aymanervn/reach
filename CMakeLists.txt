@@ -290,6 +290,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
     src/adapters/windows/app_launcher_win32.cpp
+    src/adapters/windows/user_launch_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp
     src/adapters/windows/taskbar_pin_blob.cpp
     src/adapters/windows/taskbar_pins_win32.cpp

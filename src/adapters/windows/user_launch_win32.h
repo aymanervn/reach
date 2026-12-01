@@ -1,0 +1,22 @@
+#ifndef REACH_USER_LAUNCH_WIN32_H
+#define REACH_USER_LAUNCH_WIN32_H
+
+#include "reach/ports/app_launcher.h"
+
+#include <windows.h>
+
+struct reach_windows_user_launch
+{
+    const wchar_t *path;
+    const wchar_t *arguments;
+    const wchar_t *directory;
+    const wchar_t *app_user_model_id;
+    int32_t packaged;
+    int32_t run_as_admin;
+    int32_t show_errors;
+};
+
+reach_result reach_windows_launch_for_user(const reach_windows_user_launch *launch,
+                                           reach_app_launch_failure *out_failure);
+
+#endif

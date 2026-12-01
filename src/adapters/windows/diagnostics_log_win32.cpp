@@ -302,15 +302,3 @@ void reach_diagnostics_clear_notice(void)
         DeleteFileW(path);
     }
 }
-
-int32_t reach_diagnostics_open_folder(void)
-{
-    wchar_t directory[MAX_PATH] = {};
-    if (!reach_diagnostics_directory(directory, MAX_PATH))
-    {
-        return 0;
-    }
-
-    return (INT_PTR)ShellExecuteW(nullptr, L"open", directory, nullptr, nullptr, SW_SHOWNORMAL) >
-           32;
-}

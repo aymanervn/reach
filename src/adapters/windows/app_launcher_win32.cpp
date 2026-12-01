@@ -1,3 +1,4 @@
+#include "user_launch_win32.h"
 #include "windows_adapters_internal.h"
 
 #include "reach/ports/app_launcher.h"
@@ -6,9 +7,7 @@
 #include <windows.h>
 #include <wincrypt.h>
 #include <objbase.h>
-#include <shellapi.h>
 #include <shlobj.h>
-#include <shobjidl_core.h>
 #include <shlwapi.h>
 
 #include <cstring>
@@ -26,173 +25,22 @@ struct reach_terminal_launcher
     int32_t windows_terminal;
 };
 
-static reach_app_launch_failure reach_windows_app_launch_failure(HRESULT result)
-{
-    DWORD code = HRESULT_CODE(result);
-    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND ||
-        code == ERROR_BAD_PATHNAME || code == ERROR_NOT_FOUND)
-    {
-        return REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
-    }
-#ifdef ERROR_PACKAGE_NOT_REGISTERED
-    if (code == ERROR_PACKAGE_NOT_REGISTERED)
-    {
-        return REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
-    }
-#endif
-#ifdef APPMODEL_ERROR_NO_PACKAGE
-    if (code == APPMODEL_ERROR_NO_PACKAGE)
-    {
-        return REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
-    }
-#endif
-#ifdef CO_E_APPNOTFOUND
-    if (result == CO_E_APPNOTFOUND)
-    {
-        return REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
-    }
-#endif
-    if (code == ERROR_CANCELLED)
-    {
-        return REACH_APP_LAUNCH_FAILURE_CANCELLED;
-    }
-    if (code == ERROR_ACCESS_DENIED)
-    {
-        return REACH_APP_LAUNCH_FAILURE_ACCESS_DENIED;
-    }
-    return REACH_APP_LAUNCH_FAILURE_UNKNOWN;
-}
-
-static reach_result reach_windows_activate_application(const reach_app_launch_request *request,
-                                                       reach_app_launch_failure *out_failure)
-{
-    if (out_failure != nullptr)
-    {
-        *out_failure = REACH_APP_LAUNCH_FAILURE_NONE;
-    }
-    if (request == nullptr || request->app_user_model_id[0] == 0 || request->run_as_admin)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    IApplicationActivationManager *manager = nullptr;
-    HRESULT hr = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER,
-                                  IID_PPV_ARGS(&manager));
-    DWORD process_id = 0;
-    if (SUCCEEDED(hr))
-    {
-        hr = manager->ActivateApplication(
-            reinterpret_cast<const wchar_t *>(request->app_user_model_id),
-            request->arguments[0] != 0 ? reinterpret_cast<const wchar_t *>(request->arguments)
-                                       : nullptr,
-            AO_NONE, &process_id);
-    }
-    if (manager != nullptr)
-    {
-        manager->Release();
-    }
-    if (SUCCEEDED(com_result))
-    {
-        CoUninitialize();
-    }
-    if (FAILED(hr) && out_failure != nullptr)
-    {
-        *out_failure = reach_windows_app_launch_failure(hr);
-    }
-    return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
-}
-
-static int32_t reach_windows_is_shell_item(const wchar_t *path)
-{
-    return path != nullptr && _wcsnicmp(path, L"shell:", 6) == 0;
-}
-
-static reach_result reach_windows_shell_launch(const wchar_t *verb, const wchar_t *path,
-                                               const wchar_t *arguments,
-                                               const wchar_t *working_directory,
-                                               reach_app_launch_failure *out_failure)
-{
-    if (out_failure != nullptr)
-    {
-        *out_failure = REACH_APP_LAUNCH_FAILURE_NONE;
-    }
-    SHELLEXECUTEINFOW execute = {};
-    execute.cbSize = sizeof(execute);
-    execute.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    execute.lpVerb = verb;
-    execute.lpFile = path;
-    execute.lpParameters = arguments;
-    execute.lpDirectory = working_directory;
-    execute.nShow = SW_SHOWNORMAL;
-
-    (void)AllowSetForegroundWindow(ASFW_ANY);
-
-    HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    PIDLIST_ABSOLUTE item = nullptr;
-    if (verb != nullptr && reach_windows_is_shell_item(path) &&
-        SUCCEEDED(SHParseDisplayName(path, nullptr, &item, 0, nullptr)))
-    {
-        execute.fMask |= SEE_MASK_INVOKEIDLIST;
-        execute.lpFile = nullptr;
-        execute.lpIDList = item;
-    }
-    BOOL launched = ShellExecuteExW(&execute);
-    DWORD error = launched ? ERROR_SUCCESS : GetLastError();
-    CoTaskMemFree(item);
-    if (SUCCEEDED(com_result))
-    {
-        CoUninitialize();
-    }
-
-    if (!launched && out_failure != nullptr)
-    {
-        *out_failure = reach_windows_app_launch_failure(
-            HRESULT_FROM_WIN32(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE));
-    }
-    return launched ? REACH_OK : REACH_ERROR;
-}
-
 static reach_result reach_app_launcher_launch(reach_app_launcher *launcher,
                                               const reach_app_launch_request *request,
                                               reach_app_launch_failure *out_failure)
 {
     (void)launcher;
-    if (out_failure != nullptr)
-    {
-        *out_failure = REACH_APP_LAUNCH_FAILURE_NONE;
-    }
-    if (request == nullptr || (request->path[0] == 0 && request->app_user_model_id[0] == 0))
+    if (request == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-
-    if (request->app_user_model_id[0] != 0 && !request->run_as_admin &&
-        (request->launch_kind == REACH_APPLICATION_LAUNCH_PACKAGED ||
-         (request->launch_kind == REACH_APPLICATION_LAUNCH_NONE && request->path[0] == 0)))
-    {
-        reach_result activation = reach_windows_activate_application(request, out_failure);
-        if (activation == REACH_OK || request->path[0] == 0)
-        {
-            return activation;
-        }
-    }
-
-    wchar_t working_directory[MAX_PATH] = {};
-    lstrcpynW(working_directory, reinterpret_cast<const wchar_t *>(request->path), MAX_PATH);
-    const wchar_t *launch_directory =
-        PathRemoveFileSpecW(working_directory) ? working_directory : nullptr;
-
-    // Reach surfaces are mostly WS_EX_NOACTIVATE, so the launched process is not
-    // "started by the foreground process" and Windows denies it foreground; the new
-    // window then flashes and stays behind. Hand over our foreground rights (granted
-    // by the user's click/keypress on reach) before launching.
-    return reach_windows_shell_launch(request->run_as_admin ? L"runas" : nullptr,
-                                      reinterpret_cast<const wchar_t *>(request->path),
-                                      request->arguments[0] != 0
-                                          ? reinterpret_cast<const wchar_t *>(request->arguments)
-                                          : nullptr,
-                                      launch_directory, out_failure);
+    reach_windows_user_launch launch = {};
+    launch.path = reinterpret_cast<const wchar_t *>(request->path);
+    launch.arguments = reinterpret_cast<const wchar_t *>(request->arguments);
+    launch.app_user_model_id = reinterpret_cast<const wchar_t *>(request->app_user_model_id);
+    launch.packaged = request->launch_kind == REACH_APPLICATION_LAUNCH_PACKAGED;
+    launch.run_as_admin = request->run_as_admin;
+    return reach_windows_launch_for_user(&launch, out_failure);
 }
 
 static reach_result reach_app_launcher_resolve_system_tool(reach_app_launcher *launcher,
@@ -527,9 +375,11 @@ static reach_result reach_terminal_launcher_launch(reach_terminal_launcher *laun
         return result;
     }
 
-    return reach_windows_shell_launch(nullptr, launcher->executable,
-                                      arguments[0] != 0 ? arguments : nullptr, home_directory,
-                                      nullptr);
+    reach_windows_user_launch launch = {};
+    launch.path = launcher->executable;
+    launch.arguments = arguments;
+    launch.directory = home_directory;
+    return reach_windows_launch_for_user(&launch, nullptr);
 }
 
 static reach_result reach_terminal_launcher_icon_ref(reach_terminal_launcher *launcher,

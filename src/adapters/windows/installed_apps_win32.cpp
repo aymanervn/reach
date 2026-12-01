@@ -1,3 +1,4 @@
+#include "user_launch_win32.h"
 #include "windows_adapters_internal.h"
 
 #include "reach/core/installed_apps.h"
@@ -359,8 +360,10 @@ static reach_result reach_windows_installed_apps_manage(reach_installed_apps *,
     wchar_t uri[REACH_INSTALLED_APP_TEXT_CAPACITY + 40] = {};
     _snwprintf_s(uri, _countof(uri), _TRUNCATE, L"ms-settings:appsfeatures-app?%s",
                  reinterpret_cast<const wchar_t *>(entry->package_family_name));
-    HINSTANCE result = ShellExecuteW(nullptr, L"open", uri, nullptr, nullptr, SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(result) > 32 ? REACH_OK : REACH_ERROR;
+    reach_windows_user_launch launch = {};
+    launch.path = uri;
+    launch.show_errors = 1;
+    return reach_windows_launch_for_user(&launch, nullptr);
 }
 
 static void reach_windows_installed_apps_thread_attach(reach_installed_apps *)

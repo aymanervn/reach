@@ -1,10 +1,9 @@
+#include "user_launch_win32.h"
 #include "windows_adapters_internal.h"
 
 #include "reach/ports/explorer_service.h"
 
 #include <windows.h>
-#include <objbase.h>
-#include <shellapi.h>
 
 #include <cwchar>
 #include <new>
@@ -21,24 +20,11 @@ static reach_result reach_explorer_execute(const wchar_t *target,
         return REACH_INVALID_ARGUMENT;
     }
 
-    SHELLEXECUTEINFOW info = {};
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOASYNC;
-    info.lpFile = target;
-    info.lpParameters = arguments;
-    info.nShow = SW_SHOWNORMAL;
-    // Same foreground handover as app_launcher_win32.cpp: without it the opened
-    // explorer window stays behind because reach never holds the foreground.
-    (void)AllowSetForegroundWindow(ASFW_ANY);
-    // reveal_path runs on app-control worker threads, which have no COM
-    // apartment; initialize per call like app_launcher_win32.cpp does.
-    HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    BOOL executed = ShellExecuteExW(&info);
-    if (SUCCEEDED(com_result))
-    {
-        CoUninitialize();
-    }
-    return executed ? REACH_OK : REACH_ERROR;
+    reach_windows_user_launch launch = {};
+    launch.path = target;
+    launch.arguments = arguments;
+    launch.show_errors = 1;
+    return reach_windows_launch_for_user(&launch, nullptr);
 }
 
 static reach_result reach_explorer_open_default(reach_explorer_service *service)

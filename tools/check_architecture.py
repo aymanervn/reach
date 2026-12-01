@@ -400,6 +400,23 @@ FEATURE_RUNTIME_STRUCT_RE = re.compile(
 
 TYPED_CAPSULE_ALIAS_RE = re.compile(r"\b\w+_capsule\s*;")
 
+PROCESS_START_RE = re.compile(
+    r"(?:ShellExecute(?:Ex)?[AW]?|CreateProcess(?:AsUser|WithToken|WithLogon)?[AW]?|"
+    r"WinExec|_w?system|ActivateApplication)\s*\("
+)
+
+PROCESS_START_OWNERS = {
+    "src/adapters/windows/user_launch_win32.cpp",
+    "src/adapters/windows/shell_registration_win32.cpp",
+    "src/adapters/windows/startup_apps_win32.cpp",
+    "src/adapters/windows/watchdog_retirement_win32.cpp",
+    "src/adapters/windows/windows_update_wua.cpp",
+    "src/adapters/windows/window_management/window_manager_win32.cpp",
+    "src/apps/settings/app/settings_app.cpp",
+    "src/tools/reachctl/reachctl_session_commands.cpp",
+    "src/tools/reach_updater/reach_updater.cpp",
+}
+
 IMMUTABLE_RUNTIME_FIELDS = (
     "id",
     "key",
@@ -965,6 +982,16 @@ def validate_cmake_dependencies() -> list[str]:
 
     return violations
 
+def validate_process_starts(path: Path, text: str) -> list[str]:
+    path_rel = rel(path)
+    if path_rel in PROCESS_START_OWNERS or not PROCESS_START_RE.search(strip_comments(text)):
+        return []
+    return [
+        f"{path_rel} starts a process directly; open things for the user through "
+        "reach_windows_launch_for_user"
+    ]
+
+
 def validate_theme_palette() -> list[str]:
     spec = importlib.util.spec_from_file_location("theme_palette", ROOT / "tools" / "theme_palette.py")
     palette = importlib.util.module_from_spec(spec)
@@ -1001,6 +1028,7 @@ def main() -> int:
         )
         violations.extend(validate_feature_config_ownership(path, text))
         violations.extend(validate_uniform_feature_runtime(path, text))
+        violations.extend(validate_process_starts(path, text))
         violations.extend(validate_feature_action_vocabulary(path, text))
         warnings.extend(validate_public_inner_api_warnings(path, text))
 
