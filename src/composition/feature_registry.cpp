@@ -863,7 +863,8 @@ static void reach_feature_notify_widgets(void *capsule,
         if (notification->config != nullptr)
         {
             int32_t changed =
-                reach_widgets_set_enabled(widgets, notification->config->desktop_widgets);
+                reach_widgets_set_enabled(widgets, notification->config->desktop_widgets) |
+                reach_widgets_set_top_bar_style(widgets, notification->config->top_bar_style);
             for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
             {
                 changed |= reach_widgets_set_placement(
@@ -1480,7 +1481,7 @@ static int32_t reach_widgets_desktop_surface_arrange(void *capsule,
                                                      const reach_feature_surface_context *ctx)
 {
     return reach_widgets_arrange_desktop(static_cast<reach_widgets *>(capsule), ctx->monitor_bounds,
-                                         ctx->available_bounds, ctx->dpi_scale);
+                                         ctx->available_bounds, ctx->theme, ctx->dpi_scale);
 }
 
 static reach_result reach_widgets_desktop_surface_render(void *capsule,

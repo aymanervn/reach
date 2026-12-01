@@ -3,6 +3,7 @@
 #include "widgets_chrome.h"
 #include "widgets_timers.h"
 #include "reach/core/typography.h"
+#include "reach/features/common/bar_edge.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/common/now_playing_artwork.h"
 #include "reach/features/common/ui_controls.h"
@@ -54,6 +55,7 @@ struct reach_widgets
     bool drag_interrupted;
     bool layout_dirty;
     uint32_t enabled_mask;
+    reach_config_top_bar_style top_bar_style;
     reach_pressable control_pressable;
     double stopwatch_elapsed;
     double stopwatch_started;
@@ -789,8 +791,19 @@ int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask)
     return 1;
 }
 
+int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top_bar_style style)
+{
+    if (widgets == nullptr || widgets->top_bar_style == style)
+    {
+        return 0;
+    }
+    widgets->top_bar_style = style;
+    return 1;
+}
+
 int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
-                                      reach_rect_f32 available, float dpi_scale)
+                                      reach_rect_f32 available, const reach_theme *theme,
+                                      float dpi_scale)
 {
     if (widgets == nullptr)
     {
@@ -800,11 +813,15 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     available.x -= monitor.x;
     available.y -= monitor.y;
+    const float edge = reach_bar_content_edge(widgets->top_bar_style, theme, scale);
+    const reach_rect_f32 placement_bounds = {available.x + edge, available.y + edge,
+                                             std::max(0.0f, available.width - 2 * edge),
+                                             std::max(0.0f, available.height - 2 * edge)};
     const bool bounds_changed = !reach_rect_equal(widgets->desktop_bounds, monitor) ||
-                                !reach_rect_equal(widgets->placement_bounds, available) ||
+                                !reach_rect_equal(widgets->placement_bounds, placement_bounds) ||
                                 widgets->dpi_scale != scale;
     widgets->desktop_bounds = monitor;
-    widgets->placement_bounds = available;
+    widgets->placement_bounds = placement_bounds;
     widgets->dpi_scale = scale;
     widgets->layout_dirty |= bounds_changed;
     if (widgets->drag_index >= 0 && bounds_changed)
@@ -842,8 +859,8 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const reach_rect_f32 automatic = {available.x + margin, available.y + margin,
                                       std::max(0.0f, available.width - 2 * margin),
                                       std::max(0.0f, available.height - 2 * margin)};
-    (void)reach_widgets_pack(available, automatic, items, REACH_MAX_DESKTOP_WIDGETS, 14.0f * scale,
-                             arranged);
+    (void)reach_widgets_pack(placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,
+                             14.0f * scale, arranged);
     bool changed = std::memcmp(arranged, widgets->cards, sizeof(arranged)) != 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {

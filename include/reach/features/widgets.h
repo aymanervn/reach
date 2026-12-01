@@ -45,11 +45,14 @@ extern "C"
     int32_t reach_widgets_set_placement(reach_widgets *widgets, size_t index,
                                         reach_config_widget_placement placement);
     int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask);
+    int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets,
+                                            reach_config_top_bar_style style);
 
     const reach_feature_capsule_ops *reach_widgets_desktop_capsule_ops(void);
 
     int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
-                                          reach_rect_f32 available, float dpi_scale);
+                                          reach_rect_f32 available, const reach_theme *theme,
+                                          float dpi_scale);
     reach_result reach_widgets_render_desktop(const reach_widgets *widgets,
                                               const reach_theme *theme, float dpi_scale,
                                               const reach_text_measure_port *text_measure,

@@ -4,6 +4,7 @@
 #include "reach/core/config.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/typography.h"
+#include "reach/features/common/bar_edge.h"
 
 typedef enum reach_top_bar_background_style
 {
@@ -28,12 +29,27 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
     switch (style)
     {
     case REACH_CONFIG_TOP_BAR_STYLE_UNIFIED:
-        return {34.5f, 6.0f, 6.0f, 8.0f, REACH_TOP_BAR_BACKGROUND_UNIFIED, 1};
+        return {34.5f,
+                6.0f,
+                6.0f,
+                reach_bar_edge_inset(style),
+                REACH_TOP_BAR_BACKGROUND_UNIFIED,
+                reach_bar_has_border(style)};
     case REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT:
-        return {34.5f, 0.0f, 0.0f, 0.0f, REACH_TOP_BAR_BACKGROUND_TRANSPARENT, 0};
+        return {34.5f,
+                0.0f,
+                0.0f,
+                reach_bar_edge_inset(style),
+                REACH_TOP_BAR_BACKGROUND_TRANSPARENT,
+                reach_bar_has_border(style)};
     case REACH_CONFIG_TOP_BAR_STYLE_SPLIT:
     default:
-        return {34.5f, 6.0f, 6.0f, 8.0f, REACH_TOP_BAR_BACKGROUND_SPLIT, 1};
+        return {34.5f,
+                6.0f,
+                6.0f,
+                reach_bar_edge_inset(style),
+                REACH_TOP_BAR_BACKGROUND_SPLIT,
+                reach_bar_has_border(style)};
     }
 }
 
@@ -96,7 +112,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     reach_top_bar_metrics metrics = {};
 
     metrics.pill_gap = 6.0f;
-    metrics.pill_padding = 10.0f;
+    metrics.pill_padding = reach_bar_pill_padding;
 
     metrics.glyph_advance_ratio = 0.62f;
 
