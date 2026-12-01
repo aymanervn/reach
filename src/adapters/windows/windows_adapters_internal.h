@@ -24,6 +24,7 @@
 #include "reach/ports/power_session.h"
 #include "reach/ports/render_backend.h"
 #include "reach/ports/render_device.h"
+#include "reach/ports/recycle_bin.h"
 #include "reach/ports/search_provider.h"
 #include "reach/ports/settings_launcher.h"
 #include "reach/ports/startup_apps.h"
@@ -90,6 +91,7 @@ extern "C"
                                                            reach_platform_window *window,
                                                            uint32_t window_flags,
                                                            reach_render_backend_port *out_port);
+    reach_result reach_windows_create_recycle_bin(reach_recycle_bin_port *out_port);
     reach_result reach_windows_create_search_provider(reach_search_provider_port *out_port);
     reach_result reach_windows_create_wifi(reach_wifi_port *out_port);
     reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port);

@@ -42,6 +42,8 @@ static reach_result reach_feature_attach_dock(void *capsule,
                   }};
     }
     reach_dock_bind_size_writer(dock, writer);
+    reach_dock_attach_recycle_bin(dock,
+                                  dependencies != nullptr ? dependencies->recycle_bin : nullptr);
     return REACH_OK;
 }
 
@@ -332,6 +334,7 @@ static void reach_feature_notify_dock(void *capsule, const reach_feature_notific
         reach_dock_apply_config(dock, notification->config->dock_height,
                                 notification->config->dock_size);
         reach_dock_set_auto_hide(dock, notification->config->dock_auto_hide);
+        reach_dock_set_recycle_bin_shown(dock, notification->config->dock_recycle_bin);
         out->relayout = 1;
         out->redraw = 1;
     }
@@ -949,10 +952,9 @@ static int32_t reach_dock_resolve_anchor(const void *capsule, uint32_t slot, siz
     const reach_dock *dock = static_cast<const reach_dock *>(capsule);
     if (identity != 0)
     {
-        const reach_dock_state *state = reach_dock_state_ptr(const_cast<reach_dock *>(dock));
-        if (state == nullptr || identity > UINT32_MAX)
+        if (identity > UINT32_MAX)
             return 0;
-        index = reach_dock_feature_model_find_item_key(&state->model, (uint32_t)identity);
+        index = reach_dock_index_for_key(dock, (uint32_t)identity);
     }
     reach_rect_f32 button = {};
     float bar_edge_y = 0.0f;

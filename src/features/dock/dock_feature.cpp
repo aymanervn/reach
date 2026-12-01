@@ -5,6 +5,7 @@
 #include "dock_common_state.h"
 #include "dock_interaction.h"
 #include "dock_metrics.h"
+#include "reach/features/common/ui_controls.h"
 
 #include <math.h>
 #include <new>
@@ -52,6 +53,9 @@ struct reach_dock
 
     reach_icon_service *icons;
     reach_window_tracking *windows;
+    reach_recycle_bin *recycle_bin;
+    uint32_t recycle_bin_generation;
+    int32_t recycle_bin_shown;
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_menu_request action_request;
@@ -117,6 +121,40 @@ void reach_dock_attach_services(reach_dock *dock, reach_icon_service *icons,
     }
 }
 
+void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_bin)
+{
+    if (dock != nullptr)
+    {
+        dock->recycle_bin = recycle_bin;
+        reach_recycle_bin_set_active(recycle_bin, dock->recycle_bin_shown);
+    }
+}
+
+void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown)
+{
+    if (dock != nullptr)
+    {
+        dock->recycle_bin_shown = shown ? 1 : 0;
+        reach_recycle_bin_set_active(dock->recycle_bin, dock->recycle_bin_shown);
+    }
+}
+
+reach_recycle_bin *reach_dock_recycle_bin(reach_dock *dock)
+{
+    return dock != nullptr ? dock->recycle_bin : nullptr;
+}
+
+size_t reach_dock_index_for_key(const reach_dock *dock, uint32_t key)
+{
+    if (dock == nullptr)
+    {
+        return REACH_MAX_DOCK_ITEMS;
+    }
+    return key == REACH_DOCK_RECYCLE_BIN_KEY
+               ? REACH_DOCK_RECYCLE_BIN_INDEX
+               : reach_dock_feature_model_find_item_key(&dock->state.model, key);
+}
+
 void reach_dock_bind_size_writer(reach_dock *dock, reach_dock_size_writer writer)
 {
     if (dock != nullptr)
@@ -150,6 +188,13 @@ void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
         {
             reach_icon_service_touch(dock->icons, icon_path, icon_size_px);
         }
+    }
+
+    reach_recycle_bin_snapshot recycle_bin = {};
+    reach_recycle_bin_snapshot_take(dock->recycle_bin, &recycle_bin);
+    if (dock->recycle_bin_shown && recycle_bin.sample.icon_ref[0] != 0)
+    {
+        reach_icon_service_touch(dock->icons, recycle_bin.sample.icon_ref, icon_size_px);
     }
 }
 
@@ -476,6 +521,13 @@ static void reach_dock_capsule_tick(void *capsule, double, reach_feature_tick_re
     if (dock != nullptr)
     {
         reach_dock_reveal_due_hover(dock, now);
+        reach_recycle_bin_snapshot recycle_bin = {};
+        reach_recycle_bin_snapshot_take(dock->recycle_bin, &recycle_bin);
+        if (out != nullptr && dock->recycle_bin_generation != recycle_bin.generation)
+        {
+            dock->recycle_bin_generation = recycle_bin.generation;
+            out->redraw = 1;
+        }
         if (out != nullptr && dock->resize_edge_dwell_deadline > 0.0 &&
             now >= dock->resize_edge_dwell_deadline)
         {
@@ -635,7 +687,9 @@ static void reach_dock_notify_item_hovered(reach_dock *dock, size_t item_index)
         dock->routes.item_hovered(dock->routes.user, nullptr);
         return;
     }
-    dock->hover_owner_key = reach_dock_item_key_at(&dock->state.model, item_index);
+    dock->hover_owner_key = item_index == REACH_DOCK_RECYCLE_BIN_INDEX
+                                ? REACH_DOCK_RECYCLE_BIN_KEY
+                                : reach_dock_item_key_at(&dock->state.model, item_index);
     dock->hover_warm = 1;
     dock->routes.item_hovered(dock->routes.user, &dock->hover_request);
 }
@@ -716,6 +770,10 @@ static uint64_t reach_dock_pressable_target(const reach_dock *dock, reach_dock_h
         hit.index < dock->state.model.item_count)
     {
         return (uint64_t)reach_dock_item_key_at(&dock->state.model, hit.index);
+    }
+    if (hit.type == REACH_DOCK_HIT_RECYCLE_BIN && button != REACH_POINTER_BUTTON_MIDDLE)
+    {
+        return REACH_DOCK_RECYCLE_BIN_KEY;
     }
     if (button == REACH_POINTER_BUTTON_PRIMARY && hit.type == REACH_DOCK_HIT_TRIGGER)
     {
@@ -858,6 +916,13 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
             out->control = {REACH_DOCK_CONTROL_TRIGGER, REACH_DOCK_TRIGGER_PRIMARY, 1};
             return;
         }
+        if (hit.type == REACH_DOCK_HIT_RECYCLE_BIN)
+        {
+            out->handled = 1;
+            out->control = {REACH_DOCK_CONTROL_ITEM, hit.index, 1,
+                            event->button == REACH_POINTER_BUTTON_SECONDARY, target};
+            return;
+        }
         if (hit.type == REACH_DOCK_HIT_ITEM)
         {
             out->handled = 1;
@@ -896,8 +961,9 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         reach_dock_capsule_apply_pressable_result(&pressable, out);
         if (event->button == REACH_POINTER_BUTTON_SECONDARY)
         {
-            if (pressable.activated && hit.type == REACH_DOCK_HIT_ITEM &&
-                hit.index < state->model.item_count)
+            if (pressable.activated &&
+                (hit.type == REACH_DOCK_HIT_RECYCLE_BIN ||
+                 (hit.type == REACH_DOCK_HIT_ITEM && hit.index < state->model.item_count)))
             {
                 out->handled = 1;
                 if (dock->routes.item_context_menu != nullptr)
@@ -924,6 +990,13 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
             {
                 dock->routes.trigger_activated(dock->routes.user, REACH_DOCK_TRIGGER_PRIMARY);
             }
+        }
+        else if (pressable.activated_target == REACH_DOCK_RECYCLE_BIN_KEY)
+        {
+            out->handled = 1;
+            out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+            out->action.target.kind = REACH_FEATURE_TARGET_SHELL_LOCATION;
+            out->action.target.path = (const uint16_t *)L"shell:RecycleBinFolder";
         }
         else if (pressable.activated && hit.type == REACH_DOCK_HIT_ITEM &&
                  hit.index < state->model.item_count)
@@ -964,7 +1037,8 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         if (!reach_draggable_tracking(&state->drag.gesture))
         {
             size_t hovered_item =
-                hit.type == REACH_DOCK_HIT_ITEM && hit.index < state->model.item_count
+                hit.type == REACH_DOCK_HIT_RECYCLE_BIN ||
+                        (hit.type == REACH_DOCK_HIT_ITEM && hit.index < state->model.item_count)
                     ? hit.index
                     : REACH_MAX_DOCK_ITEMS;
             if (hovered_item != state->hovered_item)
@@ -1033,6 +1107,12 @@ static int32_t reach_dock_capsule_control_at_point(const void *capsule, int32_t 
         out->slot = REACH_DOCK_CONTROL_ITEM;
         out->index = hit.index;
         out->identity = reach_dock_item_key_at(&dock->state.model, hit.index);
+        out->valid = 1;
+        return 1;
+    case REACH_DOCK_HIT_RECYCLE_BIN:
+        out->slot = REACH_DOCK_CONTROL_ITEM;
+        out->index = hit.index;
+        out->identity = REACH_DOCK_RECYCLE_BIN_KEY;
         out->valid = 1;
         return 1;
     case REACH_DOCK_HIT_TRIGGER:
@@ -1138,8 +1218,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
 
     if (items_changed && dock->hover_owner_key != 0 && dock->routes.item_windows_changed != nullptr)
     {
-        size_t owner =
-            reach_dock_feature_model_find_item_key(&dock->state.model, dock->hover_owner_key);
+        size_t owner = reach_dock_index_for_key(dock, dock->hover_owner_key);
         if (reach_dock_build_menu_request(dock, owner, 0.0f, 0.0f, &dock->hover_request))
         {
             dock->routes.item_windows_changed(dock->routes.user, &dock->hover_request);
@@ -1605,10 +1684,44 @@ void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model
     reach_dock_mark_items_changed(dock);
 }
 
+static int32_t reach_dock_build_recycle_bin_request(reach_dock *dock, float pointer_x,
+                                                    float pointer_y,
+                                                    reach_menu_request *out_request)
+{
+    reach_rect_f32 anchor = {};
+    float bar_edge_y = 0.0f;
+    if (!reach_dock_item_anchor(dock, REACH_DOCK_RECYCLE_BIN_INDEX, &anchor, &bar_edge_y))
+    {
+        return 0;
+    }
+    *out_request = {};
+    out_request->target_index = REACH_DOCK_RECYCLE_BIN_INDEX;
+    out_request->owner_identity = REACH_DOCK_RECYCLE_BIN_KEY;
+    out_request->pointer_x = pointer_x;
+    out_request->pointer_y = pointer_y;
+    out_request->drop_direction = REACH_POPUP_DROP_UP;
+    out_request->commands[0] = REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN;
+    out_request->command_count = 1;
+    reach_copy_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
+                     (const uint16_t *)L"Recycle Bin");
+    out_request->anchored = 1;
+    out_request->anchor_button = anchor;
+    out_request->bar_edge_y = bar_edge_y;
+    return 1;
+}
+
 int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float pointer_x,
                                       float pointer_y, reach_menu_request *out_request)
 {
-    if (dock == nullptr || out_request == nullptr || item_index >= reach_dock_item_count(dock))
+    if (dock == nullptr || out_request == nullptr)
+    {
+        return 0;
+    }
+    if (item_index == REACH_DOCK_RECYCLE_BIN_INDEX)
+    {
+        return reach_dock_build_recycle_bin_request(dock, pointer_x, pointer_y, out_request);
+    }
+    if (item_index >= reach_dock_item_count(dock))
     {
         return 0;
     }
@@ -2083,6 +2196,12 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         app_slot_units += reveal;
     }
 
+    const float native_slot_width = ctx->icon_size + ctx->gap;
+    if (dock->recycle_bin_shown && native_slot_width > 0.0f)
+    {
+        app_slot_units += 1.0f + ctx->gap / native_slot_width;
+    }
+
     const float dpi_scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     const float native_height =
         layout->native_height > 0.0f ? layout->native_height : layout->bounds.height;
@@ -2146,6 +2265,20 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         x += app_slot_width;
     }
 
+    layout->recycle_bin = {};
+    layout->recycle_bin_separator = {};
+    if (dock->recycle_bin_shown)
+    {
+        const float separator_height =
+            reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
+            reach_dock_metrics_values.separator_height_ratio;
+        layout->recycle_bin_separator =
+            reach_ui_vertical_separator_bounds(x, (layout->bounds.height - separator_height) * 0.5f,
+                                               separator_height, dpi_scale * fit.scale);
+        layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
+        layout->recycle_bin = {x + gap, top, icon_size, icon_size};
+    }
+
     layout->resize_edge = reach_dock_resize_edge_rect(ctx->theme, layout);
     dock->pointer_layout = *layout;
     dock->pointer_layout_valid = 1;
@@ -2200,12 +2333,19 @@ int32_t reach_dock_item_anchor(const reach_dock *dock, size_t index, reach_rect_
                                float *out_bar_edge_y)
 {
     if (dock == nullptr || !dock->pointer_layout_valid || out_button == nullptr ||
-        out_bar_edge_y == nullptr || index >= dock->pointer_layout.app_slot_count)
+        out_bar_edge_y == nullptr)
     {
         return 0;
     }
-    *out_button =
-        reach_dock_rect_to_screen(&dock->pointer_layout, dock->pointer_layout.app_slots[index]);
+    const reach_dock_layout *layout = &dock->pointer_layout;
+    const int32_t recycle_bin =
+        index == REACH_DOCK_RECYCLE_BIN_INDEX && layout->recycle_bin.width > 0.0f;
+    if (!recycle_bin && index >= layout->app_slot_count)
+    {
+        return 0;
+    }
+    *out_button = reach_dock_rect_to_screen(layout, recycle_bin ? layout->recycle_bin
+                                                                : layout->app_slots[index]);
     *out_bar_edge_y = dock->pointer_layout.bounds.y;
     return 1;
 }

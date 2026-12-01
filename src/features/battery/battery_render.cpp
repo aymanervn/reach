@@ -76,7 +76,7 @@ reach_result reach_battery_append_render_commands(const reach_battery *battery,
                             REACH_TEXT_ALIGNMENT_TRAILING, theme->text.primary);
     reach_render_command_buffer_end_group(out_commands);
 
-    (void)reach_ui_horizontal_separator_render(out_commands, state->separator, theme->divider);
+    (void)reach_ui_separator_render(out_commands, state->separator, theme->divider);
 
     reach_battery_push_text(out_commands, state->saver_label, saver_label,
                             metrics.label_text_size * scale, REACH_TEXT_WEIGHT_NORMAL,

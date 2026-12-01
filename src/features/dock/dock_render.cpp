@@ -225,6 +225,34 @@ static void reach_dock_push_trigger_button(const reach_dock_render_input *input,
         reach_render_command_buffer_end_group(commands);
 }
 
+static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
+                                        reach_render_command_buffer *commands, float icon_box_size,
+                                        float icon_box_radius)
+{
+    const reach_dock_layout *layout = input->layout;
+    if (layout->recycle_bin.width <= 0.0f)
+    {
+        return;
+    }
+    (void)reach_ui_separator_render(commands,
+                                    reach_render_pixel_aligned_rect(layout->recycle_bin_separator),
+                                    reach_ui_separator_color(input->theme));
+    if (input->recycle_bin_icon_id == 0)
+    {
+        return;
+    }
+    reach_rect_f32 icon_box = reach_dock_icon_box_for_slot(layout->recycle_bin, icon_box_size);
+    reach_color color = {};
+    color.a = 1.0f;
+    reach_dock_push_icon(commands, icon_box, input->recycle_bin_icon_id, color);
+    if (input->click_feedback_index == input->recycle_bin_feedback_index)
+    {
+        (void)reach_push_icon_press_feedback_motion(
+            commands, REACH_DOCK_FEEDBACK_GROUP_ID, icon_box, icon_box_radius,
+            input->recycle_bin_icon_id, input->theme->surface.base, input->click_feedback, nullptr);
+    }
+}
+
 reach_result reach_dock_build_render_commands(const reach_dock_render_input *input,
                                               reach_render_command_buffer *out_commands)
 {
@@ -248,6 +276,7 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
         return result;
     }
     reach_dock_push_trigger_button(input, out_commands, icon_box_size);
+    reach_dock_push_recycle_bin(input, out_commands, icon_box_size, icon_box_radius);
 
     for (size_t index = 0; index < layout->app_slot_count; ++index)
     {
@@ -371,6 +400,14 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);
     input.click_feedback = reach_dock_press_feedback(dock);
     input.trigger_feedback_index = REACH_DOCK_FEEDBACK_TRIGGER;
+    input.recycle_bin_feedback_index = REACH_DOCK_RECYCLE_BIN_INDEX;
+    reach_recycle_bin_snapshot recycle_bin = {};
+    reach_recycle_bin_snapshot_take(reach_dock_recycle_bin(dock), &recycle_bin);
+    if (recycle_bin.sample.icon_ref[0] != 0)
+    {
+        input.recycle_bin_icon_id = reach_icon_service_get(
+            reach_dock_icons(dock), recycle_bin.sample.icon_ref, ctx->icon_size_px);
+    }
     input.text_alignment_center = REACH_TEXT_ALIGNMENT_CENTER;
     input.dpi_scale = ctx->dpi_scale;
 

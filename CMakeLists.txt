@@ -129,6 +129,7 @@ add_library(reach_services STATIC
     src/services/now_playing.cpp
     src/services/pin_config.cpp
     src/services/profile.cpp
+    src/services/recycle_bin.cpp
     src/services/search.cpp
     src/services/clock.cpp
     src/services/input_language.cpp
@@ -285,6 +286,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/render_d2d/render_d2d_retained.cpp
     src/adapters/windows/render_d2d/render_d2d_retained_policy.cpp
     src/adapters/windows/render_d2d/render_d2d_thumbnail.cpp
+    src/adapters/windows/recycle_bin_win32.cpp
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
     src/adapters/windows/app_launcher_win32.cpp

@@ -97,6 +97,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         result = reach_windows_create_search_provider(&dependencies.search_provider);
     }
+    if (result == REACH_OK &&
+        reach_windows_create_recycle_bin(&dependencies.recycle_bin) != REACH_OK)
+    {
+        dependencies.recycle_bin = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_windows_create_app_launcher(&dependencies.app_launcher);
@@ -233,6 +238,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.tray_provider.ops.destroy != nullptr)
         {
             dependencies.tray_provider.ops.destroy(dependencies.tray_provider.provider);
+        }
+        if (dependencies.recycle_bin.ops.destroy != nullptr)
+        {
+            dependencies.recycle_bin.ops.destroy(dependencies.recycle_bin.source);
         }
         if (dependencies.search_provider.ops.destroy != nullptr)
         {

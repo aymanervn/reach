@@ -2899,6 +2899,7 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
     (void)reach_window_tracking_refresh(dock_windows, nullptr);
     reach_dock_attach_services(dock, nullptr, dock_windows);
     reach_dock_apply_pinned_apps(dock, pins, REACH_MAX_PINNED_APPS);
+    reach_dock_set_recycle_bin_shown(dock, 1);
 
     reach_quick_settings *quick_settings =
         reach_host_feature_capsule<reach_quick_settings>(host, quick_settings_id);

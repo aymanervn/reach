@@ -1,0 +1,190 @@
+#include "reach/services/recycle_bin.h"
+
+#include <condition_variable>
+#include <mutex>
+#include <new>
+#include <thread>
+
+struct reach_recycle_bin
+{
+    reach_recycle_bin_port port;
+    void (*notify)(void *user);
+    void *notify_user;
+
+    std::thread thread;
+    std::mutex mutex;
+    std::condition_variable cv;
+    int32_t stop = 0;
+    int32_t pending = 0;
+    int32_t active = 0;
+    int32_t watching = 0;
+    reach_recycle_bin_snapshot snapshot = {};
+};
+
+static void reach_recycle_bin_changed(void *user)
+{
+    auto *service = static_cast<reach_recycle_bin *>(user);
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->pending = 1;
+    }
+    service->cv.notify_one();
+}
+
+static void reach_recycle_bin_main(reach_recycle_bin *service)
+{
+    for (;;)
+    {
+        {
+            std::unique_lock<std::mutex> lock(service->mutex);
+            service->cv.wait(lock, [service]() { return service->stop || service->pending; });
+            if (service->stop)
+            {
+                return;
+            }
+            service->pending = 0;
+        }
+
+        reach_recycle_bin_sample sample = {};
+        if (service->port.ops.sample == nullptr ||
+            service->port.ops.sample(service->port.source, &sample) != REACH_OK)
+        {
+            continue;
+        }
+
+        int32_t changed = 0;
+        {
+            std::lock_guard<std::mutex> lock(service->mutex);
+            changed = service->snapshot.generation == 0 ||
+                      service->snapshot.sample.full != sample.full ||
+                      !reach_path_equals(service->snapshot.sample.icon_ref, sample.icon_ref);
+            if (changed)
+            {
+                service->snapshot.sample = sample;
+                service->snapshot.generation += 1;
+            }
+        }
+        if (changed && service->notify != nullptr)
+        {
+            service->notify(service->notify_user);
+        }
+    }
+}
+
+reach_result reach_recycle_bin_create(reach_recycle_bin_port port,
+                                      void (*notify_on_worker)(void *user), void *notify_user,
+                                      reach_recycle_bin **out_service)
+{
+    if (out_service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    *out_service = nullptr;
+    reach_recycle_bin *service = new (std::nothrow) reach_recycle_bin();
+    if (service == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    service->port = port;
+    service->notify = notify_on_worker;
+    service->notify_user = notify_user;
+    *out_service = service;
+    return REACH_OK;
+}
+
+static void reach_recycle_bin_stop_watch(reach_recycle_bin *service)
+{
+    if (service->watching && service->port.ops.stop_watch != nullptr)
+    {
+        service->port.ops.stop_watch(service->port.source);
+    }
+    service->watching = 0;
+}
+
+void reach_recycle_bin_stop(reach_recycle_bin *service)
+{
+    if (service == nullptr)
+    {
+        return;
+    }
+    reach_recycle_bin_stop_watch(service);
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stop = 1;
+    }
+    service->cv.notify_one();
+    if (service->thread.joinable())
+    {
+        service->thread.join();
+    }
+    service->stop = 0;
+    service->pending = 0;
+    service->active = 0;
+}
+
+void reach_recycle_bin_destroy(reach_recycle_bin *service)
+{
+    if (service == nullptr)
+    {
+        return;
+    }
+    reach_recycle_bin_stop(service);
+    if (service->port.ops.destroy != nullptr)
+    {
+        service->port.ops.destroy(service->port.source);
+    }
+    delete service;
+}
+
+void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
+{
+    if (service == nullptr || service->active == (active ? 1 : 0))
+    {
+        return;
+    }
+    service->active = active ? 1 : 0;
+    if (!service->active)
+    {
+        reach_recycle_bin_stop_watch(service);
+        return;
+    }
+
+    if (!service->thread.joinable())
+    {
+        try
+        {
+            service->thread = std::thread(reach_recycle_bin_main, service);
+        }
+        catch (...)
+        {
+            service->active = 0;
+            return;
+        }
+    }
+    service->watching = service->port.ops.start_watch != nullptr &&
+                        service->port.ops.start_watch(
+                            service->port.source, reach_recycle_bin_changed, service) == REACH_OK;
+    reach_recycle_bin_changed(service);
+}
+
+void reach_recycle_bin_snapshot_take(reach_recycle_bin *service,
+                                     reach_recycle_bin_snapshot *out_snapshot)
+{
+    if (out_snapshot == nullptr)
+    {
+        return;
+    }
+    *out_snapshot = {};
+    if (service != nullptr)
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        *out_snapshot = service->snapshot;
+    }
+}
+
+reach_result reach_recycle_bin_request_empty(reach_recycle_bin *service)
+{
+    return service != nullptr && service->port.ops.request_empty != nullptr
+               ? service->port.ops.request_empty(service->port.source)
+               : REACH_NOT_IMPLEMENTED;
+}

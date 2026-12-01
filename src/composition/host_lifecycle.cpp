@@ -257,6 +257,7 @@ static void reach_host_cleanup(reach_host *host)
     reach_wifi_service_stop(host->wifi_service);
     reach_bluetooth_service_stop(host->bluetooth_service);
     reach_profile_service_stop(host->profile_service);
+    reach_recycle_bin_stop(host->recycle_bin);
     reach_system_stats_stop(host->system_stats);
     reach_host_clear_interfeature_routes(host);
     reach_host_detach_registered_features(host);
@@ -272,6 +273,8 @@ static void reach_host_cleanup(reach_host *host)
     reach_host_destroy_edge_reveals(host);
     reach_profile_service_destroy(host->profile_service);
     host->profile_service = nullptr;
+    reach_recycle_bin_destroy(host->recycle_bin);
+    host->recycle_bin = nullptr;
     if (host->image_loader.ops.destroy != nullptr)
     {
         host->image_loader.ops.destroy(host->image_loader.loader);
@@ -572,6 +575,16 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->recycle_bin = nullptr;
+    if (reach_recycle_bin_create(dependencies->recycle_bin, reach_host_on_system_status_ready, host,
+                                 &host->recycle_bin) != REACH_OK)
+    {
+        if (dependencies->recycle_bin.ops.destroy != nullptr)
+        {
+            dependencies->recycle_bin.ops.destroy(dependencies->recycle_bin.source);
+        }
+        result = REACH_ERROR;
+    }
     host->profile_service = nullptr;
     if (reach_profile_service_create(dependencies->user_account, reach_host_on_system_status_ready,
                                      host, &host->profile_service) != REACH_OK)
@@ -646,7 +659,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        host,
                                                        terminal_icon_ref,
                                                        &host->screen_capture,
-                                                       host->config_service};
+                                                       host->config_service,
+                                                       host->recycle_bin};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

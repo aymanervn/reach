@@ -117,6 +117,10 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
     {
         return (const uint16_t *)L"Services";
     }
+    if (command == REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN)
+    {
+        return (const uint16_t *)L"Empty Recycle Bin";
+    }
     return (const uint16_t *)L"";
 }
 

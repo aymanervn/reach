@@ -21,6 +21,7 @@ Open items only.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
 - Validate the launcher rework on a deployed build: open and height bounce, autocomplete pill and icon, the 700 ms results delay, Enter while typing fast, Ctrl+Backspace, gray then accent selection, reopening with the last query, and opening Control Panel pages.
 - The launcher search box does not scroll horizontally, so long queries run past its edge (`reach_d2d_draw_textbox`).
+- Validate the Dock recycle bin on a deployed build: position and separator, press and name bubble, opening it, the Empty Recycle Bin confirmation appearing in front, and the icon changing when it fills or empties. Detachable drives are not watched, so a change there shows only at the next change on a fixed drive or restart.
 - Launcher fast scroll can leave the last page's items unloaded. Suspect: the icon prefetch range in `launcher_render.cpp`.
 - Clipboard wheel scrolling sometimes stopped. Not confirmed fixed.
 - Trails behind a shadow-casting background whose y and height both move. Worked around in Clipboard and Switcher; deferred.

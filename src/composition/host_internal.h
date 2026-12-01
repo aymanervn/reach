@@ -31,6 +31,7 @@
 #include "reach/services/system_stats.h"
 #include "reach/services/bluetooth.h"
 #include "reach/services/profile.h"
+#include "reach/services/recycle_bin.h"
 #include "reach/services/system_status.h"
 #include "reach/services/wifi.h"
 #include "reach/services/window_tracking.h"
@@ -189,6 +190,7 @@ typedef struct reach_feature_dependencies
     const uint16_t *terminal_icon_ref;
     const reach_screen_capture_port *screen_capture;
     reach_config_service *config;
+    reach_recycle_bin *recycle_bin;
 } reach_feature_dependencies;
 
 typedef struct reach_feature_lifecycle_ops
@@ -774,6 +776,7 @@ struct reach_host
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
     reach_profile_service *profile_service;
+    reach_recycle_bin *recycle_bin;
     reach_system_stats *system_stats;
     reach_popup_capture_port popup_capture;
 };

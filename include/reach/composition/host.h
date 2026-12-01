@@ -20,6 +20,7 @@
 #include "reach/ports/popup_capture.h"
 #include "reach/ports/power_session.h"
 #include "reach/ports/render_backend.h"
+#include "reach/ports/recycle_bin.h"
 #include "reach/ports/search_provider.h"
 #include "reach/ports/settings_launcher.h"
 #include "reach/ports/bluetooth.h"
@@ -72,6 +73,7 @@ extern "C"
         reach_foreground_watcher_port foreground_watcher;
         reach_config_store_port config_store;
         reach_tray_provider_port tray_provider;
+        reach_recycle_bin_port recycle_bin;
         reach_search_provider_port search_provider;
         reach_app_launcher_port app_launcher;
         reach_application_resolver_port application_resolver;

@@ -8,7 +8,8 @@ typedef enum reach_dock_hit_type
     REACH_DOCK_HIT_NONE = 0,
     REACH_DOCK_HIT_ITEM = 1,
     REACH_DOCK_HIT_TRIGGER = 5,
-    REACH_DOCK_HIT_RESIZE_EDGE = 6
+    REACH_DOCK_HIT_RESIZE_EDGE = 6,
+    REACH_DOCK_HIT_RECYCLE_BIN = 7
 } reach_dock_hit_type;
 
 typedef struct reach_dock_hit_result

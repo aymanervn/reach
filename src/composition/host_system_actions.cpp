@@ -209,6 +209,8 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
         return reach_host_launch_system_tool(host, REACH_SYSTEM_TOOL_ENVIRONMENT_VARIABLES);
     case REACH_CONTEXT_MENU_COMMAND_SERVICES:
         return reach_host_launch_system_tool(host, REACH_SYSTEM_TOOL_SERVICES);
+    case REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN:
+        return reach_recycle_bin_request_empty(host->recycle_bin);
     case REACH_CONTEXT_MENU_COMMAND_POWER_LOCK:
         return host->power_session.ops.lock != nullptr
                    ? host->power_session.ops.lock(host->power_session.session)

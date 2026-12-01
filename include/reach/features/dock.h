@@ -17,6 +17,7 @@
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/services/icon_service.h"
+#include "reach/services/recycle_bin.h"
 #include "reach/services/window_tracking.h"
 #include "reach/support/motion.h"
 #include "reach/support/util.h"
@@ -105,6 +106,8 @@ extern "C"
         size_t click_feedback_index;
         const reach_motion *click_feedback;
         size_t trigger_feedback_index;
+        uint64_t recycle_bin_icon_id;
+        size_t recycle_bin_feedback_index;
         int32_t text_alignment_center;
         float dpi_scale;
     } reach_dock_render_input;
@@ -153,6 +156,9 @@ extern "C"
                                      float dragged_box_x);
 
 #define REACH_DOCK_SLOT_CAPACITY (REACH_MAX_DOCK_ITEMS + 1)
+
+#define REACH_DOCK_RECYCLE_BIN_INDEX (REACH_MAX_DOCK_ITEMS + 1)
+#define REACH_DOCK_RECYCLE_BIN_KEY UINT32_MAX
 
     typedef struct reach_dock reach_dock;
 
@@ -218,6 +224,9 @@ extern "C"
 
     void reach_dock_apply_config(reach_dock *dock, float height, int32_t size);
     void reach_dock_set_auto_hide(reach_dock *dock, int32_t auto_hide);
+    void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_bin);
+    void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown);
+    size_t reach_dock_index_for_key(const reach_dock *dock, uint32_t key);
     int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *ctx);
     const reach_dock_layout *reach_dock_arranged_layout(const reach_dock *dock);
 

@@ -108,8 +108,20 @@ reach_rect_f32 reach_ui_horizontal_separator_bounds(float x, float y, float widt
     return {x, y, fmaxf(0.0f, width), thickness};
 }
 
-reach_result reach_ui_horizontal_separator_render(reach_render_command_buffer *commands,
-                                                  reach_rect_f32 bounds, reach_color color)
+reach_rect_f32 reach_ui_vertical_separator_bounds(float x, float y, float height, float dpi_scale)
+{
+    float thickness = reach_line_thickness(dpi_scale > 0.0f ? dpi_scale : 1.0f);
+    return {x, y, thickness, fmaxf(0.0f, height)};
+}
+
+reach_color reach_ui_separator_color(const reach_theme *theme)
+{
+    const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
+    return actual->glass.intensity != 0 ? actual->text.quaternary : actual->divider;
+}
+
+reach_result reach_ui_separator_render(reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                                       reach_color color)
 {
     if (commands == nullptr)
         return REACH_INVALID_ARGUMENT;

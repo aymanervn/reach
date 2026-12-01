@@ -73,6 +73,13 @@ reach_dock_hit_result reach_dock_hit_test(const reach_dock_layout *layout, int32
         return result;
     }
 
+    if (layout->recycle_bin.width > 0.0f && reach_dock_rect_contains(layout->recycle_bin, x, y))
+    {
+        result.type = REACH_DOCK_HIT_RECYCLE_BIN;
+        result.index = REACH_DOCK_RECYCLE_BIN_INDEX;
+        return result;
+    }
+
     for (size_t index = 0; index < layout->app_slot_count; ++index)
     {
         if (reach_dock_rect_contains(layout->app_slots[index], x, y))
