@@ -98,7 +98,8 @@ static void reach_launcher_load_motion_specs(reach_launcher *launcher, const rea
 {
     launcher->open_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE);
     launcher->grow_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_GROW_BOUNCE);
-    launcher->shrink_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_BOUNCY);
+    launcher->shrink_spec =
+        reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE);
     launcher->fade_in_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_IN);
     launcher->fade_out_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_OUT);
     launcher->theme = *theme;
