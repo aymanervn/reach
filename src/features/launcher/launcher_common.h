@@ -8,7 +8,6 @@ void reach_launcher_set_pointer_context(reach_launcher *launcher,
                                         const reach_launcher_layout *layout);
 void reach_launcher_set_search_error(reach_launcher *launcher, int32_t error);
 void reach_launcher_reset_text_edit(reach_launcher *launcher);
-void reach_launcher_clear_query(reach_launcher *launcher);
 
 typedef struct reach_launcher_text_event_result
 {

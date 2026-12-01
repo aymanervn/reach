@@ -19,6 +19,8 @@ Open items only.
 - Validate in daily use: cross-app activation sometimes left the previous app active (open since 2026-09-07). Likely the console foreground-lock bug fixed in `0131c9a4` and `a765ebd2`; delete this item if it does not return.
 - Compositor-driven Stage needs live validation: thumbnail stacking with the focused window on top, Dock restore/minimize closing Stage, minimized windows rising from the bottom centre, about 50 windows, and the classic-thumbnail fallback without ordinal 147.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
+- Validate the launcher rework on a deployed build: open and height bounce, autocomplete pill and icon, the 700 ms results delay, Enter while typing fast, Ctrl+Backspace, gray then accent selection, reopening with the last query, and opening Control Panel pages.
+- The launcher search box does not scroll horizontally, so long queries run past its edge (`reach_d2d_draw_textbox`).
 - Launcher fast scroll can leave the last page's items unloaded. Suspect: the icon prefetch range in `launcher_render.cpp`.
 - Clipboard wheel scrolling sometimes stopped. Not confirmed fixed.
 - Trails behind a shadow-casting background whose y and height both move. Worked around in Clipboard and Switcher; deferred.

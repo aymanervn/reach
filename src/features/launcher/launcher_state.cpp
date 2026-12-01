@@ -10,6 +10,7 @@
 static constexpr float reach_launcher_presentation_outer_scale = 1.06f;
 static constexpr double reach_launcher_open_delay_seconds = 0.7;
 static constexpr double reach_launcher_files_grace_seconds = 0.08;
+static constexpr double reach_launcher_refresh_wait_seconds = 3.0;
 static constexpr size_t reach_launcher_row_overscan = 1;
 static constexpr size_t reach_launcher_row_window = REACH_LAUNCHER_ROW_CAPACITY - 4;
 #include "reach/core/blink.h"
@@ -837,15 +838,6 @@ static int32_t reach_launcher_has_terminal_command_result(const reach_launcher *
            launcher->state.model.results[0].action == REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND;
 }
 
-void reach_launcher_clear_query(reach_launcher *launcher)
-{
-    if (launcher != nullptr)
-    {
-        reach_launcher_state_mut(launcher)->model.query[0] = 0;
-        reach_launcher_state_mut(launcher)->model.query_length = 0;
-    }
-}
-
 static void reach_launcher_reset_search(reach_launcher *launcher)
 {
     launcher->results_open = 0;
@@ -969,6 +961,49 @@ static void reach_launcher_open_results(reach_launcher *launcher)
     (void)reach_launcher_apply_found(launcher, launcher->files_deadline > 0.0);
 }
 
+static reach_result reach_launcher_submit_search(reach_launcher *launcher)
+{
+    if (launcher == nullptr || launcher->search == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    uint32_t generation = ++launcher->search_generation;
+    launcher->names.ready = 0;
+    launcher->files.ready = 0;
+    return reach_search_service_submit(launcher->search, launcher->state.model.query, generation);
+}
+
+static void reach_launcher_restore_query(reach_launcher *launcher)
+{
+    reach_launcher_reset_text_edit(launcher);
+    reach_text_edit_set_text(&launcher->state.launcher_text_edit, launcher->state.model.query);
+    reach_text_edit_select_all(&launcher->state.launcher_text_edit);
+    if (launcher->state.model.query[0] == 0 || reach_launcher_terminal_command_mode(launcher))
+    {
+        return;
+    }
+    launcher->results_open = 1;
+    launcher->open_deadline = 0.0;
+    launcher->completion_dismissed = 0;
+    int32_t rows_kept = reach_launcher_rows_current(launcher);
+    if (!rows_kept)
+    {
+        (void)reach_launcher_clear_results(launcher);
+    }
+    if (reach_launcher_submit_search(launcher) == REACH_OK)
+    {
+        if (rows_kept)
+        {
+            launcher->rows_generation = launcher->search_generation;
+            launcher->rows_have_files = -1;
+        }
+        launcher->files_deadline =
+            reach_motion_now_seconds() +
+            (rows_kept ? reach_launcher_refresh_wait_seconds : reach_launcher_files_grace_seconds);
+    }
+    reach_launcher_update_suggestion(launcher);
+}
+
 int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
 {
     if (launcher == nullptr || launcher->state.model.open == (open ? 1 : 0))
@@ -979,7 +1014,7 @@ int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
     {
         (void)reach_launcher_open_state(&launcher->state);
         (void)reach_launcher_start(launcher);
-        reach_launcher_reset_text_edit(launcher);
+        reach_launcher_restore_query(launcher);
     }
     else
     {
@@ -1002,14 +1037,19 @@ void reach_launcher_surface_hidden(reach_launcher *launcher)
     {
         return;
     }
+    int32_t rows_kept = reach_launcher_rows_current(launcher);
     reach_launcher_cancel_search(launcher);
     reach_launcher_reset_search(launcher);
-    reach_launcher_clear_query(launcher);
-    (void)reach_launcher_clear_results(launcher);
-    reach_launcher_reset_text_edit(launcher);
-    reach_motion_set(&launcher->results_opacity, 0);
-    if (launcher->pointer_layout_valid)
-        reach_motion_set(&launcher->body_height, launcher->pointer_layout.search_box.height);
+    if (rows_kept)
+        launcher->rows_generation = launcher->search_generation;
+    else
+        (void)reach_launcher_clear_results(launcher);
+    (void)reach_launcher_set_selected_result_state(&launcher->state, 0);
+    launcher->state.model.selection_moved = 0;
+    reach_launcher_set_scroll_immediate(&launcher->state, 0);
+    reach_motion_set(&launcher->results_opacity,
+                     reach_launcher_results_attached(&launcher->state) ? 1.0f : 0.0f);
+    reach_motion_set(&launcher->body_height, launcher->body_height.to);
     for (reach_keyed_row &row : launcher->rows)
         row = {};
     (void)reach_scroll_view_sync(&launcher->state.scroll, nullptr, REACH_SCROLL_VIEW_SET,
@@ -1077,18 +1117,6 @@ void reach_launcher_attach_search(reach_launcher *launcher, reach_search_service
     {
         launcher->search = search;
     }
-}
-
-static reach_result reach_launcher_submit_search(reach_launcher *launcher)
-{
-    if (launcher == nullptr || launcher->search == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    uint32_t generation = ++launcher->search_generation;
-    launcher->names.ready = 0;
-    launcher->files.ready = 0;
-    return reach_search_service_submit(launcher->search, launcher->state.model.query, generation);
 }
 
 reach_result reach_launcher_start(reach_launcher *launcher)

@@ -278,8 +278,8 @@ int main()
     capsule_ops->tick(capsule, 0.12, &tick);
     failed += expect(capsule_ops->needs_frame(capsule) == 0);
     reach_launcher_surface_hidden(capsule);
-    failed += expect(state->model.result_count == 0);
-    failed += expect(state->model.query_length == 0);
+    failed += expect(state->model.result_count == 2);
+    failed += expect(state->model.query_length == 5);
 
     reach_launcher_destroy(capsule);
     failed += test_terminal_command_mode();
