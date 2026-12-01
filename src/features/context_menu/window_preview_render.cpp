@@ -109,7 +109,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         text.type = REACH_RENDER_COMMAND_TEXT;
         text.rect = {0, 0, ceilf(layout.label_width) + 1, layout.label_height};
         text.color = theme->text.primary;
-        text.text_size = REACH_TEXT_SIZE_XSMALL * scale;
+        text.text_size = reach_context_menu_text_size * scale;
         text.text_weight = REACH_TEXT_WEIGHT_NORMAL;
         text.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
         text.text_ellipsis = 1;
@@ -130,8 +130,8 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         float glyph = close_width * .32f;
         int32_t interactive =
             state.hovered_index == card.index || state.close_hovered_index == card.index;
-        float title_maximum = fmaxf(
-            0, card.source_width - (interactive ? close_width + 12 * card_scale : 16 * card_scale));
+        float title_maximum =
+            fmaxf(0, card.source_width - (interactive ? close_width + 4 * card_scale : 0));
         const auto *label = state.item_titles[card.index][0] ? state.item_titles[card.index]
                                                              : (const uint16_t *)L"App";
         uint64_t icon = 0;
@@ -184,7 +184,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         {
             reach_render_command text = {};
             text.type = REACH_RENDER_COMMAND_TEXT;
-            text.rect = {8 * card_scale, 0, title_maximum, header};
+            text.rect = {0, 0, title_maximum, header};
             text.color = theme->text.primary;
             text.text_size = REACH_TEXT_SIZE_XSMALL * card_scale;
             text.text_weight = REACH_TEXT_WEIGHT_NORMAL;

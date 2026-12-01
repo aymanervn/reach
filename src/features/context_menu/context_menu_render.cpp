@@ -17,8 +17,6 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         return REACH_INVALID_ARGUMENT;
     }
 
-    const reach_context_menu_metrics *metrics = &reach_context_menu_popup_metrics;
-
     reach_render_command_buffer_clear(out_commands);
     reach_render_command command = {};
 
@@ -46,7 +44,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     float hover_radius =
         reach_nested_radius(reach_popup_radius_scaled(input->theme, input->dpi_scale),
                             reach_theme_border_thickness(input->theme, input->dpi_scale) +
-                                reach_context_menu_scale(input, metrics->padding));
+                                reach_context_menu_scale(input, reach_context_menu_padding));
 
     for (size_t index = 0; index < input->item_count; ++index)
     {
@@ -75,10 +73,11 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         int32_t has_icon = input->item_icon_ids != nullptr && input->item_icon_ids[index] != 0;
         if (has_icon)
         {
-            float icon_size = reach_context_menu_scale(input, metrics->icon_size);
+            float icon_size = reach_context_menu_scale(input, reach_context_menu_icon_size);
             reach_render_command icon_command = {};
             icon_command.type = REACH_RENDER_COMMAND_VECTOR_ICON;
-            icon_command.rect.x = item.x + reach_context_menu_scale(input, metrics->icon_inset);
+            icon_command.rect.x =
+                item.x + reach_context_menu_scale(input, reach_context_menu_item_inset);
             icon_command.rect.y = item.y + (item.height - icon_size) * 0.5f;
             icon_command.rect.width = icon_size;
             icon_command.rect.height = icon_size;
@@ -87,9 +86,9 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
             reach_render_command_buffer_push(out_commands, &icon_command);
         }
 
-        float text_left = reach_context_menu_scale(input, has_icon ? metrics->icon_text_inset
-                                                                   : metrics->text_leading_inset);
-        float text_right = reach_context_menu_scale(input, metrics->text_trailing_inset);
+        float text_left = reach_context_menu_scale(
+            input, has_icon ? reach_context_menu_icon_text_inset : reach_context_menu_item_inset);
+        float text_right = reach_context_menu_scale(input, reach_context_menu_item_inset);
 
         command = {};
         command.type = REACH_RENDER_COMMAND_TEXT;
@@ -98,7 +97,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         command.rect.width = item.width - text_left - text_right;
         command.rect.height = item.height;
         command.color = foreground;
-        command.text_size = reach_context_menu_scale(input, metrics->text_size);
+        command.text_size = reach_context_menu_scale(input, reach_context_menu_text_size);
         command.text_alignment = input->text_alignment_leading;
         command.text_ellipsis = 1;
         reach_copy_utf16(command.text, 260,

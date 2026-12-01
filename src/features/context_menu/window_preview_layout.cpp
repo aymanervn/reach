@@ -7,10 +7,8 @@
 static constexpr float reach_preview_height_dp = 80.0f;
 static constexpr float reach_preview_padding_dp = 12.0f;
 static constexpr float reach_preview_gap_dp = 12.0f;
-static constexpr float reach_preview_header_dp = 18.0f;
+static constexpr float reach_preview_header_dp = reach_context_menu_label_height;
 static constexpr float reach_preview_header_gap_dp = 4.0f;
-static constexpr float reach_preview_label_padding_x_dp = 10.0f;
-static constexpr float reach_preview_label_padding_y_dp = 4.0f;
 
 void reach_context_menu_attach_services(reach_context_menu *menu, reach_window_tracking *windows,
                                         reach_icon_service *icons)
@@ -102,7 +100,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     reach_context_menu_load_motion_specs(menu, ctx->theme);
     float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
-    float margin_dp = reach_context_menu_popup_metrics.screen_margin;
+    float margin_dp = reach_context_menu_screen_margin;
     scale = fminf(scale, ctx->monitor.width /
                              (2.0f * (margin_dp + reach_preview_padding_dp + base_border) + 1.0f));
     float chrome_units = 2.0f * (margin_dp + reach_preview_padding_dp + base_border) +
@@ -152,14 +150,13 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         (border + padding) * 2 + notch + header + header_gap +
         fminf(reach_preview_height_dp * scale, fmaxf(0.0f, available_height - chrome));
     int32_t label_mode = state->item_count == 0;
-    float label_padding_x = reach_preview_label_padding_x_dp * scale;
-    float label_padding_y = reach_preview_label_padding_y_dp * scale;
-    float label_width =
-        label_mode
-            ? fminf(room, ceilf(reach_text_width_or_estimate(
-                              &ctx->text_measure, menu->request.label,
-                              REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_NORMAL, .55f)))
-            : 0.0f;
+    float label_padding_x = reach_context_menu_label_padding_x * scale;
+    float label_padding_y = reach_context_menu_label_padding_y * scale;
+    float label_width = label_mode ? fminf(room, ceilf(reach_text_width_or_estimate(
+                                                     &ctx->text_measure, menu->request.label,
+                                                     reach_context_menu_text_size * scale,
+                                                     REACH_TEXT_WEIGHT_NORMAL, .55f)))
+                                   : 0.0f;
     height *= fit_scale;
     gap *= fit_scale;
     header *= fit_scale;

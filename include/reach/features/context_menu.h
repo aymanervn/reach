@@ -43,7 +43,6 @@ extern "C"
 
         int32_t anchored;
         int32_t drop_direction;
-        float anchor_popup_width;
         float anchor_ratio;
         float notch_anchor_x;
     } reach_context_menu_state;

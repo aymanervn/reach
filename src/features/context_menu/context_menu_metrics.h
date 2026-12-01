@@ -1,70 +1,22 @@
 #ifndef REACH_FEATURES_CONTEXT_MENU_METRICS_H
 #define REACH_FEATURES_CONTEXT_MENU_METRICS_H
 
-#include <stdint.h>
-
 #include "reach/core/typography.h"
 
-struct reach_context_menu_metrics
-{
-    float item_height;
-    float padding;
-    float screen_margin;
-
-    float text_size;
-    float text_leading_inset;
-    float text_trailing_inset;
-
-    float icon_size;
-    float icon_inset;
-    float icon_text_inset;
-};
-
-static constexpr float reach_context_menu_hover_text_size = REACH_TEXT_SIZE_SMALL;
-static constexpr float reach_context_menu_popup_scale = 0.9285714f;
-
-static constexpr reach_context_menu_metrics reach_context_menu_make_large_metrics()
-{
-    reach_context_menu_metrics metrics = {};
-
-    metrics.item_height = 34.0f;
-    metrics.padding = 8.0f;
-    metrics.screen_margin = 8.0f;
-
-    metrics.text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.text_leading_inset = 14.0f;
-    metrics.text_trailing_inset = 14.0f;
-
-    metrics.icon_size = 16.0f;
-    metrics.icon_inset = 13.0f;
-    metrics.icon_text_inset = 40.0f;
-
-    return metrics;
-}
-
-static constexpr reach_context_menu_metrics reach_context_menu_make_popup_metrics()
-{
-    reach_context_menu_metrics metrics = reach_context_menu_make_large_metrics();
-    metrics.text_size = reach_context_menu_hover_text_size;
-    metrics.item_height *= reach_context_menu_popup_scale;
-    metrics.padding *= reach_context_menu_popup_scale;
-    metrics.text_leading_inset *= reach_context_menu_popup_scale;
-    metrics.text_trailing_inset *= reach_context_menu_popup_scale;
-    metrics.icon_size *= reach_context_menu_popup_scale;
-    metrics.icon_inset *= reach_context_menu_popup_scale;
-    metrics.icon_text_inset *= reach_context_menu_popup_scale;
-    return metrics;
-}
-
-static constexpr reach_context_menu_metrics reach_context_menu_popup_metrics =
-    reach_context_menu_make_popup_metrics();
-
-static constexpr float reach_context_menu_power_popup_width =
-    224.0f * reach_context_menu_popup_scale;
-static constexpr float reach_context_menu_separator_gap = 9.0f * reach_context_menu_popup_scale;
+static constexpr float reach_context_menu_screen_margin = 8.0f;
+static constexpr float reach_context_menu_text_size = REACH_TEXT_SIZE_XSMALL;
+static constexpr float reach_context_menu_label_height = 18.0f;
+static constexpr float reach_context_menu_label_padding_x = 10.0f;
+static constexpr float reach_context_menu_label_padding_y = 4.0f;
+static constexpr float reach_context_menu_row_height = 24.0f;
+static constexpr float reach_context_menu_padding = 5.0f;
+static constexpr float reach_context_menu_item_inset = 9.0f;
+static constexpr float reach_context_menu_icon_size = 13.0f;
+static constexpr float reach_context_menu_icon_gap = 8.0f;
+static constexpr float reach_context_menu_icon_text_inset =
+    reach_context_menu_item_inset + reach_context_menu_icon_size + reach_context_menu_icon_gap;
+static constexpr float reach_context_menu_separator_gap = 8.0f;
 static constexpr float reach_context_menu_power_anchor_ratio = 0.72f;
-static constexpr float reach_context_menu_item_popup_width =
-    224.0f * reach_context_menu_popup_scale;
 static constexpr float reach_context_menu_item_anchor_ratio = 0.30f;
 
 #endif

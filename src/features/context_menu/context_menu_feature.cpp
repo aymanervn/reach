@@ -1,6 +1,7 @@
 #include "context_menu_common.h"
 #include "reach/core/limits.h"
 
+#include <math.h>
 #include <new>
 
 void reach_context_menu_build_power_commands(uint32_t *out_commands, uint32_t *out_icon_ids,
@@ -318,21 +319,30 @@ int32_t reach_context_menu_set_hovered(reach_context_menu *menu, size_t index)
 }
 
 static void reach_context_menu_place(reach_context_menu_state *state,
-                                     const reach_context_menu_open_context *ctx,
-                                     float popup_content_width, float anchor_ratio)
+                                     const reach_context_menu_open_context *ctx, float anchor_ratio)
 {
-    const reach_context_menu_metrics *metrics = &reach_context_menu_popup_metrics;
     state->anchored = ctx->anchored;
     state->drop_direction = ctx->drop_direction;
-    state->anchor_popup_width = popup_content_width;
     state->anchor_ratio = anchor_ratio;
     state->dpi_scale = ctx->dpi_scale;
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     float border_thickness = reach_theme_border_thickness(ctx->theme, scale);
-    float popup_width = popup_content_width + border_thickness * 2.0f;
-    float item_height = metrics->item_height * scale;
-    float padding = metrics->padding * scale;
-    float margin = metrics->screen_margin * scale;
+    float item_height = reach_context_menu_row_height * scale;
+    float padding = reach_context_menu_padding * scale;
+    float margin = reach_context_menu_screen_margin * scale;
+    float item_width = 0.0f;
+    for (size_t index = 0; index < state->item_count; ++index)
+    {
+        float lead = state->item_icon_ids[index] != 0 ? reach_context_menu_icon_text_inset
+                                                      : reach_context_menu_item_inset;
+        float text =
+            ceilf(reach_text_width_or_estimate(
+                &ctx->text_measure, reach_context_menu_command_text(state->item_commands[index]),
+                reach_context_menu_text_size * scale, REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+            1.0f;
+        item_width = fmaxf(item_width, (lead + reach_context_menu_item_inset) * scale + text);
+    }
+    float popup_width = item_width + (padding + border_thickness) * 2.0f;
     float notch_height = reach_popup_notch_height_scaled(scale);
     float separator_gap = reach_context_menu_separator_gap * scale;
     float content_height = item_height * (float)state->item_count;
@@ -419,8 +429,7 @@ void reach_context_menu_open_power(reach_context_menu *menu,
     reach_context_menu_reset_preview_layout(menu);
     menu->previews = {};
     ++menu->preview_generation;
-    reach_context_menu_place(state, ctx, reach_context_menu_power_popup_width * ctx->dpi_scale,
-                             reach_context_menu_power_anchor_ratio);
+    reach_context_menu_place(state, ctx, reach_context_menu_power_anchor_ratio);
     state->target_index = REACH_MAX_DOCK_ITEMS;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     state->close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
@@ -547,8 +556,7 @@ void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_in
     {
         menu->request_windows[index] = menu->request.windows[index].window;
     }
-    reach_context_menu_place(state, ctx, reach_context_menu_item_popup_width * ctx->dpi_scale,
-                             reach_context_menu_item_anchor_ratio);
+    reach_context_menu_place(state, ctx, reach_context_menu_item_anchor_ratio);
     state->target_index = target_index;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     state->close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
@@ -617,8 +625,7 @@ int32_t reach_context_menu_reanchor(reach_context_menu *menu,
     }
     else
     {
-        reach_context_menu_place(&menu->state, ctx, menu->state.anchor_popup_width,
-                                 menu->state.anchor_ratio);
+        reach_context_menu_place(&menu->state, ctx, menu->state.anchor_ratio);
     }
     reach_feature_transition_configure(&menu->popup_transition, ctx->theme, menu->state.dpi_scale,
                                        ctx->drop_direction);
