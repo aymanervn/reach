@@ -37,6 +37,7 @@ extern "C"
         reach_search_name_kind kind;
         size_t alias_index;
         int32_t has_alias;
+        int32_t can_elevate;
     } reach_search_name_entry;
 
     int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint16_t *query,

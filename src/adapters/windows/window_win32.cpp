@@ -228,6 +228,20 @@ static void reach_platform_window_update_cursor(const reach_platform_window *win
                      : IDC_ARROW));
 }
 
+static uint32_t reach_platform_window_modifiers(void)
+{
+    uint32_t modifiers = 0;
+    if ((GetKeyState(VK_CONTROL) & 0x8000) != 0)
+    {
+        modifiers |= REACH_UI_EVENT_MODIFIER_CTRL;
+    }
+    if ((GetKeyState(VK_SHIFT) & 0x8000) != 0)
+    {
+        modifiers |= REACH_UI_EVENT_MODIFIER_SHIFT;
+    }
+    return modifiers;
+}
+
 static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 {
     reach_platform_window *window =
@@ -439,14 +453,23 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    case WM_KEYUP:
+        if (window != nullptr && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0 &&
+            wparam == VK_SHIFT)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_MODIFIERS_CHANGED;
+            event.modifiers = reach_platform_window_modifiers();
+            reach_platform_window_queue_event(window, &event);
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
     case WM_KEYDOWN:
         if (window != nullptr)
         {
-            int32_t ctrl_down = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            int32_t shift_down = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
             reach_ui_event event = {};
-            event.modifiers = (ctrl_down ? REACH_UI_EVENT_MODIFIER_CTRL : 0u) |
-                              (shift_down ? REACH_UI_EVENT_MODIFIER_SHIFT : 0u);
+            event.modifiers = reach_platform_window_modifiers();
+            int32_t ctrl_down = (event.modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0;
+            int32_t first_press = (HIWORD(lparam) & KF_REPEAT) == 0;
             if (wparam == VK_ESCAPE)
             {
                 event.type = REACH_UI_EVENT_ESCAPE;
@@ -463,7 +486,13 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             {
                 event.type = REACH_UI_EVENT_ARROW_DOWN;
             }
-
+            else if (wparam == VK_SHIFT)
+            {
+                if (first_press && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0)
+                {
+                    event.type = REACH_UI_EVENT_MODIFIERS_CHANGED;
+                }
+            }
             else if ((window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0)
             {
                 reach_ui_edit_key edit_key = REACH_UI_EDIT_KEY_NONE;
@@ -546,6 +575,7 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             event.button = message == WM_RBUTTONDOWN   ? REACH_POINTER_BUTTON_SECONDARY
                            : message == WM_MBUTTONDOWN ? REACH_POINTER_BUTTON_MIDDLE
                                                        : REACH_POINTER_BUTTON_PRIMARY;
+            event.modifiers = reach_platform_window_modifiers();
             event.x = point.x;
             event.y = point.y;
             reach_platform_window_queue_event(window, &event);
@@ -565,6 +595,7 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             event.button = message == WM_RBUTTONUP   ? REACH_POINTER_BUTTON_SECONDARY
                            : message == WM_MBUTTONUP ? REACH_POINTER_BUTTON_MIDDLE
                                                      : REACH_POINTER_BUTTON_PRIMARY;
+            event.modifiers = reach_platform_window_modifiers();
             event.x = point.x;
             event.y = point.y;
             reach_platform_window_queue_event(window, &event);

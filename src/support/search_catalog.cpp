@@ -197,6 +197,7 @@ int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint
         suggestable ? REACH_SEARCH_SOURCE_NAME : REACH_SEARCH_SOURCE_SYSTEM_FILE;
     out_candidate->match_tier = (int32_t)tier;
     out_candidate->matched_alias = matched_alias;
+    out_candidate->can_elevate = entry->can_elevate;
     out_candidate->pinned = suggestable && tier == REACH_SEARCH_MATCH_EXACT ? 1 : 0;
     return 1;
 }

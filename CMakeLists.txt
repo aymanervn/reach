@@ -363,6 +363,7 @@ target_link_libraries(reach_windows_adapters PRIVATE
     user32
     shell32
     comctl32
+    propsys
     shlwapi
     shcore
     advapi32

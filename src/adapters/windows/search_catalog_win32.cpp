@@ -83,7 +83,7 @@ static void reach_catalog_append(reach_windows_search_names *names, const uint16
                                  const uint16_t *path, const uint16_t *arguments,
                                  const uint16_t *app_user_model_id, const uint16_t *icon_ref,
                                  reach_search_name_kind kind, size_t alias_index = 0,
-                                 int32_t has_alias = 0)
+                                 int32_t has_alias = 0, int32_t can_elevate = 0)
 {
     if (names->entries.size() >= REACH_CATALOG_ENTRY_CAP)
     {
@@ -99,6 +99,7 @@ static void reach_catalog_append(reach_windows_search_names *names, const uint16
     entry.kind = kind;
     entry.alias_index = alias_index;
     entry.has_alias = has_alias;
+    entry.can_elevate = can_elevate;
 
     for (reach_search_name_entry &existing : names->entries)
     {
@@ -382,7 +383,8 @@ reach_result reach_windows_list_search_names(reach_search_name_visit visit, void
         {
             const reach_installed_app *app = &apps->entries[index];
             reach_catalog_append(&names, app->display_name, app->launch_path, nullptr,
-                                 app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP);
+                                 app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP, 0, 0,
+                                 app->can_elevate);
         }
     }
     for (const reach_search_name_entry &entry : names.entries)

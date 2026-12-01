@@ -409,6 +409,30 @@ int32_t reach_search_candidate_suggestable(const reach_search_candidate *candida
            candidate->match_tier >= REACH_SEARCH_MATCH_WORD_PREFIX;
 }
 
+int32_t reach_search_path_can_elevate(const uint16_t *path)
+{
+    if (path == nullptr)
+    {
+        return 0;
+    }
+    switch (reach_search_classify_launch(path, 0))
+    {
+    case REACH_SEARCH_LAUNCH_EXE:
+    case REACH_SEARCH_LAUNCH_MSC:
+    case REACH_SEARCH_LAUNCH_SCRIPT:
+        return !reach_search_path_contains_ascii_ci(path, "\\control.exe") &&
+               !reach_search_path_contains_ascii_ci(path, "\\explorer.exe");
+    default:
+        return 0;
+    }
+}
+
+int32_t reach_search_candidate_can_elevate(const reach_search_candidate *candidate)
+{
+    return candidate != nullptr && !candidate->is_directory &&
+           (candidate->can_elevate || reach_search_path_can_elevate(candidate->path));
+}
+
 int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
                                        const reach_search_rank_key *b)
 {

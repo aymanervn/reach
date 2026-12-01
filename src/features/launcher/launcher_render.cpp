@@ -50,7 +50,8 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     const reach_launcher_layout *layout = input->layout;
     const uint16_t *query = input->model->query;
     const uint16_t *name = input->suggestion->name;
-    const uint16_t *label = (const uint16_t *)L"- Open";
+    const uint16_t *label =
+        (const uint16_t *)(input->suggestion_elevates ? L"- Launch as admin" : L"- Launch");
     float size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
     auto measure = [&](const uint16_t *text)
     {
@@ -562,6 +563,7 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
     input.suggestion = reach_launcher_suggestion(launcher);
     input.completion_visible = reach_launcher_completion_visible(launcher);
     input.completion_replaces_query = reach_launcher_completion_replaces_query(launcher);
+    input.suggestion_elevates = reach_launcher_suggestion_elevates(launcher);
     if (input.suggestion != nullptr)
     {
         const uint16_t *icon = input.suggestion->icon_ref[0] != 0 ? input.suggestion->icon_ref

@@ -78,6 +78,7 @@ extern "C"
         int32_t matched_alias;
         int32_t pinned;
         int32_t is_directory;
+        int32_t can_elevate;
         int32_t score;
     } reach_search_candidate;
 
@@ -106,6 +107,8 @@ extern "C"
     void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,
                                      reach_search_rank_key *out_key);
     int32_t reach_search_candidate_suggestable(const reach_search_candidate *candidate);
+    int32_t reach_search_candidate_can_elevate(const reach_search_candidate *candidate);
+    int32_t reach_search_path_can_elevate(const uint16_t *path);
     int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
                                            const reach_search_rank_key *b);
 

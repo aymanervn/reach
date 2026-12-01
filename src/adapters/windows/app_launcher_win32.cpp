@@ -103,6 +103,11 @@ static reach_result reach_windows_activate_application(const reach_app_launch_re
     return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
 }
 
+static int32_t reach_windows_is_shell_item(const wchar_t *path)
+{
+    return path != nullptr && _wcsnicmp(path, L"shell:", 6) == 0;
+}
+
 static reach_result reach_windows_shell_launch(const wchar_t *verb, const wchar_t *path,
                                                const wchar_t *arguments,
                                                const wchar_t *working_directory,
@@ -124,8 +129,17 @@ static reach_result reach_windows_shell_launch(const wchar_t *verb, const wchar_
     (void)AllowSetForegroundWindow(ASFW_ANY);
 
     HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    PIDLIST_ABSOLUTE item = nullptr;
+    if (verb != nullptr && reach_windows_is_shell_item(path) &&
+        SUCCEEDED(SHParseDisplayName(path, nullptr, &item, 0, nullptr)))
+    {
+        execute.fMask |= SEE_MASK_INVOKEIDLIST;
+        execute.lpFile = nullptr;
+        execute.lpIDList = item;
+    }
     BOOL launched = ShellExecuteExW(&execute);
     DWORD error = launched ? ERROR_SUCCESS : GetLastError();
+    CoTaskMemFree(item);
     if (SUCCEEDED(com_result))
     {
         CoUninitialize();
@@ -153,7 +167,7 @@ static reach_result reach_app_launcher_launch(reach_app_launcher *launcher,
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (request->app_user_model_id[0] != 0 &&
+    if (request->app_user_model_id[0] != 0 && !request->run_as_admin &&
         (request->launch_kind == REACH_APPLICATION_LAUNCH_PACKAGED ||
          (request->launch_kind == REACH_APPLICATION_LAUNCH_NONE && request->path[0] == 0)))
     {

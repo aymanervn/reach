@@ -1,6 +1,7 @@
 #include "windows_adapters_internal.h"
 
 #include "reach/core/installed_apps.h"
+#include "reach/support/search_types.h"
 
 #include <windows.h>
 #include <propsys.h>
@@ -21,6 +22,8 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+static constexpr ULONG reach_windows_packaged_desktop_environment = 2;
 
 struct reach_installed_apps
 {
@@ -190,6 +193,22 @@ static int32_t reach_windows_shell_item_has_verb(IShellItem *item, const wchar_t
     return found;
 }
 
+static int32_t reach_windows_shell_app_can_elevate(IShellItem2 *item)
+{
+    PROPERTYKEY environment_key = {};
+    ULONG host_environment = 0;
+    if (SUCCEEDED(
+            PSGetPropertyKeyFromName(L"System.AppUserModel.HostEnvironment", &environment_key)) &&
+        SUCCEEDED(item->GetUInt32(environment_key, &host_environment)) && host_environment != 0)
+    {
+        return host_environment == reach_windows_packaged_desktop_environment;
+    }
+    uint16_t target[REACH_INSTALLED_APP_TEXT_CAPACITY] = {};
+    return reach_windows_shell_item_string(item, PKEY_Link_TargetParsingPath, target,
+                                           REACH_INSTALLED_APP_TEXT_CAPACITY) &&
+           reach_search_path_can_elevate(target);
+}
+
 static void reach_windows_fill_package_fields(
     reach_installed_app *entry,
     const std::unordered_map<std::wstring, reach_windows_package_info> &packages)
@@ -272,6 +291,7 @@ reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_
                 reach_copy_utf16(entry.icon_ref, REACH_INSTALLED_APP_TEXT_CAPACITY,
                                  entry.launch_path);
                 entry.can_open = 1;
+                entry.can_elevate = reach_windows_shell_app_can_elevate(item2);
                 reach_windows_fill_package_fields(&entry, packages);
                 if (entry.kind == REACH_INSTALLED_APP_PACKAGED)
                 {

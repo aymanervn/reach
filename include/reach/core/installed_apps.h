@@ -31,6 +31,7 @@ extern "C"
         uint16_t package_full_name[REACH_INSTALLED_APP_TEXT_CAPACITY];
         reach_installed_app_kind kind;
         int32_t can_open;
+        int32_t can_elevate;
         int32_t can_uninstall;
         int32_t can_manage;
     } reach_installed_app;

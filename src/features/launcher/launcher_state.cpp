@@ -71,6 +71,7 @@ struct reach_launcher
     reach_search_candidate suggestion;
     int32_t suggestion_valid;
     int32_t completion_dismissed;
+    int32_t shift_down;
     int32_t query_restored;
     reach_icon_service *icons;
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
@@ -883,6 +884,20 @@ int32_t reach_launcher_completion_replaces_query(const reach_launcher *launcher)
            !reach_launcher_completes(&launcher->suggestion, launcher->state.model.query);
 }
 
+int32_t reach_launcher_suggestion_elevates(const reach_launcher *launcher)
+{
+    return launcher != nullptr && launcher->shift_down && launcher->suggestion_valid &&
+           reach_search_candidate_can_elevate(&launcher->suggestion);
+}
+
+static int32_t reach_launcher_set_shift_down(reach_launcher *launcher, uint32_t modifiers)
+{
+    int32_t shift_down = (modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) != 0;
+    int32_t changed = launcher->shift_down != shift_down;
+    launcher->shift_down = shift_down;
+    return changed;
+}
+
 void reach_launcher_update_suggestion(reach_launcher *launcher)
 {
     if (launcher == nullptr)
@@ -1024,6 +1039,7 @@ int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
     }
     if (open)
     {
+        launcher->shift_down = 0;
         (void)reach_launcher_open_state(&launcher->state);
         (void)reach_launcher_start(launcher);
         reach_launcher_restore_query(launcher);
@@ -1191,8 +1207,8 @@ const reach_ui_event_type *reach_launcher_activation_events(size_t *out_count)
 const reach_ui_event_type *reach_launcher_window_events(size_t *out_count)
 {
     static const reach_ui_event_type events[] = {
-        REACH_UI_EVENT_ENTER, REACH_UI_EVENT_ARROW_UP, REACH_UI_EVENT_ARROW_DOWN,
-        REACH_UI_EVENT_TEXT_CHAR, REACH_UI_EVENT_TEXT_EDIT};
+        REACH_UI_EVENT_ENTER,     REACH_UI_EVENT_ARROW_UP,  REACH_UI_EVENT_ARROW_DOWN,
+        REACH_UI_EVENT_TEXT_CHAR, REACH_UI_EVENT_TEXT_EDIT, REACH_UI_EVENT_MODIFIERS_CHANGED};
     if (out_count != nullptr)
     {
         *out_count = sizeof(events) / sizeof(events[0]);
@@ -1499,24 +1515,6 @@ static reach_feature_target reach_launcher_candidate_target(const reach_search_c
     return target;
 }
 
-static reach_feature_target reach_launcher_row_target(const reach_launcher *launcher)
-{
-    const reach_launcher_model *model = &launcher->state.model;
-    reach_feature_target target = {};
-    if (model->selected_result_index >= model->result_count)
-    {
-        return target;
-    }
-    const reach_launcher_result *result = &model->results[model->selected_result_index];
-    if (result->action == REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND)
-    {
-        target.kind = REACH_FEATURE_TARGET_TERMINAL_COMMAND;
-        target.path = result->payload.terminal_command;
-        return target;
-    }
-    return reach_launcher_candidate_target(&result->payload.search);
-}
-
 static reach_feature_target reach_launcher_location_target(const reach_launcher *launcher)
 {
     const reach_launcher_model *model = &launcher->state.model;
@@ -1580,6 +1578,38 @@ static void reach_launcher_set_target_action(const reach_launcher *launcher,
     }
 }
 
+static void reach_launcher_set_candidate_action(const reach_launcher *launcher,
+                                                const reach_search_candidate *candidate,
+                                                reach_capsule_action *out)
+{
+    reach_launcher_set_target_action(launcher, reach_launcher_candidate_target(candidate), out);
+    if (launcher->shift_down && reach_search_candidate_can_elevate(candidate))
+    {
+        out->flags |=
+            REACH_FEATURE_ACTION_FLAG_RUN_AS_ADMIN | REACH_FEATURE_ACTION_FLAG_NEW_INSTANCE;
+    }
+}
+
+static void reach_launcher_set_row_action(const reach_launcher *launcher, reach_capsule_action *out)
+{
+    const reach_launcher_model *model = &launcher->state.model;
+    reach_feature_target target = {};
+    if (model->selected_result_index >= model->result_count)
+    {
+        reach_launcher_set_target_action(launcher, target, out);
+        return;
+    }
+    const reach_launcher_result *result = &model->results[model->selected_result_index];
+    if (result->action == REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND)
+    {
+        target.kind = REACH_FEATURE_TARGET_TERMINAL_COMMAND;
+        target.path = result->payload.terminal_command;
+        reach_launcher_set_target_action(launcher, target, out);
+        return;
+    }
+    reach_launcher_set_candidate_action(launcher, &result->payload.search, out);
+}
+
 static void reach_launcher_enter(reach_launcher *launcher, reach_capsule_event_result *out)
 {
     const reach_launcher_model *model = &launcher->state.model;
@@ -1592,8 +1622,7 @@ static void reach_launcher_enter(reach_launcher *launcher, reach_capsule_event_r
     }
     if (reach_launcher_rows_current(launcher) && !model->selection_none)
     {
-        reach_launcher_set_target_action(launcher, reach_launcher_row_target(launcher),
-                                         &out->action);
+        reach_launcher_set_row_action(launcher, &out->action);
         return;
     }
     if (!launcher->names.ready)
@@ -1605,8 +1634,7 @@ static void reach_launcher_enter(reach_launcher *launcher, reach_capsule_event_r
     if (launcher->names.count > 0 &&
         reach_search_candidate_suggestable(&launcher->names.results[0]))
     {
-        reach_launcher_set_target_action(
-            launcher, reach_launcher_candidate_target(&launcher->names.results[0]), &out->action);
+        reach_launcher_set_candidate_action(launcher, &launcher->names.results[0], &out->action);
         return;
     }
     int32_t files_done = launcher->files.ready || launcher->search == nullptr;
@@ -1671,7 +1699,13 @@ static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_ev
         }
         return;
     case REACH_UI_EVENT_ENTER:
+        (void)reach_launcher_set_shift_down(launcher, event->modifiers);
         reach_launcher_enter(launcher, out);
+        return;
+    case REACH_UI_EVENT_MODIFIERS_CHANGED:
+        out->handled = 1;
+        out->redraw = reach_launcher_set_shift_down(launcher, event->modifiers);
+        out->request_update = out->redraw;
         return;
     case REACH_UI_EVENT_ARROW_UP:
     case REACH_UI_EVENT_ARROW_DOWN:
@@ -1715,8 +1749,7 @@ reach_launcher_capsule_apply_event_result(const reach_launcher *launcher,
     out->sync_pointer_subscriptions = event_result->sync_pointer_subscriptions;
     if (event_result->action.type == REACH_LAUNCHER_ACTION_OPEN_RESULT)
     {
-        reach_launcher_set_target_action(launcher, reach_launcher_row_target(launcher),
-                                         &out->action);
+        reach_launcher_set_row_action(launcher, &out->action);
     }
     else if (event_result->action.type == REACH_LAUNCHER_ACTION_REVEAL_RESULT)
     {
@@ -1760,6 +1793,7 @@ static void reach_launcher_capsule_handle_pointer(void *capsule, const reach_poi
                                     &event_result);
         break;
     case REACH_POINTER_EVENT_UP:
+        event_result.redraw = reach_launcher_set_shift_down(launcher, mapped.modifiers);
         if (mapped.button == REACH_POINTER_BUTTON_PRIMARY &&
             reach_scroll_view_dragging(&launcher->state.scroll))
         {
