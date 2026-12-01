@@ -32,7 +32,8 @@ extern "C"
     typedef enum reach_search_source
     {
         REACH_SEARCH_SOURCE_INDEX = 0,
-        REACH_SEARCH_SOURCE_CATALOG = 1
+        REACH_SEARCH_SOURCE_SYSTEM_FILE = 1,
+        REACH_SEARCH_SOURCE_NAME = 2
     } reach_search_source;
 
     typedef enum reach_search_match_tier
@@ -72,6 +73,7 @@ extern "C"
         reach_search_result_kind kind;
         int32_t source;
         int32_t match_tier;
+        int32_t matched_alias;
         int32_t pinned;
         int32_t is_directory;
         int32_t score;
@@ -79,9 +81,11 @@ extern "C"
 
     typedef struct reach_search_rank_key
     {
+        int32_t named;
         int32_t pinned;
         int32_t launchable;
         int32_t match_tier;
+        int32_t display_match;
         int32_t stem_length;
         int32_t launch_class;
         int32_t location;

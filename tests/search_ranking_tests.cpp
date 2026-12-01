@@ -181,7 +181,7 @@ static void test_pinned_candidate_leads()
                               "Environment Variables");
     reach_copy_ascii_to_utf16(candidates[1].path, REACH_SEARCH_RESULT_PATH_CAPACITY,
                               "C:\\Windows\\System32\\rundll32.exe");
-    candidates[1].source = REACH_SEARCH_SOURCE_CATALOG;
+    candidates[1].source = REACH_SEARCH_SOURCE_NAME;
     candidates[1].match_tier = REACH_SEARCH_MATCH_EXACT;
     candidates[1].pinned = 1;
 

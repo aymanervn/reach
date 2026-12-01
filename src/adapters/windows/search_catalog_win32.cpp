@@ -11,19 +11,9 @@
 
 static const size_t REACH_CATALOG_ENTRY_CAP = 4096;
 
-struct reach_catalog_entry
-{
-    uint16_t name[REACH_SEARCH_RESULT_NAME_CAPACITY];
-    uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY];
-    uint16_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY];
-    uint16_t app_user_model_id[REACH_SEARCH_RESULT_PATH_CAPACITY];
-    size_t alias_index;
-    int32_t has_alias;
-};
-
 struct reach_windows_search_catalog
 {
-    std::vector<reach_catalog_entry> entries;
+    std::vector<reach_search_name_entry> entries;
     int32_t built;
 };
 
@@ -90,15 +80,15 @@ static int32_t reach_catalog_is_packaged_path(const uint16_t *path)
 
 static void reach_catalog_append(reach_windows_search_catalog *catalog, const uint16_t *name,
                                  const uint16_t *path, const uint16_t *arguments,
-                                 const uint16_t *app_user_model_id, size_t alias_index,
-                                 int32_t has_alias)
+                                 const uint16_t *app_user_model_id, reach_search_name_kind kind,
+                                 size_t alias_index = 0, int32_t has_alias = 0)
 {
     if (catalog->entries.size() >= REACH_CATALOG_ENTRY_CAP)
     {
         return;
     }
 
-    for (const reach_catalog_entry &existing : catalog->entries)
+    for (const reach_search_name_entry &existing : catalog->entries)
     {
         if (reach_catalog_equals_ci(existing.path, path) &&
             reach_catalog_equals_ci(existing.arguments, arguments))
@@ -107,11 +97,12 @@ static void reach_catalog_append(reach_windows_search_catalog *catalog, const ui
         }
     }
 
-    reach_catalog_entry entry = {};
+    reach_search_name_entry entry = {};
     reach_copy_utf16(entry.name, REACH_SEARCH_RESULT_NAME_CAPACITY, name);
     reach_copy_utf16(entry.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
     reach_copy_utf16(entry.arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY, arguments);
     reach_copy_utf16(entry.app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY, app_user_model_id);
+    entry.kind = kind;
     entry.alias_index = alias_index;
     entry.has_alias = has_alias;
     catalog->entries.push_back(entry);
@@ -163,7 +154,8 @@ static void reach_catalog_build_aliases(reach_windows_search_catalog *catalog,
         reach_copy_ascii_to_utf16(name, REACH_SEARCH_RESULT_NAME_CAPACITY, alias->display);
         reach_copy_ascii_to_utf16(arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
                                   alias->arguments);
-        reach_catalog_append(catalog, name, path, arguments, nullptr, index, 1);
+        reach_catalog_append(catalog, name, path, arguments, nullptr, REACH_SEARCH_NAME_TOOL, index,
+                             1);
     }
 }
 
@@ -199,7 +191,8 @@ static void reach_catalog_build_system_pattern(reach_windows_search_catalog *cat
             continue;
         }
         reach_catalog_append(catalog, reinterpret_cast<const uint16_t *>(found.cFileName),
-                             reinterpret_cast<const uint16_t *>(combined), nullptr, nullptr, 0, 0);
+                             reinterpret_cast<const uint16_t *>(combined), nullptr, nullptr,
+                             REACH_SEARCH_NAME_SYSTEM_FILE);
     } while (FindNextFileW(handle, &found));
 
     FindClose(handle);
@@ -276,7 +269,8 @@ static void reach_catalog_build_app_paths(reach_windows_search_catalog *catalog,
             continue;
         }
 
-        reach_catalog_append(catalog, reach_catalog_file_name(path), path, nullptr, nullptr, 0, 0);
+        reach_catalog_append(catalog, reach_catalog_file_name(path), path, nullptr, nullptr,
+                             REACH_SEARCH_NAME_SYSTEM_FILE);
     }
 
     RegCloseKey(key);
@@ -309,7 +303,7 @@ static void reach_catalog_build(reach_windows_search_catalog *catalog)
         {
             const reach_installed_app *app = &apps->entries[index];
             reach_catalog_append(catalog, app->display_name, app->launch_path, nullptr,
-                                 app->app_user_model_id, 0, 0);
+                                 app->app_user_model_id, REACH_SEARCH_NAME_APP);
         }
     }
 }
@@ -348,52 +342,19 @@ size_t reach_windows_search_catalog_collect(reach_windows_search_catalog *catalo
 
     reach_catalog_build(catalog);
 
-    size_t count = 0;
-    for (const reach_catalog_entry &entry : catalog->entries)
+    std::vector<reach_search_candidate> matches;
+    for (const reach_search_name_entry &entry : catalog->entries)
     {
-        if (count >= capacity)
+        reach_search_candidate candidate = {};
+        if (reach_search_name_match(&entry, query, &candidate))
         {
-            break;
+            matches.push_back(candidate);
         }
-
-        reach_search_match_tier tier = reach_search_match_name(entry.name, query);
-        if (entry.has_alias)
-        {
-            reach_search_match_tier alias_tier =
-                reach_search_alias_match(reach_search_alias_at(entry.alias_index), query);
-            if (alias_tier > tier)
-            {
-                tier = alias_tier;
-            }
-        }
-        if (tier == REACH_SEARCH_MATCH_NONE)
-        {
-            reach_search_match_tier name_tier =
-                reach_search_match_name(reach_catalog_file_name(entry.path), query);
-            if (name_tier == REACH_SEARCH_MATCH_NONE)
-            {
-                continue;
-            }
-            tier = name_tier;
-        }
-
-        reach_search_candidate *candidate = &out_candidates[count];
-        *candidate = {};
-        reach_copy_utf16(candidate->name, REACH_SEARCH_RESULT_NAME_CAPACITY, entry.name);
-        reach_copy_utf16(candidate->path, REACH_SEARCH_RESULT_PATH_CAPACITY, entry.path);
-        reach_copy_utf16(candidate->arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
-                         entry.arguments);
-        reach_copy_utf16(candidate->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                         entry.app_user_model_id);
-        candidate->kind = entry.app_user_model_id[0] != 0
-                              ? REACH_SEARCH_RESULT_APP
-                              : reach_search_classify_result(entry.path, 0);
-        candidate->source = REACH_SEARCH_SOURCE_CATALOG;
-        candidate->match_tier = (int32_t)tier;
-        candidate->pinned = tier == REACH_SEARCH_MATCH_EXACT ? 1 : 0;
-        candidate->is_directory = 0;
-        ++count;
     }
-
+    size_t count = reach_search_rank_candidates(query, matches.data(), matches.size(), capacity);
+    for (size_t index = 0; index < count; ++index)
+    {
+        out_candidates[index] = matches[index];
+    }
     return count;
 }

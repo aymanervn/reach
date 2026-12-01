@@ -382,12 +382,23 @@ void reach_search_build_rank_key(const uint16_t *query, const reach_search_candi
     reach_search_launch_class launch_class =
         reach_search_classify_launch(candidate->path, candidate->is_directory);
 
+    out_key->named =
+        candidate->source == REACH_SEARCH_SOURCE_NAME && tier >= REACH_SEARCH_MATCH_WORD_PREFIX ? 1
+                                                                                                : 0;
     out_key->pinned = candidate->pinned != 0 && tier != REACH_SEARCH_MATCH_NONE ? 1 : 0;
-    out_key->launchable = launch_class != REACH_SEARCH_LAUNCH_NONE ? 1 : 0;
+    out_key->launchable =
+        launch_class != REACH_SEARCH_LAUNCH_NONE && tier >= REACH_SEARCH_MATCH_WORD_PREFIX ? 1 : 0;
     out_key->match_tier = (int32_t)tier;
+    out_key->display_match = candidate->matched_alias ? 0 : 1;
     out_key->stem_length = (int32_t)reach_search_match_stem_length(name);
     out_key->launch_class = (int32_t)launch_class;
     out_key->location = (int32_t)reach_search_classify_location(candidate->path);
+    if (out_key->named)
+    {
+        out_key->launchable = 1;
+        out_key->launch_class = (int32_t)REACH_SEARCH_LAUNCH_EXE;
+        out_key->location = (int32_t)REACH_SEARCH_LOCATION_SYSTEM;
+    }
 }
 
 int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
@@ -396,6 +407,10 @@ int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
     if (a == nullptr || b == nullptr)
     {
         return 0;
+    }
+    if (a->named != b->named)
+    {
+        return a->named > b->named ? -1 : 1;
     }
     if (a->pinned != b->pinned)
     {
@@ -408,6 +423,10 @@ int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
     if (a->match_tier != b->match_tier)
     {
         return a->match_tier > b->match_tier ? -1 : 1;
+    }
+    if (a->display_match != b->display_match)
+    {
+        return a->display_match > b->display_match ? -1 : 1;
     }
     if (a->stem_length != b->stem_length)
     {

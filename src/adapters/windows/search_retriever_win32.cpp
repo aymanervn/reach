@@ -392,7 +392,7 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
     for (size_t index = 0; index < count; ++index)
     {
         provider->results[index] = candidates[index];
-        if (provider->results[index].source == REACH_SEARCH_SOURCE_CATALOG)
+        if (provider->results[index].source != REACH_SEARCH_SOURCE_INDEX)
         {
             continue;
         }
