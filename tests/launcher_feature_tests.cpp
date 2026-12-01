@@ -215,8 +215,8 @@ int main()
     failed += expect(opacity > 0.0f && opacity < 1.0f);
     failed += expect(tick.redraw == 0);
     tick = {};
-    reach_test_motion_clock_advance(0.16);
-    capsule_ops->tick(capsule, 0.16, &tick);
+    reach_test_motion_clock_advance(2.0);
+    capsule_ops->tick(capsule, 2.0, &tick);
     capsule_ops->surface_geometry(capsule, &geometry);
     failed += expect_close(geometry.visible_bounds.height, expansion_layout.bounds.height);
     failed += expect_close(geometry.presentation.group.opacity.to, 1.0f);

@@ -32,6 +32,8 @@ extern "C"
         reach_rect_f32 resize_edge;
     } reach_dock_layout;
 
+#define REACH_LAUNCHER_BOUNCE_HEADROOM_DP 32.0f
+
     typedef struct reach_launcher_layout
     {
         reach_rect_f32 bounds;

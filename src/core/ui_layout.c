@@ -108,14 +108,16 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
         out_layout->search_box.y = input->monitor_bounds.y + screen_margin;
     }
     out_layout->envelope_bounds = out_layout->search_box;
-    out_layout->envelope_bounds.height = envelope_height;
+    out_layout->envelope_bounds.height =
+        envelope_height + reach_scale(REACH_LAUNCHER_BOUNCE_HEADROOM_DP, scale);
 
     float search_text_padding_x = reach_scale(12.0f, scale);
+    float search_icon_padding_x = reach_scale(18.0f, scale);
     float search_text_padding_y = reach_scale(8.0f, scale);
     float search_icon_size = reach_scale(20.0f, scale);
     out_layout->search_icon.width = search_icon_size;
     out_layout->search_icon.height = search_icon_size;
-    out_layout->search_icon.x = out_layout->search_box.x + border_thickness + search_text_padding_x;
+    out_layout->search_icon.x = out_layout->search_box.x + border_thickness + search_icon_padding_x;
     out_layout->search_icon.y = out_layout->search_box.y + border_thickness +
                                 (search_content_height - search_icon_size) * 0.5f +
                                 reach_scale(1.0f, scale);
@@ -162,7 +164,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     if (launcher->result_count > visible_capacity && visible_result_count > 0)
     {
         float gutter_width = reach_scale(18.0f, scale);
-        float track_width = reach_scale(4.0f, scale);
+        float track_width = reach_scale(6.0f, scale);
         float track_padding_y = reach_scale(8.0f, scale);
         out_layout->search_result_items.width -= gutter_width;
         if (out_layout->search_result_items.width < 0.0f)

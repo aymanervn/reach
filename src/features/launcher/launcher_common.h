@@ -34,6 +34,11 @@ static inline reach_rect_motion reach_launcher_body_motion(const reach_launcher_
     reach_rect_motion bounds = {};
     reach_motion_set(&bounds.width, layout->bounds.width);
     bounds.height = *height;
+    float minimum = 0.0f, maximum = 0.0f;
+    if (layout->envelope_bounds.height > 0.0f &&
+        reach_motion_range(height, &minimum, &maximum) == REACH_OK &&
+        maximum > layout->envelope_bounds.height)
+        bounds.height = reach_motion_clamp(height, 0.0f, layout->envelope_bounds.height);
     return bounds;
 }
 

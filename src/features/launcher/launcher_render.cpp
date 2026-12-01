@@ -98,9 +98,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         command.rect.height = layout->search_text_input.height;
         command.color = transparent;
         command.radius = 0.0f;
-        command.text_size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
-        command.text_weight =
-            model->query[0] == 0 ? REACH_TEXT_WEIGHT_SEMIBOLD : REACH_TEXT_WEIGHT_NORMAL;
+        command.text_size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+        command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
         command.text_alignment = input->text_alignment_leading;
         command.text_color = theme->text.primary;
         command.placeholder_color = theme->text.tertiary;
@@ -125,7 +124,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     command.rect.width = layout->search_icon.width;
     command.rect.height = layout->search_icon.height;
     command.icon_id = REACH_VECTOR_ICON_SEARCH;
-    command.color = theme->text.primary;
+    command.color = theme->text.tertiary;
     reach_render_command_buffer_push(out_commands, &command);
 
     if (results_attached)
@@ -169,12 +168,28 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         };
         float row_height = input->row_pitch;
 
+        {
+            size_t first = out_commands->count;
+            reach_rect_f32 line = reach_ui_horizontal_separator_bounds(
+                highlight_inset, layout->search_results.y - layout->bounds.y,
+                layout->bounds.width - highlight_inset * 2.0f, input->dpi_scale);
+            result = reach_ui_horizontal_separator_render(
+                out_commands, reach_render_pixel_aligned_rect(line),
+                theme->glass.intensity != 0 ? theme->text.quaternary : theme->divider);
+            if (result == REACH_OK)
+                result =
+                    reach_render_retain_commands(out_commands, first, UINT64_C(0x2900000000060040),
+                                                 interior.id, &opacity, &stationary);
+            if (result != REACH_OK)
+                return result;
+        }
+
         reach_scroll_view_group scrollbar = {};
         scrollbar.id = UINT64_C(0x2900000000060000);
         scrollbar.parent_id = viewport.id;
         scrollbar.opacity = &opacity;
         result = reach_scroll_view_push_scrollbar(
-            input->scroll, layout->bounds, {theme->fill.primary, theme->text.secondary}, &scrollbar,
+            input->scroll, layout->bounds, {reach_color{}, theme->text.secondary}, &scrollbar,
             reach_motion_now_seconds(), out_commands);
         if (result != REACH_OK)
             return result;
@@ -190,8 +205,10 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             pill.parent_id = content_id;
             pill.bounds = {0, 0, fmaxf(1, ceilf(width)), fmaxf(1, ceilf(height))};
             pill.opacity = opacity;
+            reach_ui_color_feedback_apply(&pill, theme->fill.secondary, theme->accent.fill,
+                                          &input->selection_accent);
             result = reach_render_push_rect_motion(out_commands, &pill, &input->selection,
-                                                   row_selected_radius, theme->accent.fill);
+                                                   row_selected_radius, {1.0f, 1.0f, 1.0f, 1.0f});
             if (result != REACH_OK)
                 return result;
         }

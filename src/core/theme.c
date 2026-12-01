@@ -42,6 +42,8 @@
             [REACH_MOTION_PRESET_BAR_REVEAL] = REACH_THEME_SPRING(0.28f, 1.0f),                    \
             [REACH_MOTION_PRESET_POPUP_RISE] = REACH_THEME_SPRING(0.30f, 1.0f),                    \
             [REACH_MOTION_PRESET_POPUP_FADE_IN] = REACH_THEME_FADE(0.10),                          \
+            [REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE] = REACH_THEME_SPRING(0.36f, 0.50f),            \
+            [REACH_MOTION_PRESET_PANEL_GROW_BOUNCE] = REACH_THEME_SPRING(0.36f, 0.70f),            \
         },                                                                                         \
     .stage_motion_reference_seconds = 0.38f
 

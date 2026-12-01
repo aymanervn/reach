@@ -78,6 +78,7 @@ extern "C"
         const reach_scroll_view *scroll;
         reach_rect_motion selection;
         int32_t has_selection;
+        reach_motion selection_accent;
         const reach_motion *row_selected;
         reach_motion press_feedback;
         size_t press_index;

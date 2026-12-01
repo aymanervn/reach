@@ -392,7 +392,8 @@ reach_result reach_scroll_view_push_scrollbar(const reach_scroll_view *view, rea
     {
         reach_render_command thumb = reach_scroll_view_bar_command(
             reach_scroll_view_thumb_at(view, now_seconds), origin, colors.thumb);
-        reach_render_command_buffer_push(out, &track);
+        if (colors.track.a > 0.0f)
+            reach_render_command_buffer_push(out, &track);
         reach_render_command_buffer_push(out, &thumb);
         return REACH_OK;
     }
@@ -410,12 +411,15 @@ reach_result reach_scroll_view_push_scrollbar(const reach_scroll_view *view, rea
                                            -ratio * reach_scroll_view_resting_offset(view));
     }
     size_t first = out->count;
-    reach_render_command_buffer_push(out, &track);
-    reach_result result = reach_render_retain_commands(
-        out, first, retained->id, retained->parent_id, retained->opacity, &stationary);
-    if (result != REACH_OK)
-        return result;
-    first = out->count;
+    if (colors.track.a > 0.0f)
+    {
+        reach_render_command_buffer_push(out, &track);
+        reach_result result = reach_render_retain_commands(
+            out, first, retained->id, retained->parent_id, retained->opacity, &stationary);
+        if (result != REACH_OK)
+            return result;
+        first = out->count;
+    }
     reach_render_command_buffer_push(out, &thumb);
     return reach_render_retain_commands(out, first, retained->id + 1, retained->parent_id,
                                         retained->opacity, &thumb_offset);
