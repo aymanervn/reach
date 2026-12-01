@@ -584,7 +584,14 @@ static void reach_explorer_desktop_compat_resize_host(void)
 
     reach_explorer_desktop_compat_virtual_screen(&x, &y, &width, &height);
 
-    SetWindowPos(g_progmanHwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    // Any z-order change makes win32k synthesize WM_MOUSEMOVE to the window under the cursor,
+    // which re-shows a pointer hidden while typing; this sync runs on every window create and
+    // destroy, so restack only when something is actually below.
+    if (GetWindow(g_progmanHwnd, GW_HWNDNEXT) != nullptr)
+    {
+        SetWindowPos(g_progmanHwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
 
     RECT progman_rect = {};
     if (!GetWindowRect(g_progmanHwnd, &progman_rect) || progman_rect.left != x ||

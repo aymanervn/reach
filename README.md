@@ -4,10 +4,20 @@
 
 ## Screenshots
 
-<p>
-<img src="./resources/readme/reach-settings.png" alt="Reach settings" width="50%"><img src="./resources/readme/reach-quick-settings.png" alt="Reach quick settings" width="50%">
-<img src="./resources/readme/reach-stage.png" alt="Reach stage manager" width="50%"><img src="./resources/readme/reach-desktop.jpg" alt="Reach desktop" width="50%">
-</p>
+<table>
+<tr>
+<td width="50%" align="center"><img src="./resources/readme/reach-desktop.png" alt="Desktop with widgets, dark theme"><br><sub>Desktop with widgets, dark theme</sub></td>
+<td width="50%" align="center"><img src="./resources/readme/reach-theme.png" alt="Theme settings, light theme"><br><sub>Theme settings, light theme</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="./resources/readme/reach-stage.png" alt="Stage, all your open windows at a glance"><br><sub>Stage, all your open windows at a glance</sub></td>
+<td width="50%" align="center"><img src="./resources/readme/reach-launcher.png" alt="Launcher"><br><sub>Launcher</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="./resources/readme/reach-clipboard.png" alt="Clipboard history"><br><sub>Clipboard history</sub></td>
+<td width="50%" align="center"><img src="./resources/readme/reach-updates.png" alt="Reach and Windows updates"><br><sub>Reach and Windows updates</sub></td>
+</tr>
+</table>
 
 ## Important notice
 
@@ -22,22 +32,32 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 - Windows security updates can be searched and installed from Reach's settings app
 - No distractions
 - Clean design with beautiful spring based animations
-- Multiple theme, style and font selection options and supports both dark and light themes
+- Multiple theme, style, font and accent color selection options with an optional glass effect, and supports both dark and light themes
 - Enhanced features, a lot of quality of life improvements over Windows explorer
-- Stage manager with live window thumbnails and smooth animations.
+- Stage manager with live window thumbnails and smooth animations
+- ALT + Tab shows a preview of every open window, including minimized ones
 - Three-finger touchpad swipes, also over admin windows: left and right switch apps, up opens Stage, down closes it or shows the desktop
 - Configurable screen off, sleep, shutdown and restart timer
 - System HUD for hardware keys such as brightness, audio controls and media
+- Launcher finds apps, files, Windows tools and control panel pages, autocompletes as you type and remembers your last search. Hold Shift to launch an app as admin
 - You can run commands directly from the launcher, start by typing ! followed by a command to run it in the windows terminal if its installed
-- Most animations are GPU composed
-- Auto hide top bar feature
+- Auto hide top bar and dock, or keep either of them fixed on screen
+- Resize the dock by dragging its top edge, it can also hold the recycle bin
+- Optional desktop widgets: clock and date, system monitor, now playing, calendar, stopwatch and pomodoro
+- Quick settings with Wi-Fi, Bluetooth and sound pages, including the volume of individual apps
 - Topbar displays live system statistics such as network speed, CPU and RAM usage
-- Animations run at your screen's max refresh rate and drop to 60fps when battery saver is on
+- Animations run at the screen's max refresh rate and automatically drop to 60fps when battery saver is on
 - Keyboard language switch button
-- Hovering the top of the screen pulls down the topbar and moves full screen window further below in a smooth animation
-- Built to never visibly break: if the GPU driver resets, Reach recovers in place and stays on the GPU. If Reach itself crashes, Windows restarts it right away, and Reach falls back to Explorer only if a version keeps crashing on start
-- No idle CPU usage, and very low usage overrall. base memory usage depends on the number of monitors, clipboard size and the number of apps on dock
+- Hovering the top of the screen pulls down the topbar and moves full screen window further below in a smooth animation, or simply shows over it, configurable in settings
+- Built to never visibly break: Reach recovers instantly. If Reach itself crashes, Windows restarts it right away, if it freezes it restarts itself after about 10 seconds, and it falls back to Explorer only if a version keeps crashing on start
+- Crash reports and logs are autosaved
+- Reach can be updated from its settings app
+- Almost no idle CPU usage, and very low usage overrall <0.02% (measured on an 8 core Ryzen 7 7800X3D with system information read every 1s). base memory usage depends on the number of monitors, clipboard content and the number of apps on dock and in the tray, as well as the now playing metadata, it starts at around 120MB
 
+## Future plans
+
+- No support currently for multiple workspaces
+- Desktop icons are not supported
 
 ## Requirements
 
