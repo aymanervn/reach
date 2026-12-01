@@ -667,6 +667,7 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_top_bar_overlay(&app->model, snapshot->top_bar_overlay);
     (void)reach_settings_model_set_dock_size(&app->model, snapshot->dock_size);
     reach_settings_model_set_dock_auto_hide(&app->model, snapshot->dock_auto_hide);
+    reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
 }
 
 // Other processes (the shell, quick settings, reachctl) write the same config file. The
@@ -730,6 +731,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_top_bar_overlay(model) == snapshot->top_bar_overlay &&
            reach_settings_model_dock_size(model) == snapshot->dock_size &&
            reach_settings_model_dock_auto_hide(model) == snapshot->dock_auto_hide &&
+           reach_settings_model_dock_recycle_bin(model) == snapshot->dock_recycle_bin &&
            model->glass.enabled == snapshot->glass.enabled &&
            model->glass.intensity == snapshot->glass.intensity;
 }
@@ -2430,6 +2432,16 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             {
                 (void)reach_config_service_set_dock_auto_hide(
                     app->config_service, reach_settings_model_dock_auto_hide(&app->model));
+            }
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE)
+        {
+            (void)reach_settings_model_toggle_dock_recycle_bin(&app->model);
+            if (app->config_service != nullptr)
+            {
+                (void)reach_config_service_set_dock_recycle_bin(
+                    app->config_service, reach_settings_model_dock_recycle_bin(&app->model));
             }
             app->dirty = 1;
         }

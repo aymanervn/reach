@@ -80,6 +80,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_top_bar_overlay(model, 0);
     model->dock_size = REACH_CONFIG_DOCK_SIZE_MAX;
     reach_settings_model_set_dock_auto_hide(model, 1);
+    reach_settings_model_set_dock_recycle_bin(model, 1);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -917,8 +918,15 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                           layout.dock_size.card.y + layout.dock_size.card.height +
                                               card_spacing,
                                           area_width, card_height, scale);
+        reach_settings_toggle_card_rects dock_recycle_bin = {
+            &layout.dock_recycle_bin_card, nullptr, &layout.dock_recycle_bin_title,
+            &layout.dock_recycle_bin_subtitle, &layout.dock_recycle_bin_toggle};
+        reach_settings_layout_toggle_card(&dock_recycle_bin, area_x,
+                                          layout.dock_auto_hide_card.y +
+                                              layout.dock_auto_hide_card.height + card_spacing,
+                                          area_width, card_height, scale);
         layout.theme_content_height =
-            layout.dock_auto_hide_card.y + layout.dock_auto_hide_card.height +
+            layout.dock_recycle_bin_card.y + layout.dock_recycle_bin_card.height +
             reach_scroll_view_value_at(&model->theme_scroll, layout.scroll_time) - viewport_y;
         reach_settings_layout_scroll(&model->theme_scroll, layout.theme_viewport,
                                      layout.theme_scrollbar_track, layout.theme_content_height,
@@ -1306,6 +1314,13 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
          reach_settings_rect_contains(layout->dock_auto_hide_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE;
+        return result;
+    }
+    if (theme_pointer && layout->dock_recycle_bin_toggle.width > 0.0f &&
+        (reach_settings_rect_contains(layout->dock_recycle_bin_toggle, x, y) ||
+         reach_settings_rect_contains(layout->dock_recycle_bin_card, x, y)))
+    {
+        result.type = REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE;
         return result;
     }
 

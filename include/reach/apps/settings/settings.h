@@ -104,6 +104,7 @@ extern "C"
         REACH_SETTINGS_HIT_WIDGET_RESET,
         REACH_SETTINGS_HIT_DOCK_SIZE,
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
+        REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -287,6 +288,8 @@ extern "C"
         int32_t dock_size;
         int32_t dock_auto_hide;
         reach_motion dock_auto_hide_toggle;
+        int32_t dock_recycle_bin;
+        reach_motion dock_recycle_bin_toggle;
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -446,6 +449,10 @@ extern "C"
         reach_rect_f32 dock_auto_hide_title;
         reach_rect_f32 dock_auto_hide_subtitle;
         reach_rect_f32 dock_auto_hide_toggle;
+        reach_rect_f32 dock_recycle_bin_card;
+        reach_rect_f32 dock_recycle_bin_title;
+        reach_rect_f32 dock_recycle_bin_subtitle;
+        reach_rect_f32 dock_recycle_bin_toggle;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -691,6 +698,9 @@ extern "C"
     void reach_settings_model_set_dock_auto_hide(reach_settings_model *model, int32_t auto_hide);
     int32_t reach_settings_model_dock_auto_hide(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_dock_auto_hide(reach_settings_model *model);
+    void reach_settings_model_set_dock_recycle_bin(reach_settings_model *model, int32_t shown);
+    int32_t reach_settings_model_dock_recycle_bin(const reach_settings_model *model);
+    int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
     float reach_settings_slider_ratio_at(const reach_settings_slider_card_layout *slider, float x);
     int32_t reach_settings_model_power_dirty(const reach_settings_model *model);
     void reach_settings_model_power_mark_applied(reach_settings_model *model);

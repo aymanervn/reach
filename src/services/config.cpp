@@ -36,6 +36,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_WIDGET_PLACEMENT,
     REACH_CONFIG_OPERATION_SET_DOCK_SIZE,
     REACH_CONFIG_OPERATION_SET_DOCK_AUTO_HIDE,
+    REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN,
     REACH_CONFIG_OPERATION_SET_WALLPAPERS,
     REACH_CONFIG_OPERATION_SET_MONITOR_WALLPAPER,
     REACH_CONFIG_OPERATION_SET_VERSION
@@ -53,6 +54,7 @@ struct reach_config_operation
     reach_config_top_bar_settings top_bar;
     int32_t dock_size;
     int32_t dock_auto_hide;
+    int32_t dock_recycle_bin;
     uint32_t pin_id;
     size_t target_index;
     reach_config_widget_placement widget_placement;
@@ -191,6 +193,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_SET_DOCK_AUTO_HIDE:
         *out_changed = snapshot->dock_auto_hide != operation->dock_auto_hide;
         snapshot->dock_auto_hide = operation->dock_auto_hide;
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN:
+        *out_changed = snapshot->dock_recycle_bin != operation->dock_recycle_bin;
+        snapshot->dock_recycle_bin = operation->dock_recycle_bin;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_WALLPAPERS:
         *out_changed = !reach_path_equals(snapshot->wallpaper_path, operation->path);
@@ -806,6 +812,14 @@ reach_result reach_config_service_set_dock_auto_hide(reach_config_service *servi
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DOCK_AUTO_HIDE;
     operation.dock_auto_hide = auto_hide ? 1 : 0;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_dock_recycle_bin(reach_config_service *service, int32_t shown)
+{
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN;
+    operation.dock_recycle_bin = shown ? 1 : 0;
     return reach_config_service_commit(service, &operation);
 }
 

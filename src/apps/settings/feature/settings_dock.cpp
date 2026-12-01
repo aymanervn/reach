@@ -42,3 +42,30 @@ int32_t reach_settings_model_toggle_dock_auto_hide(reach_settings_model *model)
                            REACH_MOTION_PRESET_BOUNCY);
     return 1;
 }
+
+void reach_settings_model_set_dock_recycle_bin(reach_settings_model *model, int32_t shown)
+{
+    if (model == nullptr)
+    {
+        return;
+    }
+    model->dock_recycle_bin = shown ? 1 : 0;
+    reach_motion_set(&model->dock_recycle_bin_toggle, model->dock_recycle_bin ? 1.0f : 0.0f);
+}
+
+int32_t reach_settings_model_dock_recycle_bin(const reach_settings_model *model)
+{
+    return model == nullptr || model->dock_recycle_bin;
+}
+
+int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model)
+{
+    if (model == nullptr)
+    {
+        return 0;
+    }
+    model->dock_recycle_bin = model->dock_recycle_bin ? 0 : 1;
+    reach_settings_animate(&model->dock_recycle_bin_toggle, model->dock_recycle_bin ? 1.0f : 0.0f,
+                           REACH_MOTION_PRESET_BOUNCY);
+    return 1;
+}

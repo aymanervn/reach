@@ -727,6 +727,18 @@ static void render_theme_page(const reach_settings_render_input *input,
                                         &model->dock_auto_hide_toggle,
                                         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE};
     render_theme_toggle_card(input, commands, &toggle_style, &dock_auto_hide);
+    theme_toggle_card dock_recycle_bin = {layout->dock_recycle_bin_card,
+                                          {},
+                                          layout->dock_recycle_bin_title,
+                                          layout->dock_recycle_bin_subtitle,
+                                          layout->dock_recycle_bin_toggle,
+                                          REACH_VECTOR_ICON_NONE,
+                                          nullptr,
+                                          L"Show recycle bin",
+                                          L"Keep the recycle bin at the end of the dock",
+                                          &model->dock_recycle_bin_toggle,
+                                          REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &dock_recycle_bin);
     reach_render_command_buffer_clear_scissor(commands);
     if (layout->theme_scrollbar_thumb.height > 0.0f)
     {
