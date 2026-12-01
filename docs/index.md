@@ -49,7 +49,7 @@ core ← protocol ← ports ← services ← features
 - Current phase is stabilization: fix the scoped bug and record architectural violations. Start repo-wide cleanup only when the user starts that phase.
 - When evidence conflicts or a choice would materially change the architecture, explain it and ask the user.
 - For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the user confirms.
-- Comment only a hack, workaround or temporary code, or what is needed to understand the code: a non-obvious reason, an invariant, or a contract's coordinate space, units or calling thread. Never restate what names and code already say.
+- Comments are banned in all code, including tests, tools and build files. The only exception is a comment that names a workaround the user explicitly allowed. Ask before writing it; each permission covers that one comment at that time and never extends to another place, task or later edit.
 
 ## Verification
 
