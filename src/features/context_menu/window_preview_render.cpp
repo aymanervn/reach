@@ -90,7 +90,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     popup.background_color_override = theme->surface.base;
     popup.has_background_color_override = 1;
     popup.glass = theme->glass;
-    popup.corner_radius = theme->radius_small * scale;
+    popup.corner_radius = layout.label_mode ? 0.0f : theme->radius_small * scale;
     if (result == REACH_OK)
         result = reach_popup_push_width_background(&popup, &layout.body.width, &layout.body.height,
                                                    &layout.notch, body.id, 8, out);

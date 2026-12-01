@@ -343,6 +343,10 @@ static void reach_context_menu_place(reach_context_menu_state *state,
         item_width = fmaxf(item_width, (lead + reach_context_menu_item_inset) * scale + text);
     }
     float popup_width = item_width + (padding + border_thickness) * 2.0f;
+    if (state->power_open)
+    {
+        popup_width = ceilf(popup_width * reach_context_menu_power_width_ratio);
+    }
     float notch_height = reach_popup_notch_height_scaled(scale);
     float separator_gap = reach_context_menu_separator_gap * scale;
     float content_height = item_height * (float)state->item_count;

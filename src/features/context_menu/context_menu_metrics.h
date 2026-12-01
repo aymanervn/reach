@@ -16,6 +16,7 @@ static constexpr float reach_context_menu_icon_gap = 8.0f;
 static constexpr float reach_context_menu_icon_text_inset =
     reach_context_menu_item_inset + reach_context_menu_icon_size + reach_context_menu_icon_gap;
 static constexpr float reach_context_menu_separator_gap = 8.0f;
+static constexpr float reach_context_menu_power_width_ratio = 1.15f;
 static constexpr float reach_context_menu_power_anchor_ratio = 0.72f;
 static constexpr float reach_context_menu_item_anchor_ratio = 0.30f;
 
