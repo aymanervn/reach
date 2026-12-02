@@ -435,6 +435,7 @@ add_executable(reach WIN32
 
 if (MSVC)
     target_link_options(reach PRIVATE
+        "/STACK:8388608"
         "/MANIFEST:EMBED"
         "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/app.manifest"
     )
@@ -613,6 +614,7 @@ set_target_properties(reach_service PROPERTIES OUTPUT_NAME "reachService")
 
 if (MSVC)
     target_link_options(reach_service PRIVATE
+        "/STACK:8388608"
         "/MANIFEST:EMBED"
         "/MANIFESTUAC:NO"
         "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/elevation_helper.manifest"

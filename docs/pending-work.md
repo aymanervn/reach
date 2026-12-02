@@ -4,7 +4,6 @@ Open items only.
 
 ## Needs the user's decision
 
-- Reach tracks at most 96 open windows (`REACH_MAX_OPEN_WINDOWS`, `include/reach/core/limits.h`); later windows are likely missing from Stage and the Dock. Raising it also raises the render group budget, which Stage's static assert in `stage_render.cpp` enforces.
 - Stage covers only the primary monitor, so windows on other monitors stay in place while it is open. Low priority.
 - Validate on a laptop: brightness keys show the brightness HUD, and plugging in or unplugging the charger does not (`reach_system_controls_observe_brightness`).
 - Planned by the owner: show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.

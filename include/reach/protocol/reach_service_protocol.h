@@ -43,7 +43,7 @@ enum reach_service_action_result_code : uint32_t
     REACH_SERVICE_ACTION_TIMED_OUT = 7,
 };
 
-static const uint32_t REACH_SERVICE_MAX_WINDOWS = 96;
+static const uint32_t REACH_SERVICE_MAX_WINDOWS = 192;
 static const uint32_t REACH_SERVICE_HOTKEY_QUEUE_CAPACITY = 256;
 
 struct reach_service_request

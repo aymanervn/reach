@@ -14,7 +14,7 @@ extern "C"
 #define REACH_MAX_RENDER_COMMANDS 2048
 // Sized for the largest consumer, Stage tiling every tracked window; each consumer that can reach
 // it asserts its worst case against it (stage_render.cpp, dock_render.cpp).
-#define REACH_MAX_RENDER_GROUPS 600
+#define REACH_MAX_RENDER_GROUPS 1200
 
     typedef enum reach_render_clip_edge
     {
