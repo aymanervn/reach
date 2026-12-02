@@ -5,25 +5,15 @@ Open items only.
 ## Needs the user's decision
 
 - Stage covers only the primary monitor, so windows on other monitors stay in place while it is open. Low priority.
-- Validate on a laptop: brightness keys show the brightness HUD, and plugging in or unplugging the charger does not (`reach_system_controls_observe_brightness`).
 - Planned by the owner: show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
 
 
 ## Bugs
 
-- Switcher DP height test fails on master ("retains its nominal DP height", 3 cases). Either the test or the layout is stale.
 - Settings toggle-animation test is timing-sensitive under Idle priority. Drive it from explicit timestamps.
 - App Control worker test assumes a queued job has not started.
-- Validate in daily use: cross-app activation sometimes left the previous app active (open since 2026-09-07). Likely the console foreground-lock bug fixed in `0131c9a4` and `a765ebd2`; delete this item if it does not return.
-- Compositor-driven Stage needs live validation: thumbnail stacking with the focused window on top, Dock restore/minimize closing Stage, minimized windows rising from the bottom centre, about 50 windows, and the classic-thumbnail fallback without ordinal 147.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
-- Validate the launcher rework on a deployed build: open and height bounce, autocomplete pill and icon, the 700 ms results delay, Enter while typing fast, Ctrl+Backspace, gray then accent selection, reopening with the last query, and opening Control Panel pages.
 - The launcher search box does not scroll horizontally, so long queries run past its edge (`reach_d2d_draw_textbox`).
-- Validate the Dock recycle bin on a deployed build: position and separator, press and name bubble, opening it, the Empty Recycle Bin confirmation appearing in front, and the icon changing when it fills or empties. Detachable drives are not watched, so a change there shows only at the next change on a fixed drive or restart.
-- Launcher fast scroll can leave the last page's items unloaded. Suspect: the icon prefetch range in `launcher_render.cpp`.
-- Clipboard wheel scrolling sometimes stopped. Not confirmed fixed.
-- Trails behind a shadow-casting background whose y and height both move. Worked around in Clipboard and Switcher; deferred.
-- Canceled item drags keep their reordered position.
 - A hidden Dock parks its window below the primary monitor; with a monitor stacked below, that window covers a strip at its top and swallows clicks there. The retained reveal makes the strip taller by the slide distance.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - Display settings has no overflow policy at short window heights.
@@ -31,27 +21,18 @@ Open items only.
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
 - A capsule tick's `request_update` does not keep frames running (`host_update.cpp:158`). Audit CPU animations that rely on it.
-- Validate the key cleanup where it was not tested (the rest passed 2026-12-01): Shift and Windows held into and out of game mode, Escape during a three-finger swipe in game mode, and a key remapped to Alt.
 - `reach_frame_wait_tests` segfaults intermittently under `ctest` (14/20 runs on 2026-11-22 at `a0d362f`), never when run directly.
 - Game mode skips releasing retired resources (`reach_host_update` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
-- Validate startup and shutdown, bar stacking and focused popup keyboard input on a deployed surface registry build.
-- `RoActivateInstance(Compositor)` failed with `E_ACCESSDENIED` in Reach and Settings on every start until Explorer had run once (events.log, up to 2026-11-22 17:14). Not reproduced on a cold boot straight into Reach after the transparency-policy fix (2026-11-22 20:29). Cause unknown; reopen if it returns.
-- Validate on a deployed build: three short runs within 60 s fall back to Explorer with the tray notice; apps launched from Reach survive ending Reach; the first start of a newer version shows one UAC prompt only while the watchdog task exists, and never again after a decline.
 - Windows Error Reporting dump keys for Reach stay in HKLM after uninstall (`reach_crash_dump_register_local_dumps`); removing them belongs to uninstall in `reachctl`, which needs the owner.
 - Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
-- A window that becomes foreground before Reach tracks it is skipped by `reach_host_apply_foreground_change` (`host_window_tracking.cpp:332`; trace 2026-11-25). Unconfirmed whether the record catches up without another foreground change.
 - The input-language indicator reads the keyboard layout of the reported thread (`input_language_win32.cpp:15`); for a console that is the client, not the conhost thread that receives keys. Unverified whether the shown layout differs.
 - A hung app in front keeps the focus: Alt+Tab hands the foreground to the next app, then dwm's "Not Responding" ghost window takes it back, and a Reach panel opened over it does not get focus either (0/3 each, 2026-11-25). Reach and reachService stay responsive (9/9; window actions on it give up after 750 ms), so it is friction until the app recovers or is ended, not a freeze. Untested: whether a mouse click on another window or the ghost's close button escapes it. Needs an investigation of how the ghost takes the foreground.
 - A launched app comes to the front only if Windows lets Reach hand over the foreground (`reach_windows_launch_for_user`); Reach never activates the new window itself. The Launcher waits until it is hidden before launching, so it no longer holds the foreground by then. Unmeasured; refusals log "the foreground could not be handed over" in events.log.
-- Validate on a deployed build: compact Dock and power menus, preview titles flush with the thumbnail, Shift showing "Launch as admin" and elevating with Enter and click for desktop, packaged and tool entries, and packaged apps, folders, terminal and Settings pages opening in front.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
 - Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:960`, `:970`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot).
-- Validate on two monitors: after `reachctl --reset`, `--install`, ending Explorer and `--start`, the second monitor has its full work area.
-- After `reachctl --reset`, a Reach that Windows restarted kept running beside Explorer (pid 14624, claim failed, 2026-11-30), although the install check should have refused it. Cause unknown.
-- Validate after a reboot: each tray icon appears once and responds to clicks, and the wallpaper is right on both monitors (startup broadcasts no longer wait).
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 
 ## Architecture debt (cleanup phase)
