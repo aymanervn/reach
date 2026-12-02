@@ -88,6 +88,8 @@ struct reach_tray_provider
     uint64_t retired_icons[REACH_TRAY_RETIRED_ICON_COUNT];
     size_t retired_icon_count;
     reach_tray_owner_watch owner_watches[REACH_MAX_TRAY_ITEMS];
+    reach_tray_changed_callback changed_callback;
+    void *changed_user;
 };
 
 static uint32_t reach_tray_read_u32(const BYTE *bytes, size_t count, size_t offset)
@@ -777,6 +779,14 @@ static void reach_tray_broadcast_taskbar_created(reach_tray_provider *provider)
     (void)SendNotifyMessageW(HWND_BROADCAST, provider->taskbar_created_message, 0, 0);
 }
 
+static void reach_tray_notify_changed(reach_tray_provider *provider)
+{
+    if (provider != nullptr && provider->dirty && provider->changed_callback != nullptr)
+    {
+        provider->changed_callback(provider->changed_user);
+    }
+}
+
 static LRESULT CALLBACK reach_tray_host_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 {
     if (message == WM_NCCREATE)
@@ -796,6 +806,7 @@ static LRESULT CALLBACK reach_tray_host_proc(HWND hwnd, UINT message, WPARAM wpa
         if (provider != nullptr)
         {
             reach_tray_sync_owner_watches(provider);
+            reach_tray_notify_changed(provider);
         }
         return TRUE;
     }
@@ -804,6 +815,7 @@ static LRESULT CALLBACK reach_tray_host_proc(HWND hwnd, UINT message, WPARAM wpa
         if (provider != nullptr)
         {
             reach_tray_handle_owner_exited(provider);
+            reach_tray_notify_changed(provider);
         }
         return 0;
     }
@@ -1033,6 +1045,16 @@ static void reach_tray_release_retired_icon(reach_tray_provider *provider, uint6
     }
 }
 
+static void reach_tray_set_changed_callback(reach_tray_provider *provider,
+                                            reach_tray_changed_callback callback, void *user)
+{
+    if (provider != nullptr)
+    {
+        provider->changed_callback = callback;
+        provider->changed_user = user;
+    }
+}
+
 static void reach_tray_destroy(reach_tray_provider *provider)
 {
     if (provider != nullptr)
@@ -1101,6 +1123,7 @@ reach_result reach_windows_create_tray_provider(reach_tray_provider_port *out_po
     out_port->ops.activate = reach_tray_activate;
     out_port->ops.take_retired_icon = reach_tray_take_retired_icon;
     out_port->ops.release_retired_icon = reach_tray_release_retired_icon;
+    out_port->ops.set_changed_callback = reach_tray_set_changed_callback;
     out_port->ops.cancel_active_menu = reach_tray_cancel_active_menu;
     out_port->ops.destroy = reach_tray_destroy;
 

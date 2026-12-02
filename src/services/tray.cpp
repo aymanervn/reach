@@ -104,3 +104,12 @@ void reach_tray_service_release_retired_icon(reach_tray_service *service, uint64
         service->provider.ops.release_retired_icon(service->provider.provider, icon_id);
     }
 }
+
+void reach_tray_service_set_changed_callback(reach_tray_service *service,
+                                             reach_tray_changed_callback callback, void *user)
+{
+    if (service != nullptr && service->provider.ops.set_changed_callback != nullptr)
+    {
+        service->provider.ops.set_changed_callback(service->provider.provider, callback, user);
+    }
+}

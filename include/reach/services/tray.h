@@ -24,6 +24,8 @@ extern "C"
     int32_t reach_tray_service_take_retired_icon(reach_tray_service *service,
                                                  uint64_t *out_icon_id);
     void reach_tray_service_release_retired_icon(reach_tray_service *service, uint64_t icon_id);
+    void reach_tray_service_set_changed_callback(reach_tray_service *service,
+                                                 reach_tray_changed_callback callback, void *user);
 
 #ifdef __cplusplus
 }

@@ -29,6 +29,8 @@ extern "C"
         uint64_t icon_id;
     } reach_tray_item;
 
+    typedef void (*reach_tray_changed_callback)(void *user);
+
     typedef struct reach_tray_provider_ops
     {
         reach_result (*refresh)(reach_tray_provider *provider);
@@ -41,6 +43,8 @@ extern "C"
         reach_result (*cancel_active_menu)(reach_tray_provider *provider);
         int32_t (*take_retired_icon)(reach_tray_provider *provider, uint64_t *out_icon_id);
         void (*release_retired_icon)(reach_tray_provider *provider, uint64_t icon_id);
+        void (*set_changed_callback)(reach_tray_provider *provider,
+                                     reach_tray_changed_callback callback, void *user);
         void (*destroy)(reach_tray_provider *provider);
     } reach_tray_provider_ops;
 

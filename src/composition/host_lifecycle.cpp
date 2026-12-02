@@ -52,6 +52,15 @@ static void reach_host_on_app_control_notify(void *user)
     reach_host_request_update(static_cast<reach_host *>(user));
 }
 
+static void reach_host_on_tray_changed(void *user)
+{
+    reach_host *host = static_cast<reach_host *>(user);
+    if (!reach_host_game_mode_enabled(host))
+    {
+        reach_host_request_update(host);
+    }
+}
+
 static void reach_host_on_feature_update_requested(void *user)
 {
     reach_host_request_update(static_cast<reach_host *>(user));
@@ -501,6 +510,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
             dependencies->tray_provider.ops.destroy(dependencies->tray_provider.provider);
         }
         result = REACH_ERROR;
+    }
+    else
+    {
+        reach_tray_service_set_changed_callback(host->tray_service, reach_host_on_tray_changed,
+                                                host);
     }
     host->search_provider = dependencies->search_provider;
     host->search_service = nullptr;
