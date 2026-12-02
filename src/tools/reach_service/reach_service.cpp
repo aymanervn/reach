@@ -1399,6 +1399,15 @@ static void reach_helper_hide_minimized_window_icons(void)
                                 SPIF_SENDCHANGE);
 }
 
+static void reach_helper_use_normal_priority(void)
+{
+    (void)SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    MEMORY_PRIORITY_INFORMATION memory = {};
+    memory.MemoryPriority = MEMORY_PRIORITY_NORMAL;
+    (void)SetProcessInformation(GetCurrentProcess(), ProcessMemoryPriority, &memory,
+                                sizeof(memory));
+}
+
 static int reach_helper_run_pipe_server(HANDLE shell_mutex)
 {
     HANDLE pipe_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -1489,6 +1498,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         return 0;
     }
 
+    reach_helper_use_normal_priority();
     reach_diagnostics_log_install("service");
     (void)reach_crash_dump_register_local_dumps();
     reach_helper_hide_minimized_window_icons();
