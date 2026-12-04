@@ -351,12 +351,6 @@ reach_result reach_host_update(reach_host *host, double delta_seconds)
     {
         reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_CLOCK);
     }
-    if (reach_input_language_service_tick_settle(host->input_language, delta_seconds,
-                                                 reach_host_foreground_window(host)))
-    {
-        reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_INPUT_LANGUAGE);
-        host->dirty.layout = 1;
-    }
 
     if (host->monitors.list != nullptr && host->monitors.ops.count != nullptr &&
         host->monitors.ops.primary != nullptr && host->monitors.ops.count(host->monitors.list) > 0)
@@ -495,8 +489,7 @@ int32_t reach_host_needs_frame(const reach_host *host)
 
     if (host->dirty.render || reach_host_any_surface_dirty(host) ||
         reach_icon_service_work_pending(host->icon_service) ||
-        reach_clock_minute_elapsed(host->clock) ||
-        reach_input_language_service_settling(host->input_language))
+        reach_clock_minute_elapsed(host->clock))
     {
         return 1;
     }

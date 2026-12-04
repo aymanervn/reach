@@ -71,6 +71,11 @@ static void reach_host_on_now_playing_ready(void *user)
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_NOW_PLAYING_CHANGED);
 }
 
+static void reach_host_on_input_language_changed(void *user)
+{
+    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED);
+}
+
 void reach_host_stop_search_service(reach_host *host)
 {
     if (host != nullptr)
@@ -226,6 +231,10 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     if (started.audio_volume && host->audio_volume.stop_watching != nullptr)
     {
         host->audio_volume.stop_watching(host->audio_volume.userdata);
+    }
+    if (started.input_language)
+    {
+        reach_input_language_service_stop_watching(host->input_language);
     }
     for (size_t index = host->surface_count; index > 0; --index)
     {
@@ -861,6 +870,9 @@ static reach_result reach_host_start_runtime(reach_host *host)
                                               reach_host_on_audio_volume_changed, host) == REACH_OK;
     }
     reach_system_status_refresh_audio(host->system_status);
+    host->started_ports.input_language =
+        reach_input_language_service_start_watching(
+            host->input_language, reach_host_on_input_language_changed, host) == REACH_OK;
     (void)reach_input_language_service_refresh(host->input_language,
                                                reach_host_foreground_window(host));
     result = reach_now_playing_service_start(host->now_playing_service);

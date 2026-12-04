@@ -166,6 +166,18 @@ void reach_host_show_brightness(reach_host *host, const reach_brightness_state *
     reach_host_notify_registered_features(host, &notification);
 }
 
+void reach_host_refresh_input_language(reach_host *host)
+{
+    if (host == nullptr || !reach_input_language_service_refresh(
+                               host->input_language, reach_host_foreground_window(host)))
+    {
+        return;
+    }
+    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_INPUT_LANGUAGE);
+    host->dirty.layout = 1;
+    reach_host_request_update(host);
+}
+
 reach_result reach_host_cycle_input_language(reach_host *host)
 {
     if (host == nullptr)

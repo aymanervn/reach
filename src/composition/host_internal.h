@@ -497,6 +497,7 @@ struct reach_host_started_ports
     bool foreground_watcher;
     bool system_controls;
     bool audio_volume;
+    bool input_language;
     bool now_playing;
     bool wallpaper;
 };
@@ -1007,6 +1008,7 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
                                                    reach_rect_f32 shown_bounds,
                                                    reach_rect_f32 monitor_bounds,
                                                    const reach_feature_surface_geometry *geometry);
+void reach_host_refresh_input_language(reach_host *host);
 reach_result reach_host_cycle_input_language(reach_host *host);
 
 reach_result reach_host_refresh_monitor_layout(reach_host *host);

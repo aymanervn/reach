@@ -77,7 +77,8 @@ extern "C"
         REACH_UI_EVENT_SCREENSHOT_TOGGLE = 61,
         REACH_UI_EVENT_SWIPE_UP = 62,
         REACH_UI_EVENT_SWIPE_DOWN = 63,
-        REACH_UI_EVENT_MODIFIERS_CHANGED = 64
+        REACH_UI_EVENT_MODIFIERS_CHANGED = 64,
+        REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED = 65
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key
