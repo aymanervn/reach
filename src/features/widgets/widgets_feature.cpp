@@ -1499,14 +1499,14 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
 {
     const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
     const float unit = reach_widgets_face_unit(card);
-    for (int32_t mark = 0; mark < 12; ++mark)
+    for (int32_t mark = 0; mark < 60; ++mark)
     {
-        const bool major = mark % 3 == 0;
-        const double degrees = mark * 30.0;
-        reach_widgets_stroke(
-            commands, reach_widgets_polar(center, (major ? 56.0f : 62.0f) * unit, degrees),
-            reach_widgets_polar(center, 70.0f * unit, degrees), (major ? 4.0f : 2.5f) * unit,
-            major ? theme->text.primary : theme->text.tertiary);
+        const bool hour = mark % 5 == 0;
+        const double degrees = mark * 6.0;
+        reach_widgets_stroke(commands, reach_widgets_polar(center, 65.0f * unit, degrees),
+                             reach_widgets_polar(center, 70.0f * unit, degrees),
+                             (hour ? 2.4f : 1.6f) * unit,
+                             hour ? theme->text.primary : theme->border);
     }
     if (!widgets->clock_snapshot.valid)
         return;
@@ -1520,7 +1520,7 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
             REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
     const reach_rect_f32 window = {center.x + 19.0f * unit, center.y - 9.0f * unit, 30.0f * unit,
                                    18.0f * unit};
-    reach_widgets_rect(commands, window, 6.0f * unit, theme->surface.well);
+    reach_widgets_rect(commands, window, 6.0f * unit, theme->surface.base);
     wchar_t day[4] = {};
     swprintf_s(day, L"%d", widgets->clock_snapshot.day);
     reach_widgets_text(commands, window, reinterpret_cast<const uint16_t *>(day),
