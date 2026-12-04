@@ -545,6 +545,7 @@ struct reach_d2d_textbox_layout
     ComPtr<IDWriteTextLayout> layout;
     float left = 0;
     float top = 0;
+    D2D1_RECT_F clip = {};
     UINT32 text_length = 0;
     bool showing_placeholder = false;
 };
@@ -586,8 +587,24 @@ static HRESULT reach_d2d_make_textbox_layout(reach_render_backend *backend,
                                          out->layout.ReleaseAndGetAddressOf());
     if (FAILED(hr) || out->layout == nullptr)
         return FAILED(hr) ? hr : E_FAIL;
-    out->left = content_left;
+    float shift = 0.0f;
+    if (!showing_placeholder)
+    {
+        UINT32 caret = std::min(text_length, (UINT32)std::max(0, command->caret_index));
+        FLOAT caret_x = 0, caret_y = 0;
+        DWRITE_HIT_TEST_METRICS metrics = {};
+        if (SUCCEEDED(out->layout->HitTestTextPosition(caret, FALSE, &caret_x, &caret_y, &metrics)))
+        {
+            if (caret_x > content_width)
+                shift = content_width - caret_x;
+            else if (caret_x < 0.0f)
+                shift = -caret_x;
+        }
+    }
+    out->left = content_left + shift;
     out->top = content_top;
+    out->clip = D2D1::RectF(content_left, content_top, content_left + content_width,
+                            content_top + content_height);
     out->text_length = text_length;
     out->showing_placeholder = showing_placeholder != 0;
     return S_OK;
@@ -669,6 +686,7 @@ reach_result reach_d2d_draw_textbox(reach_render_backend *backend,
     bool showing_placeholder = text.showing_placeholder;
     float content_left = text.left;
     float content_top = text.top;
+    target->PushAxisAlignedClip(text.clip, D2D1_ANTIALIAS_MODE_ALIASED);
 
     if (!showing_placeholder && command->selection_color.a > 0.0f &&
         command->selection_start != command->selection_end)
@@ -706,10 +724,10 @@ reach_result reach_d2d_draw_textbox(reach_render_backend *backend,
     ID2D1SolidColorBrush *text_brush = nullptr;
     if (SUCCEEDED(target->CreateSolidColorBrush(reach_d2d_color(text_color), &text_brush)))
     {
-        target->DrawTextLayout(D2D1::Point2F(content_left, content_top), layout, text_brush,
-                               D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        target->DrawTextLayout(D2D1::Point2F(content_left, content_top), layout, text_brush);
         text_brush->Release();
     }
+    target->PopAxisAlignedClip();
 
     if (command->caret_visible && caret_opacity > 0)
     {
