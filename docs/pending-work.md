@@ -13,7 +13,6 @@ Open items only.
 - Settings toggle-animation test is timing-sensitive under Idle priority. Drive it from explicit timestamps.
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
-- The launcher search box does not scroll horizontally, so long queries run past its edge (`reach_d2d_draw_textbox`).
 - A hidden Dock parks its window below the primary monitor; with a monitor stacked below, that window covers a strip at its top and swallows clicks there. The retained reveal makes the strip taller by the slide distance.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - Display settings has no overflow policy at short window heights.

@@ -1716,7 +1716,6 @@ reach_d2d_sampled_textbox_command(const reach_d2d_sampled_textbox &source, doubl
     {
         command.caret_group_id = 0;
         command.caret_visible = 0;
-        command.caret_index = 0;
     }
     return command;
 }
@@ -2657,7 +2656,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             auto base = plan_for(group.id);
             base->owned.assign(1, first);
             base->owned[0].caret_visible = 0;
-            base->owned[0].caret_index = 0;
             base->owned[0].caret_group_id = 0;
             base->owned[0].text_color_group_id = 0;
             const reach_render_group *text_color =

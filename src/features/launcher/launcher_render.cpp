@@ -41,6 +41,24 @@ static float reach_launcher_scale(const reach_launcher_render_input *input, floa
     return value * scale;
 }
 
+static int32_t reach_launcher_query_overflows_slot(const reach_launcher_render_input *input)
+{
+    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+    float inner = input->layout->search_text_input.width - size * REACH_TEXTBOX_INSET_RATIO * 2.0f;
+    return input->model->query[0] != 0 &&
+           reach_text_width_or_estimate(&input->text_measure, input->model->query, size,
+                                        REACH_TEXT_WEIGHT_NORMAL, 0.6f) > inner;
+}
+
+static float reach_launcher_text_input_width(const reach_launcher_render_input *input)
+{
+    const reach_launcher_layout *layout = input->layout;
+    if (!reach_launcher_query_overflows_slot(input))
+        return layout->search_text_input.width;
+    return layout->search_suggestion_icon.x + layout->search_suggestion_icon.width -
+           layout->search_text_input.x;
+}
+
 static void reach_launcher_push_completion(const reach_launcher_render_input *input,
                                            reach_render_command_buffer *out_commands)
 {
@@ -65,7 +83,7 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     float padding = reach_launcher_scale(input, 6.0f);
     float height = reach_launcher_scale(input, 32.0f);
     float left = layout->search_text_input.x - layout->bounds.x;
-    float right = left + layout->search_text_input.width;
+    float right = left + reach_launcher_text_input_width(input);
     int32_t replaces = input->completion_replaces_query;
     float lead = prefix ? 0.0f : padding;
     float x = left + size * REACH_TEXTBOX_INSET_RATIO;
@@ -170,7 +188,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         command.type = REACH_RENDER_COMMAND_TEXTBOX;
         command.rect.x = layout->search_text_input.x - layout->bounds.x;
         command.rect.y = layout->search_text_input.y - layout->bounds.y;
-        command.rect.width = layout->search_text_input.width;
+        command.rect.width = reach_launcher_text_input_width(input);
         command.rect.height = layout->search_text_input.height;
         command.color = transparent;
         command.radius = 0.0f;
@@ -216,7 +234,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     reach_render_command_buffer_push(out_commands, &command);
 
     reach_launcher_push_completion(input, out_commands);
-    if (input->suggestion != nullptr && input->suggestion_icon_id != 0)
+    if (input->suggestion != nullptr && input->suggestion_icon_id != 0 &&
+        !reach_launcher_query_overflows_slot(input))
     {
         command = {};
         command.type = REACH_RENDER_COMMAND_ICON;
