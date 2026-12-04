@@ -3746,7 +3746,7 @@ static void test_desktop_widgets_render_worst_case(void)
     (void)definition->lifecycle.attach(runtime->capsule, &dependencies);
 
     const int32_t columns[] = {0, 460, 920};
-    const int32_t rows[] = {0, 420};
+    const int32_t rows[] = {0, 420, 840};
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const reach_config_widget_limits limits = reach_widget_definition_at(index)->limits;
@@ -3819,7 +3819,7 @@ static void test_desktop_widgets_render_worst_case(void)
             }
         }
     }
-    expect_true(max_commands > 0 && max_groups == REACH_MAX_DESKTOP_WIDGETS + 1,
+    expect_true(max_commands > 0 && max_groups == REACH_MAX_DESKTOP_WIDGETS + 4,
                 "the worst case includes every card and the drop preview");
     definition->lifecycle.detach(runtime->capsule);
     reach_host_destroy_registered_features(host);

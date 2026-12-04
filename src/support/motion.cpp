@@ -25,6 +25,8 @@ float reach_easing_apply(float value, reach_easing easing)
     }
     case REACH_EASING_EXPONENTIAL_OUT:
         return (float)(-expm1(-12.0 * t) / -expm1(-12.0));
+    case REACH_EASING_LINEAR:
+        return t;
     case REACH_EASING_EASE_IN_OUT:
     default:
         return t < 0.5f
@@ -1321,6 +1323,8 @@ reach_motion reach_motion_clamp(const reach_motion *motion, float minimum, float
 
 static double reach_motion_crossing_progress(double progress, reach_easing easing)
 {
+    if (easing == REACH_EASING_LINEAR)
+        return progress;
     if (easing == REACH_EASING_EASE_IN)
         return cbrt(progress);
     if (easing == REACH_EASING_EASE_OUT)
@@ -1334,7 +1338,12 @@ static void reach_motion_mapped_raw(const reach_motion &motion, double t, double
                                     double derivatives[4])
 {
     double value = 0, first = 0, second = 0, third = 0, fourth = 0;
-    if (motion.easing == REACH_EASING_EXPONENTIAL_OUT)
+    if (motion.easing == REACH_EASING_LINEAR)
+    {
+        value = t;
+        first = 1;
+    }
+    else if (motion.easing == REACH_EASING_EXPONENTIAL_OUT)
     {
         double normalization = -expm1(-12.0), decay = exp(-12 * t) / normalization;
         value = -expm1(-12 * t) / normalization;
@@ -1793,7 +1802,8 @@ size_t reach_motion_compile_at(const reach_motion *motion, double now_seconds,
     size_t boundary_count = 2;
     double split = duration * 0.5;
     if (motion->easing != REACH_EASING_EASE_IN && motion->easing != REACH_EASING_EASE_OUT &&
-        motion->easing != REACH_EASING_EXPONENTIAL_OUT && split > elapsed)
+        motion->easing != REACH_EASING_EXPONENTIAL_OUT && motion->easing != REACH_EASING_LINEAR &&
+        split > elapsed)
         boundaries[boundary_count++] = split;
     double span = (double)motion->to - motion->from;
     auto add_boundary = [&](double value)
@@ -1950,7 +1960,9 @@ size_t reach_motion_compile_at(const reach_motion *motion, double now_seconds,
         double t = at / duration;
         double middle = (at + end) / (2.0 * duration);
         double a = 0.0, b = 0.0, c = 0.0, d = 0.0;
-        if (motion->easing == REACH_EASING_EASE_IN)
+        if (motion->easing == REACH_EASING_LINEAR)
+            b = 1.0;
+        else if (motion->easing == REACH_EASING_EASE_IN)
             d = 1.0;
         else if (motion->easing == REACH_EASING_EASE_OUT)
         {
@@ -2200,6 +2212,8 @@ float reach_motion_value(const reach_motion *motion)
 static double reach_easing_rate(double progress, reach_easing easing)
 {
     double t = fmin(1.0, fmax(0.0, progress));
+    if (easing == REACH_EASING_LINEAR)
+        return 1;
     if (easing == REACH_EASING_EASE_IN)
         return 3 * t * t;
     if (easing == REACH_EASING_EASE_OUT)

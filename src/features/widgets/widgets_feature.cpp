@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cwchar>
+#include <iterator>
 #include <cstring>
 #include <cmath>
 #include <new>
@@ -89,6 +90,10 @@ static constexpr double reach_widgets_pomodoro_interval = 1.0;
 static constexpr double reach_widgets_drag_preview_delay = 0.08;
 static constexpr double reach_widgets_snap_duration = 0.742;
 static constexpr uint64_t reach_widgets_card_group_base = 1;
+static constexpr uint64_t reach_widgets_hand_group_base =
+    reach_widgets_card_group_base + REACH_MAX_DESKTOP_WIDGETS + 1;
+static constexpr float reach_widgets_face_ratio = 70.0f / 85.0f;
+static constexpr double reach_widgets_hand_travel_seconds = 120.0;
 
 static bool reach_widgets_preview_visible(const reach_widgets *widgets, reach_rect_f32 card)
 {
@@ -1456,6 +1461,130 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     }
 }
 
+static reach_point_f32 reach_widgets_polar(reach_point_f32 center, float radius, double degrees)
+{
+    const double radians = degrees * 3.14159265358979323846 / 180.0;
+    return {center.x + radius * (float)std::sin(radians),
+            center.y - radius * (float)std::cos(radians)};
+}
+
+static void reach_widgets_stroke(reach_render_command_buffer *commands, reach_point_f32 from,
+                                 reach_point_f32 to, float width, reach_color color)
+{
+    reach_render_command command = {};
+    command.type = REACH_RENDER_COMMAND_LINE;
+    command.rect = {from.x, from.y, to.x - from.x, to.y - from.y};
+    command.stroke_width = width;
+    command.stroke_cap = REACH_RENDER_STROKE_CAP_ROUND;
+    command.color = color;
+    (void)reach_render_command_buffer_push(commands, &command);
+}
+
+static void reach_widgets_dot(reach_render_command_buffer *commands, reach_point_f32 center,
+                              float radius, reach_color color)
+{
+    reach_widgets_rect(commands,
+                       {center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f}, radius,
+                       color);
+}
+
+static float reach_widgets_face_unit(reach_rect_f32 card)
+{
+    return std::min(card.width, card.height) * 0.5f * reach_widgets_face_ratio / 70.0f;
+}
+
+static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_theme *theme,
+                                      reach_rect_f32 card, float scale,
+                                      reach_render_command_buffer *commands)
+{
+    const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
+    const float unit = reach_widgets_face_unit(card);
+    for (int32_t mark = 0; mark < 12; ++mark)
+    {
+        const bool major = mark % 3 == 0;
+        const double degrees = mark * 30.0;
+        reach_widgets_stroke(
+            commands, reach_widgets_polar(center, (major ? 56.0f : 62.0f) * unit, degrees),
+            reach_widgets_polar(center, 70.0f * unit, degrees), (major ? 4.0f : 2.5f) * unit,
+            major ? theme->text.primary : theme->text.tertiary);
+    }
+    if (!widgets->clock_snapshot.valid)
+        return;
+    static const wchar_t *weekdays[7] = {L"SUN", L"MON", L"TUE", L"WED", L"THU", L"FRI", L"SAT"};
+    const int32_t weekday = widgets->clock_snapshot.weekday;
+    if (weekday >= 0 && weekday < 7)
+        reach_widgets_text(
+            commands,
+            {center.x - 40.0f * unit, center.y - 34.0f * unit, 80.0f * unit, 16.0f * unit},
+            reinterpret_cast<const uint16_t *>(weekdays[weekday]), REACH_TEXT_SIZE_XSMALL * scale,
+            REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
+    const reach_rect_f32 window = {center.x + 19.0f * unit, center.y - 9.0f * unit, 30.0f * unit,
+                                   18.0f * unit};
+    reach_widgets_rect(commands, window, 6.0f * unit, theme->surface.well);
+    wchar_t day[4] = {};
+    swprintf_s(day, L"%d", widgets->clock_snapshot.day);
+    reach_widgets_text(commands, window, reinterpret_cast<const uint16_t *>(day),
+                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
+                       theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+}
+
+static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
+                                               const reach_theme *theme, uint64_t card_group,
+                                               reach_rect_f32 card,
+                                               reach_render_command_buffer *commands)
+{
+    const auto &clock = widgets->clock_snapshot;
+    if (!clock.valid)
+        return REACH_OK;
+    const double now = reach_motion_now_seconds();
+    const double seconds = clock.hour * 3600.0 + clock.minute * 60.0 + clock.second +
+                           clock.millisecond / 1000.0 + std::max(0.0, now - clock.sampled_seconds);
+    const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
+    const float unit = reach_widgets_face_unit(card);
+    struct hand
+    {
+        double degrees_per_second;
+        double period_seconds;
+        float length;
+        float tail;
+        float width;
+        bool accent;
+    };
+    static constexpr hand hands[] = {
+        {360.0 / 43200.0, 43200.0, 34.0f, 0.0f, 7.0f, false},
+        {360.0 / 3600.0, 3600.0, 56.0f, 0.0f, 4.0f, false},
+        {360.0 / 60.0, 60.0, 64.0f, 14.0f, 1.6f, true},
+    };
+    for (size_t index = 0; index < std::size(hands); ++index)
+    {
+        const hand &spec = hands[index];
+        const double degrees = std::fmod(seconds, spec.period_seconds) * spec.degrees_per_second;
+        const reach_color color = spec.accent ? theme->accent.text : theme->text.primary;
+        const float extent = (std::max(spec.length, 5.0f) + spec.width + 2.0f) * unit;
+        reach_render_group group = {};
+        group.id = reach_widgets_hand_group_base + index;
+        group.parent_id = card_group;
+        group.bounds = {center.x - extent, center.y - extent, extent * 2.0f, extent * 2.0f};
+        reach_motion_start_at(&group.rotation, 0.0f,
+                              (float)(spec.degrees_per_second * reach_widgets_hand_travel_seconds),
+                              reach_widgets_hand_travel_seconds, REACH_EASING_LINEAR, now);
+        reach_result result = reach_render_command_buffer_begin_group(commands, &group);
+        if (result != REACH_OK)
+            return result;
+        const reach_point_f32 tip = reach_widgets_polar(center, spec.length * unit, degrees);
+        const reach_point_f32 tail = reach_widgets_polar(center, -spec.tail * unit, degrees);
+        reach_widgets_stroke(commands, spec.tail > 0.0f ? tail : center, tip, spec.width * unit,
+                             color);
+        if (spec.tail > 0.0f)
+        {
+            reach_widgets_dot(commands, tail, 2.6f * unit, color);
+            reach_widgets_dot(commands, center, 5.0f * unit, color);
+        }
+        reach_render_command_buffer_end_group(commands);
+    }
+    return REACH_OK;
+}
+
 static reach_result reach_widgets_begin_group(reach_render_command_buffer *commands, uint64_t id,
                                               reach_rect_f32 rect, reach_shadow_pad pad,
                                               const reach_widget_snap *snap = nullptr)
@@ -1552,9 +1681,20 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         reach_render_command_buffer_clear_scissor(commands);
         const auto chrome =
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));
-        reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure, commands);
+        if (index == REACH_WIDGET_ANALOG_TIME)
+            reach_widgets_analog_face(widgets, actual, rect, scale, commands);
+        else
+            reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure,
+                                      commands);
         reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
         reach_render_command_buffer_end_group(commands);
+        if (index == REACH_WIDGET_ANALOG_TIME)
+        {
+            result = reach_widgets_analog_hands(
+                widgets, actual, reach_widgets_card_group_base + index, rect, commands);
+            if (result != REACH_OK)
+                return result;
+        }
     }
     return REACH_OK;
 }

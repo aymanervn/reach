@@ -182,6 +182,7 @@ struct reach_d2d_retained_layer
     ComPtr<IDCompositionVisual2> dcomp_visual;
     ComPtr<IDCompositionSurface> dcomp_surface;
     ComPtr<IDCompositionScaleTransform> dcomp_scale;
+    ComPtr<IDCompositionRotateTransform> dcomp_rotate;
     ComPtr<IDCompositionRectangleClip> dcomp_clip;
     ComPtr<IDCompositionColorMatrixEffect> dcomp_tint;
     ComPtr<IDCompositionColorMatrixEffect> dcomp_tint_mix;

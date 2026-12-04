@@ -305,7 +305,7 @@ reach_result reach_d2d_draw_group_shadow(reach_render_backend *backend,
         source_group.clip_radius_motion = {};
         source_group.clip_uniform_radius = 0;
         source_group.x = source_group.y = source_group.opacity = source_group.scale =
-            source_group.scale_y = {};
+            source_group.scale_y = source_group.rotation = {};
         auto *context = backend->device->shadow_fallback_context.Get();
         reach_d2d_context_scope context_scope(context);
         auto format = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);

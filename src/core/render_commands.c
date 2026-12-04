@@ -37,7 +37,8 @@ int32_t reach_render_group_equal(const reach_render_group *first, const reach_re
         !reach_motion_equal(&first->opacity, &second->opacity) ||
         !reach_motion_equal(&first->scale, &second->scale) ||
         !reach_motion_equal(&first->scale_y, &second->scale_y) ||
-        !reach_motion_equal(&first->blur, &second->blur))
+        !reach_motion_equal(&first->blur, &second->blur) ||
+        !reach_motion_equal(&first->rotation, &second->rotation))
         return 0;
     for (index = 0; index < REACH_RENDER_CLIP_EDGE_COUNT; ++index)
         if (!reach_motion_equal(&first->clip_insets[index], &second->clip_insets[index]))
@@ -367,6 +368,16 @@ static int32_t reach_render_repetition_valid(const reach_render_group *group, in
         if (root || group->has_tint || group->blur.repeating ||
             reach_motion_range(&group->blur, &minimum, &maximum) != REACH_OK || minimum < 0 ||
             !isfinite(maximum))
+            return 0;
+    }
+    if (group->rotation.generation != 0)
+    {
+        float minimum = 0, maximum = 0;
+        if (root || group->has_clip || group->scale.generation != 0 ||
+            group->scale_y.generation != 0 || group->rotation.repeating ||
+            group->rotation.has_mapping ||
+            reach_motion_range(&group->rotation, &minimum, &maximum) != REACH_OK ||
+            !isfinite(minimum) || !isfinite(maximum))
             return 0;
     }
     if (reach_render_group_has_rounded_clip(group))

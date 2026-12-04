@@ -585,6 +585,63 @@ static HRESULT sync_blur(reach_render_backend *backend, reach_d2d_retained_layer
     return hr;
 }
 
+static HRESULT sync_rotation(reach_render_backend *backend, reach_d2d_retained_layer &layer,
+                             const reach_render_group &group, bool initialized)
+{
+    const reach_render_group &previous = layer.group;
+    bool rotated = group.rotation.generation != 0;
+    if (!rotated && (!initialized || previous.rotation.generation == 0))
+        return S_OK;
+    if (initialized && reach_motion_equal(&group.rotation, &previous.rotation) &&
+        group.bounds.width == previous.bounds.width &&
+        group.bounds.height == previous.bounds.height)
+        return S_OK;
+    reach_workload_add(REACH_WORKLOAD_PROPERTY_SUBMISSIONS, 1);
+    float center_x = rotated ? group.bounds.width * .5f : 0.0f;
+    float center_y = rotated ? group.bounds.height * .5f : 0.0f;
+    float angle = scalar_value(backend, group.rotation, 0.0f);
+    if (backend->compositor != nullptr)
+    {
+        ComPtr<IVisual> visual;
+        HRESULT hr = layer.visual.As(&visual);
+        if (SUCCEEDED(hr))
+            hr = visual->put_CenterPoint({center_x, center_y, 0.0f});
+        if (SUCCEEDED(hr))
+            hr = visual->put_RotationAngleInDegrees(angle);
+        if (SUCCEEDED(hr))
+            hr = wuc_motion(backend, layer.visual.Get(), L"RotationAngleInDegrees", group.rotation);
+        return hr;
+    }
+    HRESULT hr = S_OK;
+    if (layer.dcomp_rotate == nullptr)
+    {
+        hr = backend->dcomp_device->CreateRotateTransform(&layer.dcomp_rotate);
+        ComPtr<IDCompositionTransform> transform;
+        IDCompositionTransform *transforms[] = {layer.dcomp_scale.Get(), layer.dcomp_rotate.Get()};
+        if (SUCCEEDED(hr))
+            hr = backend->dcomp_device->CreateTransformGroup(transforms, 2, &transform);
+        if (SUCCEEDED(hr))
+            hr = layer.dcomp_visual->SetTransform(transform.Get());
+        if (FAILED(hr))
+        {
+            layer.dcomp_rotate.Reset();
+            return hr;
+        }
+    }
+    hr = layer.dcomp_rotate->SetCenterX(center_x);
+    if (SUCCEEDED(hr))
+        hr = layer.dcomp_rotate->SetCenterY(center_y);
+    if (SUCCEEDED(hr))
+        hr = layer.dcomp_rotate->SetAngle(angle);
+    ComPtr<IDCompositionAnimation> animation;
+    HRESULT motion_hr = SUCCEEDED(hr) ? dcomp_motion(backend, group.rotation, &animation) : hr;
+    if (FAILED(motion_hr))
+        return motion_hr;
+    if (motion_hr == S_OK)
+        hr = layer.dcomp_rotate->SetAngle(animation.Get());
+    return hr;
+}
+
 static HRESULT sync_clip(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                          const reach_render_group &group, bool initialized)
 {
@@ -1369,7 +1426,8 @@ static bool raster_group_fixed(const reach_render_group &group)
     };
     return fixed(group.x, 0, false) && fixed(group.y, 0, false) &&
            (!group.scale.generation || fixed(group.scale, 1, true)) &&
-           (!group.scale_y.generation || fixed(group.scale_y, 1, true));
+           (!group.scale_y.generation || fixed(group.scale_y, 1, true)) &&
+           (!group.rotation.generation || fixed(group.rotation, 0, true));
 }
 
 static bool raster_translation_fixed(const reach_render_command_buffer *commands,
@@ -1558,6 +1616,8 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
     }
     if (SUCCEEDED(hr) && geometry_changed)
         hr = sync_clip(backend, layer, group, initialized);
+    if (SUCCEEDED(hr) && geometry_changed)
+        hr = sync_rotation(backend, layer, group, initialized);
     if (SUCCEEDED(hr))
         hr = sync_tint(backend, layer, group, content_changed);
     if (SUCCEEDED(hr))

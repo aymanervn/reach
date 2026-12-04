@@ -494,9 +494,21 @@ reach_result reach_d2d_draw_line(ID2D1RenderTarget *target, const reach_render_c
     ComPtr<ID2D1SolidColorBrush> brush;
     if (FAILED(target->CreateSolidColorBrush(reach_d2d_color(command->color), &brush)))
         return REACH_ERROR;
+    ComPtr<ID2D1StrokeStyle> stroke_style;
+    if (command->stroke_cap == REACH_RENDER_STROKE_CAP_ROUND)
+    {
+        ComPtr<ID2D1Factory> factory;
+        target->GetFactory(&factory);
+        if (factory == nullptr ||
+            FAILED(factory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND,
+                                                                          D2D1_CAP_STYLE_ROUND,
+                                                                          D2D1_CAP_STYLE_ROUND),
+                                              nullptr, 0, &stroke_style)))
+            return REACH_ERROR;
+    }
     target->DrawLine(D2D1::Point2F(command->rect.x, command->rect.y),
                      D2D1::Point2F(command->rect.x + command->rect.width,
                                    command->rect.y + command->rect.height),
-                     brush.Get(), command->stroke_width);
+                     brush.Get(), command->stroke_width, stroke_style.Get());
     return REACH_OK;
 }

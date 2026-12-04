@@ -60,6 +60,7 @@ extern "C"
         // units before the group scale. Never negative or repeating, and never with a tint.
         // Backends without compositor effects draw the group unblurred.
         reach_motion blur;
+        reach_motion rotation;
     } reach_render_group;
 
     typedef struct reach_render_stretch
@@ -194,6 +195,12 @@ extern "C"
         REACH_TEXT_ALIGNMENT_TRAILING = 2
     } reach_text_alignment;
 
+    typedef enum reach_render_stroke_cap
+    {
+        REACH_RENDER_STROKE_CAP_FLAT = 0,
+        REACH_RENDER_STROKE_CAP_ROUND = 1
+    } reach_render_stroke_cap;
+
     typedef enum reach_render_text_fit
     {
         REACH_RENDER_TEXT_FIT_CLIPPED = 1,
@@ -219,6 +226,7 @@ extern "C"
         int32_t has_clip_rect;
         float clip_radius;
         float stroke_width;
+        int32_t stroke_cap;
         float arc_sweep;
         uint64_t icon_id;
         int32_t icon_crop_to_fill;

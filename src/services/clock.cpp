@@ -1,5 +1,7 @@
 #include "reach/services/clock.h"
 
+#include "reach/support/motion.h"
+
 #include <new>
 
 struct reach_clock
@@ -78,6 +80,7 @@ uint32_t reach_clock_next_minute_delay_ms(reach_clock *service)
 int32_t reach_clock_tick(reach_clock *service)
 {
     reach_clock_sample sample = {};
+    double sampled_seconds = reach_motion_now_seconds();
     if (!reach_clock_sample_now(service, &sample))
     {
         return 0;
@@ -90,6 +93,9 @@ int32_t reach_clock_tick(reach_clock *service)
     next.weekday = sample.weekday;
     next.hour = sample.hour;
     next.minute = sample.minute;
+    next.second = sample.second;
+    next.millisecond = sample.millisecond;
+    next.sampled_seconds = sampled_seconds;
     next.valid = 1;
 
     int32_t changed = reach_clock_sample_differs(&service->snapshot, &sample);

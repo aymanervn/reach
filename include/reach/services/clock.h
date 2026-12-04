@@ -22,6 +22,9 @@ extern "C"
         int32_t weekday;
         int32_t hour;
         int32_t minute;
+        int32_t second;
+        int32_t millisecond;
+        double sampled_seconds;
         int32_t valid;
     } reach_clock_snapshot;
 
