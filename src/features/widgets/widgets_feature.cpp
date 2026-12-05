@@ -136,7 +136,8 @@ static bool reach_widgets_update_drop(reach_widgets *widgets, float scale)
     reach_rect_f32 destination = {};
     const bool found = reach_widgets_find_drop(
         widgets->placement_bounds, widgets->cards[widgets->drag_index], widgets->drag_occupied,
-        widgets->resizing != 0, 14.0f * scale, scale, &destination);
+        widgets->resizing != 0, reach_widget_definition_at(widgets->drag_index)->square != 0,
+        14.0f * scale, scale, &destination);
     if (!found)
     {
         destination = widgets->drag_restore;
@@ -382,13 +383,26 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     auto card = widgets->drag_origin;
     if (widgets->resizing)
     {
-        const auto limits = reach_widget_definition_at(index)->limits;
+        const auto &definition = *reach_widget_definition_at(index);
+        const auto limits = definition.limits;
         const float maximum_width = std::min(limits.max_width * scale, right - card.x);
         const float maximum_height = std::min(limits.max_height * scale, bottom - card.y);
-        card.width = std::clamp(card.width + dx, std::min(limits.min_width * scale, maximum_width),
-                                maximum_width);
-        card.height = std::clamp(
-            card.height + dy, std::min(limits.min_height * scale, maximum_height), maximum_height);
+        if (definition.square)
+        {
+            const float maximum = std::min(maximum_width, maximum_height);
+            const float side = std::clamp(std::max(card.width + dx, card.height + dy),
+                                          std::min(limits.min_width * scale, maximum), maximum);
+            card.width = side;
+            card.height = side;
+        }
+        else
+        {
+            card.width = std::clamp(
+                card.width + dx, std::min(limits.min_width * scale, maximum_width), maximum_width);
+            card.height =
+                std::clamp(card.height + dy, std::min(limits.min_height * scale, maximum_height),
+                           maximum_height);
+        }
     }
     else
     {
@@ -867,6 +881,9 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
                           std::clamp(placement.height > 0 ? placement.height * scale
                                                           : definition.default_height * scale,
                                      limits.min_height * scale, limits.max_height * scale)};
+        if (definition.square)
+            item.preferred.width = item.preferred.height =
+                std::min(item.preferred.width, item.preferred.height);
         item.minimum = {limits.min_width * scale, limits.min_height * scale};
     }
     reach_rect_f32 arranged[REACH_MAX_DESKTOP_WIDGETS] = {};

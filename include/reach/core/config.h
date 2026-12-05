@@ -55,6 +55,7 @@ extern "C"
         int32_t default_width;
         int32_t default_height;
         reach_config_widget_limits limits;
+        int32_t square;
     } reach_widget_definition;
 
     const reach_widget_definition *reach_widget_definition_at(size_t index);

@@ -87,7 +87,7 @@ static inline bool reach_widgets_find_space(reach_rect_f32 area, reach_rect_f32 
 
 static inline bool reach_widgets_find_drop(reach_rect_f32 desktop, reach_rect_f32 wanted,
                                            const std::vector<reach_rect_f32> &occupied,
-                                           bool resizing, float gap, float grid,
+                                           bool resizing, bool square, float gap, float grid,
                                            reach_rect_f32 *out)
 {
     *out = {};
@@ -107,6 +107,8 @@ static inline bool reach_widgets_find_drop(reach_rect_f32 desktop, reach_rect_f3
     const float bottom = desktop.y + desktop.height;
     wanted.width = std::min(wanted.width, std::floor((right - wanted.x) / grid) * grid);
     wanted.height = std::min(wanted.height, std::floor((bottom - wanted.y) / grid) * grid);
+    if (square)
+        wanted.width = wanted.height = std::min(wanted.width, wanted.height);
     if (wanted.width <= 0.0f || wanted.height <= 0.0f || right < wanted.x + wanted.width ||
         bottom < wanted.y + wanted.height)
     {
