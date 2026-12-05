@@ -1336,27 +1336,50 @@ static void render_widgets_page(const reach_settings_render_input *input,
                              reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
                              REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
                              theme->text.primary, 1);
+    for (size_t section = 0; section < REACH_SETTINGS_WIDGET_SECTION_COUNT; ++section)
+    {
+        reach_settings_push_text(
+            commands, layout->widget_section_titles[section],
+            reinterpret_cast<const uint16_t *>(reach_settings_widget_sections[section].title),
+            reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_SEMIBOLD,
+            input->text_alignment_leading, theme->text.secondary, 1);
+        reach_settings_push_rect(commands, layout->widget_section_cards[section],
+                                 reach_settings_scale(input, theme->radius_small),
+                                 theme->surface.card);
+    }
+    const float divider = reach_line_thickness(reach_settings_scale(input, 1.0f));
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const auto row = layout->widget_rows[index];
-        reach_settings_push_rect(commands, row, reach_settings_scale(input, theme->radius_small),
-                                 theme->surface.well);
+        const auto label = layout->widget_labels[index];
+        bool first = false;
+        for (const auto &card : layout->widget_section_cards)
+            first = first || card.y == row.y;
+        if (!first)
+            reach_settings_push_rect(
+                commands,
+                {label.x, row.y, row.x + row.width - label.x - reach_settings_scale(input, 16.0f),
+                 divider},
+                0.0f, theme->divider);
         const auto glass_label = layout->widget_glass_labels[index];
         const auto checkbox = layout->widget_checkboxes[index];
-        const float label_x = checkbox.x + checkbox.width + reach_settings_scale(input, 12.0f);
-        const float label_width = glass_label.x - reach_settings_scale(input, 8.0f) - label_x;
-        reach_settings_push_text(commands, {label_x, row.y, label_width, row.height},
-                                 reach_widget_definition_at(index)->label,
+        reach_settings_push_text(commands, label, reach_widget_definition_at(index)->label,
                                  reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
                                  REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
                                  theme->text.primary, 1);
-        reach_settings_push_checkbox(input, commands, checkbox, theme->surface.well, 0);
+        if (layout->widget_descriptions[index].height > 0.0f)
+            reach_settings_push_text(
+                commands, layout->widget_descriptions[index],
+                reinterpret_cast<const uint16_t *>(reach_settings_widget_descriptions[index]),
+                reach_settings_scale(input, REACH_TEXT_SIZE_SMALL), REACH_TEXT_WEIGHT_NORMAL,
+                input->text_alignment_leading, theme->text.secondary, 1);
+        reach_settings_push_checkbox(input, commands, checkbox, theme->surface.card, 0);
         if (reach_ui_feedback_begin(
                 commands,
                 reach_settings_control_group_id(REACH_SETTINGS_HIT_WIDGET_CHECKBOX, index),
                 checkbox, &input->model->widget_checks[index], nullptr) == REACH_OK)
         {
-            reach_settings_push_checkbox(input, commands, checkbox, theme->surface.well, 1);
+            reach_settings_push_checkbox(input, commands, checkbox, theme->surface.card, 1);
             reach_render_command_buffer_end_group(commands);
         }
         reach_settings_push_text(commands, glass_label, (const uint16_t *)u"Glass",

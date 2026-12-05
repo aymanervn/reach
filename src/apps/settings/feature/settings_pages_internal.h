@@ -6,6 +6,41 @@
 #include "reach/core/theme.h"
 #include "reach/support/motion.h"
 
+struct reach_settings_widget_section
+{
+    const char16_t *title;
+    size_t widgets[REACH_MAX_DESKTOP_WIDGETS];
+    size_t count;
+};
+
+static constexpr reach_settings_widget_section
+    reach_settings_widget_sections[REACH_SETTINGS_WIDGET_SECTION_COUNT] = {
+        {u"Time", {REACH_WIDGET_CLOCK, REACH_WIDGET_ANALOG_TIME, REACH_WIDGET_SQUARE_TIME}, 3},
+        {u"Activity", {REACH_WIDGET_SYSTEM, REACH_WIDGET_NOW_PLAYING}, 2},
+        {u"Planning", {REACH_WIDGET_CALENDAR, REACH_WIDGET_STOPWATCH, REACH_WIDGET_POMODORO}, 3},
+};
+
+static constexpr const char16_t *reach_settings_widget_descriptions[REACH_MAX_DESKTOP_WIDGETS] = {
+    u"Digital time and date",    u"CPU, memory and network",        u"Media controls and artwork",
+    u"Month at a glance",        u"Start, pause and lap",           u"Focus and break timer",
+    u"Round dial with numerals", u"Square dial with four numerals",
+};
+
+static constexpr bool reach_settings_widget_sections_complete()
+{
+    size_t seen[REACH_MAX_DESKTOP_WIDGETS] = {};
+    for (const auto &section : reach_settings_widget_sections)
+        for (size_t entry = 0; entry < section.count; ++entry)
+            ++seen[section.widgets[entry]];
+    for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
+        if (seen[index] != 1 || reach_settings_widget_descriptions[index] == nullptr)
+            return false;
+    return true;
+}
+
+static_assert(reach_settings_widget_sections_complete(),
+              "every desktop widget belongs to exactly one settings section and has a description");
+
 static inline void reach_settings_scroll_init(reach_scroll_view *view)
 {
     reach_scroll_view_config config = {};

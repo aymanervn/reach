@@ -30,6 +30,7 @@ extern "C"
 
 #define REACH_SETTINGS_NAV_ITEM_COUNT 10
 #define REACH_SETTINGS_POWER_TIMER_COUNT 5
+#define REACH_SETTINGS_WIDGET_SECTION_COUNT 3
 #define REACH_SETTINGS_POWER_OPTION_COUNT 6
 #define REACH_SETTINGS_POWER_PRESET_COUNT (REACH_SETTINGS_POWER_OPTION_COUNT - 1)
 #define REACH_SETTINGS_POWER_CUSTOM_OPTION REACH_SETTINGS_POWER_PRESET_COUNT
@@ -449,6 +450,10 @@ extern "C"
         reach_rect_f32 widget_glass_controls[REACH_MAX_DESKTOP_WIDGETS];
         reach_rect_f32 widget_glass_labels[REACH_MAX_DESKTOP_WIDGETS];
         reach_rect_f32 widget_glass_toggles[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_labels[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_descriptions[REACH_MAX_DESKTOP_WIDGETS];
+        reach_rect_f32 widget_section_titles[REACH_SETTINGS_WIDGET_SECTION_COUNT];
+        reach_rect_f32 widget_section_cards[REACH_SETTINGS_WIDGET_SECTION_COUNT];
         reach_rect_f32 widget_reset;
         reach_settings_slider_card_layout dock_size;
         reach_rect_f32 dock_auto_hide_card;

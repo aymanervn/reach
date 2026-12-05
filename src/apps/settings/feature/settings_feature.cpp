@@ -531,29 +531,61 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         const float top = layout.content_title.y + layout.content_title.height + 12.0f * scale;
         const float width = layout.content.width - 56.0f * scale;
         const float reset_height = 34.0f * scale;
-        const float row_gap = 7.0f * scale;
-        const float rows_top = top + reset_height + 10.0f * scale;
-        const float rows_height = bounds.height - rows_top - 16.0f * scale;
+        const float caption_height = 18.0f * scale;
+        const float caption_gap = 8.0f * scale;
+        const float section_gap = 16.0f * scale;
+        const float rows_top = top + reset_height + 18.0f * scale;
+        const float fixed_height =
+            REACH_SETTINGS_WIDGET_SECTION_COUNT * (caption_height + caption_gap) +
+            (REACH_SETTINGS_WIDGET_SECTION_COUNT - 1) * section_gap;
         const float row_height =
-            fminf(56.0f * scale, (rows_height - row_gap * (REACH_MAX_DESKTOP_WIDGETS - 1)) /
+            fminf(56.0f * scale, (bounds.height - rows_top - 16.0f * scale - fixed_height) /
                                      REACH_MAX_DESKTOP_WIDGETS);
+        const bool describe = row_height >= 48.0f * scale;
         layout.widget_reset = reach_settings_rect(x, top, 144.0f * scale, reset_height);
-        for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
+        float y = rows_top;
+        for (size_t section = 0; section < REACH_SETTINGS_WIDGET_SECTION_COUNT; ++section)
         {
-            const float y = rows_top + index * (row_height + row_gap);
-            layout.widget_rows[index] = reach_settings_rect(x, y, width, row_height);
-            const float checkbox_size = 18.0f * scale;
-            layout.widget_checkboxes[index] =
-                reach_settings_rect(x + 16.0f * scale, y + (row_height - checkbox_size) * 0.5f,
-                                    checkbox_size, checkbox_size);
-            const float glass_x = x + width - 56.0f * scale;
-            const float label_x = glass_x - 44.0f * scale;
-            layout.widget_glass_toggles[index] = reach_settings_rect(
-                glass_x, y + (row_height - 22.0f * scale) * 0.5f, 40.0f * scale, 22.0f * scale);
-            layout.widget_glass_labels[index] =
-                reach_settings_rect(label_x, y, 36.0f * scale, row_height);
-            layout.widget_glass_controls[index] =
-                reach_settings_rect(label_x, y, x + width - label_x, row_height);
+            const auto &entries = reach_settings_widget_sections[section];
+            layout.widget_section_titles[section] =
+                reach_settings_rect(x, y, width, caption_height);
+            y += caption_height + caption_gap;
+            layout.widget_section_cards[section] =
+                reach_settings_rect(x, y, width, entries.count * row_height);
+            for (size_t entry = 0; entry < entries.count; ++entry)
+            {
+                const size_t index = entries.widgets[entry];
+                layout.widget_rows[index] = reach_settings_rect(x, y, width, row_height);
+                const float checkbox_size = 18.0f * scale;
+                layout.widget_checkboxes[index] =
+                    reach_settings_rect(x + 16.0f * scale, y + (row_height - checkbox_size) * 0.5f,
+                                        checkbox_size, checkbox_size);
+                const float glass_x = x + width - 56.0f * scale;
+                const float label_x = glass_x - 44.0f * scale;
+                layout.widget_glass_toggles[index] = reach_settings_rect(
+                    glass_x, y + (row_height - 22.0f * scale) * 0.5f, 40.0f * scale, 22.0f * scale);
+                layout.widget_glass_labels[index] =
+                    reach_settings_rect(label_x, y, 36.0f * scale, row_height);
+                layout.widget_glass_controls[index] =
+                    reach_settings_rect(label_x, y, x + width - label_x, row_height);
+                const float text_x = x + 16.0f * scale + checkbox_size + 12.0f * scale;
+                const float text_width = label_x - 8.0f * scale - text_x;
+                if (describe)
+                {
+                    const float middle = y + row_height * 0.5f;
+                    layout.widget_labels[index] = reach_settings_rect(
+                        text_x, middle - 19.0f * scale, text_width, 18.0f * scale);
+                    layout.widget_descriptions[index] = reach_settings_rect(
+                        text_x, middle + 1.0f * scale, text_width, 16.0f * scale);
+                }
+                else
+                {
+                    layout.widget_labels[index] =
+                        reach_settings_rect(text_x, y, text_width, row_height);
+                }
+                y += row_height;
+            }
+            y += section_gap;
         }
         return layout;
     }
