@@ -27,7 +27,8 @@ Open items only.
 - WUC root completion callback is missing in repeated native diagnostics.
 - Windows Error Reporting dump keys for Reach stay in HKLM after uninstall (`reach_crash_dump_register_local_dumps`); removing them belongs to uninstall in `reachctl`, which needs the owner.
 - Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
-- Leaving a hung app by Alt+Tab is untested since the click fix: dwm's "Not Responding" ghost took the foreground back (2026-11-25), and keyboard switches carry no foreground handoff from reach.exe (`reach_service_send_request`). Also untested: a Reach panel taking focus over a hung app.
+- Leaving a hung app by Alt+Tab is untested since the click fix: dwm's "Not Responding" ghost took the foreground back (2026-11-25), and after a keyboard switch reach.exe holds no foreground rights to hand to the service (`reach_service_send_request`). Also untested: a Reach panel taking focus over a hung app.
+- reach.exe never verifies who serves the service pipe, and the service creates it without `FILE_FLAG_FIRST_PIPE_INSTANCE` (`reach_service.cpp:1266`); a process holding that name would receive window commands and the activation foreground grant (`reach_service_send_request`).
 - Reach's invisible edge-reveal window (`ReachScreenHotspotWindow`) became the foreground twice on 2026-12-04 (once when a ghost appeared, once before a Dock click that then did nothing).
 - With a hung app in front, the Dock still treats the previously focused app as front, so clicking that app's icon minimizes it instead of activating it (2026-12-04).
 - A launched app comes to the front only if Windows lets Reach hand over the foreground (`reach_windows_launch_for_user`); Reach never activates the new window itself. The Launcher waits until it is hidden before launching, so it no longer holds the foreground by then. Unmeasured; refusals log "the foreground could not be handed over" in events.log.
@@ -39,6 +40,7 @@ Open items only.
 
 - The brightness hotkeys never register: the SDK defines no `VK_BRIGHTNESS_UP/DOWN`, so `REACH_INPUT_HOTKEY_BRIGHTNESS_*` and `REACH_UI_EVENT_BRIGHTNESS_*` are dead (`input_win32.cpp:208`, `host_input.cpp:1114`); laptop keys reach the HUD through `REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS_OBSERVED`.
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
+- `REACH_SERVICE_COMMAND_RESTORE` is handled by the protocol and the service (`reach_service.cpp:1219`) but nothing sends it.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
 - Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1628-1971`), duplicate event owners and duplicate ordering values are accepted, seam callbacks do not state their calling thread, and no UI-thread assertion exists.
