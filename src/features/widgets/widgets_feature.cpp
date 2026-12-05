@@ -1520,7 +1520,7 @@ static float reach_widgets_square_edge(reach_rect_f32 card, float card_radius, f
 
 static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_theme *theme,
                                       size_t index, reach_rect_f32 card, float card_radius,
-                                      float scale, reach_render_command_buffer *commands)
+                                      reach_render_command_buffer *commands)
 {
     const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
     const float unit = reach_widgets_face_unit(card);
@@ -1547,7 +1547,7 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
         swprintf_s(numeral, L"%d", hour);
         reach_widgets_text(
             commands, {at.x - 14.0f * unit, at.y - 10.0f * unit, 28.0f * unit, 20.0f * unit},
-            reinterpret_cast<const uint16_t *>(numeral), REACH_TEXT_SIZE_LARGE * scale,
+            reinterpret_cast<const uint16_t *>(numeral), REACH_TEXT_SIZE_LARGE * unit,
             REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
     }
     if (!widgets->clock_snapshot.valid)
@@ -1558,7 +1558,7 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
         reach_widgets_text(
             commands,
             {center.x - 40.0f * unit, center.y - 34.0f * unit, 80.0f * unit, 16.0f * unit},
-            reinterpret_cast<const uint16_t *>(weekdays[weekday]), REACH_TEXT_SIZE_XSMALL * scale,
+            reinterpret_cast<const uint16_t *>(weekdays[weekday]), REACH_TEXT_SIZE_XSMALL * unit,
             REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
     const reach_rect_f32 window = {center.x + (square ? 4.0f : 12.0f) * unit,
                                    center.y - 9.0f * unit, 30.0f * unit, 18.0f * unit};
@@ -1566,7 +1566,7 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
     wchar_t day[4] = {};
     swprintf_s(day, L"%d", widgets->clock_snapshot.day);
     reach_widgets_text(commands, window, reinterpret_cast<const uint16_t *>(day),
-                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
+                       REACH_TEXT_SIZE_SMALL * unit, REACH_TEXT_WEIGHT_SEMIBOLD,
                        theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
 }
 
@@ -1727,7 +1727,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));
         const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
         if (analog)
-            reach_widgets_analog_face(widgets, actual, index, rect, card_radius, scale, commands);
+            reach_widgets_analog_face(widgets, actual, index, rect, card_radius, commands);
         else
             reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure,
                                       commands);
