@@ -1493,20 +1493,62 @@ static float reach_widgets_face_unit(reach_rect_f32 card)
     return std::min(card.width, card.height) * 0.5f * reach_widgets_face_ratio / 70.0f;
 }
 
+static bool reach_widgets_square_face(size_t index)
+{
+    return index == REACH_WIDGET_SQUARE_TIME;
+}
+
+static float reach_widgets_square_edge(reach_rect_f32 card, float card_radius, float unit,
+                                       double degrees)
+{
+    const float gap = 7.0f * unit;
+    const double half_x = card.width * 0.5 - gap;
+    const double half_y = card.height * 0.5 - gap;
+    const double corner = reach_nested_radius(card_radius, gap);
+    const double radians = degrees * 3.14159265358979323846 / 180.0;
+    const double x = std::fabs(std::sin(radians));
+    const double y = std::fabs(std::cos(radians));
+    const double side = std::min(x > 0.0 ? half_x / x : HUGE_VAL, y > 0.0 ? half_y / y : HUGE_VAL);
+    const double corner_x = half_x - corner;
+    const double corner_y = half_y - corner;
+    if (x * side <= corner_x || y * side <= corner_y)
+        return (float)side;
+    const double along = x * corner_x + y * corner_y;
+    return (float)(along + std::sqrt(along * along - (corner_x * corner_x + corner_y * corner_y -
+                                                      corner * corner)));
+}
+
 static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_theme *theme,
-                                      reach_rect_f32 card, float scale,
-                                      reach_render_command_buffer *commands)
+                                      size_t index, reach_rect_f32 card, float card_radius,
+                                      float scale, reach_render_command_buffer *commands)
 {
     const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
     const float unit = reach_widgets_face_unit(card);
+    const bool square = reach_widgets_square_face(index);
     for (int32_t mark = 0; mark < 60; ++mark)
     {
         const bool hour = mark % 5 == 0;
         const double degrees = mark * 6.0;
-        reach_widgets_stroke(commands, reach_widgets_polar(center, 65.0f * unit, degrees),
-                             reach_widgets_polar(center, 70.0f * unit, degrees),
+        const float outer =
+            square ? reach_widgets_square_edge(card, card_radius, unit, degrees) : 70.0f * unit;
+        const float inner = square ? (hour ? 58.0f * unit : outer - 8.0f * unit) : 65.0f * unit;
+        reach_widgets_stroke(commands, reach_widgets_polar(center, inner, degrees),
+                             reach_widgets_polar(center, outer, degrees),
                              (hour ? 2.4f : 1.6f) * unit,
                              hour ? theme->text.primary : theme->border);
+    }
+    for (int32_t hour = 1; hour <= 12; ++hour)
+    {
+        if (square && hour % 3 != 0)
+            continue;
+        const reach_point_f32 at =
+            reach_widgets_polar(center, (square ? 47.0f : 55.0f) * unit, hour * 30.0);
+        wchar_t numeral[4] = {};
+        swprintf_s(numeral, L"%d", hour);
+        reach_widgets_text(
+            commands, {at.x - 14.0f * unit, at.y - 10.0f * unit, 28.0f * unit, 20.0f * unit},
+            reinterpret_cast<const uint16_t *>(numeral), REACH_TEXT_SIZE_LARGE * scale,
+            REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
     }
     if (!widgets->clock_snapshot.valid)
         return;
@@ -1518,8 +1560,8 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
             {center.x - 40.0f * unit, center.y - 34.0f * unit, 80.0f * unit, 16.0f * unit},
             reinterpret_cast<const uint16_t *>(weekdays[weekday]), REACH_TEXT_SIZE_XSMALL * scale,
             REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
-    const reach_rect_f32 window = {center.x + 19.0f * unit, center.y - 9.0f * unit, 30.0f * unit,
-                                   18.0f * unit};
+    const reach_rect_f32 window = {center.x + (square ? 4.0f : 12.0f) * unit,
+                                   center.y - 9.0f * unit, 30.0f * unit, 18.0f * unit};
     reach_widgets_rect(commands, window, 6.0f * unit, theme->surface.base);
     wchar_t day[4] = {};
     swprintf_s(day, L"%d", widgets->clock_snapshot.day);
@@ -1529,8 +1571,8 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
 }
 
 static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
-                                               const reach_theme *theme, uint64_t card_group,
-                                               reach_rect_f32 card,
+                                               const reach_theme *theme, size_t index,
+                                               uint64_t card_group, reach_rect_f32 card,
                                                reach_render_command_buffer *commands)
 {
     const auto &clock = widgets->clock_snapshot;
@@ -1541,6 +1583,7 @@ static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
                            clock.millisecond / 1000.0 + std::max(0.0, now - clock.sampled_seconds);
     const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
     const float unit = reach_widgets_face_unit(card);
+    const bool square = reach_widgets_square_face(index);
     struct hand
     {
         double degrees_per_second;
@@ -1550,19 +1593,20 @@ static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
         float width;
         bool accent;
     };
-    static constexpr hand hands[] = {
-        {360.0 / 43200.0, 43200.0, 34.0f, 0.0f, 7.0f, false},
-        {360.0 / 3600.0, 3600.0, 56.0f, 0.0f, 4.0f, false},
-        {360.0 / 60.0, 60.0, 64.0f, 14.0f, 1.6f, true},
+    const hand hands[] = {
+        {360.0 / 43200.0, 43200.0, square ? 38.0f : 34.0f, 0.0f, 7.0f, false},
+        {360.0 / 3600.0, 3600.0, 66.0f, 0.0f, 4.0f, false},
+        {360.0 / 60.0, 60.0, square ? 70.0f : 68.0f, 14.0f, 1.6f, true},
     };
-    for (size_t index = 0; index < std::size(hands); ++index)
+    const uint64_t first_group = reach_widgets_hand_group_base + (square ? std::size(hands) : 0);
+    for (size_t hand_index = 0; hand_index < std::size(hands); ++hand_index)
     {
-        const hand &spec = hands[index];
+        const hand &spec = hands[hand_index];
         const double degrees = std::fmod(seconds, spec.period_seconds) * spec.degrees_per_second;
         const reach_color color = spec.accent ? theme->accent.text : theme->text.primary;
         const float extent = (std::max(spec.length, 5.0f) + spec.width + 2.0f) * unit;
         reach_render_group group = {};
-        group.id = reach_widgets_hand_group_base + index;
+        group.id = first_group + hand_index;
         group.parent_id = card_group;
         group.bounds = {center.x - extent, center.y - extent, extent * 2.0f, extent * 2.0f};
         reach_motion_start_at(&group.rotation, 0.0f,
@@ -1681,17 +1725,18 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         reach_render_command_buffer_clear_scissor(commands);
         const auto chrome =
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));
-        if (index == REACH_WIDGET_ANALOG_TIME)
-            reach_widgets_analog_face(widgets, actual, rect, scale, commands);
+        const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
+        if (analog)
+            reach_widgets_analog_face(widgets, actual, index, rect, card_radius, scale, commands);
         else
             reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure,
                                       commands);
         reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
         reach_render_command_buffer_end_group(commands);
-        if (index == REACH_WIDGET_ANALOG_TIME)
+        if (analog)
         {
             result = reach_widgets_analog_hands(
-                widgets, actual, reach_widgets_card_group_base + index, rect, commands);
+                widgets, actual, index, reach_widgets_card_group_base + index, rect, commands);
             if (result != REACH_OK)
                 return result;
         }

@@ -10,6 +10,7 @@ const reach_widget_definition *reach_widget_definition_at(size_t index)
         {(const uint16_t *)u"Stopwatch", 6, 280, 160, {240, 160, 400, 240}},
         {(const uint16_t *)u"Pomodoro", 7, 280, 200, {260, 180, 420, 280}},
         {(const uint16_t *)u"Analog time", 8, 200, 200, {160, 160, 360, 360}},
+        {(const uint16_t *)u"Square time", 9, 200, 200, {160, 160, 360, 360}},
     };
     return index < REACH_MAX_DESKTOP_WIDGETS ? &definitions[index] : NULL;
 }

@@ -26,6 +26,7 @@ extern "C"
         REACH_WIDGET_STOPWATCH,
         REACH_WIDGET_POMODORO,
         REACH_WIDGET_ANALOG_TIME,
+        REACH_WIDGET_SQUARE_TIME,
         REACH_MAX_DESKTOP_WIDGETS
     } reach_desktop_widget;
 

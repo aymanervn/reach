@@ -3819,7 +3819,7 @@ static void test_desktop_widgets_render_worst_case(void)
             }
         }
     }
-    expect_true(max_commands > 0 && max_groups == REACH_MAX_DESKTOP_WIDGETS + 4,
+    expect_true(max_commands > 0 && max_groups == REACH_MAX_DESKTOP_WIDGETS + 7,
                 "the worst case includes every card and the drop preview");
     definition->lifecycle.detach(runtime->capsule);
     reach_host_destroy_registered_features(host);

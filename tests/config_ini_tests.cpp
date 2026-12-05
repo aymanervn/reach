@@ -179,7 +179,7 @@ int main()
     failed += expect(store.ops.load(store.store, loaded.get()) == REACH_OK);
     failed += expect(loaded->pinned_app_count == 1);
     failed += expect(loaded->desktop_widgets == REACH_DESKTOP_WIDGET_MASK);
-    failed += expect(GetPrivateProfileIntW(L"widgets", L"enabled", 0, path) == 463);
+    failed += expect(GetPrivateProfileIntW(L"widgets", L"enabled", 0, path) == 975);
     failed += expect(loaded->widget_placements[REACH_WIDGET_POMODORO].x == -1);
     failed += expect(loaded->widget_placements[REACH_WIDGET_POMODORO].width == 280);
 
