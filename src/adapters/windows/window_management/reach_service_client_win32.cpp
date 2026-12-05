@@ -120,6 +120,13 @@ reach_result reach_service_send_request(const reach_service_request *request,
     DWORD mode_bytes = PIPE_READMODE_MESSAGE;
     (void)SetNamedPipeHandleState(pipe, &mode_bytes, nullptr, nullptr);
 
+    ULONG service_process = 0;
+    if (request->command == REACH_SERVICE_COMMAND_ACTIVATE &&
+        GetNamedPipeServerProcessId(pipe, &service_process))
+    {
+        (void)AllowSetForegroundWindow(service_process);
+    }
+
     DWORD written = 0;
     BOOL ok = reach_service_write_request(pipe, request, &written);
     if (!ok || written != sizeof(*request))
