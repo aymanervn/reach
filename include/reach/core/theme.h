@@ -179,6 +179,7 @@ extern "C"
         reach_color settings_avatar_border;
 
         float radius_small;
+        float radius_medium;
         float radius_large;
         float button_pressed_darken;
         float dock_corner_radius_ratio;

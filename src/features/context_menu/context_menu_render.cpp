@@ -27,7 +27,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     popup.notch_side = input->notch_side;
     popup.dpi_scale = input->dpi_scale;
     popup.glass = input->theme->glass;
-    popup.corner_radius = reach_context_menu_scale(input, input->theme->radius_small);
+    popup.corner_radius = reach_context_menu_scale(input, input->theme->radius_medium);
     if (input->top_bar_dropdown)
     {
         popup.background_color_override = input->theme->surface.base;

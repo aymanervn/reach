@@ -14,15 +14,15 @@
     {.offset_x = 0.0f, .offset_y = 0.0f, .blur = (blur_px), .color = REACH_PURE_BLACK(0.3f)}
 
 #define REACH_THEME_METRICS                                                                        \
-    .radius_small = 12.0f, .radius_large = 20.0f, .button_pressed_darken = 0.65f,                  \
-    .dock_corner_radius_ratio = 0.5f, .border_thickness = 1.0f, .icon_box_height_ratio = 0.60f,    \
-    .icon_max_box_ratio = 0.76f, .icon_box_corner_radius_ratio = 0.28f,                            \
-    .icon_box_corner_radius_max = 14.0f, .tray_slot_size_ratio = 0.605f,                           \
-    .bar_separator_dot_size = 4.0f, .bar_separator_dot_gap = 9.0f, .now_playing_width = 220.0f,    \
-    .now_playing_padding = 9.0f, .now_playing_gap = 6.0f, .now_playing_control_gap = 8.0f,         \
-    .now_playing_play_button_width = 20.0f, .now_playing_prev_next_button_width = 13.2f,           \
-    .stage_animation_seconds = 0.30f, .stage_wallpaper_blur = 24.0f, .popup_rise_distance = 10.0f, \
-    .popup_rise_scale = 0.97f
+    .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,                          \
+    .button_pressed_darken = 0.65f, .dock_corner_radius_ratio = 0.5f, .border_thickness = 1.0f,    \
+    .icon_box_height_ratio = 0.60f, .icon_max_box_ratio = 0.76f,                                   \
+    .icon_box_corner_radius_ratio = 0.28f, .icon_box_corner_radius_max = 14.0f,                    \
+    .tray_slot_size_ratio = 0.605f, .bar_separator_dot_size = 4.0f, .bar_separator_dot_gap = 9.0f, \
+    .now_playing_width = 220.0f, .now_playing_padding = 9.0f, .now_playing_gap = 6.0f,             \
+    .now_playing_control_gap = 8.0f, .now_playing_play_button_width = 20.0f,                       \
+    .now_playing_prev_next_button_width = 13.2f, .stage_animation_seconds = 0.30f,                 \
+    .stage_wallpaper_blur = 24.0f, .popup_rise_distance = 10.0f, .popup_rise_scale = 0.97f
 
 #define REACH_THEME_SPRING(response, damping) {REACH_EASING_SPRING, (response), (damping), 0.0}
 #define REACH_THEME_FADE(seconds) {REACH_EASING_EASE_OUT, 0.0f, 0.0f, (seconds)}

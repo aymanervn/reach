@@ -4,7 +4,7 @@
 #include "reach/core/typography.h"
 
 static constexpr float reach_context_menu_screen_margin = 8.0f;
-static constexpr float reach_context_menu_text_size = REACH_TEXT_SIZE_XSMALL;
+static constexpr float reach_context_menu_text_size = REACH_TEXT_SIZE_SMALL;
 static constexpr float reach_context_menu_label_height = 18.0f;
 static constexpr float reach_context_menu_label_padding_x = 10.0f;
 static constexpr float reach_context_menu_label_padding_y = 4.0f;

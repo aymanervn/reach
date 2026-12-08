@@ -5,8 +5,8 @@
 #include <math.h>
 
 static constexpr float reach_preview_height_dp = 80.0f;
-static constexpr float reach_preview_padding_dp = 12.0f;
-static constexpr float reach_preview_gap_dp = 12.0f;
+static constexpr float reach_preview_padding_dp = 8.0f;
+static constexpr float reach_preview_gap_dp = 10.0f;
 static constexpr float reach_preview_header_dp = reach_context_menu_label_height;
 static constexpr float reach_preview_header_gap_dp = 4.0f;
 
