@@ -30,6 +30,7 @@ enum reach_service_window_kind : uint32_t
     REACH_SERVICE_WINDOW_SHELL = 5,
     REACH_SERVICE_WINDOW_SYSTEM = 6,
     REACH_SERVICE_WINDOW_UNKNOWN = 7,
+    REACH_SERVICE_WINDOW_SYSTEM_PROMPT = 8,
 };
 
 enum reach_service_action_result_code : uint32_t

@@ -371,6 +371,23 @@ reach_result reach_window_management_activate_exact(HWND hwnd)
     return reach_window_management_activate_impl(hwnd, 1, 0);
 }
 
+reach_result reach_window_management_activate_system_prompt(HWND hwnd)
+{
+    if (hwnd == nullptr || !IsWindow(hwnd))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    if (PostMessageW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0))
+    {
+        return REACH_OK;
+    }
+
+    reach_window_action_state state = reach_window_management_capture_state(hwnd);
+    reach_window_management_log_failure("activate.system_prompt", hwnd, &state, &state);
+    return REACH_ERROR;
+}
+
 reach_result reach_window_management_minimize(HWND hwnd)
 {
     if (hwnd == nullptr || !IsWindow(hwnd))
@@ -547,14 +564,14 @@ reach_result reach_window_management_snap(HWND hwnd, reach_split_mode mode)
     return REACH_ERROR;
 }
 
-reach_result reach_window_management_close(HWND hwnd)
+static reach_result reach_window_management_close_with(HWND hwnd, UINT message, WPARAM wparam)
 {
     if (hwnd == nullptr || !IsWindow(hwnd))
     {
         return REACH_INVALID_ARGUMENT;
     }
     reach_window_action_state before = reach_window_management_capture_state(hwnd);
-    if (!PostMessageW(hwnd, WM_CLOSE, 0, 0))
+    if (!PostMessageW(hwnd, message, wparam, 0))
     {
         reach_window_action_state after = reach_window_management_capture_state(hwnd);
         reach_window_management_log_failure("close.post", hwnd, &before, &after);
@@ -569,4 +586,14 @@ reach_result reach_window_management_close(HWND hwnd)
     reach_window_action_state after = reach_window_management_capture_state(hwnd);
     reach_window_management_log_failure("close", hwnd, &before, &after);
     return REACH_ERROR;
+}
+
+reach_result reach_window_management_close(HWND hwnd)
+{
+    return reach_window_management_close_with(hwnd, WM_CLOSE, 0);
+}
+
+reach_result reach_window_management_close_system_prompt(HWND hwnd)
+{
+    return reach_window_management_close_with(hwnd, WM_SYSCOMMAND, SC_CLOSE);
 }

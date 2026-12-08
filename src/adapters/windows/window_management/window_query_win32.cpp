@@ -2,6 +2,7 @@
 
 #include <appmodel.h>
 #include <propvarutil.h>
+#include <wchar.h>
 
 static const uint16_t *reach_window_path_filename(const uint16_t *path)
 {
@@ -180,23 +181,119 @@ int32_t reach_window_query_process_path_for_process(DWORD process_id, uint16_t *
         return 0;
     }
     out_path[0] = 0;
-    if (process_id == 0 || process_id == GetCurrentProcessId())
+    if (process_id == GetCurrentProcessId())
     {
         return 0;
     }
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
-    if (process == nullptr)
+    return reach_window_query_process_image_path(process_id, out_path, out_path_count);
+}
+
+struct reach_window_counted_string
+{
+    USHORT length;
+    USHORT maximum_length;
+    PWSTR buffer;
+};
+
+struct reach_window_process_id_information
+{
+    HANDLE process_id;
+    reach_window_counted_string image_name;
+};
+
+typedef LONG(WINAPI *reach_window_query_system_information_fn)(ULONG, PVOID, ULONG, PULONG);
+
+static const ULONG REACH_WINDOW_SYSTEM_PROCESS_ID_INFORMATION = 88;
+
+static int32_t reach_window_device_path_to_dos(const wchar_t *device_path, wchar_t *out_path,
+                                               size_t out_path_count)
+{
+    wchar_t drive[3] = L"A:";
+    wchar_t target[MAX_PATH] = {};
+    for (wchar_t letter = L'A'; letter <= L'Z'; ++letter)
+    {
+        drive[0] = letter;
+        if (QueryDosDeviceW(drive, target, MAX_PATH) == 0)
+        {
+            continue;
+        }
+        size_t target_length = wcslen(target);
+        if (target_length == 0 || _wcsnicmp(device_path, target, target_length) != 0 ||
+            device_path[target_length] != L'\\')
+        {
+            continue;
+        }
+        return _snwprintf_s(out_path, out_path_count, _TRUNCATE, L"%ls%ls", drive,
+                            device_path + target_length) > 0;
+    }
+    return 0;
+}
+
+static int32_t reach_window_query_process_image_path_unopened(DWORD process_id, wchar_t *out_path,
+                                                              size_t out_path_count)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    reach_window_query_system_information_fn query =
+        ntdll != nullptr ? reinterpret_cast<reach_window_query_system_information_fn>(
+                               GetProcAddress(ntdll, "NtQuerySystemInformation"))
+                         : nullptr;
+    if (query == nullptr)
+    {
+        return 0;
+    }
+
+    wchar_t device_path[1024] = {};
+    reach_window_process_id_information information = {};
+    information.process_id = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(process_id));
+    information.image_name.maximum_length = static_cast<USHORT>(sizeof(device_path));
+    information.image_name.buffer = device_path;
+    if (query(REACH_WINDOW_SYSTEM_PROCESS_ID_INFORMATION, &information, sizeof(information),
+              nullptr) < 0 ||
+        information.image_name.length == 0 || information.image_name.length >= sizeof(device_path))
+    {
+        return 0;
+    }
+    device_path[information.image_name.length / sizeof(wchar_t)] = 0;
+    return reach_window_device_path_to_dos(device_path, out_path, out_path_count);
+}
+
+int32_t reach_window_query_process_image_path(DWORD process_id, uint16_t *out_path,
+                                              size_t out_path_count)
+{
+    if (out_path == nullptr || out_path_count == 0)
+    {
+        return 0;
+    }
+    out_path[0] = 0;
+    if (process_id == 0)
     {
         return 0;
     }
     wchar_t path[260] = {};
     DWORD path_count = 260;
-    BOOL ok = QueryFullProcessImageNameW(process, 0, path, &path_count);
-    CloseHandle(process);
+    BOOL ok = FALSE;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
+    if (process != nullptr)
+    {
+        ok = QueryFullProcessImageNameW(process, 0, path, &path_count);
+        CloseHandle(process);
+    }
     if (!ok || path[0] == 0)
     {
-        return 0;
+        path[0] = 0;
+        if (!reach_window_query_process_image_path_unopened(process_id, path, 260))
+        {
+            return 0;
+        }
     }
     return reach_copy_utf16(out_path, out_path_count, reinterpret_cast<const uint16_t *>(path)) ==
            REACH_OK;
+}
+
+int32_t reach_window_identity_is_system_prompt(const uint16_t *class_name)
+{
+    return class_name != nullptr &&
+           reach_utf16_equal_ascii_case_insensitive(
+               class_name, reinterpret_cast<const uint16_t *>(
+                               u"$$$Secure UAP Dummy Window Class For Interim Dialog"));
 }

@@ -200,32 +200,6 @@ static void reach_helper_unlock_window_state(void)
     LeaveCriticalSection(&g_window_state_lock);
 }
 
-static void reach_helper_process_path(DWORD process_id, wchar_t *path, size_t path_count)
-{
-    if (path == nullptr || path_count == 0)
-    {
-        return;
-    }
-    path[0] = 0;
-    if (process_id == 0)
-    {
-        return;
-    }
-
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
-    if (process == nullptr)
-    {
-        return;
-    }
-
-    DWORD size = static_cast<DWORD>(path_count);
-    if (!QueryFullProcessImageNameW(process, 0, path, &size))
-    {
-        path[0] = 0;
-    }
-    CloseHandle(process);
-}
-
 static void reach_helper_process_integrity_text(DWORD process_id, wchar_t *text, size_t text_count)
 {
     if (text == nullptr || text_count == 0)
@@ -335,7 +309,8 @@ static void reach_helper_query_window_metadata(HWND hwnd, DWORD process_id,
     metadata.process_id = process_id;
     metadata.seen_generation = seen_generation;
     GetClassNameW(hwnd, metadata.class_name, 128);
-    reach_helper_process_path(process_id, metadata.process_path, 260);
+    (void)reach_window_query_process_image_path(
+        process_id, reinterpret_cast<uint16_t *>(metadata.process_path), 260);
     if (!reach_window_app_user_model_id(
             hwnd, reinterpret_cast<uint16_t *>(metadata.app_user_model_id), 260))
     {
@@ -480,6 +455,16 @@ static void reach_helper_classify_window(reach_service_window_snapshot *snapshot
     {
         snapshot->kind = REACH_SERVICE_WINDOW_SYSTEM;
         reach_helper_copy_wide(snapshot->classification_reason, 160, L"cloaked window");
+        return;
+    }
+
+    if (GetAncestor(hwnd, GA_ROOT) == hwnd &&
+        reach_window_identity_is_system_prompt(
+            reinterpret_cast<const uint16_t *>(snapshot->class_name)))
+    {
+        snapshot->kind = REACH_SERVICE_WINDOW_SYSTEM_PROMPT;
+        snapshot->include_in_switcher = 1;
+        reach_helper_copy_wide(snapshot->classification_reason, 160, L"system prompt");
         return;
     }
 
@@ -1176,6 +1161,10 @@ static reach_result reach_helper_activate_window(HWND target, int32_t covered)
             (void)reach_window_management_leave_game_to_desktop(foreground);
         }
     }
+    if (reach_helper_inspect_window(target).kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT)
+    {
+        return reach_window_management_activate_system_prompt(target);
+    }
     return covered ? reach_window_management_activate_covered(target)
                    : reach_window_management_activate(target);
 }
@@ -1224,7 +1213,9 @@ static reach_result reach_helper_execute(const reach_service_request *request,
             reach_window_management_snap(hwnd, static_cast<reach_split_mode>(request->split_mode));
         break;
     case REACH_SERVICE_COMMAND_CLOSE:
-        result = reach_window_management_close(hwnd);
+        result = reach_helper_inspect_window(hwnd).kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT
+                     ? reach_window_management_close_system_prompt(hwnd)
+                     : reach_window_management_close(hwnd);
         break;
     default:
         result = REACH_INVALID_ARGUMENT;

@@ -45,6 +45,7 @@
 - Stage's live thumbnails come from the undocumented `dwmapi` ordinal 147 (`DwmpCreateSharedThumbnailVisual`) as DirectComposition visuals the compositor animates; its properties are fixed at creation. Without it Stage keeps classic DWM thumbnails moved per frame (`render_d2d_thumbnail.cpp`).
 - Reach's supervision rests on the undocumented `SetShellWindow` and on Windows restarting the shell when its first registrant exits (measured 2026-11-23; `shell_session_win32.cpp`).
 - Windows has no event for keyboard-layout changes; the input-language adapter treats the creation of an app's `MSCTFIME UI` window, which Windows recreates on every layout change, as the change signal (`reach_input_language_start_watching`, measured 2026-12-04).
+- A process Reach cannot open (UAC's `consent.exe`) still yields its executable path through the undocumented `NtQuerySystemInformation(SystemProcessIdInformation)`, so its windows keep an identity (`reach_window_query_process_image_path`).
 - Focusing Reach surfaces and app windows attaches to the real input threads of the target and the foreground window to bypass the foreground lock, through one function (`reach_window_take_foreground`). A console window's input thread is its conhost.exe thread, and hung threads are never attached: attaching to one blocked the caller (measured 2026-11-25).
 
 ## Polling

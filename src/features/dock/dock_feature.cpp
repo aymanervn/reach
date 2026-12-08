@@ -1500,7 +1500,7 @@ static void reach_dock_feature_model_build_candidates(
         application.identity = window->identity;
         const uint16_t *runtime_path =
             reach_application_identity_primary_runtime_path(&application.identity);
-        if (runtime_path != nullptr)
+        if (runtime_path != nullptr && !window->system_prompt)
         {
             application.launch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;
             reach_copy_utf16(application.launch.path, REACH_DOCK_TEXT_CAPACITY, runtime_path);

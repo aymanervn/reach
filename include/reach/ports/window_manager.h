@@ -29,6 +29,7 @@ extern "C"
         int32_t minimized;
         int32_t fullscreen;
         int32_t fullscreen_game;
+        int32_t system_prompt;
     } reach_window_snapshot;
 
     typedef struct reach_window_move

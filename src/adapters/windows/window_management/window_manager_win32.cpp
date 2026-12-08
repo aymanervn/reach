@@ -9,6 +9,7 @@
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <wchar.h>
 
 #include <condition_variable>
 #include <mutex>
@@ -44,6 +45,18 @@ static void reach_window_manager_icon_ref_for_helper(const reach_service_window_
     }
 
     out_icon_ref[0] = 0;
+    if (helper.kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT)
+    {
+        SHSTOCKICONINFO shield = {};
+        shield.cbSize = sizeof(shield);
+        if (SUCCEEDED(SHGetStockIconInfo(SIID_SHIELD, SHGSI_ICONLOCATION, &shield)) &&
+            _snwprintf_s(reinterpret_cast<wchar_t *>(out_icon_ref), out_icon_ref_count, _TRUNCATE,
+                         L"%ls,%d", shield.szPath, shield.iIcon) > 0)
+        {
+            return;
+        }
+        out_icon_ref[0] = 0;
+    }
     if (helper.process_path[0] == 0)
     {
         return;
@@ -612,6 +625,7 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
     snapshot.minimized = helper.iconic;
     snapshot.fullscreen = helper.fullscreen;
     snapshot.fullscreen_game = helper.fullscreen_game;
+    snapshot.system_prompt = helper.kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT;
     (void)reach_copy_utf16(snapshot.identity.app_user_model_id, 260,
                            reinterpret_cast<const uint16_t *>(helper.app_user_model_id));
     *out_window = snapshot;
