@@ -667,7 +667,7 @@ typedef struct reach_host_app_launch_context
 typedef struct reach_host_pending_unpin
 {
     uint32_t pin_id;
-    double elapsed_seconds;
+    double deadline_seconds;
 } reach_host_pending_unpin;
 
 typedef struct reach_host_dirty_state
@@ -920,7 +920,9 @@ reach_result reach_host_launch_settings_app(reach_host *host);
 void reach_host_stop_app_control(reach_host *host);
 void reach_host_process_deferred_launch(reach_host *host);
 void reach_host_apply_app_launch_results(reach_host *host);
-void reach_host_tick_pending_unpins(reach_host *host, double delta_seconds);
+void reach_host_tick_pending_unpins(reach_host *host);
+int32_t reach_host_pending_unpin_due(const reach_host *host);
+uint32_t reach_host_pending_unpin_wait_ms(const reach_host *host);
 void reach_host_release_native_overlay(reach_host *host, reach_feature_runtime *desc);
 void reach_host_set_native_overlay_front_source(reach_host *host, reach_feature_runtime *desc,
                                                 reach_window_id source);

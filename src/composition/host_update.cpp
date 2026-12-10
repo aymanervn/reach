@@ -304,7 +304,7 @@ reach_result reach_host_update(reach_host *host, double delta_seconds)
         host->dirty.events_dispatched_this_cycle = 0;
     }
 
-    reach_host_tick_pending_unpins(host, delta_seconds);
+    reach_host_tick_pending_unpins(host);
     reach_host_apply_app_launch_results(host);
     reach_host_apply_window_control_result(host);
 
@@ -450,6 +450,10 @@ int32_t reach_host_needs_frame(const reach_host *host)
         }
     }
 
+    if (reach_host_pending_unpin_due(host))
+    {
+        return 1;
+    }
     if (reach_monitor_refresh_retry_due(&host->monitor_refresh_retry))
     {
         return 1;
@@ -536,6 +540,12 @@ uint32_t reach_host_idle_wait_ms(const reach_host *host)
         {
             feature_wait = wait;
         }
+    }
+
+    uint32_t unpin_wait = reach_host_pending_unpin_wait_ms(host);
+    if (unpin_wait < feature_wait)
+    {
+        feature_wait = unpin_wait;
     }
 
     if (host->monitor_refresh_retry.scheduled || host->monitor_topology.confirmation_scheduled)

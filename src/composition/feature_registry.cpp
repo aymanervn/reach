@@ -1186,6 +1186,7 @@ static int32_t reach_system_hud_surface_arrange(void *capsule,
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dock_shown_bounds = ctx->anchor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
+    arrange.text_measure = ctx->text_measure;
     return reach_system_hud_arrange(static_cast<reach_system_hud *>(capsule), &arrange);
 }
 

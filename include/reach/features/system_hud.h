@@ -6,6 +6,7 @@
 #include "reach/features/feature_capsule.h"
 #include "reach/ports/audio_volume.h"
 #include "reach/ports/system_controls.h"
+#include "reach/ports/text_measure.h"
 #include "reach/services/now_playing.h"
 #include "reach/support/util.h"
 
@@ -59,6 +60,7 @@ extern "C"
         reach_rect_f32 monitor_bounds;
         reach_rect_f32 dock_shown_bounds;
         float dpi_scale;
+        reach_text_measure_port text_measure;
     } reach_system_hud_arrange_context;
 
     typedef struct reach_system_hud_render_context

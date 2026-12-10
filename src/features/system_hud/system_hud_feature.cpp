@@ -1,5 +1,6 @@
 #include "system_hud_common.h"
 
+#include "reach/core/typography.h"
 #include "reach/features/common/level_presentation.h"
 
 #include <math.h>
@@ -10,6 +11,7 @@ static const double REACH_SYSTEM_HUD_APP_REMOVED_LIFETIME_SECONDS =
     REACH_SYSTEM_HUD_LIFETIME_SECONDS * 2.0;
 static const float REACH_SYSTEM_HUD_MEDIA_COVER_SIZE = 48.0f;
 static const size_t REACH_SYSTEM_HUD_APP_NAME_MAX_CHARACTERS = 8;
+static const float REACH_SYSTEM_HUD_TOAST_PADDING = 8.0f;
 
 static double reach_system_hud_lifetime(const reach_system_hud *hud);
 
@@ -285,13 +287,27 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     }
     else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
     {
-        base_width = 560.0f;
+        uint16_t message[REACH_APPLICATION_TEXT_CAPACITY] = {};
+        reach_system_hud_app_removed_message(hud->state.app_name, message,
+                                             REACH_APPLICATION_TEXT_CAPACITY);
+        base_width =
+            ceilf(reach_text_width_or_estimate(&ctx->text_measure, message, REACH_TEXT_SIZE_SMALL,
+                                               REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+            1.0f + REACH_SYSTEM_HUD_TOAST_PADDING * 2.0f;
     }
     else if (hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {
         base_width = 200.0f;
     }
-    float base_height = hud->state.kind == REACH_SYSTEM_HUD_MEDIA ? 64.0f : 48.0f;
+    float base_height = 48.0f;
+    if (hud->state.kind == REACH_SYSTEM_HUD_MEDIA)
+    {
+        base_height = 64.0f;
+    }
+    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    {
+        base_height = REACH_TEXT_SIZE_SMALL + REACH_SYSTEM_HUD_TOAST_PADDING * 2.0f;
+    }
     float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
     float width_scale = ctx->monitor_bounds.width / (base_width + 48.0f + base_border * 2.0f);
     float height_scale = ctx->monitor_bounds.height / (base_height + 48.0f + base_border * 2.0f);
@@ -354,8 +370,12 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         next.subtitle = {content_x, text_top + title_height + 2.0f * scale, content_width,
                          subtitle_height};
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
-             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
+    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    {
+        float padding = REACH_SYSTEM_HUD_TOAST_PADDING * scale + border;
+        next.title = {padding, border, width - padding * 2.0f, inner_height};
+    }
+    else if (hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {
         float padding = 14.0f * scale + border;
         next.title = {padding, center_y - 10.0f * scale, width - padding * 2.0f, 20.0f * scale};

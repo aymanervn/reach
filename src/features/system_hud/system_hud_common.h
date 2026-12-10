@@ -11,4 +11,46 @@ struct reach_system_hud
     reach_feature_transition transition;
 };
 
+static inline size_t reach_system_hud_append_text(uint16_t *destination, size_t capacity,
+                                                  size_t offset, const uint16_t *text)
+{
+    if (destination == nullptr || capacity == 0 || text == nullptr || offset >= capacity)
+    {
+        return offset;
+    }
+    while (text[0] != 0 && offset + 1 < capacity)
+    {
+        destination[offset++] = *text++;
+    }
+    destination[offset] = 0;
+    return offset;
+}
+
+static inline void reach_system_hud_app_removed_message(const uint16_t *app_name, uint16_t *out,
+                                                        size_t capacity)
+{
+    static const uint16_t app_prefix[] = {'A', 'p', 'p', ' ', 0};
+    static const uint16_t fallback[] = {'T', 'h', 'i', 's', ' ', 'a', 'p', 'p', 0};
+    static const uint16_t suffix[] = {
+        ' ', 'n', 'o', ' ', 'l', 'o', 'n', 'g', 'e', 'r', ' ', 'e', 'x', 'i', 's', 't', 's',
+        ' ', 'a', 'n', 'd', ' ', 'h', 'a', 's', ' ', 'b', 'e', 'e', 'n', ' ', 'r', 'e', 'm',
+        'o', 'v', 'e', 'd', ' ', 'f', 'r', 'o', 'm', ' ', 'D', 'o', 'c', 'k', '.', 0};
+    if (out == nullptr || capacity == 0)
+    {
+        return;
+    }
+    out[0] = 0;
+    size_t offset = 0;
+    if (app_name != nullptr && app_name[0] != 0)
+    {
+        offset = reach_system_hud_append_text(out, capacity, offset, app_prefix);
+        offset = reach_system_hud_append_text(out, capacity, offset, app_name);
+    }
+    else
+    {
+        offset = reach_system_hud_append_text(out, capacity, offset, fallback);
+    }
+    (void)reach_system_hud_append_text(out, capacity, offset, suffix);
+}
+
 #endif

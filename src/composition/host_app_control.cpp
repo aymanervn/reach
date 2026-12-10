@@ -1,5 +1,7 @@
 #include "host_internal.h"
 
+static const double REACH_HOST_PENDING_UNPIN_DELAY_SECONDS = 0.5;
+
 static reach_result reach_host_schedule_app_launch_from(reach_host *host,
                                                         const reach_app_launch_request *request,
                                                         uint32_t pin_id, const uint16_t *app_name)
@@ -101,25 +103,22 @@ void reach_host_apply_app_launch_results(reach_host *host)
         }
         if (!pending)
         {
-            host->pending_unpins.push_back({context.pin_id, 0.0});
+            host->pending_unpins.push_back(
+                {context.pin_id,
+                 reach_motion_now_seconds() + REACH_HOST_PENDING_UNPIN_DELAY_SECONDS});
         }
     }
 }
 
-void reach_host_tick_pending_unpins(reach_host *host, double delta_seconds)
+void reach_host_tick_pending_unpins(reach_host *host)
 {
     if (host == nullptr)
     {
         return;
     }
-    if (delta_seconds < 0.0)
-    {
-        delta_seconds = 0.0;
-    }
     for (auto it = host->pending_unpins.begin(); it != host->pending_unpins.end();)
     {
-        it->elapsed_seconds += delta_seconds;
-        if (it->elapsed_seconds < 0.5)
+        if (reach_motion_wait_ms(it->deadline_seconds) != 0)
         {
             ++it;
             continue;
@@ -127,10 +126,40 @@ void reach_host_tick_pending_unpins(reach_host *host, double delta_seconds)
         (void)reach_host_unpin_id(host, it->pin_id);
         it = host->pending_unpins.erase(it);
     }
-    if (!host->pending_unpins.empty())
+}
+
+int32_t reach_host_pending_unpin_due(const reach_host *host)
+{
+    if (host == nullptr)
     {
-        reach_host_request_update(host);
+        return 0;
     }
+    for (const reach_host_pending_unpin &unpin : host->pending_unpins)
+    {
+        if (reach_motion_wait_ms(unpin.deadline_seconds) == 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t reach_host_pending_unpin_wait_ms(const reach_host *host)
+{
+    uint32_t wait = REACH_CLOCK_WAIT_FOREVER;
+    if (host == nullptr)
+    {
+        return wait;
+    }
+    for (const reach_host_pending_unpin &unpin : host->pending_unpins)
+    {
+        uint32_t item_wait = reach_motion_wait_ms(unpin.deadline_seconds);
+        if (item_wait < wait)
+        {
+            wait = item_wait;
+        }
+    }
+    return wait;
 }
 
 reach_result reach_host_schedule_window_control(reach_host *host,
