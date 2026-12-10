@@ -39,7 +39,6 @@ Open items only.
 ## Architecture debt (cleanup phase)
 
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
-- `REACH_SERVICE_COMMAND_RESTORE` is handled by the protocol and the service (`reach_service.cpp:1219`) but nothing sends it.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
 - Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1628-1971`), duplicate event owners and duplicate ordering values are accepted, seam callbacks do not state their calling thread, and no UI-thread assertion exists.

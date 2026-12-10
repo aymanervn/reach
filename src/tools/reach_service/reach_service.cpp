@@ -1205,9 +1205,6 @@ static reach_result reach_helper_execute(const reach_service_request *request,
     case REACH_SERVICE_COMMAND_MINIMIZE:
         result = reach_window_management_minimize(hwnd);
         break;
-    case REACH_SERVICE_COMMAND_RESTORE:
-        result = reach_window_management_activate(hwnd);
-        break;
     case REACH_SERVICE_COMMAND_SNAP:
         result =
             reach_window_management_snap(hwnd, static_cast<reach_split_mode>(request->split_mode));

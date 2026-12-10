@@ -14,7 +14,6 @@ int32_t reach_service_command_valid(uint32_t command)
     case REACH_SERVICE_COMMAND_MINIMIZE:
     case REACH_SERVICE_COMMAND_SNAP:
     case REACH_SERVICE_COMMAND_CLOSE:
-    case REACH_SERVICE_COMMAND_RESTORE:
         return 1;
     default:
         return 0;
