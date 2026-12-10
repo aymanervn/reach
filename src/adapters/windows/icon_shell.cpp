@@ -115,6 +115,19 @@ static int32_t reach_icon_current_package_path(const wchar_t *path, wchar_t *out
     return 0;
 }
 
+static const wchar_t *reach_icon_expand_env(const wchar_t *path, wchar_t *expanded,
+                                            DWORD expanded_count)
+{
+    if (path == nullptr || expanded == nullptr || expanded_count == 0 ||
+        wcschr(path, L'%') == nullptr)
+    {
+        return path;
+    }
+
+    DWORD length = ExpandEnvironmentStringsW(path, expanded, expanded_count);
+    return length > 0 && length <= expanded_count ? expanded : path;
+}
+
 static int32_t reach_icon_split_resource_ref(const wchar_t *path, wchar_t *out_path,
                                              DWORD out_path_count, int *out_icon_index)
 {
@@ -265,6 +278,27 @@ static HICON reach_icon_from_extract_icon(const wchar_t *path, int32_t size_px, 
     return count > 0 && icon != nullptr ? icon : nullptr;
 }
 
+uint64_t reach_windows_icon_load_resource_ref(const wchar_t *resource_ref, int32_t size_px)
+{
+    if (resource_ref == nullptr || resource_ref[0] == 0)
+    {
+        return 0;
+    }
+
+    wchar_t expanded[512] = {};
+    const wchar_t *source = reach_icon_expand_env(resource_ref, expanded,
+                                                  (DWORD)(sizeof(expanded) / sizeof(expanded[0])));
+    wchar_t split_path[512] = {};
+    int icon_index = 0;
+    const wchar_t *icon_path =
+        reach_icon_split_resource_ref(
+            source, split_path, (DWORD)(sizeof(split_path) / sizeof(split_path[0])), &icon_index)
+            ? split_path
+            : source;
+    HICON icon = reach_icon_from_extract_icon(icon_path, size_px, icon_index);
+    return reach_windows_icon_id_from_hicon(icon);
+}
+
 static reach_result reach_icon_load(reach_icon_provider *provider,
                                     const reach_icon_request *request, reach_icon_handle *out_icon)
 {
@@ -279,14 +313,18 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     reach_icon_com_scope com_scope;
     std::lock_guard<std::mutex> lock(provider->mutex);
 
-    const wchar_t *requested_path = reinterpret_cast<const wchar_t *>(request->path);
-    wchar_t resource_ref_path[260] = {};
+    const wchar_t *raw_path = reinterpret_cast<const wchar_t *>(request->path);
+    wchar_t expanded_path[512] = {};
+    const wchar_t *requested_path = reach_icon_expand_env(
+        raw_path, expanded_path, (DWORD)(sizeof(expanded_path) / sizeof(expanded_path[0])));
+    wchar_t resource_ref_path[512] = {};
     wchar_t resolved[260] = {};
     reach_windows_shortcut_info shortcut_info = {};
     const wchar_t *icon_path = requested_path;
     int icon_index = 0;
-    int32_t resource_ref =
-        reach_icon_split_resource_ref(requested_path, resource_ref_path, 260, &icon_index);
+    int32_t resource_ref = reach_icon_split_resource_ref(
+        requested_path, resource_ref_path,
+        (DWORD)(sizeof(resource_ref_path) / sizeof(resource_ref_path[0])), &icon_index);
     int32_t shortcut = 0;
     if (resource_ref)
     {

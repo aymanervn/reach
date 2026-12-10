@@ -4,7 +4,6 @@
 #include "reach/ports/audio_volume.h"
 
 #include <windows.h>
-#include <shellapi.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
 #include <audiopolicy.h>
@@ -279,32 +278,6 @@ static void reach_audio_volume_label_for_process(DWORD process_id, uint16_t *out
     }
 }
 
-static HICON reach_audio_volume_icon_for_process(DWORD process_id)
-{
-    wchar_t path[MAX_PATH] = {};
-    if (!reach_audio_volume_path_for_process(process_id, path, MAX_PATH))
-    {
-        return nullptr;
-    }
-
-    HICON large_icon = nullptr;
-    HICON small_icon = nullptr;
-    UINT count = ExtractIconExW(path, 0, &large_icon, &small_icon, 1);
-    if (large_icon != nullptr)
-    {
-        DestroyIcon(large_icon);
-    }
-    if (count == 0 || small_icon == nullptr)
-    {
-        if (small_icon != nullptr)
-        {
-            DestroyIcon(small_icon);
-        }
-        return nullptr;
-    }
-    return small_icon;
-}
-
 static void reach_audio_volume_copy_device_id(uint16_t *dst, size_t dst_count, const wchar_t *src)
 {
     reach_audio_volume_copy_wide(dst, dst_count, src);
@@ -358,49 +331,6 @@ static void reach_audio_volume_read_property_string(IPropertyStore *store, const
         wcsncpy_s(out_value, out_value_count, value.pwszVal, _TRUNCATE);
     }
     PropVariantClear(&value);
-}
-
-static HICON reach_audio_volume_icon_from_path(const wchar_t *icon_path)
-{
-    if (icon_path == nullptr || icon_path[0] == 0)
-    {
-        return nullptr;
-    }
-
-    wchar_t expanded[512] = {};
-    DWORD expanded_count = ExpandEnvironmentStringsW(
-        icon_path, expanded, (DWORD)(sizeof(expanded) / sizeof(expanded[0])));
-    const wchar_t *source =
-        expanded_count > 0 && expanded_count <= sizeof(expanded) / sizeof(expanded[0]) ? expanded
-                                                                                       : icon_path;
-
-    wchar_t path[512] = {};
-    wcsncpy_s(path, source, _TRUNCATE);
-
-    int icon_index = 0;
-    wchar_t *comma = wcsrchr(path, L',');
-    if (comma != nullptr)
-    {
-        *comma = 0;
-        icon_index = _wtoi(comma + 1);
-    }
-
-    HICON large_icon = nullptr;
-    HICON small_icon = nullptr;
-    UINT count = ExtractIconExW(path, icon_index, &large_icon, &small_icon, 1);
-    if (large_icon != nullptr)
-    {
-        DestroyIcon(large_icon);
-    }
-    if (count == 0 || small_icon == nullptr)
-    {
-        if (small_icon != nullptr)
-        {
-            DestroyIcon(small_icon);
-        }
-        return nullptr;
-    }
-    return small_icon;
 }
 
 static void reach_audio_volume_fill_fallback_label(reach_audio_volume_session *session)
@@ -676,21 +606,15 @@ static reach_result reach_audio_volume_list_sessions(void *userdata,
             if (reach_audio_volume_read_session(control, &session) == REACH_OK &&
                 session.session_instance_id[0] != 0)
             {
-                HICON icon = reach_audio_volume_icon_for_process(session.process_id);
-                if (icon != nullptr)
+                wchar_t path[MAX_PATH] = {};
+                if (adapter->session_icon_count < REACH_AUDIO_VOLUME_MAX_SESSIONS &&
+                    reach_audio_volume_path_for_process(session.process_id, path, MAX_PATH))
                 {
-                    if (adapter->session_icon_count < REACH_AUDIO_VOLUME_MAX_SESSIONS)
+                    uint64_t icon_id = reach_windows_icon_load_resource_ref(path, 64);
+                    if (icon_id != 0)
                     {
-                        uint64_t icon_id = reach_windows_icon_id_from_hicon(icon);
-                        if (icon_id != 0)
-                        {
-                            adapter->session_icon_ids[adapter->session_icon_count++] = icon_id;
-                            session.icon_id = icon_id;
-                        }
-                    }
-                    else
-                    {
-                        DestroyIcon(icon);
+                        adapter->session_icon_ids[adapter->session_icon_count++] = icon_id;
+                        session.icon_id = icon_id;
                     }
                 }
                 out_list->sessions[out_list->count++] = session;
@@ -754,21 +678,13 @@ static reach_result reach_audio_volume_read_output_device(reach_audio_volume_ada
         wchar_t icon_path[512] = {};
         reach_audio_volume_read_property_string(store, PKEY_DeviceClass_IconPath, icon_path,
                                                 sizeof(icon_path) / sizeof(icon_path[0]));
-        HICON icon = reach_audio_volume_icon_from_path(icon_path);
-        if (icon != nullptr)
+        if (adapter->output_device_icon_count < REACH_AUDIO_VOLUME_MAX_OUTPUT_DEVICES)
         {
-            if (adapter->output_device_icon_count < REACH_AUDIO_VOLUME_MAX_OUTPUT_DEVICES)
+            uint64_t icon_id = reach_windows_icon_load_resource_ref(icon_path, 64);
+            if (icon_id != 0)
             {
-                uint64_t icon_id = reach_windows_icon_id_from_hicon(icon);
-                if (icon_id != 0)
-                {
-                    adapter->output_device_icon_ids[adapter->output_device_icon_count++] = icon_id;
-                    out_device->icon_id = icon_id;
-                }
-            }
-            else
-            {
-                DestroyIcon(icon);
+                adapter->output_device_icon_ids[adapter->output_device_icon_count++] = icon_id;
+                out_device->icon_id = icon_id;
             }
         }
     }
