@@ -1,5 +1,4 @@
 #include "reach/core/theme.h"
-#include "reach/core/config.h"
 #include "reach/support/util.h"
 #include "theme_palette.h"
 
@@ -50,7 +49,7 @@
 
 static const reach_theme reach_theme_dark = {
     .mode = REACH_THEME_MODE_DARK,
-    .glass = {.intensity = REACH_CONFIG_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
+    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
 
     .text = {.primary = REACH_DARK_TEXT(REACH_TEXT_PRIMARY),
              .secondary = REACH_DARK_TEXT(REACH_TEXT_SECONDARY),
@@ -111,7 +110,7 @@ static const reach_theme reach_theme_dark = {
 
 static const reach_theme reach_theme_light = {
     .mode = REACH_THEME_MODE_LIGHT,
-    .glass = {.intensity = REACH_CONFIG_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
+    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
 
     .text = {.primary = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
              .secondary = REACH_LIGHT_TEXT(REACH_TEXT_SECONDARY),
@@ -343,6 +342,29 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
     float limit = reach_theme_glass_limit(out_theme, light);
     out_theme->glass.floor = light ? fmaxf(limit, REACH_LIGHT_GLASS_FLOOR) : 0.0f;
     out_theme->glass.ceiling = light ? 1.0f : fminf(limit, REACH_DARK_GLASS_CEILING);
+}
+
+float reach_glass_backdrop_weight(reach_glass glass)
+{
+    const float default_weight = 0.32f;
+    const float maximum_weight = 0.85f;
+    const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
+    const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
+    float intensity = (float)glass.intensity;
+    if (intensity <= 0.0f)
+    {
+        return 0.0f;
+    }
+    if (intensity > (float)REACH_GLASS_INTENSITY_MAX)
+    {
+        intensity = (float)REACH_GLASS_INTENSITY_MAX;
+    }
+    if (intensity <= default_intensity)
+    {
+        return default_weight * intensity / default_intensity;
+    }
+    return default_weight +
+           (maximum_weight - default_weight) * (intensity - default_intensity) / intensity_span;
 }
 
 reach_color reach_theme_color_alpha(reach_color color, float alpha)

@@ -72,7 +72,7 @@ void reach_settings_model_init(reach_settings_model *model)
     model->account_focused_field = -1;
     model->hovered_button = REACH_SETTINGS_HIT_NONE;
     reach_motion_set(&model->theme_reach_selection, 0);
-    const reach_config_glass_settings glass = {1, REACH_CONFIG_GLASS_INTENSITY_DEFAULT};
+    const reach_config_glass_settings glass = {1, REACH_GLASS_INTENSITY_DEFAULT};
     reach_settings_model_set_glass(model, &glass);
     reach_settings_model_set_top_bar_style(model, REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
     reach_settings_model_set_top_bar_mode(model, REACH_CONFIG_TOP_BAR_MODE_STATIC);

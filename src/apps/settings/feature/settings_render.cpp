@@ -635,7 +635,7 @@ static void render_theme_page(const reach_settings_render_input *input,
     render_slider_card(
         input, commands, &layout->theme_glass_intensity, (const uint16_t *)u"Glass intensity",
         (const uint16_t *)u"How much of the backdrop shows through",
-        (float)model->glass.intensity / REACH_CONFIG_GLASS_INTENSITY_MAX, model->glass.intensity);
+        (float)model->glass.intensity / REACH_GLASS_INTENSITY_MAX, model->glass.intensity);
 
     reach_settings_push_text(
         commands, layout->theme_windows_section_title, (const uint16_t *)u"System appearance",

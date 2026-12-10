@@ -252,13 +252,13 @@ static reach_result reach_config_store_load(reach_config_store *store,
     out_snapshot->accent_preset = reach_accent_preset_clamp(
         (int32_t)GetPrivateProfileIntW(L"display", L"accent", REACH_ACCENT_PRESET_BLUE, path));
     out_snapshot->glass.enabled = GetPrivateProfileIntW(L"display", L"glass_enabled", 1, path) != 0;
-    int32_t glass_intensity = (int32_t)GetPrivateProfileIntW(
-        L"display", L"glass_intensity", REACH_CONFIG_GLASS_INTENSITY_DEFAULT, path);
+    int32_t glass_intensity = (int32_t)GetPrivateProfileIntW(L"display", L"glass_intensity",
+                                                             REACH_GLASS_INTENSITY_DEFAULT, path);
     out_snapshot->glass.intensity =
         glass_intensity < 0
             ? 0
-            : (glass_intensity > REACH_CONFIG_GLASS_INTENSITY_MAX ? REACH_CONFIG_GLASS_INTENSITY_MAX
-                                                                  : glass_intensity);
+            : (glass_intensity > REACH_GLASS_INTENSITY_MAX ? REACH_GLASS_INTENSITY_MAX
+                                                           : glass_intensity);
     int32_t windows_system_theme =
         (int32_t)GetPrivateProfileIntW(L"display", L"windows_system_theme", 0, path);
     out_snapshot->windows_system_theme = windows_system_theme >= REACH_CONFIG_THEME_FOLLOW_REACH &&

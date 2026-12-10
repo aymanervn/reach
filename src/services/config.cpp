@@ -736,7 +736,7 @@ reach_result reach_config_service_toggle_glass(reach_config_service *service)
 reach_result reach_config_service_set_glass_intensity(reach_config_service *service,
                                                       int32_t intensity)
 {
-    if (intensity < 0 || intensity > REACH_CONFIG_GLASS_INTENSITY_MAX)
+    if (intensity < 0 || intensity > REACH_GLASS_INTENSITY_MAX)
         return REACH_INVALID_ARGUMENT;
 
     reach_config_operation operation = {};

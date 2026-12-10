@@ -78,6 +78,9 @@ extern "C"
         REACH_MOTION_PRESET_COUNT,
     } reach_motion_preset;
 
+#define REACH_GLASS_INTENSITY_MAX 100
+#define REACH_GLASS_INTENSITY_DEFAULT 64
+
     // floor and ceiling bound each sRGB-encoded channel of the composed glass surface where the
     // backdrop pushes it past them; painted colors outside the bounds are kept.
     typedef struct reach_glass
@@ -218,6 +221,7 @@ extern "C"
         return first.intensity == second.intensity && first.floor == second.floor &&
                first.ceiling == second.ceiling;
     }
+    float reach_glass_backdrop_weight(reach_glass glass);
     reach_color reach_theme_color_mix(reach_color from, reach_color to, float t);
     float reach_theme_border_thickness(const reach_theme *theme, float dpi_scale);
     reach_rect_f32 reach_theme_border_content_rect(const reach_theme *theme, float dpi_scale,

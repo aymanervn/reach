@@ -1,8 +1,6 @@
 #include "render_d2d_internal.h"
 #include "render_d2d_wuc_effect.h"
 
-#include "reach/core/config.h"
-
 #include <d2d1effects.h>
 #include <DispatcherQueue.h>
 #include <winrt/Windows.System.h>
@@ -86,15 +84,7 @@ reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_
     // Windows already blurs the host backdrop. Blend it with the painted theme color.
     float matrix[20] = {};
     matrix[0] = matrix[5] = matrix[10] = 1;
-    constexpr float default_weight = 0.32f;
-    constexpr float maximum_weight = 0.85f;
-    constexpr float default_intensity = (float)REACH_CONFIG_GLASS_INTENSITY_DEFAULT;
-    constexpr float intensity_span = REACH_CONFIG_GLASS_INTENSITY_MAX - default_intensity;
-    const float intensity = (float)glass.intensity;
-    matrix[15] = intensity <= default_intensity
-                     ? default_weight * intensity / default_intensity
-                     : default_weight + (maximum_weight - default_weight) *
-                                            (intensity - default_intensity) / intensity_span;
+    matrix[15] = reach_glass_backdrop_weight(glass);
     auto tinted_backdrop = winrt::make<reach_wuc_effect>(
         CLSID_D2D1ColorMatrix, L"GlassOpacity",
         std::vector<reach_wuc_value>{

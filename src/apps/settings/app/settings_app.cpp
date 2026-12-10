@@ -2163,7 +2163,7 @@ static void reach_settings_drag_slider(reach_settings_app *app, float x)
     {
         float ratio = reach_settings_slider_ratio_at(&app->layout.theme_glass_intensity, x);
         changed = reach_settings_model_set_glass_intensity(
-            &app->model, (int32_t)lroundf(ratio * REACH_CONFIG_GLASS_INTENSITY_MAX));
+            &app->model, (int32_t)lroundf(ratio * REACH_GLASS_INTENSITY_MAX));
     }
     if (changed)
     {
