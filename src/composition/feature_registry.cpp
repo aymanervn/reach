@@ -891,7 +891,7 @@ static const reach_feature_control_ops reach_context_menu_control_ops = {
 static const reach_feature_control_ops reach_dock_control_ops = {
     nullptr, nullptr, reach_feature_notify_dock, nullptr, nullptr};
 static const reach_feature_control_ops reach_top_bar_control_ops = {
-    nullptr, nullptr, reach_feature_notify_top_bar, nullptr, nullptr};
+    nullptr, nullptr, reach_feature_notify_top_bar, nullptr, &reach_tray_resource_ops};
 static const reach_feature_control_ops reach_launcher_control_ops = {
     reach_feature_control_launcher_open, reach_feature_control_launcher_hidden, nullptr, nullptr,
     nullptr};
@@ -900,7 +900,7 @@ static const reach_feature_control_ops reach_switcher_control_ops = {
 static const reach_feature_control_ops reach_clipboard_control_ops = {
     reach_feature_control_clipboard_open, nullptr, nullptr, nullptr, &reach_clipboard_resource_ops};
 static const reach_feature_control_ops reach_tray_control_ops = {
-    reach_feature_control_tray_open, nullptr, nullptr, nullptr, &reach_tray_resource_ops};
+    reach_feature_control_tray_open, nullptr, nullptr, nullptr, nullptr};
 static const reach_feature_control_ops reach_quick_settings_control_ops = {
     reach_feature_control_quick_settings_open, nullptr, reach_feature_notify_quick_settings,
     nullptr, &reach_quick_settings_resource_ops};

@@ -57,4 +57,4 @@
 
 ## Tray
 
-- Tray UI and interaction belong to the Top Bar. The tray capsule is legacy residue; its data moves to a tray service consumed by the Top Bar.
+- Tray UI and interaction belong to the Top Bar over `reach_tray_service`, with its overflow dropdown registered as a secondary popup surface (`reach_top_bar_tray_popup`).
