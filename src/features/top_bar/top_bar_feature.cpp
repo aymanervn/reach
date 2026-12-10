@@ -11,6 +11,8 @@
 
 static const reach_bar_edge REACH_TOP_BAR_EDGE = REACH_BAR_EDGE_TOP;
 
+static void reach_top_bar_invalidate_trespass(reach_top_bar *top_bar);
+
 const reach_top_bar_state *reach_top_bar_state_ptr(const reach_top_bar *top_bar)
 {
     return top_bar != nullptr ? &top_bar->state : nullptr;
@@ -43,7 +45,7 @@ int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_
                              top_bar->state.layout.bounds.y);
         }
         reach_top_bar_window_push_release(top_bar->window_push);
-        reach_top_bar_invalidate_occlusion(top_bar);
+        reach_top_bar_invalidate_trespass(top_bar);
     }
     return changed;
 }
@@ -73,7 +75,7 @@ int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay)
     }
     top_bar->state.overlay = resolved;
     reach_top_bar_window_push_release(top_bar->window_push);
-    reach_top_bar_invalidate_occlusion(top_bar);
+    reach_top_bar_invalidate_trespass(top_bar);
     return 1;
 }
 
@@ -1136,46 +1138,23 @@ static float reach_top_bar_push_depth(reach_rect_f32 shown_bounds, reach_rect_f3
     return depth > 0.0f ? depth : 0.0f;
 }
 
-static int32_t reach_top_bar_rect_equal(reach_rect_f32 a, reach_rect_f32 b)
-{
-    return fabsf(a.x - b.x) < 0.5f && fabsf(a.y - b.y) < 0.5f && fabsf(a.width - b.width) < 0.5f &&
-           fabsf(a.height - b.height) < 0.5f;
-}
-
-void reach_top_bar_invalidate_occlusion(reach_top_bar *top_bar)
+static void reach_top_bar_invalidate_trespass(reach_top_bar *top_bar)
 {
     if (top_bar != nullptr)
     {
-        top_bar->occlusion_valid = 0;
+        reach_bar_trespass_cache_reset(&top_bar->trespass);
     }
 }
 
-static int32_t reach_top_bar_windows_trespassing(reach_top_bar *top_bar,
-                                                 reach_rect_f32 shown_bounds,
-                                                 reach_rect_f32 monitor_bounds,
-                                                 float protected_clearance,
-                                                 uintptr_t excluded_window)
+static int32_t reach_top_bar_query_trespass(void *context, reach_rect_f32 shown_bounds,
+                                            reach_rect_f32 monitor_bounds,
+                                            float protected_clearance, uintptr_t excluded_window)
 {
-    if (top_bar == nullptr)
-    {
-        return 0;
-    }
-
-    if (!top_bar->occlusion_valid ||
-        !reach_top_bar_rect_equal(top_bar->occlusion_shown_bounds, shown_bounds) ||
-        !reach_top_bar_rect_equal(top_bar->occlusion_monitor_bounds, monitor_bounds) ||
-        fabsf(top_bar->occlusion_protected_clearance - protected_clearance) >= 0.5f)
-    {
-        reach_rect_f32 protected_band = reach_bar_protected_band(
-            REACH_TOP_BAR_EDGE, shown_bounds, monitor_bounds, protected_clearance);
-        top_bar->occlusion_occluded = reach_top_bar_window_push_any_trespassing(
-            top_bar->window_push, monitor_bounds, protected_band, excluded_window);
-        top_bar->occlusion_shown_bounds = shown_bounds;
-        top_bar->occlusion_monitor_bounds = monitor_bounds;
-        top_bar->occlusion_protected_clearance = protected_clearance;
-        top_bar->occlusion_valid = 1;
-    }
-    return top_bar->occlusion_occluded;
+    const reach_top_bar *top_bar = static_cast<const reach_top_bar *>(context);
+    reach_rect_f32 protected_band = reach_bar_protected_band(REACH_TOP_BAR_EDGE, shown_bounds,
+                                                             monitor_bounds, protected_clearance);
+    return reach_top_bar_window_push_any_trespassing(top_bar->window_push, monitor_bounds,
+                                                     protected_band, excluded_window);
 }
 
 static reach_bar_visibility_result
@@ -1193,10 +1172,11 @@ reach_top_bar_bar_update_visibility(void *capsule, const reach_bar_visibility_re
     reach_bar_visibility_request bar_request = *request;
     bar_request.edge = REACH_TOP_BAR_EDGE;
     bar_request.pointer_sequence_active = reach_pressable_tracking(&top_bar->state.pressable);
-    bar_request.can_hide =
-        request->auto_hide_active &&
-        reach_top_bar_windows_trespassing(top_bar, request->shown_bounds, request->monitor_bounds,
-                                          request->protected_clearance, request->excluded_window);
+    bar_request.can_hide = request->auto_hide_active &&
+                           reach_bar_trespass_cache_query(
+                               &top_bar->trespass, request->shown_bounds, request->monitor_bounds,
+                               request->protected_clearance, request->excluded_window,
+                               reach_top_bar_query_trespass, top_bar);
 
     int32_t was_target_hidden = top_bar->state.visibility.target_hidden;
     reach_bar_visibility_result result = reach_bar_update_visibility(
@@ -1274,7 +1254,7 @@ static reach_bar_reveal_animation reach_top_bar_bar_animation(const void *capsul
 
 static void reach_top_bar_invalidate_bar_coverage(void *capsule)
 {
-    reach_top_bar_invalidate_occlusion(static_cast<reach_top_bar *>(capsule));
+    reach_top_bar_invalidate_trespass(static_cast<reach_top_bar *>(capsule));
 }
 
 const reach_bar_reveal_ops *reach_top_bar_reveal_ops(void)
@@ -1295,7 +1275,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
     reach_top_bar_window_push_release(top_bar->window_push);
-    reach_top_bar_invalidate_occlusion(top_bar);
+    reach_top_bar_invalidate_trespass(top_bar);
     reach_top_bar_now_playing_reset(top_bar->now_playing_subfeature);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
@@ -1316,7 +1296,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
     reach_top_bar_window_push_release(top_bar->window_push);
-    reach_top_bar_invalidate_occlusion(top_bar);
+    reach_top_bar_invalidate_trespass(top_bar);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
     reach_top_bar_reset_tray_drag(top_bar);

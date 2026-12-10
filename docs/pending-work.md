@@ -47,7 +47,6 @@ Open items only.
 - Dock and Launcher internals live in `core`.
 - Glass policy is split: `theme.c` includes `core/config.h` for the default intensity, and the intensity-to-backdrop-weight curve lives in the adapter (`reach_wuc_create_glass_factory`).
 - Point-in-rect is implemented 14 times with three semantics; `reach_rect_equal` is redefined 4 times.
-- Dock and Top Bar each cache bar trespass with their own copy of the same logic.
 - Clipboard owns a port directly; there is no clipboard service.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
 - On the UI thread: power commands, audio COM endpoint activations on every pointer move, and the clipboard lock during capture.

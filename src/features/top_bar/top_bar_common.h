@@ -65,11 +65,7 @@ struct reach_top_bar
     int32_t push_can_hide;
     int32_t push_hover_revealed;
     uintptr_t push_excluded_window;
-    reach_rect_f32 occlusion_shown_bounds;
-    reach_rect_f32 occlusion_monitor_bounds;
-    float occlusion_protected_clearance;
-    int32_t occlusion_valid;
-    int32_t occlusion_occluded;
+    reach_bar_trespass_cache trespass;
 };
 
 reach_top_bar_state *reach_top_bar_state_mut(reach_top_bar *top_bar);

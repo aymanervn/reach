@@ -67,6 +67,28 @@ extern "C"
         float animated_y;
     } reach_bar_reveal_animation;
 
+    typedef int32_t (*reach_bar_trespass_query_fn)(void *context, reach_rect_f32 shown_bounds,
+                                                   reach_rect_f32 monitor_bounds,
+                                                   float protected_clearance,
+                                                   uintptr_t excluded_window);
+
+    typedef struct reach_bar_trespass_cache
+    {
+        reach_rect_f32 shown_bounds;
+        reach_rect_f32 monitor_bounds;
+        float protected_clearance;
+        uintptr_t excluded_window;
+        int32_t valid;
+        int32_t trespassed;
+    } reach_bar_trespass_cache;
+
+    void reach_bar_trespass_cache_reset(reach_bar_trespass_cache *cache);
+    int32_t reach_bar_trespass_cache_query(reach_bar_trespass_cache *cache,
+                                           reach_rect_f32 shown_bounds,
+                                           reach_rect_f32 monitor_bounds, float protected_clearance,
+                                           uintptr_t excluded_window,
+                                           reach_bar_trespass_query_fn query, void *context);
+
     typedef struct reach_bar_reveal_ops
     {
         void (*begin_session)(void *capsule);

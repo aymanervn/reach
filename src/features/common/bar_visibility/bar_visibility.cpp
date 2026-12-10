@@ -53,6 +53,39 @@ int32_t reach_bar_keep_above_windows(int32_t overlay, int32_t auto_hide_active,
     return overlay && auto_hide_active && reveal_progress > 0.0f;
 }
 
+void reach_bar_trespass_cache_reset(reach_bar_trespass_cache *cache)
+{
+    if (cache != nullptr)
+    {
+        *cache = {};
+    }
+}
+
+int32_t reach_bar_trespass_cache_query(reach_bar_trespass_cache *cache, reach_rect_f32 shown_bounds,
+                                       reach_rect_f32 monitor_bounds, float protected_clearance,
+                                       uintptr_t excluded_window, reach_bar_trespass_query_fn query,
+                                       void *context)
+{
+    if (cache == nullptr || query == nullptr)
+    {
+        return 0;
+    }
+    if (!cache->valid || !reach_rect_equal(cache->shown_bounds, shown_bounds) ||
+        !reach_rect_equal(cache->monitor_bounds, monitor_bounds) ||
+        fabsf(cache->protected_clearance - protected_clearance) >= 0.5f ||
+        cache->excluded_window != excluded_window)
+    {
+        cache->trespassed =
+            query(context, shown_bounds, monitor_bounds, protected_clearance, excluded_window);
+        cache->shown_bounds = shown_bounds;
+        cache->monitor_bounds = monitor_bounds;
+        cache->protected_clearance = protected_clearance;
+        cache->excluded_window = excluded_window;
+        cache->valid = 1;
+    }
+    return cache->trespassed;
+}
+
 reach_rect_f32 reach_bar_protected_band(reach_bar_edge edge, reach_rect_f32 shown_bounds,
                                         reach_rect_f32 monitor_bounds, float protected_clearance)
 {

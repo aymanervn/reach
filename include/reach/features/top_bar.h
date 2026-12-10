@@ -179,7 +179,6 @@ extern "C"
 
     void reach_top_bar_attach_app_control(reach_top_bar *top_bar, reach_app_control *apps);
 
-    void reach_top_bar_invalidate_occlusion(reach_top_bar *top_bar);
     int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_style style,
                                        reach_config_top_bar_mode mode);
     int32_t reach_top_bar_apply_icon_only(reach_top_bar *top_bar, int32_t icon_only);

@@ -88,11 +88,7 @@ struct reach_dock
     const reach_theme *pointer_theme;
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
-    reach_rect_f32 coverage_shown_bounds;
-    reach_rect_f32 coverage_monitor_bounds;
-    float coverage_protected_clearance;
-    int32_t coverage_valid;
-    int32_t coverage_trespassed;
+    reach_bar_trespass_cache trespass;
 };
 
 static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
@@ -506,6 +502,7 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->state.drag.key = {};
         reach_pressable_feedback_style feedback = reach_dock_pressable_feedback(dock);
         reach_pressable_reset(&dock->state.pressable, &feedback);
+        reach_bar_trespass_cache_reset(&dock->trespass);
 
         dock->slots_synced = 0;
     }
@@ -553,6 +550,7 @@ static void reach_dock_capsule_on_game_mode(void *capsule, int32_t enabled)
         {
             reach_dock_resize_cancel(dock);
             (void)reach_dock_resize_edge_disarm(dock);
+            reach_bar_trespass_cache_reset(&dock->trespass);
         }
         reach_dock_reset_reveal_state(static_cast<reach_dock *>(capsule));
         reach_dock_clear_item_x_animations(static_cast<reach_dock *>(capsule));
@@ -1291,6 +1289,17 @@ static reach_rect_f32 reach_dock_protected_band(reach_rect_f32 shown_bounds,
     return band;
 }
 
+static int32_t reach_dock_query_trespass(void *context, reach_rect_f32 shown_bounds,
+                                         reach_rect_f32 monitor_bounds, float protected_clearance,
+                                         uintptr_t excluded_window)
+{
+    const reach_dock *dock = static_cast<const reach_dock *>(context);
+    reach_rect_f32 protected_band =
+        reach_dock_protected_band(shown_bounds, monitor_bounds, protected_clearance);
+    return reach_window_tracking_any_trespassing(dock->windows, monitor_bounds, protected_band,
+                                                 excluded_window);
+}
+
 static reach_bar_visibility_result
 reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_request *request)
 {
@@ -1304,29 +1313,11 @@ reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_reque
     bar_request.edge = REACH_DOCK_EDGE;
     bar_request.pointer_sequence_active =
         animations->resize_active || reach_pressable_tracking(&animations->state.pressable);
-    int32_t bounds_changed =
-        fabsf(animations->coverage_shown_bounds.x - request->shown_bounds.x) >= 0.5f ||
-        fabsf(animations->coverage_shown_bounds.y - request->shown_bounds.y) >= 0.5f ||
-        fabsf(animations->coverage_shown_bounds.width - request->shown_bounds.width) >= 0.5f ||
-        fabsf(animations->coverage_shown_bounds.height - request->shown_bounds.height) >= 0.5f ||
-        fabsf(animations->coverage_monitor_bounds.x - request->monitor_bounds.x) >= 0.5f ||
-        fabsf(animations->coverage_monitor_bounds.y - request->monitor_bounds.y) >= 0.5f ||
-        fabsf(animations->coverage_monitor_bounds.width - request->monitor_bounds.width) >= 0.5f ||
-        fabsf(animations->coverage_monitor_bounds.height - request->monitor_bounds.height) >=
-            0.5f ||
-        fabsf(animations->coverage_protected_clearance - request->protected_clearance) >= 0.5f;
-    if (!animations->coverage_valid || bounds_changed)
-    {
-        reach_rect_f32 protected_band = reach_dock_protected_band(
-            request->shown_bounds, request->monitor_bounds, request->protected_clearance);
-        animations->coverage_trespassed = reach_window_tracking_any_trespassing(
-            animations->windows, request->monitor_bounds, protected_band, request->excluded_window);
-        animations->coverage_shown_bounds = request->shown_bounds;
-        animations->coverage_monitor_bounds = request->monitor_bounds;
-        animations->coverage_protected_clearance = request->protected_clearance;
-        animations->coverage_valid = 1;
-    }
-    bar_request.can_hide = request->auto_hide_active && animations->coverage_trespassed;
+    bar_request.can_hide = request->auto_hide_active &&
+                           reach_bar_trespass_cache_query(
+                               &animations->trespass, request->shown_bounds,
+                               request->monitor_bounds, request->protected_clearance,
+                               request->excluded_window, reach_dock_query_trespass, animations);
 
     reach_bar_visibility_result result = reach_bar_update_visibility(
         &animations->state.visibility, &animations->y_motion, &bar_request);
@@ -1363,7 +1354,7 @@ static void reach_dock_invalidate_bar_coverage(void *capsule)
     reach_dock *dock = static_cast<reach_dock *>(capsule);
     if (dock != nullptr)
     {
-        dock->coverage_valid = 0;
+        reach_bar_trespass_cache_reset(&dock->trespass);
     }
 }
 
