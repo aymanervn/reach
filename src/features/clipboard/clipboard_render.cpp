@@ -536,11 +536,62 @@ static reach_result reach_clipboard_push_row(const reach_clipboard_render_input 
     if (result != REACH_OK)
         return result;
 
+    const reach_rect_f32 save_rect = {
+        close_rect.x - metrics.save_button_gap - metrics.close_button_size, close_rect.y,
+        metrics.close_button_size, metrics.close_button_size};
+    reach_render_group save_position = {};
+    save_position.id = id + 21;
+    save_position.parent_id = id;
+    save_position.bounds = save_rect;
+    save_position.x = reach_motion_affine(&width, 1.0f, -card.width);
+    result = reach_render_command_buffer_begin_group(commands, &save_position);
+    reach_render_command_buffer_end_group(commands);
+    if (result != REACH_OK)
+        return result;
+
+    command = {};
+    command.type = REACH_RENDER_COMMAND_RECT;
+    command.rect = save_rect;
+    command.color = theme->text.secondary;
+    command.color.a = 1;
+    command.radius = item_radius;
+    reach_render_group save_placement = {};
+    save_placement.parent_id = save_position.id;
+    if (!reach_render_retained_command_bounds(&command, &save_placement.bounds))
+        return REACH_ERROR;
+    result = reach_ui_feedback_begin(commands, id + 22, save_placement.bounds, &close_opacity,
+                                     &save_placement);
+    if (result == REACH_OK)
+        result = reach_render_command_buffer_push(commands, &command);
+    reach_render_command_buffer_end_group(commands);
+    if (result != REACH_OK)
+        return result;
+
+    command = {};
+    command.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+    command.rect = {save_rect.x + inset, save_rect.y + inset,
+                    fmaxf(0.0f, save_rect.width - inset * 2.0f),
+                    fmaxf(0.0f, save_rect.height - inset * 2.0f)};
+    command.icon_id = REACH_VECTOR_ICON_DISK;
+    command.color = theme->text.secondary;
+    command.color.a = 1;
+    save_placement = {};
+    save_placement.parent_id = save_position.id;
+    if (!reach_render_retained_command_bounds(&command, &save_placement.bounds))
+        return REACH_ERROR;
+    result = reach_ui_feedback_begin(commands, id + 23, save_placement.bounds, &glyph_opacity,
+                                     &save_placement);
+    if (result == REACH_OK)
+        result = reach_render_command_buffer_push(commands, &command);
+    reach_render_command_buffer_end_group(commands);
+    if (result != REACH_OK)
+        return result;
+
     const reach_rect_f32 content =
         reach_theme_border_content_rect(theme, input->dpi_scale, text_card);
     const float padding = metrics.thumbnail_padding;
-    const float text_right =
-        content.x + content.width - metrics.close_button_size - metrics.close_button_margin * 2.0f;
+    const float text_right = content.x + content.width - metrics.close_button_size * 2.0f -
+                             metrics.save_button_gap - metrics.close_button_margin * 2.0f;
     float text_x = content.x + padding;
     reach_color text_color = theme->text.primary;
     if (item_data->kind == REACH_CLIPBOARD_ITEM_IMAGE && item_data->thumbnail_id != 0)

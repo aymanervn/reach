@@ -20,7 +20,8 @@ typedef enum reach_clipboard_hit_type
     REACH_CLIPBOARD_HIT_ITEM = 1,
     REACH_CLIPBOARD_HIT_SCROLLBAR = 2,
     REACH_CLIPBOARD_HIT_ITEM_CLOSE = 4,
-    REACH_CLIPBOARD_HIT_CLEAR = 5
+    REACH_CLIPBOARD_HIT_CLEAR = 5,
+    REACH_CLIPBOARD_HIT_ITEM_SAVE = 6
 } reach_clipboard_hit_type;
 
 typedef struct reach_clipboard_hit_result
@@ -58,7 +59,8 @@ typedef enum reach_clipboard_action_type
     REACH_CLIPBOARD_ACTION_NONE = 0,
     REACH_CLIPBOARD_ACTION_CLEAR_ALL = 1,
     REACH_CLIPBOARD_ACTION_REMOVE_ITEM = 2,
-    REACH_CLIPBOARD_ACTION_RESTORE_ITEM = 3
+    REACH_CLIPBOARD_ACTION_RESTORE_ITEM = 3,
+    REACH_CLIPBOARD_ACTION_SAVE_ITEM = 4
 } reach_clipboard_action_type;
 
 typedef struct reach_clipboard_event_result

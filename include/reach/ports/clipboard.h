@@ -25,6 +25,7 @@ extern "C"
         void (*destroy)(reach_clipboard_provider *provider);
         reach_result (*set_image)(reach_clipboard_provider *provider,
                                   const reach_image_view *image);
+        reach_result (*save_item)(reach_clipboard_provider *provider, uint64_t item_id);
     } reach_clipboard_provider_ops;
 
     typedef struct reach_clipboard_port

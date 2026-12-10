@@ -53,6 +53,7 @@ Open items only.
 - Point-in-rect is implemented 14 times with three semantics; `reach_rect_equal` is redefined 4 times.
 - Dock and Top Bar each cache bar trespass with their own copy of the same logic.
 - Clipboard owns a port directly; there is no clipboard service.
+- Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
 - On the UI thread: power commands, audio COM endpoint activations on every pointer move, and the clipboard lock during capture.
 - The audio adapter reinvents the `icon_provider` resource-ref path.
 - The tray capsule still exists. Move tray data into a tray service owned by the Top Bar.

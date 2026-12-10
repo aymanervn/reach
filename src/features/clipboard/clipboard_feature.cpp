@@ -54,6 +54,14 @@ static reach_rect_f32 reach_clipboard_close_button_for(reach_rect_f32 item, floa
             metrics.close_button_size};
 }
 
+static reach_rect_f32 reach_clipboard_save_button_for(reach_rect_f32 item, float border_thickness,
+                                                      const reach_clipboard_metrics &metrics)
+{
+    reach_rect_f32 close = reach_clipboard_close_button_for(item, border_thickness, metrics);
+    return {close.x - metrics.save_button_gap - metrics.close_button_size, close.y,
+            metrics.close_button_size, metrics.close_button_size};
+}
+
 reach_clipboard_layout reach_clipboard_compute_layout(reach_clipboard_model *model,
                                                       reach_rect_f32 monitor_bounds,
                                                       reach_rect_f32 launcher_bounds,
@@ -176,6 +184,8 @@ reach_clipboard_layout reach_clipboard_compute_layout(reach_clipboard_model *mod
                                layout.item_width, metrics.item_large_size};
         layout.close_buttons[index] =
             reach_clipboard_close_button_for(layout.items[index], border_thickness, metrics);
+        layout.save_buttons[index] =
+            reach_clipboard_save_button_for(layout.items[index], border_thickness, metrics);
     }
 
     if (needs_scrollbar)
@@ -222,6 +232,12 @@ reach_clipboard_hit_result reach_clipboard_hit_test(const reach_clipboard_model 
         if (reach_clipboard_contains(layout->close_buttons[index], x, y))
         {
             result.type = REACH_CLIPBOARD_HIT_ITEM_CLOSE;
+            result.index = index;
+            return result;
+        }
+        if (reach_clipboard_contains(layout->save_buttons[index], x, y))
+        {
+            result.type = REACH_CLIPBOARD_HIT_ITEM_SAVE;
             result.index = index;
             return result;
         }
@@ -443,6 +459,7 @@ reach_clipboard_feature_input_layout(const reach_clipboard_feature *clipboard, d
     {
         result.items[index] = {};
         result.close_buttons[index] = {};
+        result.save_buttons[index] = {};
     }
     size_t count = reach_clipboard_count_clamped(&model);
     for (size_t slot = 0; slot < REACH_CLIPBOARD_ROW_CAPACITY; ++slot)
@@ -457,6 +474,8 @@ reach_clipboard_feature_input_layout(const reach_clipboard_feature *clipboard, d
                                width, result.item_large_size};
         result.close_buttons[index] = reach_clipboard_close_button_for(
             result.items[index], clipboard->layout_border, metrics);
+        result.save_buttons[index] =
+            reach_clipboard_save_button_for(result.items[index], clipboard->layout_border, metrics);
     }
     return result;
 }
@@ -533,7 +552,8 @@ static int32_t reach_clipboard_feature_refresh_hover(reach_clipboard_feature *cl
     reach_clipboard_hit_result hit = reach_clipboard_hit_test(
         &state->model, &layout, clipboard->pointer_x, clipboard->pointer_y);
     size_t next =
-        (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE)
+        (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE ||
+         hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE)
             ? hit.index
             : REACH_CLIPBOARD_MAX_ITEMS;
     if (next == state->model.hovered_index)
@@ -820,6 +840,17 @@ reach_clipboard_capsule_apply_event_result(const reach_clipboard_event_result *e
                 out->redraw = 1;
                 out->relayout = 1;
             }
+        }
+    }
+    else if (event_result->action == REACH_CLIPBOARD_ACTION_SAVE_ITEM)
+    {
+        if (clipboard->port.ops.save_item != nullptr &&
+            clipboard->port.ops.save_item(clipboard->port.provider, event_result->item_id) ==
+                REACH_OK)
+        {
+            out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
+            out->redraw = 1;
+            out->relayout = 1;
         }
     }
     else if (event_result->action == REACH_CLIPBOARD_ACTION_RESTORE_ITEM)

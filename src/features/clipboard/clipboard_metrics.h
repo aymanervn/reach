@@ -34,6 +34,7 @@ struct reach_clipboard_metrics
     float close_button_margin;
     float close_button_hover_alpha;
     float close_button_inset_ratio;
+    float save_button_gap;
 
     float track_x_offset;
     float track_width;
@@ -75,6 +76,7 @@ static constexpr reach_clipboard_metrics reach_clipboard_make_metrics()
     metrics.close_button_margin = 6.0f;
     metrics.close_button_hover_alpha = 0.12f;
     metrics.close_button_inset_ratio = 0.18f;
+    metrics.save_button_gap = 6.0f;
 
     metrics.track_x_offset = 7.0f;
     metrics.track_width = 4.0f;
@@ -130,6 +132,7 @@ static inline reach_clipboard_metrics reach_clipboard_metrics_for_scale(float dp
     metrics.close_button_size = reach_clipboard_scale_value(metrics.close_button_size, dpi_scale);
     metrics.close_button_margin =
         reach_clipboard_scale_value(metrics.close_button_margin, dpi_scale);
+    metrics.save_button_gap = reach_clipboard_scale_value(metrics.save_button_gap, dpi_scale);
 
     metrics.track_x_offset = reach_clipboard_scale_value(metrics.track_x_offset, dpi_scale);
     metrics.track_width = reach_clipboard_scale_value(metrics.track_width, dpi_scale);

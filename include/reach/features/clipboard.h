@@ -44,6 +44,7 @@ extern "C"
         reach_rect_f32 viewport;
         reach_rect_f32 items[REACH_CLIPBOARD_MAX_ITEMS];
         reach_rect_f32 close_buttons[REACH_CLIPBOARD_MAX_ITEMS];
+        reach_rect_f32 save_buttons[REACH_CLIPBOARD_MAX_ITEMS];
         reach_rect_f32 scrollbar_track;
         float content_height;
         float item_large_size;

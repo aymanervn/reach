@@ -4,13 +4,23 @@
 
 #include "windows_icon_handle_internal.h"
 
-#include <windows.h>
+#include "reach/adapters/windows/diagnostics_log.h"
 
+#include <windows.h>
+#include <wincodec.h>
+
+#include <limits.h>
 #include <new>
+#include <string>
+#include <thread>
 #include <vector>
 #include <shellapi.h>
+#include <shlobj_core.h>
 #include <shobjidl_core.h>
 #include <wchar.h>
+
+struct reach_clipboard_save_request;
+
 struct reach_clipboard_payload
 {
     uint64_t id;
@@ -29,9 +39,14 @@ struct reach_clipboard_provider
     uint64_t next_id;
     DWORD suppressed_sequence;
     std::vector<reach_clipboard_payload *> payloads;
+    reach_clipboard_save_request *pending_save;
+    int32_t save_dialog_open;
 };
 
 static const wchar_t *REACH_CLIPBOARD_WINDOW_CLASS = L"ReachClipboardListenerWindow";
+static const UINT REACH_CLIPBOARD_SAVE_MESSAGE = WM_APP + 1;
+
+static void reach_clipboard_process_pending_save(reach_clipboard_provider *provider);
 
 static uint64_t reach_clipboard_hash_bytes(const uint8_t *bytes, size_t size)
 {
@@ -782,6 +797,11 @@ static LRESULT CALLBACK reach_clipboard_window_proc(HWND window, UINT message, W
         }
         return 0;
     }
+    if (message == REACH_CLIPBOARD_SAVE_MESSAGE && provider != nullptr)
+    {
+        reach_clipboard_process_pending_save(provider);
+        return 0;
+    }
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
@@ -894,6 +914,656 @@ static reach_result reach_clipboard_set_image(reach_clipboard_provider *provider
     return result;
 }
 
+struct reach_clipboard_save_request
+{
+    reach_clipboard_item_kind kind;
+    UINT format;
+    std::vector<uint8_t> bytes;
+    std::wstring path;
+};
+
+static int32_t reach_clipboard_write_file_bytes(const std::wstring &path, const uint8_t *bytes,
+                                                size_t size)
+{
+    if (size > (size_t)0xFFFFFFFFu)
+    {
+        return 0;
+    }
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+    DWORD written = 0;
+    int32_t ok = size == 0 || (WriteFile(file, bytes, (DWORD)size, &written, nullptr) != 0 &&
+                               (size_t)written == size);
+    CloseHandle(file);
+    return ok;
+}
+
+static int32_t reach_clipboard_save_text(const reach_clipboard_save_request *request)
+{
+    const size_t capacity = request->bytes.size() / sizeof(uint16_t);
+    const uint16_t *text = reinterpret_cast<const uint16_t *>(request->bytes.data());
+    size_t length = 0;
+    while (length < capacity && text[length] != 0)
+    {
+        ++length;
+    }
+    if (length > (size_t)INT_MAX)
+    {
+        return 0;
+    }
+    std::vector<uint8_t> utf8;
+    if (length > 0)
+    {
+        int converted = WideCharToMultiByte(CP_UTF8, 0, reinterpret_cast<LPCWCH>(text), (int)length,
+                                            nullptr, 0, nullptr, nullptr);
+        if (converted <= 0)
+        {
+            return 0;
+        }
+        try
+        {
+            utf8.resize((size_t)converted);
+        }
+        catch (...)
+        {
+            return 0;
+        }
+        if (WideCharToMultiByte(CP_UTF8, 0, reinterpret_cast<LPCWCH>(text), (int)length,
+                                reinterpret_cast<char *>(utf8.data()), converted, nullptr,
+                                nullptr) != converted)
+        {
+            return 0;
+        }
+    }
+    return reach_clipboard_write_file_bytes(request->path, utf8.data(), utf8.size());
+}
+
+static int32_t reach_clipboard_save_png(const std::wstring &path, uint32_t width, uint32_t height,
+                                        const uint8_t *pixels)
+{
+    const uint64_t stride64 = (uint64_t)width * 4ull;
+    const uint64_t buffer_size64 = stride64 * (uint64_t)height;
+    if (width == 0 || height == 0 || pixels == nullptr || stride64 > UINT32_MAX ||
+        buffer_size64 > UINT32_MAX)
+    {
+        return 0;
+    }
+    int32_t ok = 0;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory *factory = nullptr;
+    IWICStream *stream = nullptr;
+    IWICBitmapEncoder *encoder = nullptr;
+    IWICBitmapFrameEncode *frame = nullptr;
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    if (FAILED(com))
+    {
+        return 0;
+    }
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) ||
+        FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
+        FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) ||
+        FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)))
+    {
+        goto done;
+    }
+    if (FAILED(frame->SetSize(width, height)) || FAILED(frame->SetPixelFormat(&format)) ||
+        !IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA) ||
+        FAILED(frame->WritePixels(height, (UINT)stride64, (UINT)buffer_size64,
+                                  const_cast<BYTE *>(reinterpret_cast<const BYTE *>(pixels)))))
+    {
+        goto done;
+    }
+    if (SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit()))
+    {
+        ok = 1;
+    }
+done:
+    if (frame != nullptr)
+    {
+        frame->Release();
+    }
+    if (encoder != nullptr)
+    {
+        encoder->Release();
+    }
+    if (stream != nullptr)
+    {
+        stream->Release();
+    }
+    if (factory != nullptr)
+    {
+        factory->Release();
+    }
+    if (SUCCEEDED(com))
+    {
+        CoUninitialize();
+    }
+    return ok;
+}
+
+static int32_t reach_clipboard_bgra_from_dib32(const std::vector<uint8_t> &dib, uint32_t *out_width,
+                                               uint32_t *out_height,
+                                               std::vector<uint8_t> *out_pixels)
+{
+    if (dib.size() < sizeof(BITMAPINFOHEADER))
+    {
+        return 0;
+    }
+    const BITMAPINFOHEADER *header = reinterpret_cast<const BITMAPINFOHEADER *>(dib.data());
+    if (header->biSize < sizeof(BITMAPINFOHEADER) || header->biSize > dib.size() ||
+        header->biWidth <= 0 || header->biHeight == 0 || header->biBitCount != 32)
+    {
+        return 0;
+    }
+    const uint64_t width = (uint64_t)header->biWidth;
+    const uint64_t height =
+        (uint64_t)(header->biHeight < 0 ? -(int64_t)header->biHeight : (int64_t)header->biHeight);
+    if (width > 32768 || height > 32768)
+    {
+        return 0;
+    }
+    size_t colors = header->biClrUsed;
+    size_t pixel_offset = (size_t)header->biSize + colors * sizeof(RGBQUAD);
+    int32_t has_alpha_mask = 0;
+    if (header->biCompression == BI_BITFIELDS)
+    {
+        uint32_t red_mask = 0;
+        uint32_t green_mask = 0;
+        uint32_t blue_mask = 0;
+        uint32_t alpha_mask = 0;
+        if (header->biSize == sizeof(BITMAPINFOHEADER))
+        {
+            if (pixel_offset + 3u * sizeof(DWORD) > dib.size())
+            {
+                return 0;
+            }
+            const DWORD *masks = reinterpret_cast<const DWORD *>(dib.data() + pixel_offset);
+            red_mask = masks[0];
+            green_mask = masks[1];
+            blue_mask = masks[2];
+            pixel_offset += 3u * sizeof(DWORD);
+        }
+        else if (header->biSize >= sizeof(BITMAPV4HEADER))
+        {
+            const BITMAPV4HEADER *v4 = reinterpret_cast<const BITMAPV4HEADER *>(dib.data());
+            red_mask = v4->bV4RedMask;
+            green_mask = v4->bV4GreenMask;
+            blue_mask = v4->bV4BlueMask;
+            alpha_mask = v4->bV4AlphaMask;
+            has_alpha_mask = alpha_mask == 0xFF000000u;
+        }
+        else
+        {
+            return 0;
+        }
+        if (red_mask != 0x00FF0000u || green_mask != 0x0000FF00u || blue_mask != 0x000000FFu ||
+            (alpha_mask != 0 && alpha_mask != 0xFF000000u))
+        {
+            return 0;
+        }
+    }
+    else if (header->biCompression != BI_RGB)
+    {
+        return 0;
+    }
+    const uint64_t row_bytes = width * 4ull;
+    const uint64_t total_bytes = row_bytes * height;
+    if (total_bytes > dib.size() || pixel_offset > dib.size() - (size_t)total_bytes)
+    {
+        return 0;
+    }
+    try
+    {
+        out_pixels->resize((size_t)total_bytes);
+    }
+    catch (...)
+    {
+        return 0;
+    }
+    const uint8_t *source = dib.data() + pixel_offset;
+    const int32_t top_down = header->biHeight < 0;
+    int32_t any_alpha = 0;
+    for (uint64_t y = 0; y < height; ++y)
+    {
+        const uint64_t src_y = top_down ? y : (height - 1ull - y);
+        uint8_t *dst_row = out_pixels->data() + (size_t)(y * row_bytes);
+        memcpy(dst_row, source + (size_t)(src_y * row_bytes), (size_t)row_bytes);
+        for (size_t index = 3; !any_alpha && index < (size_t)row_bytes; index += 4u)
+        {
+            if (dst_row[index] != 0)
+            {
+                any_alpha = 1;
+            }
+        }
+    }
+    if (!has_alpha_mask && !any_alpha)
+    {
+        for (size_t index = 3; index < out_pixels->size(); index += 4u)
+        {
+            (*out_pixels)[index] = 0xFF;
+        }
+    }
+    *out_width = (uint32_t)width;
+    *out_height = (uint32_t)height;
+    return 1;
+}
+
+static int32_t reach_clipboard_bgra_from_hbitmap(HBITMAP bitmap, uint32_t width, uint32_t height,
+                                                 std::vector<uint8_t> *out_pixels)
+{
+    const uint64_t total_bytes = (uint64_t)width * 4ull * (uint64_t)height;
+    if (width == 0 || height == 0 || total_bytes > UINT32_MAX)
+    {
+        return 0;
+    }
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = (LONG)width;
+    info.bmiHeader.biHeight = -(LONG)height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    try
+    {
+        out_pixels->resize((size_t)total_bytes);
+    }
+    catch (...)
+    {
+        return 0;
+    }
+    HDC dc = GetDC(nullptr);
+    int copied = GetDIBits(dc, bitmap, 0, height, out_pixels->data(), &info, DIB_RGB_COLORS);
+    ReleaseDC(nullptr, dc);
+    if (copied == 0)
+    {
+        return 0;
+    }
+    for (size_t index = 3; index < out_pixels->size(); index += 4u)
+    {
+        (*out_pixels)[index] = 0xFF;
+    }
+    return 1;
+}
+
+static int32_t reach_clipboard_save_png_from_dib(const std::vector<uint8_t> &dib,
+                                                 const std::wstring &path)
+{
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> pixels;
+    if (reach_clipboard_bgra_from_dib32(dib, &width, &height, &pixels))
+    {
+        return reach_clipboard_save_png(path, width, height, pixels.data());
+    }
+    HBITMAP source = reach_clipboard_bitmap_from_dib(dib.data(), dib.size(), &width, &height);
+    if (source == nullptr || width == 0 || height == 0)
+    {
+        if (source != nullptr)
+        {
+            DeleteObject(source);
+        }
+        return 0;
+    }
+    int32_t ok = reach_clipboard_bgra_from_hbitmap(source, width, height, &pixels);
+    DeleteObject(source);
+    if (!ok)
+    {
+        return 0;
+    }
+    return reach_clipboard_save_png(path, width, height, pixels.data());
+}
+
+static int32_t reach_clipboard_hdrop_image_path(const std::vector<uint8_t> &bytes,
+                                                std::wstring *out_path)
+{
+    if (bytes.size() < sizeof(DROPFILES))
+    {
+        return 0;
+    }
+    const DROPFILES *files = reinterpret_cast<const DROPFILES *>(bytes.data());
+    if ((size_t)files->pFiles >= bytes.size())
+    {
+        return 0;
+    }
+    const uint8_t *start = bytes.data() + files->pFiles;
+    const size_t remaining = bytes.size() - files->pFiles;
+    if (files->fWide)
+    {
+        const wchar_t *begin = reinterpret_cast<const wchar_t *>(start);
+        const size_t max_chars = remaining / sizeof(wchar_t);
+        size_t offset = 0;
+        while (offset < max_chars && begin[offset] != 0)
+        {
+            size_t end = offset;
+            while (end < max_chars && begin[end] != 0)
+            {
+                ++end;
+            }
+            std::wstring candidate;
+            try
+            {
+                candidate.assign(begin + offset, end - offset);
+            }
+            catch (...)
+            {
+                return 0;
+            }
+            if (reach_clipboard_is_image_file_path(candidate.c_str()))
+            {
+                out_path->swap(candidate);
+                return 1;
+            }
+            offset = end + 1u;
+        }
+        return 0;
+    }
+    const char *begin = reinterpret_cast<const char *>(start);
+    size_t offset = 0;
+    while (offset < remaining && begin[offset] != 0)
+    {
+        size_t end = offset;
+        while (end < remaining && begin[end] != 0)
+        {
+            ++end;
+        }
+        const size_t count = end - offset;
+        if (count > 0 && count <= (size_t)INT_MAX)
+        {
+            int length = MultiByteToWideChar(CP_ACP, 0, begin + offset, (int)count, nullptr, 0);
+            if (length > 0)
+            {
+                std::wstring candidate;
+                try
+                {
+                    candidate.resize((size_t)length);
+                }
+                catch (...)
+                {
+                    return 0;
+                }
+                if (MultiByteToWideChar(CP_ACP, 0, begin + offset, (int)count, candidate.data(),
+                                        length) == length &&
+                    reach_clipboard_is_image_file_path(candidate.c_str()))
+                {
+                    out_path->swap(candidate);
+                    return 1;
+                }
+            }
+        }
+        offset = end + 1u;
+    }
+    return 0;
+}
+
+static int32_t reach_clipboard_save_png_from_file(const std::wstring &source_path,
+                                                  const std::wstring &path)
+{
+    int32_t ok = 0;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory *factory = nullptr;
+    IWICBitmapDecoder *decoder = nullptr;
+    IWICBitmapFrameDecode *source_frame = nullptr;
+    IWICFormatConverter *converter = nullptr;
+    IWICStream *stream = nullptr;
+    IWICBitmapEncoder *encoder = nullptr;
+    IWICBitmapFrameEncode *target_frame = nullptr;
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    if (FAILED(com))
+    {
+        return 0;
+    }
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateDecoderFromFilename(source_path.c_str(), nullptr, GENERIC_READ,
+                                                  WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &source_frame)) ||
+        FAILED(factory->CreateFormatConverter(&converter)))
+    {
+        goto done;
+    }
+    if (FAILED(converter->Initialize(source_frame, format, WICBitmapDitherTypeNone, nullptr, 0.0,
+                                     WICBitmapPaletteTypeCustom)) ||
+        FAILED(factory->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) ||
+        FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
+        FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) ||
+        FAILED(encoder->CreateNewFrame(&target_frame, nullptr)) ||
+        FAILED(target_frame->Initialize(nullptr)) ||
+        FAILED(target_frame->SetPixelFormat(&format)) ||
+        !IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA) ||
+        FAILED(target_frame->WriteSource(converter, nullptr)))
+    {
+        goto done;
+    }
+    if (SUCCEEDED(target_frame->Commit()) && SUCCEEDED(encoder->Commit()))
+    {
+        ok = 1;
+    }
+done:
+    if (target_frame != nullptr)
+    {
+        target_frame->Release();
+    }
+    if (encoder != nullptr)
+    {
+        encoder->Release();
+    }
+    if (stream != nullptr)
+    {
+        stream->Release();
+    }
+    if (converter != nullptr)
+    {
+        converter->Release();
+    }
+    if (source_frame != nullptr)
+    {
+        source_frame->Release();
+    }
+    if (decoder != nullptr)
+    {
+        decoder->Release();
+    }
+    if (factory != nullptr)
+    {
+        factory->Release();
+    }
+    if (SUCCEEDED(com))
+    {
+        CoUninitialize();
+    }
+    return ok;
+}
+
+static void reach_clipboard_log_save_failure(const std::wstring &path)
+{
+    char utf8_path[1024] = {};
+    int converted = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8_path,
+                                        (int)sizeof(utf8_path), nullptr, nullptr);
+    char message[1200] = {};
+    if (converted > 0)
+    {
+        _snprintf_s(message, _TRUNCATE, "clipboard save failed for %s", utf8_path);
+    }
+    else
+    {
+        _snprintf_s(message, _TRUNCATE, "clipboard save failed");
+    }
+    reach_diagnostics_log_write("warn", message);
+}
+
+static void reach_clipboard_save_worker_main(reach_clipboard_save_request *request)
+{
+    int32_t ok = 0;
+    if (request != nullptr)
+    {
+        if (request->kind == REACH_CLIPBOARD_ITEM_TEXT)
+        {
+            ok = reach_clipboard_save_text(request);
+        }
+        else if (request->format == CF_HDROP)
+        {
+            std::wstring source;
+            ok = reach_clipboard_hdrop_image_path(request->bytes, &source) &&
+                 reach_clipboard_save_png_from_file(source, request->path);
+        }
+        else
+        {
+            ok = reach_clipboard_save_png_from_dib(request->bytes, request->path);
+        }
+        if (!ok)
+        {
+            reach_clipboard_log_save_failure(request->path);
+        }
+    }
+    delete request;
+}
+
+static int32_t reach_clipboard_prompt_save_path(int32_t is_text, std::wstring *out_path)
+{
+    const wchar_t *extension = is_text ? L"txt" : L"png";
+    SYSTEMTIME stamp = {};
+    GetLocalTime(&stamp);
+    wchar_t name[80] = {};
+    _snwprintf_s(name, _TRUNCATE, L"clipboard-%04u-%02u-%02u-%02u%02u%02u.%s", stamp.wYear,
+                 stamp.wMonth, stamp.wDay, stamp.wHour, stamp.wMinute, stamp.wSecond, extension);
+    COMDLG_FILTERSPEC filter = {};
+    filter.pszName = is_text ? L"Text Document" : L"PNG Image";
+    filter.pszSpec = is_text ? L"*.txt" : L"*.png";
+    IFileSaveDialog *dialog = nullptr;
+    HRESULT com = CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&dialog));
+    if (FAILED(com) || dialog == nullptr)
+    {
+        return 0;
+    }
+    FILEOPENDIALOGOPTIONS options = 0;
+    if (SUCCEEDED(dialog->GetOptions(&options)))
+    {
+        (void)dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT |
+                                 FOS_PATHMUSTEXIST);
+    }
+    (void)dialog->SetFileTypes(1, &filter);
+    (void)dialog->SetDefaultExtension(extension);
+    (void)dialog->SetFileName(name);
+    HWND owner = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, 0, 0,
+                                 0, 0, nullptr, nullptr, nullptr, nullptr);
+    HRESULT shown = dialog->Show(owner);
+    if (owner != nullptr)
+    {
+        DestroyWindow(owner);
+    }
+    int32_t accepted = 0;
+    if (SUCCEEDED(shown))
+    {
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(dialog->GetResult(&item)) && item != nullptr)
+        {
+            PWSTR selected = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &selected)) &&
+                selected != nullptr)
+            {
+                try
+                {
+                    out_path->assign(selected);
+                    accepted = !out_path->empty();
+                }
+                catch (...)
+                {
+                    accepted = 0;
+                }
+                CoTaskMemFree(selected);
+            }
+            item->Release();
+        }
+    }
+    dialog->Release();
+    return accepted;
+}
+
+static void reach_clipboard_process_pending_save(reach_clipboard_provider *provider)
+{
+    if (provider == nullptr)
+    {
+        return;
+    }
+    reach_clipboard_save_request *request = provider->pending_save;
+    provider->pending_save = nullptr;
+    if (request == nullptr || provider->save_dialog_open)
+    {
+        delete request;
+        return;
+    }
+    provider->save_dialog_open = 1;
+    std::wstring path;
+    int32_t accepted =
+        reach_clipboard_prompt_save_path(request->kind == REACH_CLIPBOARD_ITEM_TEXT, &path);
+    provider->save_dialog_open = 0;
+    if (!accepted)
+    {
+        delete request;
+        return;
+    }
+    request->path.swap(path);
+    try
+    {
+        std::thread(reach_clipboard_save_worker_main, request).detach();
+    }
+    catch (...)
+    {
+        reach_clipboard_log_save_failure(request->path);
+        delete request;
+    }
+}
+
+static reach_result reach_clipboard_save_item(reach_clipboard_provider *provider, uint64_t item_id)
+{
+    if (provider == nullptr || item_id == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (provider->save_dialog_open || provider->pending_save != nullptr)
+    {
+        return REACH_OK;
+    }
+    reach_clipboard_payload *payload = reach_clipboard_find_payload(provider, item_id);
+    if (payload == nullptr || !reach_clipboard_ensure_window(provider))
+    {
+        return REACH_ERROR;
+    }
+    reach_clipboard_save_request *request = new (std::nothrow) reach_clipboard_save_request();
+    if (request == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    try
+    {
+        request->kind = payload->kind;
+        request->format = payload->format;
+        request->bytes = payload->bytes;
+    }
+    catch (...)
+    {
+        delete request;
+        return REACH_ERROR;
+    }
+    provider->pending_save = request;
+    if (!PostMessageW(provider->window, REACH_CLIPBOARD_SAVE_MESSAGE, 0, 0))
+    {
+        provider->pending_save = nullptr;
+        delete request;
+        return REACH_ERROR;
+    }
+    return REACH_OK;
+}
+
 static reach_result reach_clipboard_stop(reach_clipboard_provider *provider)
 {
     if (provider == nullptr)
@@ -916,6 +1586,8 @@ static void reach_clipboard_destroy(reach_clipboard_provider *provider)
         return;
     }
     reach_clipboard_stop(provider);
+    delete provider->pending_save;
+    provider->pending_save = nullptr;
     while (!provider->payloads.empty())
     {
         reach_clipboard_release(provider, provider->payloads.back()->id);
@@ -948,5 +1620,6 @@ extern "C" reach_result reach_windows_create_clipboard_provider(reach_clipboard_
     out_port->ops.release = reach_clipboard_release;
     out_port->ops.destroy = reach_clipboard_destroy;
     out_port->ops.set_image = reach_clipboard_set_image;
+    out_port->ops.save_item = reach_clipboard_save_item;
     return REACH_OK;
 }

@@ -5,7 +5,7 @@
 static uint64_t reach_clipboard_pressable_target(reach_clipboard_hit_result hit)
 {
     if (hit.type != REACH_CLIPBOARD_HIT_ITEM && hit.type != REACH_CLIPBOARD_HIT_ITEM_CLOSE &&
-        hit.type != REACH_CLIPBOARD_HIT_CLEAR)
+        hit.type != REACH_CLIPBOARD_HIT_ITEM_SAVE && hit.type != REACH_CLIPBOARD_HIT_CLEAR)
     {
         return REACH_PRESSABLE_TARGET_NONE;
     }
@@ -66,7 +66,7 @@ void reach_clipboard_pointer_down(reach_clipboard_feature *clipboard, int32_t x,
     }
 
     if (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE ||
-        hit.type == REACH_CLIPBOARD_HIT_CLEAR)
+        hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE || hit.type == REACH_CLIPBOARD_HIT_CLEAR)
     {
         state->press_identity =
             hit.index < state->model.count ? state->model.items[hit.index].id : 0;
@@ -114,6 +114,16 @@ void reach_clipboard_pointer_up(reach_clipboard_feature *clipboard, int32_t x, i
     {
         out->handled = 1;
         out->action = REACH_CLIPBOARD_ACTION_CLEAR_ALL;
+        return;
+    }
+
+    if (hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE && hit.index < state->model.count &&
+        state->model.items[hit.index].id == press_identity)
+    {
+        out->handled = 1;
+        out->action = REACH_CLIPBOARD_ACTION_SAVE_ITEM;
+        out->item_index = hit.index;
+        out->item_id = press_identity;
         return;
     }
 
@@ -206,7 +216,8 @@ void reach_clipboard_pointer_move(reach_clipboard_feature *clipboard, int32_t x,
         reach_clipboard_apply_pressable_result(&result, out);
     }
     size_t next =
-        (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE)
+        (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE ||
+         hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE)
             ? hit.index
             : REACH_CLIPBOARD_MAX_ITEMS;
     if (next != state->model.hovered_index)
