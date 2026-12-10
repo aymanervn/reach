@@ -233,7 +233,7 @@ static void test_content_stays_in_surface_space(void)
                 "battery popup outer width derives both border sides");
     expect_near(state->percent_label.width, content_width, 0.001f,
                 "battery popup content width stays stable across border widths");
-    expect_near(state->percent_label.x - wide_border_theme.border_thickness, 12.0f, 0.001f,
+    expect_near(state->percent_label.x - wide_border_theme.border_thickness, 10.0f, 0.001f,
                 "battery row inset starts inside the runtime border");
 
     reach_battery_destroy(battery);

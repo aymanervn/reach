@@ -28,18 +28,18 @@ static constexpr reach_battery_metrics reach_battery_make_metrics()
 {
     reach_battery_metrics metrics = {};
 
-    metrics.popup_width = 224.0f;
-    metrics.padding = 8.0f;
+    metrics.popup_width = 188.0f;
+    metrics.padding = 5.0f;
     metrics.screen_margin = 8.0f;
 
-    metrics.row_height = 34.0f;
+    metrics.row_height = 26.0f;
     metrics.row_gap = 2.0f;
-    metrics.row_inset = 12.0f;
+    metrics.row_inset = 10.0f;
 
-    metrics.separator_inset = 12.0f;
+    metrics.separator_inset = 10.0f;
 
-    metrics.label_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.value_text_size = REACH_TEXT_SIZE_MEDIUM;
+    metrics.label_text_size = REACH_TEXT_SIZE_SMALL;
+    metrics.value_text_size = REACH_TEXT_SIZE_SMALL;
 
     metrics.toggle_width = 36.0f;
     metrics.toggle_height = 20.0f;
