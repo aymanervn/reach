@@ -974,11 +974,6 @@ static int32_t reach_tray_post_legacy_sequence(HWND owner, UINT callback, uint32
            PostMessageW(owner, callback, uid, WM_LBUTTONUP);
 }
 
-static reach_result reach_tray_cancel_active_menu(reach_tray_provider *provider)
-{
-    return provider != nullptr ? REACH_OK : REACH_INVALID_ARGUMENT;
-}
-
 static reach_result reach_tray_activate(reach_tray_provider *provider, uint32_t item_id,
                                         reach_tray_action action)
 {
@@ -1124,7 +1119,6 @@ reach_result reach_windows_create_tray_provider(reach_tray_provider_port *out_po
     out_port->ops.take_retired_icon = reach_tray_take_retired_icon;
     out_port->ops.release_retired_icon = reach_tray_release_retired_icon;
     out_port->ops.set_changed_callback = reach_tray_set_changed_callback;
-    out_port->ops.cancel_active_menu = reach_tray_cancel_active_menu;
     out_port->ops.destroy = reach_tray_destroy;
 
     return REACH_OK;

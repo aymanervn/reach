@@ -40,7 +40,6 @@ extern "C"
                                 reach_tray_item *out_item);
         reach_result (*activate)(reach_tray_provider *provider, uint32_t item_id,
                                  reach_tray_action action);
-        reach_result (*cancel_active_menu)(reach_tray_provider *provider);
         int32_t (*take_retired_icon)(reach_tray_provider *provider, uint64_t *out_icon_id);
         void (*release_retired_icon)(reach_tray_provider *provider, uint64_t icon_id);
         void (*set_changed_callback)(reach_tray_provider *provider,

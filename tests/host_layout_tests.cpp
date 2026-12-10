@@ -2598,12 +2598,6 @@ static reach_result fake_tray_activate(reach_tray_provider *provider, uint32_t i
     return REACH_OK;
 }
 
-static reach_result fake_tray_cancel_menu(reach_tray_provider *provider)
-{
-    (void)provider;
-    return REACH_OK;
-}
-
 static int32_t fake_tray_take_retired(reach_tray_provider *provider, uint64_t *out_icon_id)
 {
     (void)provider;
@@ -2631,7 +2625,6 @@ static reach_tray_provider_port fake_full_tray_port(void)
     port.ops.item_count = fake_tray_item_count;
     port.ops.item_at = fake_tray_item_at;
     port.ops.activate = fake_tray_activate;
-    port.ops.cancel_active_menu = fake_tray_cancel_menu;
     port.ops.take_retired_icon = fake_tray_take_retired;
     port.ops.release_retired_icon = fake_tray_release_retired;
     port.ops.destroy = fake_tray_destroy;
