@@ -1,5 +1,4 @@
 #include "context_menu_common.h"
-#include "reach/core/limits.h"
 
 #include <math.h>
 #include <new>
@@ -243,7 +242,7 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->pressable_identity = 0;
     menu->state.power_open = 0;
     menu->state.window_list_open = 0;
-    menu->state.target_index = REACH_MAX_DOCK_ITEMS;
+    menu->state.target_index = REACH_CONTEXT_MENU_NO_TARGET;
     menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     menu->state.item_count = 0;
@@ -434,7 +433,7 @@ void reach_context_menu_open_power(reach_context_menu *menu,
     menu->previews = {};
     ++menu->preview_generation;
     reach_context_menu_place(state, ctx, reach_context_menu_power_anchor_ratio);
-    state->target_index = REACH_MAX_DOCK_ITEMS;
+    state->target_index = REACH_CONTEXT_MENU_NO_TARGET;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     state->close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     reach_context_menu_present(menu, ctx);
