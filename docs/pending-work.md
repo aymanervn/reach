@@ -38,7 +38,6 @@ Open items only.
 
 ## Architecture debt (cleanup phase)
 
-- The brightness hotkeys never register: the SDK defines no `VK_BRIGHTNESS_UP/DOWN`, so `REACH_INPUT_HOTKEY_BRIGHTNESS_*` and `REACH_UI_EVENT_BRIGHTNESS_*` are dead (`input_win32.cpp:208`, `host_input.cpp:1114`); laptop keys reach the HUD through `REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS_OBSERVED`.
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
 - `REACH_SERVICE_COMMAND_RESTORE` is handled by the protocol and the service (`reach_service.cpp:1219`) but nothing sends it.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.

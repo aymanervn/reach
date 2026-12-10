@@ -17,7 +17,6 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_MEDIA_PREVIOUS || type == REACH_UI_EVENT_MEDIA_PLAY_PAUSE ||
            type == REACH_UI_EVENT_MEDIA_NEXT || type == REACH_UI_EVENT_VOLUME_UP ||
            type == REACH_UI_EVENT_VOLUME_DOWN || type == REACH_UI_EVENT_VOLUME_MUTE ||
-           type == REACH_UI_EVENT_BRIGHTNESS_UP || type == REACH_UI_EVENT_BRIGHTNESS_DOWN ||
            type == REACH_UI_EVENT_NOW_PLAYING_CHANGED ||
            type == REACH_UI_EVENT_FEATURE_WORK_READY ||
            type == REACH_UI_EVENT_WINDOW_MANIPULATION_CHANGED ||
@@ -1115,16 +1114,6 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
     if (event->type == REACH_UI_EVENT_VOLUME_MUTE)
     {
         return reach_host_toggle_main_volume_mute(host);
-    }
-
-    if (event->type == REACH_UI_EVENT_BRIGHTNESS_UP)
-    {
-        return reach_host_step_brightness(host, 0.02f);
-    }
-
-    if (event->type == REACH_UI_EVENT_BRIGHTNESS_DOWN)
-    {
-        return reach_host_step_brightness(host, -0.02f);
     }
 
     int32_t consumed = 0;

@@ -132,27 +132,6 @@ reach_result reach_host_snap_foreground_window(reach_host *host, reach_split_mod
     return result;
 }
 
-reach_result reach_host_step_brightness(reach_host *host, float delta)
-{
-    if (host == nullptr || host->system_status == nullptr)
-    {
-        return REACH_OK;
-    }
-
-    reach_brightness_state state = {};
-    reach_result result = reach_system_status_step_brightness(host->system_status, delta, &state);
-    if (result == REACH_NOT_IMPLEMENTED)
-    {
-        return REACH_OK;
-    }
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    reach_host_show_brightness(host, &state);
-    return REACH_OK;
-}
-
 void reach_host_show_brightness(reach_host *host, const reach_brightness_state *state)
 {
     if (host == nullptr || state == nullptr || !state->available)
