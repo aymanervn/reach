@@ -135,7 +135,7 @@ extern "C"
                                                         float dpi_scale);
     reach_rect_f32 reach_ui_vertical_separator_bounds(float x, float y, float height,
                                                       float dpi_scale);
-    reach_color reach_ui_separator_color(const reach_theme *theme);
+    reach_color reach_ui_separator_color(const reach_theme *theme, reach_glass glass);
     reach_result reach_ui_separator_render(reach_render_command_buffer *commands,
                                            reach_rect_f32 bounds, reach_color color);
     reach_result reach_ui_motion_background_render(reach_render_command_buffer *commands,

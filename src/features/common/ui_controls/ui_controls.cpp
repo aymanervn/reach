@@ -114,10 +114,10 @@ reach_rect_f32 reach_ui_vertical_separator_bounds(float x, float y, float height
     return {x, y, thickness, fmaxf(0.0f, height)};
 }
 
-reach_color reach_ui_separator_color(const reach_theme *theme)
+reach_color reach_ui_separator_color(const reach_theme *theme, reach_glass glass)
 {
     const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
-    return actual->glass.intensity != 0 ? actual->text.quaternary : actual->divider;
+    return glass.intensity != 0 ? actual->text.quaternary : actual->divider;
 }
 
 reach_result reach_ui_separator_render(reach_render_command_buffer *commands, reach_rect_f32 bounds,

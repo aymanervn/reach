@@ -236,7 +236,7 @@ static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
     }
     (void)reach_ui_separator_render(commands,
                                     reach_render_pixel_aligned_rect(layout->recycle_bin_separator),
-                                    reach_ui_separator_color(input->theme));
+                                    reach_ui_separator_color(input->theme, input->theme->glass));
     if (input->recycle_bin_icon_id == 0)
     {
         return;

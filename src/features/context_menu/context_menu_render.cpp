@@ -40,7 +40,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         return popup_result;
     }
 
-    const reach_color separator = reach_ui_separator_color(input->theme);
+    const reach_color separator = reach_ui_separator_color(input->theme, popup.glass);
     reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
     float hover_radius = reach_nested_radius(
         popup.corner_radius, reach_theme_border_thickness(input->theme, input->dpi_scale) +
