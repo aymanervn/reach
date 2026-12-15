@@ -20,7 +20,7 @@
 - Every scrollable view uses `features/common/scroll_view`. `reach_scroll_view` owns the offset motion, wheel/drag/glide policy, scrollbar and retained-or-CPU presentation. Features never keep their own scroll motion or redraw per frame to scroll.
 - Windowed lists rebuild rows on scroll events over the motion's full `reach_motion_range` and re-evaluate hover when scrolling settles. `reach_scroll_view_value_at` is for event-time hit testing and row windows, not per-frame drawing.
 - The only exception is the Settings app, which keeps CPU-sampled scrolling. Never copy that pattern into a shell surface.
-- Keep scroll fixes scoped to the feature the task names. A renderer-backed scroll container is planned by the maintainer; do not start that rework.
+- Keep scroll fixes scoped to the feature the task names. Do not start the renderer-backed scroll container; it is planned in `pending-work.md`.
 
 ## Theme
 

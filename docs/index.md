@@ -1,4 +1,4 @@
-# Reach architecture
+# Contributing to Reach
 
 Keep behavior working while moving the structure toward one coherent, reusable architecture.
 
@@ -49,7 +49,7 @@ core ← protocol ← ports ← services ← features
 - Finish migrations through the whole call and data path and delete superseded paths, APIs and dead code in scope. No compatibility or legacy path survives the migration commit.
 - A migration or refactor changes structure only. Keep lifecycle order, event routing, pointer priority, focus restore, z-order and game-mode filtering identical. If a change is unavoidable, stop, explain it and ask the maintainer before making it.
 - Never make a check pass by exempting a file or path in `tools/check_architecture.py`; fix the code or ask the maintainer. Delete checker entries whose files or symbols no longer exist.
-- Never fix an unrelated finding during a task. Record it in `docs/pending-work.md` for its own task and commit.
+- Never fix an unrelated finding during a task. Record it in `docs/pending-work.md`; it is fixed later in its own change (for contributors, its own PR), never inside the current one.
 - The project is in a stabilization phase: a change fixes one scoped bug and records architectural violations it finds. Repo-wide cleanup is not open until the maintainer opens it.
 - When evidence conflicts or a choice would materially change the architecture, explain it and ask the maintainer.
 - For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the maintainer confirms it on a deployed build.
@@ -57,9 +57,10 @@ core ← protocol ← ports ← services ← features
 
 ## Verification
 
+- Build and check with `cmake -B build -G Ninja`, `cmake --build build` (it also runs `tools/check_architecture.py`), `ctest --test-dir build` and `clang-format --dry-run --Werror` (clang-format 23) on changed files.
 - Run the relevant build, `ctest`, `tools/check_architecture.py` and `clang-format --dry-run --Werror`, in proportion to the change. Search for old APIs and stale paths afterwards.
 - New tests only guard fatal crashes: worst-case render-budget overflow in `tests/host_layout_tests.cpp`. No new helper, framework, motion, rendering or UI tests. Edit an existing test only when a change breaks it. Use `REACH_ASSERT` at invariants.
-- The maintainer validates visible behavior on a deployed build. Do not automate it with probes.
+- The maintainer validates visible behavior on a deployed build. Never add scripts or tests that check visible behavior automatically, such as screenshot or window-state checks.
 
 ## Commits
 
