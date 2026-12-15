@@ -741,6 +741,16 @@ static reach_result reach_platform_window_place_behind(reach_platform_window *wi
     return ok ? REACH_OK : REACH_ERROR;
 }
 
+static HWND reach_platform_window_visible_above(HWND desktop, HWND hwnd)
+{
+    HWND previous = GetWindow(desktop, GW_HWNDPREV);
+    while (previous != nullptr && previous != hwnd && !IsWindowVisible(previous))
+    {
+        previous = GetWindow(previous, GW_HWNDPREV);
+    }
+    return previous;
+}
+
 static reach_result reach_platform_window_show_above_desktop(reach_platform_window *window)
 {
     if (window == nullptr || window->hwnd == nullptr)
@@ -760,7 +770,7 @@ static reach_result reach_platform_window_show_above_desktop(reach_platform_wind
     if (desktop != nullptr && !is_topmost(desktop) &&
         (!is_topmost(hwnd) || SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)))
     {
-        HWND previous = GetWindow(desktop, GW_HWNDPREV);
+        HWND previous = reach_platform_window_visible_above(desktop, hwnd);
         if (previous == hwnd && IsWindowVisible(hwnd))
         {
             return REACH_OK;
@@ -769,7 +779,7 @@ static reach_result reach_platform_window_show_above_desktop(reach_platform_wind
         HWND insert_after = previous == nullptr || is_topmost(previous) ? HWND_TOP : previous;
         const UINT show_flags = flags | SWP_SHOWWINDOW | (previous == hwnd ? SWP_NOZORDER : 0);
         if (SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, show_flags) &&
-            GetWindow(desktop, GW_HWNDPREV) == hwnd && !is_topmost(hwnd))
+            reach_platform_window_visible_above(desktop, hwnd) == hwnd && !is_topmost(hwnd))
         {
             return REACH_OK;
         }
