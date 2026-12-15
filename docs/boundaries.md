@@ -2,7 +2,7 @@
 
 ## Features
 
-- Every feature is a capsule: it owns its state, internal layout, animation, hit testing, input sequences and render commands, behind the uniform hooks in `include/reach/features/feature_capsule.h`. If a feature cannot be a capsule, stop and get the user's permission.
+- Every feature is a capsule: it owns its state, internal layout, animation, hit testing, input sequences and render commands, behind the uniform hooks in `include/reach/features/feature_capsule.h`. If a feature cannot be a capsule, stop and get the maintainer's approval.
 - Features never include or name another feature, except shared `features/common` contracts.
 - Interfeature behavior uses typed callbacks or slots that a feature exposes. Composition assigns them. Never create a port only for in-process routing.
 - Alternative visual styles of one feature reuse its capsule, layout, controls and action routing. A style owns only its chrome, edge insets and app-side clearance (`reach_top_bar_apply_config`, `reach_top_bar_background_bounds`).
@@ -13,7 +13,7 @@
   - `feature_registry.cpp`: one `reach_feature_definition` per feature (factory, capsule ops, surface spec, layout spec), using public contracts only.
   - `interfeature_routes.cpp`: assigning callbacks and slots between features.
 - Everything else in composition iterates definitions and runtimes generically: lifecycle, layout, presentation completion, input order and the frame pass. Never add a hand-maintained feature list, per-feature frame function or feature-named branch.
-- A new feature may change only its header, `src/features/<feature>/`, one registry entry, one route if needed, tests, build and resources. Any other composition change is an exception: stop, name the missing generic contract and ask.
+- A new feature may change only its header, `src/features/<feature>/`, one registry entry, one route if needed, tests, build and resources. Any other composition change is an exception: stop, name the missing generic contract and ask the maintainer.
 - The layout manager stays pure: it owns cross-surface placement, layer, visibility and dependency order, and emits resolved bounds. Extend its generic declarations instead of adding feature branches.
 - Definitions do not receive `reach_host` to regain arbitrary composition access.
 - Feature definitions may declare `open_events` and `close_events` beside `toggle_events`. Composition's shell-wide fallbacks run only for events no feature consumed (`reach_host_dispatch_registered_events`).
@@ -50,5 +50,5 @@
 
 ## Polling
 
-- Polling is prohibited unless the user approves a narrow exception.
+- Polling is prohibited unless the maintainer approves a narrow exception.
 - Approved exceptions, none of them a precedent: `system_stats` (`src/services/system_stats.cpp`), and the hang guard (`src/adapters/windows/hang_guard_win32.cpp`), which wakes only while the UI thread works and at most once per 5 s.

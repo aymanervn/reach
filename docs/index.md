@@ -2,6 +2,10 @@
 
 Keep behavior working while moving the structure toward one coherent, reusable architecture.
 
+## Who this is for
+
+These docs are for anyone changing Reach, human or LLM. **The maintainer** is the project owner (`.github/CODEOWNERS`). "Ask the maintainer" means: a contributor asks in the issue or PR before writing the code; an LLM asks in its session before acting. An approval covers only the change it was given for.
+
 ## Layers
 
 Dependencies flow inward; outer layers may include inner ones, never the reverse.
@@ -43,20 +47,19 @@ core ← protocol ← ports ← services ← features
 - Existing code is evidence, not proof of intent. Do not promote a precedent to a rule.
 - Investigate suspicious platform code before changing it; it may be an undocumented workaround. Do not preserve structural debt only because it works.
 - Finish migrations through the whole call and data path and delete superseded paths, APIs and dead code in scope. No compatibility or legacy path survives the migration commit.
-- A migration or refactor changes structure only. Keep lifecycle order, event routing, pointer priority, focus restore, z-order and game-mode filtering identical. If a change is unavoidable, stop, explain it and ask before making it.
-- Never make a check pass by exempting a file or path in `tools/check_architecture.py`; fix the code or ask. Delete checker entries whose files or symbols no longer exist.
+- A migration or refactor changes structure only. Keep lifecycle order, event routing, pointer priority, focus restore, z-order and game-mode filtering identical. If a change is unavoidable, stop, explain it and ask the maintainer before making it.
+- Never make a check pass by exempting a file or path in `tools/check_architecture.py`; fix the code or ask the maintainer. Delete checker entries whose files or symbols no longer exist.
 - Never fix an unrelated finding during a task. Record it in `docs/pending-work.md` for its own task and commit.
-- Current phase is stabilization: fix the scoped bug and record architectural violations. Start repo-wide cleanup only when the user starts that phase.
-- When evidence conflicts or a choice would materially change the architecture, explain it and ask the user.
-- For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the user confirms.
+- The project is in a stabilization phase: a change fixes one scoped bug and records architectural violations it finds. Repo-wide cleanup is not open until the maintainer opens it.
+- When evidence conflicts or a choice would materially change the architecture, explain it and ask the maintainer.
+- For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the maintainer confirms it on a deployed build.
 - Comments are banned in all code, including tests, tools and build files. The only exception is a comment that names a workaround the user explicitly allowed. Ask before writing it; each permission covers that one comment at that time and never extends to another place, task or later edit.
 
 ## Verification
 
-- Run builds and tests at Idle priority with affinity 0xF000 (cores 12–15): set it on the launching shell first.
 - Run the relevant build, `ctest`, `tools/check_architecture.py` and `clang-format --dry-run --Werror`, in proportion to the change. Search for old APIs and stale paths afterwards.
 - New tests only guard fatal crashes: worst-case render-budget overflow in `tests/host_layout_tests.cpp`. No new helper, framework, motion, rendering or UI tests. Edit an existing test only when a change breaks it. Use `REACH_ASSERT` at invariants.
-- The user validates visible behavior on a deployed build. Do not automate it with probes.
+- The maintainer validates visible behavior on a deployed build. Do not automate it with probes.
 
 ## Commits
 
@@ -65,7 +68,7 @@ core ← protocol ← ports ← services ← features
 
 ## Keeping these docs
 
-- `boundaries.md`, `rendering.md`, `interaction.md` and `features.md` hold only rules the user confirmed. Existing code never adds a rule.
-- When the user states a new preference, restate it as a concrete rule with its consequences, ask for confirmation, then add one line that points to symbols or paths instead of copying code.
+- `boundaries.md`, `rendering.md`, `interaction.md` and `features.md` hold only rules the maintainer confirmed. Existing code never adds a rule.
+- A new rule needs the maintainer's approval and is one line that points to symbols or paths instead of copying code.
 - Do not add migration or change-log docs. Record behavior to validate in `pending-work.md` and history in the commit message.
 - `pending-work.md` holds open work only: one line per item, with `file:line` evidence when useful. Delete an item when it is done.

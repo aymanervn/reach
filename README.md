@@ -93,6 +93,10 @@ In case of a problem, you can reset Windows Explorer as the shell by running thi
 ./reachctl --reset
 ```
 
+## Contributing
+
+Read [docs/index.md](./docs/index.md) before changing Reach. It describes the architecture, the working rules and which docs to read for each area.
+
 ## License
 
 MIT — see [LICENSE](./LICENSE) for details.

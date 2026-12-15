@@ -13,14 +13,14 @@
 
 - On a composed or mapped motion (`reach_motion_affine` on a mapped motion, `reach_motion_combine`, `reach_motion_min`/`max`, `reach_motion_clamp`, layout-progress channels), `.from`/`.to` are the underlying progress, not the output. Read the settled value with `reach_motion_value_at(m, reach_motion_deadline(m))`. Use `.to` only on plain motions.
 - Fixed positions come from metrics, DPI and page only. Positions that adapt to content or runtime size are allowed when they are computed from the current inputs in the same frame: never defaulted to 0 and corrected later, never clamped to hide a wrong value, never fed back from their own measured result.
-- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the user names an exception. Exceptions: Launcher open and height changes.
+- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the maintainer names one. Exceptions: Launcher open and height changes.
 
 ## Scrolling
 
 - Every scrollable view uses `features/common/scroll_view`. `reach_scroll_view` owns the offset motion, wheel/drag/glide policy, scrollbar and retained-or-CPU presentation. Features never keep their own scroll motion or redraw per frame to scroll.
 - Windowed lists rebuild rows on scroll events over the motion's full `reach_motion_range` and re-evaluate hover when scrolling settles. `reach_scroll_view_value_at` is for event-time hit testing and row windows, not per-frame drawing.
 - The only exception is the Settings app, which keeps CPU-sampled scrolling. Never copy that pattern into a shell surface.
-- Keep scroll fixes scoped to the feature the user names. The user will later build a renderer-backed scroll container; do not start that rework.
+- Keep scroll fixes scoped to the feature the task names. A renderer-backed scroll container is planned by the maintainer; do not start that rework.
 
 ## Theme
 
