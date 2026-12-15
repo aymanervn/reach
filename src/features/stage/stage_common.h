@@ -63,6 +63,8 @@ struct reach_stage
     reach_icon_service *icons;
     reach_app_control *apps;
     reach_display_environment display;
+    reach_stage_routes routes;
+    int32_t desktop_hidden;
 
     // Set when the surface's renderer composes live window thumbnails, so tiles move on the
     // compositor and Stage only wakes at motion events.

@@ -58,6 +58,8 @@ struct reach_widgets
     uint32_t enabled_mask;
     uint32_t glass_mask;
     reach_config_top_bar_style top_bar_style;
+    bool desktop_hidden;
+    reach_motion presence;
     reach_pressable control_pressable;
     double stopwatch_elapsed;
     double stopwatch_started;
@@ -828,6 +830,23 @@ int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top
         return 0;
     }
     widgets->top_bar_style = style;
+    return 1;
+}
+
+int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
+                                         const reach_theme *theme)
+{
+    if (widgets == nullptr || widgets->desktop_hidden == (hidden != 0))
+    {
+        return 0;
+    }
+    widgets->desktop_hidden = hidden != 0;
+    if (widgets->desktop_hidden)
+        reach_motion_set(&widgets->presence, 0.0f);
+    else
+        reach_motion_animate_spec_to_at(
+            &widgets->presence, 1.0f, reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SNAPPY),
+            reach_motion_now_seconds());
     return 1;
 }
 
@@ -1648,10 +1667,12 @@ static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
 
 static reach_result reach_widgets_begin_group(reach_render_command_buffer *commands, uint64_t id,
                                               reach_rect_f32 rect, reach_shadow_pad pad,
+                                              const reach_motion &presence,
                                               const reach_widget_snap *snap = nullptr)
 {
     reach_render_group group = {};
     group.id = id;
+    group.opacity = presence;
     group.bounds = {-pad.left, -pad.top, std::ceil(rect.width) + pad.left + pad.right,
                     std::ceil(rect.height) + pad.top + pad.bottom};
     if (snap != nullptr && snap->x.generation != 0)
@@ -1698,7 +1719,8 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         if ((int32_t)index == widgets->drag_index && reach_widgets_preview_visible(widgets, rect))
         {
             const auto &target = widgets->drag_destination;
-            reach_result result = reach_widgets_begin_group(commands, preview_group, target, {});
+            reach_result result =
+                reach_widgets_begin_group(commands, preview_group, target, {}, widgets->presence);
             if (result != REACH_OK)
             {
                 return result;
@@ -1709,7 +1731,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         }
         reach_result result =
             reach_widgets_begin_group(commands, reach_widgets_card_group_base + index, rect,
-                                      shadow_pad, &widgets->snaps[index]);
+                                      shadow_pad, widgets->presence, &widgets->snaps[index]);
         if (result != REACH_OK)
         {
             return result;

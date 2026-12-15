@@ -48,6 +48,8 @@ extern "C"
     int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets,
                                             reach_config_top_bar_style style);
+    int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
+                                             const reach_theme *theme);
 
     const reach_feature_capsule_ops *reach_widgets_desktop_capsule_ops(void);
 

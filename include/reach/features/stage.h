@@ -111,6 +111,12 @@ extern "C"
         float backdrop_opacity;
     } reach_stage_thumbnail_placement;
 
+    typedef struct reach_stage_routes
+    {
+        void *user;
+        void (*desktop_hidden)(void *user, int32_t hidden);
+    } reach_stage_routes;
+
     reach_result reach_stage_create(reach_stage **out_stage);
     void reach_stage_destroy(reach_stage *stage);
 
@@ -120,6 +126,7 @@ extern "C"
 
     void reach_stage_attach_services(reach_stage *stage, reach_window_tracking *windows,
                                      reach_icon_service *icons, reach_app_control *apps);
+    void reach_stage_set_routes(reach_stage *stage, const reach_stage_routes *routes);
     void reach_stage_set_display(reach_stage *stage, const reach_display_environment *display);
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
     // Enabled when the surface renderer composes live window thumbnails: tiles then move on the

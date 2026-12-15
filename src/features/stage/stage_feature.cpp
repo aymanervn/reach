@@ -328,6 +328,21 @@ static void reach_stage_drive_presentation(reach_stage *stage, float target)
                          reach_stage_presentation_spec(stage->state.animation_seconds, 1.0f));
 }
 
+static void reach_stage_set_desktop_hidden(reach_stage *stage, int32_t hidden)
+{
+    if (stage->desktop_hidden == hidden)
+        return;
+    stage->desktop_hidden = hidden;
+    if (stage->routes.desktop_hidden != nullptr)
+        stage->routes.desktop_hidden(stage->routes.user, hidden);
+}
+
+void reach_stage_set_routes(reach_stage *stage, const reach_stage_routes *routes)
+{
+    if (stage != nullptr)
+        stage->routes = routes != nullptr ? *routes : reach_stage_routes{};
+}
+
 void reach_stage_begin_close(reach_stage *stage)
 {
     if (stage == nullptr || !stage->state.open || stage->state.closing)
@@ -335,6 +350,7 @@ void reach_stage_begin_close(reach_stage *stage)
         return;
     }
 
+    reach_stage_set_desktop_hidden(stage, 1);
     stage->state.closing = 1;
     stage->state.close_phase = REACH_STAGE_CLOSE_MOVING;
     stage->state.close_aligned_committed = 0;
@@ -413,6 +429,7 @@ void reach_stage_force_close(reach_stage *stage)
     reach_motion_set(&stage->hover_pill_opacity, 0.0f);
     reach_motion_set(&stage->motions[REACH_STAGE_ANIMATION_RETARGET], 0.0f);
     reach_feature_transition_reset(&stage->notice);
+    reach_stage_set_desktop_hidden(stage, 0);
 }
 
 static int32_t reach_stage_holds_window(const reach_stage_state *state, uintptr_t window)

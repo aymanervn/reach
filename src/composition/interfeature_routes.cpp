@@ -8,6 +8,7 @@
 #include "reach/features/screenshot.h"
 #include "reach/features/system_hud.h"
 #include "reach/features/top_bar.h"
+#include "reach/features/widgets.h"
 
 static reach_rect_f32 reach_host_menu_monitor(reach_host *host, reach_rect_f32 fallback)
 {
@@ -335,6 +336,22 @@ static void reach_host_route_screenshot_copied(void *user)
     reach_host_apply_feature_tick_result(host, runtime, &result);
 }
 
+static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
+{
+    reach_host *host = static_cast<reach_host *>(user);
+    auto *runtime = reach_host_surface_runtime(host, reach_host_find_surface<reach_widgets>(host));
+    if (runtime == nullptr ||
+        !reach_widgets_set_desktop_hidden(static_cast<reach_widgets *>(runtime->capsule), hidden,
+                                          host->theme))
+    {
+        return;
+    }
+    reach_feature_tick_result result = {};
+    result.redraw = 1;
+    result.request_update = 1;
+    reach_host_apply_feature_tick_result(host, runtime, &result);
+}
+
 void reach_host_bind_interfeature_routes(reach_host *host)
 {
     if (host == nullptr)
@@ -385,6 +402,13 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     reach_screenshot_set_routes(reach_host_feature_capsule<reach_screenshot>(
                                     host, reach_host_find_surface<reach_screenshot>(host)),
                                 &screenshot);
+
+    reach_stage_routes stage = {};
+    stage.user = host;
+    stage.desktop_hidden = reach_host_route_stage_desktop_hidden;
+    reach_stage_set_routes(
+        reach_host_feature_capsule<reach_stage>(host, reach_host_find_surface<reach_stage>(host)),
+        &stage);
 }
 
 void reach_host_clear_interfeature_routes(reach_host *host)
@@ -409,5 +433,8 @@ void reach_host_clear_interfeature_routes(reach_host *host)
         reach_screenshot_set_routes(reach_host_feature_capsule<reach_screenshot>(
                                         host, reach_host_find_surface<reach_screenshot>(host)),
                                     nullptr);
+        reach_stage_set_routes(reach_host_feature_capsule<reach_stage>(
+                                   host, reach_host_find_surface<reach_stage>(host)),
+                               nullptr);
     }
 }
