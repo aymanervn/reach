@@ -621,22 +621,11 @@ static reach_result reach_stage_push_compositor_thumbnail(const reach_stage_rend
         tile->source_rect.height <= 0.0f)
         return REACH_OK;
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
-    float reduction = tile->desktop
-                          ? fminf(1.0f, REACH_STAGE_WALLPAPER_MAX_HEIGHT / tile->source_rect.height)
-                          : 1.0f;
-    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width * reduction),
-                           ceilf(tile->source_rect.height * reduction)};
+    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width),
+                           ceilf(tile->source_rect.height)};
     reach_motion opacity = reach_motion_clamp(&motion->presence, 0.0f, 1.0f);
     reach_render_group group = reach_stage_scaled_group(
         reach_stage_group_id(REACH_STAGE_GROUP_THUMBNAIL, tile->window), &rect, base, &opacity);
-    if (tile->desktop)
-    {
-        // The wallpaper blurs in step with Stage's presentation; the group scale stretches the
-        // reduced thumbnail and its blur back over the monitor.
-        reach_motion shown = reach_motion_clamp(&motion->alpha, 0.0f, 1.0f);
-        group.blur = reach_motion_affine(
-            &shown, reach_stage_scaled(ctx, ctx->theme->stage_wallpaper_blur) * reduction, 0.0f);
-    }
     reach_render_command thumbnail = {};
     thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
     thumbnail.rect = base;
@@ -790,7 +779,7 @@ static reach_motion reach_stage_progress_motion(const reach_stage *stage, double
     return reach_motion_clamp(&progress, 0.0f, 1.0f);
 }
 
-// Dims the wallpaper in dark mode and lightens it in light mode, in step with its blur.
+// Dims the wallpaper in dark mode and lightens it in light mode.
 static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       double now,

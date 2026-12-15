@@ -793,7 +793,7 @@ static void reach_stage_finish_settled_springs(reach_stage *stage)
     // Strictly under 2 px.
     const float pixel_tolerance = nextafterf(2.0f, 0.0f);
     const float presence_tolerance = 1.0f / 512.0f;
-    // Progress also drives fades and the wallpaper blur, which no tile geometry reflects; an empty
+    // Progress also drives fades, which no tile geometry reflects; an empty
     // Stage would otherwise snap open on its first tick.
     if (fabsf(stage->state.progress - settled.state.progress) >= presence_tolerance)
         return;
