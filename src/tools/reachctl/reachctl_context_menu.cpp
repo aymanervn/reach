@@ -191,10 +191,17 @@ static reach_result reachctl_install_wallpaper_monitor_context_menu_at_key(
         swprintf_s(command_key, L"%ls\\shell\\Monitor%zu\\command", root_key, monitor_index + 1);
 
         wchar_t command[1536] = {};
+        // WORKAROUND: Explorer pastes the clicked path into %1 without escaping, so a path quoted
+        // inside the PowerShell script breaks on an apostrophe and can inject code. The path goes
+        // after the script as its own argument instead: PowerShell appends it to the script, where
+        // `;#` turns that copy into a comment, and the script reads the real one back from
+        // GetCommandLineArgs.
         swprintf_s(command,
                    L"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden "
-                   L"-Command \"Start-Process -WindowStyle Hidden -FilePath '%ls' "
-                   L"-ArgumentList '--wallpaper-monitor %zu \\\"%%1\\\"'\"",
+                   L"-Command \"$a=[Environment]::GetCommandLineArgs();$q=[char]34;"
+                   L"Start-Process -WindowStyle Hidden -FilePath '%ls' "
+                   L"-ArgumentList ('--wallpaper-monitor %zu '+$q+$a[$a.Length-1]+$q);#\" "
+                   L"\"%%1\"",
                    escaped_reachctl_path, monitor_index);
 
         result = reachctl_write_string_value(HKEY_CURRENT_USER, command_key, L"", command);

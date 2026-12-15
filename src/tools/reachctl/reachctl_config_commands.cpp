@@ -33,8 +33,12 @@ static int32_t reachctl_is_supported_wallpaper_path(const uint16_t *path)
     const wchar_t *extension = PathFindExtensionW(reinterpret_cast<const wchar_t *>(path));
 
     return lstrcmpiW(extension, L".jpg") == 0 || lstrcmpiW(extension, L".jpeg") == 0 ||
-           lstrcmpiW(extension, L".png") == 0 || lstrcmpiW(extension, L".bmp") == 0 ||
-           lstrcmpiW(extension, L".webp") == 0;
+           lstrcmpiW(extension, L".jfif") == 0 || lstrcmpiW(extension, L".png") == 0 ||
+           lstrcmpiW(extension, L".bmp") == 0 || lstrcmpiW(extension, L".webp") == 0 ||
+           lstrcmpiW(extension, L".tif") == 0 || lstrcmpiW(extension, L".tiff") == 0 ||
+           lstrcmpiW(extension, L".gif") == 0 || lstrcmpiW(extension, L".heic") == 0 ||
+           lstrcmpiW(extension, L".heif") == 0 || lstrcmpiW(extension, L".avif") == 0 ||
+           lstrcmpiW(extension, L".wdp") == 0 || lstrcmpiW(extension, L".jxr") == 0;
 }
 
 static reach_result reachctl_path_is_already_pinned(reach_config_service *service,
@@ -238,6 +242,7 @@ int reachctl_wallpaper_monitor_command(const wchar_t *index_text, const wchar_t 
             store.ops.destroy(store.store);
         }
 
+        (void)reachctl_notify_config_changed();
         reachctl_print(L"Monitor wallpaper is already set in Reach.");
         return 0;
     }
