@@ -77,7 +77,7 @@ const char *reach_wifi_encryption_name(reach_wifi_security security)
     }
 }
 
-} // namespace
+}
 
 size_t reach_wifi_escape_xml(uint16_t *out_text, size_t capacity, const uint16_t *text)
 {

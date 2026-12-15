@@ -205,7 +205,6 @@ static reach_result reach_stage_push_tile_header(reach_stage *stage,
     return reach_stage_push_close_button(stage, ctx, index, alpha, out_commands);
 }
 
-// DP metrics of the no-open-windows notice, centred on the Stage surface.
 #define REACH_STAGE_NOTICE_WIDTH 560.0f
 #define REACH_STAGE_NOTICE_TITLE_HEIGHT 32.0f
 #define REACH_STAGE_NOTICE_SUBTITLE_HEIGHT 20.0f
@@ -218,7 +217,6 @@ typedef struct reach_stage_notice_layout
     reach_rect_f32 subtitle;
 } reach_stage_notice_layout;
 
-// Surface-local rects of the notice text.
 static reach_stage_notice_layout reach_stage_notice_layout_in(const reach_stage_render_context *ctx)
 {
     float width = ceilf(reach_stage_scaled(ctx, REACH_STAGE_NOTICE_WIDTH));
@@ -251,8 +249,6 @@ static reach_render_command reach_stage_notice_text(const reach_stage_render_con
     return command;
 }
 
-// Pushes both notice lines shifted by offset, in their own colors or all in override when its
-// alpha is positive.
 static reach_result reach_stage_push_notice_lines(const reach_stage_render_context *ctx,
                                                   const reach_stage_notice_layout *layout,
                                                   float alpha, reach_point_f32 offset,
@@ -281,14 +277,11 @@ static reach_result reach_stage_push_notice_lines(const reach_stage_render_conte
     return result;
 }
 
-// Distance below its resting place the notice rises from, in pixels.
 static float reach_stage_notice_rise_distance(const reach_stage *stage)
 {
     return stage->notice.rise_distance * stage->notice.dpi_scale;
 }
 
-// The CPU path has no group effects or scaling, so the wallpaper stays sharp and the notice rises
-// without its text shadow or scale.
 static reach_result reach_stage_push_sampled_backdrop(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       reach_render_command_buffer *commands)
@@ -334,11 +327,6 @@ enum
     REACH_STAGE_GROUP_NOTICE_TEXT
 };
 
-// Worst case one tile adds on the compositor path: a closing tile draws background, header, label,
-// placeholder plate, placeholder icon and thumbnail. The hovered tile's close button adds two tint
-// groups, and the hover pill two groups and one command; the desktop tile's backdrop and thumbnail
-// fit in its share. The wallpaper scrim and the no-open-windows notice add five groups and five
-// commands while every app tile departs.
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 6
 #define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 6
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS + 4 + 5 <=
@@ -353,9 +341,6 @@ static uint64_t reach_stage_group_id(uint32_t role, uintptr_t window)
     return ((uint64_t)role << 52) | ((uint64_t)window & UINT64_C(0xfffffffffffff));
 }
 
-// Solid fills are rasterized tiny and stretched by the compositor: a solid colour scales exactly
-// and keeps sharp edges, while a surface the size of every animated tile would exhaust GPU memory
-// with many windows.
 static const reach_rect_f32 reach_stage_fill_base = {0.0f, 0.0f, 8.0f, 8.0f};
 
 static float reach_stage_motion_extent(const reach_motion *motion, double now)
@@ -379,8 +364,6 @@ static reach_rect_motion reach_stage_local_rect(const reach_rect_motion *rect,
     return local;
 }
 
-// A shape drawn once at a fixed size with its bounds at the origin, so the group scale maps the
-// base size onto the animated rect.
 static reach_render_group reach_stage_scaled_group(uint64_t id, const reach_rect_motion *rect,
                                                    reach_rect_f32 base, const reach_motion *opacity)
 {
@@ -414,8 +397,6 @@ static reach_result reach_stage_push_compositor_close(reach_stage *stage,
                                                       float bar_rest,
                                                       reach_render_command_buffer *commands)
 {
-    // reach_stage_tile_close_button_rect: half the bar, inset a quarter of it from the header's
-    // top and trailing edges.
     const reach_stage_state *state = &stage->state;
     const reach_stage_tile *tile = &state->tiles[index];
     const reach_theme *theme = ctx->theme;
@@ -445,8 +426,6 @@ static reach_result reach_stage_push_compositor_close(reach_stage *stage,
     glyph.rect = {inset, inset, button - inset * 2.0f, button - inset * 2.0f};
     glyph.color = theme->stage_close_glyph;
 
-    // Only the button whose hover colour is animating needs tinted groups; every other button
-    // draws its resting colours straight into the position group.
     int32_t hovered = state->close_hover_index == index &&
                       (stage->close_hover.to > 0.0f || reach_motion_active(&stage->close_hover));
     reach_result result = reach_render_command_buffer_begin_group(commands, &position);
@@ -569,7 +548,6 @@ reach_stage_push_compositor_chrome(reach_stage *stage, const reach_stage_render_
         if (result != REACH_OK)
             return result;
 
-        // The label keeps its text size like the CPU path, centred on the growing header.
         float width_rest = reach_motion_value_at(&rect.width, reach_motion_deadline(&rect.width));
         float padding = reach_stage_scaled(ctx, 8.0f);
         float button = tile->departing ? 0.0f : bar_rest * 0.5f;
@@ -640,9 +618,6 @@ int32_t reach_stage_compositor_active(const reach_stage *stage)
     return stage != nullptr && stage->compositor_motion;
 }
 
-// Retargets the hover pill at the hovered tile's resting rect, in surface coordinates. The pill
-// shows only while Stage rests open, so it never trails tiles that open or close. Returns 0 when
-// it has nothing to draw.
 static int32_t reach_stage_update_hover_pill(reach_stage *stage,
                                              const reach_stage_render_context *ctx, double now)
 {
@@ -663,15 +638,11 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
 
     if (tile != nullptr)
     {
-        // The pill surrounds the tile's header and thumbnail with an even ring: the margin the
-        // layout keeps around every tile plus the shared pill inset.
         float inset = (REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET) * ctx->dpi_scale;
         reach_rect_f32 target = {tile->target_rect.x - ctx->bounds.x - inset,
                                  tile->target_rect.y - tile->bar_height - ctx->bounds.y - inset,
                                  tile->target_rect.width + inset * 2.0f,
                                  tile->target_rect.height + tile->bar_height + inset * 2.0f};
-        // The pointer moves continuously, so a newly hovered tile is always a neighbour: step to
-        // it while the pill shows, and appear in place when it was hidden.
         int32_t shown = stage->hover_pill_opacity.to > 0.0f ||
                         reach_motion_value_at(&stage->hover_pill_opacity, now) > 0.0f;
         reach_selection_pill_retarget(&stage->hover_pill, ctx->theme, target, state->hover_index,
@@ -722,8 +693,6 @@ static reach_result reach_stage_push_compositor_hover_pill(reach_stage *stage,
                                          ctx->theme->accent.fill);
 }
 
-// Without compositor motion the pill is drawn at its current sample, and Stage keeps frames
-// running while it moves (reach_stage_hover_pill_moving).
 static reach_result reach_stage_push_sampled_hover_pill(reach_stage *stage,
                                                         const reach_stage_render_context *ctx,
                                                         reach_render_command_buffer *commands)
@@ -750,7 +719,6 @@ int32_t reach_stage_hover_pill_moving(const reach_stage *stage)
            reach_motion_active(&rect->height);
 }
 
-// Every tile at this moment's sample, as constant motions: the CPU state presented as it is.
 static void reach_stage_sampled_motions(const reach_stage *stage, reach_stage_tile_motion *motions)
 {
     const reach_stage_state *state = &stage->state;
@@ -769,8 +737,6 @@ static void reach_stage_sampled_motions(const reach_stage *stage, reach_stage_ti
     }
 }
 
-// Stage's presentation progress as a motion the compositor can play, or its sample when Stage
-// draws a sampled frame.
 static reach_motion reach_stage_progress_motion(const reach_stage *stage, double now)
 {
     reach_motion progress = stage->motions[REACH_STAGE_ANIMATION_PROGRESS];
@@ -779,7 +745,6 @@ static reach_motion reach_stage_progress_motion(const reach_stage *stage, double
     return reach_motion_clamp(&progress, 0.0f, 1.0f);
 }
 
-// Dims the wallpaper in dark mode and lightens it in light mode.
 static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       double now,
@@ -820,7 +785,6 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
     int32_t casts = shadow->blur > 0.0f && shadow->color.a > 0.0f;
     reach_shadow_pad pad =
         casts ? reach_theme_shadow_pad(shadow, ctx->dpi_scale) : reach_shadow_pad{};
-    // The body rises and grows into place about its centre, like a popup.
     const reach_feature_transition *notice = &stage->notice;
     reach_render_group body = {};
     body.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_BODY, 0);
@@ -842,8 +806,6 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
 
     if (casts)
     {
-        // Group shadows cast only from shapes, so the text casts its shadow as a blurred copy in
-        // the shadow color, with the same deviation the renderer gives shape shadows.
         reach_render_group shadow_group = {};
         shadow_group.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_SHADOW, 0);
         shadow_group.parent_id = body.id;
@@ -884,7 +846,6 @@ static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
         const reach_stage_tile *tile = &state->tiles[index];
         if (!tile->desktop)
             continue;
-        // The desktop tile sits on the Stage backdrop, below every tile's chrome.
         reach_render_command backdrop = {};
         backdrop.type = REACH_RENDER_COMMAND_RECT;
         backdrop.rect = reach_stage_fill_base;
@@ -899,22 +860,16 @@ static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
         if (result == REACH_OK)
             result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
     }
-    // The scrim and notice cover the wallpaper and stay below every tile.
     if (result == REACH_OK)
         result = reach_stage_push_compositor_scrim(stage, ctx, now, commands);
     if (result == REACH_OK)
         result = reach_stage_push_compositor_notice(stage, ctx, now, commands);
-    // The pill sits behind every tile's chrome, so only its inset ring shows around the tile.
     if (result == REACH_OK)
         result = reach_stage_push_compositor_hover_pill(stage, ctx, now, commands);
     for (size_t pass = 0; pass < 4 && result == REACH_OK; ++pass)
     {
-        // Passes 0-1 draw tile chrome and 2-3 the thumbnails above all of it, each with the
-        // preferred window last, matching thumbnails stacked above the surface content.
         for (size_t at = 0; at < state->tile_count && result == REACH_OK; ++at)
         {
-            // Tiles run front to back; thumbnails stack the front window last, on top, as the
-            // native overlays did by registering in reverse.
             size_t index = pass >= 2 ? state->tile_count - 1 - at : at;
             const reach_stage_tile *tile = &state->tiles[index];
             int32_t preferred =
@@ -953,15 +908,11 @@ static reach_result reach_stage_append_compositor_commands(reach_stage *stage,
         if (reach_stage_push_compositor_scene(stage, ctx, motions, now, commands) == REACH_OK)
         {
             double event = reach_stage_motion_event_seconds(stage, motions, now);
-            // Never schedule into the past: a prediction the tick does not confirm retries at a
-            // bounded rate instead of spinning.
             stage->compositor_event_seconds = event > 0.0 ? fmax(event, now + 1.0 / 120.0) : 0.0;
             return REACH_OK;
         }
         reach_render_command_buffer_clear(commands);
     }
-    // A tile needs two moving tracks at once, or its motion could not be drawn: present this
-    // sample and redraw every frame until the tracks settle.
     reach_stage_sampled_motions(stage, motions);
     stage->compositor_sampled = 1;
     return reach_stage_push_compositor_scene(stage, ctx, motions, now, commands);

@@ -6,8 +6,6 @@
 
 #include <wchar.h>
 
-// Windows Error Reporting honors LocalDumps only under HKLM, so this needs an elevated caller.
-// It catches the fail-fast crashes that bypass reach_crash_dump_install's filter.
 static const wchar_t *REACH_LOCAL_DUMPS_KEY =
     L"SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\";
 static const wchar_t *REACH_LOCAL_DUMPS_EXECUTABLES[] = {L"reach.exe", L"reachSetting.exe",

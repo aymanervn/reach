@@ -23,7 +23,6 @@ extern "C"
     {
         void *userdata;
 
-        /* Optional per-thread setup for the worker thread that calls the ops below. */
         void (*thread_attach)(void *userdata);
 
         void (*thread_detach)(void *userdata);

@@ -186,7 +186,6 @@ static void reach_bluetooth_service_submit(reach_bluetooth_service *service,
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
-        /* A refresh raised by an OS change must never displace a queued user action. */
         if (command == REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH &&
             service->pending_command != REACH_BLUETOOTH_SERVICE_COMMAND_NONE)
         {

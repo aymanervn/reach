@@ -31,11 +31,8 @@ static const UINT REACH_EXPLORER_DESKTOP_COMPAT_SHUTDOWN = WM_APP + 0x322;
 extern "C" void reach_windows_notify_desktop_environment_changed(void);
 extern "C" void reach_windows_request_desktop_environment_sync(void);
 
-// Explorer's immersive shell (twinui.pcshell AcrylicPolicyManager::UpdateAcrylicState) publishes
-// whether transparency effects are allowed to the session-scoped WNF state
-// WNF_IMSN_TRANSPARENCYPOLICY. DWM renders host backdrop brushes black until that state is 1,
-// and nothing else publishes it, so without Explorer it stays unset until sign-out. Explorer
-// derives it from the transparency setting, high contrast and battery saver.
+// WORKAROUND: DWM draws host backdrop brushes black until WNF_IMSN_TRANSPARENCYPOLICY is 1, and
+// only Explorer's immersive shell publishes it.
 static void reach_explorer_desktop_compat_publish_transparency_policy(void)
 {
     static const ULONGLONG wnf_imsn_transparency_policy = 0x0F950324A3BC4035ull;
@@ -149,9 +146,6 @@ static LRESULT CALLBACK reach_explorer_desktop_compat_host_proc(HWND hwnd, UINT 
         return 0;
 
     case WM_WINDOWPOSCHANGING:
-        // Fallback for when the undocumented SetShellWindow registration is
-        // unavailable or fails: pin the fake Progman bottom-most ourselves so it
-        // never occludes app windows.
         if (hwnd == g_progmanHwnd && lparam != 0)
         {
             WINDOWPOS *position = reinterpret_cast<WINDOWPOS *>(lparam);
@@ -412,9 +406,8 @@ static int32_t reach_explorer_desktop_compat_attach_wallpaper_engine_child(HWND 
 
     int32_t changed = 0;
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    // Never force WS_VISIBLE: Wallpaper Engine hides this window itself to pause
-    // playback while it is occluded (fullscreen/maximized apps); re-showing it
-    // here fights that and flashes the reach wallpaper behind it.
+    // WORKAROUND: Wallpaper Engine hides this window to pause while occluded; forcing WS_VISIBLE
+    // fights it and flashes Reach's wallpaper.
     LONG_PTR desired_style = (style | WS_CHILD) & ~WS_POPUP;
     if (desired_style != style)
     {
@@ -565,9 +558,8 @@ static void reach_explorer_desktop_compat_resize_host(void)
 
     reach_explorer_desktop_compat_virtual_screen(&x, &y, &width, &height);
 
-    // Any z-order change makes win32k synthesize WM_MOUSEMOVE to the window under the cursor,
-    // which re-shows a pointer hidden while typing; this sync runs on every window create and
-    // destroy, so restack only when something is actually below.
+    // WORKAROUND: any z-order change makes win32k send a synthetic WM_MOUSEMOVE that re-shows a
+    // pointer hidden while typing, so restack only when a window is below.
     if (GetWindow(g_progmanHwnd, GW_HWNDNEXT) != nullptr)
     {
         SetWindowPos(g_progmanHwnd, HWND_BOTTOM, 0, 0, 0, 0,
@@ -646,9 +638,8 @@ static reach_result reach_explorer_desktop_compat_create_host_windows(void)
     ShowWindow(g_progmanHwnd, SW_SHOWNOACTIVATE);
 
     SetWindowPos(g_progmanHwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    // SetShellWindow on the fake Progman is what Explorer does for the real one: win32k keeps
-    // it bottom-most and activates it when the foreground window is minimized. Failure is
-    // tolerated here; the WM_WINDOWPOSCHANGING pin covers the ordering on its own.
+    // WORKAROUND: SetShellWindow on the fake Progman makes win32k keep it bottom-most and activate
+    // it when the foreground window minimizes, as for Explorer's.
     (void)reach_windows_shell_session_register(g_progmanHwnd);
     g_powerSavingNotify = RegisterPowerSettingNotification(g_progmanHwnd, &GUID_POWER_SAVING_STATUS,
                                                            DEVICE_NOTIFY_WINDOW_HANDLE);

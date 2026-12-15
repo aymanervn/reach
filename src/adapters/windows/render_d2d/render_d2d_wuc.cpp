@@ -11,7 +11,6 @@ namespace composition = winrt::Windows::UI::Composition;
 using reach_wuc_source = winrt::Windows::Graphics::Effects::IGraphicsEffectSource;
 using reach_wuc_value = winrt::Windows::Foundation::IInspectable;
 
-// Works on premultiplied values: rgb = clamp(scale * rgb + alpha_weight * a), alpha = 0.
 static reach_wuc_source reach_wuc_glass_matrix(const wchar_t *name, reach_wuc_source input,
                                                float scale, float alpha_weight)
 {
@@ -28,7 +27,6 @@ static reach_wuc_source reach_wuc_glass_matrix(const wchar_t *name, reach_wuc_so
         std::vector<reach_wuc_source>{input});
 }
 
-// clamp(first + second_weight * second) on every channel.
 static reach_wuc_source reach_wuc_glass_sum(const wchar_t *name, reach_wuc_source first,
                                             reach_wuc_source second, float second_weight)
 {
@@ -41,8 +39,6 @@ static reach_wuc_source reach_wuc_glass_sum(const wchar_t *name, reach_wuc_sourc
         std::vector<reach_wuc_source>{first, second});
 }
 
-// max(paint, ceiling) or min(paint, floor): the theme bound, never overriding the paint itself so
-// borders and artwork past it keep their colors.
 static reach_wuc_source reach_wuc_glass_bound(const wchar_t *matrix_name, const wchar_t *name,
                                               float level, bool ceiling)
 {
@@ -52,9 +48,6 @@ static reach_wuc_source reach_wuc_glass_bound(const wchar_t *matrix_name, const 
     return reach_wuc_glass_sum(name, paint, offset, ceiling ? 1.0f : -1.0f);
 }
 
-// A knee: the backdrop moves the glass freely until it reaches the theme bound, then stops there.
-// Composition accepts only tree-shaped graphs with unique effect names, so the glass input is used
-// once and each bound is built twice.
 static reach_wuc_source reach_wuc_glass_ceiling(reach_wuc_source glass, float ceiling)
 {
     auto excess = reach_wuc_glass_sum(
@@ -81,7 +74,6 @@ static composition::CompositionEffectFactory
 reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_glass glass)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    // Windows already blurs the host backdrop. Blend it with the painted theme color.
     float matrix[20] = {};
     matrix[0] = matrix[5] = matrix[10] = 1;
     matrix[15] = reach_glass_backdrop_weight(glass);
@@ -92,7 +84,6 @@ reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_
             PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED),
             PropertyValue::CreateBoolean(true)},
         std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Backdrop")});
-    // Source-atop keeps the painted silhouette, including antialiased corners, as the mask.
     auto composite = winrt::make<reach_wuc_effect>(
         CLSID_D2D1Composite, L"Glass",
         std::vector<reach_wuc_value>{PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_ATOP)},
@@ -139,7 +130,6 @@ HRESULT reach_wuc_sync_glass(reach_render_backend *backend, reach_d2d_retained_l
             winrt::copy_from_abi(compositor, backend->compositor.Get());
             if (backend->host_backdrop_brush == nullptr)
             {
-                // Only windows with a glass paint layer may sample the desktop behind them.
                 BOOL use_host_backdrop = TRUE;
                 HRESULT backdrop_result =
                     DwmSetWindowAttribute(backend->hwnd, DWMWA_USE_HOSTBACKDROPBRUSH,
@@ -187,7 +177,6 @@ HRESULT reach_winrt_activate_compositor(reach_render_device *device)
 {
     try
     {
-        // Win32 composition requires a dispatcher queue on the compositor's thread.
         if (!winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
         {
             DispatcherQueueOptions options = {sizeof(options), DQTYPE_THREAD_CURRENT,

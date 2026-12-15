@@ -13,10 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "src" / "core" / "theme_palette.h"
 
-# Chroma and hue shared by every neutral step. White and black stay untinted to remain inside sRGB.
 NEUTRAL_TINT = (0.004, 285)
 
-# (name, L): neutral steps by OKLCH lightness, tuned by eye.
 NEUTRALS = [
     ("DARK_SURFACE_BASE", 0.181),
     ("DARK_SURFACE_RAISED", 0.238),
@@ -33,7 +31,6 @@ NEUTRALS = [
     ("FILL", 0.570),
 ]
 
-# (name, opacity): text strengths applied to the per-mode text base.
 TEXT_STRENGTHS = [
     ("PRIMARY", 0.85),
     ("SECONDARY", 0.55),
@@ -41,15 +38,11 @@ TEXT_STRENGTHS = [
     ("QUATERNARY", 0.18),
 ]
 
-# (name, OKLCH lightness of a neutral gray): how far glass may move toward the other mode. Light
-# glass never composes darker than LIGHT_GLASS_FLOOR, dark glass never lighter than
-# DARK_GLASS_CEILING. Emitted as the sRGB channel value the glass bounds compare against.
 GLASS_BANDS = [
     ("DARK_GLASS_CEILING", 0.405),
     ("LIGHT_GLASS_FLOOR", 0.827),
 ]
 
-# (name, opacity): accent strengths applied to the resolved accent fill or accent text.
 ACCENT_STRENGTHS = [
     ("FAINT", 0.12),
     ("TINT", 0.20),
@@ -57,15 +50,12 @@ ACCENT_STRENGTHS = [
     ("MUTED", 0.55),
 ]
 
-# (name, dark opacity, light opacity): fill strengths applied to FILL behind content.
 FILL_STRENGTHS = [
     ("PRIMARY", 0.32, 0.16),
     ("SECONDARY", 0.24, 0.12),
     ("TERTIARY", 0.18, 0.08),
 ]
 
-# (family, hue, deep (L, C), bright (L, C), ink (L, C)). Fills use deep in dark mode and bright in
-# light mode; colored marks the reverse; small colored text in light mode uses ink.
 HUE_FAMILIES = [
     ("BLUE", 258.0, (0.52, 0.185), (0.667, 0.178), (0.37, 0.12)),
     ("CYAN", 236.4, (0.571, 0.123), (0.7396, 0.1404), (0.37, 0.077)),
@@ -78,7 +68,6 @@ HUE_FAMILIES = [
     ("RED", 31.5, (0.56, 0.177), (0.705, 0.165), (0.37, 0.115)),
 ]
 
-# (name, L, C, h): OKLCH lightness 0-1, chroma, hue in degrees.
 PALETTE = [
     ("PURE_WHITE", 1.000, 0.000, 0),
     ("PURE_BLACK", 0.000, 0.000, 0),

@@ -777,8 +777,6 @@ void reach_host_set_initial_foreground(reach_host *host, uintptr_t window)
     reach_window_tracking_note_foreground(host->window_tracking, window);
 }
 
-// A shell that ended without sign-out leaves its reservations behind. The primary monitor gets its
-// work area from the surfaces' claims; no surface claims the others.
 static void reach_host_clear_unclaimed_work_areas(reach_host *host)
 {
     if (!host->owns_shell || host->monitors.ops.count == nullptr ||
@@ -927,7 +925,6 @@ reach_result reach_host_start(reach_host *host)
     const reach_result result = reach_host_start_runtime(host);
     if (result != REACH_OK)
     {
-        // Creation-owned workers stay available for a retry.
         reach_host_stop_runtime(host, false);
     }
     return result;

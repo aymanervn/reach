@@ -671,10 +671,6 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
 }
 
-// Other processes (the shell, quick settings, reachctl) write the same config file. The
-// file watcher calls this on its own thread and only asks the service to reload; the
-// service publishes the fresh snapshot from its worker thread (see the event handler below)
-// and the UI thread applies it from reach_settings_app_update.
 static void reach_settings_on_config_file_changed(void *user)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
@@ -684,9 +680,6 @@ static void reach_settings_on_config_file_changed(void *user)
     }
 }
 
-// True when the model already shows every value the loaders would set. Settings' own saves
-// echo back through the file watcher with exactly the values on screen; reloading them
-// would cut its toggle animations short.
 static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
                                                  const reach_config_snapshot *snapshot)
 {
@@ -740,7 +733,6 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
 
 static void reach_settings_apply_config_refresh(reach_settings_app *app)
 {
-    // A refresh landing mid-drag would yank the slider; it stays pending until the drag ends.
     if (app->model.dragging_slider != REACH_SETTINGS_HIT_NONE ||
         app->config_refresh.exchange(0) == 0)
     {
@@ -779,8 +771,6 @@ static void reach_settings_async_notify(void *user);
 static void reach_settings_on_config_service_event(void *user, reach_config_service_event event)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
-    // Settings' own commits publish synchronously on the UI thread; a publish from the
-    // service's worker thread (a reload) carries what other processes wrote to the file.
     if (event == REACH_CONFIG_SERVICE_SNAPSHOT_CHANGED && app != nullptr &&
         std::this_thread::get_id() != app->ui_thread)
     {

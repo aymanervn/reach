@@ -813,7 +813,6 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             (anchor->definition->surface.behavior_flags &
              REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE) == 0)
         {
-            // A suppressed anchor still supplies geometry without presenting a native window.
             reach_feature_surface_context arrange = {};
             arrange.theme = surface_ctx.theme;
             arrange.monitor_bounds = surface_ctx.monitor_bounds;

@@ -1,7 +1,3 @@
-# Writes REACH_BUILD_COMMIT (short git commit, "+dirty" when tracked files have uncommitted
-# changes) to OUTPUT. Runs on every build and rewrites the file only when the value changes, so
-# unchanged builds stay incremental. Usage: cmake -DSOURCE_DIR=<repo> -DOUTPUT=<header> -P <this>
-
 execute_process(
     COMMAND git rev-parse --short=8 HEAD
     WORKING_DIRECTORY "${SOURCE_DIR}"

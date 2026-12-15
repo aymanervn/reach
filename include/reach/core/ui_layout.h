@@ -56,8 +56,6 @@ extern "C"
 
 #define REACH_DISPLAY_MAX_MONITORS 32
 
-    /* Monitors resolved by composition, so a feature that has to reason about where a window
-       lives never reaches for the platform itself. */
     typedef struct reach_display_environment
     {
         reach_rect_f32 primary_bounds;

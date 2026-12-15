@@ -42,13 +42,12 @@ static const GUID *const REACH_CONTROL_POWER_SETTINGS[] = {
     &GUID_POWER_SAVING_STATUS,
     &GUID_BATTERY_PERCENTAGE_REMAINING,
     &GUID_ACDC_POWER_SOURCE,
-    // Brightness keys and sliders update this setting; adaptive brightness does not.
     &GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS,
 };
 static constexpr DWORD REACH_ENERGY_SAVER_STATUS_UNKNOWN = MAXDWORD;
 static constexpr DWORD REACH_BRIGHTNESS_PERCENT_UNKNOWN = MAXDWORD;
-// The brightness notification does not name its source, so changes within this window of a
-// `set_brightness_level` call are treated as Reach's own.
+// WORKAROUND: the brightness notification names no source, so a change soon after
+// set_brightness_level counts as Reach's own.
 static constexpr ULONGLONG REACH_BRIGHTNESS_ECHO_MS = 1000;
 
 struct reach_system_controls_adapter
@@ -139,7 +138,6 @@ static void reach_system_controls_observe_brightness(reach_system_controls_adapt
         percent = 100;
     }
 
-    // Registration delivers the current level first; only later values are changes.
     const DWORD previous = adapter->observed_brightness_percent.exchange(percent);
     if (previous == REACH_BRIGHTNESS_PERCENT_UNKNOWN || previous == percent)
     {
@@ -168,8 +166,6 @@ static ULONG CALLBACK reach_system_controls_power_notification(void *context, UL
         }
         if (change != nullptr && IsEqualGUID(change->PowerSetting, GUID_ACDC_POWER_SOURCE))
         {
-            // The brightness setting is stored per power source, so its next value is a new
-            // baseline rather than a change.
             adapter->observed_brightness_percent.store(REACH_BRIGHTNESS_PERCENT_UNKNOWN);
         }
         if (change != nullptr && IsEqualGUID(change->PowerSetting, GUID_ENERGY_SAVER_STATUS) &&
@@ -997,7 +993,8 @@ static reach_result reach_system_controls_get_power_state(void *userdata,
     const DWORD energy_saver_status =
         adapter != nullptr ? adapter->energy_saver_status.load(std::memory_order_relaxed)
                            : REACH_ENERGY_SAVER_STATUS_UNKNOWN;
-    // The legacy flag can be off while Windows is in Standard Energy Saver mode.
+    // WORKAROUND: the legacy battery-saver flag can be off while Windows is in Standard Energy
+    // Saver mode.
     out_state->battery_saver_on = energy_saver_status == REACH_ENERGY_SAVER_STATUS_UNKNOWN
                                       ? status.SystemStatusFlag == 1
                                       : energy_saver_status != ENERGY_SAVER_OFF;
@@ -1063,8 +1060,6 @@ static void reach_system_controls_restore_legacy_saver_threshold()
         return;
 
     DWORD current = 0;
-    // Older builds saved the user's threshold before writing 100. Leave a threshold the
-    // user has since changed alone.
     if (PowerReadDCValueIndex(nullptr, scheme, &GUID_ENERGY_SAVER_SUBGROUP,
                               &GUID_ENERGY_SAVER_BATTERY_THRESHOLD, &current) == ERROR_SUCCESS &&
         current == REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE &&
@@ -1084,8 +1079,8 @@ static void reach_system_controls_restore_legacy_saver_threshold()
 static reach_result reach_system_controls_set_battery_saver_enabled(void *userdata, int32_t enabled)
 {
     (void)userdata;
-    // Windows Settings publishes this Energy Saver override for a manual toggle. The power plan's
-    // battery threshold controls automatic activation and does not override a manual Off.
+    // WORKAROUND: Energy Saver has no public toggle; this publishes the WNF override Windows
+    // Settings uses for a manual toggle.
     using publish_power_state_fn =
         LONG(NTAPI *)(uint64_t, const void *, const void *, ULONG, const void *);
     static const auto publish_power_state = reinterpret_cast<publish_power_state_fn>(
@@ -1552,7 +1547,7 @@ static reach_result reach_system_controls_open_project_menu(void *userdata)
 {
     (void)userdata;
 
-    // Workaround: Windows exposes no API to open the Project flyout, so Win+P is injected.
+    // WORKAROUND: Windows has no API for the Project flyout, so Win+P is injected.
 
     INPUT inputs[] = {
         reach_system_controls_key_input(VK_LWIN, 0),

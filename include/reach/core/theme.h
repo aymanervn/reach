@@ -81,8 +81,6 @@ extern "C"
 #define REACH_GLASS_INTENSITY_MAX 100
 #define REACH_GLASS_INTENSITY_DEFAULT 64
 
-    // floor and ceiling bound each sRGB-encoded channel of the composed glass surface where the
-    // backdrop pushes it past them; painted colors outside the bounds are kept.
     typedef struct reach_glass
     {
         int32_t intensity;
@@ -90,7 +88,6 @@ extern "C"
         float ceiling;
     } reach_glass;
 
-    // Panels by elevation, each with its own dark and light value.
     typedef struct reach_theme_surfaces
     {
         reach_color base;
@@ -100,8 +97,6 @@ extern "C"
         reach_color well;
     } reach_theme_surfaces;
 
-    // Text strengths; shapes that read like glyphs use them too. inverse is the other mode's
-    // primary.
     typedef struct reach_theme_text
     {
         reach_color primary;
@@ -111,7 +106,6 @@ extern "C"
         reach_color inverse;
     } reach_theme_text;
 
-    // Areas behind content: tracks (primary), controls (secondary), disabled controls (tertiary).
     typedef struct reach_theme_fills
     {
         reach_color primary;
@@ -125,8 +119,6 @@ extern "C"
         reach_color error;
     } reach_theme_status;
 
-    // Resolved from the chosen preset by reach_theme_resolve. tint_amount is the share of accent
-    // text a selected control blends into its background.
     typedef struct reach_theme_accent
     {
         reach_color fill;
@@ -149,7 +141,6 @@ extern "C"
         reach_theme_fills fill;
         reach_color border;
         reach_color divider;
-        // Glyphs, knobs and text drawn on colored or dimmed fills.
         reach_color on_color;
         reach_color danger;
         reach_color pressed_overlay;
@@ -158,7 +149,6 @@ extern "C"
         reach_theme_accent accent;
         reach_shadow shadow;
 
-        // Consumer exceptions: values no semantic role covers.
         reach_color top_bar_scrim;
         reach_color top_bar_battery_fill;
         reach_color top_bar_battery_low_fill;

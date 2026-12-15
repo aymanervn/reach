@@ -72,8 +72,6 @@ static int32_t reach_stage_has_apps(const reach_stage_state *state)
     return 0;
 }
 
-// Opens the notice when no app tile remains and closes it when one arrives. A fresh open starts
-// it from hidden, so an empty Stage rises its notice in as it opens.
 static void reach_stage_update_notice(reach_stage *stage, int32_t fresh)
 {
     if (fresh)
@@ -183,8 +181,6 @@ int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 boun
              reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
              !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_REFLOW))
     {
-        // While opening, a second reflow spring would stop compositor motion. Re-anchor the open
-        // instead: each tile continues on the progress spring from where it is to its new slot.
         for (size_t index = 0; index < stage->state.tile_count; ++index)
         {
             reach_stage_tile *tile = &stage->state.tiles[index];
@@ -667,7 +663,6 @@ void reach_stage_refresh_tile_frames(reach_stage *stage, const reach_stage_open_
 
 size_t reach_stage_thumbnail_count(const reach_stage *stage)
 {
-    // Compositor-driven tiles draw their thumbnails in the surface itself.
     return stage != nullptr && !reach_stage_compositor_active(stage) ? stage->state.tile_count : 0;
 }
 
@@ -807,11 +802,8 @@ static void reach_stage_finish_settled_springs(reach_stage *stage)
     reach_stage_sample_tracks(&settled);
     reach_stage_apply_progress(&settled);
 
-    // Strictly under 2 px.
     const float pixel_tolerance = nextafterf(2.0f, 0.0f);
     const float presence_tolerance = 1.0f / 512.0f;
-    // Progress also drives fades, which no tile geometry reflects; an empty
-    // Stage would otherwise snap open on its first tick.
     if (fabsf(stage->state.progress - settled.state.progress) >= presence_tolerance)
         return;
     for (size_t index = 0; index < stage->state.tile_count; ++index)
@@ -847,7 +839,6 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
         out->request_update = 1;
         return;
     }
-    // A closing notice stays drawn until its fade completes.
     if (reach_feature_transition_tick(&stage->notice, delta_seconds))
     {
         out->redraw = 1;
@@ -931,7 +922,6 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
     {
         return 1;
     }
-    // Compositor motion plays the hover pill itself; the sampled paths redraw it every frame.
     if (!compositor &&
         (reach_stage_hover_pill_moving(stage) || reach_feature_transition_active(&stage->notice) ||
          reach_motion_active(&stage->notice.rise)))
@@ -942,7 +932,6 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
     {
         return 1;
     }
-    // Compositor motion wakes Stage at its next event through the geometry deadline instead.
     return (stage->state.close_phase == REACH_STAGE_CLOSE_MOVING &&
             (!compositor || stage->compositor_event_seconds <= 0.0)) ||
                    (stage->state.close_phase == REACH_STAGE_CLOSE_ALIGNED &&

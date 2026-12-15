@@ -15,10 +15,9 @@
 
 static const wchar_t *REACH_CRASH_REPORT_RUN_FILE = L"last_run";
 static const wchar_t *REACH_CRASH_REPORT_SYMBOLS_DIRECTORY = L"symbols";
-static const DWORD REACH_CRASH_REPORT_CODEVIEW_SIGNATURE = 0x53445352; // "RSDS"
+static const DWORD REACH_CRASH_REPORT_CODEVIEW_SIGNATURE = 0x53445352;
 static const size_t REACH_CRASH_REPORT_MIN_BUILD_ID = 33;
 
-// The marker of one Reach run: rewritten at every start, marked clean at a normal exit.
 struct reach_crash_report_run
 {
     uint32_t process_id;
@@ -149,9 +148,6 @@ static uint64_t reach_crash_report_filetime(FILETIME time)
     return ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime;
 }
 
-// Reach names its own dumps "<process>-<date>-<time>-<pid>-<build>.dmp"; Windows Error Reporting
-// names them "<image>.<pid>.dmp", and those are renamed to carry the build of the run that wrote
-// them so the symbol prune can see which builds still have dumps.
 static int32_t reach_crash_report_dump_of(const wchar_t *name, uint32_t process_id,
                                           int32_t *out_from_wer)
 {
@@ -241,7 +237,6 @@ static void reach_crash_report_scan_dumps(const reach_crash_report_run *previous
 
 typedef BOOL(WINAPI *reach_crash_report_index_fn)(PCWSTR, PSYMSRV_INDEX_INFOW, DWORD);
 
-// Calling thread: the archive worker. Confirms pdb_path is the PDB of build_id before keeping it.
 static int32_t reach_crash_report_pdb_matches(const wchar_t *pdb_path, const char *build_id)
 {
     HMODULE dbghelp = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -340,7 +335,6 @@ static int32_t reach_crash_report_dump_needs(const wchar_t *build)
     return needed;
 }
 
-// Layout: symbols\<pdb name>\<build id>\<pdb name>, the symbol-store layout debuggers search.
 static void reach_crash_report_prune_symbols(void)
 {
     wchar_t root[MAX_PATH] = {};
@@ -398,9 +392,6 @@ static void reach_crash_report_prune_symbols(void)
     FindClose(pdbs);
 }
 
-// Copying a PDB of a hundred megabytes stays off the UI thread.
-// Every file touched here can be slow on a cold disk or under antivirus scanning, and the PDB copy
-// moves about a hundred megabytes, so the whole report runs off the UI thread.
 static DWORD WINAPI reach_crash_report_run_proc(void *)
 {
     reach_crash_dump_prune();

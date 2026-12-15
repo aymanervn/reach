@@ -32,7 +32,6 @@ static int test_config_watch(const reach_config_snapshot *snapshot)
 {
     int failed = 0;
 
-    // A private directory keeps unrelated temp-file churn out of the notifications.
     wchar_t temp_directory[260] = {};
     failed += expect(GetTempPathW(260, temp_directory) != 0);
     std::wstring directory(temp_directory);
@@ -56,19 +55,15 @@ static int test_config_watch(const reach_config_snapshot *snapshot)
         return failed + 1;
     }
 
-    // Saves replace the file through a temp file; that must read as one change to reach.ini.
     failed += expect(store.ops.save(store.store, snapshot) == REACH_OK);
     failed += expect(wait_for_changes(changes, 1));
 
-    // The watcher is armed now. Let trailing notifications drain, then a sibling file in
-    // the same directory must not count.
     Sleep(300);
     changes.store(0);
     failed += expect(WritePrivateProfileStringW(L"x", L"y", L"1", sibling_path.c_str()) != 0);
     Sleep(300);
     failed += expect(changes.load() == 0);
 
-    // And it keeps working after the quiet period.
     failed += expect(store.ops.save(store.store, snapshot) == REACH_OK);
     failed += expect(wait_for_changes(changes, 1));
 

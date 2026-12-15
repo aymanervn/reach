@@ -71,9 +71,6 @@ static uint64_t reach_windows_icon_register(reach_windows_icon_kind kind, HICON 
     {
         std::lock_guard<std::mutex> guard(reach_windows_icon_lock());
 
-        // Never reused, so a released id resolves to nothing instead of to whichever icon later
-        // takes its place. Render backends cache bitmaps by id and would otherwise serve a dead
-        // icon's bitmap for a live one.
         static uint64_t next_id = 0;
         icon->id = ++next_id;
 

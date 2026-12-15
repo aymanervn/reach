@@ -343,8 +343,6 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     return REACH_OK;
 }
 
-// The version is stamped before the cleanup starts, so a declined prompt or a restart caused by
-// the cleanup never runs it twice for the same version.
 static void reach_app_run_install_cleanup_once(reach_app *app)
 {
     char previous[32] = {};

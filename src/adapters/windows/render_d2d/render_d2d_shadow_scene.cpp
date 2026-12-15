@@ -103,7 +103,7 @@ bool shadow_changed(reach_render_group const &left, reach_render_group const &ri
            a.color.r != b.color.r || a.color.g != b.color.g || a.color.b != b.color.b ||
            a.color.a != b.color.a;
 }
-} // namespace
+}
 
 ABI::Windows::UI::Composition::IContainerVisual *
 reach_d2d_shadow_wuc_owner(reach_d2d_retained_layer &layer)
@@ -270,7 +270,7 @@ struct shadow_target_scope
         backend->d2d_context = context;
     }
 };
-} // namespace
+}
 
 reach_result reach_d2d_draw_group_shadow(reach_render_backend *backend,
                                          const reach_render_command_buffer *commands,

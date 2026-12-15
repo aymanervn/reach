@@ -655,11 +655,8 @@ int32_t reach_windows_restored_bounds(uintptr_t window, reach_rect_f32 *out_wind
         return 0;
     }
 
-    // DWM keeps its invisible resize borders around the minimized caption too, but its bottom
-    // border there is unreliable (0 or the side width), so every border is taken from the left
-    // one: on a restored window the left, right and bottom borders match and the top has none.
-    // A maximized window overhangs its work area by the same border on all four sides. Without
-    // a readable, symmetric border the frame is the whole window.
+    // WORKAROUND: DWM's bottom resize border on a minimized caption is unreliable, so every border
+    // comes from the left one.
     LONG border = 0;
     if (GetWindowRect(hwnd, &minimized_window) &&
         SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &minimized_frame,
@@ -689,7 +686,6 @@ int32_t reach_windows_restored_bounds(uintptr_t window, reach_rect_f32 *out_wind
     }
     else
     {
-        // rcNormalPosition is in workspace coordinates, except for tool windows.
         restored_window = placement.rcNormalPosition;
         if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0)
         {

@@ -34,9 +34,6 @@ extern "C"
 #define REACH_DOCK_TEXT_CAPACITY 260
 #define REACH_DOCK_MAX_INSTANCES REACH_MAX_OPEN_WINDOWS
 
-    /* One entry per application on the dock. Pinned and running are properties of an entry, not
-
-     * different kinds of entry, so every icon carries the same information and behaves the same. */
     typedef struct reach_dock_item_model
     {
         uint32_t key;

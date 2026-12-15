@@ -25,8 +25,6 @@ static reach_bluetooth_device make_device(const char *id, const char *name, int3
     return device;
 }
 
-/* The classic and LE watchers both report a dual-mode device, so the same association
-   endpoint id arrives twice and must collapse into one row. */
 static void test_normalize_merges_duplicate_ids(void)
 {
     reach_bluetooth_device_list list = {};

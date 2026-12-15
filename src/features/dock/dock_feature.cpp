@@ -452,8 +452,6 @@ static void reach_dock_resize_commit(reach_dock *dock)
         reach_motion_set(&dock->size_scale, dock->resize_start_scale);
         return;
     }
-    /* At the width cap the start percent equals the cap, so reaching the cap is "unchanged" and
-       the stored setting is never lowered. */
     const int32_t save = dock->resize_percent;
     dock->configured_size = save;
     reach_dock_resize_apply_percent(dock, (float)save);
@@ -613,8 +611,6 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     if (dock->resize_edge_dwell_deadline > 0.0 &&
         (out->deadline_seconds <= 0.0 || dock->resize_edge_dwell_deadline < out->deadline_seconds))
         out->deadline_seconds = dock->resize_edge_dwell_deadline;
-    // A fixed dock reserves its strip like the static top bar; auto hide reserves nothing. The
-    // reservation follows settled bounds only, so resizing never reflows windows every frame.
     out->manage_monitor_work_area = 1;
     out->reserve_monitor_work_area = !dock->auto_hide && dock->settled_bounds_valid;
     out->bar_reveal_policy =
@@ -671,8 +667,6 @@ static int32_t reach_dock_capsule_screen_y(const reach_dock *dock, int32_t local
                : local_y;
 }
 
-/* Hovering an item offers the same complete request a right-click does; an item with no
-   running windows offers nothing at all. */
 static void reach_dock_notify_item_hovered(reach_dock *dock, size_t item_index)
 {
     if (dock == nullptr || dock->routes.item_hovered == nullptr)
@@ -838,7 +832,6 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
 
     if (dock->resize_active)
     {
-        /* Screen space: the layout moves under the pointer while the size changes. */
         if (event->kind == REACH_POINTER_EVENT_MOVE)
         {
             reach_dock_resize_move(dock, event->y);
@@ -1146,8 +1139,6 @@ void reach_dock_apply_config(reach_dock *dock, float height, int32_t size)
         dock->configured_size = size;
         if (dock->resize_active)
         {
-            /* A drag owns the live scale; a config change only moves what the release compares
-               against and what an unchanged release restores. */
             dock->resize_start_setting = size;
             dock->resize_start_scale = scale;
         }
@@ -1162,8 +1153,6 @@ void reach_dock_apply_config(reach_dock *dock, float height, int32_t size)
     }
 }
 
-/* The dock resolves its own geometry: the metrics it owns, the pins it was handed and the
-   windows it tracks, against the monitor composition gives every surface. */
 const reach_dock_layout *reach_dock_arranged_layout(const reach_dock *dock)
 {
     return dock != nullptr && dock->pointer_layout_valid ? &dock->pointer_layout : nullptr;
@@ -1227,7 +1216,6 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
             dock->hover_owner_key = 0;
         }
     }
-    /* A drag sets the size directly with no animation, so hold the reservation until release. */
     if (dock->pointer_layout_valid && !dock->resize_active && !reach_dock_size_animating(dock) &&
         !reach_dock_slots_animating(dock))
     {
@@ -1507,8 +1495,6 @@ static void reach_dock_feature_model_build_candidates(
     *item_count = count;
 }
 
-/* A candidate inherits the key of the app it matches by identity, so an app keeps its dock slot
-   through being pinned, unpinned, or handed a new pin id by the config store. */
 static void reach_dock_assign_keys(reach_dock_feature_model *model,
                                    reach_dock_item_model *candidates, size_t candidate_count,
                                    uint32_t *next_key)
@@ -1648,9 +1634,6 @@ size_t reach_dock_build_item_context_commands(reach_dock *dock, size_t item_inde
     return count;
 }
 
-/* Nothing to rebase. An entry is identified by its application, not by the pin id the config
-   store happened to hand it, so pinning, unpinning and reissued ids only change properties on an
-   entry that keeps its key and therefore its place. */
 void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model *apps,
                                   size_t count)
 {

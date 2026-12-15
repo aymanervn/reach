@@ -364,9 +364,8 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     HICON hicon = nullptr;
     const wchar_t *extension = PathFindExtensionW(icon_path);
     int32_t is_exe = lstrcmpiW(extension, L".exe") == 0;
-    // A "file,index" reference names one icon resource inside a container such as a DLL. The
-    // shell item, system image list and file info paths all ignore the index and would return
-    // the container file's own icon instead, so an indexed reference must be extracted first.
+    // WORKAROUND: the shell item, image list and file-info paths ignore a "file,index" index, so an
+    // indexed reference is extracted first.
     int32_t indexed = resource_ref || (shortcut && shortcut_info.icon_path[0] != 0) || is_exe;
     if (indexed)
     {

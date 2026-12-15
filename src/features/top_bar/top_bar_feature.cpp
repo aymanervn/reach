@@ -305,8 +305,8 @@ static uint32_t reach_top_bar_network_icon_id(const reach_network_state *network
     return REACH_VECTOR_ICON_WIFI_HIGH;
 }
 
-// Enabling the radio makes it briefly unenumerable, so a bare availability read would blink the
-// glyph out and back on every enable. Hold the last known glyph until absence outlasts the grace.
+// WORKAROUND: enabling the radio makes it briefly unenumerable, so the last glyph holds until
+// absence outlasts the grace.
 static void reach_top_bar_resolve_bluetooth(reach_top_bar_state *state,
                                             const reach_system_status_system_snapshot *snapshot,
                                             double now_seconds, uint32_t *out_icon_id,
@@ -462,9 +462,6 @@ static int32_t reach_top_bar_has_current_app_icon(const reach_top_bar *top_bar)
     return top_bar->state.current_app_icon_ref[0] != 0;
 }
 
-// Rounded to whole pixels because the renderer snaps pill rects the same way. Left unrounded, the
-// pill's bottom edge lands up to half a pixel away from the full-height elements sitting flush
-// inside it, and the pill's own background shows through the difference.
 static float reach_top_bar_height(reach_config_top_bar_style style, float dpi_scale)
 {
     return roundf(reach_top_bar_style_profile_for(style).height *
@@ -599,10 +596,6 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
 
     float power_clock_width = border_thickness * 2.0f + padding + power_button_width + clock_gap +
                               clock_width + dot_gap + dot_size + dot_gap + now_playing_width;
-    // Now playing sits flush against the pill's inner border, so the pill's right edge has to be on
-    // the same pixel the chip's is. The renderer rounds pill rects but not the chip, and
-    // `power_clock_width` is fractional (text advances, scaled button sizes), so snapping the edge
-    // here is what keeps the two in agreement.
     float left = roundf(edge_inset);
     power_clock_width = roundf(edge_inset + power_clock_width) - left;
     layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =

@@ -12,8 +12,6 @@ extern "C"
 #endif
 
 #define REACH_MAX_RENDER_COMMANDS 2048
-// Sized for the largest consumer, Stage tiling every tracked window; each consumer that can reach
-// it asserts its worst case against it (stage_render.cpp, dock_render.cpp).
 #define REACH_MAX_RENDER_GROUPS 1200
 
     typedef enum reach_render_clip_edge
@@ -56,9 +54,6 @@ extern "C"
         int32_t has_shadow;
         reach_shadow shadow;
         reach_motion clip_radius_motion;
-        // Gaussian blur standard deviation over the group's content and children, in group-local
-        // units before the group scale. Never negative or repeating, and never with a tint.
-        // Backends without compositor effects draw the group unblurred.
         reach_motion blur;
         reach_motion rotation;
     } reach_render_group;
@@ -94,8 +89,6 @@ extern "C"
         REACH_RENDER_COMMAND_ARC_STROKE = 16,
         REACH_RENDER_COMMAND_SHADOW = 17,
         REACH_RENDER_COMMAND_LINE = 18,
-        // A live image of another top-level window (window_id) filling rect. It must be the only
-        // command of its group; only backends reporting window_thumbnails_supported draw it.
         REACH_RENDER_COMMAND_WINDOW_THUMBNAIL = 19
     } reach_render_command_type;
 
@@ -256,7 +249,6 @@ extern "C"
         int32_t selection_end;
         uint16_t placeholder[128];
         uint64_t window_id;
-        // Screen-space part of the source window to show; zero size means its visible frame.
         reach_rect_f32 source_screen;
     } reach_render_command;
 

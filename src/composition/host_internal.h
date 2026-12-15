@@ -67,15 +67,12 @@ using reach_surface_id = uint32_t;
 constexpr reach_surface_id REACH_SURFACE_ID_INVALID = UINT32_MAX;
 constexpr size_t REACH_HOST_SURFACE_CAPACITY = 24;
 
-// A definition and its references use the address of the same static key object.
 struct reach_surface_key
 {
 };
 
-// A route can share a key with the registry using the feature type or a feature-owned tag.
 template <typename Tag> const reach_surface_key &reach_surface_key_for()
 {
-    // Writable storage keeps distinct keys from being folded together by the linker.
     static reach_surface_key key;
     return key;
 }
@@ -195,11 +192,9 @@ typedef struct reach_feature_dependencies
 
 typedef struct reach_feature_lifecycle_ops
 {
-    // Each successful attach or start is paired with cleanup. A failing hook unwinds its own work.
     reach_result (*attach)(void *capsule, const reach_feature_dependencies *dependencies);
     void (*detach)(void *capsule);
     reach_result (*start)(void *capsule);
-    // Without a start hook, the entry is ready to stop once its start phase is reached.
     void (*stop)(void *capsule);
 } reach_feature_lifecycle_ops;
 
@@ -299,8 +294,6 @@ typedef enum reach_layout_reservation_edge
     REACH_LAYOUT_RESERVATION_BOTTOM = 2
 } reach_layout_reservation_edge;
 
-// One surface's share of a monitor's work area; the host merges every surface's claim so bars
-// on different edges never overwrite each other's reservation.
 typedef struct reach_host_work_area_claim
 {
     int32_t active;
@@ -373,8 +366,6 @@ typedef struct reach_surface_spec
     int32_t close_on_persistent_press;
     int32_t refresh_world_on_open;
 
-    /* A press on the control this surface hangs off must not dismiss it. By default that is its
-       layout anchor; a surface with no anchor names the control explicitly. */
     const reach_surface_key *dismiss_guard_surface;
     uint32_t dismiss_guard_slot;
     int32_t dismiss_guard_any_control;
@@ -417,24 +408,18 @@ typedef struct reach_feature_definition
 
     const reach_ui_event_type *toggle_events;
     size_t toggle_event_count;
-    // Open-only and close-only counterparts of toggle events. A close event that closes an open
-    // surface is consumed.
     const reach_ui_event_type *open_events;
     size_t open_event_count;
     const reach_ui_event_type *close_events;
     size_t close_event_count;
-    // Routed events and toggles are shell-wide regardless of which window emitted the event.
     const reach_ui_event_type *routed_events;
     size_t routed_event_count;
-    // Window events reach only the entry bound to the originating platform window.
-    // Events managed by the host, such as pointer input and focus loss, use its own dispatch.
     const reach_ui_event_type *window_events;
     size_t window_event_count;
     reach_ui_event_type refresh_world_before_event;
     reach_result (*commit_config)(void *capsule);
 } reach_feature_definition;
 
-// Registry-resolved IDs stay separate from the declarative keys.
 struct reach_feature_links
 {
     reach_surface_id capsule_owner = REACH_SURFACE_ID_INVALID;
@@ -480,7 +465,6 @@ typedef struct reach_feature_runtime
     reach_platform_window *cursor_region_window;
     reach_cursor_kind cursor_kind;
     reach_rect_f32 cursor_region;
-    // When this surface's frame last failed, in reach_motion_now_seconds time; 0 when never.
     double frame_failure_seconds;
     const reach_feature_definition *definition;
 } reach_feature_runtime;
@@ -748,7 +732,6 @@ struct reach_host
     reach_monitor_refresh_retry monitor_refresh_retry;
     reach_monitor_topology monitor_topology;
     reach_config_service *config_service;
-    // Version stamped in the config by the last Reach that ran, read before anything can save.
     uint16_t config_version_at_start[32];
     reach_wallpaper *wallpaper;
     reach_host_window_manipulation_state window_manipulation;
@@ -938,8 +921,6 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
 
 reach_result reach_host_focus_window(reach_host *host, uintptr_t window_id,
                                      int32_t minimize_if_foreground);
-// Whether toggling the window's focus minimizes it (it is the unminimized foreground window).
-// Refreshes the window world first.
 int32_t reach_host_window_toggle_minimizes(reach_host *host, uintptr_t window_id);
 reach_result reach_host_launch_app(reach_host *host, const uint16_t *path,
                                    const uint16_t *arguments, const uint16_t *app_user_model_id,

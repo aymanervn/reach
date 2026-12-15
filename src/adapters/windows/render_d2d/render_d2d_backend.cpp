@@ -228,8 +228,6 @@ reach_result reach_windows_create_dcomp_render_backend(reach_render_device *devi
     backend->device = device;
     backend->device_generation = device->generation;
 
-    // Live window thumbnails can only join a DirectComposition tree, so such a surface skips the
-    // shared compositor and owns a DirectComposition device.
     HRESULT hr = (window_flags & REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS) == 0 &&
                          reach_wuc_create_target(backend) == REACH_OK
                      ? S_OK

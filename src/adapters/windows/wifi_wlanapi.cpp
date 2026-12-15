@@ -19,7 +19,6 @@
 
 #define REACH_WIFI_CONNECT_TIMEOUT_MS 20000
 
-/* Authentication algorithms newer than the minimum supported SDK are compared numerically. */
 #define REACH_DOT11_AUTH_ALGO_WPA3_VALUE 8u
 #define REACH_DOT11_AUTH_ALGO_WPA3_SAE_VALUE 9u
 #define REACH_DOT11_AUTH_ALGO_OWE_VALUE 10u

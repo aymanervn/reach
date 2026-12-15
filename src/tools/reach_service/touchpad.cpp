@@ -40,7 +40,6 @@ int32_t reach_helper_touchpad_switching(void)
 
 void reach_helper_touchpad_cancel_switch(void)
 {
-    /* Never leave reach.exe with a switcher only this swipe could close. */
     if (reach_touchpad_swipe_switching(&g_touchpad.swipe))
     {
         (void)reach_service_shared_append_gesture(REACH_UI_EVENT_APP_SWITCH_CANCEL);
@@ -51,7 +50,6 @@ void reach_helper_touchpad_cancel_switch(void)
 static LRESULT CALLBACK reach_helper_touchpad_window_proc(HWND hwnd, UINT message, WPARAM wparam,
                                                           LPARAM lparam)
 {
-    /* Locking switches to the secure desktop, where no touchpad reports arrive. */
     if (message == WM_WTSSESSION_CHANGE && wparam == WTS_SESSION_LOCK)
     {
         reach_helper_touchpad_cancel_switch();
@@ -59,11 +57,9 @@ static LRESULT CALLBACK reach_helper_touchpad_window_proc(HWND hwnd, UINT messag
     }
     if (message == WM_INPUT && g_touchpad.reports != nullptr)
     {
-        /* Raw input carries no timestamp; the message time is when Windows queued it. */
         (void)reach_touchpad_reports_feed(g_touchpad.reports, reinterpret_cast<HRAWINPUT>(lparam),
                                           (double)(DWORD)GetMessageTime() / 1000.0,
                                           reach_helper_touchpad_handle_frame, nullptr);
-        /* DefWindowProc releases the raw input buffer. */
     }
     return DefWindowProcW(hwnd, message, wparam, lparam);
 }
@@ -103,7 +99,6 @@ void reach_helper_touchpad_start(void)
     device.usUsage = REACH_HELPER_HID_USAGE_TOUCHPAD;
     device.dwFlags = RIDEV_INPUTSINK;
     device.hwndTarget = g_touchpad.window;
-    /* Machines without a precision touchpad simply never send reports. */
     (void)RegisterRawInputDevices(&device, 1, sizeof(device));
     (void)WTSRegisterSessionNotification(g_touchpad.window, NOTIFY_FOR_THIS_SESSION);
 }

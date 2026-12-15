@@ -1054,7 +1054,6 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
         int32_t declares_guard = runtime.links->dismiss_guard_surface < host->surface_count;
         if (definition->key == &reach_surface_key_for<reach_context_menu>())
         {
-            // The Context Menu's route supplies its owner when it opens.
             continue;
         }
         int32_t anchored = runtime.links->layout_anchor < host->surface_count;
@@ -3805,7 +3804,6 @@ static void test_desktop_widgets_render_worst_case(void)
                          make_pointer_event(REACH_POINTER_EVENT_UP, REACH_POINTER_COORDINATE_SCREEN,
                                             x + 460.0f * dpi, y));
             render(contexts.base);
-            // Reject the test placement and restore the arranged card before the next case.
             if (const auto commit = definition->commit_config; commit != nullptr)
             {
                 (void)commit(runtime->capsule);

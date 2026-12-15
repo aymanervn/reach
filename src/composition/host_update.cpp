@@ -184,12 +184,8 @@ static reach_result reach_host_finish_update(reach_host *host)
     return REACH_OK;
 }
 
-// A failure this soon after the same surface's previous one ends the update, so a surface that
-// cannot recover still exits Reach and Windows restarts it.
 #define REACH_HOST_FRAME_FAILURE_WINDOW_SECONDS 10.0
 
-// Logs a failed surface frame and, unless the surface failed shortly before, resets and closes it
-// so every other surface keeps running. Returns whether the frame pass may continue.
 static int32_t reach_host_recover_failed_frame(reach_host *host, reach_feature_runtime *runtime,
                                                reach_result result)
 {

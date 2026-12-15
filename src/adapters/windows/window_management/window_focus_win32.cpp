@@ -20,9 +20,8 @@ static BOOL CALLBACK reach_window_owner_search_proc(HWND hwnd, LPARAM lparam)
     return FALSE;
 }
 
-// Workaround: GetWindowThreadProcessId reports a classic console window as owned by its client
-// (powershell.exe, cmd.exe), but the window and its input queue belong to a conhost.exe thread.
-// Attaching to the reported thread does not lift the foreground lock (measured 2026-11-25).
+// WORKAROUND: a console window's input queue belongs to its conhost.exe thread, not the client
+// GetWindowThreadProcessId reports (measured 2026-11-25).
 static DWORD reach_window_console_input_thread(HWND hwnd)
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS | TH32CS_SNAPTHREAD, 0);
@@ -97,8 +96,7 @@ static int32_t reach_window_foreground_matches(HWND target)
             GetAncestor(foreground, GA_ROOTOWNER) == target);
 }
 
-// A hung window's thread never processes the activation messages that sharing its input queue
-// waits on, so it is never attached.
+// WORKAROUND: attaching to a hung thread blocks the caller, so hung windows are never attached.
 static DWORD reach_window_attachable_thread(HWND hwnd)
 {
     return hwnd != nullptr && !IsHungAppWindow(hwnd) ? reach_window_input_thread(hwnd) : 0;
@@ -115,7 +113,8 @@ int32_t reach_window_take_foreground(HWND target, uint32_t flags)
     DWORD target_thread = reach_window_attachable_thread(target);
     DWORD foreground_thread = reach_window_attachable_thread(GetForegroundWindow());
 
-    // Workaround: attaching to the target and foreground threads bypasses the foreground lock.
+    // WORKAROUND: attaching to the target and foreground input threads bypasses the foreground
+    // lock.
     BOOL attached_target = FALSE;
     BOOL attached_foreground = FALSE;
     if (target_thread != 0 && target_thread != current_thread)

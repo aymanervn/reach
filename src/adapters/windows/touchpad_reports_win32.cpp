@@ -1,6 +1,6 @@
 #include "touchpad_reports_win32.h"
 
-// hidpi.h uses USAGE and NTSTATUS without including their definitions.
+// WORKAROUND: hidpi.h uses USAGE and NTSTATUS without including their definitions.
 #include <hidusage.h>
 #include <winternl.h>
 
@@ -19,7 +19,7 @@ static const USAGE REACH_HID_USAGE_CONTACT_COUNT = 0x54;
 
 static const size_t REACH_TOUCHPAD_DEVICE_CAPACITY = 4;
 static const size_t REACH_TOUCHPAD_FINGER_LINK_CAPACITY = 16;
-/* Describing a device can fail transiently (e.g. right after resume); retry a few times. */
+// WORKAROUND: describing a touchpad can fail briefly after resume, so it is retried.
 static const uint32_t REACH_TOUCHPAD_DESCRIBE_ATTEMPTS = 3;
 
 struct reach_touchpad_device
@@ -31,13 +31,11 @@ struct reach_touchpad_device
     size_t finger_link_count;
     float range_x;
     float range_y;
-    /* Coordinate field widths; descriptors with a negative logical minimum need sign extension. */
     USHORT x_bits;
     USHORT y_bits;
     int32_t x_signed;
     int32_t y_signed;
     uint32_t describe_attempts;
-    /* Reports a per-contact Confidence bit; firmware clears it for contacts it takes for a palm. */
     int32_t has_confidence;
     int32_t usable;
 };
@@ -46,7 +44,6 @@ struct reach_touchpad_reports
 {
     reach_touchpad_device devices[REACH_TOUCHPAD_DEVICE_CAPACITY];
     size_t device_count;
-    /* Slot to reuse once the table is full: re-enumerated devices arrive with new handles. */
     size_t next_reused_device;
     std::vector<BYTE> buffer;
 
@@ -248,7 +245,6 @@ enum reach_touchpad_slot_state
 {
     REACH_TOUCHPAD_SLOT_UP = 0,
     REACH_TOUCHPAD_SLOT_CONFIDENT = 1,
-    /* Touching, but the firmware does not trust it as a finger (usually a palm). */
     REACH_TOUCHPAD_SLOT_UNCERTAIN = 2,
 };
 
@@ -276,7 +272,6 @@ static reach_touchpad_slot_state reach_touchpad_slot_read(reach_touchpad_device 
     return confident ? REACH_TOUCHPAD_SLOT_CONFIDENT : REACH_TOUCHPAD_SLOT_UNCERTAIN;
 }
 
-/* HidP_GetUsageValue returns the raw field bits; a signed field needs its sign bit extended. */
 static double reach_touchpad_signed_value(ULONG raw, USHORT bits, int32_t is_signed)
 {
     if (!is_signed || bits == 0 || bits >= 32)
@@ -289,7 +284,6 @@ static double reach_touchpad_signed_value(ULONG raw, USHORT bits, int32_t is_sig
     return (raw & sign) != 0 ? (double)(LONG)(raw | ~mask) : (double)raw;
 }
 
-/* Reads one HID report into the open frame. Returns 1 when that completes a frame. */
 static int32_t reach_touchpad_read_report(reach_touchpad_reports *reports,
                                           reach_touchpad_device *device, PCHAR report, ULONG length,
                                           reach_touchpad_frame *out_frame)
@@ -303,7 +297,6 @@ static int32_t reach_touchpad_read_report(reach_touchpad_reports *reports,
         return 0;
     }
 
-    /* A non-zero count starts a frame; zero continues a hybrid frame, or reports all lifted. */
     if (contact_count > 0 || !reports->frame_open || reports->frame_device != device->handle)
     {
         reach_touchpad_begin_frame(reports, device->handle, contact_count);
@@ -326,7 +319,6 @@ static int32_t reach_touchpad_read_report(reach_touchpad_reports *reports,
         }
         if (state == REACH_TOUCHPAD_SLOT_UNCERTAIN)
         {
-            /* Counted so a palm can abandon a swipe, but kept out of the centroid. */
             ++reports->frame_uncertain;
             continue;
         }
@@ -395,8 +387,6 @@ size_t reach_touchpad_reports_feed(reach_touchpad_reports *reports, HRAWINPUT in
         return 0;
     }
 
-    /* Several reports can arrive in one message; every completed frame is delivered in order so a
-       brief contact (a palm landing) is never skipped. */
     size_t completed = 0;
     const DWORD report_size = raw->data.hid.dwSizeHid;
     for (DWORD index = 0; index < raw->data.hid.dwCount; ++index)

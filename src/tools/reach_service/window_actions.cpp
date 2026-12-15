@@ -72,8 +72,6 @@ static int32_t reach_window_management_rect_equalish(RECT a, RECT b)
 
 typedef int32_t (*reach_window_predicate)(HWND, const RECT *);
 
-// A pending action waiting for its window to reach a state. Registered on the thread running the
-// action; signalled from the window-event thread when an event for that window satisfies it.
 struct reach_window_waiter
 {
     HWND hwnd;
@@ -106,8 +104,6 @@ void reach_window_management_note_window_event(HWND hwnd)
     ReleaseSRWLockShared(&g_window_waiter_lock);
 }
 
-// The window-event thread delivers the events this wait listens for, so it keeps dispatching
-// them when the wait itself runs there.
 static void reach_window_management_wait_signal(HANDLE signal, DWORD timeout_ms)
 {
     if (GetCurrentThreadId() != g_window_event_thread_id)
@@ -167,8 +163,6 @@ static int32_t reach_window_management_wait_for(HWND hwnd, reach_window_predicat
     ReleaseSRWLockExclusive(&g_window_waiter_lock);
     REACH_ASSERT(slot != nullptr);
 
-    // Checked again after registering so a change between the first check and registration is
-    // not missed.
     if (slot != nullptr && !predicate(hwnd, expected))
     {
         reach_window_management_wait_signal(signal, timeout_ms);
@@ -261,9 +255,8 @@ static DWORD WINAPI reach_window_management_prepare_minimize_proc(void *hwnd)
     return 0;
 }
 
-// SetWindowPlacement waits for the window's own thread. An app that stopped pumping, even before
-// Windows reports it hung, would hold the caller, so the call runs on a disposable thread that
-// ends with that app; the minimize goes ahead either way.
+// WORKAROUND: SetWindowPlacement waits on the target's thread, so it runs on a disposable thread a
+// non-pumping app can hold.
 static void reach_window_management_prepare_minimize_bounded(HWND hwnd)
 {
     if (hwnd == nullptr || IsHungAppWindow(hwnd))

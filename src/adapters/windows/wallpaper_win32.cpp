@@ -36,7 +36,8 @@ static reach_result reach_wallpaper_set(reach_wallpaper_service *service, const 
         }
     }
 
-    // Setting the same path again makes Windows broadcast and wait on every window.
+    // WORKAROUND: setting the same wallpaper path again makes Windows broadcast and wait on every
+    // window.
     uint16_t current[260] = {};
     if (service->desktop == nullptr && reach_wallpaper_current(service, current, 260) == REACH_OK &&
         reach_path_equals(current, path))
@@ -197,8 +198,6 @@ static BOOL CALLBACK reach_wallpaper_monitor_rects_enum_proc(HMONITOR monitor, H
     return TRUE;
 }
 
-// monitor_index follows EnumDisplayMonitors order, matching the wallpaper surface's
-// window order; IDesktopWallpaper device paths are matched to it by monitor RECT.
 static reach_result reach_wallpaper_current_monitor(reach_wallpaper_service *service,
                                                     size_t monitor_index, uint16_t *out_path,
                                                     size_t out_path_count)

@@ -28,7 +28,6 @@ static int32_t reach_config_watch_names_file(const reach_windows_config_watch *w
 static int32_t reach_config_watch_batch_names_file(const reach_windows_config_watch *watch,
                                                    const BYTE *buffer, DWORD bytes)
 {
-    // Overflow (zero bytes) means changes were dropped; treat it as a change.
     if (bytes == 0)
     {
         return 1;
@@ -52,7 +51,6 @@ static int32_t reach_config_watch_batch_names_file(const reach_windows_config_wa
 
 static void reach_config_watch_run(reach_windows_config_watch *watch)
 {
-    // Saves write a temp file and rename it over the config, so watch names as well as writes.
     const DWORD filter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
     alignas(DWORD) BYTE buffer[4096];
     for (;;)
@@ -76,7 +74,6 @@ static void reach_config_watch_run(reach_windows_config_watch *watch)
         DWORD bytes = 0;
         if (!GetOverlappedResult(watch->directory, &overlapped, &bytes, FALSE))
         {
-            // The kernel dropped notifications; the file may have changed, so treat it as one.
             if (GetLastError() != ERROR_NOTIFY_ENUM_DIR)
             {
                 return;

@@ -168,8 +168,6 @@ static int wait_for_explorer(const std::atomic<int> &counter)
     return 0;
 }
 
-/* Opening a location is a blocking ShellExecute and the existence probe can stall on a
-   disconnected share, so neither may touch the port on the thread that asked. */
 static void test_open_location_never_touches_the_port_on_the_caller(void)
 {
     reach_app_launcher_port launcher = {};

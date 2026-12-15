@@ -107,8 +107,6 @@ static int reach_wifi_network_order(const reach_wifi_network *left, const reach_
     {
         return left->connected ? -1 : 1;
     }
-    /* A network that is out of range cannot be joined now, so it ranks below every visible
-       one even when it is saved. */
     if (left->in_range != right->in_range)
     {
         return left->in_range ? -1 : 1;

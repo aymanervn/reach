@@ -123,7 +123,6 @@ extern "C"
         int32_t manage_monitor_work_area;
         int32_t reserve_monitor_work_area;
         float work_area_clearance;
-        // Bounds the reservation is measured from; zero height means visible_bounds.
         reach_rect_f32 work_area_bounds;
         int32_t shadowless;
         reach_feature_bar_reveal_policy bar_reveal_policy;
@@ -141,7 +140,6 @@ extern "C"
             reach_motion center_x;
             reach_motion center_y;
         } presentation;
-        /* Local to visible_bounds; REACH_CURSOR_DEFAULT means no region. */
         reach_cursor_kind cursor_kind;
         reach_rect_f32 cursor_region;
     } reach_feature_surface_geometry;
@@ -175,8 +173,6 @@ extern "C"
         void (*handle_event)(void *capsule, const reach_ui_event *event,
                              reach_capsule_event_result *out);
 
-        /* Which of this surface's own controls sits under a screen point, so a press can be
-           matched against the control a popup hangs off without naming either feature. */
         int32_t (*control_at_point)(const void *capsule, int32_t screen_x, int32_t screen_y,
                                     reach_feature_control *out);
 

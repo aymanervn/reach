@@ -380,8 +380,6 @@ reach_result reach_popup_push_height_background(const reach_popup_background_inp
     float minimum = 0, maximum = 0;
     if (reach_motion_range(height, &minimum, &maximum) != REACH_OK)
         return REACH_INVALID_ARGUMENT;
-    // Stretched patches would seam under glass, so a glass panel is painted once at its tallest
-    // and resized by an animated clip.
     if (input->glass.intensity != 0 && input->hide_notch)
     {
         reach_popup_background_input tallest = *input;
@@ -556,7 +554,6 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     float notch_height = reach_popup_notch_height_scaled(input->dpi_scale);
     if (input->bounds.height <= notch_height)
         return REACH_INVALID_ARGUMENT;
-    // Stretched patches would seam under glass, so a glass panel is resized by an animated clip.
     if (input->glass.intensity != 0 && input->hide_notch)
     {
         reach_rect_motion bounds = {};

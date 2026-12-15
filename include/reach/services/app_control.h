@@ -65,8 +65,6 @@ extern "C"
         REACH_APP_CONTROL_LOCATION_SHELL = 2
     } reach_app_control_location_kind;
 
-    /* Opening a shell location is a blocking ShellExecute, and deciding whether a path exists can
-       block for seconds on a disconnected share, so both happen on the worker. */
     reach_result reach_app_control_schedule_open_location(reach_app_control *service,
                                                           reach_app_control_location_kind kind,
                                                           const uint16_t *path);

@@ -46,10 +46,6 @@ static int32_t reach_host_surface_contains_point(const reach_feature_runtime *de
                .surface_relation != REACH_POINTER_SURFACE_OUTSIDE;
 }
 
-/* A press on the control a surface hangs off belongs to that control, not to the dismissal
-   hook: the control's own handler decides whether to toggle, replace or leave the surface
-   alone. The control is named by the surface's layout anchor, or declared outright by a
-   surface that has no anchor. */
 static int32_t reach_host_press_holds_surface_open(reach_host *host,
                                                    const reach_feature_runtime *desc,
                                                    reach_point_i32 point)

@@ -101,8 +101,6 @@ static float reach_top_bar_now_playing_text_advance(const reach_text_measure_por
                                         reach_top_bar_metrics_values.glyph_advance_ratio);
 }
 
-// The scissor clips flush against the text slot, so the first glyph is drawn hard on the edge and
-// reads as clipped until it has scrolled clear. A leading space gives it that clearance up front.
 static void reach_top_bar_now_playing_compose_line(reach_top_bar_now_playing_model *model)
 {
     static const uint16_t separator[] = {' ', 0x2022, ' ', 0};

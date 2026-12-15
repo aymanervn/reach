@@ -35,7 +35,6 @@ struct reach_input_source
     reach_input_switch_owner switch_owner;
     uint32_t registered_media_hotkeys;
     reach_mouse_hook *pointer_hook;
-    /* The hook runs on the shared hook thread, so the region table is shared with it. */
     SRWLOCK pointer_region_lock;
     reach_input_pointer_region pointer_regions[REACH_INPUT_POINTER_REGION_CAPACITY];
     volatile LONG manipulation_event_pending;

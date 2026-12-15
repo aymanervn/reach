@@ -85,7 +85,6 @@ reach_result reach_windows_delete_watchdog_task(void)
     {
         return REACH_OK;
     }
-    // Deleting without /End leaves a running watchdog alone, so a Reach inside its job survives.
     return reach_watchdog_run_schtasks(L"/Delete /F") == 0 ? REACH_OK : REACH_ERROR;
 }
 
@@ -156,13 +155,11 @@ static DWORD WINAPI reach_watchdog_cleanup_proc(void *)
         return 1;
     }
 
-    // A running exe can be renamed, so the task loses its target even while the watchdog runs.
     if (reach_watchdog_file_exists(exe) && !MoveFileExW(exe, old_exe, MOVEFILE_REPLACE_EXISTING))
     {
         reach_log_error("watchdog file rename failed");
     }
 
-    // Ending the watchdog ends its Task Scheduler job; a Reach inside that job would end with it.
     BOOL in_job = FALSE;
     if (IsProcessInJob(GetCurrentProcess(), nullptr, &in_job) && !in_job)
     {

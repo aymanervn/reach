@@ -93,7 +93,6 @@ static const reach_theme reach_theme_dark = {
     .dock_fallback_icon_background = REACH_PURE_WHITE(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
     .widgets_artwork_overlay = REACH_DARK_SURFACE_RAISED(0.48f),
-    // Opaque accent blends exist only once resolved; unresolved tables keep the plain surface.
     .widgets_accent_background = REACH_DARK_SURFACE_RAISED(1.0f),
     .stage_background = REACH_DARK_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
     .stage_tile_header_background = REACH_DARK_SURFACE_ELEVATED(0.45f),
@@ -154,7 +153,6 @@ static const reach_theme reach_theme_light = {
     .dock_fallback_icon_background = REACH_LIGHT_SURFACE_RAISED(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
     .widgets_artwork_overlay = REACH_LIGHT_SURFACE_BASE(0.48f),
-    // Opaque accent blends exist only once resolved; unresolved tables keep the plain surface.
     .widgets_accent_background = REACH_LIGHT_SURFACE_BASE(1.0f),
     .stage_background = REACH_LIGHT_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
     .stage_tile_header_background = REACH_LIGHT_SURFACE_ELEVATED(1.0f),
@@ -225,7 +223,6 @@ static float reach_theme_contrast(reach_color a, reach_color b)
     return first > second ? first / second : second / first;
 }
 
-// Translucent references are judged as drawn over the candidate, like text on an accent fill.
 static int32_t reach_theme_contrast_met(reach_color color, reach_color reference)
 {
     return reach_theme_contrast(color, reach_theme_color_mix(color, reference, reference.a)) >=
@@ -268,8 +265,6 @@ static int32_t reach_theme_glass_surface_readable(const reach_theme *theme, floa
            reach_theme_contrast(secondary, surface) >= REACH_THEME_GLASS_SECONDARY_CONTRAST;
 }
 
-// The furthest gray level from the theme's own surfaces that keeps primary and secondary text
-// readable. Dark themes bound how light glass gets, light themes how dark.
 static float reach_theme_glass_limit(const reach_theme *theme, int32_t light)
 {
     float readable = light ? 1.0f : 0.0f;
@@ -325,7 +320,6 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
         reach_theme_color_mix(out_theme->surface.raised, fill, REACH_ACCENT_FAINT);
     out_theme->settings_avatar_border =
         reach_theme_color_mix(out_theme->surface.card, text, REACH_ACCENT_MUTED);
-    // The static tables hold the blue preset already resolved, so an unresolved theme matches.
     const reach_accent_pair blue = reach_accent_preset_pair(REACH_ACCENT_PRESET_BLUE);
     const reach_theme_accent *base = &reach_theme_for_mode(mode)->accent;
     REACH_ASSERT(!reach_theme_color_close(pair.deep, blue.deep) ||
@@ -337,8 +331,6 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
                   reach_theme_color_close(resolved->faint, base->faint) &&
                   reach_theme_color_close(resolved->text_tint, base->text_tint) &&
                   reach_theme_color_close(resolved->text_muted, base->text_muted)));
-    // Readable text alone would let glass drift into the other mode's brightness; the band
-    // keeps it on its own side, whichever bound is stricter.
     float limit = reach_theme_glass_limit(out_theme, light);
     out_theme->glass.floor = light ? fmaxf(limit, REACH_LIGHT_GLASS_FLOOR) : 0.0f;
     out_theme->glass.ceiling = light ? 1.0f : fminf(limit, REACH_DARK_GLASS_CEILING);

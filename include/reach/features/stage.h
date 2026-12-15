@@ -32,7 +32,6 @@ extern "C"
         uint16_t label[260];
         int32_t minimized;
         int32_t desktop;
-        // The window's centre as a fraction of its own monitor, where Stage places its tile.
         reach_point_f32 anchor;
         int32_t departing;
         float presence;
@@ -129,8 +128,6 @@ extern "C"
     void reach_stage_set_routes(reach_stage *stage, const reach_stage_routes *routes);
     void reach_stage_set_display(reach_stage *stage, const reach_display_environment *display);
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
-    // Enabled when the surface renderer composes live window thumbnails: tiles then move on the
-    // compositor instead of being resampled every frame. Returns whether the mode changed.
     int32_t reach_stage_set_compositor_motion(reach_stage *stage, int32_t enabled);
     int32_t reach_stage_set_open(reach_stage *stage, int32_t open);
     int32_t reach_stage_sync_windows(reach_stage *stage);

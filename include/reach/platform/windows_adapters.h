@@ -107,7 +107,6 @@ extern "C"
     reach_result reach_windows_default_config_path(uint16_t *path, uint32_t path_count);
     reach_result reach_windows_notify_config_changed(void);
 
-    // Calls `changed` on a background thread whenever the config file is written or replaced.
     typedef struct reach_windows_config_watch reach_windows_config_watch;
     reach_result reach_windows_config_watch_create(const uint16_t *config_path,
                                                    void (*changed)(void *user), void *user,

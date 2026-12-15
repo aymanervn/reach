@@ -322,7 +322,6 @@ static LRESULT CALLBACK reach_shell_session_notice_proc(HWND window, UINT messag
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-// The notice waits for Explorer's taskbar to announce itself, then shows a tray balloon.
 static void reach_shell_session_run_notice(void)
 {
     reach_shell_session_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");

@@ -45,8 +45,8 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
     }
     uint16_t current[260] = {};
     int32_t changed = 0;
-    // Seed per monitor: the global query can return the stitched multi-monitor
-    // composite (TranscodedWallpaper) when monitors have different wallpapers.
+    // WORKAROUND: the global wallpaper query can return the stitched multi-monitor
+    // TranscodedWallpaper, so each monitor is read on its own.
     if (wallpaper_service->ops.current_monitor_wallpaper != nullptr &&
         monitor_wallpaper_paths != nullptr)
     {

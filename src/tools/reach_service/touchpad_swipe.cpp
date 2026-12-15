@@ -5,7 +5,6 @@
 #include <math.h>
 
 static const uint32_t REACH_TOUCHPAD_SWIPE_FINGERS = 3;
-/* Speed smoothing time constant, and the longest frame gap still treated as continuous motion. */
 static const double REACH_TOUCHPAD_SWIPE_SPEED_SMOOTHING_SECONDS = 0.05;
 static const double REACH_TOUCHPAD_SWIPE_MAX_FRAME_GAP_SECONDS = 0.25;
 
@@ -59,8 +58,6 @@ static void reach_touchpad_swipe_track(reach_touchpad_swipe *swipe,
         reach_touchpad_swipe_emit(REACH_UI_EVENT_APP_SWITCH_BEGIN, out_events, capacity, count);
         if (dx < 0.0f)
         {
-            /* BEGIN selects the previous app; two steps back wrap to the far end, like
-               Alt+Shift+Tab, so a left swipe moves the highlight left from there. */
             reach_touchpad_swipe_emit(REACH_UI_EVENT_APP_SWITCH_PREVIOUS, out_events, capacity,
                                       count);
             reach_touchpad_swipe_emit(REACH_UI_EVENT_APP_SWITCH_PREVIOUS, out_events, capacity,
@@ -71,7 +68,6 @@ static void reach_touchpad_swipe_track(reach_touchpad_swipe *swipe,
         return;
     }
 
-    /* Touchpad y grows downward. */
     reach_touchpad_swipe_emit(dy < 0.0f ? REACH_UI_EVENT_SWIPE_UP : REACH_UI_EVENT_SWIPE_DOWN,
                               out_events, capacity, count);
     swipe->phase = REACH_TOUCHPAD_SWIPE_SETTLED;
@@ -82,7 +78,6 @@ static void reach_touchpad_swipe_step(reach_touchpad_swipe *swipe,
                                       reach_ui_event_type *out_events, size_t capacity,
                                       size_t *count)
 {
-    /* Rightward travel moves the highlight right (older apps), leftward moves it left. */
     const float step = reach_touchpad_swipe_step_fraction(swipe) * frame->range_x;
     while ((frame->centroid_x - swipe->step_anchor_x) / step >= 1.0f && *count < capacity)
     {
@@ -110,8 +105,6 @@ size_t reach_touchpad_swipe_update(reach_touchpad_swipe *swipe, const reach_touc
         return 0;
     }
 
-    /* Only confident contacts start or steer a gesture; any extra contact, palm included,
-       abandons it. */
     const uint32_t contacts = frame->contact_count;
     const uint32_t touching = frame->contact_count + frame->uncertain_count;
     switch (swipe->phase)

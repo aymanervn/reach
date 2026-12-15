@@ -6,6 +6,7 @@ Open items only.
 
 - Stage covers only the primary monitor, so windows on other monitors stay in place while it is open. Low priority.
 - Planned by the maintainer: show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
+- Energy Saver still repairs a battery threshold that older builds overwrote (`REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE` in `system_controls_win32.cpp`): keep it like the watchdog cleanup, or delete it as a legacy path.
 
 
 ## Bugs
@@ -45,6 +46,8 @@ Open items only.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
 - Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1628-1971`), duplicate event owners and duplicate ordering values are accepted, off-UI seam callbacks are not named for their thread, and no UI-thread assertion helper or entry-point assertion exists.
+- Thread rules that lived only in now-stripped comments: any thread for `reach_crash_report_build_id`, `reach_crash_dump_write_snapshot`, `reach_windows_shell_session_register`, `reach_window_take_foreground`, `get_observed_brightness` and `reach_system_status_observed_brightness`; the UI thread for `reach_crash_report_begin_run`, `reach_crash_report_end_run` and `reach_hang_guard_*`; a worker for `thread_attach` in the Bluetooth and Wi-Fi ports, `reach_windows_start_install_cleanup`, the config watch's `changed` and `reach_settings_on_config_file_changed`; the window-event thread for `reach_window_management_note_window_event`; the keyboard-hook thread for `reach_helper_touchpad_start` and `_stop`.
+- Contracts that lived only in now-stripped comments and need names or asserts: ports returned by `create_surface_ports` belong to the host even on failure; `reach_host_create_with_dependencies` takes the dependencies and clears its input only on success; `reach_crash_dump_register_local_dumps` and `reach_windows_delete_watchdog_task` need an elevated caller.
 - Numeric surface IDs remain: composition indexes state by `reach_surface_id` (`host->surface_participants[id]` in `host_surface_frames.cpp`) instead of `reach_surface_key_for<T>()` alone.
 - Capsule state structs are public and composition reads them. A third of the public feature API is internals. Per-feature action enums remain in public headers.
 - Dock and Launcher internals live in `core`.
@@ -70,6 +73,7 @@ Open items only.
 ## Not important
 
 - Compiler warnings found in the 2026-10-11 audit.
+- C4805 mixes `bool` and `int32_t` in `repeating |= ...` (`tests/now_playing_animation_tests.cpp:131`).
 - A copy-pasted "push a text command" helper in five features; shell-thumbnail and string-copy helpers duplicated across adapters.
 - `take` means opposite things on two adjacently named services.
 - Quick Settings copies about 20 KB by value per frame for its render input.

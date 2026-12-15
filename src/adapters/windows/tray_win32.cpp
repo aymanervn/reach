@@ -775,7 +775,6 @@ static void reach_tray_broadcast_taskbar_created(reach_tray_provider *provider)
         return;
     }
 
-    // Runs on the UI thread, which a waiting broadcast blocks on every busy window.
     (void)SendNotifyMessageW(HWND_BROADCAST, provider->taskbar_created_message, 0, 0);
 }
 

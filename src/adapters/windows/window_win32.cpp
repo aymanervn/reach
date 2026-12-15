@@ -64,12 +64,8 @@ static int32_t reach_platform_window_point_in_caption(const reach_platform_windo
     return 1;
 }
 
-// Workaround for user32's legacy minimize behavior: without a registered taskman
-// window, minimized windows are parked as visible caption rectangles on the
-// desktop instead of being moved off-screen. SetTaskmanWindow is undocumented
-// but is what Explorer uses to flip that policy. Skip only when another process
-// owns the shell window (a real Explorer is running); reach claims the shell
-// window at startup, before this runs.
+// WORKAROUND: without the undocumented SetTaskmanWindow, user32 parks minimized windows as caption
+// bars on the desktop.
 static void reach_platform_window_register_taskman(reach_platform_window *window)
 {
     if (window == nullptr || window->hwnd == nullptr)
@@ -1159,8 +1155,8 @@ static reach_result reach_platform_window_set_input_regions(reach_platform_windo
 
 static void reach_platform_window_refresh_cursor(reach_platform_window *window)
 {
-    /* Windows sends no WM_SETCURSOR under mouse capture, so the cursor set at press time must stay.
-     */
+    // WORKAROUND: Windows sends no WM_SETCURSOR under mouse capture, so the press-time cursor
+    // stays.
     if (GetCapture() != nullptr)
         return;
     POINT point = {};
@@ -1184,8 +1180,8 @@ static reach_result reach_platform_window_set_cursor_region(reach_platform_windo
                               : REACH_CURSOR_DEFAULT;
     window->cursor_region =
         window->cursor_kind != REACH_CURSOR_DEFAULT ? *region : reach_rect_f32{};
-    /* Windows only asks for the cursor when the mouse moves, so a region that appears under a
-       resting pointer has to refresh it here. */
+    // WORKAROUND: Windows asks for the cursor only on mouse moves, so a region appearing under a
+    // resting pointer refreshes it here.
     if (previous_kind != window->cursor_kind ||
         (window->cursor_kind != REACH_CURSOR_DEFAULT &&
          !reach_rect_equal(previous, window->cursor_region)))

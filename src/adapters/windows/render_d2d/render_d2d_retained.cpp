@@ -536,8 +536,6 @@ static void stop_clip_motion(reach_d2d_retained_layer &layer)
     stop_rounded_clip_motion(layer);
 }
 
-// Only the DirectComposition visual tree applies the blur; group validation keeps it apart from
-// the tint, which owns the visual's effect otherwise.
 static HRESULT sync_blur(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                          const reach_render_group &group)
 {
@@ -562,6 +560,8 @@ static HRESULT sync_blur(reach_render_backend *backend, reach_d2d_retained_layer
         hr = backend->dcomp_device->QueryInterface(IID_PPV_ARGS(&device));
         if (SUCCEEDED(hr))
             hr = device->CreateGaussianBlurEffect(&layer.dcomp_blur);
+        // WORKAROUND: with a hard border DWM drew black patches where it recomposed part of the
+        // blurred visual; a soft border avoids them.
         if (SUCCEEDED(hr))
             hr = layer.dcomp_blur->SetBorderMode(D2D1_BORDER_MODE_SOFT);
         if (SUCCEEDED(hr))
@@ -1632,7 +1632,7 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
     }
     return hr;
 }
-} // namespace
+}
 
 void reach_d2d_release_swap_chain(reach_render_backend *backend)
 {
@@ -2234,7 +2234,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             reach_d2d_surface_size capacity = {};
             if (existing != backend->retained_layers.end() && existing->surface != nullptr)
                 capacity = {existing->capacity_width, existing->capacity_height};
-            // A window thumbnail shows DWM's own image and allocates no surface.
             bool raster = plan.count != 0 &&
                           !(plan.count == 1 &&
                             plan.commands[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL);
@@ -2331,8 +2330,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
     };
     std::vector<reach_d2d_retained_run> runs;
     reach_d2d_retained_runs(commands, &runs);
-    // A layer carries one glass setting. Where it changes inside a group, the later commands move
-    // to child layers stacked directly above the group's own, as ungrouped runs already split.
     auto split_glass = [&](uint64_t group_id, size_t begin, size_t end)
     {
         auto same_glass = [&](size_t first, size_t second)

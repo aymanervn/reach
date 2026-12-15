@@ -4,17 +4,10 @@
 
 #include <math.h>
 
-// Stage tile geometry is written once (reach_stage_tile_geometry) over two kinds of arithmetic:
-// plain numbers sampled from the tracks for the CPU path, and compositor motions so the
-// compositor plays exactly what the CPU path would sample. A tile is expressible as motion only
-// while a single track drives it; reach_motion composes motions of one timeline only.
-
 namespace
 {
 constexpr float reach_stage_unbounded = 1.0e9f;
 
-// The sampled state as plain numbers. Each operation keeps the exact float arithmetic of the
-// sampled path, so settled rects land on the same values the layout produced.
 struct reach_stage_scalar_math
 {
     using value = float;
@@ -68,7 +61,6 @@ struct reach_stage_scalar_math
     {
         return reach_stage_interpolate_rect(from, to, factor);
     }
-    // Presence below one shrinks the rect about its centre; at one it is unchanged.
     rect shrink(rect source, value presence) const
     {
         if (presence >= 1.0f)
@@ -88,8 +80,6 @@ struct reach_stage_scalar_math
     }
 };
 
-// The same geometry as compositor motions, recording which tracks it depends on. Any
-// composition the motion system cannot express marks the whole expression unusable.
 struct reach_stage_motion_math
 {
     using value = reach_motion;
@@ -157,7 +147,6 @@ struct reach_stage_motion_math
         value travelled = product(span, factor);
         return sum(from, 1.0f, travelled, 1.0f);
     }
-    // Like reach_stage_interpolate_rect, the factor is clamped to [0, 1].
     rect lerp_rect(const rect &from, const rect &to, const value &factor)
     {
         reach_motion clamped = reach_motion_clamp(&factor, 0.0f, 1.0f);
@@ -190,8 +179,6 @@ template <typename Math> struct reach_stage_tile_shape
     typename Math::value presence;
 };
 
-// Where a tile is at the current moment of its tracks: the layout target blended by reflow and
-// presence, then the open, close, retarget or reopen transition from or to its window.
 template <typename Math>
 reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_stage_state *state,
                                                        const reach_stage_tile *tile)
@@ -204,13 +191,11 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     float presence_target = tile->departing ? 0.0f : 1.0f;
     value presence =
         math.affine(presence_driver, presence_target - tile->presence_from, tile->presence_from);
-    // The wallpaper stays exactly where the user sees it; only app tiles move.
     if (tile->desktop)
         return {math.constant_rect(tile->source_rect), math.constant(0.0f), presence};
 
     value progress = math.track(REACH_STAGE_ANIMATION_PROGRESS);
 
-    // A tile whose layout did not move does not depend on the reflow track.
     value reflow = reach_rect_equal(tile->reflow_from, tile->target_rect)
                        ? math.constant(1.0f)
                        : math.track(REACH_STAGE_ANIMATION_REFLOW);
@@ -251,7 +236,7 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
             presence};
 }
 
-} // namespace
+}
 
 void reach_stage_apply_progress(reach_stage *stage)
 {
@@ -296,7 +281,6 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
     out->presence = shape.presence;
     out->tracks = math.tracks;
 
-    // The compositor must reproduce the CPU sample exactly; anything else falls back to sampling.
     reach_rect_f32 sampled = reach_rect_motion_value_at(&shape.rect, now);
     return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) &&
                    fabsf(reach_motion_value_at(&shape.bar, now) - tile->current_bar.height) <= 0.5f
@@ -328,9 +312,6 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
     if (spring_mask == 0)
         return next;
 
-    // reach_stage_finish_settled_springs snaps every spring once each spring-driven tile is
-    // within 2px of rest. The springs are critically damped, so that distance only shrinks and
-    // the first such moment can be bisected.
     auto settled = [&](double at)
     {
         for (size_t index = 0; index < stage->state.tile_count; ++index)

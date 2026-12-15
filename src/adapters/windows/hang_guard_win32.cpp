@@ -17,7 +17,6 @@ static const UINT REACH_HANG_GUARD_PROBE_MESSAGE = WM_APP + 1;
 static const wchar_t *REACH_HANG_GUARD_CLASS = L"ReachHangProbe";
 static const wchar_t *REACH_HANG_GUARD_HISTORY_FILE = L"hang_history";
 
-// Odd while the UI thread works between waits; each change starts a new pass.
 static volatile LONG reach_hang_guard_pass = 0;
 static volatile LONG reach_hang_guard_acknowledged = 0;
 static HWND reach_hang_guard_window = nullptr;
@@ -101,10 +100,6 @@ static int32_t reach_hang_guard_stopping(DWORD wait_ms)
     return WaitForSingleObject(reach_hang_guard_stop_event, wait_ms) != WAIT_TIMEOUT;
 }
 
-// Wakes once when an idle UI thread starts a pass, then at most once per busy interval while
-// passes keep running. A pass that outlives the interval gets a posted probe: modal loops still
-// retrieve it, while a thread blocked in a wait or a cross-process SendMessage does not.
-// Wait timeouts exclude time the machine spends asleep.
 static DWORD WINAPI reach_hang_guard_thread_main(void *)
 {
     LONG probe = 0;

@@ -115,7 +115,6 @@ static DWORD WINAPI reach_crash_dump_thread_main(void *)
                             reach_crash_dump_pointers->ExceptionRecord != nullptr
                         ? reach_crash_dump_pointers->ExceptionRecord->ExceptionAddress
                         : nullptr;
-    // Module bases move on every boot, so the address is logged relative to its module.
     wchar_t module_path[MAX_PATH] = {};
     HMODULE module = nullptr;
     if (address != nullptr &&
@@ -232,8 +231,8 @@ static void reach_crash_dump_resolve_directory(void)
 
 void reach_crash_dump_install(const char *process_name)
 {
-    // SEM_NOGPFAULTERRORBOX would also stop Windows Error Reporting from recording fail-fast
-    // crashes, which bypass the filter below; WER_FAULT_REPORTING_NO_UI already hides its UI.
+    // WORKAROUND: SEM_NOGPFAULTERRORBOX would also stop Windows Error Reporting recording fail-fast
+    // crashes; WER_FAULT_REPORTING_NO_UI already hides its UI.
     SetErrorMode(SEM_FAILCRITICALERRORS);
     WerSetFlags(WER_FAULT_REPORTING_NO_UI);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);

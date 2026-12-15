@@ -440,8 +440,6 @@ void reach_context_menu_open_power(reach_context_menu *menu,
     reach_motion_set(&menu->hover, 0.0f);
 }
 
-/* The menu answers with the whole request it was opened for, so composition never asks the
-   feature that owns the item what the command meant. */
 void reach_context_menu_command_action(const reach_menu_request *request,
                                        const uintptr_t *request_windows, uint32_t command,
                                        reach_capsule_action *out)

@@ -246,7 +246,6 @@ static void reach_wifi_service_submit(reach_wifi_service *service,
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
-        /* A refresh raised by an OS change must never displace a queued user action. */
         if (command == REACH_WIFI_SERVICE_COMMAND_REFRESH &&
             service->pending_command != REACH_WIFI_SERVICE_COMMAND_NONE)
         {

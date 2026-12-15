@@ -18,7 +18,6 @@
 
 namespace enumeration = winrt::Windows::Devices::Enumeration;
 
-/* Association-endpoint protocol ids for classic Bluetooth and Bluetooth LE. */
 #define REACH_BLUETOOTH_CLASSIC_PROTOCOL L"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}"
 #define REACH_BLUETOOTH_LE_PROTOCOL L"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}"
 

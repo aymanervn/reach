@@ -4,11 +4,9 @@
 #include <algorithm>
 #include <math.h>
 
-// Workaround: dwmapi ordinal 147 (DwmpCreateSharedThumbnailVisual) is undocumented. It returns a
-// live thumbnail of another window as a DirectComposition visual, so the compositor can animate it
-// with the rest of the surface instead of the CPU moving a classic thumbnail every frame. Its
-// properties are fixed at creation (DwmUpdateThumbnailProperties rejects the handle), so a change
-// of size or crop recreates it. Probed on build 26100 (2026-11-23).
+// WORKAROUND: undocumented dwmapi ordinal 147 gives a live thumbnail as a DirectComposition visual;
+// its properties are fixed at creation, so a size or crop change recreates it (build 26100,
+// 2026-11-23).
 typedef HRESULT(WINAPI *reach_d2d_shared_thumbnail_fn)(HWND destination, HWND source, DWORD flags,
                                                        DWM_THUMBNAIL_PROPERTIES *properties,
                                                        void *dcomp_device, void **out_visual,
@@ -56,8 +54,6 @@ static bool reach_d2d_thumbnail_source(HWND source, const reach_render_command &
     RECT visible = {};
     if (IsIconic(source))
     {
-        // A minimized window gets the crop it will have once restored, so restoring it keeps the
-        // same thumbnail instead of recreating it mid-flight.
         reach_rect_f32 restored_window = {};
         reach_rect_f32 restored_frame = {};
         if (!reach_windows_restored_bounds((uintptr_t)source, &restored_window, &restored_frame))
@@ -140,8 +136,6 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
             visual->Release();
         if (FAILED(hr))
         {
-            // Thumbnails are best-effort: a window that refuses one leaves its tile empty instead
-            // of failing the whole surface.
             reach_d2d_log_hresult(L"DwmpCreateSharedThumbnailVisual", hr);
             return S_OK;
         }

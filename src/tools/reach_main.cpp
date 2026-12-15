@@ -68,8 +68,6 @@ static DWORD reach_parent_process_id(void)
     return parent;
 }
 
-// reachService keeps a handle to this mutex and briefly owns it while it notices the previous
-// Reach exit, so a restarted Reach waits for ownership instead of trusting ERROR_ALREADY_EXISTS.
 static HANDLE reach_acquire_instance_mutex(void)
 {
     HANDLE mutex = CreateMutexW(nullptr, FALSE, REACH_SHELL_INSTANCE_MUTEX_NAME);
@@ -116,8 +114,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         return 0;
     }
 
-    // Opened by hand rather than by Windows as the session shell: start only when no other
-    // shell owns the session, and never elevated, since every app Reach launches would be too.
     if (!launched_as_shell && reach_windows_other_shell_running())
     {
         reach_log_info("launch refused reason=other_shell exit=0");
@@ -140,7 +136,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         return 0;
     }
 
-    // Not claiming the shell window before exiting keeps Windows from restarting this build.
     if (reach_windows_shell_session_record_start())
     {
         reach_log_error("crash loop detected action=fallback_explorer");

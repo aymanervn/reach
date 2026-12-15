@@ -212,7 +212,6 @@ static int32_t reach_render_stretch_command_valid(const reach_render_group *sour
         return 0;
     if (command->fill_gradient != REACH_RENDER_FILL_SOLID)
         return 0;
-    // Each patch is its own layer, so glass would seam where patches meet.
     if (command->glass.intensity != 0)
         return 0;
     if (!isfinite(command->radius) || command->radius < 0.0f || !isfinite(command->rect.x) ||

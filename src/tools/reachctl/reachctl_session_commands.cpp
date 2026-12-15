@@ -181,9 +181,6 @@ int32_t reachctl_reach_is_running(void)
     return reachctl_process_running(L"reach.exe");
 }
 
-// Windows restarts the session shell with the command it read at logon, so ending a running Reach
-// is the whole restart. With no shell at all, the Reach started here claims the shell window and
-// Windows supervises it from then on.
 static reach_result reachctl_launch_reach(const uint16_t *reach_exe)
 {
     wchar_t install_dir[MAX_PATH] = {};
@@ -202,8 +199,6 @@ reach_result reachctl_start_reach_session(const uint16_t *reach_exe)
     if (reachctl_reach_is_running())
     {
         start_result = reachctl_terminate_processes_by_name(L"reach.exe");
-        // Windows restarts a supervised shell within about a second, but not every Reach is
-        // supervised (one started by hand may not be), so start it if no successor appeared.
         Sleep(REACHCTL_RESTART_GRACE_MS);
     }
     if (start_result == REACH_OK && !reachctl_reach_is_running())

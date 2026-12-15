@@ -46,8 +46,6 @@ static reach_wifi_network make_network(const char *ssid, int32_t signal, int32_t
     return network;
 }
 
-/* One SSID advertised by several access points must collapse to one row that keeps the
-   strongest signal and the union of the connected/saved/in-range facts. */
 static void test_normalize_merges_duplicate_ssids(void)
 {
     reach_wifi_network_list list = {};

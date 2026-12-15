@@ -4,19 +4,13 @@
 
 #include <math.h>
 
-// Shape of a tile whose window size is unknown.
 #define REACH_STAGE_FALLBACK_ASPECT (16.0f / 9.0f)
 #define REACH_STAGE_BAR_HEIGHT 32.0f
 #define REACH_STAGE_BAR_MAX_THUMBNAIL_RATIO 0.25f
 #define REACH_STAGE_CONTENT_INSET 24.0f
 #define REACH_STAGE_TILE_GAP 20.0f
-// A tile's displayed area grows with its window's real area raised to this power, so larger
-// windows stay larger without dominating.
 #define REACH_STAGE_AREA_EXPONENT 0.5f
-// Smallest longer side of a tile's thumbnail, in DP, unless its window is smaller or the whole
-// set cannot otherwise fit.
 #define REACH_STAGE_MIN_LONG_SIDE 144.0f
-// How far each tile moves from its row's centred packing toward its window's real position.
 #define REACH_STAGE_ANCHOR_PULL 0.5f
 #define REACH_STAGE_FIT_ITERATIONS 24
 
@@ -26,13 +20,11 @@ typedef struct reach_stage_layout_item
     reach_point_f32 anchor;
     float width;
     float height;
-    // Linear scale per unit of the fit factor, before the real-size cap and the floor.
     float scale_per_fit;
     float floor_scale;
     float thumbnail_width;
     float thumbnail_height;
     float bar;
-    // The tile's footprint: header and thumbnail plus the margin on every side.
     float slot_width;
     float slot_height;
 } reach_stage_layout_item;
@@ -49,7 +41,6 @@ typedef struct reach_stage_layout
 {
     reach_stage_layout_item items[REACH_STAGE_MAX_TILES];
     size_t count;
-    // Item indices in reading order of their anchors: top to bottom, then left to right.
     size_t order[REACH_STAGE_MAX_TILES];
     reach_stage_layout_row rows[REACH_STAGE_MAX_TILES];
     size_t row_count;
@@ -123,7 +114,6 @@ static void reach_stage_collect_layout_items(const reach_stage_state *state, flo
         layout->count++;
     }
 
-    // Ties keep tile order, which runs front to back.
     for (size_t at = 1; at < layout->count; ++at)
     {
         size_t current = layout->order[at];
@@ -144,7 +134,6 @@ static void reach_stage_collect_layout_items(const reach_stage_state *state, flo
     }
 }
 
-// The real size always caps a tile; the floor only holds a tile up to it.
 static void reach_stage_scale_layout_items(reach_stage_layout *layout, float fit, float floor)
 {
     for (size_t index = 0; index < layout->count; ++index)
@@ -164,7 +153,6 @@ static void reach_stage_scale_layout_items(reach_stage_layout *layout, float fit
     }
 }
 
-// Splits the reading order into row_count consecutive, non-empty rows of similar width.
 static void reach_stage_split_layout_rows(reach_stage_layout *layout, size_t row_count)
 {
     float total = layout->gap * (float)(layout->count - row_count);
@@ -233,7 +221,6 @@ static int32_t reach_stage_layout_fits(reach_stage_layout *layout, size_t row_co
     return reach_stage_layout_block_height(layout) <= area.height;
 }
 
-// Largest factor in [low, high] that fits; low itself is assumed to fit.
 static float reach_stage_search_fit(reach_stage_layout *layout, size_t row_count, float low,
                                     float high, int32_t floor_factor, reach_rect_f32 area)
 {
@@ -255,7 +242,6 @@ static float reach_stage_search_fit(reach_stage_layout *layout, size_t row_count
     return low;
 }
 
-// How far the block's shape is from the area's, so equal-sized candidates prefer filling it.
 static float reach_stage_layout_shape_error(const reach_stage_layout *layout, reach_rect_f32 area)
 {
     float width = 0.0f;
@@ -271,8 +257,6 @@ static float reach_stage_layout_shape_error(const reach_stage_layout *layout, re
     return fabsf(logf((width / height) / (area.width / area.height)));
 }
 
-// Leaves the layout scaled and split for the row count that gives the largest tiles. Tiles keep
-// their floor while some row count fits it; otherwise the floor shrinks for every tile.
 static void reach_stage_resolve_layout(reach_stage_layout *layout, reach_rect_f32 area)
 {
     float fit_high = 0.0f;
@@ -326,7 +310,6 @@ static void reach_stage_resolve_layout(reach_stage_layout *layout, reach_rect_f3
     (void)reach_stage_layout_fits(layout, best_rows, best_fit, best_floor, area);
 }
 
-// Moves a coordinate from its packed position toward its anchored one, kept inside [low, high].
 static float reach_stage_pull(float packed, float anchored, float low, float high)
 {
     float value = packed + (anchored - packed) * REACH_STAGE_ANCHOR_PULL;
@@ -356,9 +339,6 @@ static void reach_stage_place_layout(reach_stage_state *state, reach_stage_layou
             ordered[to] = current;
         }
 
-        // A tile's shift from the left-packed row is wanted at its pulled target; shifts must
-        // not decrease left to right (no overlap) and stay within the row's slack. Pooling
-        // adjacent violators gives the closest such shifts, so equal anchors stay centred.
         float slack = area.width - line->width;
         float shift_sum[REACH_STAGE_MAX_TILES] = {};
         size_t shift_count[REACH_STAGE_MAX_TILES] = {};
@@ -433,7 +413,6 @@ reach_rect_f32 reach_stage_interpolate_rect(reach_rect_f32 from, reach_rect_f32 
     return out;
 }
 
-// Minimized windows rise from and sink back below the bottom edge, centred under the Dock.
 reach_rect_f32 reach_stage_minimized_offscreen_rect(const reach_stage_state *state,
                                                     reach_rect_f32 rect)
 {

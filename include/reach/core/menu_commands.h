@@ -46,9 +46,6 @@ extern "C"
         uint16_t title[REACH_MENU_TEXT_CAPACITY];
     } reach_menu_window;
 
-    /* Everything a menu needs about what it was opened for, published once by the feature that
-       owns the item. A menu never asks that feature a follow-up question, so a command can still
-       be executed after the owner's model has moved on. */
     typedef struct reach_menu_request
     {
         size_t target_index;

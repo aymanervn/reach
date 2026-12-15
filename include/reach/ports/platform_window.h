@@ -29,8 +29,6 @@ extern "C"
         REACH_WINDOW_CROSSHAIR_CURSOR = 1u << 8,
         REACH_WINDOW_TEXT_INPUT = 1u << 9,
         REACH_WINDOW_STACK_ABOVE_DESKTOP = 1u << 10,
-        // The surface draws live window thumbnails, so its renderer must host them in its own
-        // composition tree.
         REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS = 1u << 11
     } reach_platform_window_flag;
 
@@ -97,10 +95,7 @@ extern "C"
             reach_platform_window *window,
             const reach_platform_window_input_presentation *presentation);
         reach_result (*take_keyboard_focus)(reach_platform_window *window);
-        /* Reapply the surface's platform-managed stacking while it is presented. */
         reach_result (*restack)(reach_platform_window *window);
-        /* region is window-local, in the space of set_input_regions; REACH_CURSOR_DEFAULT clears
-           it. */
         reach_result (*set_cursor_region)(reach_platform_window *window,
                                           const reach_rect_f32 *region, reach_cursor_kind kind);
     } reach_platform_window_ops;

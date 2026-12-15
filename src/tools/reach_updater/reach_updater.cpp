@@ -423,8 +423,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t *, int)
         return 3;
     }
 
-    // Reach and reachService keep running: their files are renamed aside below, and ending
-    // Reach afterwards makes Windows start the new build.
     reach_updater_terminate(L"reachSetting.exe");
     const wchar_t *const exiting[] = {L"reachSetting.exe"};
     reach_updater_wait_for_exit(exiting, ARRAYSIZE(exiting));

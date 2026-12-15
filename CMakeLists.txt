@@ -752,8 +752,6 @@ add_custom_target(reach_release_zip
     VERBATIM
 )
 
-# Symbols are published beside the release, never inside it: dumps from a released build can only
-# be read with the exact PDBs that build produced.
 set(REACH_SYMBOLS_DIR "${REACH_DIST_ROOT}/$<CONFIG>-symbols")
 set(REACH_SYMBOLS_ZIP_PATH "${REACH_DIST_ROOT}/reach-v${PROJECT_VERSION}-symbols.zip")
 add_custom_target(reach_symbols_zip

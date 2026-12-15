@@ -44,7 +44,6 @@ extern "C"
         uint32_t count;
     } reach_rect_union;
 
-    // Line and border widths in device pixels land on whole pixels and never go below one.
     static inline float reach_line_thickness(float pixels)
     {
         return pixels > 0.0f ? fmaxf(1.0f, roundf(pixels)) : 0.0f;

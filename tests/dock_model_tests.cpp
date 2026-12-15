@@ -285,9 +285,6 @@ static void test_same_path_different_aumid_groups(void)
     reach_dock_feature_model_destroy(&model);
 }
 
-/* The property the whole dock rests on: an entry describes an application, and being pinned is
-   one of its properties. Everything that drives behaviour must therefore be identical whether the
-   app arrived from the config store or from a tracked window. */
 static void test_pinned_and_unpinned_entries_are_the_same_kind_of_thing(void)
 {
     reach_window_snapshot windows[1] = {make_window(501, "C:\\apps\\brave.exe", "Brave.App")};
@@ -629,7 +626,6 @@ static void test_pinned_reorder_survives_the_config_round_trip(void)
     arrange.dpi_scale = 1.0f;
     (void)reach_dock_arrange(dock, &arrange);
 
-    /* the user drags the second pin in front of the first */
     uint32_t swapped[2] = {reach_dock_order_key_at(dock, 1), reach_dock_order_key_at(dock, 0)};
     reach_dock_restore_order(dock, swapped, 2);
     reach_dock_mark_items_changed(dock);
@@ -638,7 +634,6 @@ static void test_pinned_reorder_survives_the_config_round_trip(void)
                                               "C:\\apps\\b.exe"),
                 "the dragged pin takes the first slot straight away");
 
-    /* config persists that move and reissues pin ids on the way back */
     reach_pinned_app_model reordered[2] = {make_pin(7, "C:\\apps\\b.exe"),
                                            make_pin(8, "C:\\apps\\a.exe")};
     reach_dock_apply_pinned_apps(dock, reordered, 2);

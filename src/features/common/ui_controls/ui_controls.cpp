@@ -246,9 +246,6 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
     reach_rect_f32 rest = {settled(bounds->x), settled(bounds->y), settled(bounds->width),
                            settled(bounds->height)};
     auto aligned = reach_render_pixel_aligned_rect(rest);
-    // The resting card is drawn pixel-aligned. A moving edge is shifted by the sub-pixel difference
-    // so its last animated frame already matches it; otherwise each clip rounds its fractional
-    // edge on its own and the border briefly shows thicker until the resting card replaces it.
     auto align_axis = [](reach_motion &position, reach_motion &extent, float near, float size,
                          float rest_near, float rest_size)
     {
@@ -279,7 +276,6 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
     if (result == REACH_OK)
         result = reach_render_push_rect_motion(commands, &source, &paint, radius,
                                                bordered ? outline : background);
-    // Glass belongs to the fill; the border layer stays exact theme paint under it.
     if (bordered)
         glass_paint = commands->count;
     if (result == REACH_OK && bordered && paint_width > border * 2 && paint_height > border * 2)

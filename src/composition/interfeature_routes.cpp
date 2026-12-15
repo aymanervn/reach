@@ -172,7 +172,6 @@ static void reach_host_route_dock_windows_changed(void *user, const reach_menu_r
     reach_host_watch_window_list_pointer(host, runtime);
 }
 
-/* The window list must survive the pointer crossing the gap from its owning control. */
 static void reach_host_route_pointer_region(void *user, uint32_t region_id,
                                             const reach_point_i32 *observed)
 {

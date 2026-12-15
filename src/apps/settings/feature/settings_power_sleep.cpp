@@ -407,7 +407,6 @@ void reach_settings_model_power_mark_applied(reach_settings_model *model)
 int32_t reach_settings_model_apply_power_snapshot(reach_settings_model *model,
                                                   const reach_config_snapshot *snapshot)
 {
-    // Unapplied edits wait for the Apply button; a refresh must not discard them.
     if (model == nullptr || snapshot == nullptr || reach_settings_model_power_dirty(model))
     {
         return 0;
