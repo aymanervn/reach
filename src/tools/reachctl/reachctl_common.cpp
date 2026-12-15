@@ -1,7 +1,6 @@
 #include "reachctl_common.h"
 
 #include "reach/platform/windows_adapters.h"
-#include "reach/platform/windows_messages.h"
 
 #include <shlwapi.h>
 #include <cwchar>
@@ -167,44 +166,7 @@ reach_result reachctl_absolute_path(const uint16_t *path, uint16_t *out_path, DW
                             reinterpret_cast<const uint16_t *>(full_path));
 }
 
-struct reachctl_notify_config_state
-{
-    int32_t posted;
-};
-
-static BOOL CALLBACK reachctl_notify_config_window_proc(HWND hwnd, LPARAM param)
-{
-    reachctl_notify_config_state *state = reinterpret_cast<reachctl_notify_config_state *>(param);
-
-    if (state == nullptr || hwnd == nullptr || !IsWindow(hwnd))
-    {
-        return TRUE;
-    }
-
-    wchar_t class_name[64] = {};
-    GetClassNameW(hwnd, class_name, 64);
-
-    if (lstrcmpiW(class_name, L"ReachPlatformWindow") != 0)
-    {
-        return TRUE;
-    }
-
-    if (PostMessageW(hwnd, REACH_WM_CONFIG_CHANGED, 0, 0))
-    {
-        state->posted = 1;
-        return FALSE;
-    }
-
-    return TRUE;
-}
-
 reach_result reachctl_notify_config_changed(void)
 {
-    reachctl_notify_config_state state = {};
-    if (!EnumWindows(reachctl_notify_config_window_proc, reinterpret_cast<LPARAM>(&state)))
-    {
-        return state.posted ? REACH_OK : REACH_ERROR;
-    }
-
-    return state.posted ? REACH_OK : REACH_ERROR;
+    return reach_windows_notify_config_changed();
 }

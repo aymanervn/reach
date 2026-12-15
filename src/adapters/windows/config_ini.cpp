@@ -518,10 +518,17 @@ static void reach_config_store_destroy(reach_config_store *store)
     delete store;
 }
 
+struct reach_config_notify_state
+{
+    DWORD notified_pids[16];
+    size_t notified_count;
+    int32_t posted;
+};
+
 static BOOL CALLBACK reach_config_notify_window_proc(HWND hwnd, LPARAM param)
 {
-    int32_t *posted = reinterpret_cast<int32_t *>(param);
-    if (posted == nullptr || hwnd == nullptr || !IsWindow(hwnd))
+    reach_config_notify_state *state = reinterpret_cast<reach_config_notify_state *>(param);
+    if (state == nullptr || hwnd == nullptr || !IsWindow(hwnd))
     {
         return TRUE;
     }
@@ -533,19 +540,32 @@ static BOOL CALLBACK reach_config_notify_window_proc(HWND hwnd, LPARAM param)
         return TRUE;
     }
 
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    for (size_t index = 0; index < state->notified_count; ++index)
+    {
+        if (state->notified_pids[index] == pid)
+        {
+            return TRUE;
+        }
+    }
+
     if (PostMessageW(hwnd, REACH_WM_CONFIG_CHANGED, 0, 0))
     {
-        *posted = 1;
-        return FALSE;
+        state->posted = 1;
+        if (state->notified_count < 16)
+        {
+            state->notified_pids[state->notified_count++] = pid;
+        }
     }
     return TRUE;
 }
 
 reach_result reach_windows_notify_config_changed(void)
 {
-    int32_t posted = 0;
-    EnumWindows(reach_config_notify_window_proc, reinterpret_cast<LPARAM>(&posted));
-    return posted ? REACH_OK : REACH_ERROR;
+    reach_config_notify_state state = {};
+    EnumWindows(reach_config_notify_window_proc, reinterpret_cast<LPARAM>(&state));
+    return state.posted ? REACH_OK : REACH_ERROR;
 }
 
 reach_result reach_windows_create_config_store(const uint16_t *path,
