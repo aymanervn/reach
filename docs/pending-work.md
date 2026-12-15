@@ -62,6 +62,7 @@ Open items only.
 - Separate bar visuals from HWND movement and window push on one physical timeline.
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Switcher, Clipboard, Settings controls, caret, loaders, marquee.
 - Remove obsolete APIs, tracks, timers and sampled render state as each consumer completes.
+- Stage samples on the CPU while two tracks with different start times drive one tile (`stage_render.cpp:963`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:732`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
 
 ## Not important
 
