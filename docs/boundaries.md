@@ -40,6 +40,8 @@
 
 ## Confirmed workarounds
 
+Each workaround lives in a function named for what it does, listed here by symbol.
+
 - The Quick Settings Project tile injects Win+P (`reach_system_controls_open_project_menu`); Windows has no API for that flyout.
 - DWM draws host backdrop brushes black until the shell publishes the session WNF state `WNF_IMSN_TRANSPARENCYPOLICY`, which only Explorer's immersive shell does; the compat host publishes it from the transparency, high-contrast and battery-saver state (`reach_explorer_desktop_compat_publish_transparency_policy`).
 - Stage's live thumbnails come from the undocumented `dwmapi` ordinal 147 (`DwmpCreateSharedThumbnailVisual`) as DirectComposition visuals the compositor animates; its properties are fixed at creation. Without it Stage keeps classic DWM thumbnails moved per frame (`render_d2d_thumbnail.cpp`).

@@ -53,7 +53,7 @@ core ← protocol ← ports ← services ← features
 - The project is in a stabilization phase: a change fixes one scoped bug and records architectural violations it finds. Repo-wide cleanup is not open until the maintainer opens it.
 - When evidence conflicts or a choice would materially change the architecture, explain it and ask the maintainer.
 - For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the maintainer confirms it on a deployed build.
-- Comments are banned in all code, including tests, tools and build files. The only exception is a comment that names a workaround the user explicitly allowed. Ask before writing it; each permission covers that one comment at that time and never extends to another place, task or later edit.
+- Comments are banned in all code, including tests, tools and build files, because they drift from the code and LLMs trust them over it. The only exception is the generator banner at the top of a generated file; `third_party/` is not Reach code. Workarounds are recorded by symbol name in "Confirmed workarounds" in `docs/boundaries.md`, never in comments.
 
 ## Verification
 
