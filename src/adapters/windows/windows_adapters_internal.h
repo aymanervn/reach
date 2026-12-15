@@ -63,7 +63,7 @@ extern "C"
     } reach_shell_registration_status;
 
     void *reach_windows_desktop_compat_background_window(void);
-    void reach_windows_desktop_compat_set_display_callback(void (*callback)(void *user),
+    void reach_windows_desktop_compat_set_display_callback(void (*callback_on_worker)(void *user),
                                                            void *user);
 
     reach_result reach_windows_create_platform_window(uint32_t window_flags,

@@ -397,8 +397,8 @@ reach_result reach_windows_create_installed_apps(reach_installed_apps_port *out_
     out_port->ops.enumerate = reach_windows_installed_apps_enumerate;
     out_port->ops.uninstall = reach_windows_installed_apps_uninstall;
     out_port->ops.manage = reach_windows_installed_apps_manage;
-    out_port->ops.thread_attach = reach_windows_installed_apps_thread_attach;
-    out_port->ops.thread_detach = reach_windows_installed_apps_thread_detach;
+    out_port->ops.thread_attach_on_worker = reach_windows_installed_apps_thread_attach;
+    out_port->ops.thread_detach_on_worker = reach_windows_installed_apps_thread_detach;
     out_port->ops.destroy = reach_windows_installed_apps_destroy;
     return REACH_OK;
 }

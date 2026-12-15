@@ -223,7 +223,7 @@ static void reach_search_service_lane_main(reach_search_service *service, reach_
 }
 
 reach_result reach_search_service_create(reach_search_provider_port provider,
-                                         void (*notify)(void *user), void *notify_user,
+                                         void (*notify_any_thread)(void *user), void *notify_user,
                                          reach_search_service **out_service)
 {
     if (out_service == nullptr)
@@ -236,7 +236,7 @@ reach_result reach_search_service_create(reach_search_provider_port provider,
         return REACH_ERROR;
     }
     service->provider = provider;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
     return REACH_OK;

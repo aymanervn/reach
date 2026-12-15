@@ -75,7 +75,7 @@ static void reach_crash_report_format_id(const GUID &guid, DWORD age, char *out_
              guid.Data4[7], (unsigned long)age);
 }
 
-int32_t reach_crash_report_build_id(char *out_id, size_t capacity)
+int32_t reach_crash_report_build_id_any_thread(char *out_id, size_t capacity)
 {
     if (out_id == nullptr || capacity < REACH_CRASH_REPORT_BUILD_ID_CAPACITY)
     {
@@ -404,7 +404,7 @@ static DWORD WINAPI reach_crash_report_run_proc(void *)
     FILETIME now = {};
     GetSystemTimeAsFileTime(&now);
     current.start_time = reach_crash_report_filetime(now);
-    reach_crash_report_build_id(current.build_id, sizeof(current.build_id));
+    reach_crash_report_build_id_any_thread(current.build_id, sizeof(current.build_id));
 
     int32_t keep = 0;
     if (has_previous)
@@ -449,6 +449,7 @@ static DWORD WINAPI reach_crash_report_run_proc(void *)
 
 void reach_crash_report_begin_run(void)
 {
+    REACH_ASSERT_UI_THREAD();
     HANDLE thread = CreateThread(nullptr, 0, reach_crash_report_run_proc, nullptr, 0, nullptr);
     if (thread != nullptr)
     {
@@ -462,6 +463,7 @@ void reach_crash_report_begin_run(void)
 
 void reach_crash_report_end_run(void)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_crash_report_run run = {};
     if (reach_crash_report_read_run(&run) && run.process_id == GetCurrentProcessId())
     {

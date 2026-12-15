@@ -11,7 +11,7 @@ extern "C"
 
 #define REACH_CRASH_REPORT_BUILD_ID_CAPACITY 48u
 
-    int32_t reach_crash_report_build_id(char *out_id, size_t capacity);
+    int32_t reach_crash_report_build_id_any_thread(char *out_id, size_t capacity);
 
     void reach_crash_report_begin_run(void);
 

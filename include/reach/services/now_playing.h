@@ -38,7 +38,8 @@ extern "C"
     } reach_now_playing_snapshot;
 
     reach_result reach_now_playing_service_create(reach_media_controls_port media_controls,
-                                                  void (*notify)(void *user), void *notify_user,
+                                                  void (*notify_any_thread)(void *user),
+                                                  void *notify_user,
                                                   reach_now_playing_service **out_service);
     void reach_now_playing_service_destroy(reach_now_playing_service *service);
     reach_result reach_now_playing_service_start(reach_now_playing_service *service);

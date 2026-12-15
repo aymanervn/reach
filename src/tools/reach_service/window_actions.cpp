@@ -92,6 +92,7 @@ void reach_window_management_set_event_thread(DWORD thread_id)
 
 void reach_window_management_note_window_event(HWND hwnd)
 {
+    REACH_ASSERT(g_window_event_thread_id == 0 || GetCurrentThreadId() == g_window_event_thread_id);
     AcquireSRWLockShared(&g_window_waiter_lock);
     for (const reach_window_waiter &waiter : g_window_waiters)
     {
@@ -338,8 +339,8 @@ static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exa
     }
     BringWindowToTop(target);
 
-    if (reach_window_take_foreground(target,
-                                     REACH_WINDOW_FOCUS_RAISE | REACH_WINDOW_FOCUS_KEYBOARD))
+    if (reach_window_take_foreground_any_thread(target, REACH_WINDOW_FOCUS_RAISE |
+                                                            REACH_WINDOW_FOCUS_KEYBOARD))
     {
         return REACH_OK;
     }
@@ -418,7 +419,7 @@ reach_result reach_window_management_leave_game_to_desktop(HWND game)
         return REACH_ERROR;
     }
 
-    if (!reach_window_take_foreground(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
+    if (!reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
     {
         reach_window_action_state state = reach_window_management_capture_state(game);
         reach_window_management_log_failure("leave_game.foreground", game, &state, &state);

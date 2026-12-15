@@ -105,10 +105,10 @@ static void reach_config_watch_close(reach_windows_config_watch *watch)
 }
 
 reach_result reach_windows_config_watch_create(const uint16_t *config_path,
-                                               void (*changed)(void *user), void *user,
+                                               void (*changed_on_worker)(void *user), void *user,
                                                reach_windows_config_watch **out_watch)
 {
-    if (config_path == nullptr || changed == nullptr || out_watch == nullptr)
+    if (config_path == nullptr || changed_on_worker == nullptr || out_watch == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -127,7 +127,7 @@ reach_result reach_windows_config_watch_create(const uint16_t *config_path,
         return REACH_ERROR;
     }
     watch->file_name = path.substr(slash + 1);
-    watch->changed = changed;
+    watch->changed = changed_on_worker;
     watch->user = user;
     watch->directory =
         CreateFileW(path.substr(0, slash).c_str(), FILE_LIST_DIRECTORY,

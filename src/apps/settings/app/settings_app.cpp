@@ -117,7 +117,7 @@ struct reach_settings_update_worker
 
 struct reach_settings_app
 {
-    reach_settings_app_notify_fn notify;
+    reach_settings_app_notify_fn_any_thread notify;
     void *notify_user;
     reach_platform_window_port window;
     reach_render_device *render_device;
@@ -141,7 +141,6 @@ struct reach_settings_app
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
-    std::thread::id ui_thread;
     reach_windows_config_watch *config_watch;
     std::atomic<uint32_t> system_controls_change_flags;
     reach_settings_model model;
@@ -671,7 +670,7 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
 }
 
-static void reach_settings_on_config_file_changed(void *user)
+static void reach_settings_on_config_file_changed_on_worker(void *user)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (app != nullptr && app->config_service != nullptr)
@@ -766,16 +765,17 @@ static void reach_settings_save_top_bar_config(reach_settings_app *app)
     (void)reach_config_service_set_top_bar(app->config_service, &settings);
 }
 
-static void reach_settings_async_notify(void *user);
+static void reach_settings_async_notify_any_thread(void *user);
 
-static void reach_settings_on_config_service_event(void *user, reach_config_service_event event)
+static void reach_settings_on_config_service_event_any_thread(void *user,
+                                                              reach_config_service_event event)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (event == REACH_CONFIG_SERVICE_SNAPSHOT_CHANGED && app != nullptr &&
-        std::this_thread::get_id() != app->ui_thread)
+        !reach_ui_thread_is_current())
     {
         app->config_refresh.store(1);
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
     else if (event == REACH_CONFIG_SERVICE_PERSISTED)
     {
@@ -787,13 +787,14 @@ static void reach_settings_on_config_service_event(void *user, reach_config_serv
     }
 }
 
-static void reach_settings_update_progress(void *user, reach_windows_update_progress progress)
+static void reach_settings_update_progress_on_worker(void *user,
+                                                     reach_windows_update_progress progress)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (app != nullptr)
     {
         app->update_worker.progress_state = (int32_t)progress;
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -853,9 +854,9 @@ static void reach_settings_update_worker_main(reach_settings_app *app)
             else if (work == REACH_SETTINGS_UPDATE_WORK_INSTALL &&
                      app->windows_update.install != nullptr)
             {
-                result = app->windows_update.install(app->windows_update.userdata, selected.get(),
-                                                     selected_count, reach_settings_update_progress,
-                                                     app, operation.get());
+                result = app->windows_update.install(
+                    app->windows_update.userdata, selected.get(), selected_count,
+                    reach_settings_update_progress_on_worker, app, operation.get());
             }
             else if (work == REACH_SETTINGS_UPDATE_WORK_VERIFY &&
                      app->windows_update.verify != nullptr)
@@ -919,7 +920,7 @@ static void reach_settings_update_worker_main(reach_settings_app *app)
             worker->completed = 1;
             worker->in_flight = 0;
         }
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -1190,14 +1191,14 @@ static void reach_settings_apply_result(reach_settings_app *app)
     app->dirty = 1;
 }
 
-static void reach_settings_reach_progress(void *user, uint64_t received, uint64_t total)
+static void reach_settings_reach_progress_on_worker(void *user, uint64_t received, uint64_t total)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (app != nullptr)
     {
         app->reach_worker.received = received;
         app->reach_worker.total = total;
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -1235,7 +1236,7 @@ static void reach_settings_reach_worker_main(reach_settings_app *app)
         else if (work == REACH_SETTINGS_REACH_WORK_DOWNLOAD && app->app_update.download != nullptr)
         {
             result = app->app_update.download(app->app_update.userdata, url, digest, dest,
-                                              reach_settings_reach_progress, app);
+                                              reach_settings_reach_progress_on_worker, app);
         }
 
         {
@@ -1246,7 +1247,7 @@ static void reach_settings_reach_worker_main(reach_settings_app *app)
             worker->completed = 1;
             worker->in_flight = 0;
         }
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -1458,7 +1459,7 @@ static void reach_settings_startup_worker_main(reach_settings_app *app)
             worker->work_result = result;
             worker->list = list;
         }
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -1630,7 +1631,7 @@ static void reach_settings_apply_startup_result(reach_settings_app *app)
     app->dirty = 1;
 }
 
-static void reach_settings_async_notify(void *user)
+static void reach_settings_async_notify_any_thread(void *user)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (app != nullptr)
@@ -1662,13 +1663,13 @@ static void reach_settings_apply_bluetooth_radio(reach_settings_app *app,
     }
 }
 
-static void reach_settings_on_system_controls_changed(void *user, uint32_t change_flags)
+static void reach_settings_on_system_controls_changed_any_thread(void *user, uint32_t change_flags)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
     if (app != nullptr && change_flags != 0)
     {
         app->system_controls_change_flags.fetch_or(change_flags);
-        reach_settings_async_notify(app);
+        reach_settings_async_notify_any_thread(app);
     }
 }
 
@@ -2895,7 +2896,8 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
 }
 
 reach_result reach_settings_app_create(reach_settings_app **out_app,
-                                       reach_settings_app_notify_fn notify, void *notify_user)
+                                       reach_settings_app_notify_fn_any_thread notify,
+                                       void *notify_user)
 {
     if (out_app == nullptr)
     {
@@ -2910,7 +2912,7 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     }
     app->notify = notify;
     app->notify_user = notify_user;
-    app->ui_thread = std::this_thread::get_id();
+    reach_ui_thread_bind();
     app->theme = *reach_theme_default();
     reach_settings_model_init(&app->model);
 
@@ -2954,7 +2956,8 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     {
         if (reach_icon_service_create(icon_provider, &app->icon_service) == REACH_OK)
         {
-            reach_icon_service_set_notify(app->icon_service, reach_settings_async_notify, app);
+            reach_icon_service_set_notify(app->icon_service, reach_settings_async_notify_any_thread,
+                                          app);
         }
         else if (icon_provider.ops.destroy != nullptr)
         {
@@ -2971,8 +2974,8 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     if (installed_apps_result == REACH_OK)
     {
         installed_apps_result = reach_installed_apps_service_create(
-            installed_apps_port, installed_apps_launcher, reach_settings_async_notify, app,
-            &app->installed_apps_service);
+            installed_apps_port, installed_apps_launcher, reach_settings_async_notify_any_thread,
+            app, &app->installed_apps_service);
     }
     if (installed_apps_result != REACH_OK)
     {
@@ -2988,19 +2991,20 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     (void)reach_windows_create_system_controls(&app->system_controls);
     reach_audio_volume_port settings_audio_volume = {};
     (void)reach_system_status_create(settings_audio_volume, app->system_controls,
-                                     reach_settings_async_notify, app, &app->system_status);
+                                     reach_settings_async_notify_any_thread, app,
+                                     &app->system_status);
 
     reach_wifi_port wifi_port = {};
     if (reach_windows_create_wifi(&wifi_port) == REACH_OK)
     {
-        (void)reach_wifi_service_create(wifi_port, reach_settings_async_notify, app,
+        (void)reach_wifi_service_create(wifi_port, reach_settings_async_notify_any_thread, app,
                                         &app->wifi_service);
     }
     reach_bluetooth_port bluetooth_port = {};
     if (reach_windows_create_bluetooth(&bluetooth_port) == REACH_OK)
     {
-        (void)reach_bluetooth_service_create(bluetooth_port, reach_settings_async_notify, app,
-                                             &app->bluetooth_service);
+        (void)reach_bluetooth_service_create(bluetooth_port, reach_settings_async_notify_any_thread,
+                                             app, &app->bluetooth_service);
     }
 
     if (reach_windows_create_user_account(&app->user_account) == REACH_OK &&
@@ -3017,11 +3021,13 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     uint16_t config_path[260] = {};
     if (reach_windows_default_config_path(config_path, 260) == REACH_OK &&
         reach_windows_create_config_store(config_path, &app->config_store) == REACH_OK &&
-        reach_config_service_create(app->config_store, reach_settings_on_config_service_event, app,
+        reach_config_service_create(app->config_store,
+                                    reach_settings_on_config_service_event_any_thread, app,
                                     &app->config_service) == REACH_OK)
     {
-        if (reach_windows_config_watch_create(config_path, reach_settings_on_config_file_changed,
-                                              app, &app->config_watch) != REACH_OK)
+        if (reach_windows_config_watch_create(config_path,
+                                              reach_settings_on_config_file_changed_on_worker, app,
+                                              &app->config_watch) != REACH_OK)
         {
             reach_log_error("Could not watch the Reach config; Settings will not update live.");
         }
@@ -3062,8 +3068,9 @@ reach_result reach_settings_app_start(reach_settings_app *app)
     app->dirty = 1;
     if (app->system_controls.start_watching != nullptr)
     {
-        (void)app->system_controls.start_watching(app->system_controls.userdata,
-                                                  reach_settings_on_system_controls_changed, app);
+        (void)app->system_controls.start_watching(
+            app->system_controls.userdata, reach_settings_on_system_controls_changed_any_thread,
+            app);
     }
     reach_settings_request_bluetooth_radio(app);
     if (!reach_settings_schedule_resume(app))

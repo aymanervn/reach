@@ -81,7 +81,7 @@ static void reach_hang_guard_report(void)
 {
     int32_t restart = reach_hang_guard_allow_restart();
     wchar_t name[96] = {};
-    int written = reach_crash_dump_write_snapshot(name, 96);
+    int written = reach_crash_dump_write_snapshot_any_thread(name, 96);
 
     char message[256] = {};
     snprintf(message, sizeof(message), "hang thread=%lu action=%s dump=%ls",

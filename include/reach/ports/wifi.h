@@ -17,15 +17,15 @@ extern "C"
 #define REACH_WIFI_CHANGE_SCAN_FAILED (1u << 3)
 #define REACH_WIFI_CHANGE_CONNECTION (1u << 4)
 
-    typedef void (*reach_wifi_change_callback)(void *user, uint32_t change_flags);
+    typedef void (*reach_wifi_change_callback_any_thread)(void *user, uint32_t change_flags);
 
     typedef struct reach_wifi_port
     {
         void *userdata;
 
-        void (*thread_attach)(void *userdata);
+        void (*thread_attach_on_worker)(void *userdata);
 
-        void (*thread_detach)(void *userdata);
+        void (*thread_detach_on_worker)(void *userdata);
 
         reach_result (*get_radio_state)(void *userdata, reach_wifi_radio_state *out_state);
 
@@ -42,7 +42,8 @@ extern "C"
 
         reach_result (*forget)(void *userdata, const uint16_t *ssid);
 
-        reach_result (*start_watching)(void *userdata, reach_wifi_change_callback callback,
+        reach_result (*start_watching)(void *userdata,
+                                       reach_wifi_change_callback_any_thread callback,
                                        void *callback_user);
 
         void (*stop_watching)(void *userdata);

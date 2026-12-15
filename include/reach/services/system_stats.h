@@ -32,7 +32,7 @@ extern "C"
     } reach_system_stats_snapshot;
 
     reach_result reach_system_stats_create(reach_system_stats_port source,
-                                           void (*notify)(void *user), void *notify_user,
+                                           void (*notify_any_thread)(void *user), void *notify_user,
                                            reach_system_stats **out_service);
     void reach_system_stats_destroy(reach_system_stats *service);
 

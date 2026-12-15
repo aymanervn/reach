@@ -29,7 +29,7 @@ struct reach_wifi_adapter
     HANDLE wlan;
     GUID interface_guid;
     int32_t has_interface;
-    reach_wifi_change_callback callback;
+    reach_wifi_change_callback_any_thread callback;
     void *callback_user;
     DWORD main_thread_id;
     std::mutex mutex;
@@ -574,7 +574,8 @@ static reach_result reach_wifi_forget(void *userdata, const uint16_t *ssid)
     return result == ERROR_SUCCESS ? REACH_OK : REACH_ERROR;
 }
 
-static reach_result reach_wifi_start_watching(void *userdata, reach_wifi_change_callback callback,
+static reach_result reach_wifi_start_watching(void *userdata,
+                                              reach_wifi_change_callback_any_thread callback,
                                               void *callback_user)
 {
     reach_wifi_adapter *adapter = static_cast<reach_wifi_adapter *>(userdata);
@@ -650,8 +651,8 @@ reach_result reach_windows_create_wifi(reach_wifi_port *out_port)
     (void)reach_wifi_refresh_interface(adapter);
 
     out_port->userdata = adapter;
-    out_port->thread_attach = reach_wifi_thread_attach;
-    out_port->thread_detach = reach_wifi_thread_detach;
+    out_port->thread_attach_on_worker = reach_wifi_thread_attach;
+    out_port->thread_detach_on_worker = reach_wifi_thread_detach;
     out_port->get_radio_state = reach_wifi_get_radio_state;
     out_port->set_radio_enabled = reach_wifi_set_radio_enabled;
     out_port->start_scan = reach_wifi_start_scan;

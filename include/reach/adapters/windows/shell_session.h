@@ -16,7 +16,7 @@ extern "C"
 
     reach_result reach_windows_shell_session_claim(void);
 
-    reach_result reach_windows_shell_session_register(void *hwnd);
+    reach_result reach_windows_shell_session_register_any_thread(void *hwnd);
 
     void reach_windows_shell_session_fall_back(void);
 

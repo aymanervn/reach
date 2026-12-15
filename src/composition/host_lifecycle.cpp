@@ -3,7 +3,8 @@
 #include <memory>
 #include <new>
 
-static void reach_host_on_config_service_ready(void *user, reach_config_service_event event)
+static void reach_host_on_config_service_ready_any_thread(void *user,
+                                                          reach_config_service_event event)
 {
     reach_host *host = static_cast<reach_host *>(user);
     if (host == nullptr)
@@ -24,36 +25,38 @@ static void reach_host_on_config_service_ready(void *user, reach_config_service_
 
 static void reach_host_on_foreground_changed(void *user)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_FOREGROUND_CHANGED);
 }
 
-static void reach_host_on_system_status_ready(void *user)
+static void reach_host_on_system_status_ready_any_thread(void *user)
 {
     reach_host_post_feature_work_ready(static_cast<reach_host *>(user));
 }
 
-static void reach_host_on_system_stats_ready(void *user)
+static void reach_host_on_system_stats_ready_any_thread(void *user)
 {
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_SYSTEM_STATS_CHANGED);
 }
 
-static void reach_host_on_search_service_ready(void *user)
+static void reach_host_on_search_service_ready_any_thread(void *user)
 {
     reach_host_post_feature_work_ready(static_cast<reach_host *>(user));
 }
 
-static void reach_host_on_icon_service_ready(void *user)
+static void reach_host_on_icon_service_ready_any_thread(void *user)
 {
     reach_host_post_feature_work_ready(static_cast<reach_host *>(user));
 }
 
-static void reach_host_on_app_control_notify(void *user)
+static void reach_host_on_app_control_notify_any_thread(void *user)
 {
     reach_host_request_update(static_cast<reach_host *>(user));
 }
 
 static void reach_host_on_tray_changed(void *user)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host *host = static_cast<reach_host *>(user);
     if (!reach_host_game_mode_enabled(host))
     {
@@ -63,16 +66,18 @@ static void reach_host_on_tray_changed(void *user)
 
 static void reach_host_on_feature_update_requested(void *user)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host_request_update(static_cast<reach_host *>(user));
 }
 
-static void reach_host_on_now_playing_ready(void *user)
+static void reach_host_on_now_playing_ready_any_thread(void *user)
 {
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_NOW_PLAYING_CHANGED);
 }
 
 static void reach_host_on_input_language_changed(void *user)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED);
 }
 
@@ -436,6 +441,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                  reach_host_dependencies *owned_dependencies,
                                                  reach_host **out_shell)
 {
+    reach_ui_thread_bind();
     REACH_ASSERT(owned_dependencies != nullptr);
     if (out_shell == nullptr || owned_dependencies == nullptr)
     {
@@ -496,7 +502,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->config_store = dependencies->config_store;
     host->config_service = nullptr;
-    if (reach_config_service_create(host->config_store, reach_host_on_config_service_ready, host,
+    if (reach_config_service_create(host->config_store,
+                                    reach_host_on_config_service_ready_any_thread, host,
                                     &host->config_service) != REACH_OK)
     {
         result = REACH_ERROR;
@@ -527,7 +534,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->search_provider = dependencies->search_provider;
     host->search_service = nullptr;
-    if (reach_search_service_create(host->search_provider, reach_host_on_search_service_ready, host,
+    if (reach_search_service_create(host->search_provider,
+                                    reach_host_on_search_service_ready_any_thread, host,
                                     &host->search_service) != REACH_OK)
     {
         result = REACH_ERROR;
@@ -537,7 +545,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->app_control = nullptr;
     if (reach_app_control_create(host->app_launcher, host->terminal_launcher,
                                  dependencies->explorer_service, host->window_manager,
-                                 reach_host_on_app_control_notify, host,
+                                 reach_host_on_app_control_notify_any_thread, host,
                                  &host->app_control) != REACH_OK)
     {
         result = REACH_ERROR;
@@ -552,7 +560,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
-    reach_icon_service_set_notify(host->icon_service, reach_host_on_icon_service_ready, host);
+    reach_icon_service_set_notify(host->icon_service, reach_host_on_icon_service_ready_any_thread,
+                                  host);
 
     host->wallpaper_service = dependencies->wallpaper_service;
     host->wallpaper_surface = dependencies->wallpaper_surface;
@@ -573,14 +582,14 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->system_controls = dependencies->system_controls;
     host->system_status = nullptr;
     if (reach_system_status_create(host->audio_volume, host->system_controls,
-                                   reach_host_on_system_status_ready, host,
+                                   reach_host_on_system_status_ready_any_thread, host,
                                    &host->system_status) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->wifi_service = nullptr;
-    if (reach_wifi_service_create(dependencies->wifi, reach_host_on_system_status_ready, host,
-                                  &host->wifi_service) != REACH_OK)
+    if (reach_wifi_service_create(dependencies->wifi, reach_host_on_system_status_ready_any_thread,
+                                  host, &host->wifi_service) != REACH_OK)
     {
         if (dependencies->wifi.destroy != nullptr)
         {
@@ -589,8 +598,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->bluetooth_service = nullptr;
-    if (reach_bluetooth_service_create(dependencies->bluetooth, reach_host_on_system_status_ready,
-                                       host, &host->bluetooth_service) != REACH_OK)
+    if (reach_bluetooth_service_create(dependencies->bluetooth,
+                                       reach_host_on_system_status_ready_any_thread, host,
+                                       &host->bluetooth_service) != REACH_OK)
     {
         if (dependencies->bluetooth.destroy != nullptr)
         {
@@ -599,7 +609,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->recycle_bin = nullptr;
-    if (reach_recycle_bin_create(dependencies->recycle_bin, reach_host_on_system_status_ready, host,
+    if (reach_recycle_bin_create(dependencies->recycle_bin,
+                                 reach_host_on_system_status_ready_any_thread, host,
                                  &host->recycle_bin) != REACH_OK)
     {
         if (dependencies->recycle_bin.ops.destroy != nullptr)
@@ -609,8 +620,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->profile_service = nullptr;
-    if (reach_profile_service_create(dependencies->user_account, reach_host_on_system_status_ready,
-                                     host, &host->profile_service) != REACH_OK)
+    if (reach_profile_service_create(dependencies->user_account,
+                                     reach_host_on_system_status_ready_any_thread, host,
+                                     &host->profile_service) != REACH_OK)
     {
         if (dependencies->user_account.ops.destroy != nullptr)
         {
@@ -619,8 +631,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->system_stats = nullptr;
-    if (reach_system_stats_create(dependencies->system_stats, reach_host_on_system_stats_ready,
-                                  host, &host->system_stats) != REACH_OK)
+    if (reach_system_stats_create(dependencies->system_stats,
+                                  reach_host_on_system_stats_ready_any_thread, host,
+                                  &host->system_stats) != REACH_OK)
     {
         if (dependencies->system_stats.ops.destroy != nullptr)
         {
@@ -652,8 +665,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->clipboard = dependencies->clipboard;
     host->screen_capture = dependencies->screen_capture;
     host->now_playing_service = nullptr;
-    if (reach_now_playing_service_create(host->media_controls, reach_host_on_now_playing_ready,
-                                         host, &host->now_playing_service) != REACH_OK)
+    if (reach_now_playing_service_create(host->media_controls,
+                                         reach_host_on_now_playing_ready_any_thread, host,
+                                         &host->now_playing_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
@@ -758,6 +772,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
 
 void reach_host_destroy(reach_host *host)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host == nullptr)
     {
         return;
@@ -858,14 +873,15 @@ static reach_result reach_host_start_runtime(reach_host *host)
     {
         host->started_ports.system_controls =
             host->system_controls.start_watching(host->system_controls.userdata,
-                                                 reach_host_on_system_controls_changed,
+                                                 reach_host_on_system_controls_changed_any_thread,
                                                  host) == REACH_OK;
     }
     if (host->audio_volume.start_watching != nullptr)
     {
         host->started_ports.audio_volume =
             host->audio_volume.start_watching(host->audio_volume.userdata,
-                                              reach_host_on_audio_volume_changed, host) == REACH_OK;
+                                              reach_host_on_audio_volume_changed_any_thread,
+                                              host) == REACH_OK;
     }
     reach_system_status_refresh_audio(host->system_status);
     host->started_ports.input_language =
@@ -914,6 +930,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
 
 reach_result reach_host_start(reach_host *host)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -932,6 +949,7 @@ reach_result reach_host_start(reach_host *host)
 
 reach_result reach_host_stop(reach_host *host)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;

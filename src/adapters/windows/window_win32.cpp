@@ -810,7 +810,7 @@ static reach_result reach_platform_window_show(reach_platform_window *window)
     }
     else
     {
-        (void)reach_window_take_foreground(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
+        (void)reach_window_take_foreground_any_thread(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
     }
     return REACH_OK;
 }
@@ -1068,7 +1068,7 @@ static reach_result reach_platform_window_take_keyboard_focus(reach_platform_win
     {
         return REACH_INVALID_ARGUMENT;
     }
-    (void)reach_window_take_foreground(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
+    (void)reach_window_take_foreground_any_thread(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
     return GetForegroundWindow() == window->hwnd ? REACH_OK : REACH_ERROR;
 }
 
@@ -1092,7 +1092,7 @@ static reach_result reach_platform_window_raise(reach_platform_window *window)
     int show_command = IsIconic(window->hwnd) ? SW_RESTORE : SW_SHOW;
     ShowWindow(window->hwnd, show_command);
     BringWindowToTop(window->hwnd);
-    (void)reach_window_take_foreground(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
+    (void)reach_window_take_foreground_any_thread(window->hwnd, REACH_WINDOW_FOCUS_KEYBOARD);
 
     return IsWindow(window->hwnd) ? REACH_OK : REACH_ERROR;
 }

@@ -28,7 +28,7 @@ struct reach_media_controls_adapter
     int32_t stop_requested;
     int32_t resubscribe_requested;
     DWORD main_thread_id;
-    reach_media_controls_change_callback callback;
+    reach_media_controls_change_callback_any_thread callback;
     void *callback_user;
 };
 
@@ -156,7 +156,7 @@ static void reach_media_controls_notify_changed(reach_media_controls_adapter *ad
         return;
     }
 
-    reach_media_controls_change_callback callback = nullptr;
+    reach_media_controls_change_callback_any_thread callback = nullptr;
     void *callback_user = nullptr;
     {
         std::lock_guard<std::mutex> lock(adapter->mutex);
@@ -776,9 +776,8 @@ static reach_result reach_media_controls_next_track(void *userdata)
     return reach_media_controls_with_current_session_on_worker(reach_media_controls_execute_next);
 }
 
-static reach_result
-reach_media_controls_start_watching(void *userdata, reach_media_controls_change_callback callback,
-                                    void *callback_user)
+static reach_result reach_media_controls_start_watching(
+    void *userdata, reach_media_controls_change_callback_any_thread callback, void *callback_user)
 {
     reach_media_controls_adapter *adapter = static_cast<reach_media_controls_adapter *>(userdata);
     if (adapter == nullptr || callback == nullptr)

@@ -302,7 +302,7 @@ static int32_t reach_window_manager_confirm_privileged_control_repair(reach_wind
     }
 
     HWND owner = reach_window_manager_prompt_owner();
-    (void)reach_window_take_foreground(owner, REACH_WINDOW_FOCUS_RAISE);
+    (void)reach_window_take_foreground_any_thread(owner, REACH_WINDOW_FOCUS_RAISE);
     int response = MessageBoxW(
         owner,
         L"Reach's privileged helper task is missing or points to a different installation. "
@@ -447,8 +447,8 @@ static void reach_window_manager_copy_shared_game_mode(reach_window_manager *man
     reach_window_manager_unlock(manager);
 }
 
-static void reach_window_manager_shared_callback(void *user,
-                                                 reach_service_shared_reader_event event)
+static void reach_window_manager_shared_callback_on_worker(void *user,
+                                                           reach_service_shared_reader_event event)
 {
     reach_window_manager *manager = static_cast<reach_window_manager *>(user);
     if (manager == nullptr)
@@ -494,7 +494,8 @@ static reach_result reach_window_manager_start(reach_window_manager *manager)
     }
 
     manager->dirty = 1;
-    (void)reach_service_shared_reader_subscribe(reach_window_manager_shared_callback, manager);
+    (void)reach_service_shared_reader_subscribe(reach_window_manager_shared_callback_on_worker,
+                                                manager);
     reach_window_manager_copy_shared_windows(manager);
     reach_window_manager_copy_shared_game_mode(manager);
     try

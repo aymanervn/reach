@@ -109,7 +109,8 @@ extern "C"
 
     typedef struct reach_windows_config_watch reach_windows_config_watch;
     reach_result reach_windows_config_watch_create(const uint16_t *config_path,
-                                                   void (*changed)(void *user), void *user,
+                                                   void (*changed_on_worker)(void *user),
+                                                   void *user,
                                                    reach_windows_config_watch **out_watch);
     void reach_windows_config_watch_destroy(reach_windows_config_watch *watch);
 

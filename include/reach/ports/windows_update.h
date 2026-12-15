@@ -16,8 +16,8 @@ extern "C"
         REACH_WINDOWS_UPDATE_PROGRESS_VERIFYING = 3
     } reach_windows_update_progress;
 
-    typedef void (*reach_windows_update_progress_callback)(void *user,
-                                                           reach_windows_update_progress progress);
+    typedef void (*reach_windows_update_progress_callback_on_worker)(
+        void *user, reach_windows_update_progress progress);
 
     typedef struct reach_windows_update_port
     {
@@ -27,7 +27,7 @@ extern "C"
         reach_result (*install)(void *userdata,
                                 const reach_windows_update_identity *selected_updates,
                                 size_t selected_update_count,
-                                reach_windows_update_progress_callback progress,
+                                reach_windows_update_progress_callback_on_worker progress,
                                 void *progress_user,
                                 reach_windows_update_operation_result *out_result);
         reach_result (*verify)(void *userdata,

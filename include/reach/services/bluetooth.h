@@ -34,7 +34,8 @@ extern "C"
     } reach_bluetooth_snapshot;
 
     reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
-                                                void (*notify)(void *user), void *notify_user,
+                                                void (*notify_any_thread)(void *user),
+                                                void *notify_user,
                                                 reach_bluetooth_service **out_service);
     void reach_bluetooth_service_destroy(reach_bluetooth_service *service);
     void reach_bluetooth_service_stop(reach_bluetooth_service *service);

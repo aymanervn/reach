@@ -22,7 +22,7 @@ struct reach_audio_volume_adapter
     size_t output_device_icon_count;
     int32_t com_initialized;
 
-    reach_audio_volume_change_callback callback;
+    reach_audio_volume_change_callback_any_thread callback;
     void *callback_user;
     DWORD main_thread_id;
     HANDLE watch_thread;
@@ -1202,9 +1202,8 @@ static void reach_audio_volume_stop_watching(void *userdata)
     adapter->main_thread_id = 0;
 }
 
-static reach_result reach_audio_volume_start_watching(void *userdata,
-                                                      reach_audio_volume_change_callback callback,
-                                                      void *callback_user)
+static reach_result reach_audio_volume_start_watching(
+    void *userdata, reach_audio_volume_change_callback_any_thread callback, void *callback_user)
 {
     reach_audio_volume_adapter *adapter = static_cast<reach_audio_volume_adapter *>(userdata);
     if (adapter == nullptr || callback == nullptr)

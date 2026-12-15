@@ -37,7 +37,7 @@ void reach_host_request_update(reach_host *host)
     }
 }
 
-void reach_host_on_system_controls_changed(void *user, uint32_t change_flags)
+void reach_host_on_system_controls_changed_any_thread(void *user, uint32_t change_flags)
 {
     reach_host *host = static_cast<reach_host *>(user);
     if (host != nullptr && change_flags != 0)
@@ -47,7 +47,7 @@ void reach_host_on_system_controls_changed(void *user, uint32_t change_flags)
     }
 }
 
-void reach_host_on_audio_volume_changed(void *user)
+void reach_host_on_audio_volume_changed_any_thread(void *user)
 {
     reach_host *host = static_cast<reach_host *>(user);
     if (host != nullptr)
@@ -64,7 +64,8 @@ static void reach_host_process_system_status_requests(reach_host *host)
     {
         system_flags &= ~REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS_OBSERVED;
         reach_brightness_state brightness = {};
-        if (reach_system_status_observed_brightness(host->system_status, &brightness) == REACH_OK)
+        if (reach_system_status_observed_brightness_any_thread(host->system_status, &brightness) ==
+            REACH_OK)
         {
             reach_host_show_brightness(host, &brightness);
         }
@@ -285,6 +286,7 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
 
 reach_result reach_host_update(reach_host *host, double delta_seconds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;

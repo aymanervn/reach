@@ -1149,5 +1149,6 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
 reach_result reach_host_handle_event(reach_host *host, const reach_ui_event *event)
 {
+    REACH_ASSERT_UI_THREAD();
     return reach_host_handle_surface_event(host, event, REACH_SURFACE_ID_INVALID);
 }

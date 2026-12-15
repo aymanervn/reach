@@ -19,7 +19,8 @@ extern "C"
     } reach_profile_snapshot;
 
     reach_result reach_profile_service_create(reach_user_account_port account,
-                                              void (*notify)(void *user), void *notify_user,
+                                              void (*notify_any_thread)(void *user),
+                                              void *notify_user,
                                               reach_profile_service **out_service);
     void reach_profile_service_stop(reach_profile_service *service);
     void reach_profile_service_destroy(reach_profile_service *service);

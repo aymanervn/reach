@@ -43,7 +43,7 @@ static void reach_profile_service_main(reach_profile_service *service)
 }
 
 reach_result reach_profile_service_create(reach_user_account_port account,
-                                          void (*notify)(void *user), void *notify_user,
+                                          void (*notify_any_thread)(void *user), void *notify_user,
                                           reach_profile_service **out_service)
 {
     if (out_service == nullptr)
@@ -57,7 +57,7 @@ reach_result reach_profile_service_create(reach_user_account_port account,
         return REACH_ERROR;
     }
     service->account = account;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     try
     {

@@ -1188,7 +1188,7 @@ struct journal_scope
 static reach_result install_elevated(reach_windows_update_adapter *adapter,
                                      const reach_windows_update_identity *selected,
                                      size_t selected_count,
-                                     reach_windows_update_progress_callback progress,
+                                     reach_windows_update_progress_callback_on_worker progress,
                                      void *progress_user,
                                      reach_windows_update_operation_result *result)
 {
@@ -1803,12 +1803,11 @@ struct temp_file_scope
     temp_file_scope &operator=(const temp_file_scope &) = delete;
 };
 
-static reach_result request_elevated_install(reach_windows_update_adapter *adapter,
-                                             const reach_windows_update_identity *selected,
-                                             size_t selected_count,
-                                             reach_windows_update_progress_callback progress,
-                                             void *progress_user,
-                                             reach_windows_update_operation_result *result)
+static reach_result
+request_elevated_install(reach_windows_update_adapter *adapter,
+                         const reach_windows_update_identity *selected, size_t selected_count,
+                         reach_windows_update_progress_callback_on_worker progress,
+                         void *progress_user, reach_windows_update_operation_result *result)
 {
     if (selected == nullptr || selected_count == 0 ||
         selected_count > REACH_WINDOWS_UPDATE_MAX_UPDATES || result == nullptr)
@@ -1944,7 +1943,8 @@ static reach_result request_elevated_install(reach_windows_update_adapter *adapt
 }
 
 static reach_result install(void *userdata, const reach_windows_update_identity *selected,
-                            size_t selected_count, reach_windows_update_progress_callback progress,
+                            size_t selected_count,
+                            reach_windows_update_progress_callback_on_worker progress,
                             void *progress_user, reach_windows_update_operation_result *result)
 {
     if (selected == nullptr || selected_count == 0 ||

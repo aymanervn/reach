@@ -34,8 +34,9 @@ extern "C"
         int32_t command_succeeded;
     } reach_wifi_snapshot;
 
-    reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify)(void *user),
-                                           void *notify_user, reach_wifi_service **out_service);
+    reach_result reach_wifi_service_create(reach_wifi_port port,
+                                           void (*notify_any_thread)(void *user), void *notify_user,
+                                           reach_wifi_service **out_service);
     void reach_wifi_service_destroy(reach_wifi_service *service);
     void reach_wifi_service_stop(reach_wifi_service *service);
 

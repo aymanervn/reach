@@ -145,7 +145,7 @@ static DWORD WINAPI reach_crash_dump_thread_main(void *)
     return 0;
 }
 
-int reach_crash_dump_write_snapshot(wchar_t *out_name, size_t name_count)
+int reach_crash_dump_write_snapshot_any_thread(wchar_t *out_name, size_t name_count)
 {
     if (reach_crash_dump_claimed != 0)
     {
@@ -247,7 +247,8 @@ void reach_crash_dump_install(const char *process_name)
     }
 
     reach_crash_dump_resolve_directory();
-    if (!reach_crash_report_build_id(reach_crash_dump_build, sizeof(reach_crash_dump_build)))
+    if (!reach_crash_report_build_id_any_thread(reach_crash_dump_build,
+                                                sizeof(reach_crash_dump_build)))
     {
         strcpy_s(reach_crash_dump_build, "unknown");
     }

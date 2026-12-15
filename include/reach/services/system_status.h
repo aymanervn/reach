@@ -52,8 +52,8 @@ extern "C"
 
     reach_result reach_system_status_create(reach_audio_volume_port audio_volume,
                                             reach_system_controls_port system_controls,
-                                            void (*notify)(void *user), void *notify_user,
-                                            reach_system_status **out_service);
+                                            void (*notify_any_thread)(void *user),
+                                            void *notify_user, reach_system_status **out_service);
     void reach_system_status_destroy(reach_system_status *service);
 
     void reach_system_status_stop(reach_system_status *service);
@@ -92,8 +92,9 @@ extern "C"
     reach_result reach_system_status_set_brightness(reach_system_status *service, float level);
     reach_result reach_system_status_step_brightness(reach_system_status *service, float delta,
                                                      reach_brightness_state *out_state);
-    reach_result reach_system_status_observed_brightness(const reach_system_status *service,
-                                                         reach_brightness_state *out_state);
+    reach_result
+    reach_system_status_observed_brightness_any_thread(const reach_system_status *service,
+                                                       reach_brightness_state *out_state);
 
     reach_system_status_bluetooth_outcome
     reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t enabled);

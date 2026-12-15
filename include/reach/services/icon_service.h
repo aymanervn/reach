@@ -18,8 +18,8 @@ extern "C"
 
     void reach_icon_service_stop(reach_icon_service *service);
 
-    void reach_icon_service_set_notify(reach_icon_service *service, void (*notify)(void *user),
-                                       void *notify_user);
+    void reach_icon_service_set_notify(reach_icon_service *service,
+                                       void (*notify_any_thread)(void *user), void *notify_user);
 
     uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path,
                                     int32_t size_px);

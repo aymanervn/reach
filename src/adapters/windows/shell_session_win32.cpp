@@ -168,7 +168,7 @@ void reach_windows_shell_session_start_health_timer(void)
     }
 }
 
-reach_result reach_windows_shell_session_register(void *hwnd)
+reach_result reach_windows_shell_session_register_any_thread(void *hwnd)
 {
     if (hwnd == nullptr)
     {

@@ -147,7 +147,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     reach_result claim = reach_windows_shell_session_claim();
     reach_windows_shell_session_start_health_timer();
     char build_id[REACH_CRASH_REPORT_BUILD_ID_CAPACITY] = {};
-    if (!reach_crash_report_build_id(build_id, sizeof(build_id)))
+    if (!reach_crash_report_build_id_any_thread(build_id, sizeof(build_id)))
     {
         strcpy_s(build_id, "unknown");
     }

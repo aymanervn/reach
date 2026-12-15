@@ -66,7 +66,7 @@ struct reach_config_operation
 struct reach_config_service
 {
     reach_config_store_port store;
-    reach_config_service_notify notify;
+    reach_config_service_notify_any_thread notify;
     void *notify_user;
     std::thread thread;
     std::mutex mutex;
@@ -279,7 +279,7 @@ static reach_result reach_config_service_load_store(reach_config_service *servic
 static void reach_config_service_emit(reach_config_service *service,
                                       reach_config_service_event event)
 {
-    reach_config_service_notify notify = nullptr;
+    reach_config_service_notify_any_thread notify = nullptr;
     void *notify_user = nullptr;
     {
         std::lock_guard<std::mutex> lock(service->mutex);
@@ -495,8 +495,8 @@ static reach_result reach_config_service_commit(reach_config_service *service,
 }
 
 reach_result reach_config_service_create(reach_config_store_port store,
-                                         reach_config_service_notify notify, void *notify_user,
-                                         reach_config_service **out_service)
+                                         reach_config_service_notify_any_thread notify_any_thread,
+                                         void *notify_user, reach_config_service **out_service)
 {
     if (out_service == nullptr || store.store == nullptr || store.ops.load == nullptr ||
         store.ops.save == nullptr ||
@@ -521,7 +521,7 @@ reach_result reach_config_service_create(reach_config_store_port store,
     service->consumed_generation = 0;
     std::memset(&service->snapshot, 0, sizeof(service->snapshot));
     service->store = store;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     service->last_persist_result = REACH_OK;
 

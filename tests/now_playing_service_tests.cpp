@@ -25,7 +25,7 @@ struct fake_media_controls
     std::mutex mutex;
     std::condition_variable cv;
     reach_media_controls_state state = {};
-    reach_media_controls_change_callback callback = nullptr;
+    reach_media_controls_change_callback_any_thread callback = nullptr;
     void *callback_user = nullptr;
     uint64_t blocked_cover_generation = 0;
     int32_t allow_blocked_cover = 0;
@@ -111,7 +111,7 @@ static reach_result fake_next_track(void *userdata)
 }
 
 static reach_result fake_start_watching(void *userdata,
-                                        reach_media_controls_change_callback callback,
+                                        reach_media_controls_change_callback_any_thread callback,
                                         void *callback_user)
 {
     fake_media_controls *fake = static_cast<fake_media_controls *>(userdata);
@@ -132,7 +132,7 @@ static void fake_stop_watching(void *userdata)
 static void fake_set_state(fake_media_controls *fake, uint64_t media_generation, const char *title,
                            int32_t has_media)
 {
-    reach_media_controls_change_callback callback = nullptr;
+    reach_media_controls_change_callback_any_thread callback = nullptr;
     void *callback_user = nullptr;
     {
         std::lock_guard<std::mutex> lock(fake->mutex);

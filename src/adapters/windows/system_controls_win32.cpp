@@ -58,7 +58,7 @@ struct reach_system_controls_adapter
     HANDLE addr_change_stop;
     OVERLAPPED addr_change_overlapped;
     DWORD main_thread_id;
-    reach_system_controls_change_callback callback;
+    reach_system_controls_change_callback_any_thread callback;
     void *callback_user;
     HPOWERNOTIFY power_notifications[ARRAYSIZE(REACH_CONTROL_POWER_SETTINGS)];
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS power_subscription;
@@ -1560,9 +1560,8 @@ static reach_result reach_system_controls_open_project_menu(void *userdata)
     return sent == (sizeof(inputs) / sizeof(inputs[0])) ? REACH_OK : REACH_ERROR;
 }
 
-static reach_result
-reach_system_controls_start_watching(void *userdata, reach_system_controls_change_callback callback,
-                                     void *callback_user)
+static reach_result reach_system_controls_start_watching(
+    void *userdata, reach_system_controls_change_callback_any_thread callback, void *callback_user)
 {
     reach_system_controls_adapter *adapter = static_cast<reach_system_controls_adapter *>(userdata);
     if (adapter == nullptr || callback == nullptr)
@@ -1724,7 +1723,7 @@ extern "C" reach_result reach_windows_create_system_controls(reach_system_contro
     out_port->set_battery_saver_enabled = reach_system_controls_set_battery_saver_enabled;
     out_port->get_brightness_state = reach_system_controls_get_brightness_state;
     out_port->set_brightness_level = reach_system_controls_set_brightness_level;
-    out_port->get_observed_brightness = reach_system_controls_get_observed_brightness;
+    out_port->get_observed_brightness_any_thread = reach_system_controls_get_observed_brightness;
     out_port->open_project_menu = reach_system_controls_open_project_menu;
     out_port->set_theme_modes = reach_system_controls_set_theme_modes;
     out_port->start_watching = reach_system_controls_start_watching;

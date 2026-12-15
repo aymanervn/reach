@@ -48,9 +48,9 @@ static void reach_installed_apps_keep_manageable_packages(reach_installed_app_li
 
 static void reach_installed_apps_service_thread_main(reach_installed_apps_service *service)
 {
-    if (service->port.ops.thread_attach != nullptr)
+    if (service->port.ops.thread_attach_on_worker != nullptr)
     {
-        service->port.ops.thread_attach(service->port.apps);
+        service->port.ops.thread_attach_on_worker(service->port.apps);
     }
 
     for (;;)
@@ -137,15 +137,16 @@ static void reach_installed_apps_service_thread_main(reach_installed_apps_servic
         }
     }
 
-    if (service->port.ops.thread_detach != nullptr)
+    if (service->port.ops.thread_detach_on_worker != nullptr)
     {
-        service->port.ops.thread_detach(service->port.apps);
+        service->port.ops.thread_detach_on_worker(service->port.apps);
     }
 }
 
 reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
                                                  reach_app_launcher_port launcher,
-                                                 void (*notify)(void *user), void *notify_user,
+                                                 void (*notify_any_thread)(void *user),
+                                                 void *notify_user,
                                                  reach_installed_apps_service **out_service)
 {
     if (out_service == nullptr)
@@ -160,7 +161,7 @@ reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
     }
     service->port = port;
     service->launcher = launcher;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     try
     {

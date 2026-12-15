@@ -68,6 +68,7 @@ int32_t reach_host_has_pending_events(const reach_host *host)
 
 reach_result reach_host_dispatch_events(reach_host *host)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;

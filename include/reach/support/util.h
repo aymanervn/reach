@@ -20,9 +20,12 @@ extern "C"
     } reach_result;
 
 #define REACH_ASSERT(expr) assert(expr)
+#define REACH_ASSERT_UI_THREAD() REACH_ASSERT(reach_ui_thread_is_current())
 
     typedef void (*reach_log_sink)(const char *level, const char *message);
 
+    void reach_ui_thread_bind(void);
+    int32_t reach_ui_thread_is_current(void);
     void reach_log_set_sink(reach_log_sink sink);
     void reach_log_info(const char *message);
     void reach_log_error(const char *message);

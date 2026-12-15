@@ -273,7 +273,7 @@ static void reach_system_status_refresh_power(reach_system_status *service, int3
 
 reach_result reach_system_status_create(reach_audio_volume_port audio_volume,
                                         reach_system_controls_port system_controls,
-                                        void (*notify)(void *user), void *notify_user,
+                                        void (*notify_any_thread)(void *user), void *notify_user,
                                         reach_system_status **out_service)
 {
     if (out_service == nullptr)
@@ -287,7 +287,7 @@ reach_result reach_system_status_create(reach_audio_volume_port audio_volume,
     }
     service->audio_volume = audio_volume;
     service->system_controls = system_controls;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     reach_system_status_refresh_power(service, 0);
     *out_service = service;
@@ -645,8 +645,8 @@ reach_result reach_system_status_set_default_output_device(reach_system_status *
                                                            device_id);
 }
 
-reach_result reach_system_status_observed_brightness(const reach_system_status *service,
-                                                     reach_brightness_state *out_state)
+reach_result reach_system_status_observed_brightness_any_thread(const reach_system_status *service,
+                                                                reach_brightness_state *out_state)
 {
     if (out_state != nullptr)
     {
@@ -656,12 +656,12 @@ reach_result reach_system_status_observed_brightness(const reach_system_status *
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->system_controls.get_observed_brightness == nullptr)
+    if (service->system_controls.get_observed_brightness_any_thread == nullptr)
     {
         return REACH_NOT_IMPLEMENTED;
     }
-    return service->system_controls.get_observed_brightness(service->system_controls.userdata,
-                                                            out_state);
+    return service->system_controls.get_observed_brightness_any_thread(
+        service->system_controls.userdata, out_state);
 }
 
 reach_result reach_system_status_set_brightness(reach_system_status *service, float level)

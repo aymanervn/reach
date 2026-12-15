@@ -198,7 +198,7 @@ static uint16_t reach_wallpaper_float_to_half(float value)
     return (uint16_t)(sign | ((uint32_t)exponent << 10) | half_mantissa);
 }
 
-static void reach_wallpaper_on_compat_display_changed(void *user)
+static void reach_wallpaper_on_compat_display_changed_on_worker(void *user)
 {
     HWND message_window = static_cast<HWND>(user);
     if (message_window != nullptr)
@@ -1950,8 +1950,8 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
         return REACH_ERROR;
     }
 
-    reach_windows_desktop_compat_set_display_callback(reach_wallpaper_on_compat_display_changed,
-                                                      surface->message_window);
+    reach_windows_desktop_compat_set_display_callback(
+        reach_wallpaper_on_compat_display_changed_on_worker, surface->message_window);
 
     out_port->surface = surface;
     out_port->ops.show = reach_wallpaper_surface_show;

@@ -13,7 +13,7 @@ static_assert(std::is_standard_layout<reach_service_shared_state>::value);
 
 struct reach_shared_reader_subscriber
 {
-    reach_service_shared_reader_callback callback;
+    reach_service_shared_reader_callback_on_worker callback;
     void *user;
 };
 
@@ -402,8 +402,9 @@ static void reach_shared_reader_stop_if_unused(void)
     reach_shared_reader_unlock();
 }
 
-reach_result reach_service_shared_reader_subscribe(reach_service_shared_reader_callback callback,
-                                                   void *user)
+reach_result
+reach_service_shared_reader_subscribe(reach_service_shared_reader_callback_on_worker callback,
+                                      void *user)
 {
     if (callback == nullptr || user == nullptr)
     {

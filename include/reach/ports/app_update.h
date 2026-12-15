@@ -9,8 +9,8 @@ extern "C"
 {
 #endif
 
-    typedef void (*reach_app_update_download_progress)(void *user, uint64_t received,
-                                                       uint64_t total);
+    typedef void (*reach_app_update_download_progress_on_worker)(void *user, uint64_t received,
+                                                                 uint64_t total);
 
     typedef struct reach_app_update_port
     {
@@ -19,7 +19,8 @@ extern "C"
                               reach_app_update_info *out_info);
         reach_result (*download)(void *userdata, const uint16_t *url, const uint16_t *digest,
                                  const uint16_t *dest_path,
-                                 reach_app_update_download_progress progress, void *progress_user);
+                                 reach_app_update_download_progress_on_worker progress,
+                                 void *progress_user);
         void (*cancel)(void *userdata);
         void (*destroy)(void *userdata);
     } reach_app_update_port;

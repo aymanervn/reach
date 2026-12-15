@@ -49,11 +49,13 @@ extern "C"
         int32_t overlay;
     } reach_config_top_bar_settings;
 
-    typedef void (*reach_config_service_notify)(void *user, reach_config_service_event event);
+    typedef void (*reach_config_service_notify_any_thread)(void *user,
+                                                           reach_config_service_event event);
 
-    reach_result reach_config_service_create(reach_config_store_port store,
-                                             reach_config_service_notify notify, void *notify_user,
-                                             reach_config_service **out_service);
+    reach_result
+    reach_config_service_create(reach_config_store_port store,
+                                reach_config_service_notify_any_thread notify_any_thread,
+                                void *notify_user, reach_config_service **out_service);
     void reach_config_service_destroy(reach_config_service *service);
     void reach_config_service_stop(reach_config_service *service);
     reach_result reach_config_service_flush(reach_config_service *service);

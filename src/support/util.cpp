@@ -1,8 +1,22 @@
 #include "reach/support/util.h"
 
+#include <atomic>
 #include <stdio.h>
+#include <thread>
 
 static reach_log_sink reach_log_active_sink = nullptr;
+static std::atomic<std::thread::id> reach_ui_thread_id{};
+
+void reach_ui_thread_bind(void)
+{
+    reach_ui_thread_id.store(std::this_thread::get_id());
+}
+
+int32_t reach_ui_thread_is_current(void)
+{
+    const std::thread::id bound = reach_ui_thread_id.load();
+    return bound == std::thread::id() || bound == std::this_thread::get_id() ? 1 : 0;
+}
 
 void reach_log_set_sink(reach_log_sink sink)
 {

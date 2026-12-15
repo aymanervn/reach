@@ -42,7 +42,7 @@ extern "C"
                                           reach_terminal_launcher_port terminal_launcher,
                                           reach_explorer_service_port explorer,
                                           reach_window_manager_port window_manager,
-                                          void (*notify)(void *user), void *notify_user,
+                                          void (*notify_any_thread)(void *user), void *notify_user,
                                           reach_app_control **out_service);
     void reach_app_control_destroy(reach_app_control *service);
 

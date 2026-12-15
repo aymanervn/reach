@@ -11,6 +11,6 @@ static const MINIDUMP_TYPE REACH_CRASH_DUMP_TYPE =
     (MINIDUMP_TYPE)(MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory |
                     MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
 
-int reach_crash_dump_write_snapshot(wchar_t *out_name, size_t name_count);
+int reach_crash_dump_write_snapshot_any_thread(wchar_t *out_name, size_t name_count);
 
 #endif

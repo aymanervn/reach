@@ -13,6 +13,6 @@ enum reach_window_focus_flags
 
 DWORD reach_window_input_thread(HWND hwnd);
 
-int32_t reach_window_take_foreground(HWND target, uint32_t flags);
+int32_t reach_window_take_foreground_any_thread(HWND target, uint32_t flags);
 
 #endif

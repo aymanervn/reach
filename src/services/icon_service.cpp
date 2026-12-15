@@ -219,15 +219,15 @@ void reach_icon_service_destroy(reach_icon_service *service)
     delete service;
 }
 
-void reach_icon_service_set_notify(reach_icon_service *service, void (*notify)(void *user),
-                                   void *notify_user)
+void reach_icon_service_set_notify(reach_icon_service *service,
+                                   void (*notify_any_thread)(void *user), void *notify_user)
 {
     if (service == nullptr)
     {
         return;
     }
     std::lock_guard<std::mutex> lock(service->mutex);
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
 }
 

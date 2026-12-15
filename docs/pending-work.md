@@ -11,6 +11,7 @@ Open items only.
 
 ## Bugs
 
+- `reach_host_request_update` writes the plain `dirty.update_requested` from other threads: `reach_host_on_audio_volume_changed_any_thread` (COM notification thread) and `reach_host_on_app_control_notify_any_thread` (app control worker) race the UI thread.
 - Settings toggle-animation test is timing-sensitive under Idle priority. Drive it from explicit timestamps.
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
@@ -45,8 +46,8 @@ Open items only.
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
-- Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1628-1971`), duplicate event owners and duplicate ordering values are accepted, off-UI seam callbacks are not named for their thread, and no UI-thread assertion helper or entry-point assertion exists.
-- Thread rules that lived only in now-stripped comments: any thread for `reach_crash_report_build_id`, `reach_crash_dump_write_snapshot`, `reach_windows_shell_session_register`, `reach_window_take_foreground`, `get_observed_brightness` and `reach_system_status_observed_brightness`; the UI thread for `reach_crash_report_begin_run`, `reach_crash_report_end_run` and `reach_hang_guard_*`; a worker for `thread_attach` in the Bluetooth and Wi-Fi ports, `reach_windows_start_install_cleanup`, the config watch's `changed` and `reach_settings_on_config_file_changed`; the window-event thread for `reach_window_management_note_window_event`; the keyboard-hook thread for `reach_helper_touchpad_start` and `_stop`.
+- Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1628-1971`) and duplicate event owners and duplicate ordering values are accepted.
+- `reach_helper_touchpad_start` and `_stop` must run on the reachService keyboard-hook thread (`hotkeys.cpp`); nothing asserts it.
 - Contracts that lived only in now-stripped comments and need names or asserts: ports returned by `create_surface_ports` belong to the host even on failure; `reach_host_create_with_dependencies` takes the dependencies and clears its input only on success; `reach_crash_dump_register_local_dumps` and `reach_windows_delete_watchdog_task` need an elevated caller.
 - Numeric surface IDs remain: composition indexes state by `reach_surface_id` (`host->surface_participants[id]` in `host_surface_frames.cpp`) instead of `reach_surface_key_for<T>()` alone.
 - Capsule state structs are public and composition reads them. A third of the public feature API is internals. Per-feature action enums remain in public headers.

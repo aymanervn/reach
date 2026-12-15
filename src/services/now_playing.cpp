@@ -427,7 +427,7 @@ static void reach_now_playing_worker_main(reach_now_playing_service *service)
     }
 }
 
-static void reach_now_playing_on_media_changed(void *user)
+static void reach_now_playing_on_media_changed_any_thread(void *user)
 {
     reach_now_playing_service *service = static_cast<reach_now_playing_service *>(user);
     if (service == nullptr)
@@ -440,7 +440,8 @@ static void reach_now_playing_on_media_changed(void *user)
 }
 
 reach_result reach_now_playing_service_create(reach_media_controls_port media_controls,
-                                              void (*notify)(void *user), void *notify_user,
+                                              void (*notify_any_thread)(void *user),
+                                              void *notify_user,
                                               reach_now_playing_service **out_service)
 {
     if (out_service == nullptr)
@@ -453,7 +454,7 @@ reach_result reach_now_playing_service_create(reach_media_controls_port media_co
         return REACH_ERROR;
     }
     service->media_controls = media_controls;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
     return REACH_OK;
@@ -514,7 +515,8 @@ reach_result reach_now_playing_service_start(reach_now_playing_service *service)
     if (!service->watching && service->media_controls.start_watching != nullptr)
     {
         reach_result result = service->media_controls.start_watching(
-            service->media_controls.userdata, reach_now_playing_on_media_changed, service);
+            service->media_controls.userdata, reach_now_playing_on_media_changed_any_thread,
+            service);
         if (result != REACH_OK)
         {
             reach_now_playing_service_stop(service);

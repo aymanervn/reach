@@ -13,8 +13,8 @@ enum reach_service_shared_reader_event : uint32_t
     REACH_SERVICE_SHARED_EVENT_WINDOW_MANIPULATION_CHANGED = 6,
 };
 
-typedef void (*reach_service_shared_reader_callback)(void *user,
-                                                     reach_service_shared_reader_event event);
+typedef void (*reach_service_shared_reader_callback_on_worker)(
+    void *user, reach_service_shared_reader_event event);
 
 reach_result reach_service_shared_writer_start(void);
 void reach_service_shared_writer_stop(void);
@@ -29,8 +29,9 @@ reach_result reach_service_shared_publish_game_mode(int32_t active);
 reach_result reach_service_shared_append_hotkey(uint32_t key, uint32_t action, uint32_t modifiers);
 reach_result reach_service_shared_append_gesture(uint32_t ui_event);
 
-reach_result reach_service_shared_reader_subscribe(reach_service_shared_reader_callback callback,
-                                                   void *user);
+reach_result
+reach_service_shared_reader_subscribe(reach_service_shared_reader_callback_on_worker callback,
+                                      void *user);
 void reach_service_shared_reader_unsubscribe(void *user);
 int32_t reach_service_shared_reader_connected(void);
 reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *windows,

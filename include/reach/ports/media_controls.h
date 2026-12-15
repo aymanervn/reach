@@ -9,7 +9,7 @@ extern "C"
 {
 #endif
 
-    typedef void (*reach_media_controls_change_callback)(void *user);
+    typedef void (*reach_media_controls_change_callback_any_thread)(void *user);
 
     typedef struct reach_media_controls_port
     {
@@ -25,7 +25,7 @@ extern "C"
         reach_result (*next_track)(void *userdata);
 
         reach_result (*start_watching)(void *userdata,
-                                       reach_media_controls_change_callback callback,
+                                       reach_media_controls_change_callback_any_thread callback,
                                        void *callback_user);
 
         void (*stop_watching)(void *userdata);

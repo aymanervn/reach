@@ -170,7 +170,7 @@ static int32_t reach_app_update_digest_matches(const uint16_t *path, const uint1
 
 static reach_result reach_app_update_download(void *userdata, const uint16_t *url,
                                               const uint16_t *digest, const uint16_t *dest_path,
-                                              reach_app_update_download_progress progress,
+                                              reach_app_update_download_progress_on_worker progress,
                                               void *progress_user)
 {
     reach_app_update_state *state = static_cast<reach_app_update_state *>(userdata);

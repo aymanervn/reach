@@ -23,7 +23,8 @@ extern "C"
     (REACH_SYSTEM_CONTROLS_CHANGE_NETWORK | REACH_SYSTEM_CONTROLS_CHANGE_BLUETOOTH |               \
      REACH_SYSTEM_CONTROLS_CHANGE_POWER | REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS)
 
-    typedef void (*reach_system_controls_change_callback)(void *user, uint32_t change_flags);
+    typedef void (*reach_system_controls_change_callback_any_thread)(void *user,
+                                                                     uint32_t change_flags);
 
     typedef enum reach_network_kind
     {
@@ -81,7 +82,8 @@ extern "C"
 
         reach_result (*set_brightness_level)(void *userdata, float level);
 
-        reach_result (*get_observed_brightness)(void *userdata, reach_brightness_state *out_state);
+        reach_result (*get_observed_brightness_any_thread)(void *userdata,
+                                                           reach_brightness_state *out_state);
 
         reach_result (*open_project_menu)(void *userdata);
 
@@ -89,7 +91,7 @@ extern "C"
                                         reach_theme_mode app_mode, int32_t enable_transparency);
 
         reach_result (*start_watching)(void *userdata,
-                                       reach_system_controls_change_callback callback,
+                                       reach_system_controls_change_callback_any_thread callback,
                                        void *callback_user);
 
         void (*stop_watching)(void *userdata);

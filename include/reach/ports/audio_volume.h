@@ -55,7 +55,7 @@ extern "C"
         size_t count;
     } reach_audio_output_device_list;
 
-    typedef void (*reach_audio_volume_change_callback)(void *user);
+    typedef void (*reach_audio_volume_change_callback_any_thread)(void *user);
 
     typedef struct reach_audio_volume_port
     {
@@ -86,7 +86,8 @@ extern "C"
 
         reach_result (*set_default_output_device)(void *userdata, const uint16_t *device_id);
 
-        reach_result (*start_watching)(void *userdata, reach_audio_volume_change_callback callback,
+        reach_result (*start_watching)(void *userdata,
+                                       reach_audio_volume_change_callback_any_thread callback,
                                        void *user);
 
         void (*stop_watching)(void *userdata);

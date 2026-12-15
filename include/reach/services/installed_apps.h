@@ -30,7 +30,8 @@ extern "C"
 
     reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
                                                      reach_app_launcher_port launcher,
-                                                     void (*notify)(void *user), void *notify_user,
+                                                     void (*notify_any_thread)(void *user),
+                                                     void *notify_user,
                                                      reach_installed_apps_service **out_service);
     void reach_installed_apps_service_destroy(reach_installed_apps_service *service);
     void reach_installed_apps_service_refresh(reach_installed_apps_service *service);

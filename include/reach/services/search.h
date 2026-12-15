@@ -14,8 +14,8 @@ extern "C"
     typedef struct reach_search_service reach_search_service;
 
     reach_result reach_search_service_create(reach_search_provider_port provider,
-                                             void (*notify)(void *user), void *notify_user,
-                                             reach_search_service **out_service);
+                                             void (*notify_any_thread)(void *user),
+                                             void *notify_user, reach_search_service **out_service);
     void reach_search_service_destroy(reach_search_service *service);
 
     void reach_search_service_stop(reach_search_service *service);

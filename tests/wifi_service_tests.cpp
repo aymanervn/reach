@@ -7,7 +7,7 @@
 
 struct fake_wifi_port
 {
-    reach_wifi_change_callback callback = nullptr;
+    reach_wifi_change_callback_any_thread callback = nullptr;
     void *callback_user = nullptr;
     std::mutex mutex;
     std::condition_variable cv;
@@ -35,7 +35,7 @@ static reach_result fake_connect(void *user, const reach_wifi_connect_request *,
     return REACH_OK;
 }
 
-static reach_result fake_start_watching(void *user, reach_wifi_change_callback callback,
+static reach_result fake_start_watching(void *user, reach_wifi_change_callback_any_thread callback,
                                         void *callback_user)
 {
     fake_wifi_port *fake = static_cast<fake_wifi_port *>(user);

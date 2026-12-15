@@ -419,7 +419,7 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
                                       reach_terminal_launcher_port terminal_launcher,
                                       reach_explorer_service_port explorer,
                                       reach_window_manager_port window_manager,
-                                      void (*notify)(void *user), void *notify_user,
+                                      void (*notify_any_thread)(void *user), void *notify_user,
                                       reach_app_control **out_service)
 {
     if (out_service == nullptr)
@@ -437,11 +437,11 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
     launch->launcher = launcher;
     launch->terminal_launcher = terminal_launcher;
     launch->explorer = explorer;
-    launch->notify = notify;
+    launch->notify = notify_any_thread;
     launch->notify_user = notify_user;
     service->launch = launch;
     service->window_manager = window_manager;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
     return REACH_OK;

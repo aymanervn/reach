@@ -469,7 +469,8 @@ static void reach_input_process_shared_hotkeys(reach_input_source *source)
     }
 }
 
-static void reach_input_shared_callback(void *user, reach_service_shared_reader_event event)
+static void reach_input_shared_callback_on_worker(void *user,
+                                                  reach_service_shared_reader_event event)
 {
     reach_input_source *source = static_cast<reach_input_source *>(user);
     if (source == nullptr || source->window == nullptr)
@@ -610,7 +611,7 @@ static reach_result reach_input_start(reach_input_source *source,
         return REACH_ERROR;
     }
 
-    (void)reach_service_shared_reader_subscribe(reach_input_shared_callback, source);
+    (void)reach_service_shared_reader_subscribe(reach_input_shared_callback_on_worker, source);
     reach_input_reset_helper_hotkey_state(source);
     reach_input_register_media_hotkeys(source);
     return REACH_OK;

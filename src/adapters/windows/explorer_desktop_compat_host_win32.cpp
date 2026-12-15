@@ -640,7 +640,7 @@ static reach_result reach_explorer_desktop_compat_create_host_windows(void)
     SetWindowPos(g_progmanHwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     // WORKAROUND: SetShellWindow on the fake Progman makes win32k keep it bottom-most and activate
     // it when the foreground window minimizes, as for Explorer's.
-    (void)reach_windows_shell_session_register(g_progmanHwnd);
+    (void)reach_windows_shell_session_register_any_thread(g_progmanHwnd);
     g_powerSavingNotify = RegisterPowerSettingNotification(g_progmanHwnd, &GUID_POWER_SAVING_STATUS,
                                                            DEVICE_NOTIFY_WINDOW_HANDLE);
     reach_explorer_desktop_compat_publish_transparency_policy();
@@ -864,10 +864,11 @@ extern "C" void *reach_windows_desktop_compat_background_window(void)
     return g_workerwHwnd;
 }
 
-extern "C" void reach_windows_desktop_compat_set_display_callback(void (*callback)(void *user),
-                                                                  void *user)
+extern "C" void
+reach_windows_desktop_compat_set_display_callback(void (*callback_on_worker)(void *user),
+                                                  void *user)
 {
     std::lock_guard<std::mutex> lock(g_displayCallbackMutex);
-    g_displayCallback = callback;
+    g_displayCallback = callback_on_worker;
     g_displayCallbackUser = user;
 }

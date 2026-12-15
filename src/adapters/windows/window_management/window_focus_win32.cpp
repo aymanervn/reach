@@ -102,7 +102,7 @@ static DWORD reach_window_attachable_thread(HWND hwnd)
     return hwnd != nullptr && !IsHungAppWindow(hwnd) ? reach_window_input_thread(hwnd) : 0;
 }
 
-int32_t reach_window_take_foreground(HWND target, uint32_t flags)
+int32_t reach_window_take_foreground_any_thread(HWND target, uint32_t flags)
 {
     if (target == nullptr || !IsWindow(target))
     {

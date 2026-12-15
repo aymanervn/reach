@@ -15,15 +15,15 @@ extern "C"
 #define REACH_BLUETOOTH_CHANGE_SCAN_COMPLETE (1u << 1)
 #define REACH_BLUETOOTH_CHANGE_PAIRING (1u << 2)
 
-    typedef void (*reach_bluetooth_change_callback)(void *user, uint32_t change_flags);
+    typedef void (*reach_bluetooth_change_callback_any_thread)(void *user, uint32_t change_flags);
 
     typedef struct reach_bluetooth_port
     {
         void *userdata;
 
-        void (*thread_attach)(void *userdata);
+        void (*thread_attach_on_worker)(void *userdata);
 
-        void (*thread_detach)(void *userdata);
+        void (*thread_detach_on_worker)(void *userdata);
 
         reach_result (*set_scan_enabled)(void *userdata, int32_t enabled);
 
@@ -42,7 +42,8 @@ extern "C"
 
         reach_result (*unpair)(void *userdata, const uint16_t *device_id);
 
-        reach_result (*start_watching)(void *userdata, reach_bluetooth_change_callback callback,
+        reach_result (*start_watching)(void *userdata,
+                                       reach_bluetooth_change_callback_any_thread callback,
                                        void *callback_user);
 
         void (*stop_watching)(void *userdata);

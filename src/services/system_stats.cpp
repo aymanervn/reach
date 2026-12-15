@@ -169,8 +169,9 @@ static void reach_system_stats_thread_main(reach_system_stats *service)
     }
 }
 
-reach_result reach_system_stats_create(reach_system_stats_port source, void (*notify)(void *user),
-                                       void *notify_user, reach_system_stats **out_service)
+reach_result reach_system_stats_create(reach_system_stats_port source,
+                                       void (*notify_any_thread)(void *user), void *notify_user,
+                                       reach_system_stats **out_service)
 {
     if (out_service == nullptr)
     {
@@ -184,7 +185,7 @@ reach_result reach_system_stats_create(reach_system_stats_port source, void (*no
     }
 
     service->source = source;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
     try

@@ -44,7 +44,7 @@ struct reach_bluetooth_adapter
     reach_bluetooth_pair_result completed_result;
     int32_t scanning;
     int32_t watchers_started;
-    reach_bluetooth_change_callback callback;
+    reach_bluetooth_change_callback_any_thread callback;
     void *callback_user;
     DWORD main_thread_id;
 
@@ -699,9 +699,9 @@ static reach_result reach_bluetooth_unpair(void *userdata, const uint16_t *devic
     }
 }
 
-static reach_result reach_bluetooth_start_watching(void *userdata,
-                                                   reach_bluetooth_change_callback callback,
-                                                   void *callback_user)
+static reach_result
+reach_bluetooth_start_watching(void *userdata, reach_bluetooth_change_callback_any_thread callback,
+                               void *callback_user)
 {
     reach_bluetooth_adapter *adapter = static_cast<reach_bluetooth_adapter *>(userdata);
     if (adapter == nullptr || callback == nullptr)
@@ -768,8 +768,8 @@ reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port)
     }
 
     out_port->userdata = adapter;
-    out_port->thread_attach = reach_bluetooth_thread_attach;
-    out_port->thread_detach = reach_bluetooth_thread_detach;
+    out_port->thread_attach_on_worker = reach_bluetooth_thread_attach;
+    out_port->thread_detach_on_worker = reach_bluetooth_thread_detach;
     out_port->set_scan_enabled = reach_bluetooth_set_scan_enabled;
     out_port->read_devices = reach_bluetooth_read_devices;
     out_port->read_pairing_request = reach_bluetooth_read_pairing_request;

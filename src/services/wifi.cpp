@@ -48,7 +48,7 @@ static void reach_wifi_service_notify(reach_wifi_service *service)
     }
 }
 
-static void reach_wifi_service_on_change(void *user, uint32_t change_flags)
+static void reach_wifi_service_on_change_any_thread(void *user, uint32_t change_flags)
 {
     reach_wifi_service *service = static_cast<reach_wifi_service *>(user);
     if (service == nullptr)
@@ -104,9 +104,9 @@ static void reach_wifi_service_read_state(reach_wifi_service *service,
 
 static void reach_wifi_service_thread_main(reach_wifi_service *service)
 {
-    if (service->port.thread_attach != nullptr)
+    if (service->port.thread_attach_on_worker != nullptr)
     {
-        service->port.thread_attach(service->port.userdata);
+        service->port.thread_attach_on_worker(service->port.userdata);
     }
 
     for (;;)
@@ -212,9 +212,9 @@ static void reach_wifi_service_thread_main(reach_wifi_service *service)
         reach_wifi_service_notify(service);
     }
 
-    if (service->port.thread_detach != nullptr)
+    if (service->port.thread_detach_on_worker != nullptr)
     {
-        service->port.thread_detach(service->port.userdata);
+        service->port.thread_detach_on_worker(service->port.userdata);
     }
 }
 
@@ -261,7 +261,7 @@ static void reach_wifi_service_submit(reach_wifi_service *service,
     service->cv.notify_one();
 }
 
-reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify)(void *user),
+reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_thread)(void *user),
                                        void *notify_user, reach_wifi_service **out_service)
 {
     if (out_service == nullptr)
@@ -276,13 +276,13 @@ reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify)(void
         return REACH_ERROR;
     }
     service->port = port;
-    service->notify = notify;
+    service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
     if (service->port.start_watching != nullptr)
     {
-        (void)service->port.start_watching(service->port.userdata, reach_wifi_service_on_change,
-                                           service);
+        (void)service->port.start_watching(service->port.userdata,
+                                           reach_wifi_service_on_change_any_thread, service);
     }
 
     *out_service = service;

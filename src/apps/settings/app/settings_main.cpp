@@ -22,7 +22,7 @@ static const wchar_t *REACH_SETTINGS_HOST_ERROR = L"Unable to connect to Reach H
 static const wchar_t *REACH_SETTINGS_LAUNCH_ERROR =
     L"Launching Reach Settings failed. Please restart Reach.";
 
-static void reach_settings_signal_wake(void *user)
+static void reach_settings_signal_wake_any_thread(void *user)
 {
     SetEvent(static_cast<HANDLE>(user));
 }
@@ -214,7 +214,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     HANDLE wake_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     reach_result result =
         wake_event != nullptr
-            ? reach_settings_app_create(&app, reach_settings_signal_wake, wake_event)
+            ? reach_settings_app_create(&app, reach_settings_signal_wake_any_thread, wake_event)
             : REACH_ERROR;
     if (result == REACH_OK)
     {
