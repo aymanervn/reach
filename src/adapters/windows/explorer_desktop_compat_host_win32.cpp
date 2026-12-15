@@ -11,9 +11,9 @@
 
 static HWND g_progmanHwnd = nullptr;
 static HWND g_workerwHwnd = nullptr;
-static std::mutex g_backgroundMutex;
-static std::vector<reach_desktop_background_slot> g_backgroundSlots;
-static int32_t g_backgroundVisible = 0;
+static std::mutex g_displayCallbackMutex;
+static void (*g_displayCallback)(void *user) = nullptr;
+static void *g_displayCallbackUser = nullptr;
 static HWINEVENTHOOK g_wpeCreateHook = nullptr;
 static HWINEVENTHOOK g_wpeDestroyHook = nullptr;
 static HPOWERNOTIFY g_powerSavingNotify = nullptr;
@@ -97,55 +97,26 @@ static void reach_explorer_desktop_compat_schedule_sync(UINT delay_ms)
     }
 }
 
+static void reach_explorer_desktop_compat_notify_display_callback(void)
+{
+    void (*callback)(void *user) = nullptr;
+    void *user = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_displayCallbackMutex);
+        callback = g_displayCallback;
+        user = g_displayCallbackUser;
+    }
+    if (callback != nullptr)
+    {
+        callback(user);
+    }
+}
+
 static void reach_explorer_desktop_compat_paint_background(HWND hwnd, HDC dc)
 {
     RECT client = {};
     GetClientRect(hwnd, &client);
-
-    std::lock_guard<std::mutex> lock(g_backgroundMutex);
-
-    int saved = SaveDC(dc);
-    if (g_backgroundVisible)
-    {
-        for (const reach_desktop_background_slot &slot : g_backgroundSlots)
-        {
-            POINT origin = {slot.x, slot.y};
-            ScreenToClient(hwnd, &origin);
-            ExcludeClipRect(dc, origin.x, origin.y, origin.x + slot.width, origin.y + slot.height);
-        }
-    }
-
     FillRect(dc, &client, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-    RestoreDC(dc, saved);
-
-    if (!g_backgroundVisible)
-    {
-        return;
-    }
-
-    for (const reach_desktop_background_slot &slot : g_backgroundSlots)
-    {
-        HDC memory_dc = static_cast<HDC>(slot.memory_dc);
-        if (memory_dc == nullptr || slot.width <= 0 || slot.height <= 0 || slot.bitmap_width <= 0 ||
-            slot.bitmap_height <= 0)
-        {
-            continue;
-        }
-
-        POINT origin = {slot.x, slot.y};
-        ScreenToClient(hwnd, &origin);
-
-        if (slot.width == slot.bitmap_width && slot.height == slot.bitmap_height)
-        {
-            BitBlt(dc, origin.x, origin.y, slot.width, slot.height, memory_dc, 0, 0, SRCCOPY);
-        }
-        else
-        {
-            SetStretchBltMode(dc, HALFTONE);
-            StretchBlt(dc, origin.x, origin.y, slot.width, slot.height, memory_dc, 0, 0,
-                       slot.bitmap_width, slot.bitmap_height, SRCCOPY);
-        }
-    }
 }
 
 static LRESULT CALLBACK reach_explorer_desktop_compat_host_proc(HWND hwnd, UINT message,
@@ -189,10 +160,20 @@ static LRESULT CALLBACK reach_explorer_desktop_compat_host_proc(HWND hwnd, UINT 
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
 
+    case WM_DISPLAYCHANGE:
+        if (hwnd == g_progmanHwnd)
+        {
+            reach_explorer_desktop_compat_schedule_sync(
+                REACH_EXPLORER_DESKTOP_COMPAT_SYNC_DELAY_MS);
+            reach_explorer_desktop_compat_notify_display_callback();
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+
     case WM_SETTINGCHANGE:
         if (hwnd == g_progmanHwnd)
         {
             reach_explorer_desktop_compat_publish_transparency_policy();
+            reach_explorer_desktop_compat_notify_display_callback();
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
 
@@ -615,6 +596,7 @@ static void reach_explorer_desktop_compat_resize_host(void)
     }
 
     reach_explorer_desktop_compat_resize_wallpaper_children();
+    reach_explorer_desktop_compat_notify_display_callback();
 }
 
 static reach_result reach_explorer_desktop_compat_create_host_windows(void)
@@ -886,26 +868,15 @@ extern "C" void reach_windows_request_desktop_environment_sync(void)
     }
 }
 
-extern "C" void
-reach_windows_desktop_compat_set_background(const reach_desktop_background_slot *slots,
-                                            size_t count, int32_t visible)
+extern "C" void *reach_windows_desktop_compat_background_window(void)
 {
-    {
-        std::lock_guard<std::mutex> lock(g_backgroundMutex);
-        if (slots != nullptr && count > 0)
-        {
-            g_backgroundSlots.assign(slots, slots + count);
-        }
-        else
-        {
-            g_backgroundSlots.clear();
-        }
-        g_backgroundVisible = visible ? 1 : 0;
-    }
+    return g_workerwHwnd;
+}
 
-    HWND workerw = g_workerwHwnd;
-    if (workerw != nullptr && IsWindow(workerw))
-    {
-        InvalidateRect(workerw, nullptr, FALSE);
-    }
+extern "C" void reach_windows_desktop_compat_set_display_callback(void (*callback)(void *user),
+                                                                  void *user)
+{
+    std::lock_guard<std::mutex> lock(g_displayCallbackMutex);
+    g_displayCallback = callback;
+    g_displayCallbackUser = user;
 }

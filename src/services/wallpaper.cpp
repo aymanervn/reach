@@ -109,15 +109,8 @@ struct reach_wallpaper
 {
     reach_wallpaper_service_port service;
     reach_wallpaper_surface_port surface;
-    int32_t bounds_valid;
-    reach_rect_f32 bounds;
     uint16_t path[260];
 };
-
-static int32_t reach_wallpaper_rect_equal(reach_rect_f32 a, reach_rect_f32 b)
-{
-    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
-}
 
 reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
                                     reach_wallpaper_surface_port surface,
@@ -134,8 +127,6 @@ reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
     }
     wallpaper->service = service;
     wallpaper->surface = surface;
-    wallpaper->bounds_valid = 0;
-    wallpaper->bounds = {};
     wallpaper->path[0] = 0;
     *out_wallpaper = wallpaper;
     return REACH_OK;
@@ -211,19 +202,17 @@ reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (wallpaper->bounds_valid && reach_wallpaper_rect_equal(wallpaper->bounds, bounds))
-    {
-        return REACH_OK;
-    }
     if (wallpaper->surface.ops.set_bounds != nullptr)
     {
-        reach_result result = wallpaper->surface.ops.set_bounds(wallpaper->surface.surface, bounds);
-        if (result != REACH_OK)
-        {
-            return result;
-        }
+        return wallpaper->surface.ops.set_bounds(wallpaper->surface.surface, bounds);
     }
-    wallpaper->bounds = bounds;
-    wallpaper->bounds_valid = 1;
     return REACH_OK;
+}
+
+void reach_wallpaper_recover_device(reach_wallpaper *wallpaper)
+{
+    if (wallpaper != nullptr && wallpaper->surface.ops.recover_device != nullptr)
+    {
+        wallpaper->surface.ops.recover_device(wallpaper->surface.surface);
+    }
 }

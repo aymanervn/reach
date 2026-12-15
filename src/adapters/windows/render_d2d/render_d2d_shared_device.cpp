@@ -393,3 +393,20 @@ void reach_d2d_device_trim_if_idle(reach_render_device *device)
         dxgi_device->Trim();
     }
 }
+
+extern "C" void *reach_windows_render_device_d3d_device(reach_render_device *device)
+{
+    return device != nullptr ? device->d3d_device : nullptr;
+}
+
+extern "C" void *reach_windows_render_device_dxgi_device(reach_render_device *device)
+{
+    return device != nullptr ? device->dxgi_device : nullptr;
+}
+
+extern "C" reach_result reach_windows_render_device_check_hresult(reach_render_device *device,
+                                                                  int32_t hr,
+                                                                  const wchar_t *operation)
+{
+    return reach_d2d_device_check(device, static_cast<HRESULT>(hr), operation);
+}

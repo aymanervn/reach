@@ -80,7 +80,8 @@ extern "C"
     reach_result reach_windows_create_window_manager(reach_window_manager_port *out_port);
     reach_result reach_windows_create_explorer_service(reach_explorer_service_port *out_port);
     reach_result reach_windows_create_wallpaper_service(reach_wallpaper_service_port *out_port);
-    reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port *out_port);
+    reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
+                                                        reach_wallpaper_surface_port *out_port);
     reach_result reach_windows_create_popup_capture(reach_popup_capture_port *out_port);
     reach_result reach_windows_create_power_session(reach_power_session_port *out_port);
     reach_result reach_windows_create_audio_volume(reach_audio_volume_port *out_port);

@@ -27,6 +27,7 @@ extern "C"
                                                 size_t monitor_index);
         reach_result (*clear)(reach_wallpaper_surface *surface);
         reach_window_id (*desktop_window)(const reach_wallpaper_surface *surface);
+        void (*recover_device)(reach_wallpaper_surface *surface);
         void (*destroy)(reach_wallpaper_surface *surface);
     } reach_wallpaper_surface_ops;
 

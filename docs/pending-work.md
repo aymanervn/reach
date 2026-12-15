@@ -35,6 +35,7 @@ Open items only.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
 - Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:960`, `:970`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot).
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
+- HEIC, HEIF and AVIF wallpapers need the Microsoft Store codecs; without them the decode fails with only a log line (`reach_wallpaper_prepare_frame`), and the monitor stays black or keeps its previous image.
 - The wallpaper context-menu command is written only by `reachctl --install` (`reachctl_install_context_menus`); updates keep the older command, so earlier installs still break on paths with apostrophes until reinstalled.
 
 ## Architecture debt (cleanup phase)

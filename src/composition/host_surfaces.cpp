@@ -795,6 +795,7 @@ void reach_host_render_device_recovered(reach_host *host)
     {
         return;
     }
+    reach_wallpaper_recover_device(host->wallpaper);
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         host->feature_runtimes[index].frame_context_valid = 0;

@@ -62,19 +62,9 @@ extern "C"
         int32_t reach_is_shell;
     } reach_shell_registration_status;
 
-    typedef struct reach_desktop_background_slot
-    {
-        int32_t x;
-        int32_t y;
-        int32_t width;
-        int32_t height;
-        void *memory_dc;
-        int32_t bitmap_width;
-        int32_t bitmap_height;
-    } reach_desktop_background_slot;
-
-    void reach_windows_desktop_compat_set_background(const reach_desktop_background_slot *slots,
-                                                     size_t count, int32_t visible);
+    void *reach_windows_desktop_compat_background_window(void);
+    void reach_windows_desktop_compat_set_display_callback(void (*callback)(void *user),
+                                                           void *user);
 
     reach_result reach_windows_create_platform_window(uint32_t window_flags,
                                                       reach_platform_window_port *out_port);
@@ -88,6 +78,10 @@ extern "C"
     void reach_windows_destroy_render_device(reach_render_device *device);
     void reach_windows_render_device_port(reach_render_device *device,
                                           reach_render_device_port *out_port);
+    void *reach_windows_render_device_d3d_device(reach_render_device *device);
+    void *reach_windows_render_device_dxgi_device(reach_render_device *device);
+    reach_result reach_windows_render_device_check_hresult(reach_render_device *device, int32_t hr,
+                                                           const wchar_t *operation);
     reach_result reach_windows_create_dcomp_render_backend(reach_render_device *device,
                                                            reach_platform_window *window,
                                                            uint32_t window_flags,
@@ -121,7 +115,8 @@ extern "C"
     reach_result reach_windows_create_window_manager(reach_window_manager_port *out_port);
     reach_result reach_windows_create_explorer_service(reach_explorer_service_port *out_port);
     reach_result reach_windows_create_wallpaper_service(reach_wallpaper_service_port *out_port);
-    reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port *out_port);
+    reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
+                                                        reach_wallpaper_surface_port *out_port);
     reach_result reach_windows_create_popup_capture(reach_popup_capture_port *out_port);
     reach_result reach_windows_create_power_session(reach_power_session_port *out_port);
     reach_result reach_windows_create_audio_volume(reach_audio_volume_port *out_port);

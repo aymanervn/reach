@@ -66,7 +66,8 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 
     if (result == REACH_OK)
     {
-        result = reach_windows_create_wallpaper_surface(&dependencies.wallpaper_surface);
+        result = reach_windows_create_wallpaper_surface(app->render_device,
+                                                        &dependencies.wallpaper_surface);
     }
 
     if (result == REACH_OK)

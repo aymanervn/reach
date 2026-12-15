@@ -1,38 +1,64 @@
 #include "windows_adapters_internal.h"
 
+#include "reach/adapters/windows/diagnostics_log.h"
+
 #include <windows.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dxgi1_6.h>
 #include <wincodec.h>
 
-#include <math.h>
-#include <new>
-#include <stdint.h>
-#include <vector>
+#include <algorithm>
+#include <climits>
+#include <cmath>
 #include <condition_variable>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
 #include <mutex>
+#include <new>
+#include <string>
 #include <thread>
+#include <vector>
 
 #define REACH_WALLPAPER_WM_RENDER_READY (WM_APP + 92)
+#define REACH_WALLPAPER_WM_DISPLAY_SYNC (WM_APP + 93)
+
+static const UINT REACH_WALLPAPER_STRIP_ROWS = 64u;
+static const float REACH_WALLPAPER_SDR_SCALE_EPSILON = 0.005f;
+static const uint16_t REACH_WALLPAPER_FP16_ONE = 0x3C00u;
+
+struct reach_wallpaper_display_desc
+{
+    reach_rect_f32 bounds;
+    int32_t hdr_enabled;
+    float sdr_scale;
+};
 
 struct reach_wallpaper_monitor
 {
-    HDC memory_dc;
-    HBITMAP bitmap;
-    HGDIOBJ old_bitmap;
-    uint16_t bitmap_path[260];
+    IDCompositionVisual *visual;
+    IDCompositionSurface *surface;
+    int surface_width;
+    int surface_height;
+    int32_t surface_hdr;
+    uint16_t rendered_path[260];
+    int32_t rendered_hdr_enabled;
+    float rendered_sdr_scale;
     reach_rect_f32 last_bounds;
     int32_t bounds_valid;
-    int bitmap_width;
-    int bitmap_height;
+    int32_t hdr_enabled;
+    float sdr_scale;
     uint32_t render_generation;
 };
 
-struct reach_wallpaper_prepared_bitmap
+struct reach_wallpaper_prepared_frame
 {
-    HDC memory_dc;
-    HBITMAP bitmap;
-    HGDIOBJ old_bitmap;
+    std::vector<uint8_t> pixels;
     int width;
     int height;
+    int32_t hdr;
 };
 
 struct reach_wallpaper_render_job
@@ -43,6 +69,8 @@ struct reach_wallpaper_render_job
     uint16_t path[260];
     int target_width;
     int target_height;
+    int32_t hdr_enabled;
+    float sdr_scale;
 };
 
 struct reach_wallpaper_render_result
@@ -51,14 +79,23 @@ struct reach_wallpaper_render_result
     size_t monitor_index;
     uint32_t generation;
     uint16_t path[260];
+    int32_t hdr_enabled;
+    float sdr_scale;
     reach_result result;
-    reach_wallpaper_prepared_bitmap bitmap;
+    reach_wallpaper_prepared_frame frame;
 };
 
 struct reach_wallpaper_surface
 {
-    IWICImagingFactory *wic_factory;
+    reach_render_device *render_device;
+    IDCompositionDevice *dcomp_device;
+    IDCompositionTarget *dcomp_target;
+    IDCompositionVisual *root_visual;
+    HWND target_hwnd;
     HWND message_window;
+    int32_t last_worker_origin_x;
+    int32_t last_worker_origin_y;
+    int32_t worker_origin_valid;
     uint16_t path[260];
     uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
     std::vector<reach_wallpaper_monitor *> monitors;
@@ -70,14 +107,17 @@ struct reach_wallpaper_surface
     std::vector<reach_wallpaper_render_result> render_results;
     int32_t render_thread_started;
     int32_t render_stop_requested;
+    uint32_t last_render_generation;
 };
 
-static void reach_wallpaper_destroy_prepared_bitmap(reach_wallpaper_prepared_bitmap *bitmap);
-static reach_result reach_wallpaper_prepare_bitmap(IWICImagingFactory *wic_factory,
-                                                   const uint16_t *path, int target_width,
-                                                   int target_height,
-                                                   reach_wallpaper_prepared_bitmap *out_bitmap);
+static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
+                                                  const uint16_t *path, int target_width,
+                                                  int target_height, int32_t hdr_output,
+                                                  float sdr_scale,
+                                                  reach_wallpaper_prepared_frame *out_frame);
 static int32_t reach_wallpaper_apply_render_results(reach_wallpaper_surface *surface);
+static reach_result reach_wallpaper_sync_monitors(reach_wallpaper_surface *surface,
+                                                  reach_rect_f32 fallback_bounds);
 
 template <typename T> static void reach_wallpaper_release(T **object)
 {
@@ -85,6 +125,85 @@ template <typename T> static void reach_wallpaper_release(T **object)
     {
         (*object)->Release();
         *object = nullptr;
+    }
+}
+
+static void reach_wallpaper_log_hresult(const char *stage, HRESULT hr)
+{
+    char line[160] = {};
+    snprintf(line, sizeof(line), "wallpaper %s failed hr=0x%08X", stage, (unsigned)hr);
+    reach_diagnostics_log_write("error", line);
+}
+
+static uint16_t reach_wallpaper_float_to_half(float value)
+{
+    if (!(value == value))
+    {
+        return 0;
+    }
+    if (value > 65504.0f)
+    {
+        value = 65504.0f;
+    }
+    else if (value < -65504.0f)
+    {
+        value = -65504.0f;
+    }
+
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    uint32_t sign = (bits >> 16) & 0x8000u;
+    int32_t exponent = (int32_t)((bits >> 23) & 0xFFu) - 127 + 15;
+    uint32_t mantissa = bits & 0x007FFFFFu;
+
+    if (exponent <= 0)
+    {
+        if (exponent < -10)
+        {
+            return (uint16_t)sign;
+        }
+        mantissa |= 0x00800000u;
+        uint32_t shift = (uint32_t)(14 - exponent);
+        uint32_t round_bit = 1u << (shift - 1u);
+        uint32_t remainder_mask = (1u << shift) - 1u;
+        uint32_t half_mantissa = mantissa >> shift;
+        uint32_t remainder = mantissa & remainder_mask;
+        if (remainder > round_bit || (remainder == round_bit && (half_mantissa & 1u) != 0))
+        {
+            ++half_mantissa;
+        }
+        return (uint16_t)(sign | half_mantissa);
+    }
+
+    if (exponent >= 31)
+    {
+        return (uint16_t)(sign | 0x7BFFu);
+    }
+
+    uint32_t half_mantissa = mantissa >> 13;
+    uint32_t remainder = mantissa & 0x1FFFu;
+    if (remainder > 0x1000u || (remainder == 0x1000u && (half_mantissa & 1u) != 0))
+    {
+        ++half_mantissa;
+        if (half_mantissa == 0x0400u)
+        {
+            half_mantissa = 0;
+            ++exponent;
+            if (exponent >= 31)
+            {
+                return (uint16_t)(sign | 0x7BFFu);
+            }
+        }
+    }
+    return (uint16_t)(sign | ((uint32_t)exponent << 10) | half_mantissa);
+}
+
+static void reach_wallpaper_on_compat_display_changed(void *user)
+{
+    HWND message_window = static_cast<HWND>(user);
+    if (message_window != nullptr)
+    {
+        PostMessageW(message_window, REACH_WALLPAPER_WM_DISPLAY_SYNC, 0, 0);
     }
 }
 
@@ -100,6 +219,13 @@ static LRESULT CALLBACK reach_wallpaper_message_window_proc(HWND hwnd, UINT mess
     if (message == REACH_WALLPAPER_WM_RENDER_READY)
     {
         (void)reach_wallpaper_apply_render_results(surface);
+        return 0;
+    }
+
+    if (message == REACH_WALLPAPER_WM_DISPLAY_SYNC && surface != nullptr)
+    {
+        reach_rect_f32 fallback = {};
+        (void)reach_wallpaper_sync_monitors(surface, fallback);
         return 0;
     }
 
@@ -132,6 +258,7 @@ static HWND reach_wallpaper_create_message_window(reach_wallpaper_surface *surfa
 
     return hwnd;
 }
+
 static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
 {
     HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -162,12 +289,15 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
         result.monitor = job.monitor;
         result.monitor_index = job.monitor_index;
         result.generation = job.generation;
-        reach_copy_utf16(result.path, 260, job.path);
+        result.hdr_enabled = job.hdr_enabled;
+        result.sdr_scale = job.sdr_scale;
+        (void)reach_copy_utf16(result.path, 260, job.path);
 
         if (SUCCEEDED(factory_hr) && worker_wic_factory != nullptr)
         {
-            result.result = reach_wallpaper_prepare_bitmap(
-                worker_wic_factory, job.path, job.target_width, job.target_height, &result.bitmap);
+            result.result = reach_wallpaper_prepare_frame(
+                worker_wic_factory, job.path, job.target_width, job.target_height, job.hdr_enabled,
+                job.sdr_scale, &result.frame);
         }
         else
         {
@@ -179,12 +309,8 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
             std::lock_guard<std::mutex> lock(surface->render_mutex);
             if (!surface->render_stop_requested)
             {
-                surface->render_results.push_back(result);
+                surface->render_results.push_back(std::move(result));
                 queued_result = 1;
-            }
-            else
-            {
-                reach_wallpaper_destroy_prepared_bitmap(&result.bitmap);
             }
         }
 
@@ -194,11 +320,7 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
         }
     }
 
-    if (worker_wic_factory != nullptr)
-    {
-        worker_wic_factory->Release();
-        worker_wic_factory = nullptr;
-    }
+    reach_wallpaper_release(&worker_wic_factory);
 
     if (SUCCEEDED(com_hr))
     {
@@ -244,10 +366,6 @@ static void reach_wallpaper_stop_render_worker(reach_wallpaper_surface *surface)
         std::lock_guard<std::mutex> lock(surface->render_mutex);
         surface->render_stop_requested = 1;
         surface->render_jobs.clear();
-        for (reach_wallpaper_render_result &result : surface->render_results)
-        {
-            reach_wallpaper_destroy_prepared_bitmap(&result.bitmap);
-        }
         surface->render_results.clear();
     }
 
@@ -274,137 +392,299 @@ static int reach_wallpaper_height(reach_rect_f32 bounds)
     return height > 0 ? height : 1;
 }
 
-static void reach_wallpaper_publish_background(reach_wallpaper_surface *surface)
-{
-    if (surface == nullptr)
-    {
-        return;
-    }
-
-    std::vector<reach_desktop_background_slot> slots;
-    slots.reserve(surface->monitors.size());
-
-    for (reach_wallpaper_monitor *monitor : surface->monitors)
-    {
-        if (monitor == nullptr || monitor->memory_dc == nullptr || monitor->bitmap == nullptr ||
-            !monitor->bounds_valid)
-        {
-            continue;
-        }
-
-        reach_desktop_background_slot slot = {};
-        slot.x = (int32_t)monitor->last_bounds.x;
-        slot.y = (int32_t)monitor->last_bounds.y;
-        slot.width = reach_wallpaper_width(monitor->last_bounds);
-        slot.height = reach_wallpaper_height(monitor->last_bounds);
-        slot.memory_dc = monitor->memory_dc;
-        slot.bitmap_width = monitor->bitmap_width;
-        slot.bitmap_height = monitor->bitmap_height;
-        slots.push_back(slot);
-    }
-
-    reach_windows_desktop_compat_set_background(slots.empty() ? nullptr : slots.data(),
-                                                slots.size(), surface->visible);
-}
-
-static void reach_wallpaper_destroy_prepared_bitmap(reach_wallpaper_prepared_bitmap *bitmap)
-{
-    if (bitmap == nullptr)
-    {
-        return;
-    }
-
-    if (bitmap->memory_dc != nullptr && bitmap->old_bitmap != nullptr)
-    {
-        SelectObject(bitmap->memory_dc, bitmap->old_bitmap);
-        bitmap->old_bitmap = nullptr;
-    }
-
-    if (bitmap->bitmap != nullptr)
-    {
-        DeleteObject(bitmap->bitmap);
-        bitmap->bitmap = nullptr;
-    }
-
-    if (bitmap->memory_dc != nullptr)
-    {
-        DeleteDC(bitmap->memory_dc);
-        bitmap->memory_dc = nullptr;
-    }
-
-    bitmap->width = 0;
-    bitmap->height = 0;
-}
-
-static void reach_wallpaper_take_bitmap(reach_wallpaper_monitor *monitor,
-                                        reach_wallpaper_prepared_bitmap *out_orphan)
-{
-    out_orphan->memory_dc = monitor->memory_dc;
-    out_orphan->bitmap = monitor->bitmap;
-    out_orphan->old_bitmap = monitor->old_bitmap;
-    out_orphan->width = monitor->bitmap_width;
-    out_orphan->height = monitor->bitmap_height;
-
-    monitor->memory_dc = nullptr;
-    monitor->bitmap = nullptr;
-    monitor->old_bitmap = nullptr;
-    monitor->bitmap_width = 0;
-    monitor->bitmap_height = 0;
-    monitor->bitmap_path[0] = 0;
-}
-
-static void reach_wallpaper_unload_bitmap(reach_wallpaper_surface *surface,
-                                          reach_wallpaper_monitor *monitor)
+static void reach_wallpaper_release_monitor_gpu(reach_wallpaper_monitor *monitor)
 {
     if (monitor == nullptr)
     {
         return;
     }
 
-    reach_wallpaper_prepared_bitmap orphan = {};
-    reach_wallpaper_take_bitmap(monitor, &orphan);
-
-    if (orphan.memory_dc == nullptr && orphan.bitmap == nullptr)
+    if (monitor->visual != nullptr)
     {
-        return;
+        (void)monitor->visual->SetContent(nullptr);
     }
-
-    reach_wallpaper_publish_background(surface);
-    reach_wallpaper_destroy_prepared_bitmap(&orphan);
+    reach_wallpaper_release(&monitor->surface);
+    reach_wallpaper_release(&monitor->visual);
+    monitor->surface_width = 0;
+    monitor->surface_height = 0;
+    monitor->surface_hdr = 0;
+    monitor->rendered_path[0] = 0;
+    monitor->rendered_hdr_enabled = 0;
+    monitor->rendered_sdr_scale = 0.0f;
 }
 
-static void reach_wallpaper_apply_prepared_bitmap(reach_wallpaper_surface *surface,
-                                                  reach_wallpaper_monitor *monitor,
-                                                  reach_wallpaper_prepared_bitmap *prepared,
-                                                  const uint16_t *path)
+static void reach_wallpaper_release_dcomp(reach_wallpaper_surface *surface)
 {
-    if (monitor == nullptr || prepared == nullptr)
+    if (surface == nullptr)
     {
         return;
     }
 
-    reach_wallpaper_prepared_bitmap orphan = {};
-    reach_wallpaper_take_bitmap(monitor, &orphan);
+    if (surface->root_visual != nullptr)
+    {
+        (void)surface->root_visual->RemoveAllVisuals();
+    }
+    for (reach_wallpaper_monitor *monitor : surface->monitors)
+    {
+        reach_wallpaper_release_monitor_gpu(monitor);
+    }
+    if (surface->dcomp_target != nullptr)
+    {
+        (void)surface->dcomp_target->SetRoot(nullptr);
+    }
+    reach_wallpaper_release(&surface->root_visual);
+    reach_wallpaper_release(&surface->dcomp_target);
+    if (surface->dcomp_device != nullptr)
+    {
+        (void)surface->dcomp_device->Commit();
+    }
+    reach_wallpaper_release(&surface->dcomp_device);
+    surface->target_hwnd = nullptr;
+}
 
-    monitor->memory_dc = prepared->memory_dc;
-    monitor->bitmap = prepared->bitmap;
-    monitor->old_bitmap = prepared->old_bitmap;
-    monitor->bitmap_width = prepared->width;
-    monitor->bitmap_height = prepared->height;
+static reach_result reach_wallpaper_ensure_dcomp(reach_wallpaper_surface *surface)
+{
+    if (surface == nullptr || surface->render_device == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
 
-    prepared->memory_dc = nullptr;
-    prepared->bitmap = nullptr;
-    prepared->old_bitmap = nullptr;
-    prepared->width = 0;
-    prepared->height = 0;
+    HWND workerw = static_cast<HWND>(reach_windows_desktop_compat_background_window());
+    if (workerw == nullptr || !IsWindow(workerw))
+    {
+        return REACH_ERROR;
+    }
+
+    if (surface->dcomp_device != nullptr && surface->dcomp_target != nullptr &&
+        surface->root_visual != nullptr && surface->target_hwnd == workerw)
+    {
+        return REACH_OK;
+    }
+
+    reach_wallpaper_release_dcomp(surface);
+
+    IDXGIDevice *dxgi_device =
+        static_cast<IDXGIDevice *>(reach_windows_render_device_dxgi_device(surface->render_device));
+    if (dxgi_device == nullptr)
+    {
+        return REACH_DEVICE_LOST;
+    }
+
+    HRESULT hr = DCompositionCreateDevice(dxgi_device, IID_PPV_ARGS(&surface->dcomp_device));
+    if (SUCCEEDED(hr))
+    {
+        hr = surface->dcomp_device->CreateTargetForHwnd(workerw, FALSE, &surface->dcomp_target);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = surface->dcomp_device->CreateVisual(&surface->root_visual);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = surface->dcomp_target->SetRoot(surface->root_visual);
+    }
+
+    reach_result checked = reach_windows_render_device_check_hresult(surface->render_device, hr,
+                                                                     L"WallpaperCreateDComp");
+    if (checked != REACH_OK)
+    {
+        reach_wallpaper_log_hresult("dcomp_init", hr);
+        reach_wallpaper_release_dcomp(surface);
+        return checked;
+    }
+
+    surface->target_hwnd = workerw;
+    return REACH_OK;
+}
+
+static void reach_wallpaper_get_worker_origin(HWND workerw, int32_t *out_x, int32_t *out_y)
+{
+    RECT rect = {};
+    if (workerw != nullptr && IsWindow(workerw) && GetWindowRect(workerw, &rect))
+    {
+        *out_x = rect.left;
+        *out_y = rect.top;
+        return;
+    }
+    *out_x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    *out_y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+}
+
+static void reach_wallpaper_sync_visual_tree(reach_wallpaper_surface *surface)
+{
+    if (surface == nullptr || surface->dcomp_device == nullptr || surface->root_visual == nullptr)
+    {
+        return;
+    }
+
+    (void)surface->root_visual->RemoveAllVisuals();
+
+    if (surface->visible)
+    {
+        int32_t origin_x = 0;
+        int32_t origin_y = 0;
+        reach_wallpaper_get_worker_origin(surface->target_hwnd, &origin_x, &origin_y);
+        surface->last_worker_origin_x = origin_x;
+        surface->last_worker_origin_y = origin_y;
+        surface->worker_origin_valid = 1;
+
+        for (reach_wallpaper_monitor *monitor : surface->monitors)
+        {
+            if (monitor == nullptr || monitor->visual == nullptr || monitor->surface == nullptr ||
+                !monitor->bounds_valid)
+            {
+                continue;
+            }
+            float offset_x = monitor->last_bounds.x - (float)origin_x;
+            float offset_y = monitor->last_bounds.y - (float)origin_y;
+            (void)monitor->visual->SetOffsetX(offset_x);
+            (void)monitor->visual->SetOffsetY(offset_y);
+            (void)surface->root_visual->AddVisual(monitor->visual, FALSE, nullptr);
+        }
+    }
+
+    HRESULT hr = surface->dcomp_device->Commit();
+    if (FAILED(hr))
+    {
+        reach_wallpaper_log_hresult("dcomp_commit", hr);
+        (void)reach_windows_render_device_check_hresult(surface->render_device, hr,
+                                                        L"WallpaperCommit");
+    }
+}
+
+static void reach_wallpaper_unload_surface(reach_wallpaper_surface *surface,
+                                           reach_wallpaper_monitor *monitor)
+{
+    if (monitor == nullptr)
+    {
+        return;
+    }
+
+    if (monitor->visual == nullptr && monitor->surface == nullptr)
+    {
+        monitor->rendered_path[0] = 0;
+        return;
+    }
+
+    reach_wallpaper_release_monitor_gpu(monitor);
+    reach_wallpaper_sync_visual_tree(surface);
+}
+
+static reach_result reach_wallpaper_upload_frame(reach_wallpaper_surface *surface,
+                                                 reach_wallpaper_monitor *monitor,
+                                                 const reach_wallpaper_prepared_frame *frame,
+                                                 const uint16_t *path, int32_t hdr_enabled,
+                                                 float sdr_scale)
+{
+    if (surface == nullptr || monitor == nullptr || frame == nullptr || frame->width <= 0 ||
+        frame->height <= 0 || frame->pixels.empty())
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    reach_result dcomp_result = reach_wallpaper_ensure_dcomp(surface);
+    if (dcomp_result != REACH_OK)
+    {
+        return dcomp_result;
+    }
+
+    ID3D11Device *d3d_device =
+        static_cast<ID3D11Device *>(reach_windows_render_device_d3d_device(surface->render_device));
+    if (d3d_device == nullptr)
+    {
+        return REACH_DEVICE_LOST;
+    }
+
+    ID3D11DeviceContext *d3d_context = nullptr;
+    d3d_device->GetImmediateContext(&d3d_context);
+    if (d3d_context == nullptr)
+    {
+        return REACH_ERROR;
+    }
+
+    HRESULT hr = S_OK;
+    if (monitor->visual == nullptr)
+    {
+        hr = surface->dcomp_device->CreateVisual(&monitor->visual);
+    }
+
+    if (SUCCEEDED(hr) &&
+        (monitor->surface == nullptr || monitor->surface_width != frame->width ||
+         monitor->surface_height != frame->height || monitor->surface_hdr != frame->hdr))
+    {
+        if (monitor->visual != nullptr)
+        {
+            (void)monitor->visual->SetContent(nullptr);
+        }
+        reach_wallpaper_release(&monitor->surface);
+        monitor->surface_width = 0;
+        monitor->surface_height = 0;
+        monitor->surface_hdr = 0;
+
+        hr = surface->dcomp_device->CreateSurface((UINT)frame->width, (UINT)frame->height,
+                                                  frame->hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT
+                                                             : DXGI_FORMAT_B8G8R8A8_UNORM,
+                                                  DXGI_ALPHA_MODE_IGNORE, &monitor->surface);
+        if (SUCCEEDED(hr))
+        {
+            monitor->surface_width = frame->width;
+            monitor->surface_height = frame->height;
+            monitor->surface_hdr = frame->hdr;
+        }
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        ID3D11Texture2D *texture = nullptr;
+        POINT offset = {};
+        hr = monitor->surface->BeginDraw(nullptr, IID_PPV_ARGS(&texture), &offset);
+        if (SUCCEEDED(hr) && texture != nullptr)
+        {
+            D3D11_BOX box = {};
+            box.left = (UINT)offset.x;
+            box.top = (UINT)offset.y;
+            box.front = 0;
+            box.right = (UINT)offset.x + (UINT)frame->width;
+            box.bottom = (UINT)offset.y + (UINT)frame->height;
+            box.back = 1;
+
+            UINT row_pitch = (UINT)frame->width * (frame->hdr ? 8u : 4u);
+            UINT depth_pitch = row_pitch * (UINT)frame->height;
+            d3d_context->UpdateSubresource(texture, 0, &box, frame->pixels.data(), row_pitch,
+                                           depth_pitch);
+            texture->Release();
+            hr = monitor->surface->EndDraw();
+        }
+        else if (texture != nullptr)
+        {
+            texture->Release();
+        }
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        hr = monitor->visual->SetContent(monitor->surface);
+    }
+
+    d3d_context->Release();
+
+    reach_result checked = reach_windows_render_device_check_hresult(surface->render_device, hr,
+                                                                     L"WallpaperUploadSurface");
+    if (checked != REACH_OK)
+    {
+        reach_wallpaper_log_hresult("surface_upload", hr);
+        return checked;
+    }
 
     if (path != nullptr)
     {
-        (void)reach_copy_utf16(monitor->bitmap_path, 260, path);
+        (void)reach_copy_utf16(monitor->rendered_path, 260, path);
     }
+    monitor->rendered_hdr_enabled = hdr_enabled;
+    monitor->rendered_sdr_scale = sdr_scale;
 
-    reach_wallpaper_publish_background(surface);
-    reach_wallpaper_destroy_prepared_bitmap(&orphan);
+    reach_wallpaper_sync_visual_tree(surface);
+    return REACH_OK;
 }
 
 static reach_result reach_wallpaper_target_size(reach_wallpaper_monitor *monitor, int *out_width,
@@ -421,103 +701,421 @@ static reach_result reach_wallpaper_target_size(reach_wallpaper_monitor *monitor
     return REACH_OK;
 }
 
-static reach_result reach_wallpaper_create_dib(int width, int height,
-                                               reach_wallpaper_prepared_bitmap *out_bitmap,
-                                               void **out_pixels, UINT *out_stride,
-                                               UINT *out_buffer_size)
+static WICBitmapTransformOptions reach_wallpaper_exif_transform(IWICBitmapFrameDecode *frame)
 {
-    if (width <= 0 || height <= 0 || out_bitmap == nullptr || out_pixels == nullptr ||
-        out_stride == nullptr || out_buffer_size == nullptr)
+    if (frame == nullptr)
     {
-        return REACH_INVALID_ARGUMENT;
+        return WICBitmapTransformRotate0;
     }
 
-    BITMAPINFO info = {};
-    info.bmiHeader.biSize = sizeof(info.bmiHeader);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-
-    void *pixels = nullptr;
-    HBITMAP bitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-    if (bitmap == nullptr || pixels == nullptr)
+    IWICMetadataQueryReader *reader = nullptr;
+    if (FAILED(frame->GetMetadataQueryReader(&reader)) || reader == nullptr)
     {
-        if (bitmap != nullptr)
+        return WICBitmapTransformRotate0;
+    }
+
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    HRESULT hr = reader->GetMetadataByName(L"System.Photo.Orientation", &value);
+    if (FAILED(hr))
+    {
+        PropVariantClear(&value);
+        hr = reader->GetMetadataByName(L"/app1/ifd/{ushort=274}", &value);
+    }
+
+    uint16_t orientation = 1;
+    if (SUCCEEDED(hr))
+    {
+        if (value.vt == VT_UI2)
         {
-            DeleteObject(bitmap);
+            orientation = value.uiVal;
         }
-        return REACH_ERROR;
+        else if (value.vt == VT_UI4)
+        {
+            orientation = (uint16_t)value.ulVal;
+        }
+        else if (value.vt == VT_I2 && value.iVal > 0)
+        {
+            orientation = (uint16_t)value.iVal;
+        }
+        else if (value.vt == VT_I4 && value.lVal > 0)
+        {
+            orientation = (uint16_t)value.lVal;
+        }
     }
 
-    HDC memory_dc = CreateCompatibleDC(nullptr);
-    if (memory_dc == nullptr)
+    PropVariantClear(&value);
+    reader->Release();
+
+    switch (orientation)
     {
-        DeleteObject(bitmap);
-        return REACH_ERROR;
+    case 2:
+        return WICBitmapTransformFlipHorizontal;
+    case 3:
+        return WICBitmapTransformRotate180;
+    case 4:
+        return WICBitmapTransformFlipVertical;
+    case 5:
+        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 |
+                                                      WICBitmapTransformFlipHorizontal);
+    case 6:
+        return WICBitmapTransformRotate90;
+    case 7:
+        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 |
+                                                      WICBitmapTransformFlipHorizontal);
+    case 8:
+        return WICBitmapTransformRotate270;
+    default:
+        return WICBitmapTransformRotate0;
+    }
+}
+
+static int32_t reach_wallpaper_pixel_format_is_hdr(const WICPixelFormatGUID &format)
+{
+    return IsEqualGUID(format, GUID_WICPixelFormat64bppRGBAHalf) ||
+           IsEqualGUID(format, GUID_WICPixelFormat64bppPRGBAHalf) ||
+           IsEqualGUID(format, GUID_WICPixelFormat64bppRGBHalf) ||
+           IsEqualGUID(format, GUID_WICPixelFormat48bppRGBHalf) ||
+           IsEqualGUID(format, GUID_WICPixelFormat128bppRGBAFloat) ||
+           IsEqualGUID(format, GUID_WICPixelFormat128bppPRGBAFloat) ||
+           IsEqualGUID(format, GUID_WICPixelFormat128bppRGBFloat) ||
+           IsEqualGUID(format, GUID_WICPixelFormat96bppRGBFloat) ||
+           IsEqualGUID(format, GUID_WICPixelFormat32bppRGBE) ||
+           IsEqualGUID(format, GUID_WICPixelFormat64bppRGBAFixedPoint) ||
+           IsEqualGUID(format, GUID_WICPixelFormat64bppRGBFixedPoint) ||
+           IsEqualGUID(format, GUID_WICPixelFormat48bppRGBFixedPoint) ||
+           IsEqualGUID(format, GUID_WICPixelFormat128bppRGBAFixedPoint) ||
+           IsEqualGUID(format, GUID_WICPixelFormat96bppRGBFixedPoint);
+}
+
+static IWICColorContext *reach_wallpaper_find_source_color_context(IWICImagingFactory *wic_factory,
+                                                                   IWICBitmapFrameDecode *frame)
+{
+    UINT count = 0;
+    if (FAILED(frame->GetColorContexts(0, nullptr, &count)) || count == 0)
+    {
+        return nullptr;
     }
 
-    HGDIOBJ old_bitmap = SelectObject(memory_dc, bitmap);
-    if (old_bitmap == nullptr || old_bitmap == HGDI_ERROR)
+    std::vector<IWICColorContext *> contexts(count, nullptr);
+    for (UINT index = 0; index < count; ++index)
     {
-        DeleteDC(memory_dc);
-        DeleteObject(bitmap);
-        return REACH_ERROR;
+        if (FAILED(wic_factory->CreateColorContext(&contexts[index])))
+        {
+            for (IWICColorContext *context : contexts)
+            {
+                reach_wallpaper_release(&context);
+            }
+            return nullptr;
+        }
+    }
+
+    UINT actual = 0;
+    IWICColorContext *selected = nullptr;
+    if (SUCCEEDED(frame->GetColorContexts(count, contexts.data(), &actual)))
+    {
+        for (UINT index = 0; index < actual && index < count; ++index)
+        {
+            WICColorContextType type = WICColorContextUninitialized;
+            if (SUCCEEDED(contexts[index]->GetType(&type)))
+            {
+                if (type == WICColorContextProfile)
+                {
+                    selected = contexts[index];
+                    selected->AddRef();
+                    break;
+                }
+                if (type == WICColorContextExifColorSpace && selected == nullptr)
+                {
+                    UINT exif_space = 0;
+                    if (SUCCEEDED(contexts[index]->GetExifColorSpace(&exif_space)) &&
+                        exif_space != 1u)
+                    {
+                        selected = contexts[index];
+                        selected->AddRef();
+                    }
+                }
+            }
+        }
+    }
+
+    for (IWICColorContext *context : contexts)
+    {
+        reach_wallpaper_release(&context);
+    }
+    return selected;
+}
+
+static IWICColorContext *reach_wallpaper_create_scrgb_context(IWICImagingFactory *wic_factory)
+{
+    wchar_t system_dir[MAX_PATH] = {};
+    UINT length = GetSystemDirectoryW(system_dir, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH)
+    {
+        return nullptr;
+    }
+
+    wchar_t profile_path[MAX_PATH] = {};
+    if (swprintf_s(profile_path, L"%ls\\spool\\drivers\\color\\wscRGB.cdmp", system_dir) <= 0)
+    {
+        return nullptr;
+    }
+    if (GetFileAttributesW(profile_path) == INVALID_FILE_ATTRIBUTES)
+    {
+        return nullptr;
+    }
+
+    IWICColorContext *context = nullptr;
+    if (FAILED(wic_factory->CreateColorContext(&context)) || context == nullptr)
+    {
+        return nullptr;
+    }
+    if (FAILED(context->InitializeFromFilename(profile_path)))
+    {
+        context->Release();
+        return nullptr;
+    }
+    return context;
+}
+
+static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFactory *wic_factory,
+                                                                  IWICBitmapFrameDecode *frame)
+{
+    IWICColorContext *source_context =
+        reach_wallpaper_find_source_color_context(wic_factory, frame);
+    if (source_context == nullptr)
+    {
+        return nullptr;
+    }
+
+    IWICColorTransform *transform = nullptr;
+    IWICColorContext *scrgb_context = reach_wallpaper_create_scrgb_context(wic_factory);
+    if (scrgb_context != nullptr)
+    {
+        if (SUCCEEDED(wic_factory->CreateColorTransformer(&transform)) && transform != nullptr)
+        {
+            if (FAILED(transform->Initialize(frame, source_context, scrgb_context,
+                                             GUID_WICPixelFormat128bppRGBAFloat)))
+            {
+                reach_wallpaper_release(&transform);
+            }
+        }
+        scrgb_context->Release();
+    }
+
+    if (transform == nullptr)
+    {
+        IWICColorContext *srgb_context = nullptr;
+        if (SUCCEEDED(wic_factory->CreateColorContext(&srgb_context)) && srgb_context != nullptr &&
+            SUCCEEDED(srgb_context->InitializeFromExifColorSpace(1u)))
+        {
+            if (SUCCEEDED(wic_factory->CreateColorTransformer(&transform)) && transform != nullptr)
+            {
+                if (FAILED(transform->Initialize(frame, source_context, srgb_context,
+                                                 GUID_WICPixelFormat64bppRGBA)) &&
+                    FAILED(transform->Initialize(frame, source_context, srgb_context,
+                                                 GUID_WICPixelFormat32bppBGRA)))
+                {
+                    reach_wallpaper_release(&transform);
+                }
+            }
+        }
+        reach_wallpaper_release(&srgb_context);
+    }
+
+    source_context->Release();
+    return transform;
+}
+
+static HRESULT reach_wallpaper_copy_fp16(IWICBitmapSource *source, int width, int height,
+                                         float gain, std::vector<uint8_t> *out_pixels)
+{
+    size_t pixel_count = (size_t)width * (size_t)height;
+    if (pixel_count / (size_t)width != (size_t)height || pixel_count > SIZE_MAX / 8u)
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    try
+    {
+        out_pixels->resize(pixel_count * 8u);
+        UINT strip_rows = REACH_WALLPAPER_STRIP_ROWS;
+        if ((int)strip_rows > height)
+        {
+            strip_rows = (UINT)height;
+        }
+        std::vector<float> strip((size_t)width * (size_t)strip_rows * 4u);
+        uint16_t *pixels = reinterpret_cast<uint16_t *>(out_pixels->data());
+
+        HRESULT hr = S_OK;
+        for (int y = 0; y < height && SUCCEEDED(hr); y += (int)strip_rows)
+        {
+            int rows = height - y;
+            if (rows > (int)strip_rows)
+            {
+                rows = (int)strip_rows;
+            }
+            WICRect rect = {0, y, width, rows};
+            UINT stride = (UINT)width * 16u;
+            hr = source->CopyPixels(&rect, stride, stride * (UINT)rows,
+                                    reinterpret_cast<BYTE *>(strip.data()));
+            if (SUCCEEDED(hr))
+            {
+                size_t strip_pixels = (size_t)width * (size_t)rows;
+                const float *src = strip.data();
+                uint16_t *dst = pixels + ((size_t)y * (size_t)width * 4u);
+                for (size_t index = 0; index < strip_pixels; ++index)
+                {
+                    dst[0] = reach_wallpaper_float_to_half(src[0] * gain);
+                    dst[1] = reach_wallpaper_float_to_half(src[1] * gain);
+                    dst[2] = reach_wallpaper_float_to_half(src[2] * gain);
+                    dst[3] = REACH_WALLPAPER_FP16_ONE;
+                    src += 4;
+                    dst += 4;
+                }
+            }
+        }
+        return hr;
+    }
+    catch (...)
+    {
+        return E_OUTOFMEMORY;
+    }
+}
+
+static HRESULT reach_wallpaper_copy_bgra8(IWICBitmapSource *source, int width, int height,
+                                          std::vector<uint8_t> *out_pixels)
+{
+    size_t pixel_count = (size_t)width * (size_t)height;
+    if (pixel_count / (size_t)width != (size_t)height || pixel_count > UINT_MAX / 4u)
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    try
+    {
+        out_pixels->resize(pixel_count * 4u);
+    }
+    catch (...)
+    {
+        return E_OUTOFMEMORY;
     }
 
     UINT stride = (UINT)width * 4u;
-    if ((UINT)height > UINT_MAX / stride)
-    {
-        SelectObject(memory_dc, old_bitmap);
-        DeleteDC(memory_dc);
-        DeleteObject(bitmap);
-        return REACH_ERROR;
-    }
-
-    out_bitmap->memory_dc = memory_dc;
-    out_bitmap->bitmap = bitmap;
-    out_bitmap->old_bitmap = old_bitmap;
-    out_bitmap->width = width;
-    out_bitmap->height = height;
-
-    *out_pixels = pixels;
-    *out_stride = stride;
-    *out_buffer_size = stride * (UINT)height;
-    return REACH_OK;
+    return source->CopyPixels(nullptr, stride, stride * (UINT)height, out_pixels->data());
 }
 
-static reach_result reach_wallpaper_prepare_bitmap(IWICImagingFactory *wic_factory,
-                                                   const uint16_t *path, int target_width,
-                                                   int target_height,
-                                                   reach_wallpaper_prepared_bitmap *out_bitmap)
+static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
+                                                  const uint16_t *path, int target_width,
+                                                  int target_height, int32_t hdr_output,
+                                                  float sdr_scale,
+                                                  reach_wallpaper_prepared_frame *out_frame)
 {
     if (wic_factory == nullptr || path == nullptr || path[0] == 0 || target_width <= 0 ||
-        target_height <= 0 || out_bitmap == nullptr)
+        target_height <= 0 || out_frame == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
 
+    out_frame->pixels.clear();
+    out_frame->width = 0;
+    out_frame->height = 0;
+    out_frame->hdr = 0;
+
     IWICBitmapDecoder *decoder = nullptr;
     IWICBitmapFrameDecode *frame = nullptr;
+    IWICColorTransform *color_transform = nullptr;
+    IWICFormatConverter *intermediate_converter = nullptr;
+    IWICFormatConverter *converter = nullptr;
+    IWICBitmapFlipRotator *rotator = nullptr;
     IWICBitmapClipper *clipper = nullptr;
     IWICBitmapScaler *scaler = nullptr;
-    IWICFormatConverter *converter = nullptr;
+    IWICFormatConverter *output_converter = nullptr;
 
     HRESULT hr = wic_factory->CreateDecoderFromFilename(reinterpret_cast<const wchar_t *>(path),
                                                         nullptr, GENERIC_READ,
                                                         WICDecodeMetadataCacheOnLoad, &decoder);
-
     if (SUCCEEDED(hr))
     {
         hr = decoder->GetFrame(0, &frame);
+    }
+
+    WICPixelFormatGUID source_format = {};
+    int32_t is_hdr_source = 0;
+    WICBitmapTransformOptions exif_transform = WICBitmapTransformRotate0;
+    if (SUCCEEDED(hr))
+    {
+        if (SUCCEEDED(frame->GetPixelFormat(&source_format)))
+        {
+            is_hdr_source = reach_wallpaper_pixel_format_is_hdr(source_format);
+        }
+        exif_transform = reach_wallpaper_exif_transform(frame);
+    }
+
+    IWICBitmapSource *current = frame;
+    if (SUCCEEDED(hr))
+    {
+        color_transform = reach_wallpaper_create_color_transform(wic_factory, frame);
+        if (color_transform != nullptr)
+        {
+            current = color_transform;
+        }
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        WICPixelFormatGUID current_format = {};
+        if (FAILED(current->GetPixelFormat(&current_format)) ||
+            !IsEqualGUID(current_format, GUID_WICPixelFormat128bppPRGBAFloat))
+        {
+            hr = wic_factory->CreateFormatConverter(&converter);
+            if (SUCCEEDED(hr))
+            {
+                hr = converter->Initialize(current, GUID_WICPixelFormat128bppPRGBAFloat,
+                                           WICBitmapDitherTypeNone, nullptr, 0.0,
+                                           WICBitmapPaletteTypeCustom);
+                if (FAILED(hr))
+                {
+                    HRESULT step_hr = wic_factory->CreateFormatConverter(&intermediate_converter);
+                    if (SUCCEEDED(step_hr))
+                    {
+                        step_hr = intermediate_converter->Initialize(
+                            current, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
+                            nullptr, 0.0, WICBitmapPaletteTypeCustom);
+                    }
+                    if (SUCCEEDED(step_hr))
+                    {
+                        hr = converter->Initialize(
+                            intermediate_converter, GUID_WICPixelFormat128bppPRGBAFloat,
+                            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom);
+                    }
+                }
+            }
+            if (SUCCEEDED(hr))
+            {
+                current = converter;
+            }
+        }
+    }
+
+    if (SUCCEEDED(hr) && exif_transform != WICBitmapTransformRotate0)
+    {
+        hr = wic_factory->CreateBitmapFlipRotator(&rotator);
+        if (SUCCEEDED(hr))
+        {
+            hr = rotator->Initialize(current, exif_transform);
+        }
+        if (SUCCEEDED(hr))
+        {
+            current = rotator;
+        }
     }
 
     UINT source_width = 0;
     UINT source_height = 0;
     if (SUCCEEDED(hr))
     {
-        hr = frame->GetSize(&source_width, &source_height);
+        hr = current->GetSize(&source_width, &source_height);
     }
 
     WICRect crop = {};
@@ -539,81 +1137,103 @@ static reach_result reach_wallpaper_prepare_bitmap(IWICImagingFactory *wic_facto
 
             if (source_aspect > target_aspect)
             {
-                UINT crop_width = (UINT)((double)source_height * target_aspect);
-                if (crop_width == 0)
-                {
-                    crop_width = source_width;
-                }
+                long long rounded = std::llround((double)source_height * target_aspect);
+                UINT crop_width = rounded < 1 ? 1u
+                                              : (rounded > (long long)source_width ? source_width
+                                                                                   : (UINT)rounded);
                 crop.X = (INT)((source_width - crop_width) / 2u);
                 crop.Width = (INT)crop_width;
             }
             else if (source_aspect < target_aspect)
             {
-                UINT crop_height = (UINT)((double)source_width / target_aspect);
-                if (crop_height == 0)
-                {
-                    crop_height = source_height;
-                }
+                long long rounded = std::llround((double)source_width / target_aspect);
+                UINT crop_height =
+                    rounded < 1
+                        ? 1u
+                        : (rounded > (long long)source_height ? source_height : (UINT)rounded);
                 crop.Y = (INT)((source_height - crop_height) / 2u);
                 crop.Height = (INT)crop_height;
             }
         }
     }
 
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) && (crop.X != 0 || crop.Y != 0 || crop.Width != (INT)source_width ||
+                          crop.Height != (INT)source_height))
     {
         hr = wic_factory->CreateBitmapClipper(&clipper);
+        if (SUCCEEDED(hr))
+        {
+            hr = clipper->Initialize(current, &crop);
+        }
+        if (SUCCEEDED(hr))
+        {
+            current = clipper;
+        }
     }
-    if (SUCCEEDED(hr))
-    {
-        hr = clipper->Initialize(frame, &crop);
-    }
-    if (SUCCEEDED(hr))
+
+    if (SUCCEEDED(hr) && (crop.Width != target_width || crop.Height != target_height))
     {
         hr = wic_factory->CreateBitmapScaler(&scaler);
-    }
-    if (SUCCEEDED(hr))
-    {
-        hr = scaler->Initialize(clipper, (UINT)target_width, (UINT)target_height,
-                                WICBitmapInterpolationModeFant);
-    }
-    if (SUCCEEDED(hr))
-    {
-        hr = wic_factory->CreateFormatConverter(&converter);
-    }
-    if (SUCCEEDED(hr))
-    {
-        hr = converter->Initialize(scaler, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
-                                   nullptr, 0.0, WICBitmapPaletteTypeMedianCut);
-    }
-
-    void *pixels = nullptr;
-    UINT stride = 0;
-    UINT buffer_size = 0;
-    if (SUCCEEDED(hr))
-    {
-        reach_result dib_result = reach_wallpaper_create_dib(
-            target_width, target_height, out_bitmap, &pixels, &stride, &buffer_size);
-        hr = dib_result == REACH_OK ? S_OK : E_FAIL;
+        if (SUCCEEDED(hr))
+        {
+            hr = scaler->Initialize(current, (UINT)target_width, (UINT)target_height,
+                                    WICBitmapInterpolationModeHighQualityCubic);
+            if (FAILED(hr))
+            {
+                hr = scaler->Initialize(current, (UINT)target_width, (UINT)target_height,
+                                        WICBitmapInterpolationModeFant);
+            }
+        }
+        if (SUCCEEDED(hr))
+        {
+            current = scaler;
+        }
     }
 
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) && hdr_output)
     {
-        hr = converter->CopyPixels(nullptr, stride, buffer_size, static_cast<BYTE *>(pixels));
+        hr = reach_wallpaper_copy_fp16(current, target_width, target_height,
+                                       is_hdr_source ? 1.0f : (sdr_scale > 0.0f ? sdr_scale : 1.0f),
+                                       &out_frame->pixels);
+    }
+    else if (SUCCEEDED(hr))
+    {
+        hr = wic_factory->CreateFormatConverter(&output_converter);
+        if (SUCCEEDED(hr))
+        {
+            hr = output_converter->Initialize(current, GUID_WICPixelFormat32bppPBGRA,
+                                              WICBitmapDitherTypeNone, nullptr, 0.0,
+                                              WICBitmapPaletteTypeCustom);
+        }
+        if (SUCCEEDED(hr))
+        {
+            hr = reach_wallpaper_copy_bgra8(output_converter, target_width, target_height,
+                                            &out_frame->pixels);
+        }
     }
 
-    reach_wallpaper_release(&converter);
+    reach_wallpaper_release(&output_converter);
     reach_wallpaper_release(&scaler);
     reach_wallpaper_release(&clipper);
+    reach_wallpaper_release(&rotator);
+    reach_wallpaper_release(&converter);
+    reach_wallpaper_release(&intermediate_converter);
+    reach_wallpaper_release(&color_transform);
     reach_wallpaper_release(&frame);
     reach_wallpaper_release(&decoder);
 
     if (FAILED(hr))
     {
-        reach_wallpaper_destroy_prepared_bitmap(out_bitmap);
+        reach_wallpaper_log_hresult("prepare_frame", hr);
+        out_frame->pixels.clear();
+        out_frame->width = 0;
+        out_frame->height = 0;
         return REACH_ERROR;
     }
 
+    out_frame->width = target_width;
+    out_frame->height = target_height;
+    out_frame->hdr = hdr_output ? 1 : 0;
     return REACH_OK;
 }
 
@@ -634,6 +1254,21 @@ static const uint16_t *reach_wallpaper_path_for_monitor(reach_wallpaper_surface 
     return surface->path[0] != 0 ? surface->path : nullptr;
 }
 
+static int32_t reach_wallpaper_scale_equal(float a, float b)
+{
+    return fabsf(a - b) < REACH_WALLPAPER_SDR_SCALE_EPSILON;
+}
+
+static void reach_wallpaper_drop_queued_jobs_locked(reach_wallpaper_surface *surface,
+                                                    const reach_wallpaper_monitor *monitor)
+{
+    surface->render_jobs.erase(std::remove_if(surface->render_jobs.begin(),
+                                              surface->render_jobs.end(),
+                                              [monitor](const reach_wallpaper_render_job &queued)
+                                              { return queued.monitor == monitor; }),
+                               surface->render_jobs.end());
+}
+
 static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *surface,
                                                     reach_wallpaper_monitor *monitor,
                                                     size_t monitor_index, const uint16_t *path)
@@ -651,8 +1286,11 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         return size_result;
     }
 
-    if (monitor->bitmap != nullptr && monitor->bitmap_width == target_width &&
-        monitor->bitmap_height == target_height && reach_path_equals(monitor->bitmap_path, path))
+    if (monitor->surface != nullptr && monitor->surface_width == target_width &&
+        monitor->surface_height == target_height &&
+        monitor->rendered_hdr_enabled == monitor->hdr_enabled &&
+        reach_wallpaper_scale_equal(monitor->rendered_sdr_scale, monitor->sdr_scale) &&
+        reach_path_equals(monitor->rendered_path, path))
     {
         return REACH_OK;
     }
@@ -669,11 +1307,15 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         {
             if (job.monitor == monitor && job.monitor_index == monitor_index &&
                 job.generation == monitor->render_generation && job.target_width == target_width &&
-                job.target_height == target_height && reach_path_equals(job.path, path))
+                job.target_height == target_height && job.hdr_enabled == monitor->hdr_enabled &&
+                reach_wallpaper_scale_equal(job.sdr_scale, monitor->sdr_scale) &&
+                reach_path_equals(job.path, path))
             {
                 return REACH_OK;
             }
         }
+
+        reach_wallpaper_drop_queued_jobs_locked(surface, monitor);
 
         reach_wallpaper_render_job job = {};
         job.monitor = monitor;
@@ -681,6 +1323,8 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         job.generation = monitor->render_generation;
         job.target_width = target_width;
         job.target_height = target_height;
+        job.hdr_enabled = monitor->hdr_enabled;
+        job.sdr_scale = monitor->sdr_scale;
         (void)reach_copy_utf16(job.path, 260, path);
 
         surface->render_jobs.push_back(job);
@@ -708,7 +1352,7 @@ static reach_result reach_wallpaper_render_monitor(reach_wallpaper_surface *surf
     }
     else
     {
-        reach_wallpaper_unload_bitmap(surface, monitor);
+        reach_wallpaper_unload_surface(surface, monitor);
     }
 
     return REACH_OK;
@@ -743,7 +1387,12 @@ static void reach_wallpaper_monitor_destroy(reach_wallpaper_surface *surface,
         return;
     }
 
-    reach_wallpaper_unload_bitmap(surface, monitor);
+    if (surface != nullptr)
+    {
+        std::lock_guard<std::mutex> lock(surface->render_mutex);
+        reach_wallpaper_drop_queued_jobs_locked(surface, monitor);
+    }
+    reach_wallpaper_unload_surface(surface, monitor);
     delete monitor;
 }
 
@@ -753,15 +1402,109 @@ static int32_t reach_wallpaper_bounds_equal(reach_rect_f32 a, reach_rect_f32 b)
            fabsf(a.height - b.height) < 0.5f;
 }
 
+struct reach_wallpaper_display_color_entry
+{
+    std::wstring device_name;
+    int32_t hdr_enabled;
+    float sdr_scale;
+};
+
+static void
+reach_wallpaper_collect_display_colors(std::vector<reach_wallpaper_display_color_entry> *out_colors)
+{
+    out_colors->clear();
+
+    UINT32 path_count = 0;
+    UINT32 mode_count = 0;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+
+    LONG status = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        status = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count);
+        if (status != ERROR_SUCCESS || path_count == 0)
+        {
+            return;
+        }
+        paths.resize(path_count);
+        modes.resize(mode_count);
+        status = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(), &mode_count,
+                                    modes.data(), nullptr);
+        if (status != ERROR_INSUFFICIENT_BUFFER)
+        {
+            break;
+        }
+    }
+
+    if (status != ERROR_SUCCESS)
+    {
+        return;
+    }
+
+    paths.resize(path_count);
+    for (const DISPLAYCONFIG_PATH_INFO &path : paths)
+    {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME source_name = {};
+        source_name.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        source_name.header.size = sizeof(source_name);
+        source_name.header.adapterId = path.sourceInfo.adapterId;
+        source_name.header.id = path.sourceInfo.id;
+        if (DisplayConfigGetDeviceInfo(&source_name.header) != ERROR_SUCCESS ||
+            source_name.viewGdiDeviceName[0] == 0)
+        {
+            continue;
+        }
+
+        reach_wallpaper_display_color_entry entry = {};
+        entry.device_name = source_name.viewGdiDeviceName;
+        entry.hdr_enabled = 0;
+        entry.sdr_scale = 1.0f;
+
+        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color_info = {};
+        color_info.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+        color_info.header.size = sizeof(color_info);
+        color_info.header.adapterId = path.targetInfo.adapterId;
+        color_info.header.id = path.targetInfo.id;
+        if (DisplayConfigGetDeviceInfo(&color_info.header) == ERROR_SUCCESS &&
+            color_info.advancedColorEnabled && !color_info.wideColorEnforced)
+        {
+            entry.hdr_enabled = 1;
+
+            DISPLAYCONFIG_SDR_WHITE_LEVEL white_level = {};
+            white_level.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL;
+            white_level.header.size = sizeof(white_level);
+            white_level.header.adapterId = path.targetInfo.adapterId;
+            white_level.header.id = path.targetInfo.id;
+            if (DisplayConfigGetDeviceInfo(&white_level.header) == ERROR_SUCCESS &&
+                white_level.SDRWhiteLevel > 0)
+            {
+                float scale = (float)white_level.SDRWhiteLevel / 1000.0f;
+                if (scale < 0.5f)
+                {
+                    scale = 0.5f;
+                }
+                else if (scale > 12.5f)
+                {
+                    scale = 12.5f;
+                }
+                entry.sdr_scale = scale;
+            }
+        }
+
+        out_colors->push_back(std::move(entry));
+    }
+}
+
 struct reach_wallpaper_monitor_enum
 {
-    std::vector<reach_rect_f32> bounds;
+    std::vector<reach_wallpaper_display_desc> displays;
+    const std::vector<reach_wallpaper_display_color_entry> *colors;
 };
 
 static BOOL CALLBACK reach_wallpaper_monitor_enum_proc(HMONITOR monitor, HDC dc, LPRECT rect,
                                                        LPARAM param)
 {
-    (void)monitor;
     (void)dc;
 
     reach_wallpaper_monitor_enum *state = reinterpret_cast<reach_wallpaper_monitor_enum *>(param);
@@ -770,15 +1513,38 @@ static BOOL CALLBACK reach_wallpaper_monitor_enum_proc(HMONITOR monitor, HDC dc,
         return TRUE;
     }
 
-    reach_rect_f32 bounds = {};
-    bounds.x = (float)rect->left;
-    bounds.y = (float)rect->top;
-    bounds.width = (float)(rect->right - rect->left);
-    bounds.height = (float)(rect->bottom - rect->top);
-
-    if (bounds.width > 0.0f && bounds.height > 0.0f)
+    MONITORINFOEXW info = {};
+    info.cbSize = sizeof(info);
+    const RECT *source_rect = rect;
+    if (monitor != nullptr && GetMonitorInfoW(monitor, &info))
     {
-        state->bounds.push_back(bounds);
+        source_rect = &info.rcMonitor;
+    }
+
+    reach_wallpaper_display_desc desc = {};
+    desc.bounds.x = (float)source_rect->left;
+    desc.bounds.y = (float)source_rect->top;
+    desc.bounds.width = (float)(source_rect->right - source_rect->left);
+    desc.bounds.height = (float)(source_rect->bottom - source_rect->top);
+    desc.hdr_enabled = 0;
+    desc.sdr_scale = 1.0f;
+
+    if (info.szDevice[0] != 0 && state->colors != nullptr)
+    {
+        for (const reach_wallpaper_display_color_entry &color : *state->colors)
+        {
+            if (_wcsicmp(color.device_name.c_str(), info.szDevice) == 0)
+            {
+                desc.hdr_enabled = color.hdr_enabled;
+                desc.sdr_scale = color.sdr_scale;
+                break;
+            }
+        }
+    }
+
+    if (desc.bounds.width > 0.0f && desc.bounds.height > 0.0f)
+    {
+        state->displays.push_back(desc);
     }
 
     return TRUE;
@@ -792,29 +1558,40 @@ static reach_result reach_wallpaper_collect_monitor_bounds(reach_wallpaper_monit
         return REACH_INVALID_ARGUMENT;
     }
 
-    out_state->bounds.clear();
+    std::vector<reach_wallpaper_display_color_entry> colors;
+    reach_wallpaper_collect_display_colors(&colors);
+
+    out_state->displays.clear();
+    out_state->colors = &colors;
     EnumDisplayMonitors(nullptr, nullptr, reach_wallpaper_monitor_enum_proc,
                         reinterpret_cast<LPARAM>(out_state));
+    out_state->colors = nullptr;
 
-    if (out_state->bounds.empty() && fallback.width > 0.0f && fallback.height > 0.0f)
+    if (out_state->displays.empty() && fallback.width > 0.0f && fallback.height > 0.0f)
     {
-        out_state->bounds.push_back(fallback);
+        reach_wallpaper_display_desc desc = {};
+        desc.bounds = fallback;
+        desc.hdr_enabled = 0;
+        desc.sdr_scale = 1.0f;
+        out_state->displays.push_back(desc);
     }
 
-    if (out_state->bounds.empty())
+    if (out_state->displays.empty())
     {
-        reach_rect_f32 primary = {};
-        primary.x = 0.0f;
-        primary.y = 0.0f;
-        primary.width = (float)GetSystemMetrics(SM_CXSCREEN);
-        primary.height = (float)GetSystemMetrics(SM_CYSCREEN);
-        out_state->bounds.push_back(primary);
+        reach_wallpaper_display_desc primary = {};
+        primary.bounds.x = 0.0f;
+        primary.bounds.y = 0.0f;
+        primary.bounds.width = (float)GetSystemMetrics(SM_CXSCREEN);
+        primary.bounds.height = (float)GetSystemMetrics(SM_CYSCREEN);
+        primary.hdr_enabled = 0;
+        primary.sdr_scale = 1.0f;
+        out_state->displays.push_back(primary);
     }
 
     return REACH_OK;
 }
 
-static reach_wallpaper_monitor *reach_wallpaper_monitor_create(reach_rect_f32 bounds)
+static reach_wallpaper_monitor *reach_wallpaper_monitor_create(reach_wallpaper_display_desc desc)
 {
     reach_wallpaper_monitor *monitor = new (std::nothrow) reach_wallpaper_monitor();
     if (monitor == nullptr)
@@ -822,15 +1599,18 @@ static reach_wallpaper_monitor *reach_wallpaper_monitor_create(reach_rect_f32 bo
         return nullptr;
     }
 
-    monitor->last_bounds = bounds;
+    monitor->last_bounds = desc.bounds;
     monitor->bounds_valid = 1;
+    monitor->hdr_enabled = desc.hdr_enabled;
+    monitor->sdr_scale = desc.sdr_scale;
     return monitor;
 }
 
-static reach_result reach_wallpaper_apply_monitor_bounds(reach_wallpaper_surface *surface,
-                                                         reach_wallpaper_monitor *monitor,
-                                                         reach_rect_f32 bounds,
-                                                         int32_t *out_changed)
+static reach_result reach_wallpaper_apply_monitor_desc(reach_wallpaper_surface *surface,
+                                                       reach_wallpaper_monitor *monitor,
+                                                       reach_wallpaper_display_desc desc,
+                                                       int32_t *out_changed,
+                                                       int32_t *out_offset_changed)
 {
     if (monitor == nullptr)
     {
@@ -841,21 +1621,51 @@ static reach_result reach_wallpaper_apply_monitor_bounds(reach_wallpaper_surface
     {
         *out_changed = 0;
     }
+    if (out_offset_changed != nullptr)
+    {
+        *out_offset_changed = 0;
+    }
 
-    if (monitor->bounds_valid && reach_wallpaper_bounds_equal(monitor->last_bounds, bounds))
+    int32_t same_bounds =
+        monitor->bounds_valid && reach_wallpaper_bounds_equal(monitor->last_bounds, desc.bounds);
+    int32_t same_size =
+        monitor->bounds_valid &&
+        reach_wallpaper_width(monitor->last_bounds) == reach_wallpaper_width(desc.bounds) &&
+        reach_wallpaper_height(monitor->last_bounds) == reach_wallpaper_height(desc.bounds);
+    int32_t same_color = monitor->hdr_enabled == desc.hdr_enabled &&
+                         reach_wallpaper_scale_equal(monitor->sdr_scale, desc.sdr_scale);
+
+    if (same_bounds && same_color)
     {
         return REACH_OK;
     }
 
-    monitor->last_bounds = bounds;
+    monitor->last_bounds = desc.bounds;
     monitor->bounds_valid = 1;
-    ++monitor->render_generation;
-    reach_wallpaper_unload_bitmap(surface, monitor);
-    reach_windows_request_desktop_environment_sync();
+    monitor->hdr_enabled = desc.hdr_enabled;
+    monitor->sdr_scale = desc.sdr_scale;
 
-    if (out_changed != nullptr)
+    if (!same_bounds && out_offset_changed != nullptr)
     {
-        *out_changed = 1;
+        *out_offset_changed = 1;
+    }
+
+    if (!same_size || !same_color)
+    {
+        monitor->render_generation = ++surface->last_render_generation;
+        if (!same_size)
+        {
+            reach_wallpaper_unload_surface(surface, monitor);
+            reach_windows_request_desktop_environment_sync();
+        }
+        if (out_changed != nullptr)
+        {
+            *out_changed = 1;
+        }
+    }
+    else
+    {
+        reach_windows_request_desktop_environment_sync();
     }
 
     return REACH_OK;
@@ -876,32 +1686,37 @@ static reach_result reach_wallpaper_sync_monitors(reach_wallpaper_surface *surfa
         return result;
     }
 
-    while (surface->monitors.size() > monitors.bounds.size())
+    int32_t tree_changed = 0;
+    while (surface->monitors.size() > monitors.displays.size())
     {
         reach_wallpaper_monitor *monitor = surface->monitors.back();
         surface->monitors.pop_back();
         reach_wallpaper_monitor_destroy(surface, monitor);
+        tree_changed = 1;
     }
 
     int32_t needs_render = 0;
-    while (surface->monitors.size() < monitors.bounds.size())
+    while (surface->monitors.size() < monitors.displays.size())
     {
         reach_wallpaper_monitor *monitor =
-            reach_wallpaper_monitor_create(monitors.bounds[surface->monitors.size()]);
+            reach_wallpaper_monitor_create(monitors.displays[surface->monitors.size()]);
         if (monitor == nullptr)
         {
             return REACH_ERROR;
         }
+        monitor->render_generation = ++surface->last_render_generation;
 
         surface->monitors.push_back(monitor);
         needs_render = 1;
+        tree_changed = 1;
     }
 
     for (size_t index = 0; index < surface->monitors.size(); ++index)
     {
         int32_t changed = 0;
-        result = reach_wallpaper_apply_monitor_bounds(surface, surface->monitors[index],
-                                                      monitors.bounds[index], &changed);
+        int32_t offset_changed = 0;
+        result = reach_wallpaper_apply_monitor_desc(
+            surface, surface->monitors[index], monitors.displays[index], &changed, &offset_changed);
         if (result != REACH_OK)
         {
             return result;
@@ -911,6 +1726,24 @@ static reach_result reach_wallpaper_sync_monitors(reach_wallpaper_surface *surfa
         {
             needs_render = 1;
         }
+        if (offset_changed)
+        {
+            tree_changed = 1;
+        }
+    }
+
+    int32_t origin_x = 0;
+    int32_t origin_y = 0;
+    reach_wallpaper_get_worker_origin(surface->target_hwnd, &origin_x, &origin_y);
+    if (!surface->worker_origin_valid || surface->last_worker_origin_x != origin_x ||
+        surface->last_worker_origin_y != origin_y)
+    {
+        tree_changed = 1;
+    }
+
+    if (tree_changed)
+    {
+        reach_wallpaper_sync_visual_tree(surface);
     }
 
     return needs_render ? reach_wallpaper_render_all(surface) : REACH_OK;
@@ -927,7 +1760,7 @@ static reach_result reach_wallpaper_surface_show(reach_wallpaper_surface *surfac
 
     reach_rect_f32 fallback = {};
     reach_result result = reach_wallpaper_sync_monitors(surface, fallback);
-    reach_wallpaper_publish_background(surface);
+    reach_wallpaper_sync_visual_tree(surface);
     return result;
 }
 
@@ -939,7 +1772,7 @@ static reach_result reach_wallpaper_surface_hide(reach_wallpaper_surface *surfac
     }
 
     surface->visible = 0;
-    reach_wallpaper_publish_background(surface);
+    reach_wallpaper_sync_visual_tree(surface);
     return REACH_OK;
 }
 
@@ -1027,7 +1860,7 @@ static reach_result reach_wallpaper_surface_clear(reach_wallpaper_surface *surfa
     }
     for (reach_wallpaper_monitor *monitor : surface->monitors)
     {
-        reach_wallpaper_unload_bitmap(surface, monitor);
+        reach_wallpaper_unload_surface(surface, monitor);
     }
 
     surface->path[0] = 0;
@@ -1038,6 +1871,25 @@ static reach_result reach_wallpaper_surface_clear(reach_wallpaper_surface *surfa
 
     return reach_wallpaper_render_all(surface);
 }
+
+static void reach_wallpaper_surface_recover_device(reach_wallpaper_surface *surface)
+{
+    if (surface == nullptr)
+    {
+        return;
+    }
+
+    reach_wallpaper_release_dcomp(surface);
+    for (reach_wallpaper_monitor *monitor : surface->monitors)
+    {
+        if (monitor != nullptr)
+        {
+            monitor->render_generation = ++surface->last_render_generation;
+        }
+    }
+    (void)reach_wallpaper_render_all(surface);
+}
+
 static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
 {
     if (surface == nullptr)
@@ -1045,28 +1897,23 @@ static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
         return;
     }
 
+    reach_windows_desktop_compat_set_display_callback(nullptr, nullptr);
     reach_wallpaper_stop_render_worker(surface);
+
+    surface->visible = 0;
+    reach_wallpaper_release_dcomp(surface);
 
     std::vector<reach_wallpaper_monitor *> monitors;
     monitors.swap(surface->monitors);
-    surface->visible = 0;
-    reach_wallpaper_publish_background(surface);
-
     for (reach_wallpaper_monitor *monitor : monitors)
     {
-        reach_wallpaper_monitor_destroy(surface, monitor);
+        delete monitor;
     }
 
     if (surface->message_window != nullptr)
     {
         DestroyWindow(surface->message_window);
         surface->message_window = nullptr;
-    }
-
-    if (surface->wic_factory != nullptr)
-    {
-        surface->wic_factory->Release();
-        surface->wic_factory = nullptr;
     }
 
     delete surface;
@@ -1079,9 +1926,10 @@ reach_wallpaper_surface_desktop_window(const reach_wallpaper_surface *surface)
     return reach_windows_desktop_compat_window();
 }
 
-reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port *out_port)
+reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
+                                                    reach_wallpaper_surface_port *out_port)
 {
-    if (out_port == nullptr)
+    if (device == nullptr || out_port == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -1094,8 +1942,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port
         return REACH_ERROR;
     }
 
-    surface->message_window = nullptr;
-
+    surface->render_device = device;
     surface->message_window = reach_wallpaper_create_message_window(surface);
     if (surface->message_window == nullptr)
     {
@@ -1103,13 +1950,8 @@ reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port
         return REACH_ERROR;
     }
 
-    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                  IID_PPV_ARGS(&surface->wic_factory));
-    if (FAILED(hr))
-    {
-        reach_wallpaper_surface_destroy(surface);
-        return REACH_ERROR;
-    }
+    reach_windows_desktop_compat_set_display_callback(reach_wallpaper_on_compat_display_changed,
+                                                      surface->message_window);
 
     out_port->surface = surface;
     out_port->ops.show = reach_wallpaper_surface_show;
@@ -1120,6 +1962,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_wallpaper_surface_port
     out_port->ops.clear_monitor_wallpaper = reach_wallpaper_surface_clear_monitor_wallpaper;
     out_port->ops.clear = reach_wallpaper_surface_clear;
     out_port->ops.desktop_window = reach_wallpaper_surface_desktop_window;
+    out_port->ops.recover_device = reach_wallpaper_surface_recover_device;
     out_port->ops.destroy = reach_wallpaper_surface_destroy;
     return REACH_OK;
 }
@@ -1160,27 +2003,24 @@ static int32_t reach_wallpaper_apply_render_results(reach_wallpaper_surface *sur
 
     for (reach_wallpaper_render_result &result : results)
     {
-        int32_t used = 0;
-
         if (result.result == REACH_OK && result.monitor != nullptr &&
             reach_wallpaper_surface_contains_monitor(surface, result.monitor) &&
-            result.generation == result.monitor->render_generation)
+            result.generation == result.monitor->render_generation &&
+            result.hdr_enabled == result.monitor->hdr_enabled &&
+            reach_wallpaper_scale_equal(result.sdr_scale, result.monitor->sdr_scale))
         {
             const uint16_t *current_path =
                 reach_wallpaper_path_for_monitor(surface, result.monitor_index);
 
             if (current_path != nullptr && reach_path_equals(current_path, result.path))
             {
-                reach_wallpaper_apply_prepared_bitmap(surface, result.monitor, &result.bitmap,
-                                                      result.path);
-                used = 1;
-                applied = 1;
+                if (reach_wallpaper_upload_frame(surface, result.monitor, &result.frame,
+                                                 result.path, result.hdr_enabled,
+                                                 result.sdr_scale) == REACH_OK)
+                {
+                    applied = 1;
+                }
             }
-        }
-
-        if (!used)
-        {
-            reach_wallpaper_destroy_prepared_bitmap(&result.bitmap);
         }
     }
 

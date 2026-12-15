@@ -37,6 +37,8 @@ extern "C"
 
     reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f32 bounds);
 
+    void reach_wallpaper_recover_device(reach_wallpaper *wallpaper);
+
 #ifdef __cplusplus
 }
 #endif
