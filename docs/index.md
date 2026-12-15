@@ -4,7 +4,7 @@ Keep behavior working while moving the structure toward one coherent, reusable a
 
 ## Who this is for
 
-These docs are for anyone changing Reach, human or LLM. **The maintainer** is the project owner (`.github/CODEOWNERS`). "Ask the maintainer" means: a contributor asks in the issue or PR before writing the code; an LLM asks in its session before acting. An approval covers only the change it was given for.
+These docs are for anyone changing Reach, human or LLM. **The maintainer** is the project owner (`.github/CODEOWNERS`). "Ask the maintainer" means: a contributor raises it in the issue, or proposes it in the PR and explains it in the description; an LLM asks the person it works with. Nothing that needs the maintainer's approval is merged without it.
 
 ## Layers
 
@@ -53,7 +53,7 @@ core ← protocol ← ports ← services ← features
 - The project is in a stabilization phase: a change fixes one scoped bug and records architectural violations it finds. Repo-wide cleanup is not open until the maintainer opens it.
 - When evidence conflicts or a choice would materially change the architecture, explain it and ask the maintainer.
 - For a visual bug, get an exact repro and live evidence before fixing. Never call it fixed until the maintainer confirms it on a deployed build.
-- Comments are banned in all code, including tests, tools and build files, because they drift from the code and LLMs trust them over it. The only exception is the generator banner at the top of a generated file; `third_party/` is not Reach code. Workarounds are recorded by symbol name in "Confirmed workarounds" in `docs/boundaries.md`, never in comments.
+- Comments are banned in all code, including tests, tools and build files, because LLMs read them as approval to repeat what they describe. The exceptions are the generator banner at the top of a generated file and two tagged comments: `WORKAROUND: reason` and `WIP: what is unfinished`. A tagged comment covers only its one place and never extends anywhere else. A contributor may add one in a change and names it in the PR description; it stands only once the maintainer approves it in review. An LLM adds one only after the person it works with agrees. `third_party/` is not Reach code.
 
 ## Verification
 

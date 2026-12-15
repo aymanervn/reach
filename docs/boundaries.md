@@ -27,7 +27,7 @@
 - Anything one feature's value can break in another is a declared contract, checked by the registry or `tools/check_architecture.py`, or listed in `pending-work.md` until a check exists. Never leave it a silent convention.
 - Ordering values (surface layer, edge-reveal layer, pointer priority, layout priority) are named constants in one ordering table in `feature_registry.cpp`, so the full stack and hit order read top to bottom. Definitions never use literals. Registration rejects duplicate values in the same ordering.
 - Each routed or toggle event has one owning definition. An event that several definitions handle (Escape) must be in an explicit shared set; registration rejects any other duplicate.
-- Every callback across a seam states its calling thread at its declaration. Work finished off the UI thread returns through a posted event; UI-thread entry points `REACH_ASSERT` the thread.
+- Every callback across a seam runs on the UI thread unless its name says otherwise (`_on_worker`, `_any_thread`). UI-thread entry points `REACH_ASSERT` the thread; work finished off the UI thread returns through a posted event.
 - A new shared value or callback adds its declaration and check in the same commit.
 
 ## Ports, adapters, services
@@ -39,8 +39,6 @@
 - A surface that owns work-area policy publishes management and reservation intent with its geometry and far-edge clearance. Composition derives the band without knowing feature styles; the monitor port applies it (`manage_monitor_work_area`, `reserve_monitor_work_area`, `set_work_area`).
 
 ## Confirmed workarounds
-
-Each workaround lives in a function named for what it does, listed here by symbol.
 
 - The Quick Settings Project tile injects Win+P (`reach_system_controls_open_project_menu`); Windows has no API for that flyout.
 - DWM draws host backdrop brushes black until the shell publishes the session WNF state `WNF_IMSN_TRANSPARENCYPOLICY`, which only Explorer's immersive shell does; the compat host publishes it from the transparency, high-contrast and battery-saver state (`reach_explorer_desktop_compat_publish_transparency_policy`).
