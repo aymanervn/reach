@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "callback_gate_win32.h"
 
 #include "reach/ports/wifi.h"
 #include "wifi_profile.h"
@@ -29,9 +30,7 @@ struct reach_wifi_adapter
     HANDLE wlan;
     GUID interface_guid;
     int32_t has_interface;
-    reach_wifi_change_callback_any_thread callback;
-    void *callback_user;
-    DWORD main_thread_id;
+    reach_callback_gate<reach_wifi_change_callback_any_thread> callbacks;
     std::mutex mutex;
     HANDLE connect_event;
     reach_wifi_connect_result connect_result;
@@ -40,14 +39,9 @@ struct reach_wifi_adapter
 
 static void reach_wifi_notify(reach_wifi_adapter *adapter, uint32_t flags)
 {
-    if (adapter == nullptr || adapter->callback == nullptr || flags == 0)
+    if (adapter != nullptr && flags != 0)
     {
-        return;
-    }
-    adapter->callback(adapter->callback_user, flags);
-    if (adapter->main_thread_id != 0)
-    {
-        PostThreadMessageW(adapter->main_thread_id, WM_NULL, 0, 0);
+        reach_callback_gate_call(adapter->callbacks, flags);
     }
 }
 
@@ -584,9 +578,7 @@ static reach_result reach_wifi_start_watching(void *userdata,
         return REACH_INVALID_ARGUMENT;
     }
 
-    adapter->callback = callback;
-    adapter->callback_user = callback_user;
-    adapter->main_thread_id = GetCurrentThreadId();
+    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
 
     DWORD previous = 0;
     DWORD result = WlanRegisterNotification(adapter->wlan, WLAN_NOTIFICATION_SOURCE_ACM, FALSE,
@@ -604,8 +596,7 @@ static void reach_wifi_stop_watching(void *userdata)
     DWORD previous = 0;
     (void)WlanRegisterNotification(adapter->wlan, WLAN_NOTIFICATION_SOURCE_NONE, FALSE, nullptr,
                                    nullptr, nullptr, &previous);
-    adapter->callback = nullptr;
-    adapter->callback_user = nullptr;
+    reach_callback_gate_close(adapter->callbacks);
     reach_wifi_complete_connect(adapter, REACH_WIFI_CONNECT_RESULT_FAILED);
 }
 

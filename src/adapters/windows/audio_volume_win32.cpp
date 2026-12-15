@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "callback_gate_win32.h"
 #include "windows_icon_handle_internal.h"
 
 #include "reach/ports/audio_volume.h"
@@ -22,9 +23,7 @@ struct reach_audio_volume_adapter
     size_t output_device_icon_count;
     int32_t com_initialized;
 
-    reach_audio_volume_change_callback_any_thread callback;
-    void *callback_user;
-    DWORD main_thread_id;
+    reach_callback_gate<reach_audio_volume_change_callback_any_thread> callbacks;
     HANDLE watch_thread;
     HANDLE watch_stop;
     HANDLE watch_rebind;
@@ -930,15 +929,9 @@ static reach_result reach_audio_volume_set_default_output_device(void *userdata,
 
 static void reach_audio_volume_notify(reach_audio_volume_adapter *adapter)
 {
-    if (adapter == nullptr || adapter->callback == nullptr)
+    if (adapter != nullptr)
     {
-        return;
-    }
-
-    adapter->callback(adapter->callback_user);
-    if (adapter->main_thread_id != 0)
-    {
-        PostThreadMessageW(adapter->main_thread_id, WM_NULL, 0, 0);
+        reach_callback_gate_call(adapter->callbacks);
     }
 }
 
@@ -1197,9 +1190,7 @@ static void reach_audio_volume_stop_watching(void *userdata)
         adapter->watch_rebind = nullptr;
     }
 
-    adapter->callback = nullptr;
-    adapter->callback_user = nullptr;
-    adapter->main_thread_id = 0;
+    reach_callback_gate_close(adapter->callbacks);
 }
 
 static reach_result reach_audio_volume_start_watching(
@@ -1215,9 +1206,7 @@ static reach_result reach_audio_volume_start_watching(
         return REACH_OK;
     }
 
-    adapter->callback = callback;
-    adapter->callback_user = callback_user;
-    adapter->main_thread_id = GetCurrentThreadId();
+    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
 
     adapter->watch_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     adapter->watch_rebind = CreateEventW(nullptr, FALSE, FALSE, nullptr);

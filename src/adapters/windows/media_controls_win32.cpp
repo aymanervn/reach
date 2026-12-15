@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "callback_gate_win32.h"
 
 #include "reach/ports/media_controls.h"
 
@@ -27,9 +28,7 @@ struct reach_media_controls_adapter
     int32_t watcher_started;
     int32_t stop_requested;
     int32_t resubscribe_requested;
-    DWORD main_thread_id;
-    reach_media_controls_change_callback_any_thread callback;
-    void *callback_user;
+    reach_callback_gate<reach_media_controls_change_callback_any_thread> callbacks;
 };
 
 static reach_result reach_media_controls_ensure_apartment(void)
@@ -151,31 +150,9 @@ static reach_media_playback_state reach_media_controls_playback_state_from_winrt
 
 static void reach_media_controls_notify_changed(reach_media_controls_adapter *adapter)
 {
-    if (adapter == nullptr)
+    if (adapter != nullptr)
     {
-        return;
-    }
-
-    reach_media_controls_change_callback_any_thread callback = nullptr;
-    void *callback_user = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(adapter->mutex);
-        callback = adapter->callback;
-        callback_user = adapter->callback_user;
-    }
-
-    if (callback != nullptr)
-    {
-        callback(callback_user);
-    }
-    DWORD main_thread_id = 0;
-    {
-        std::lock_guard<std::mutex> lock(adapter->mutex);
-        main_thread_id = adapter->main_thread_id;
-    }
-    if (main_thread_id != 0)
-    {
-        PostThreadMessageW(main_thread_id, WM_NULL, 0, 0);
+        reach_callback_gate_call(adapter->callbacks);
     }
 }
 
@@ -786,18 +763,13 @@ static reach_result reach_media_controls_start_watching(
     }
 
     {
+        reach_callback_gate_open(adapter->callbacks, callback, callback_user);
         std::lock_guard<std::mutex> lock(adapter->mutex);
         if (adapter->watcher_started)
         {
-            adapter->callback = callback;
-            adapter->callback_user = callback_user;
-            adapter->main_thread_id = GetCurrentThreadId();
             return REACH_OK;
         }
 
-        adapter->callback = callback;
-        adapter->callback_user = callback_user;
-        adapter->main_thread_id = GetCurrentThreadId();
         adapter->stop_requested = 0;
         adapter->resubscribe_requested = 0;
     }
@@ -808,9 +780,7 @@ static reach_result reach_media_controls_start_watching(
     }
     catch (...)
     {
-        std::lock_guard<std::mutex> lock(adapter->mutex);
-        adapter->callback = nullptr;
-        adapter->callback_user = nullptr;
+        reach_callback_gate_close(adapter->callbacks);
         return REACH_ERROR;
     }
 
@@ -829,11 +799,9 @@ static void reach_media_controls_stop_watching(void *userdata)
         return;
     }
 
+    reach_callback_gate_close(adapter->callbacks);
     {
         std::lock_guard<std::mutex> lock(adapter->mutex);
-        adapter->callback = nullptr;
-        adapter->callback_user = nullptr;
-        adapter->main_thread_id = 0;
         adapter->stop_requested = 1;
         adapter->resubscribe_requested = 0;
     }
@@ -849,7 +817,6 @@ static void reach_media_controls_stop_watching(void *userdata)
         adapter->watcher_started = 0;
         adapter->stop_requested = 0;
         adapter->resubscribe_requested = 0;
-        adapter->main_thread_id = 0;
     }
 }
 

@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "callback_gate_win32.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/ports/system_controls.h"
@@ -57,9 +58,7 @@ struct reach_system_controls_adapter
     HANDLE addr_change_thread;
     HANDLE addr_change_stop;
     OVERLAPPED addr_change_overlapped;
-    DWORD main_thread_id;
-    reach_system_controls_change_callback_any_thread callback;
-    void *callback_user;
+    reach_callback_gate<reach_system_controls_change_callback_any_thread> callbacks;
     HPOWERNOTIFY power_notifications[ARRAYSIZE(REACH_CONTROL_POWER_SETTINGS)];
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS power_subscription;
     std::atomic<DWORD> energy_saver_status{REACH_ENERGY_SAVER_STATUS_UNKNOWN};
@@ -111,15 +110,9 @@ struct reach_com_scope
 
 static void reach_system_controls_notify(reach_system_controls_adapter *adapter, uint32_t flags)
 {
-    if (adapter == nullptr || adapter->callback == nullptr || flags == 0)
+    if (adapter != nullptr && flags != 0)
     {
-        return;
-    }
-
-    adapter->callback(adapter->callback_user, flags);
-    if (adapter->main_thread_id != 0)
-    {
-        PostThreadMessageW(adapter->main_thread_id, WM_NULL, 0, 0);
+        reach_callback_gate_call(adapter->callbacks, flags);
     }
 }
 
@@ -1569,14 +1562,12 @@ static reach_result reach_system_controls_start_watching(
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (adapter->callback != nullptr)
+    if (reach_callback_gate_is_open(adapter->callbacks))
     {
         return REACH_OK;
     }
 
-    adapter->callback = callback;
-    adapter->callback_user = callback_user;
-    adapter->main_thread_id = GetCurrentThreadId();
+    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
 
     adapter->power_subscription.Callback = reach_system_controls_power_notification;
     adapter->power_subscription.Context = adapter;
@@ -1625,9 +1616,7 @@ static reach_result reach_system_controls_start_watching(
             CloseHandle(adapter->addr_change_stop);
             adapter->addr_change_stop = nullptr;
         }
-        adapter->callback = nullptr;
-        adapter->callback_user = nullptr;
-        adapter->main_thread_id = 0;
+        reach_callback_gate_close(adapter->callbacks);
         return REACH_ERROR;
     }
 
@@ -1653,9 +1642,7 @@ static void reach_system_controls_stop_watching(void *userdata)
     adapter->energy_saver_status.store(REACH_ENERGY_SAVER_STATUS_UNKNOWN,
                                        std::memory_order_relaxed);
     adapter->observed_brightness_percent.store(REACH_BRIGHTNESS_PERCENT_UNKNOWN);
-    adapter->callback = nullptr;
-    adapter->callback_user = nullptr;
-    adapter->main_thread_id = 0;
+    reach_callback_gate_close(adapter->callbacks);
     reach_system_controls_stop_bluetooth_worker(adapter);
 
     if (adapter->addr_change_stop != nullptr)

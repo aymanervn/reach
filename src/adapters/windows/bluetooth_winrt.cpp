@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "callback_gate_win32.h"
 
 #include "reach/ports/bluetooth.h"
 
@@ -44,29 +45,21 @@ struct reach_bluetooth_adapter
     reach_bluetooth_pair_result completed_result;
     int32_t scanning;
     int32_t watchers_started;
-    reach_bluetooth_change_callback_any_thread callback;
-    void *callback_user;
-    DWORD main_thread_id;
+    reach_callback_gate<reach_bluetooth_change_callback_any_thread> callbacks;
 
     reach_bluetooth_adapter()
         : classic_watcher(nullptr), le_watcher(nullptr), pairing(nullptr), pairing_args(nullptr),
           pairing_deferral(nullptr), pairing_request{}, completed_device_id{},
-          completed_result(REACH_BLUETOOTH_PAIR_RESULT_NONE), scanning(0), watchers_started(0),
-          callback(nullptr), callback_user(nullptr), main_thread_id(0)
+          completed_result(REACH_BLUETOOTH_PAIR_RESULT_NONE), scanning(0), watchers_started(0)
     {
     }
 };
 
 static void reach_bluetooth_notify(reach_bluetooth_adapter *adapter, uint32_t flags)
 {
-    if (adapter == nullptr || adapter->callback == nullptr || flags == 0)
+    if (adapter != nullptr && flags != 0)
     {
-        return;
-    }
-    adapter->callback(adapter->callback_user, flags);
-    if (adapter->main_thread_id != 0)
-    {
-        PostThreadMessageW(adapter->main_thread_id, WM_NULL, 0, 0);
+        reach_callback_gate_call(adapter->callbacks, flags);
     }
 }
 
@@ -708,9 +701,7 @@ reach_bluetooth_start_watching(void *userdata, reach_bluetooth_change_callback_a
     {
         return REACH_INVALID_ARGUMENT;
     }
-    adapter->callback = callback;
-    adapter->callback_user = callback_user;
-    adapter->main_thread_id = GetCurrentThreadId();
+    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
     return REACH_OK;
 }
 
@@ -734,8 +725,7 @@ static void reach_bluetooth_stop_watching(void *userdata)
         adapter->pairing_token = {};
     }
     adapter->pairing = nullptr;
-    adapter->callback = nullptr;
-    adapter->callback_user = nullptr;
+    reach_callback_gate_close(adapter->callbacks);
 }
 
 static void reach_bluetooth_destroy(void *userdata)
