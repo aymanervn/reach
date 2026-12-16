@@ -27,6 +27,20 @@ typedef struct fake_audio
 } fake_audio;
 
 static fake_audio audio;
+static std::atomic<int32_t> audio_levels_applied;
+
+static int32_t wait_for_audio_levels(int32_t count)
+{
+    for (int attempt = 0; attempt < 400; ++attempt)
+    {
+        if (audio_levels_applied.load() >= count)
+        {
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return 0;
+}
 
 static reach_result fake_get_state(void *userdata, reach_audio_volume_state *out_state)
 {
@@ -44,6 +58,7 @@ static reach_result fake_set_level(void *userdata, float level)
     (void)userdata;
     audio.last_level = level;
     ++audio.set_level_calls;
+    audio_levels_applied.fetch_add(1);
     return REACH_OK;
 }
 
@@ -191,6 +206,7 @@ static reach_system_status *make_service(reach_audio_volume_port audio_port,
                                          reach_system_controls_port controls_port)
 {
     audio = {};
+    audio_levels_applied.store(0);
     controls = {};
     controls.brightness_level = 0.5f;
     audio.get_state_supported = 1;
@@ -221,14 +237,15 @@ static void test_set_main_volume_unmutes_first(void)
     int32_t muted = 0;
     expect_true(reach_system_status_set_main_volume(service, 0.4f, &muted) == REACH_OK,
                 "set_main_volume succeeds");
+    expect_true(muted == 0, "the reported mute state predicts the unmute");
+    expect_true(wait_for_audio_levels(1), "the level is applied on the audio worker");
     expect_true(audio.set_muted_calls == 1, "a muted output is unmuted before the level is set");
-    expect_true(muted == 0, "the reported mute state reflects the unmute");
     expect_true(audio.set_level_calls == 1 && audio.last_level == 0.4f, "the level is applied");
 
     reach_system_status_destroy(service);
 }
 
-static void test_set_main_volume_reports_live_mute_when_unmute_fails(void)
+static void test_set_main_volume_leaves_output_muted_when_unmute_fails(void)
 {
     reach_system_status *service = make_service(full_audio_port(), {});
     audio.state.muted = 1;
@@ -236,7 +253,9 @@ static void test_set_main_volume_reports_live_mute_when_unmute_fails(void)
 
     int32_t muted = 0;
     (void)reach_system_status_set_main_volume(service, 0.5f, &muted);
-    expect_true(muted == 1, "a failed unmute leaves the caller's mute state set");
+    expect_true(wait_for_audio_levels(1), "the level is applied on the audio worker");
+    expect_true(audio.set_muted_calls == 1 && audio.state.muted == 1,
+                "a failed unmute leaves the output muted");
 
     reach_system_status_destroy(service);
 }
@@ -250,6 +269,7 @@ static void test_set_main_volume_keeps_caller_state_without_live_read(void)
 
     int32_t muted = 0;
     (void)reach_system_status_set_main_volume(service, 0.25f, &muted);
+    expect_true(wait_for_audio_levels(1), "the level is applied on the audio worker");
     expect_true(audio.set_muted_calls == 0, "an unmuted caller state does not trigger an unmute");
     expect_true(muted == 0, "the caller's mute state survives a missing live read");
 
@@ -262,9 +282,11 @@ static void test_set_main_volume_clamps(void)
 
     int32_t muted = 0;
     (void)reach_system_status_set_main_volume(service, 4.0f, &muted);
-    expect_true(audio.last_level == 1.0f, "an out-of-range level is clamped to one");
+    expect_true(wait_for_audio_levels(1) && audio.last_level == 1.0f,
+                "an out-of-range level is clamped to one");
     (void)reach_system_status_set_main_volume(service, -2.0f, &muted);
-    expect_true(audio.last_level == 0.0f, "a negative level is clamped to zero");
+    expect_true(wait_for_audio_levels(2) && audio.last_level == 0.0f,
+                "a negative level is clamped to zero");
 
     reach_system_status_destroy(service);
 }
@@ -513,7 +535,7 @@ int main(void)
     test_power_changes_do_not_wait_for_bluetooth();
     test_power_startup_and_changes();
     test_set_main_volume_unmutes_first();
-    test_set_main_volume_reports_live_mute_when_unmute_fails();
+    test_set_main_volume_leaves_output_muted_when_unmute_fails();
     test_set_main_volume_keeps_caller_state_without_live_read();
     test_set_main_volume_clamps();
     test_bluetooth_prefers_the_asynchronous_request();

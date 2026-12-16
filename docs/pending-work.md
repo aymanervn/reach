@@ -57,7 +57,7 @@ Open items only.
 - Clipboard owns a port directly; there is no clipboard service.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
 - Idle Watch wakes every 30 s to sample input idle time (`REACH_IDLE_WATCH_POLL_MILLISECONDS` in `idle_watch.cpp`): polling without an approved exception.
-- On the UI thread: power commands, audio COM endpoint activations on every pointer move, and the clipboard lock during capture.
+- On the UI thread: power commands and the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
 - Consumers that read `.to` on composed motions need review.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
