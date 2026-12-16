@@ -41,7 +41,7 @@
 
 ## Shapes and text
 
-- A rounded rectangle inside another uses the outer radius minus the gap between their edges (including borders), clamped at zero: `reach_nested_radius` in `include/reach/core/geometry.h`, from the actual inset. Never pick an independent radius token for nested shapes. Half-height capsules are not nested corners. The Launcher's autocomplete pill uses `radius_small`.
+- A rounded rectangle inside another uses the outer radius minus the gap between their edges (including borders), never below the theme minimum `radius_min` (6 dp), so a deep inset never makes a square corner: `reach_nested_radius` in `include/reach/core/geometry.h`, from the actual inset. Never pick an independent radius token for nested shapes. Half-height capsules are not nested corners. The Launcher's autocomplete pill uses `radius_small`.
 - Every rounded border uses the pixel-aligned opaque outer fill plus inset inner fill (`reach_render_push_bordered_background`). There is no rounded-rectangle stroke command.
 - `reach_theme.border_thickness` is a DP metric. Padding and content metrics describe the inner box; outer size and placement account for both border sides (`reach_theme_border_content_rect`).
 - All UI text uses the tokens in `include/reach/core/typography.h`: xsmall 10, small 11, medium 13, large 15, xlarge 20, heading 22 (dp). Weight and color express hierarchy; features never use numeric text sizes.
