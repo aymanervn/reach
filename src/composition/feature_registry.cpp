@@ -1647,6 +1647,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.layer = 110;
             definition.surface.edge_reveal = {1, REACH_HOST_LAYER_DOCK_EDGE_REVEAL, {}, 0};
             definition.surface.bar_reveal = {reach_dock_reveal_ops(), 0, 0.0f};
+            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
             definition.surface.pointer_priority = 90;
             definition.surface.pointer_flags =
                 REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE;

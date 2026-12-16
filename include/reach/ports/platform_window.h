@@ -98,6 +98,8 @@ extern "C"
         reach_result (*restack)(reach_platform_window *window);
         reach_result (*set_cursor_region)(reach_platform_window *window,
                                           const reach_rect_f32 *region, reach_cursor_kind kind);
+        reach_result (*set_clip_bounds)(reach_platform_window *window,
+                                        const reach_rect_f32 *screen_bounds);
     } reach_platform_window_ops;
 
     typedef struct reach_platform_window_port

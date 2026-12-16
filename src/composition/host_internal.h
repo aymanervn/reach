@@ -109,7 +109,8 @@ typedef enum reach_surface_behavior_flags
     REACH_SURFACE_BEHAVIOR_EXCLUSIVE = 1u << 0,
     REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE = 1u << 1,
     REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH = 1u << 2,
-    REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE = 1u << 3
+    REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE = 1u << 3,
+    REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR = 1u << 4
 } reach_surface_behavior_flags;
 
 enum reach_surface_redraw_reason

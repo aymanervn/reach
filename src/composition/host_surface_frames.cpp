@@ -943,6 +943,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             desc->surface->window.window, (desc->definition->surface.behavior_flags &
                                            REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH) != 0 ||
                                               geometry.wait_for_presentation);
+    if ((desc->definition->surface.behavior_flags & REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR) != 0 &&
+        desc->surface->window.ops.set_clip_bounds != nullptr)
+        (void)desc->surface->window.ops.set_clip_bounds(desc->surface->window.window,
+                                                        &ctx->monitor_bounds);
     reach_shadow_pad shadow_pad = reach_host_surface_shadow_pad(host, desc->definition->id);
     if (geometry.presentation.retained)
     {

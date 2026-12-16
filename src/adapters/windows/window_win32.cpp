@@ -35,6 +35,10 @@ struct reach_platform_window
     int input_passthrough;
     reach_cursor_kind cursor_kind;
     reach_rect_f32 cursor_region;
+    int clip_requested;
+    reach_rect_f32 clip_bounds;
+    int clip_applied;
+    RECT clip_region;
 };
 
 static int32_t reach_platform_window_rect_contains(reach_rect_f32 rect, float x, float y)
@@ -827,6 +831,57 @@ static reach_result reach_platform_window_hide(reach_platform_window *window)
     return REACH_OK;
 }
 
+static reach_result reach_platform_window_apply_clip(reach_platform_window *window)
+{
+    int clipped = 0;
+    RECT region = {};
+    if (window->clip_requested)
+    {
+        RECT bounds = {};
+        if (!GetWindowRect(window->hwnd, &bounds))
+        {
+            return REACH_ERROR;
+        }
+        RECT clip = {(LONG)window->clip_bounds.x, (LONG)window->clip_bounds.y,
+                     (LONG)(window->clip_bounds.x + window->clip_bounds.width),
+                     (LONG)(window->clip_bounds.y + window->clip_bounds.height)};
+        RECT visible = {};
+        if (IntersectRect(&visible, &bounds, &clip))
+        {
+            OffsetRect(&visible, -bounds.left, -bounds.top);
+        }
+        RECT whole = {0, 0, bounds.right - bounds.left, bounds.bottom - bounds.top};
+        clipped = !EqualRect(&visible, &whole) ? 1 : 0;
+        region = visible;
+    }
+
+    if (clipped == window->clip_applied && (!clipped || EqualRect(&region, &window->clip_region)))
+    {
+        return REACH_OK;
+    }
+
+    HRGN handle = nullptr;
+    if (clipped)
+    {
+        handle = CreateRectRgn(region.left, region.top, region.right, region.bottom);
+        if (handle == nullptr)
+        {
+            return REACH_ERROR;
+        }
+    }
+    if (SetWindowRgn(window->hwnd, handle, TRUE) == 0)
+    {
+        if (handle != nullptr)
+        {
+            DeleteObject(handle);
+        }
+        return REACH_ERROR;
+    }
+    window->clip_applied = clipped;
+    window->clip_region = region;
+    return REACH_OK;
+}
+
 static reach_result reach_platform_window_set_bounds(reach_platform_window *window,
                                                      reach_rect_f32 bounds)
 {
@@ -840,7 +895,24 @@ static reach_result reach_platform_window_set_bounds(reach_platform_window *wind
 
     BOOL ok = SetWindowPos(window->hwnd, nullptr, (int)bounds.x, (int)bounds.y, width, height,
                            SWP_NOACTIVATE | SWP_NOZORDER);
-    return ok ? REACH_OK : REACH_ERROR;
+    if (!ok)
+    {
+        return REACH_ERROR;
+    }
+    return reach_platform_window_apply_clip(window);
+}
+
+static reach_result reach_platform_window_set_clip_bounds(reach_platform_window *window,
+                                                          const reach_rect_f32 *screen_bounds)
+{
+    if (window == nullptr || window->hwnd == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    window->clip_requested = screen_bounds != nullptr ? 1 : 0;
+    window->clip_bounds = screen_bounds != nullptr ? *screen_bounds : reach_rect_f32{};
+    return reach_platform_window_apply_clip(window);
 }
 
 static reach_result reach_platform_window_set_caption(reach_platform_window *window,
@@ -1351,6 +1423,7 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
     out_port->ops.set_input_presentation = reach_platform_window_set_input_presentation;
     out_port->ops.take_keyboard_focus = reach_platform_window_take_keyboard_focus;
     out_port->ops.set_cursor_region = reach_platform_window_set_cursor_region;
+    out_port->ops.set_clip_bounds = reach_platform_window_set_clip_bounds;
     out_port->ops.destroy = reach_platform_window_destroy;
     return REACH_OK;
 }
