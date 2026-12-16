@@ -955,9 +955,7 @@ static reach_result reach_system_controls_set_theme_modes(void *userdata,
         UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
         if (taskbar_created != 0)
         {
-            DWORD_PTR broadcast_result = 0;
-            (void)SendMessageTimeoutW(HWND_BROADCAST, taskbar_created, 0, 0,
-                                      SMTO_ABORTIFHUNG | SMTO_NORMAL, 2000, &broadcast_result);
+            (void)SendNotifyMessageW(HWND_BROADCAST, taskbar_created, 0, 0);
         }
     }
     return result;

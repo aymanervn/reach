@@ -38,7 +38,6 @@ Open items only.
 - With a hung app in front, the Dock still treats the previously focused app as front, so clicking that app's icon minimizes it instead of activating it (2026-12-04).
 - A launched app comes to the front only if Windows lets Reach hand over the foreground (`reach_windows_launch_for_user`); Reach never activates the new window itself. The Launcher waits until it is hidden before launching, so it no longer holds the foreground by then. Unmeasured; refusals log "the foreground could not be handed over" in events.log.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
-- Other broadcasts still wait on every window: the theme change (`system_controls_win32.cpp:956`, `:966`), screen off (`power_session_win32.cpp:17`) and the work area (`monitor_win32.cpp:330`, 254 ms at boot).
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 - HEIC, HEIF and AVIF wallpapers need the Microsoft Store codecs; without them the decode fails with only a log line (`reach_wallpaper_prepare_frame`), and the monitor stays black or keeps its previous image.
 - The wallpaper context-menu command is written only by `reachctl --install` (`reachctl_install_context_menus`); updates keep the older command, so earlier installs still break on paths with apostrophes until reinstalled.
@@ -49,7 +48,7 @@ Open items only.
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
-- Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1647-1977`) and duplicate event owners and duplicate ordering values are accepted.
+- Shared contracts are not enforced yet: ordering values are literals in each definition (`feature_registry.cpp:1647-1978`) and duplicate event owners and duplicate ordering values are accepted.
 - `reach_helper_touchpad_start` and `_stop` must run on the reachService keyboard-hook thread (`hotkeys.cpp`); nothing asserts it.
 - Contracts that lived only in now-stripped comments and need names or asserts: ports returned by `create_surface_ports` belong to the host even on failure; `reach_host_create_with_dependencies` takes the dependencies and clears its input only on success; `reach_crash_dump_register_local_dumps` and `reach_windows_delete_watchdog_task` need an elevated caller.
 - Numeric surface IDs remain: composition indexes state by `reach_surface_id` (`host->surface_participants[id]` in `host_surface_frames.cpp`) instead of `reach_surface_key_for<T>()` alone.
@@ -58,6 +57,7 @@ Open items only.
 - Point-in-rect is implemented 14 times with three semantics; `reach_rect_equal` is redefined 4 times.
 - Clipboard owns a port directly; there is no clipboard service.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
+- Idle Watch wakes every 30 s to sample input idle time (`REACH_IDLE_WATCH_POLL_MILLISECONDS` in `idle_watch.cpp`): polling without an approved exception.
 - On the UI thread: power commands, audio COM endpoint activations on every pointer move, and the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
 - Consumers that read `.to` on composed motions need review.
@@ -81,7 +81,7 @@ Open items only.
 - A copy-pasted "push a text command" helper in five features; shell-thumbnail and string-copy helpers duplicated across adapters.
 - `take` means opposite things on two adjacently named services.
 - Quick Settings copies about 20 KB by value per frame for its render input.
-- Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alphas (`media_controls_win32.cpp:256-274`, `top_bar_now_playing.cpp:331`); move it to OKLCH with that work.
+- Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alphas (`media_controls_win32.cpp:232-251`, `top_bar_now_playing.cpp:331`); move it to OKLCH with that work.
 - Clipboard's close glyph hover opacity range is a literal (`clipboard_render.cpp:528`).
 - Window thumbnails fall back to literal black when no background is set (`window_thumbnail_dwm.cpp:69`).
 - Color feedback ignores the ambient parent group (harmless today).
