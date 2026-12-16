@@ -637,7 +637,10 @@ void reach_host_post_event(reach_host *host, reach_ui_event_type event)
             return;
         }
     }
-    reach_host_request_update(host);
+    if (reach_ui_thread_is_current())
+    {
+        reach_host_request_update(host);
+    }
 }
 
 void reach_host_invalidate_surface_content(reach_host *host, reach_surface_redraw_reason reason)

@@ -51,7 +51,7 @@ static void reach_host_on_icon_service_ready_any_thread(void *user)
 
 static void reach_host_on_app_control_notify_any_thread(void *user)
 {
-    reach_host_request_update(static_cast<reach_host *>(user));
+    reach_host_post_feature_work_ready(static_cast<reach_host *>(user));
 }
 
 static void reach_host_on_tray_changed(void *user)

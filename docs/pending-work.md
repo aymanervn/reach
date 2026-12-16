@@ -14,7 +14,6 @@ Open items only.
 
 ## Bugs
 
-- `reach_host_request_update` writes the plain `dirty.update_requested` from other threads: `reach_host_on_audio_volume_changed_any_thread` (COM notification thread) and `reach_host_on_app_control_notify_any_thread` (app control worker) race the UI thread.
 - Settings toggle-animation test fails intermittently when tests run at Idle priority. Drive it from explicit timestamps.
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.

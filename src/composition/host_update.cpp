@@ -31,6 +31,7 @@ int32_t reach_host_icon_size_px(const reach_host *host)
 
 void reach_host_request_update(reach_host *host)
 {
+    REACH_ASSERT_UI_THREAD();
     if (host != nullptr)
     {
         host->dirty.update_requested = 1;
@@ -53,7 +54,7 @@ void reach_host_on_audio_volume_changed_any_thread(void *user)
     if (host != nullptr)
     {
         host->audio_volume_changed.store(1);
-        reach_host_request_update(host);
+        reach_host_post_feature_work_ready(host);
     }
 }
 
