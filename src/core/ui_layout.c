@@ -131,7 +131,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     out_layout->search_icon.height = search_icon_size;
     out_layout->search_icon.x = out_layout->search_box.x + border_thickness + search_icon_pad;
     out_layout->search_icon.y = out_layout->search_box.y + border_thickness + search_icon_pad;
-    float textbox_inset = reach_scale(REACH_TEXT_SIZE_XLARGE * REACH_TEXTBOX_INSET_RATIO, scale);
+    float textbox_inset = reach_scale(REACH_TEXT_SIZE_LARGE * REACH_TEXTBOX_INSET_RATIO, scale);
     out_layout->search_text_input.x =
         out_layout->search_icon.x + search_icon_size + reach_scale(14.0f, scale) - textbox_inset;
     out_layout->search_text_input.y =

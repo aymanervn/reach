@@ -38,7 +38,7 @@ static float reach_launcher_scale(const reach_launcher_render_input *input, floa
 
 static int32_t reach_launcher_query_overflows_slot(const reach_launcher_render_input *input)
 {
-    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
     float inner = input->layout->search_text_input.width - size * REACH_TEXTBOX_INSET_RATIO * 2.0f;
     return input->model->query[0] != 0 &&
            reach_text_width_or_estimate(&input->text_measure, input->model->query, size,
@@ -217,7 +217,7 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     const uint16_t *name = input->suggestion->name;
     const uint16_t *label =
         (const uint16_t *)(input->suggestion_elevates ? L"- Launch as admin" : L"- Launch");
-    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+    float size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
     auto measure = [&](const uint16_t *text)
     {
         return reach_text_width_or_estimate(&input->text_measure, text, size,
@@ -339,7 +339,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         command.rect.height = layout->search_text_input.height;
         command.color = transparent;
         command.radius = 0.0f;
-        command.text_size = reach_launcher_scale(input, REACH_TEXT_SIZE_XLARGE);
+        command.text_size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
         command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
         command.text_alignment = input->text_alignment_leading;
         command.text_color = theme->text.primary;
