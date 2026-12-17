@@ -78,6 +78,13 @@ extern "C"
         REACH_CONFIG_TOP_BAR_MODE_STATIC = 1
     } reach_config_top_bar_mode;
 
+    typedef enum reach_config_top_bar_transparent_text
+    {
+        REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO = 0,
+        REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_LIGHT = 1,
+        REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK = 2
+    } reach_config_top_bar_transparent_text;
+
     typedef struct reach_config_glass_settings
     {
         int32_t enabled;
@@ -102,6 +109,8 @@ extern "C"
         reach_config_top_bar_mode top_bar_mode;
         int32_t top_bar_icon_only;
         int32_t top_bar_overlay;
+        reach_config_top_bar_transparent_text top_bar_transparent_text;
+        uint16_t top_bar_now_playing_target[260];
         int32_t power_screen_off_minutes;
         int32_t power_sleep_minutes;
         int32_t power_lock_minutes;

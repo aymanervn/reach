@@ -149,7 +149,7 @@ extern "C"
         reach_theme_accent accent;
         reach_shadow shadow;
 
-        reach_color top_bar_scrim;
+        reach_shadow top_bar_text_shadow;
         reach_color top_bar_battery_fill;
         reach_color top_bar_battery_low_fill;
         reach_color top_bar_battery_saver_fill;

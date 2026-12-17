@@ -338,6 +338,7 @@ void reach_d2d_device_release_device_resources(reach_render_device *device)
         }
     }
     device->icon_cache.clear();
+    reach_d2d_release_shadow_icon_cache(device);
     device->cover_cache.clear();
 
     for (reach_d2d_shadow_cache_entry &entry : device->shadow_cache)

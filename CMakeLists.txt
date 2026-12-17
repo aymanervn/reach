@@ -127,6 +127,7 @@ add_library(reach_services STATIC
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
     src/services/now_playing.cpp
+    src/services/top_bar_tone.cpp
     src/services/pin_config.cpp
     src/services/profile.cpp
     src/services/recycle_bin.cpp
@@ -153,6 +154,8 @@ target_link_libraries(reach_services PUBLIC
 add_library(reach_core STATIC
     src/core/application.c
     src/core/app_update.c
+    src/core/monochrome_icon.c
+    src/core/wallpaper_luminance.c
     src/core/blink.c
     src/core/bluetooth.c
     src/core/clipboard.c
@@ -330,6 +333,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/system_stats_win32.cpp
     src/adapters/windows/image_loader_win32.cpp
     src/adapters/windows/screen_capture_win32.cpp
+    src/adapters/windows/wallpaper_luminance_win32.cpp
     src/adapters/windows/screen_hotspot_win32.cpp
     src/adapters/windows/window_thumbnail_dwm.cpp
     src/adapters/windows/foreground_watcher_win32.cpp

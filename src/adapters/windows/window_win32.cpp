@@ -396,6 +396,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
+    case REACH_WM_TOP_BAR_TONE_CHANGED:
+        if (window != nullptr)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_TOP_BAR_TONE_CHANGED;
+            reach_platform_window_queue_event(window, &event);
+        }
+        return 0;
     case WM_DISPLAYCHANGE:
         reach_windows_render_device_hint(REACH_RENDER_DEVICE_HINT_DISPLAY);
         reach_windows_request_desktop_environment_sync();
@@ -428,6 +436,7 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         if (wparam == WTS_SESSION_UNLOCK)
         {
             reach_windows_render_device_hint(REACH_RENDER_DEVICE_HINT_UNLOCK);
+            reach_windows_notify_session_unlocked();
         }
         return 0;
     case WM_POWERBROADCAST:
@@ -1347,6 +1356,9 @@ static reach_result reach_platform_window_post_event(reach_platform_window *wind
         break;
     case REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED:
         message = REACH_WM_INPUT_LANGUAGE_CHANGED;
+        break;
+    case REACH_UI_EVENT_TOP_BAR_TONE_CHANGED:
+        message = REACH_WM_TOP_BAR_TONE_CHANGED;
         break;
     default:
         return REACH_INVALID_ARGUMENT;

@@ -104,6 +104,29 @@ static DWORD reach_settings_shell_pid_from_arguments()
     return process_id;
 }
 
+static void reach_settings_section_from_arguments(wchar_t *out_section, size_t capacity)
+{
+    if (out_section == nullptr || capacity == 0)
+    {
+        return;
+    }
+    out_section[0] = 0;
+    int argc = 0;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int index = 1; argv != nullptr && index + 1 < argc; ++index)
+    {
+        if (lstrcmpiW(argv[index], L"--section") == 0)
+        {
+            (void)wcscpy_s(out_section, capacity, argv[index + 1]);
+            break;
+        }
+    }
+    if (argv != nullptr)
+    {
+        LocalFree(argv);
+    }
+}
+
 static DWORD reach_settings_find_shell_process()
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -219,6 +242,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     if (result == REACH_OK)
     {
         result = reach_settings_app_start(app);
+        if (result == REACH_OK)
+        {
+            wchar_t initial_section[64] = {};
+            reach_settings_section_from_arguments(initial_section, 64);
+            if (initial_section[0] != 0)
+            {
+                reach_settings_app_open_section(app, initial_section);
+            }
+        }
     }
     if (result != REACH_OK)
     {

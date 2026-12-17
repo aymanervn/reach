@@ -54,6 +54,7 @@ struct reach_top_bar
     reach_top_bar_tray_drag_state tray_drag;
     reach_motion tray_x[REACH_TOP_BAR_MAX_TRAY_ICONS];
     float now_playing_target_width;
+    int32_t now_playing_snap_width;
     float current_app_target_width;
     float tray_target_width;
     float quick_settings_target_width;
@@ -90,6 +91,7 @@ typedef struct reach_top_bar_event_result
 {
     int32_t handled;
     int32_t redraw;
+    int32_t relayout;
     int32_t capture;
     int32_t sync_pointer_subscriptions;
     reach_capsule_action action;

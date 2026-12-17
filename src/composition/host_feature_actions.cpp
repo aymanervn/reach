@@ -167,7 +167,7 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         return reach_host_cycle_input_language(host);
 
     case REACH_FEATURE_ACTION_OPEN_SETTINGS_APP:
-        return reach_host_launch_settings_app(host);
+        return reach_host_launch_settings_app(host, action->target.arguments);
 
     case REACH_FEATURE_ACTION_EXECUTE_MENU_COMMAND:
         return reach_host_execute_menu_command(host, (uint32_t)action->id);

@@ -13,7 +13,7 @@ static float reach_host_clamp01(float value)
     return value;
 }
 
-reach_result reach_host_launch_settings_app(reach_host *host)
+reach_result reach_host_launch_settings_app(reach_host *host, const uint16_t *extra_arguments)
 {
     if (host == nullptr || host->settings_launcher.ops.resolve == nullptr)
     {
@@ -26,6 +26,15 @@ reach_result reach_host_launch_settings_app(reach_host *host)
     if (resolved != REACH_OK)
     {
         return resolved;
+    }
+    if (extra_arguments != nullptr && extra_arguments[0] != 0)
+    {
+        size_t len = reach_strlen_utf16(request.arguments);
+        if (len > 0 && len + 1 < 260)
+        {
+            request.arguments[len++] = ' ';
+        }
+        reach_copy_utf16(request.arguments + len, 260 - len, extra_arguments);
     }
     return reach_host_schedule_app_launch(host, &request);
 }
@@ -193,7 +202,7 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_DEVICE_MANAGER:
         return reach_host_launch_system_tool(host, REACH_SYSTEM_TOOL_DEVICE_MANAGER);
     case REACH_CONTEXT_MENU_COMMAND_REACH_SETTINGS:
-        return reach_host_launch_settings_app(host);
+        return reach_host_launch_settings_app(host, nullptr);
     case REACH_CONTEXT_MENU_COMMAND_CONTROL_PANEL:
         return reach_host_launch_system_tool(host, REACH_SYSTEM_TOOL_CONTROL_PANEL);
     case REACH_CONTEXT_MENU_COMMAND_ENVIRONMENT_VARIABLES:

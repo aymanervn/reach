@@ -579,8 +579,11 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
             has_shadow ? reach_render_command_buffer_group_shadow(buffer, command->group_id) : 0;
         if (shadow != 0 && (command->group_id == shadow->id ||
                             (command->type != REACH_RENDER_COMMAND_RECT &&
+                             command->type != REACH_RENDER_COMMAND_TEXT &&
                              command->type != REACH_RENDER_COMMAND_TRIANGLE &&
                              command->type != REACH_RENDER_COMMAND_LINE &&
+                             command->type != REACH_RENDER_COMMAND_VECTOR_ICON &&
+                             command->type != REACH_RENDER_COMMAND_ICON &&
                              command->type != REACH_RENDER_COMMAND_NOTCHED_ROUNDED_RECT &&
                              command->type != REACH_RENDER_COMMAND_CLIPPED_ROUNDED_RECT)))
             return REACH_INVALID_ARGUMENT;

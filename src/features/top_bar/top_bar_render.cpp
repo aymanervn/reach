@@ -6,7 +6,9 @@
 #include "reach/features/common/icon_feedback.h"
 #include "reach/features/common/ui_controls.h"
 
+#include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 
 static const uint64_t REACH_TOP_BAR_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
 
@@ -99,7 +101,7 @@ static reach_rect_f32 reach_top_bar_rect_union(reach_rect_f32 left, reach_rect_f
 static reach_result reach_top_bar_push_pill_background(const reach_theme *theme,
                                                        reach_render_command_buffer *commands,
                                                        reach_rect_f32 pill, float dpi_scale,
-                                                       int32_t border)
+                                                       int32_t border, int32_t glass)
 {
     float radius = pill.height * 0.5f;
 
@@ -107,7 +109,10 @@ static reach_result reach_top_bar_push_pill_background(const reach_theme *theme,
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = pill;
     shape.radius = radius;
-    shape.glass = theme->glass;
+    if (glass)
+    {
+        shape.glass = theme->glass;
+    }
     return reach_render_push_bordered_background(
         commands, &shape, theme->surface.base, theme->border,
         border ? reach_theme_border_thickness(theme, dpi_scale) : 0.0f, &theme->shadow, dpi_scale);
@@ -123,33 +128,11 @@ static reach_result reach_top_bar_push_chip_background(const reach_top_bar_rende
     }
     if (input->chip_background == REACH_TOP_BAR_CHIP_SURFACE)
     {
-        return reach_top_bar_push_pill_background(input->theme, commands, rect, input->dpi_scale,
-                                                  1);
+        return reach_top_bar_push_pill_background(input->theme, commands, rect, input->dpi_scale, 1,
+                                                  0);
     }
     reach_top_bar_push_rect(commands, rect, input->theme->fill.secondary, rect.height * 0.5f);
     return REACH_OK;
-}
-
-static reach_result reach_top_bar_push_transparent_scrim(const reach_theme *theme,
-                                                         reach_render_command_buffer *commands,
-                                                         reach_rect_f32 bounds)
-{
-    reach_render_command scrim = {};
-    scrim.type = REACH_RENDER_COMMAND_RECT;
-    scrim.rect = reach_render_pixel_aligned_rect(bounds);
-    scrim.color = theme->top_bar_scrim;
-    scrim.fill_gradient = REACH_RENDER_FILL_EASED_FADE_DOWN;
-    if (scrim.color.a <= 0.0f || scrim.rect.width <= 0.0f || scrim.rect.height <= 0.0f)
-    {
-        return REACH_OK;
-    }
-    reach_render_group group = {};
-    group.id = UINT64_C(0x10000000000) + 9;
-    reach_result result = reach_render_command_buffer_begin_group(commands, &group);
-    if (result == REACH_OK)
-        result = reach_render_command_buffer_push(commands, &scrim);
-    reach_render_command_buffer_end_group(commands);
-    return result;
 }
 
 static reach_rect_f32 reach_top_bar_render_pill(const reach_top_bar_layout *layout, size_t index)
@@ -524,20 +507,11 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     const reach_top_bar_layout *layout = &state->layout;
     reach_top_bar_style_profile profile = reach_top_bar_style_profile_for(state->style);
 
-    if (profile.background == REACH_TOP_BAR_BACKGROUND_TRANSPARENT)
-    {
-        result = reach_top_bar_push_transparent_scrim(ctx->theme, out_commands,
-                                                      reach_top_bar_background_bounds(top_bar));
-        if (result != REACH_OK)
-        {
-            return result;
-        }
-    }
-    else if (profile.background == REACH_TOP_BAR_BACKGROUND_UNIFIED)
+    if (profile.background == REACH_TOP_BAR_BACKGROUND_UNIFIED)
     {
         result = reach_top_bar_push_pill_background(ctx->theme, out_commands,
                                                     reach_top_bar_background_bounds(top_bar),
-                                                    ctx->dpi_scale, profile.border);
+                                                    ctx->dpi_scale, profile.border, 1);
         if (result != REACH_OK)
         {
             return result;
@@ -553,7 +527,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             }
             result = reach_top_bar_push_pill_background(ctx->theme, out_commands,
                                                         reach_top_bar_render_pill(layout, index),
-                                                        ctx->dpi_scale, profile.border);
+                                                        ctx->dpi_scale, profile.border, 1);
             if (result != REACH_OK)
             {
                 return result;
@@ -620,19 +594,77 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             reach_top_bar_icons(top_bar), state->current_app_icon_ref, ctx->icon_size_px);
     }
 
-    reach_top_bar_push_power_button(&input, out_commands);
+    const int32_t transparent_bare = profile.background == REACH_TOP_BAR_BACKGROUND_TRANSPARENT;
+    reach_theme adapted_theme = *ctx->theme;
+    if (transparent_bare && state->transparent_tone != REACH_TOP_BAR_TONE_UNSET)
+    {
+        const reach_theme *tone = reach_theme_for_mode(
+            state->transparent_tone == REACH_TOP_BAR_TONE_LIGHT_TEXT ? REACH_THEME_MODE_DARK
+                                                                     : REACH_THEME_MODE_LIGHT);
+        adapted_theme.text = tone->text;
+        adapted_theme.top_bar_text_shadow = tone->top_bar_text_shadow;
+    }
+    reach_top_bar_render_input bare_input = input;
+    if (transparent_bare)
+    {
+        bare_input.theme = &adapted_theme;
+        reach_rect_f32 bar_bounds = reach_top_bar_background_bounds(top_bar);
+        reach_render_group caster = {};
+        caster.id = UINT64_C(0x10000000000) + 9;
+        caster.bounds = bar_bounds;
+        caster.has_shadow = 1;
+        caster.shadow = adapted_theme.top_bar_text_shadow;
+        caster.shadow.offset_x *= input.dpi_scale;
+        caster.shadow.offset_y *= input.dpi_scale;
+        caster.shadow.blur *= input.dpi_scale;
+        result = reach_render_command_buffer_begin_group(out_commands, &caster);
+        reach_render_command_buffer_end_group(out_commands);
+        if (result != REACH_OK)
+        {
+            return result;
+        }
+        reach_render_group source = {};
+        source.id = UINT64_C(0x10000000000) + 10;
+        source.parent_id = caster.id;
+        source.bounds = bar_bounds;
+        result = reach_render_command_buffer_begin_group(out_commands, &source);
+        if (result == REACH_OK)
+        {
+            reach_top_bar_render_input shadow_input = bare_input;
+            shadow_input.click_feedback_index = SIZE_MAX;
+            reach_top_bar_push_power_button(&shadow_input, out_commands);
+            reach_top_bar_push_clock(&shadow_input, out_commands);
+            reach_top_bar_push_stats(&shadow_input, out_commands);
+            reach_top_bar_push_current_app(&shadow_input, out_commands);
+            reach_rect_f32 idle_glyph = {};
+            if (reach_top_bar_now_playing_idle_glyph_rect(
+                    reach_top_bar_now_playing_subfeature(top_bar), input.dpi_scale, &idle_glyph))
+            {
+                reach_top_bar_push_vector_icon(out_commands, idle_glyph,
+                                               REACH_VECTOR_ICON_MUSIC_NOTE,
+                                               adapted_theme.text.secondary);
+            }
+            reach_render_command_buffer_end_group(out_commands);
+        }
+        if (result != REACH_OK)
+        {
+            return result;
+        }
+    }
+
+    reach_top_bar_push_power_button(&bare_input, out_commands);
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 2;
         reach_render_command_buffer_begin_group(out_commands, &group);
-        reach_top_bar_push_clock(&input, out_commands);
+        reach_top_bar_push_clock(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 3;
         reach_render_command_buffer_begin_group(out_commands, &group);
-        reach_top_bar_push_current_app(&input, out_commands);
+        reach_top_bar_push_current_app(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
     reach_top_bar_push_tray(&input, out_commands);
@@ -640,7 +672,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 4;
         reach_render_command_buffer_begin_group(out_commands, &group);
-        reach_top_bar_push_stats(&input, out_commands);
+        reach_top_bar_push_stats(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
     result = reach_top_bar_push_chip_background(&input, out_commands, layout->language_button);
@@ -680,10 +712,42 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
 
     reach_top_bar_now_playing_render_context now_playing = {};
     now_playing.theme = ctx->theme;
+    now_playing.idle_theme = transparent_bare ? &adapted_theme : ctx->theme;
     now_playing.dpi_scale = ctx->dpi_scale;
     now_playing.animate_text = ctx->retained_supported && !top_bar->state.visibility.target_hidden;
     now_playing.surface_chip_background =
         profile.chip_background == REACH_TOP_BAR_CHIP_SURFACE ? 1 : 0;
+    const uint16_t *media_aumid = reach_top_bar_now_playing_source_app_user_model_id(
+        reach_top_bar_now_playing_subfeature(top_bar));
+    if (media_aumid != nullptr && media_aumid[0] != 0 && reach_top_bar_icons(top_bar) != nullptr)
+    {
+        uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY] = {};
+        const wchar_t *w = reinterpret_cast<const wchar_t *>(media_aumid);
+        const wchar_t *underscore = wcschr(w, L'_');
+        const wchar_t *bang = wcschr(w, L'!');
+        if (underscore != nullptr && bang != nullptr && underscore < bang)
+        {
+            wchar_t shell_ref[REACH_APPLICATION_TEXT_CAPACITY] = {};
+            if (swprintf_s(shell_ref, REACH_APPLICATION_TEXT_CAPACITY, L"shell:AppsFolder\\%ls",
+                           w) > 0)
+            {
+                reach_copy_utf16(icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
+                                 reinterpret_cast<const uint16_t *>(shell_ref));
+            }
+        }
+        else
+        {
+            reach_copy_utf16(icon_ref, REACH_APPLICATION_TEXT_CAPACITY, media_aumid);
+        }
+        if (icon_ref[0] != 0)
+        {
+            int32_t mono_px = (int32_t)(14.0f * input.dpi_scale + 0.5f);
+            if (mono_px < 14)
+                mono_px = 14;
+            now_playing.app_icon_id =
+                reach_icon_service_get_monochrome(reach_top_bar_icons(top_bar), icon_ref, mono_px);
+        }
+    }
     result = reach_top_bar_now_playing_append_render_commands(
         reach_top_bar_now_playing_subfeature(top_bar), &now_playing, out_commands);
     if (result != REACH_OK)

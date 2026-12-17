@@ -28,6 +28,7 @@ extern "C"
     uint32_t reach_settings_app_idle_wait_ms(const reach_settings_app *app);
     int32_t reach_settings_app_running(const reach_settings_app *app);
     void reach_settings_app_activate(reach_settings_app *app);
+    void reach_settings_app_open_section(reach_settings_app *app, const wchar_t *section);
     void reach_settings_app_destroy(reach_settings_app *app);
 
 #ifdef __cplusplus

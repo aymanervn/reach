@@ -16,6 +16,7 @@ typedef struct reach_icon_cache_entry
 {
     std::wstring path;
     int32_t size_px = 0;
+    int32_t monochrome = 0;
     uint64_t id = 0;
     reach_icon_handle handle = {};
     int32_t loading = 0;
@@ -27,6 +28,7 @@ typedef struct reach_icon_load_job
 {
     uint16_t path[260];
     int32_t size_px;
+    int32_t monochrome;
 } reach_icon_load_job;
 
 struct reach_icon_service
@@ -70,11 +72,13 @@ static int32_t reach_icon_path_matches(const std::wstring &cached, const uint16_
 }
 
 static reach_icon_cache_entry *reach_icon_service_find(reach_icon_service *service,
-                                                       const uint16_t *path, int32_t size_px)
+                                                       const uint16_t *path, int32_t size_px,
+                                                       int32_t monochrome)
 {
     for (reach_icon_cache_entry &entry : service->entries)
     {
-        if (entry.size_px == size_px && reach_icon_path_matches(entry.path, path))
+        if (entry.size_px == size_px && entry.monochrome == monochrome &&
+            reach_icon_path_matches(entry.path, path))
         {
             return &entry;
         }
@@ -104,6 +108,7 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
         reach_icon_request request = {};
         reach_copy_utf16(request.path, sizeof(request.path) / sizeof(request.path[0]), job.path);
         request.size_px = job.size_px;
+        request.monochrome = job.monochrome;
         reach_icon_handle handle = {};
         reach_result result =
             service->provider.ops.load != nullptr
@@ -115,7 +120,8 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
         {
             std::lock_guard<std::mutex> lock(service->mutex);
             service->in_flight = 0;
-            reach_icon_cache_entry *entry = reach_icon_service_find(service, job.path, job.size_px);
+            reach_icon_cache_entry *entry =
+                reach_icon_service_find(service, job.path, job.size_px, job.monochrome);
             if (service->stop || entry == nullptr)
             {
 
@@ -250,7 +256,8 @@ static reach_result reach_icon_service_start_worker(reach_icon_service *service)
     return REACH_OK;
 }
 
-uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path, int32_t size_px)
+static uint64_t reach_icon_service_get_internal(reach_icon_service *service, const uint16_t *path,
+                                                int32_t size_px, int32_t monochrome)
 {
     if (service == nullptr || path == nullptr || path[0] == 0 ||
         service->provider.ops.load == nullptr)
@@ -262,7 +269,7 @@ uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *pat
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         double now = reach_icon_service_now();
-        reach_icon_cache_entry *entry = reach_icon_service_find(service, path, size_px);
+        reach_icon_cache_entry *entry = reach_icon_service_find(service, path, size_px, monochrome);
         if (entry != nullptr)
         {
             if (entry->id != 0)
@@ -288,6 +295,7 @@ uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *pat
             reach_icon_cache_entry fresh;
             fresh.path.assign(path, path + length);
             fresh.size_px = size_px;
+            fresh.monochrome = monochrome;
             fresh.loading = 1;
             fresh.last_used = now;
             service->entries.push_back(std::move(fresh));
@@ -296,6 +304,7 @@ uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *pat
         reach_icon_load_job job = {};
         reach_copy_utf16(job.path, 260, path);
         job.size_px = size_px;
+        job.monochrome = monochrome;
         service->jobs.push_back(job);
         queued = 1;
     }
@@ -312,6 +321,17 @@ uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *pat
     return 0;
 }
 
+uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path, int32_t size_px)
+{
+    return reach_icon_service_get_internal(service, path, size_px, 0);
+}
+
+uint64_t reach_icon_service_get_monochrome(reach_icon_service *service, const uint16_t *path,
+                                           int32_t size_px)
+{
+    return reach_icon_service_get_internal(service, path, size_px, 1);
+}
+
 void reach_icon_service_touch(reach_icon_service *service, const uint16_t *path, int32_t size_px)
 {
     if (service == nullptr || path == nullptr || path[0] == 0)
@@ -320,7 +340,7 @@ void reach_icon_service_touch(reach_icon_service *service, const uint16_t *path,
     }
 
     std::lock_guard<std::mutex> lock(service->mutex);
-    reach_icon_cache_entry *entry = reach_icon_service_find(service, path, size_px);
+    reach_icon_cache_entry *entry = reach_icon_service_find(service, path, size_px, 0);
     if (entry != nullptr && entry->id != 0)
     {
         entry->last_used = reach_icon_service_now();

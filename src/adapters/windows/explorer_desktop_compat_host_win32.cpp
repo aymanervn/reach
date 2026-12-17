@@ -189,6 +189,10 @@ static LRESULT CALLBACK reach_explorer_desktop_compat_host_proc(HWND hwnd, UINT 
         {
             reach_explorer_desktop_compat_schedule_sync(
                 REACH_EXPLORER_DESKTOP_COMPAT_SYNC_DELAY_MS);
+            if (LOWORD(wparam) == WM_CREATE && hwnd == g_workerwHwnd)
+            {
+                reach_windows_notify_workerw_child_created();
+            }
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
 
@@ -860,6 +864,16 @@ extern "C" void reach_windows_request_desktop_environment_sync(void)
 }
 
 extern "C" void *reach_windows_desktop_compat_background_window(void)
+{
+    return g_workerwHwnd;
+}
+
+extern "C" void *reach_windows_explorer_progman_hwnd(void)
+{
+    return g_progmanHwnd;
+}
+
+extern "C" void *reach_windows_explorer_workerw_hwnd(void)
 {
     return g_workerwHwnd;
 }

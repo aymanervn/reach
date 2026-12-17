@@ -16,6 +16,7 @@ extern "C"
     {
         uint16_t path[260];
         int32_t size_px;
+        int32_t monochrome;
     } reach_icon_request;
 
     typedef struct reach_icon_handle

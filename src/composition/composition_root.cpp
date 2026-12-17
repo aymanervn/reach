@@ -96,6 +96,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     }
     if (result == REACH_OK)
     {
+        result = reach_windows_create_wallpaper_luminance(&dependencies.wallpaper_luminance);
+    }
+    if (result == REACH_OK)
+    {
         result = reach_windows_create_search_provider(&dependencies.search_provider);
     }
     if (result == REACH_OK &&
@@ -215,6 +219,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.screen_capture.ops.destroy != nullptr)
         {
             dependencies.screen_capture.ops.destroy(dependencies.screen_capture.capture);
+        }
+        if (dependencies.wallpaper_luminance.ops.destroy != nullptr)
+        {
+            dependencies.wallpaper_luminance.ops.destroy(dependencies.wallpaper_luminance.impl);
         }
         if (dependencies.input_source.ops.destroy != nullptr)
         {

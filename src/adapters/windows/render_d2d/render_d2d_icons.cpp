@@ -201,19 +201,38 @@ void reach_d2d_release_icon_cache_entry(reach_render_backend *backend, uint64_t 
                                                       [icon_id](const reach_d2d_cover_entry &entry)
                                                       { return entry.icon_id == icon_id; }),
                                        backend->device->cover_cache.end());
-    for (size_t index = 0; index < backend->device->icon_cache.size(); ++index)
+    for (std::vector<reach_d2d_icon_cache_entry> *cache :
+         {&backend->device->icon_cache, &backend->device->shadow_icon_cache})
     {
-        if (backend->device->icon_cache[index].icon_id == icon_id)
+        for (size_t index = 0; index < cache->size(); ++index)
         {
-            if (backend->device->icon_cache[index].bitmap != nullptr)
+            if ((*cache)[index].icon_id == icon_id)
             {
-                backend->device->icon_cache[index].bitmap->Release();
+                if ((*cache)[index].bitmap != nullptr)
+                {
+                    (*cache)[index].bitmap->Release();
+                }
+                cache->erase(cache->begin() + index);
+                break;
             }
-
-            backend->device->icon_cache.erase(backend->device->icon_cache.begin() + index);
-            return;
         }
     }
+}
+
+void reach_d2d_release_shadow_icon_cache(reach_render_device *device)
+{
+    if (device == nullptr)
+    {
+        return;
+    }
+    for (reach_d2d_icon_cache_entry &entry : device->shadow_icon_cache)
+    {
+        if (entry.bitmap != nullptr)
+        {
+            entry.bitmap->Release();
+        }
+    }
+    device->shadow_icon_cache.clear();
 }
 
 static reach_result reach_d2d_create_bitmap_from_hbitmap(reach_render_backend *backend,
@@ -357,7 +376,15 @@ static reach_result reach_d2d_get_icon_bitmap(reach_render_backend *backend, uin
         return REACH_INVALID_ARGUMENT;
     }
 
-    for (reach_d2d_icon_cache_entry &entry : backend->device->icon_cache)
+    reach_render_device *device = backend->device;
+    const bool foreign_shadow_context =
+        backend->d2d_context != nullptr &&
+        backend->d2d_context == device->shadow_fallback_context.Get() &&
+        (device->d2d_device == nullptr ||
+         device->shadow_fallback_parent_device != device->d2d_device);
+    std::vector<reach_d2d_icon_cache_entry> &cache =
+        foreign_shadow_context ? device->shadow_icon_cache : device->icon_cache;
+    for (reach_d2d_icon_cache_entry &entry : cache)
     {
         if (entry.icon_id == icon_id && entry.bitmap != nullptr)
         {
@@ -376,7 +403,7 @@ static reach_result reach_d2d_get_icon_bitmap(reach_render_backend *backend, uin
 
     try
     {
-        backend->device->icon_cache.push_back({icon_id, bitmap});
+        cache.push_back({icon_id, bitmap});
     }
     catch (...)
     {

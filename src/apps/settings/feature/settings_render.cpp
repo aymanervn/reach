@@ -673,6 +673,15 @@ static void render_theme_page(const reach_settings_render_input *input,
                                (const uint16_t *)u"Choose how top bar items are grouped and framed",
                                top_bar_style_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
                                &model->top_bar_style_selection, REACH_SETTINGS_HIT_TOP_BAR_STYLE);
+    const uint16_t *top_bar_transparent_text_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
+        (const uint16_t *)u"Auto", (const uint16_t *)u"Light", (const uint16_t *)u"Dark"};
+    render_theme_selector_card(
+        input, commands, layout->top_bar_transparent_text_card, {}, REACH_VECTOR_ICON_NONE,
+        layout->top_bar_transparent_text_title, layout->top_bar_transparent_text_subtitle,
+        layout->top_bar_transparent_text_selector, (const uint16_t *)u"Transparent bar text",
+        (const uint16_t *)u"Match bare top bar text to the wallpaper or pick a fixed tone",
+        top_bar_transparent_text_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
+        &model->top_bar_transparent_text_selection, REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT);
     theme_toggle_card auto_hide = {layout->top_bar_auto_hide_card,
                                    {},
                                    layout->top_bar_auto_hide_title,
@@ -709,6 +718,53 @@ static void render_theme_page(const reach_settings_render_input *input,
                                    &model->top_bar_icon_only_toggle,
                                    REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE};
     render_theme_toggle_card(input, commands, &toggle_style, &icon_only);
+    {
+        const float card_radius = reach_settings_scale(input, input->theme->radius_small);
+        reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,
+                                 input->theme->surface.card);
+        reach_settings_push_text(commands, layout->top_bar_now_playing_target_title,
+                                 (const uint16_t *)u"Open when nothing is playing",
+                                 reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                                 REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                                 input->theme->text.primary, 1);
+        reach_settings_push_text(commands, layout->top_bar_now_playing_target_subtitle,
+                                 (const uint16_t *)u"Use \"last\", an app path, or a URL",
+                                 reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                                 REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                                 input->theme->text.secondary, 1);
+        reach_ui_selection_item_style field_style = reach_settings_pill_style(input);
+        field_style.background = input->theme->fill.secondary;
+        field_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
+        const int32_t focused = model->top_bar_now_playing_target_focused;
+        const reach_rect_f32 field_rect = layout->top_bar_now_playing_target_field;
+        reach_ui_selection_item_backdrop_render(commands, field_rect, &field_style,
+                                                focused ? 1.0f : 0.0f);
+        reach_ui_textbox_state state = {};
+        state.text = model->top_bar_now_playing_target_edit.text;
+        state.placeholder = (const uint16_t *)u"last";
+        state.text_alignment = input->text_alignment_leading;
+        state.caret_index = model->top_bar_now_playing_target_edit.caret;
+        state.caret_visible = focused && model->top_bar_now_playing_target_caret.visible;
+        state.caret = focused && input->retained_supported
+                          ? &model->top_bar_now_playing_target_caret
+                          : nullptr;
+        state.caret_id = UINT64_C(0x2A00000000000000);
+        state.caret_viewport = layout->theme_viewport;
+        reach_text_edit_selection_range(&model->top_bar_now_playing_target_edit,
+                                        &state.selection_start, &state.selection_end);
+        if (!focused)
+        {
+            state.selection_start = 0;
+            state.selection_end = 0;
+        }
+        state.text_color = input->theme->text.primary;
+        state.placeholder_color = input->theme->text.tertiary;
+        state.selection_color = input->theme->accent.selection;
+        const float text_inset = reach_settings_scale(input, 10.0f);
+        reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
+                                    field_rect.width - text_inset * 2.0f, field_rect.height};
+        reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f, &state);
+    }
     int32_t dock_size = reach_settings_model_dock_size(model);
     render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",
                        (const uint16_t *)u"Change the size of the dock",

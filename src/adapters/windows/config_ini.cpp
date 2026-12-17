@@ -227,6 +227,33 @@ static reach_result reach_config_store_load(reach_config_store *store,
         (int32_t)GetPrivateProfileIntW(L"top_bar", L"icon_only", 1, path) != 0;
     out_snapshot->top_bar_overlay =
         GetPrivateProfileIntW(L"top_bar", L"overlay", 0, path) != 0 ? 1 : 0;
+    wchar_t transparent_text[32] = {};
+    (void)GetPrivateProfileStringW(L"top_bar", L"transparent_text", L"auto", transparent_text, 32,
+                                   path);
+    if (lstrcmpiW(transparent_text, L"light") == 0)
+    {
+        out_snapshot->top_bar_transparent_text = REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_LIGHT;
+    }
+    else if (lstrcmpiW(transparent_text, L"dark") == 0)
+    {
+        out_snapshot->top_bar_transparent_text = REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK;
+    }
+    else
+    {
+        out_snapshot->top_bar_transparent_text = REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO;
+    }
+    wchar_t now_playing_target[260] = {};
+    (void)GetPrivateProfileStringW(L"top_bar", L"now_playing_target", L"last", now_playing_target,
+                                   260, path);
+    if (now_playing_target[0] == 0)
+    {
+        reach_copy_utf16(out_snapshot->top_bar_now_playing_target, 260, (const uint16_t *)L"last");
+    }
+    else
+    {
+        reach_copy_utf16(out_snapshot->top_bar_now_playing_target, 260,
+                         reinterpret_cast<const uint16_t *>(now_playing_target));
+    }
     out_snapshot->power_screen_off_minutes =
         (int32_t)GetPrivateProfileIntW(L"power", L"screen_off_minutes", 10, path);
     out_snapshot->power_sleep_minutes =
@@ -426,6 +453,16 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->top_bar_icon_only ? 1 : 0));
     text.append(L"\r\noverlay=");
     text.append(std::to_wstring(snapshot->top_bar_overlay));
+    text.append(L"\r\ntransparent_text=");
+    text.append(snapshot->top_bar_transparent_text == REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_LIGHT
+                    ? L"light"
+                : snapshot->top_bar_transparent_text == REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK
+                    ? L"dark"
+                    : L"auto");
+    text.append(L"\r\nnow_playing_target=");
+    text.append(snapshot->top_bar_now_playing_target[0] != 0
+                    ? reinterpret_cast<const wchar_t *>(snapshot->top_bar_now_playing_target)
+                    : L"last");
     text.append(L"\r\n\r\n[power]\r\nscreen_off_minutes=");
     text.append(std::to_wstring(snapshot->power_screen_off_minutes));
     text.append(L"\r\nsleep_minutes=");

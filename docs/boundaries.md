@@ -47,6 +47,7 @@
 - Windows has no event for keyboard-layout changes; the input-language adapter treats the creation of an app's `MSCTFIME UI` window, which Windows recreates on every layout change, as the change signal (`reach_input_language_start_watching`, measured 2026-12-04).
 - A process Reach cannot open (UAC's `consent.exe`) still yields its executable path through the undocumented `NtQuerySystemInformation(SystemProcessIdInformation)`, so its windows keep an identity (`reach_window_query_process_image_path`).
 - Focusing Reach surfaces and app windows attaches to the real input threads of the target and the foreground window to bypass the foreground lock, through one function (`reach_window_take_foreground_any_thread`). A console window's input thread is its conhost.exe thread, and hung threads are never attached: attaching to one blocked the caller (measured 2026-11-25).
+- Wallpaper apps attach a new child window to Reach's `WorkerW` on every wallpaper change; the adaptive Top Bar measures the wallpaper on that creation (measured 2026-12-16).
 
 ## Polling
 

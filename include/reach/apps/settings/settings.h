@@ -98,9 +98,11 @@ extern "C"
         REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK,
         REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB,
         REACH_SETTINGS_HIT_TOP_BAR_STYLE,
+        REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT,
         REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET,
         REACH_SETTINGS_HIT_WIDGET_CHECKBOX,
         REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE,
         REACH_SETTINGS_HIT_WIDGET_RESET,
@@ -279,12 +281,17 @@ extern "C"
         reach_config_theme_preference theme_windows_app_theme;
         reach_config_top_bar_style top_bar_style;
         reach_motion top_bar_style_selection;
+        reach_config_top_bar_transparent_text top_bar_transparent_text;
+        reach_motion top_bar_transparent_text_selection;
         reach_config_top_bar_mode top_bar_mode;
         reach_motion top_bar_mode_toggle;
         int32_t top_bar_icon_only;
         reach_motion top_bar_icon_only_toggle;
         int32_t top_bar_overlay;
         reach_motion top_bar_push_toggle;
+        reach_text_edit top_bar_now_playing_target_edit;
+        int32_t top_bar_now_playing_target_focused;
+        reach_blink top_bar_now_playing_target_caret;
         uint32_t desktop_widgets;
         reach_motion widget_checks[REACH_MAX_DESKTOP_WIDGETS];
         uint32_t glass_widgets;
@@ -445,6 +452,10 @@ extern "C"
         reach_rect_f32 top_bar_style_title;
         reach_rect_f32 top_bar_style_subtitle;
         reach_rect_f32 top_bar_style_selector;
+        reach_rect_f32 top_bar_transparent_text_card;
+        reach_rect_f32 top_bar_transparent_text_title;
+        reach_rect_f32 top_bar_transparent_text_subtitle;
+        reach_rect_f32 top_bar_transparent_text_selector;
         reach_rect_f32 widget_rows[REACH_MAX_DESKTOP_WIDGETS];
         reach_rect_f32 widget_checkboxes[REACH_MAX_DESKTOP_WIDGETS];
         reach_rect_f32 widget_glass_controls[REACH_MAX_DESKTOP_WIDGETS];
@@ -476,6 +487,10 @@ extern "C"
         reach_rect_f32 top_bar_push_title;
         reach_rect_f32 top_bar_push_subtitle;
         reach_rect_f32 top_bar_push_toggle;
+        reach_rect_f32 top_bar_now_playing_target_card;
+        reach_rect_f32 top_bar_now_playing_target_title;
+        reach_rect_f32 top_bar_now_playing_target_subtitle;
+        reach_rect_f32 top_bar_now_playing_target_field;
         reach_rect_f32 account_card;
         reach_rect_f32 account_avatar;
         reach_rect_f32 account_name;
@@ -560,6 +575,7 @@ extern "C"
         int32_t accent_preset;
         reach_config_theme_preference theme_preference;
         reach_config_top_bar_style top_bar_style;
+        reach_config_top_bar_transparent_text top_bar_transparent_text;
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
@@ -696,6 +712,12 @@ extern "C"
     reach_settings_model_top_bar_style(const reach_settings_model *model);
     int32_t reach_settings_model_select_top_bar_style(reach_settings_model *model,
                                                       reach_config_top_bar_style style);
+    void reach_settings_model_set_top_bar_transparent_text(
+        reach_settings_model *model, reach_config_top_bar_transparent_text preference);
+    reach_config_top_bar_transparent_text
+    reach_settings_model_top_bar_transparent_text(const reach_settings_model *model);
+    int32_t reach_settings_model_select_top_bar_transparent_text(
+        reach_settings_model *model, reach_config_top_bar_transparent_text preference);
     void reach_settings_model_set_top_bar_mode(reach_settings_model *model,
                                                reach_config_top_bar_mode mode);
     reach_config_top_bar_mode reach_settings_model_top_bar_mode(const reach_settings_model *model);
@@ -706,6 +728,16 @@ extern "C"
     void reach_settings_model_set_top_bar_overlay(reach_settings_model *model, int32_t overlay);
     int32_t reach_settings_model_top_bar_overlay(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_top_bar_overlay(reach_settings_model *model);
+    void reach_settings_model_set_top_bar_now_playing_target(reach_settings_model *model,
+                                                             const uint16_t *target);
+    const uint16_t *
+    reach_settings_model_top_bar_now_playing_target(const reach_settings_model *model);
+    void reach_settings_model_top_bar_now_playing_focus(reach_settings_model *model);
+    void reach_settings_model_top_bar_now_playing_blur(reach_settings_model *model);
+    int32_t reach_settings_model_top_bar_now_playing_insert_char(reach_settings_model *model,
+                                                                 uint16_t ch);
+    int32_t reach_settings_model_top_bar_now_playing_handle_edit_key(
+        reach_settings_model *model, reach_text_edit_key key, reach_text_edit_modifiers modifiers);
     int32_t reach_settings_model_set_dock_size(reach_settings_model *model, int32_t size);
     int32_t reach_settings_model_dock_size(const reach_settings_model *model);
     void reach_settings_model_set_dock_auto_hide(reach_settings_model *model, int32_t auto_hide);

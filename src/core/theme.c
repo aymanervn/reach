@@ -11,6 +11,9 @@
 #define REACH_SHADOW_AMBIENT(blur_px)                                                              \
     {.offset_x = 0.0f, .offset_y = 0.0f, .blur = (blur_px), .color = REACH_PURE_BLACK(0.3f)}
 
+#define REACH_SHADOW_STRONG(shadow_color)                                                          \
+    {.offset_x = 0.0f, .offset_y = 0.5f, .blur = 6.0f, .color = shadow_color}
+
 #define REACH_THEME_METRICS                                                                        \
     .radius_min = 6.0f, .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,      \
     .button_pressed_darken = 0.65f, .dock_corner_radius_ratio = 0.355f, .border_thickness = 1.0f,  \
@@ -79,7 +82,7 @@ static const reach_theme reach_theme_dark = {
     .artwork_scrim = REACH_DARK_SURFACE_BASE(0.35f),
     .shadow = REACH_SHADOW_AMBIENT(5.0f),
 
-    .top_bar_scrim = REACH_PURE_BLACK(0.65f),
+    .top_bar_text_shadow = REACH_SHADOW_STRONG(REACH_PURE_BLACK(0.85f)),
     .top_bar_battery_fill = REACH_GREEN_DEEP(1.0f),
     .top_bar_battery_low_fill = REACH_RED_DEEP(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_DEEP(1.0f),
@@ -135,7 +138,7 @@ static const reach_theme reach_theme_light = {
     .artwork_scrim = REACH_LIGHT_SURFACE_RAISED(0.35f),
     .shadow = REACH_SHADOW_AMBIENT(5.0f),
 
-    .top_bar_scrim = REACH_PURE_WHITE(0.65f),
+    .top_bar_text_shadow = REACH_SHADOW_STRONG(REACH_PURE_WHITE(0.90f)),
     .top_bar_battery_fill = REACH_GREEN_BRIGHT(1.0f),
     .top_bar_battery_low_fill = REACH_RED_BRIGHT(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_BRIGHT(1.0f),

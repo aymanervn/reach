@@ -1,6 +1,7 @@
 #include "windows_adapters_internal.h"
 #include "shortcut_win32.h"
 
+#include "reach/core/monochrome_icon.h"
 #include "reach/ports/icon_provider.h"
 #include "package_store_path.h"
 #include "windows_icon_handle_internal.h"
@@ -11,6 +12,7 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
+#include <wincodec.h>
 
 #include <climits>
 #include <cstdlib>
@@ -299,6 +301,97 @@ uint64_t reach_windows_icon_load_resource_ref(const wchar_t *resource_ref, int32
     return reach_windows_icon_id_from_hicon(icon);
 }
 
+static uint64_t reach_icon_make_monochrome(uint64_t source_id)
+{
+    reach_windows_icon *entry = reach_windows_icon_lookup(source_id);
+    if (entry == nullptr)
+    {
+        return 0;
+    }
+    IWICImagingFactory *factory = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&factory));
+    if (FAILED(hr) || factory == nullptr)
+    {
+        return 0;
+    }
+
+    IWICBitmap *wic_bitmap = nullptr;
+    if (entry->kind == REACH_WINDOWS_ICON_KIND_HICON && entry->hicon != nullptr)
+    {
+        hr = factory->CreateBitmapFromHICON(entry->hicon, &wic_bitmap);
+    }
+    else if (entry->kind == REACH_WINDOWS_ICON_KIND_HBITMAP && entry->hbitmap != nullptr)
+    {
+        hr = factory->CreateBitmapFromHBITMAP(entry->hbitmap, nullptr, WICBitmapUseAlpha,
+                                              &wic_bitmap);
+    }
+    else
+    {
+        hr = E_FAIL;
+    }
+
+    IWICFormatConverter *converter = nullptr;
+    if (SUCCEEDED(hr) && wic_bitmap != nullptr)
+    {
+        hr = factory->CreateFormatConverter(&converter);
+    }
+    if (SUCCEEDED(hr) && converter != nullptr)
+    {
+        hr =
+            converter->Initialize(wic_bitmap, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone,
+                                  nullptr, 0.0f, WICBitmapPaletteTypeCustom);
+    }
+
+    UINT width = 0;
+    UINT height = 0;
+    if (SUCCEEDED(hr) && converter != nullptr)
+    {
+        hr = converter->GetSize(&width, &height);
+    }
+
+    uint64_t result_id = 0;
+    if (SUCCEEDED(hr) && width > 0 && height > 0 && width <= 1024 && height <= 1024)
+    {
+        const UINT stride = width * 4;
+        const size_t byte_count = (size_t)stride * (size_t)height;
+        std::vector<uint8_t> src(byte_count);
+        if (SUCCEEDED(converter->CopyPixels(nullptr, stride, (UINT)byte_count, src.data())))
+        {
+            BITMAPINFO bmi = {};
+            bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
+            bmi.bmiHeader.biWidth = (LONG)width;
+            bmi.bmiHeader.biHeight = -(LONG)height;
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = BI_RGB;
+            void *bits = nullptr;
+            HBITMAP dib = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (dib != nullptr && bits != nullptr)
+            {
+                reach_monochrome_icon_mask_bgra(src.data(), static_cast<uint8_t *>(bits),
+                                                (size_t)width * (size_t)height, 0);
+                result_id = reach_windows_icon_id_from_hbitmap(dib);
+                if (result_id == 0)
+                {
+                    DeleteObject(dib);
+                }
+            }
+            else if (dib != nullptr)
+            {
+                DeleteObject(dib);
+            }
+        }
+    }
+
+    if (converter != nullptr)
+        converter->Release();
+    if (wic_bitmap != nullptr)
+        wic_bitmap->Release();
+    factory->Release();
+    return result_id;
+}
+
 static reach_result reach_icon_load(reach_icon_provider *provider,
                                     const reach_icon_request *request, reach_icon_handle *out_icon)
 {
@@ -411,6 +504,16 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     if (icon_id == 0)
     {
         return REACH_ERROR;
+    }
+
+    if (request->monochrome)
+    {
+        uint64_t mono_id = reach_icon_make_monochrome(icon_id);
+        if (mono_id != 0)
+        {
+            reach_windows_icon_id_release(icon_id);
+            icon_id = mono_id;
+        }
     }
 
     *out_icon = {};

@@ -38,6 +38,7 @@
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/screen_capture.h"
+#include "reach/ports/wallpaper_luminance.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -91,6 +92,7 @@ extern "C"
         reach_media_controls_port media_controls;
         reach_clipboard_port clipboard;
         reach_screen_capture_port screen_capture;
+        reach_wallpaper_luminance_port wallpaper_luminance;
     } reach_host_dependencies;
 
     reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,

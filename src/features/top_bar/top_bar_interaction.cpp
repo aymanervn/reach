@@ -306,6 +306,11 @@ static uint64_t reach_top_bar_pressable_target_at(reach_top_bar *top_bar, int32_
         {
             return reach_top_bar_pressable_target(REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING, 0);
         }
+        if (reach_top_bar_now_playing_idle_at(reach_top_bar_now_playing_subfeature(top_bar),
+                                              local_x, local_y))
+        {
+            return reach_top_bar_pressable_target(REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING, 0xFFFF);
+        }
     }
     reach_top_bar_state *state = reach_top_bar_state_mut(top_bar);
     reach_top_bar_pointer_region region =
@@ -482,6 +487,67 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
         }
         return;
     case REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING:
+        if (detail == 0xFFFF)
+        {
+            const uint16_t *target = state->now_playing_target[0] != 0 ? state->now_playing_target
+                                                                       : (const uint16_t *)L"last";
+            auto eq_ascii_ci = [](const uint16_t *a, const char *b) -> int32_t
+            {
+                size_t i = 0;
+                for (; a[i] != 0 && b[i] != 0; ++i)
+                {
+                    uint16_t ca = a[i] >= 'A' && a[i] <= 'Z' ? (uint16_t)(a[i] - 'A' + 'a') : a[i];
+                    uint16_t cb =
+                        b[i] >= 'A' && b[i] <= 'Z' ? (uint16_t)(b[i] - 'A' + 'a') : (uint16_t)b[i];
+                    if (ca != cb)
+                        return 0;
+                }
+                return a[i] == 0 && b[i] == 0;
+            };
+            auto starts_ascii_ci = [](const uint16_t *a, const char *prefix) -> int32_t
+            {
+                for (size_t i = 0; prefix[i] != 0; ++i)
+                {
+                    uint16_t ca = a[i] >= 'A' && a[i] <= 'Z' ? (uint16_t)(a[i] - 'A' + 'a') : a[i];
+                    uint16_t cb = prefix[i] >= 'A' && prefix[i] <= 'Z'
+                                      ? (uint16_t)(prefix[i] - 'A' + 'a')
+                                      : (uint16_t)prefix[i];
+                    if (ca != cb)
+                        return 0;
+                }
+                return 1;
+            };
+            if (eq_ascii_ci(target, "last"))
+            {
+                if (state->last_media_app[0] != 0)
+                {
+                    out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+                    out->action.target.kind = REACH_FEATURE_TARGET_APP;
+                    out->action.target.app_user_model_id = state->last_media_app;
+                    out->action.target.launch_kind = REACH_APPLICATION_LAUNCH_NONE;
+                }
+                else
+                {
+                    out->action.kind = REACH_FEATURE_ACTION_OPEN_SETTINGS_APP;
+                    out->action.target.arguments =
+                        (const uint16_t *)L"--section top-bar-now-playing";
+                }
+            }
+            else if (starts_ascii_ci(target, "http://") || starts_ascii_ci(target, "https://"))
+            {
+                out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+                out->action.target.kind = REACH_FEATURE_TARGET_LOCATION;
+                out->action.target.path = target;
+            }
+            else
+            {
+                out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+                out->action.target.kind = REACH_FEATURE_TARGET_APP;
+                out->action.target.path = target;
+                out->action.target.launch_kind = REACH_APPLICATION_LAUNCH_NONE;
+            }
+            return;
+        }
         if (detail != REACH_NOW_PLAYING_ACTION_NONE)
         {
             out->action.kind = REACH_FEATURE_ACTION_MEDIA_CONTROL;
@@ -544,6 +610,18 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
         &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);
 
+    int32_t over_now_playing =
+        state->layout.now_playing.width > 0.0f && (float)local_x >= state->layout.now_playing.x &&
+        (float)local_x <= state->layout.now_playing.x + state->layout.now_playing.width &&
+        (float)local_y >= state->layout.now_playing.y &&
+        (float)local_y <= state->layout.now_playing.y + state->layout.now_playing.height;
+    if (reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing_subfeature(top_bar),
+                                              over_now_playing))
+    {
+        out->redraw = 1;
+        out->relayout = 1;
+    }
+
     if (reach_draggable_tracking(&top_bar->tray_drag.gesture))
     {
         int32_t was_moved = reach_draggable_moved(&top_bar->tray_drag.gesture);
@@ -603,4 +681,9 @@ void reach_top_bar_pointer_leave(reach_top_bar *top_bar, reach_top_bar_event_res
     reach_pressable_result pressable = {};
     reach_pressable_update(&state->pressable, REACH_PRESSABLE_TARGET_NONE, &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);
+    if (reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing_subfeature(top_bar), 0))
+    {
+        out->redraw = 1;
+        out->relayout = 1;
+    }
 }

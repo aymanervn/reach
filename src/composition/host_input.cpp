@@ -18,6 +18,7 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_MEDIA_NEXT || type == REACH_UI_EVENT_VOLUME_UP ||
            type == REACH_UI_EVENT_VOLUME_DOWN || type == REACH_UI_EVENT_VOLUME_MUTE ||
            type == REACH_UI_EVENT_NOW_PLAYING_CHANGED ||
+           type == REACH_UI_EVENT_TOP_BAR_TONE_CHANGED ||
            type == REACH_UI_EVENT_FEATURE_WORK_READY ||
            type == REACH_UI_EVENT_WINDOW_MANIPULATION_CHANGED ||
            type == REACH_UI_EVENT_APP_SWITCH_BEGIN || type == REACH_UI_EVENT_APP_SWITCH_NEXT ||
@@ -927,6 +928,12 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
         return REACH_OK;
     }
 
+    if (event->type == REACH_UI_EVENT_TOP_BAR_TONE_CHANGED)
+    {
+        reach_host_sync_wallpaper_tone(host);
+        return REACH_OK;
+    }
+
     const int32_t game_mode = reach_host_game_mode_enabled(host);
     if (game_mode && !reach_host_game_mode_allows_event(event->type))
     {
@@ -1000,6 +1007,8 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
     if (event->type == REACH_UI_EVENT_DISPLAY_CHANGED)
     {
         reach_host_invalidate_display_geometry(host);
+        reach_host_sync_wallpaper_tone_strip(host);
+        reach_top_bar_tone_service_request_measure(host->top_bar_tone_service);
         return REACH_OK;
     }
 

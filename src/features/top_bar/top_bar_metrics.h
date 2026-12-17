@@ -133,7 +133,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.clock_time_text_size = REACH_TEXT_SIZE_MEDIUM;
     metrics.clock_time_text_weight = REACH_TEXT_WEIGHT_BOLD;
     metrics.clock_date_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_NORMAL;
+    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_BOLD;
 
     metrics.now_playing_collapsed_width = 44.0f;
     metrics.now_playing_collapsed_glyph_scale = 0.46f;
@@ -141,7 +141,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.current_app_icon_scale = 0.55f;
     metrics.current_app_gap = 8.0f;
     metrics.current_app_name_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.current_app_name_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.current_app_name_text_weight = REACH_TEXT_WEIGHT_BOLD;
     metrics.current_app_max_width_ratio = 0.28f;
 
     metrics.tray_icon_scale = 0.52f;
@@ -155,19 +155,19 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.quick_settings_padding = 8.0f;
     metrics.quick_settings_content_gap = 6.0f;
     metrics.network_name_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_BOLD;
     metrics.network_name_max_width = 96.0f;
     metrics.volume_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.volume_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.volume_text_weight = REACH_TEXT_WEIGHT_BOLD;
     metrics.language_padding = 6.0f;
     metrics.language_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.language_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.language_text_weight = REACH_TEXT_WEIGHT_BOLD;
 
     metrics.stats_label_gap = 4.0f;
     metrics.stats_gap = 8.0f;
     metrics.stats_group_gap = 12.0f;
     metrics.stats_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.stats_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.stats_text_weight = REACH_TEXT_WEIGHT_BOLD;
 
     metrics.reach_icon_padding = 6.0f;
     metrics.reach_icon_size = 20.0f;

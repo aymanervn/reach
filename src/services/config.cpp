@@ -150,15 +150,30 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         snapshot->glass.intensity = operation->glass_intensity;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_TOP_BAR:
+    {
+        const uint16_t *target = operation->top_bar.now_playing_target[0] != 0
+                                     ? operation->top_bar.now_playing_target
+                                     : (const uint16_t *)L"last";
+        const reach_config_top_bar_transparent_text transparent_text =
+            operation->top_bar.transparent_text >= REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO &&
+                    operation->top_bar.transparent_text <=
+                        REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK
+                ? operation->top_bar.transparent_text
+                : REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO;
         *out_changed = snapshot->top_bar_style != operation->top_bar.style ||
                        snapshot->top_bar_mode != operation->top_bar.mode ||
                        snapshot->top_bar_icon_only != operation->top_bar.icon_only ||
-                       snapshot->top_bar_overlay != operation->top_bar.overlay;
+                       snapshot->top_bar_overlay != operation->top_bar.overlay ||
+                       snapshot->top_bar_transparent_text != transparent_text ||
+                       !reach_utf16_equal(snapshot->top_bar_now_playing_target, target);
         snapshot->top_bar_style = operation->top_bar.style;
         snapshot->top_bar_mode = operation->top_bar.mode;
         snapshot->top_bar_icon_only = operation->top_bar.icon_only;
         snapshot->top_bar_overlay = operation->top_bar.overlay;
+        snapshot->top_bar_transparent_text = transparent_text;
+        reach_copy_utf16(snapshot->top_bar_now_playing_target, 260, target);
         return REACH_OK;
+    }
     case REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS:
         *out_changed = 0;
         for (auto &placement : snapshot->widget_placements)

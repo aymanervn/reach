@@ -1,5 +1,6 @@
 #include "host_internal.h"
 
+#include <math.h>
 #include <memory>
 #include <new>
 
@@ -196,6 +197,10 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
     }
     reach_host_apply_power_config(host, snapshot);
     reach_host_apply_display_config(host, snapshot);
+    reach_top_bar_tone_service_set_config(host->top_bar_tone_service, snapshot->top_bar_style,
+                                          snapshot->top_bar_transparent_text);
+    reach_host_sync_wallpaper_tone_strip(host);
+    reach_host_sync_wallpaper_tone(host);
     reach_host_notify_config_changed(host, snapshot);
     return REACH_OK;
 }
@@ -335,4 +340,43 @@ void reach_host_reload_wallpaper(reach_host *host, int32_t force)
     {
         reach_wallpaper_reload(host->wallpaper, snapshot.get(), force);
     }
+}
+
+void reach_host_sync_wallpaper_tone(reach_host *host)
+{
+    if (host == nullptr || host->top_bar_tone_service == nullptr)
+    {
+        return;
+    }
+    reach_feature_notification notification = {};
+    notification.kind = REACH_FEATURE_NOTIFICATION_WALLPAPER_TONE_CHANGED;
+    notification.wallpaper_tone = reach_top_bar_tone_service_tone(host->top_bar_tone_service);
+    reach_host_notify_registered_features(host, &notification);
+    reach_host_request_update(host);
+}
+
+void reach_host_sync_wallpaper_tone_strip(reach_host *host)
+{
+    if (host == nullptr || host->top_bar_tone_service == nullptr)
+    {
+        return;
+    }
+    const reach_monitor_info *monitor =
+        host->monitors.list != nullptr && host->monitors.ops.primary != nullptr
+            ? host->monitors.ops.primary(host->monitors.list)
+            : nullptr;
+    if (monitor == nullptr)
+    {
+        return;
+    }
+    int32_t dpi = monitor->dpi_y > 0 ? monitor->dpi_y : monitor->dpi_x;
+    float scale = dpi > 0 ? (float)dpi / 96.0f : 1.0f;
+    int32_t bar_h = (int32_t)lroundf(34.5f * scale);
+    if (bar_h < 1)
+    {
+        bar_h = 1;
+    }
+    reach_wallpaper_strip strip = {monitor->bounds.left, monitor->bounds.top, monitor->bounds.right,
+                                   monitor->bounds.top + bar_h};
+    reach_top_bar_tone_service_set_strip(host->top_bar_tone_service, strip);
 }

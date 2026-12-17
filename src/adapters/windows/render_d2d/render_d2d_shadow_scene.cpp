@@ -219,6 +219,7 @@ HRESULT shadow_filter_context(reach_render_backend *backend)
     if (backend->device->shadow_fallback_context &&
         backend->device->shadow_fallback_parent_device == backend->device->d2d_device)
         return S_OK;
+    reach_d2d_release_shadow_icon_cache(backend->device);
     backend->device->shadow_fallback_context.Reset();
     backend->device->shadow_fallback_parent_device = nullptr;
     if (backend->device->d2d_device)
@@ -391,6 +392,7 @@ reach_result reach_d2d_draw_group_shadow(reach_render_backend *backend,
     catch (...)
     {
         HRESULT failure = winrt::to_hresult();
+        reach_d2d_release_shadow_icon_cache(backend->device);
         backend->device->shadow_fallback_context.Reset();
         backend->device->shadow_fallback_parent_device = nullptr;
         return reach_d2d_device_check(backend->device, failure, L"shadow filter");

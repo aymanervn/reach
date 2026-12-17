@@ -75,9 +75,15 @@ void reach_settings_model_init(reach_settings_model *model)
     const reach_config_glass_settings glass = {1, REACH_GLASS_INTENSITY_DEFAULT};
     reach_settings_model_set_glass(model, &glass);
     reach_settings_model_set_top_bar_style(model, REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
+    reach_settings_model_set_top_bar_transparent_text(model,
+                                                      REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO);
     reach_settings_model_set_top_bar_mode(model, REACH_CONFIG_TOP_BAR_MODE_STATIC);
     reach_settings_model_set_top_bar_icon_only(model, 1);
     reach_settings_model_set_top_bar_overlay(model, 0);
+    reach_text_edit_init(&model->top_bar_now_playing_target_edit, 259);
+    reach_settings_model_set_top_bar_now_playing_target(
+        model, reinterpret_cast<const uint16_t *>(u"last"));
+    model->top_bar_now_playing_target_focused = 0;
     model->dock_size = REACH_CONFIG_DOCK_SIZE_MAX;
     reach_settings_model_set_dock_auto_hide(model, 1);
     reach_settings_model_set_dock_recycle_bin(model, 1);
@@ -164,6 +170,9 @@ static auto reach_settings_active_caret(Model *model) -> decltype(&model->power_
     if (model->selected_page == REACH_SETTINGS_PAGE_WIFI &&
         model->wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE)
         return &model->wifi_caret;
+    if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+        model->top_bar_now_playing_target_focused)
+        return &model->top_bar_now_playing_target_caret;
     return nullptr;
 }
 
@@ -178,7 +187,8 @@ int32_t reach_settings_model_update_caret(reach_settings_model *model, double no
     if (model == nullptr)
         return 0;
     reach_blink *caret = reach_settings_active_caret(model);
-    reach_blink *clocks[] = {&model->power_caret, &model->account_caret, &model->wifi_caret};
+    reach_blink *clocks[] = {&model->power_caret, &model->account_caret, &model->wifi_caret,
+                             &model->top_bar_now_playing_target_caret};
     for (reach_blink *clock : clocks)
         if (clock != caret)
             reach_blink_stop(clock);
@@ -945,11 +955,18 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
             &layout.top_bar_style_card, &layout.top_bar_style_title, &layout.top_bar_style_subtitle,
             &layout.top_bar_style_selector, nullptr, area_x, desktop_y, area_width,
             appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
+        reach_settings_layout_selector_card(
+            &layout.top_bar_transparent_text_card, &layout.top_bar_transparent_text_title,
+            &layout.top_bar_transparent_text_subtitle, &layout.top_bar_transparent_text_selector,
+            nullptr, area_x, desktop_y + appearance_card_height + card_spacing, area_width,
+            appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
         reach_settings_toggle_card_rects auto_hide = {
             &layout.top_bar_auto_hide_card, nullptr, &layout.top_bar_auto_hide_title,
             &layout.top_bar_auto_hide_subtitle, &layout.top_bar_auto_hide_toggle};
         reach_settings_layout_toggle_card(&auto_hide, area_x,
-                                          desktop_y + appearance_card_height + card_spacing,
+                                          layout.top_bar_transparent_text_card.y +
+                                              layout.top_bar_transparent_text_card.height +
+                                              card_spacing,
                                           area_width, card_height, scale);
         reach_settings_toggle_card_rects push = {
             &layout.top_bar_push_card, nullptr, &layout.top_bar_push_title,
@@ -965,9 +982,29 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                           layout.top_bar_push_card.y +
                                               layout.top_bar_push_card.height + card_spacing,
                                           area_width, card_height, scale);
+        const float np_y =
+            layout.top_bar_icon_only_card.y + layout.top_bar_icon_only_card.height + card_spacing;
+        layout.top_bar_now_playing_target_card =
+            reach_settings_rect(area_x, np_y, area_width, appearance_card_height);
+        const float np_field_width = 230.0f * scale;
+        const float np_field_height = 32.0f * scale;
+        const float np_inset = 16.0f * scale;
+        layout.top_bar_now_playing_target_field =
+            reach_settings_rect(area_x + area_width - np_inset - np_field_width,
+                                np_y + (appearance_card_height - np_field_height) * 0.5f,
+                                np_field_width, np_field_height);
+        const float np_text_width =
+            layout.top_bar_now_playing_target_field.x - (area_x + np_inset) - 12.0f * scale;
+        layout.top_bar_now_playing_target_title =
+            reach_settings_rect(area_x + np_inset, np_y + 13.0f * scale,
+                                np_text_width > 0.0f ? np_text_width : 0.0f, 18.0f * scale);
+        layout.top_bar_now_playing_target_subtitle =
+            reach_settings_rect(area_x + np_inset, np_y + 34.0f * scale,
+                                np_text_width > 0.0f ? np_text_width : 0.0f, 16.0f * scale);
         reach_settings_layout_slider_card(&layout.dock_size, area_x,
-                                          layout.top_bar_icon_only_card.y +
-                                              layout.top_bar_icon_only_card.height + card_spacing,
+                                          layout.top_bar_now_playing_target_card.y +
+                                              layout.top_bar_now_playing_target_card.height +
+                                              card_spacing,
                                           area_width, appearance_card_height, scale);
         reach_settings_toggle_card_rects dock_auto_hide = {
             &layout.dock_auto_hide_card, nullptr, &layout.dock_auto_hide_title,
@@ -1399,6 +1436,16 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         return result;
     }
     option = theme_pointer
+                 ? reach_ui_segmented_control_index_at(layout->top_bar_transparent_text_selector,
+                                                       REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
+                 : -1;
+    if (option >= 0)
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT;
+        result.top_bar_transparent_text = (reach_config_top_bar_transparent_text)option;
+        return result;
+    }
+    option = theme_pointer
                  ? reach_ui_segmented_control_index_at(layout->theme_windows_system_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1416,6 +1463,12 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
     {
         result.type = REACH_SETTINGS_HIT_THEME_WINDOWS_APP_THEME;
         result.theme_preference = (reach_config_theme_preference)option;
+        return result;
+    }
+    if (theme_pointer && layout->top_bar_now_playing_target_field.width > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_target_field, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET;
         return result;
     }
     if (layout->account_password_button.width > 0.0f &&

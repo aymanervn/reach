@@ -1192,7 +1192,7 @@ static void test_shadow_source_ownership(void)
     expect_true(reach_render_command_buffer_validate_groups(&buffer) == REACH_INVALID_ARGUMENT,
                 "nested filters cannot silently alter source ownership");
     buffer.groups[1].has_shadow = 0;
-    buffer.commands[0].type = REACH_RENDER_COMMAND_TEXT;
+    buffer.commands[0].type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
     expect_true(reach_render_command_buffer_validate_groups(&buffer) == REACH_INVALID_ARGUMENT,
                 "the shape source contract rejects unsupported paint kinds");
     buffer.commands[0].type = REACH_RENDER_COMMAND_RECT;

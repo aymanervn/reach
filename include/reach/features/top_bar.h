@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "reach/core/config.h"
+#include "reach/core/wallpaper_luminance.h"
 #include "reach/core/geometry.h"
 #include "reach/core/menu_commands.h"
 #include "reach/core/render_commands.h"
@@ -119,6 +120,7 @@ extern "C"
         reach_config_top_bar_mode mode;
         int32_t icon_only;
         int32_t overlay;
+        reach_top_bar_tone transparent_tone;
         reach_bar_visibility_state visibility;
         reach_pressable pressable;
 
@@ -157,6 +159,8 @@ extern "C"
         size_t tray_item_count;
         int32_t tray_overflow;
         int32_t tray_popup_open;
+        uint16_t now_playing_target[260];
+        uint16_t last_media_app[REACH_APPLICATION_TEXT_CAPACITY];
     } reach_top_bar_state;
 
     typedef struct reach_top_bar reach_top_bar;
@@ -177,6 +181,7 @@ extern "C"
     int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_style style,
                                        reach_config_top_bar_mode mode);
     int32_t reach_top_bar_apply_icon_only(reach_top_bar *top_bar, int32_t icon_only);
+    int32_t reach_top_bar_apply_now_playing_target(reach_top_bar *top_bar, const uint16_t *target);
     int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay);
     reach_rect_f32 reach_top_bar_background_bounds(const reach_top_bar *top_bar);
 
@@ -224,6 +229,7 @@ extern "C"
                                                                  int32_t local_x, int32_t local_y);
     void reach_top_bar_set_battery_saver_pending(reach_top_bar *top_bar, int32_t pending,
                                                  int32_t pending_enabled);
+    int32_t reach_top_bar_set_transparent_tone(reach_top_bar *top_bar, reach_top_bar_tone tone);
 
     size_t reach_top_bar_tray_overflow_start(const reach_top_bar *top_bar);
 

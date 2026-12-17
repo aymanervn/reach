@@ -153,14 +153,17 @@ static void test_transparent_top_bar_scrim_renders_within_budget(void)
                             all_ok = 0;
                         }
                         int32_t scrim_found = 0;
-                        int32_t glass_found = 0;
+                        int32_t shadow_group_found = 0;
                         for (size_t index = 0; index < buffer.count; ++index)
                         {
-                            glass_found |= buffer.commands[index].glass.intensity != 0;
                             scrim_found |= buffer.commands[index].fill_gradient ==
                                            REACH_RENDER_FILL_EASED_FADE_DOWN;
                         }
-                        all_ok &= scrim_found && (build.theme->glass.intensity == 0 || glass_found);
+                        for (size_t index = 0; index < buffer.group_count; ++index)
+                        {
+                            shadow_group_found |= buffer.groups[index].has_shadow != 0;
+                        }
+                        all_ok &= !scrim_found && shadow_group_found;
                     }
                 }
             }

@@ -239,6 +239,7 @@ struct reach_render_device
     reach_render_recovery recovery = {};
 
     std::vector<reach_d2d_icon_cache_entry> icon_cache;
+    std::vector<reach_d2d_icon_cache_entry> shadow_icon_cache;
     std::vector<reach_d2d_cover_entry> cover_cache;
     std::vector<reach_d2d_shadow_cache_entry> shadow_cache;
     ComPtr<ID2D1DeviceContext> shadow_bake_context;
@@ -425,6 +426,7 @@ reach_result reach_d2d_draw_icon(reach_render_backend *backend,
 reach_result reach_d2d_draw_blurred_image(reach_render_backend *backend,
                                           const reach_render_command *command);
 void reach_d2d_release_icon_cache_entry(reach_render_backend *backend, uint64_t icon_id);
+void reach_d2d_release_shadow_icon_cache(reach_render_device *device);
 reach_result reach_d2d_draw_icon_tint(reach_render_backend *backend,
                                       const reach_render_command *command);
 

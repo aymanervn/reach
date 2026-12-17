@@ -662,9 +662,16 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
         return;
     }
     reach_settings_model_set_top_bar_style(&app->model, snapshot->top_bar_style);
+    reach_settings_model_set_top_bar_transparent_text(&app->model,
+                                                      snapshot->top_bar_transparent_text);
     reach_settings_model_set_top_bar_mode(&app->model, snapshot->top_bar_mode);
     reach_settings_model_set_top_bar_icon_only(&app->model, snapshot->top_bar_icon_only);
     reach_settings_model_set_top_bar_overlay(&app->model, snapshot->top_bar_overlay);
+    if (!app->model.top_bar_now_playing_target_focused)
+    {
+        reach_settings_model_set_top_bar_now_playing_target(&app->model,
+                                                            snapshot->top_bar_now_playing_target);
+    }
     (void)reach_settings_model_set_dock_size(&app->model, snapshot->dock_size);
     reach_settings_model_set_dock_auto_hide(&app->model, snapshot->dock_auto_hide);
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
@@ -720,9 +727,16 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            model->desktop_widgets == snapshot->desktop_widgets &&
            model->glass_widgets == snapshot->glass_widgets &&
            reach_settings_model_top_bar_style(model) == snapshot->top_bar_style &&
+           reach_settings_model_top_bar_transparent_text(model) ==
+               snapshot->top_bar_transparent_text &&
            reach_settings_model_top_bar_mode(model) == snapshot->top_bar_mode &&
            reach_settings_model_top_bar_icon_only(model) == snapshot->top_bar_icon_only &&
            reach_settings_model_top_bar_overlay(model) == snapshot->top_bar_overlay &&
+           (model->top_bar_now_playing_target_focused ||
+            lstrcmpW(reinterpret_cast<const wchar_t *>(
+                         reach_settings_model_top_bar_now_playing_target(model)),
+                     reinterpret_cast<const wchar_t *>(snapshot->top_bar_now_playing_target)) ==
+                0) &&
            reach_settings_model_dock_size(model) == snapshot->dock_size &&
            reach_settings_model_dock_auto_hide(model) == snapshot->dock_auto_hide &&
            reach_settings_model_dock_recycle_bin(model) == snapshot->dock_recycle_bin &&
@@ -759,9 +773,12 @@ static void reach_settings_save_top_bar_config(reach_settings_app *app)
     }
     reach_config_top_bar_settings settings = {};
     settings.style = reach_settings_model_top_bar_style(&app->model);
+    settings.transparent_text = reach_settings_model_top_bar_transparent_text(&app->model);
     settings.mode = reach_settings_model_top_bar_mode(&app->model);
     settings.icon_only = reach_settings_model_top_bar_icon_only(&app->model);
     settings.overlay = reach_settings_model_top_bar_overlay(&app->model);
+    reach_copy_utf16(settings.now_playing_target, 260,
+                     reach_settings_model_top_bar_now_playing_target(&app->model));
     (void)reach_config_service_set_top_bar(app->config_service, &settings);
 }
 
@@ -1903,6 +1920,9 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_TOP_BAR_STYLE:
         detail = (uint32_t)hit.top_bar_style;
         break;
+    case REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT:
+        detail = (uint32_t)hit.top_bar_transparent_text;
+        break;
     case REACH_SETTINGS_HIT_WIFI_ROW:
         detail = (uint32_t)hit.wifi_index;
         break;
@@ -2229,6 +2249,13 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         }
         return;
     }
+    if (app->model.top_bar_now_playing_target_focused &&
+        hit.type != REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET)
+    {
+        reach_settings_model_top_bar_now_playing_blur(&app->model);
+        reach_settings_save_top_bar_config(app);
+        app->dirty = 1;
+    }
     if (hit.type == REACH_SETTINGS_HIT_CLOSE)
     {
         reach_settings_app_request_close(app);
@@ -2409,6 +2436,15 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 app->dirty = 1;
             }
         }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT)
+        {
+            if (reach_settings_model_select_top_bar_transparent_text(&app->model,
+                                                                     hit.top_bar_transparent_text))
+            {
+                reach_settings_save_top_bar_config(app);
+                app->dirty = 1;
+            }
+        }
         else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE)
         {
             (void)reach_settings_model_toggle_top_bar_mode(&app->model);
@@ -2425,6 +2461,11 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         {
             (void)reach_settings_model_toggle_top_bar_icon_only(&app->model);
             reach_settings_save_top_bar_config(app);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET)
+        {
+            reach_settings_model_top_bar_now_playing_focus(&app->model);
             app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE)
@@ -2538,8 +2579,42 @@ static void reach_settings_handle_text_event(reach_settings_app *app, const reac
                               app->model.account_focused_field >= 0;
     int32_t wifi_focused = app->model.selected_page == REACH_SETTINGS_PAGE_WIFI &&
                            app->model.wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE;
-    if (!power_focused && !account_focused && !wifi_focused)
+    int32_t now_playing_focused = app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+                                  app->model.top_bar_now_playing_target_focused;
+    if (!power_focused && !account_focused && !wifi_focused && !now_playing_focused)
     {
+        return;
+    }
+    if (now_playing_focused)
+    {
+        int32_t handled = 0;
+        if (event->type == REACH_UI_EVENT_TEXT_CHAR)
+        {
+            handled = reach_settings_model_top_bar_now_playing_insert_char(&app->model,
+                                                                           (uint16_t)event->id);
+        }
+        else
+        {
+            reach_text_edit_modifiers modifiers = {};
+            modifiers.shift = (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) ? 1 : 0;
+            modifiers.ctrl = (event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) ? 1 : 0;
+            int32_t select_all = 0;
+            reach_text_edit_key key = reach_settings_map_edit_key(event, &select_all);
+            if (select_all)
+            {
+                reach_text_edit_select_all(&app->model.top_bar_now_playing_target_edit);
+                handled = 1;
+            }
+            else if (key != REACH_TEXT_EDIT_KEY_NONE)
+            {
+                handled = reach_settings_model_top_bar_now_playing_handle_edit_key(&app->model, key,
+                                                                                   modifiers);
+            }
+        }
+        if (handled)
+        {
+            app->dirty = 1;
+        }
         return;
     }
     if (wifi_focused)
@@ -2803,6 +2878,19 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
             else
             {
                 reach_settings_model_account_blur(&app->model);
+            }
+            app->dirty = 1;
+        }
+        if (app->model.top_bar_now_playing_target_focused)
+        {
+            reach_settings_model_top_bar_now_playing_blur(&app->model);
+            if (event->type == REACH_UI_EVENT_ENTER)
+            {
+                reach_settings_save_top_bar_config(app);
+            }
+            else
+            {
+                reach_settings_load_top_bar_config(app);
             }
             app->dirty = 1;
         }
@@ -3124,6 +3212,12 @@ static double reach_settings_app_caret_deadline(const reach_settings_app *app)
         else if (model->wifi_focused_field == REACH_SETTINGS_WIFI_FIELD_ADD_KEY)
             field = app->layout.wifi_add_key_field;
     }
+    else if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+             model->top_bar_now_playing_target_focused)
+    {
+        viewport = app->layout.theme_viewport;
+        field = app->layout.top_bar_now_playing_target_field;
+    }
     if (field.width <= 0.0f || field.height <= 0.0f || viewport.width <= 0.0f ||
         viewport.height <= 0.0f || field.x >= viewport.x + viewport.width ||
         field.x + field.width <= viewport.x || field.y >= viewport.y + viewport.height ||
@@ -3392,6 +3486,30 @@ void reach_settings_app_activate(reach_settings_app *app)
     if (app != nullptr && app->window.ops.raise != nullptr)
     {
         (void)app->window.ops.raise(app->window.window);
+    }
+}
+
+void reach_settings_app_open_section(reach_settings_app *app, const wchar_t *section)
+{
+    if (app == nullptr || section == nullptr || section[0] == 0)
+    {
+        return;
+    }
+    if (lstrcmpiW(section, L"top-bar-now-playing") == 0)
+    {
+        reach_settings_model_select_page(&app->model, REACH_SETTINGS_PAGE_THEME);
+        reach_settings_refresh_bounds(app);
+        reach_settings_refresh_layout(app);
+        const float target_scroll =
+            app->layout.top_bar_now_playing_target_card.y - app->layout.theme_viewport.y - 24.0f;
+        if (target_scroll > 0.0f)
+        {
+            (void)reach_scroll_view_set_position(&app->model.theme_scroll, target_scroll);
+            (void)reach_scroll_view_sync(&app->model.theme_scroll, nullptr, REACH_SCROLL_VIEW_SET,
+                                         reach_motion_now_seconds());
+        }
+        reach_settings_model_top_bar_now_playing_focus(&app->model);
+        app->dirty = 1;
     }
 }
 

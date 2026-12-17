@@ -354,6 +354,15 @@ static void reach_feature_notify_top_bar(void *capsule,
         return;
     }
 
+    if (notification->kind == REACH_FEATURE_NOTIFICATION_WALLPAPER_TONE_CHANGED)
+    {
+        if (reach_top_bar_set_transparent_tone(static_cast<reach_top_bar *>(capsule),
+                                               notification->wallpaper_tone))
+        {
+            out->redraw = 1;
+        }
+        return;
+    }
     if (notification->kind == REACH_FEATURE_NOTIFICATION_SYSTEM_STATS_CHANGED)
     {
         int32_t layout_changed = 0;
@@ -384,13 +393,14 @@ static void reach_feature_notify_top_bar(void *capsule,
         out->relayout = 1;
         out->request_update = 1;
     }
-    if (reach_top_bar_apply_icon_only(static_cast<reach_top_bar *>(capsule),
-                                      notification->config->top_bar_icon_only))
+    if (reach_top_bar_apply_icon_only(top_bar, notification->config->top_bar_icon_only))
     {
         out->redraw = 1;
         out->relayout = 1;
         out->request_update = 1;
     }
+    (void)reach_top_bar_apply_now_playing_target(top_bar,
+                                                 notification->config->top_bar_now_playing_target);
 }
 
 static int32_t reach_feature_control_launcher_open(void *capsule, int32_t open,

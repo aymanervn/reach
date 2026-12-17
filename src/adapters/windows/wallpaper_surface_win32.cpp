@@ -298,6 +298,12 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
             result.result = reach_wallpaper_prepare_frame(
                 worker_wic_factory, job.path, job.target_width, job.target_height, job.hdr_enabled,
                 job.sdr_scale, &result.frame);
+            if (result.result == REACH_OK && !result.frame.pixels.empty())
+            {
+                reach_windows_notify_wallpaper_frame(job.monitor, result.frame.width,
+                                                     result.frame.height,
+                                                     result.frame.pixels.data(), result.frame.hdr);
+            }
         }
         else
         {
