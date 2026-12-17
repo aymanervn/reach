@@ -28,6 +28,7 @@ extern "C"
         float rise_distance;
         float rise_scale;
         int32_t rises;
+        int32_t has_rise_override;
         float anchor_x;
         float anchor_y;
         int32_t has_anchor;
@@ -38,6 +39,8 @@ extern "C"
 
     void reach_feature_transition_init(reach_feature_transition *transition, int32_t direction);
     void reach_feature_transition_enable_rise(reach_feature_transition *transition);
+    void reach_feature_transition_set_rise_profile(reach_feature_transition *transition,
+                                                   float distance, float scale);
     void reach_feature_transition_reset(reach_feature_transition *transition);
     void reach_feature_transition_configure(reach_feature_transition *transition,
                                             const reach_theme *theme, float dpi_scale,

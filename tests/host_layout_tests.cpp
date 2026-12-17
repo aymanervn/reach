@@ -740,7 +740,7 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
 
     reach_host *host = &window_list_region_host;
     reach_host_init_feature_registry(host);
-    const auto context_menu_id = reach_host_find_surface<reach_context_menu>(host);
+    const auto context_menu_id = reach_host_find_surface<reach_window_preview>(host);
     host->feature_runtimes[context_menu_id].capsule = menu;
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
     reach_host_bind_interfeature_routes(host);
@@ -970,7 +970,8 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
             continue;
         }
         int32_t declares_guard = runtime.links->dismiss_guard_surface < host->surface_count;
-        if (definition->key == &reach_surface_key_for<reach_context_menu>())
+        if (definition->key == &reach_surface_key_for<reach_context_menu>() ||
+            definition->key == &reach_surface_key_for<reach_window_preview>())
         {
             continue;
         }
@@ -1045,6 +1046,7 @@ static void test_registered_feature_lifecycle(void)
         reach_host_find_surface<reach_quick_settings>(host),
         reach_host_find_surface<reach_battery>(host),
         reach_host_find_surface<reach_context_menu>(host),
+        reach_host_find_surface<reach_window_preview>(host),
         reach_host_find_surface<reach_switcher>(host),
         stage_id};
     for (size_t index = 0;

@@ -11,8 +11,11 @@ static void reach_feature_transition_apply_theme(reach_feature_transition *trans
                                                             : REACH_MOTION_PRESET_CARD_FADE_IN);
     transition->fade_out = reach_theme_motion_preset(actual, REACH_MOTION_PRESET_CARD_FADE_OUT);
     transition->rise_in = reach_theme_motion_preset(actual, REACH_MOTION_PRESET_POPUP_RISE);
-    transition->rise_distance = actual->popup_rise_distance;
-    transition->rise_scale = actual->popup_rise_scale;
+    if (!transition->has_rise_override)
+    {
+        transition->rise_distance = actual->popup_rise_distance;
+        transition->rise_scale = actual->popup_rise_scale;
+    }
 }
 
 void reach_feature_transition_enable_rise(reach_feature_transition *transition)
@@ -20,6 +23,18 @@ void reach_feature_transition_enable_rise(reach_feature_transition *transition)
     if (transition == nullptr)
         return;
     transition->rises = 1;
+    reach_feature_transition_apply_theme(transition, nullptr);
+}
+
+void reach_feature_transition_set_rise_profile(reach_feature_transition *transition, float distance,
+                                               float scale)
+{
+    if (transition == nullptr)
+        return;
+    transition->rises = 1;
+    transition->has_rise_override = 1;
+    transition->rise_distance = distance > 0.0f ? distance : 0.0f;
+    transition->rise_scale = scale;
     reach_feature_transition_apply_theme(transition, nullptr);
 }
 
@@ -170,12 +185,15 @@ void reach_feature_transition_presentation(const reach_feature_transition *trans
     if (transition->rises)
     {
         float distance = transition->rise_distance * transition->dpi_scale;
-        float start =
-            transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ? -distance : distance;
         geometry->presentation.group.scale = reach_motion_affine(
             &transition->rise, 1.0f - transition->rise_scale, transition->rise_scale);
-        geometry->presentation.group.y = reach_motion_affine(&transition->rise, -start, start);
-        geometry->presentation.translation_bounds = {0.0f, fminf(start, 0.0f), 0.0f, distance};
+        if (distance > 0.0f)
+        {
+            float start =
+                transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ? -distance : distance;
+            geometry->presentation.group.y = reach_motion_affine(&transition->rise, -start, start);
+            geometry->presentation.translation_bounds = {0.0f, fminf(start, 0.0f), 0.0f, distance};
+        }
     }
     reach_rect_f32 bounds = geometry->visible_bounds;
     float anchor_x = transition->has_anchor ? transition->anchor_x : bounds.width * 0.5f;

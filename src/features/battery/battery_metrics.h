@@ -13,7 +13,7 @@ struct reach_battery_metrics
     float row_gap;
     float row_inset;
 
-    float separator_inset;
+    float separator_gap;
 
     float label_text_size;
     float value_text_size;
@@ -28,15 +28,15 @@ static constexpr reach_battery_metrics reach_battery_make_metrics()
 {
     reach_battery_metrics metrics = {};
 
-    metrics.popup_width = 188.0f;
-    metrics.padding = 5.0f;
+    metrics.popup_width = 196.0f;
+    metrics.padding = 10.0f;
     metrics.screen_margin = 8.0f;
 
     metrics.row_height = 26.0f;
     metrics.row_gap = 2.0f;
-    metrics.row_inset = 10.0f;
+    metrics.row_inset = 14.0f;
 
-    metrics.separator_inset = 10.0f;
+    metrics.separator_gap = 10.0f;
 
     metrics.label_text_size = REACH_TEXT_SIZE_SMALL;
     metrics.value_text_size = REACH_TEXT_SIZE_SMALL;

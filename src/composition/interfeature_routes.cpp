@@ -64,19 +64,18 @@ static void reach_host_route_dock_item_context_menu(void *user, const reach_menu
     }
 
     auto *menu = static_cast<reach_context_menu *>(runtime->capsule);
+    auto *preview_runtime =
+        reach_host_surface_runtime(host, reach_host_find_surface<reach_window_preview>(host));
     const reach_feature_layout_anchor owner = {dock_id, REACH_DOCK_CONTROL_ITEM,
                                                request->target_index, request->owner_identity};
-    reach_feature_layout_anchor current = {};
-    reach_popup_activation_mode mode = reach_context_menu_window_list_is_open(menu) &&
-                                               reach_host_resolve_popup_owner(runtime, &current) &&
-                                               reach_host_layout_anchor_equal(&current, &owner)
-                                           ? REACH_POPUP_ACTIVATION_REPLACE
-                                           : REACH_POPUP_ACTIVATION_TOGGLE;
     (void)reach_host_redraw_registered_surface(host, dock_id);
-    if (reach_host_prepare_registered_popup(host, menu_id, &owner, mode) !=
+    if (reach_host_prepare_registered_popup(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE) !=
         REACH_POPUP_ACTIVATION_PRESENT)
     {
-        reach_host_watch_window_list_pointer(host, runtime);
+        if (preview_runtime != nullptr)
+        {
+            reach_host_watch_window_list_pointer(host, preview_runtime);
+        }
         (void)reach_host_redraw_registered_surface(host, dock_id);
         return;
     }
@@ -84,7 +83,10 @@ static void reach_host_route_dock_item_context_menu(void *user, const reach_menu
     reach_context_menu_open_for_item(menu, request->target_index, &ctx);
     runtime->popup_owner = ctx.anchored ? owner : reach_feature_layout_anchor{};
     reach_host_present_registered_popup(host, menu_id, owner.surface);
-    reach_host_watch_window_list_pointer(host, runtime);
+    if (preview_runtime != nullptr)
+    {
+        reach_host_watch_window_list_pointer(host, preview_runtime);
+    }
     if (reach_dock_retain_context_feedback(static_cast<reach_dock *>(dock->capsule)))
     {
         dock->surface->dirty_flags = 1;
@@ -106,7 +108,7 @@ static void reach_host_refresh_window_list(reach_host *host, reach_feature_runti
 static void reach_host_route_dock_item_hovered(void *user, const reach_menu_request *request)
 {
     auto *host = static_cast<reach_host *>(user);
-    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
     auto *runtime = reach_host_surface_runtime(host, menu_id);
     if (runtime == nullptr || request == nullptr)
     {
@@ -151,7 +153,7 @@ static void reach_host_route_dock_item_hovered(void *user, const reach_menu_requ
 static void reach_host_route_dock_windows_changed(void *user, const reach_menu_request *request)
 {
     auto *host = static_cast<reach_host *>(user);
-    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
     auto *runtime = reach_host_surface_runtime(host, menu_id);
     if (runtime == nullptr || !reach_context_menu_window_list_is_open(
                                   static_cast<reach_context_menu *>(runtime->capsule)))
@@ -176,7 +178,7 @@ static void reach_host_route_pointer_region(void *user, uint32_t region_id,
                                             const reach_point_i32 *observed)
 {
     auto *host = static_cast<reach_host *>(user);
-    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
     auto *runtime = reach_host_surface_runtime(host, menu_id);
     if (runtime == nullptr || region_id != menu_id)
     {
@@ -207,7 +209,7 @@ static void reach_host_route_pointer_region(void *user, uint32_t region_id,
 static void reach_host_route_pointer_moved(void *user, reach_point_i32 point)
 {
     auto *host = static_cast<reach_host *>(user);
-    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
     auto *runtime = reach_host_surface_runtime(host, menu_id);
     if (runtime == nullptr)
     {
@@ -250,18 +252,26 @@ static void reach_host_route_top_bar_power_activated(void *user)
         return;
     }
 
+    auto *preview_runtime =
+        reach_host_surface_runtime(host, reach_host_find_surface<reach_window_preview>(host));
     const reach_feature_layout_anchor owner = {top_bar_id, REACH_TOP_BAR_CONTROL_POWER, 0, 0};
     if (reach_host_prepare_registered_popup(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE) !=
         REACH_POPUP_ACTIVATION_PRESENT)
     {
-        reach_host_watch_window_list_pointer(host, runtime);
+        if (preview_runtime != nullptr)
+        {
+            reach_host_watch_window_list_pointer(host, preview_runtime);
+        }
         return;
     }
     reach_context_menu_open_context ctx = reach_host_menu_open_context(host, runtime, &request);
     reach_context_menu_open_power(static_cast<reach_context_menu *>(runtime->capsule), &ctx);
     runtime->popup_owner = ctx.anchored ? owner : reach_feature_layout_anchor{};
     reach_host_present_registered_popup(host, menu_id, owner.surface);
-    reach_host_watch_window_list_pointer(host, runtime);
+    if (preview_runtime != nullptr)
+    {
+        reach_host_watch_window_list_pointer(host, preview_runtime);
+    }
 }
 
 static void reach_host_route_top_bar_quick_settings_activated(void *user)

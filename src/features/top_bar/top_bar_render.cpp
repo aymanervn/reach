@@ -456,9 +456,13 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
     }
     percentage[digit++] = (uint16_t)('0' + percent % 10);
     percentage[digit] = '%';
-    reach_top_bar_push_text(commands, shell, percentage,
-                            metrics.volume_text_size * input->dpi_scale, metrics.volume_text_weight,
-                            REACH_TEXT_ALIGNMENT_CENTER, theme->text.primary);
+    float battery_text_size = (input->chip_background == REACH_TOP_BAR_CHIP_SURFACE
+                                   ? metrics.battery_transparent_text_size
+                                   : metrics.volume_text_size) *
+                              input->dpi_scale;
+    reach_top_bar_push_text(commands, shell, percentage, battery_text_size,
+                            metrics.volume_text_weight, REACH_TEXT_ALIGNMENT_CENTER,
+                            theme->text.primary);
 
     reach_top_bar_push_button_feedback(input, commands, input->layout->battery_button,
                                        REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON);

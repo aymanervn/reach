@@ -48,6 +48,7 @@ extern "C"
     } reach_context_menu_state;
 
     typedef struct reach_context_menu reach_context_menu;
+    typedef struct reach_window_preview reach_window_preview;
 
     reach_result reach_context_menu_create(reach_context_menu **out_menu);
     void reach_context_menu_destroy(reach_context_menu *menu);

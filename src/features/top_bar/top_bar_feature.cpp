@@ -851,7 +851,15 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             : 0.0f;
     float language_gap = language_width > 0.0f ? pill_gap : 0.0f;
 
-    float battery_width = top_bar->state.battery_valid ? metrics.battery_width * scale : 0.0f;
+    const int32_t transparent_battery =
+        profile.background == REACH_TOP_BAR_BACKGROUND_TRANSPARENT ? 1 : 0;
+    float battery_width =
+        top_bar->state.battery_valid
+            ? (transparent_battery ? metrics.battery_transparent_width : metrics.battery_width) *
+                  scale
+            : 0.0f;
+    float battery_height =
+        transparent_battery ? metrics.battery_transparent_height * scale : button_size;
     float battery_gap = battery_width > 0.0f ? pill_gap : 0.0f;
 
     const float stats_gap = metrics.stats_gap * scale;
@@ -1010,8 +1018,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     if (battery_width > 0.0f)
     {
-        layout->battery_button = reach_top_bar_rect(cluster_x, (height - button_size) * 0.5f,
-                                                    battery_width, button_size);
+        layout->battery_button = reach_top_bar_rect(cluster_x, (height - battery_height) * 0.5f,
+                                                    battery_width, battery_height);
         layout->battery_shell = layout->battery_button;
         cluster_x += battery_width + battery_gap;
     }

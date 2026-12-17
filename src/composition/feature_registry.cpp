@@ -1084,6 +1084,12 @@ static int32_t reach_context_menu_pointer_observation(const void *capsule, reach
 static const reach_feature_surface_ops reach_context_menu_surface_ops = {
     reach_context_menu_surface_arrange,
     reach_context_menu_surface_render,
+    nullptr,
+};
+
+static const reach_feature_surface_ops reach_window_preview_surface_ops = {
+    reach_context_menu_surface_arrange,
+    reach_context_menu_surface_render,
     reach_context_menu_pointer_observation,
 };
 
@@ -1712,6 +1718,29 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.stop = reach_feature_stop_context_menu;
             definition.capsule_ops = reach_context_menu_capsule_ops();
             definition.surface_ops = &reach_context_menu_surface_ops;
+            definition.control_ops = &reach_context_menu_control_ops;
+            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
+            definition.surface.layer = 160;
+            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED;
+            definition.surface.pointer_priority = 10;
+            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
+            definition.layout.priority = 70;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_preview>();
+            definition.factory = {
+                reach_feature_create<reach_context_menu, reach_context_menu_create>,
+                reach_feature_destroy<reach_context_menu, reach_context_menu_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_context_menu;
+            definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_context_menu>;
+            definition.lifecycle.start = reach_feature_start_context_menu;
+            definition.lifecycle.stop = reach_feature_stop_context_menu;
+            definition.capsule_ops = reach_context_menu_capsule_ops();
+            definition.surface_ops = &reach_window_preview_surface_ops;
             definition.control_ops = &reach_context_menu_control_ops;
             definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.layer = 160;

@@ -118,6 +118,9 @@ struct reach_top_bar_metrics
     double bluetooth_absence_grace_seconds;
 
     float battery_width;
+    float battery_transparent_width;
+    float battery_transparent_height;
+    float battery_transparent_text_size;
     float battery_low_percent;
 };
 
@@ -176,6 +179,9 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.bluetooth_absence_grace_seconds = 2.0;
 
     metrics.battery_width = 46.0f;
+    metrics.battery_transparent_width = 40.0f;
+    metrics.battery_transparent_height = 17.0f;
+    metrics.battery_transparent_text_size = REACH_TEXT_SIZE_XSMALL;
     metrics.battery_low_percent = 15.0f;
 
     return metrics;

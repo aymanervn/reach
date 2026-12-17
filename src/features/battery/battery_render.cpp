@@ -76,7 +76,7 @@ reach_result reach_battery_append_render_commands(const reach_battery *battery,
                             REACH_TEXT_ALIGNMENT_TRAILING, theme->text.primary);
     reach_render_command_buffer_end_group(out_commands);
 
-    (void)reach_ui_separator_render(out_commands, state->separator,
+    (void)reach_ui_separator_render(out_commands, reach_render_pixel_aligned_rect(state->separator),
                                     reach_ui_separator_color(theme));
 
     reach_battery_push_text(out_commands, state->saver_label, saver_label,
