@@ -636,13 +636,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
                                           ? fmaxf(0.0f, now_playing_top_inset - border_thickness)
                                           : padding;
 
-    float power_clock_width = border_thickness * 2.0f + padding + power_button_width + clock_gap +
-                              clock_width + section_gap + now_playing_width +
-                              now_playing_right_padding;
     float left = roundf(edge_inset);
-    power_clock_width = roundf(edge_inset + power_clock_width) - left;
-    layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =
-        reach_top_bar_rect(left, 0.0f, power_clock_width, height);
     layout->power_button =
         reach_top_bar_rect(left + border_thickness + padding, (height - power_button_size) * 0.5f,
                            power_button_width, power_button_size);
@@ -652,9 +646,14 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     layout->clock_date =
         reach_top_bar_text_run(clock_x + time_advance + clock_gap, height, date_advance);
 
-    layout->now_playing = reach_top_bar_rect(
-        left + power_clock_width - border_thickness - now_playing_right_padding - now_playing_width,
-        now_playing_top_inset, now_playing_width, now_playing_height);
+    float now_playing_x = roundf(clock_x + clock_width + section_gap);
+    float power_clock_width =
+        roundf(now_playing_x + now_playing_width + now_playing_right_padding + border_thickness) -
+        left;
+    layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =
+        reach_top_bar_rect(left, 0.0f, power_clock_width, height);
+    layout->now_playing = reach_top_bar_rect(now_playing_x, now_playing_top_inset,
+                                             now_playing_width, now_playing_height);
 
     reach_top_bar_update_language(top_bar);
 
@@ -781,7 +780,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             responsive_budget &&
         now_playing_width > 0.0f)
     {
-        power_clock_width -= now_playing_width + section_gap + now_playing_right_padding - padding;
+        power_clock_width = roundf(clock_x + clock_width + padding + border_thickness) - left;
         now_playing_width = 0.0f;
         top_bar->now_playing_target_width = 0.0f;
         reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH], 0.0f);
