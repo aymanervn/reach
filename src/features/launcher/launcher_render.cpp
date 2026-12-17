@@ -297,20 +297,20 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     float highlight_inset = reach_launcher_scale(input, 6.0f);
     float row_selected_radius = reach_nested_radius(
         launcher_radius, border_thickness + highlight_inset, theme->radius_min * input->dpi_scale);
-    float row_icon_size = reach_launcher_scale(input, 32.0f);
+    float row_icon_size = reach_launcher_scale(input, 27.0f);
     float row_icon_x = reach_launcher_scale(input, 16.0f);
     float row_content_height = reach_launcher_scale(input, REACH_LAUNCHER_ROW_HEIGHT_DP);
     float row_icon_y = (row_content_height - row_icon_size) * 0.5f;
     float row_fallback_icon_padding = reach_launcher_scale(input, 2.0f);
     float row_fallback_icon_radius = reach_launcher_scale(input, theme->radius_small);
-    float row_text_x = reach_launcher_scale(input, 62.0f);
+    float row_text_x = reach_launcher_scale(input, 57.0f);
     float row_text_right_padding = reach_launcher_scale(input, 16.0f);
     float row_title_height = reach_launcher_scale(input, 24.0f);
     float row_path_height = reach_launcher_scale(input, 20.0f);
     float row_text_overlap = reach_launcher_scale(input, 2.0f);
     float row_title_y =
         (row_content_height - row_title_height - row_path_height + row_text_overlap) * 0.5f;
-    float row_title_size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
+    float row_title_size = reach_launcher_scale(input, REACH_TEXT_SIZE_MEDIUM);
     float row_path_y = row_title_y + row_title_height - row_text_overlap;
     float row_path_size = reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL);
     int32_t message_row_visible = reach_launcher_message_row_visible(model);
@@ -595,12 +595,9 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             uint64_t row_id = UINT64_C(0x2900000000050000) + slot * 8;
             size_t first = out_commands->count;
 
-            float icon_size = row_result.group == REACH_LAUNCHER_GROUP_FILES
-                                  ? reach_launcher_scale(input, 24.0f)
-                                  : row_icon_size;
-            float icon_offset = (row_icon_size - icon_size) * 0.5f;
-            float icon_x = row_x + row_icon_x + icon_offset;
-            float icon_y = row_y + row_icon_y + icon_offset;
+            float icon_size = row_icon_size;
+            float icon_x = row_x + row_icon_x;
+            float icon_y = row_y + row_icon_y;
             uint64_t icon_id = input->row_icon_ids != nullptr ? input->row_icon_ids[slot] : 0;
 
             if (icon_id != 0)
@@ -662,9 +659,6 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             }
             float row_text_width = fmaxf(0.0f, text_right_edge - (row_x + row_text_x));
 
-            float title_size = row_result.group == REACH_LAUNCHER_GROUP_FILES
-                                   ? reach_launcher_scale(input, REACH_TEXT_SIZE_MEDIUM)
-                                   : row_title_size;
             int32_t title_weight = row_result.group == REACH_LAUNCHER_GROUP_BEST_MATCH
                                        ? REACH_TEXT_WEIGHT_DEMIBOLD
                                        : REACH_TEXT_WEIGHT_NORMAL;
@@ -675,7 +669,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             command.rect.width = row_text_width;
             command.rect.height = row_title_height;
             command.color = theme->text.primary;
-            command.text_size = title_size;
+            command.text_size = row_title_size;
             command.text_weight = title_weight;
             command.text_alignment = input->text_alignment_leading;
             command.text_ellipsis = 1;
