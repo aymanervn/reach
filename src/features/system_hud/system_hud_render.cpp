@@ -181,10 +181,9 @@ static void reach_system_hud_render_screenshot_copied(const reach_system_hud_sta
                                                       const reach_system_hud_render_context *ctx,
                                                       reach_render_command_buffer *commands)
 {
-    static const uint16_t message[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
-                                       't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
-    reach_system_hud_push_text(commands, state->layout.title, message,
-                               REACH_TEXT_SIZE_MEDIUM * ctx->dpi_scale, REACH_TEXT_WEIGHT_NORMAL,
+    reach_system_hud_push_text(commands, state->layout.title,
+                               reach_system_hud_screenshot_copied_message(),
+                               REACH_TEXT_SIZE_SMALL * ctx->dpi_scale, REACH_TEXT_WEIGHT_NORMAL,
                                REACH_TEXT_ALIGNMENT_CENTER, ctx->theme->text.primary);
 }
 

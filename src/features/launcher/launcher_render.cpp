@@ -343,7 +343,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
         command.text_alignment = input->text_alignment_leading;
         command.text_color = theme->text.primary;
-        command.placeholder_color = theme->text.tertiary;
+        command.placeholder_color = theme->text.secondary;
         command.selection_color = theme->accent.selection;
         command.caret_index = input->caret_index;
         command.caret_visible = input->caret_visible;
@@ -377,7 +377,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     command.rect.width = layout->search_icon.width;
     command.rect.height = layout->search_icon.height;
     command.icon_id = REACH_VECTOR_ICON_SEARCH;
-    command.color = theme->text.tertiary;
+    command.color = theme->text.secondary;
     reach_render_command_buffer_push(out_commands, &command);
 
     reach_launcher_push_completion(input, out_commands);

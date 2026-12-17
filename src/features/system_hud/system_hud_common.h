@@ -53,4 +53,11 @@ static inline void reach_system_hud_app_removed_message(const uint16_t *app_name
     (void)reach_system_hud_append_text(out, capacity, offset, suffix);
 }
 
+static inline const uint16_t *reach_system_hud_screenshot_copied_message(void)
+{
+    static const uint16_t message[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
+                                       't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
+    return message;
+}
+
 #endif

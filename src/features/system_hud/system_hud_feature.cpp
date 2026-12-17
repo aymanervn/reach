@@ -11,7 +11,8 @@ static const double REACH_SYSTEM_HUD_APP_REMOVED_LIFETIME_SECONDS =
     REACH_SYSTEM_HUD_LIFETIME_SECONDS * 2.0;
 static const float REACH_SYSTEM_HUD_MEDIA_COVER_SIZE = 48.0f;
 static const size_t REACH_SYSTEM_HUD_APP_NAME_MAX_CHARACTERS = 8;
-static const float REACH_SYSTEM_HUD_TOAST_PADDING = 8.0f;
+static const float REACH_SYSTEM_HUD_TOAST_PADDING_X = 10.0f;
+static const float REACH_SYSTEM_HUD_TOAST_PADDING_Y = 7.0f;
 
 static double reach_system_hud_lifetime(const reach_system_hud *hud);
 
@@ -285,28 +286,35 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     {
         base_width = 352.0f;
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
+             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {
         uint16_t message[REACH_APPLICATION_TEXT_CAPACITY] = {};
-        reach_system_hud_app_removed_message(hud->state.app_name, message,
-                                             REACH_APPLICATION_TEXT_CAPACITY);
+        const uint16_t *toast = nullptr;
+        if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+        {
+            reach_system_hud_app_removed_message(hud->state.app_name, message,
+                                                 REACH_APPLICATION_TEXT_CAPACITY);
+            toast = message;
+        }
+        else
+        {
+            toast = reach_system_hud_screenshot_copied_message();
+        }
         base_width =
-            ceilf(reach_text_width_or_estimate(&ctx->text_measure, message, REACH_TEXT_SIZE_SMALL,
+            ceilf(reach_text_width_or_estimate(&ctx->text_measure, toast, REACH_TEXT_SIZE_SMALL,
                                                REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
-            1.0f + REACH_SYSTEM_HUD_TOAST_PADDING * 2.0f;
-    }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
-    {
-        base_width = 200.0f;
+            1.0f + REACH_SYSTEM_HUD_TOAST_PADDING_X * 2.0f;
     }
     float base_height = 48.0f;
     if (hud->state.kind == REACH_SYSTEM_HUD_MEDIA)
     {
         base_height = 64.0f;
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
+             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {
-        base_height = REACH_TEXT_SIZE_SMALL + REACH_SYSTEM_HUD_TOAST_PADDING * 2.0f;
+        base_height = REACH_TEXT_SIZE_SMALL + REACH_SYSTEM_HUD_TOAST_PADDING_Y * 2.0f;
     }
     float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
     float width_scale = ctx->monitor_bounds.width / (base_width + 48.0f + base_border * 2.0f);
@@ -370,15 +378,11 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         next.subtitle = {content_x, text_top + title_height + 2.0f * scale, content_width,
                          subtitle_height};
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
+             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {
-        float padding = REACH_SYSTEM_HUD_TOAST_PADDING * scale + border;
+        float padding = REACH_SYSTEM_HUD_TOAST_PADDING_X * scale + border;
         next.title = {padding, border, width - padding * 2.0f, inner_height};
-    }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
-    {
-        float padding = 14.0f * scale + border;
-        next.title = {padding, center_y - 10.0f * scale, width - padding * 2.0f, 20.0f * scale};
     }
     else
     {
