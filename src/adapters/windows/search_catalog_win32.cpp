@@ -356,9 +356,34 @@ static void reach_catalog_build_control_panel(reach_windows_search_names *names,
     }
 }
 
+static int32_t reach_catalog_under_root(const uint16_t *path, const wchar_t *root)
+{
+    if (path == nullptr || root == nullptr || root[0] == 0)
+    {
+        return 0;
+    }
+    size_t index = 0;
+    while (root[index] != 0)
+    {
+        uint16_t a = reach_catalog_lower(path[index]);
+        uint16_t b = reach_catalog_lower((uint16_t)root[index]);
+        if (a == '/')
+            a = '\\';
+        if (b == '/')
+            b = '\\';
+        if (a != b)
+        {
+            return 0;
+        }
+        ++index;
+    }
+    return path[index] == 0 || path[index] == '\\' || path[index] == '/';
+}
+
 reach_result reach_windows_list_search_names(reach_search_name_visit visit, void *user)
 {
     wchar_t system_directory[MAX_PATH] = {};
+    wchar_t windows_directory[MAX_PATH] = {};
     if (visit == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -367,6 +392,7 @@ reach_result reach_windows_list_search_names(reach_search_name_visit visit, void
     {
         return REACH_ERROR;
     }
+    (void)GetWindowsDirectoryW(windows_directory, MAX_PATH);
 
     reach_windows_search_names names = {};
     reach_catalog_build_aliases(&names, system_directory);
@@ -382,13 +408,25 @@ reach_result reach_windows_list_search_names(reach_search_name_visit visit, void
         for (size_t index = 0; index < apps->count; ++index)
         {
             const reach_installed_app *app = &apps->entries[index];
+            size_t before = names.entries.size();
             reach_catalog_append(&names, app->display_name, app->launch_path, nullptr,
                                  app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP, 0, 0,
                                  app->can_elevate);
+            if (names.entries.size() > before)
+            {
+                reach_search_name_entry &added = names.entries.back();
+                added.packaged = app->kind == REACH_INSTALLED_APP_PACKAGED ? 1 : 0;
+                reach_copy_utf16(added.publisher, REACH_SEARCH_RESULT_NAME_CAPACITY,
+                                 app->publisher);
+            }
         }
     }
-    for (const reach_search_name_entry &entry : names.entries)
+    for (reach_search_name_entry &entry : names.entries)
     {
+        if (!entry.packaged && reach_catalog_under_root(entry.path, windows_directory))
+        {
+            entry.system_app = 1;
+        }
         visit(user, &entry);
     }
     return REACH_OK;

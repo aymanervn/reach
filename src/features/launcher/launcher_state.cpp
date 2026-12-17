@@ -5,6 +5,7 @@
 #include <math.h>
 #include <new>
 
+#include "reach/core/typography.h"
 #include "reach/features/common/presentation.h"
 
 static constexpr float reach_launcher_presentation_outer_scale = 1.06f;
@@ -72,6 +73,7 @@ struct reach_launcher
     int32_t suggestion_valid;
     int32_t completion_dismissed;
     int32_t shift_down;
+    int32_t alt_down;
     int32_t query_restored;
     reach_icon_service *icons;
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
@@ -81,8 +83,8 @@ struct reach_launcher
 
 static int32_t reach_launcher_results_attached(const reach_launcher_state *state)
 {
-    return state != nullptr && (state->model.result_count > 0 ||
-                                (state->model.search_error && state->model.query_length > 0));
+    return state != nullptr &&
+           (state->model.result_count > 0 || reach_launcher_message_row_visible(&state->model));
 }
 
 reach_motion reach_launcher_body_height_motion(const reach_launcher *launcher)
@@ -209,14 +211,34 @@ static reach_rect_f32 reach_launcher_selection_rect(const reach_launcher *launch
 {
     const reach_launcher_layout &layout = launcher->pointer_layout;
     float scale = launcher->dpi_scale;
+    const reach_launcher_model &model = launcher->state.model;
+    float row_y_dp = model.selected_result_index < model.result_count
+                         ? model.results[model.selected_result_index].y_dp
+                         : 0.0f;
     reach_rect_f32 rect = {};
     rect.x = layout.search_result_items.x - layout.bounds.x + 6.0f * scale;
-    rect.y = layout.search_result_items.y - layout.bounds.y +
-             (float)launcher->state.model.selected_result_index * launcher->row_pitch +
-             5.0f * scale;
+    rect.y = layout.search_result_items.y - layout.bounds.y + row_y_dp * scale + 5.0f * scale;
     rect.width = fmaxf(0.0f, layout.search_result_items.width - 12.0f * scale);
     rect.height = fmaxf(0.0f, launcher->row_pitch - 10.0f * scale);
     return rect;
+}
+
+static void reach_launcher_row_window_range(const reach_launcher *launcher, size_t *out_first,
+                                            size_t *out_count)
+{
+    const reach_launcher_model &model = launcher->state.model;
+    float scale = launcher->dpi_scale > 0.0f ? launcher->dpi_scale : 1.0f;
+    float tops[REACH_SEARCH_MAX_RESULTS] = {};
+    size_t count = model.result_count < REACH_SEARCH_MAX_RESULTS ? model.result_count
+                                                                 : REACH_SEARCH_MAX_RESULTS;
+    for (size_t index = 0; index < count; ++index)
+        tops[index] = model.results[index].y_dp * scale;
+    reach_scroll_view_window window = reach_scroll_view_offset_window(
+        &launcher->state.scroll, tops, count, launcher->row_pitch,
+        launcher->pointer_layout.search_result_items.height,
+        (float)reach_launcher_row_overscan * launcher->row_pitch, reach_launcher_row_window);
+    *out_first = window.first;
+    *out_count = window.count;
 }
 
 static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 0)
@@ -225,13 +247,6 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
         return;
     const reach_launcher_model &model = launcher->state.model;
     size_t start = reach_launcher_result_scroll_offset_state(&launcher->state);
-    if (start > model.result_count)
-        start = model.result_count;
-    size_t count = reach_launcher_visible_result_count(&model);
-    if (count > model.result_count - start)
-        count = model.result_count - start;
-    if (count > REACH_LAUNCHER_ROW_CAPACITY)
-        count = REACH_LAUNCHER_ROW_CAPACITY;
     (void)reach_launcher_fade_to(launcher, &launcher->selection_accent, model.selection_moved);
     int32_t results_changed = launcher->synced_revision != launcher->results_revision;
     int32_t pitch_changed = launcher->synced_pitch != launcher->row_pitch;
@@ -250,17 +265,16 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
     else if (animated && !reach_scroll_view_dragging(&launcher->state.scroll))
         scroll_mode = REACH_SCROLL_VIEW_WHEEL;
     (void)reach_scroll_view_sync(&launcher->state.scroll, &launcher->theme, scroll_mode, now);
-    reach_scroll_view_window window = reach_scroll_view_item_window(
-        &launcher->state.scroll, launcher->row_pitch, model.result_count, count,
-        reach_launcher_row_overscan, reach_launcher_row_window);
-    size_t first = window.first;
+    size_t first = 0;
+    size_t count = 0;
+    reach_launcher_row_window_range(launcher, &first, &count);
     if (results_changed || pitch_changed || scroll_changed || refill ||
         first != launcher->synced_first)
     {
-        count = window.count;
+        float scale = launcher->dpi_scale > 0.0f ? launcher->dpi_scale : 1.0f;
         float targets[REACH_LAUNCHER_ROW_CAPACITY] = {};
         for (size_t index = 0; index < count; ++index)
-            targets[index] = (float)(first + index) * launcher->row_pitch;
+            targets[index] = model.results[first + index].y_dp * scale;
         reach_launcher_row_match match = {launcher, first};
         reach_keyed_rows_sync_input input = {};
         input.count = count;
@@ -330,10 +344,15 @@ void reach_launcher_fill_row_render_input(const reach_launcher *launcher,
     input->press_index = reach_pressable_feedback_index(&launcher->state.pressable);
     input->has_press = input->press_index < launcher->state.model.result_count &&
                        launcher->press_feedback.generation != 0;
+    input->press_category = input->press_index - REACH_SEARCH_MAX_RESULTS;
+    input->has_category_press = input->press_index >= REACH_SEARCH_MAX_RESULTS &&
+                                input->press_category < REACH_SEARCH_CATEGORY_COUNT &&
+                                launcher->press_feedback.generation != 0;
     input->hover_opacity = launcher->hover_opacity;
     input->hover_index = launcher->hover_index;
     input->has_hover =
         launcher->hover_valid && launcher->hover_index < launcher->state.model.result_count;
+    input->show_full_paths = launcher->alt_down;
 }
 
 static void reach_launcher_sync_results_opacity(reach_launcher *launcher, int32_t was_attached)
@@ -402,10 +421,12 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     float border = reach_theme_border_thickness(
         ctx->theme != nullptr ? ctx->theme : reach_theme_default(), scale);
-    float available_results_height = ctx->monitor_bounds.height -
-                                     REACH_LAUNCHER_SCREEN_MARGIN_DP * 2.0f * scale -
-                                     (REACH_LAUNCHER_SEARCH_HEIGHT_DP * scale + border * 2.0f) -
-                                     REACH_LAUNCHER_RESULTS_PADDING_DP * 2.0f * scale;
+    float available_results_height =
+        ctx->monitor_bounds.height - REACH_LAUNCHER_SCREEN_MARGIN_DP * 2.0f * scale -
+        (REACH_LAUNCHER_SEARCH_HEIGHT_DP * scale + border * 2.0f) -
+        REACH_LAUNCHER_RESULTS_PADDING_DP * 2.0f * scale -
+        (REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP) * scale -
+        REACH_LAUNCHER_FOOTER_HEIGHT_DP * scale;
     size_t visible_capacity =
         available_results_height > 0.0f
             ? (size_t)(available_results_height / (REACH_LAUNCHER_ROW_HEIGHT_DP * scale))
@@ -432,6 +453,14 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     {
         return 0;
     }
+    float label_widths[REACH_SEARCH_CATEGORY_COUNT] = {};
+    for (size_t category = 0; category < REACH_SEARCH_CATEGORY_COUNT; ++category)
+    {
+        label_widths[category] = ceilf(reach_text_width_or_estimate(
+            &ctx->text_measure, reach_launcher_category_label(category),
+            REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL, 0.55f));
+    }
+    reach_launcher_layout_place_categories(&layout, label_widths, scale);
 
     int32_t changed = !launcher->pointer_layout_valid ||
                       !reach_rect_equal(launcher->pointer_layout.bounds, layout.bounds);
@@ -441,14 +470,18 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     launcher->dpi_scale = scale;
     launcher->row_pitch = REACH_LAUNCHER_ROW_HEIGHT_DP * scale;
     reach_scroll_view_config scroll = launcher->state.scroll.config;
-    scroll.unit = launcher->row_pitch;
+    scroll.unit = scale;
+    scroll.step = 1.0f;
+    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_SCROLL_STEP;
     scroll.minimum_thumb = 22.0f * scale;
-    scroll.max_travel = (float)(reach_launcher_row_window - reach_launcher_row_overscan * 2 - 1 -
-                                reach_launcher_visible_result_count(&launcher->state.model));
+    scroll.max_travel =
+        REACH_LAUNCHER_ROW_HEIGHT_DP *
+            (float)(reach_launcher_row_window - reach_launcher_row_overscan * 2 - 2) -
+        layout.search_result_items.height / scale;
     reach_scroll_view_configure(&launcher->state.scroll, &scroll);
-    reach_scroll_view_set_extents(
-        &launcher->state.scroll, (float)launcher->state.model.result_count,
-        (float)reach_launcher_visible_result_count(&launcher->state.model));
+    float viewport_dp = layout.search_result_items.height / scale;
+    reach_scroll_view_set_extents(&launcher->state.scroll, launcher->state.model.content_height_dp,
+                                  viewport_dp);
     reach_scroll_view_set_frame(&launcher->state.scroll, layout.search_results,
                                 layout.search_result_scrollbar_track);
     reach_launcher_sync_body_height(launcher, layout.bounds.height, animate);
@@ -508,16 +541,27 @@ static size_t reach_launcher_visible_count(const reach_launcher_state *state)
     return state->model.result_count < capacity ? state->model.result_count : capacity;
 }
 
-static size_t reach_launcher_max_scroll_offset(const reach_launcher_state *state)
+static float reach_launcher_viewport_height_dp(const reach_launcher_state *state)
 {
-    size_t capacity = state != 0 && state->model.visible_result_capacity > 0
+    if (state == nullptr)
+        return 0.0f;
+    size_t capacity = state->model.visible_result_capacity > 0
                           ? state->model.visible_result_capacity
                           : REACH_SEARCH_VISIBLE_RESULTS;
-    if (state == 0 || state->model.result_count <= capacity)
-    {
-        return 0;
-    }
-    return state->model.result_count - capacity;
+    float max_dp = REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
+                   REACH_LAUNCHER_ROW_HEIGHT_DP * (float)capacity;
+    float content_dp = state->model.content_height_dp;
+    return content_dp < max_dp ? content_dp : max_dp;
+}
+
+static float reach_launcher_max_scroll_dp(const reach_launcher_state *state)
+{
+    if (state == nullptr)
+        return 0.0f;
+    float viewport_dp = reach_launcher_viewport_height_dp(state);
+    return state->model.content_height_dp > viewport_dp
+               ? state->model.content_height_dp - viewport_dp
+               : 0.0f;
 }
 
 size_t reach_launcher_result_scroll_offset_state(const reach_launcher_state *state)
@@ -526,13 +570,15 @@ size_t reach_launcher_result_scroll_offset_state(const reach_launcher_state *sta
     return position > 0.0f ? (size_t)(position + 0.5f) : 0;
 }
 
-static void reach_launcher_set_scroll_immediate(reach_launcher_state *state, size_t offset)
+static void reach_launcher_set_scroll_immediate_dp(reach_launcher_state *state, float offset_dp)
 {
     if (state == 0)
     {
         return;
     }
-    (void)reach_scroll_view_set_position(&state->scroll, (float)offset);
+    if (offset_dp < 0.0f)
+        offset_dp = 0.0f;
+    (void)reach_scroll_view_set_position(&state->scroll, offset_dp);
 }
 
 static void reach_launcher_clamp_result_scroll(reach_launcher_state *state)
@@ -542,10 +588,10 @@ static void reach_launcher_clamp_result_scroll(reach_launcher_state *state)
         return;
     }
 
-    size_t max_offset = reach_launcher_max_scroll_offset(state);
-    if (reach_launcher_result_scroll_offset_state(state) > max_offset)
+    float max_offset = reach_launcher_max_scroll_dp(state);
+    if (reach_scroll_view_position(&state->scroll) > max_offset)
     {
-        reach_launcher_set_scroll_immediate(state, max_offset);
+        reach_launcher_set_scroll_immediate_dp(state, max_offset);
     }
 }
 
@@ -557,22 +603,33 @@ static void reach_launcher_keep_selected_visible(reach_launcher_state *state)
     }
 
     reach_launcher_clamp_result_scroll(state);
-    size_t visible_count = reach_launcher_visible_count(state);
-    if (visible_count == 0)
+    float viewport_dp = reach_launcher_viewport_height_dp(state);
+    if (viewport_dp <= 0.0f || state->model.result_count == 0 ||
+        state->model.selected_result_index >= state->model.result_count)
     {
-        reach_launcher_set_scroll_immediate(state, 0);
+        reach_launcher_set_scroll_immediate_dp(state, 0.0f);
         return;
     }
 
-    size_t offset = reach_launcher_result_scroll_offset_state(state);
-    if (state->model.selected_result_index < offset)
+    float offset = reach_scroll_view_position(&state->scroll);
+    float row_top = state->model.results[state->model.selected_result_index].y_dp;
+    float row_bottom = row_top + REACH_LAUNCHER_ROW_HEIGHT_DP;
+    float visible_top = state->model.selected_result_index == 0 ? 0.0f : row_top;
+    for (const reach_launcher_group_info &group : state->model.groups)
     {
-        reach_launcher_set_scroll_immediate(state, state->model.selected_result_index);
+        if (group.present && group.row_count > 0 &&
+            group.first_row == state->model.selected_result_index)
+        {
+            visible_top = group.header_y_dp;
+        }
     }
-    else if (state->model.selected_result_index >= offset + visible_count)
+    if (visible_top < offset)
     {
-        reach_launcher_set_scroll_immediate(state,
-                                            state->model.selected_result_index - visible_count + 1);
+        reach_launcher_set_scroll_immediate_dp(state, visible_top);
+    }
+    else if (row_bottom > offset + viewport_dp)
+    {
+        reach_launcher_set_scroll_immediate_dp(state, row_bottom - viewport_dp);
     }
 
     reach_launcher_clamp_result_scroll(state);
@@ -591,9 +648,13 @@ void reach_launcher_state_init(reach_launcher_state *state)
     state->model.result_count = 0;
     state->model.selected_result_index = 0;
     state->model.search_error = 0;
+    state->model.category = REACH_SEARCH_CATEGORY_ALL;
+    state->model.categories_visible = 1;
+    state->model.category_empty = 0;
     reach_scroll_view_config scroll = {};
+    scroll.unit = 1.0f;
     scroll.step = 1.0f;
-    scroll.wheel_delta = (float)REACH_SEARCH_SCROLL_STEP;
+    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_SCROLL_STEP;
     reach_scroll_view_init(&state->scroll, &scroll);
     reach_pressable_init(&state->pressable);
     reach_text_edit_init(&state->launcher_text_edit, REACH_MAX_SEARCH_CHARS);
@@ -653,14 +714,272 @@ reach_result reach_launcher_clear_results_state(reach_launcher_state *state)
     {
         state->model.results[index] = reach_launcher_result{};
     }
+    for (size_t g = 0; g < REACH_LAUNCHER_GROUP_COUNT; ++g)
+    {
+        state->model.groups[g] = reach_launcher_group_info{};
+    }
+    state->model.category_empty = 0;
+    state->model.content_height_dp = 0.0f;
     state->model.result_count = 0;
     state->model.selected_result_index = 0;
     state->model.selection_moved = 0;
     state->model.selection_none = 0;
     state->model.search_error = 0;
     reach_scroll_view_set_extents(&state->scroll, 0.0f, 0.0f);
-    reach_launcher_set_scroll_immediate(state, 0);
+    reach_launcher_set_scroll_immediate_dp(state, 0.0f);
     return REACH_OK;
+}
+
+static uint16_t reach_launcher_ascii_lower(uint16_t ch)
+{
+    return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
+}
+
+static int32_t reach_launcher_ends_with_ci(const uint16_t *text, const char *suffix)
+{
+    size_t len = reach_strlen_utf16(text);
+    size_t slen = 0;
+    while (suffix[slen] != 0)
+        ++slen;
+    if (len < slen)
+        return 0;
+    for (size_t i = 0; i < slen; ++i)
+    {
+        if (reach_launcher_ascii_lower(text[len - slen + i]) !=
+            reach_launcher_ascii_lower((uint16_t)suffix[i]))
+            return 0;
+    }
+    return 1;
+}
+
+static int32_t reach_launcher_starts_with_ci(const uint16_t *text, const char *prefix)
+{
+    for (size_t i = 0; prefix[i] != 0; ++i)
+    {
+        if (text[i] == 0 ||
+            reach_launcher_ascii_lower(text[i]) != reach_launcher_ascii_lower((uint16_t)prefix[i]))
+            return 0;
+    }
+    return 1;
+}
+
+static void reach_launcher_format_title(uint16_t *dst, size_t capacity, const uint16_t *name,
+                                        const uint16_t *path)
+{
+    if (!reach_launcher_ends_with_ci(path, ".evtx") && !reach_launcher_ends_with_ci(name, ".evtx"))
+    {
+        reach_copy_utf16(dst, capacity, name);
+        return;
+    }
+    size_t start = 0;
+    if (reach_launcher_starts_with_ci(name, "Microsoft-Windows-"))
+        start = 18;
+    size_t end = reach_strlen_utf16(name);
+    if (end >= start + 5 && reach_launcher_ends_with_ci(name, ".evtx"))
+        end -= 5;
+    size_t out = 0;
+    for (size_t i = start; i < end && out + 1 < capacity; ++i)
+    {
+        if (name[i] == '%' && i + 1 < end && name[i + 1] == '4')
+        {
+            if (out + 3 < capacity)
+            {
+                dst[out++] = ' ';
+                dst[out++] = '/';
+                dst[out++] = ' ';
+            }
+            ++i;
+            continue;
+        }
+        dst[out++] = name[i];
+    }
+    dst[out] = 0;
+    if (out == 0)
+        reach_copy_utf16(dst, capacity, name);
+}
+
+static void reach_launcher_append_utf16(uint16_t *dst, size_t capacity, size_t *pos,
+                                        const uint16_t *src, size_t count)
+{
+    for (size_t i = 0; i < count && *pos + 1 < capacity; ++i)
+        dst[(*pos)++] = src[i];
+    if (capacity > 0)
+        dst[*pos] = 0;
+}
+
+static void reach_launcher_append_cstr(uint16_t *dst, size_t capacity, size_t *pos,
+                                       const wchar_t *src)
+{
+    for (size_t i = 0; src[i] != 0 && *pos + 1 < capacity; ++i)
+        dst[(*pos)++] = (uint16_t)src[i];
+    if (capacity > 0)
+        dst[*pos] = 0;
+}
+
+static void reach_launcher_format_subtitle(uint16_t *dst, size_t capacity,
+                                           const reach_search_candidate *candidate)
+{
+    size_t pos = 0;
+    dst[0] = 0;
+    if (candidate->kind == REACH_SEARCH_RESULT_APP)
+    {
+        if (candidate->packaged)
+        {
+            reach_launcher_append_cstr(dst, capacity, &pos, L"Store app");
+            if (candidate->publisher[0] != 0)
+            {
+                reach_launcher_append_cstr(dst, capacity, &pos, L" \u00B7 ");
+                reach_launcher_append_utf16(dst, capacity, &pos, candidate->publisher,
+                                            reach_strlen_utf16(candidate->publisher));
+            }
+            return;
+        }
+        if (candidate->system_app)
+        {
+            reach_launcher_append_cstr(dst, capacity, &pos, L"System app");
+            return;
+        }
+        reach_launcher_append_cstr(dst, capacity, &pos, L"App");
+        return;
+    }
+
+    if (candidate->type_name[0] != 0)
+    {
+        reach_launcher_append_utf16(dst, capacity, &pos, candidate->type_name,
+                                    reach_strlen_utf16(candidate->type_name));
+    }
+
+    const uint16_t *path = candidate->path;
+    size_t len = reach_strlen_utf16(path);
+    while (len > 0 && (path[len - 1] == '\\' || path[len - 1] == '/'))
+        --len;
+    size_t last_sep = len;
+    while (last_sep > 0 && path[last_sep - 1] != '\\' && path[last_sep - 1] != '/')
+        --last_sep;
+    size_t seg_starts[3] = {};
+    size_t seg_lens[3] = {};
+    size_t seg_count = 0;
+    size_t cursor = last_sep;
+    while (cursor > 0 && seg_count < 3)
+    {
+        while (cursor > 0 && (path[cursor - 1] == '\\' || path[cursor - 1] == '/'))
+            --cursor;
+        if (cursor == 0)
+            break;
+        size_t seg_end = cursor;
+        while (cursor > 0 && path[cursor - 1] != '\\' && path[cursor - 1] != '/')
+            --cursor;
+        seg_starts[seg_count] = cursor;
+        seg_lens[seg_count] = seg_end - cursor;
+        ++seg_count;
+    }
+    if (seg_count > 0)
+    {
+        if (pos > 0)
+            reach_launcher_append_cstr(dst, capacity, &pos, L" \u00B7 ");
+        for (size_t i = seg_count; i > 0; --i)
+        {
+            if (i < seg_count)
+                reach_launcher_append_cstr(dst, capacity, &pos, L" \u203A ");
+            reach_launcher_append_utf16(dst, capacity, &pos, path + seg_starts[i - 1],
+                                        seg_lens[i - 1]);
+        }
+    }
+    if (pos == 0)
+        reach_copy_utf16(dst, capacity, candidate->path);
+}
+
+static void reach_launcher_fill_candidate_row(reach_launcher_result *result,
+                                              const reach_search_candidate *candidate,
+                                              reach_launcher_group_kind group, float y_dp)
+{
+    *result = {};
+    reach_launcher_format_title(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, candidate->name,
+                                candidate->path);
+    reach_launcher_format_subtitle(result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY, candidate);
+    reach_copy_utf16(result->full_path, REACH_SEARCH_RESULT_PATH_CAPACITY, candidate->path);
+    reach_copy_utf16(result->icon_path, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                     candidate->icon_ref[0] != 0 ? candidate->icon_ref : candidate->path);
+    result->visual_kind = candidate->kind;
+    result->action = REACH_LAUNCHER_RESULT_OPEN_SEARCH;
+    result->payload.search = *candidate;
+    result->group = (uint8_t)group;
+    result->y_dp = y_dp;
+}
+
+static reach_launcher_group_kind
+reach_launcher_candidate_group(const reach_search_candidate *candidate)
+{
+    return reach_search_candidate_category(candidate) == REACH_SEARCH_CATEGORY_APPS
+               ? REACH_LAUNCHER_GROUP_APPS
+               : REACH_LAUNCHER_GROUP_FILES;
+}
+
+static void reach_launcher_populate_results(reach_launcher_state *state,
+                                            const reach_search_candidate *results, size_t count)
+{
+    reach_launcher_model *model = &state->model;
+    (void)reach_launcher_clear_results_state(state);
+    model->categories_visible = 1;
+    size_t out = 0;
+    float y_dp = 0.0f;
+    if (model->category != REACH_SEARCH_CATEGORY_ALL)
+    {
+        for (size_t index = 0; index < count && out < REACH_SEARCH_MAX_RESULTS; ++index)
+        {
+            if (!reach_search_category_includes(model->category, &results[index]))
+            {
+                continue;
+            }
+            reach_launcher_fill_candidate_row(&model->results[out++], &results[index],
+                                              reach_launcher_candidate_group(&results[index]),
+                                              y_dp);
+            y_dp += REACH_LAUNCHER_ROW_HEIGHT_DP;
+        }
+        model->category_empty = out == 0;
+    }
+    else if (count > 0)
+    {
+        size_t members[REACH_LAUNCHER_GROUP_COUNT][REACH_LAUNCHER_GROUP_ROW_LIMIT] = {};
+        size_t member_count[REACH_LAUNCHER_GROUP_COUNT] = {};
+        size_t match_count[REACH_LAUNCHER_GROUP_COUNT] = {};
+        for (size_t index = 0; index < count; ++index)
+        {
+            reach_launcher_group_kind group = reach_launcher_candidate_group(&results[index]);
+            ++match_count[group];
+            if (index > 0 && member_count[group] < REACH_LAUNCHER_GROUP_ROW_LIMIT)
+            {
+                members[group][member_count[group]++] = index;
+            }
+        }
+        member_count[REACH_LAUNCHER_GROUP_BEST_MATCH] = 1;
+        for (size_t g = 0; g < REACH_LAUNCHER_GROUP_COUNT; ++g)
+        {
+            if (member_count[g] == 0)
+            {
+                continue;
+            }
+            reach_launcher_group_info *group = &model->groups[g];
+            group->present = 1;
+            group->first_row = out;
+            group->row_count = member_count[g];
+            group->match_count = g == REACH_LAUNCHER_GROUP_BEST_MATCH ? 0 : match_count[g];
+            group->header_y_dp = y_dp;
+            y_dp += REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP;
+            for (size_t i = 0; i < member_count[g]; ++i)
+            {
+                size_t index = g == REACH_LAUNCHER_GROUP_BEST_MATCH ? 0 : members[g][i];
+                reach_launcher_fill_candidate_row(&model->results[out++], &results[index],
+                                                  (reach_launcher_group_kind)g, y_dp);
+                y_dp += REACH_LAUNCHER_ROW_HEIGHT_DP;
+            }
+        }
+    }
+
+    model->result_count = out;
+    model->content_height_dp = y_dp;
+    reach_scroll_view_set_extents(&state->scroll, model->content_height_dp,
+                                  reach_launcher_viewport_height_dp(state));
 }
 
 reach_result reach_launcher_set_results_state(reach_launcher_state *state,
@@ -671,29 +990,14 @@ reach_result reach_launcher_set_results_state(reach_launcher_state *state,
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (count > REACH_SEARCH_MAX_RESULTS)
+    if (count > REACH_SEARCH_MERGE_CAPACITY)
     {
-        count = REACH_SEARCH_MAX_RESULTS;
+        count = REACH_SEARCH_MERGE_CAPACITY;
     }
 
-    (void)reach_launcher_clear_results_state(state);
-    for (size_t index = 0; index < count; ++index)
-    {
-        reach_launcher_result *result = &state->model.results[index];
-        reach_copy_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, results[index].name);
-        reach_copy_utf16(result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY, results[index].path);
-        reach_copy_utf16(result->icon_path, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                         results[index].icon_ref[0] != 0 ? results[index].icon_ref
-                                                         : results[index].path);
-        result->visual_kind = results[index].kind;
-        result->action = REACH_LAUNCHER_RESULT_OPEN_SEARCH;
-        result->payload.search = results[index];
-    }
-    state->model.result_count = count;
-    reach_scroll_view_set_extents(&state->scroll, (float)count,
-                                  (float)reach_launcher_visible_count(state));
+    reach_launcher_populate_results(state, results, count);
     state->model.selected_result_index = 0;
-    reach_launcher_set_scroll_immediate(state, 0);
+    reach_launcher_set_scroll_immediate_dp(state, 0.0f);
     return REACH_OK;
 }
 
@@ -707,6 +1011,11 @@ reach_result reach_launcher_set_terminal_command_result_state(reach_launcher_sta
     }
 
     (void)reach_launcher_clear_results_state(state);
+    state->model.categories_visible = 0;
+    state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].present = 1;
+    state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].first_row = 0;
+    state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].row_count = 1;
+    state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].header_y_dp = 0.0f;
     reach_launcher_result *result = &state->model.results[0];
     reach_copy_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY,
                      (const uint16_t *)L"Run in Windows Terminal");
@@ -715,11 +1024,16 @@ reach_result reach_launcher_set_terminal_command_result_state(reach_launcher_sta
                      icon_ref != nullptr ? icon_ref : (const uint16_t *)L"");
     result->visual_kind = REACH_SEARCH_RESULT_APP;
     result->action = REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND;
+    result->group = (uint8_t)REACH_LAUNCHER_GROUP_BEST_MATCH;
+    result->y_dp = REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP;
     reach_copy_utf16(result->payload.terminal_command, REACH_MAX_SEARCH_CHARS + 1, command);
     state->model.result_count = 1;
+    state->model.content_height_dp =
+        REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP + REACH_LAUNCHER_ROW_HEIGHT_DP;
     state->model.selected_result_index = 0;
-    reach_scroll_view_set_extents(&state->scroll, 1.0f, 1.0f);
-    reach_launcher_set_scroll_immediate(state, 0);
+    reach_scroll_view_set_extents(&state->scroll, state->model.content_height_dp,
+                                  state->model.content_height_dp);
+    reach_launcher_set_scroll_immediate_dp(state, 0.0f);
     return REACH_OK;
 }
 
@@ -769,7 +1083,7 @@ reach_result reach_launcher_set_selected_result_state(reach_launcher_state *stat
     if (state->model.result_count == 0)
     {
         state->model.selected_result_index = 0;
-        reach_launcher_set_scroll_immediate(state, 0);
+        reach_launcher_set_scroll_immediate_dp(state, 0.0f);
         return REACH_OK;
     }
     if (index >= state->model.result_count)
@@ -960,13 +1274,17 @@ static int32_t reach_launcher_apply_found(reach_launcher *launcher, int32_t wait
         model->query, launcher->names.results, launcher->names.count, launcher->files.results,
         launcher->files.ready ? launcher->files.count : 0, launcher->merged);
     (void)reach_launcher_set_results(launcher, launcher->merged, count);
+    int32_t names_full = launcher->names.count >= REACH_SEARCH_MAX_RESULTS;
+    int32_t files_full = launcher->files.ready && launcher->files.count >= REACH_SEARCH_MAX_RESULTS;
+    model->groups[REACH_LAUNCHER_GROUP_APPS].match_count_open = names_full;
+    model->groups[REACH_LAUNCHER_GROUP_FILES].match_count_open = names_full || files_full;
     launcher->rows_have_files = launcher->files.ready;
     reach_launcher_set_search_error(launcher, launcher->files.ready && launcher->files_error &&
                                                   launcher->names.count == 0);
-    for (size_t index = 0; moved && index < count; ++index)
+    for (size_t index = 0; moved && index < model->result_count; ++index)
     {
-        if (reach_utf16_equal(launcher->merged[index].path, selected.path) &&
-            reach_utf16_equal(launcher->merged[index].arguments, selected.arguments))
+        if (reach_utf16_equal(model->results[index].payload.search.path, selected.path) &&
+            reach_utf16_equal(model->results[index].payload.search.arguments, selected.arguments))
         {
             (void)reach_launcher_set_selected_result_state(&launcher->state, index);
             model->selection_moved = 1;
@@ -997,7 +1315,8 @@ static reach_result reach_launcher_submit_search(reach_launcher *launcher)
     uint32_t generation = ++launcher->search_generation;
     launcher->names.ready = 0;
     launcher->files.ready = 0;
-    return reach_search_service_submit(launcher->search, launcher->state.model.query, generation);
+    return reach_search_service_submit(launcher->search, launcher->state.model.query,
+                                       launcher->state.model.category, generation);
 }
 
 static void reach_launcher_restore_query(reach_launcher *launcher)
@@ -1040,12 +1359,15 @@ int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
     if (open)
     {
         launcher->shift_down = 0;
+        launcher->alt_down = 0;
+        launcher->state.model.category = REACH_SEARCH_CATEGORY_ALL;
         (void)reach_launcher_open_state(&launcher->state);
         (void)reach_launcher_start(launcher);
         reach_launcher_restore_query(launcher);
     }
     else
     {
+        launcher->alt_down = 0;
         (void)reach_launcher_close_state(&launcher->state);
         reach_blink_stop(&launcher->caret);
     }
@@ -1074,7 +1396,7 @@ void reach_launcher_surface_hidden(reach_launcher *launcher)
         (void)reach_launcher_clear_results(launcher);
     (void)reach_launcher_set_selected_result_state(&launcher->state, 0);
     launcher->state.model.selection_moved = 0;
-    reach_launcher_set_scroll_immediate(&launcher->state, 0);
+    reach_launcher_set_scroll_immediate_dp(&launcher->state, 0.0f);
     reach_motion_set(&launcher->results_opacity,
                      reach_launcher_results_attached(&launcher->state) ? 1.0f : 0.0f);
     reach_motion_set(&launcher->body_height, launcher->body_height.to);
@@ -1208,7 +1530,8 @@ const reach_ui_event_type *reach_launcher_window_events(size_t *out_count)
 {
     static const reach_ui_event_type events[] = {
         REACH_UI_EVENT_ENTER,     REACH_UI_EVENT_ARROW_UP,  REACH_UI_EVENT_ARROW_DOWN,
-        REACH_UI_EVENT_TEXT_CHAR, REACH_UI_EVENT_TEXT_EDIT, REACH_UI_EVENT_MODIFIERS_CHANGED};
+        REACH_UI_EVENT_TEXT_CHAR, REACH_UI_EVENT_TEXT_EDIT, REACH_UI_EVENT_MODIFIERS_CHANGED,
+        REACH_UI_EVENT_TAB};
     if (out_count != nullptr)
     {
         *out_count = sizeof(events) / sizeof(events[0]);
@@ -1282,8 +1605,17 @@ void reach_launcher_handle_text_event(reach_launcher *launcher, const reach_ui_e
         reach_text_edit_select_all(edit);
     }
     launcher->query_restored = 0;
-    if (event->type == REACH_UI_EVENT_TEXT_EDIT && event->id == REACH_UI_EDIT_KEY_BACKSPACE &&
-        ((event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0 || replaces_query))
+    if (event->type == REACH_UI_EVENT_TAB)
+    {
+        if (!reach_launcher_completion_visible(launcher) || launcher->suggestion.name[0] == 0)
+        {
+            return;
+        }
+        reach_text_edit_set_text(edit, launcher->suggestion.name);
+        te = REACH_TEXT_EDIT_EVENT_TEXT_CHANGED;
+    }
+    else if (event->type == REACH_UI_EVENT_TEXT_EDIT && event->id == REACH_UI_EDIT_KEY_BACKSPACE &&
+             ((event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0 || replaces_query))
     {
         if (reach_launcher_completion_visible(launcher))
         {
@@ -1554,13 +1886,14 @@ reach_feature_target reach_launcher_reveal_target(const reach_launcher *launcher
 
     const reach_launcher_result *result = &launcher->state.model.results[index];
     const reach_search_candidate *search = &result->payload.search;
-    if (result->action != REACH_LAUNCHER_RESULT_OPEN_SEARCH ||
-        search->kind != REACH_SEARCH_RESULT_APP || search->path[0] == 0)
+    if (result->action != REACH_LAUNCHER_RESULT_OPEN_SEARCH || search->path[0] == 0 ||
+        reach_launcher_query_starts_with_ascii(search->path, "shell:"))
     {
         return target;
     }
 
-    target.kind = REACH_FEATURE_TARGET_APP;
+    target.kind = search->kind == REACH_SEARCH_RESULT_APP ? REACH_FEATURE_TARGET_APP
+                                                          : REACH_FEATURE_TARGET_PATH;
     target.path = search->path;
     return target;
 }
@@ -1678,6 +2011,33 @@ static void reach_launcher_move_selection(reach_launcher *launcher, int32_t up)
     reach_launcher_update_suggestion(launcher);
 }
 
+static int32_t reach_launcher_select_category(reach_launcher *launcher, size_t category)
+{
+    reach_launcher_model *model = &launcher->state.model;
+    if (category >= REACH_SEARCH_CATEGORY_COUNT || model->category == category ||
+        !model->categories_visible || model->query[0] == 0 ||
+        reach_launcher_terminal_command_mode(launcher))
+    {
+        return 0;
+    }
+    model->category = (reach_search_category)category;
+    if (reach_launcher_submit_search(launcher) == REACH_OK)
+    {
+        launcher->files_deadline = reach_motion_now_seconds() + reach_launcher_files_grace_seconds;
+    }
+    else
+    {
+        ++launcher->search_generation;
+        launcher->names.count = 0;
+        launcher->names.ready = 1;
+        launcher->files.count = 0;
+        launcher->files.ready = 1;
+        (void)reach_launcher_apply_found(launcher, 0);
+    }
+    reach_launcher_update_suggestion(launcher);
+    return 1;
+}
+
 static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_event *event,
                                                 reach_capsule_event_result *out)
 {
@@ -1700,13 +2060,37 @@ static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_ev
         return;
     case REACH_UI_EVENT_ENTER:
         (void)reach_launcher_set_shift_down(launcher, event->modifiers);
+        if ((event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0)
+        {
+            const reach_launcher_model *model = &launcher->state.model;
+            if (reach_launcher_rows_current(launcher) && !model->selection_none)
+            {
+                reach_feature_target target =
+                    reach_launcher_reveal_target(launcher, model->selected_result_index);
+                if (target.kind != REACH_FEATURE_TARGET_NONE)
+                {
+                    out->handled = 1;
+                    out->action.kind = REACH_FEATURE_ACTION_REVEAL_TARGET;
+                    out->action.target = target;
+                    return;
+                }
+            }
+            out->handled = 1;
+            return;
+        }
         reach_launcher_enter(launcher, out);
         return;
     case REACH_UI_EVENT_MODIFIERS_CHANGED:
+    {
+        int32_t shift_changed = reach_launcher_set_shift_down(launcher, event->modifiers);
+        int32_t alt_next = (event->modifiers & REACH_UI_EVENT_MODIFIER_ALT) != 0 ? 1 : 0;
+        int32_t alt_changed = launcher->alt_down != alt_next ? 1 : 0;
+        launcher->alt_down = alt_next;
         out->handled = 1;
-        out->redraw = reach_launcher_set_shift_down(launcher, event->modifiers);
+        out->redraw = shift_changed || alt_changed;
         out->request_update = out->redraw;
         return;
+    }
     case REACH_UI_EVENT_ARROW_UP:
     case REACH_UI_EVENT_ARROW_DOWN:
         reach_launcher_move_selection(launcher, event->type == REACH_UI_EVENT_ARROW_UP);
@@ -1719,7 +2103,23 @@ static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_ev
         return;
     case REACH_UI_EVENT_TEXT_CHAR:
     case REACH_UI_EVENT_TEXT_EDIT:
+    case REACH_UI_EVENT_TAB:
     {
+        if (event->type == REACH_UI_EVENT_TAB &&
+            (event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) != 0)
+        {
+            size_t step = (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) != 0
+                              ? REACH_SEARCH_CATEGORY_COUNT - 1
+                              : 1;
+            size_t next =
+                ((size_t)launcher->state.model.category + step) % REACH_SEARCH_CATEGORY_COUNT;
+            int32_t changed = reach_launcher_select_category(launcher, next);
+            out->handled = 1;
+            out->redraw = changed;
+            out->relayout = changed;
+            out->request_update = changed;
+            return;
+        }
         reach_launcher_text_event_result text = {};
         reach_launcher_handle_text_event(launcher, event, &text);
         out->handled = 1;
@@ -1734,7 +2134,7 @@ static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_ev
 }
 
 static void
-reach_launcher_capsule_apply_event_result(const reach_launcher *launcher,
+reach_launcher_capsule_apply_event_result(reach_launcher *launcher,
                                           const reach_launcher_event_result *event_result,
                                           reach_capsule_pointer_result *out)
 {
@@ -1756,6 +2156,14 @@ reach_launcher_capsule_apply_event_result(const reach_launcher *launcher,
         out->action.kind = REACH_FEATURE_ACTION_REVEAL_TARGET;
         out->action.target =
             reach_launcher_reveal_target(launcher, event_result->action.result_index);
+    }
+    else if (event_result->action.type == REACH_LAUNCHER_ACTION_SELECT_CATEGORY)
+    {
+        if (reach_launcher_select_category(launcher, event_result->action.result_index))
+        {
+            out->redraw = 1;
+            out->relayout = 1;
+        }
     }
 }
 

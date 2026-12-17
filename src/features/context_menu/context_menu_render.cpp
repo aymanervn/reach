@@ -42,9 +42,11 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
 
     const reach_color separator = reach_ui_separator_color(input->theme, popup.glass);
     reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
-    float hover_radius = reach_nested_radius(
-        popup.corner_radius, reach_theme_border_thickness(input->theme, input->dpi_scale) +
-                                 reach_context_menu_scale(input, reach_context_menu_padding));
+    float hover_radius =
+        reach_nested_radius(popup.corner_radius,
+                            reach_theme_border_thickness(input->theme, input->dpi_scale) +
+                                reach_context_menu_scale(input, reach_context_menu_padding),
+                            input->theme->radius_min * input->dpi_scale);
 
     for (size_t index = 0; index < input->item_count; ++index)
     {
@@ -65,7 +67,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
             command = {};
             command.type = REACH_RENDER_COMMAND_RECT;
             command.rect = item;
-            command.color = input->theme->accent.fill;
+            command.color = input->theme->accent.selection;
             command.radius = hover_radius;
             reach_render_command_buffer_push(out_commands, &command);
         }
@@ -103,6 +105,24 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         reach_copy_utf16(command.text, 260,
                          reach_context_menu_command_text(input->item_commands[index]));
         reach_render_command_buffer_push(out_commands, &command);
+
+        const uint16_t *shortcut = reach_context_menu_command_shortcut(input->item_commands[index]);
+        if (shortcut != nullptr && shortcut[0] != 0)
+        {
+            command = {};
+            command.type = REACH_RENDER_COMMAND_TEXT;
+            command.rect.x = item.x + text_left;
+            command.rect.y = item.y;
+            command.rect.width = item.width - text_left - text_right;
+            command.rect.height = item.height;
+            command.color = input->theme->text.tertiary;
+            command.text_size =
+                reach_context_menu_scale(input, reach_context_menu_shortcut_text_size);
+            command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+            command.text_alignment = REACH_TEXT_ALIGNMENT_TRAILING;
+            reach_copy_utf16(command.text, 260, shortcut);
+            reach_render_command_buffer_push(out_commands, &command);
+        }
     }
 
     reach_render_command_buffer_clear_scissor(out_commands);

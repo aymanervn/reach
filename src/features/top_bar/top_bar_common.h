@@ -58,6 +58,7 @@ struct reach_top_bar
     float tray_target_width;
     float quick_settings_target_width;
     float stats_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
+    float stats_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     reach_rect_f32 push_monitor_bounds;
     reach_rect_f32 push_shown_bounds;
     float push_hidden_clearance;

@@ -57,6 +57,19 @@ extern "C"
         REACH_SEARCH_LAUNCH_EXE = 5
     } reach_search_launch_class;
 
+    typedef enum reach_search_category
+    {
+        REACH_SEARCH_CATEGORY_ALL = 0,
+        REACH_SEARCH_CATEGORY_APPS = 1,
+        REACH_SEARCH_CATEGORY_EXECUTABLES = 2,
+        REACH_SEARCH_CATEGORY_DOCUMENTS = 3,
+        REACH_SEARCH_CATEGORY_IMAGES = 4,
+        REACH_SEARCH_CATEGORY_VIDEOS = 5,
+        REACH_SEARCH_CATEGORY_MUSIC = 6,
+        REACH_SEARCH_CATEGORY_FILES = 7,
+        REACH_SEARCH_CATEGORY_COUNT = 8
+    } reach_search_category;
+
     typedef enum reach_search_location_rank
     {
         REACH_SEARCH_LOCATION_TRANSIENT = 0,
@@ -72,6 +85,8 @@ extern "C"
         uint16_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY];
         uint16_t app_user_model_id[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t publisher[REACH_SEARCH_RESULT_NAME_CAPACITY];
+        uint16_t type_name[REACH_SEARCH_RESULT_NAME_CAPACITY];
         reach_search_result_kind kind;
         int32_t source;
         int32_t match_tier;
@@ -79,6 +94,8 @@ extern "C"
         int32_t pinned;
         int32_t is_directory;
         int32_t can_elevate;
+        int32_t packaged;
+        int32_t system_app;
         int32_t score;
     } reach_search_candidate;
 
@@ -102,6 +119,9 @@ extern "C"
     reach_search_launch_class reach_search_classify_launch(const uint16_t *path,
                                                            int32_t is_directory);
     reach_search_match_tier reach_search_match_name(const uint16_t *name, const uint16_t *query);
+    reach_search_category reach_search_candidate_category(const reach_search_candidate *candidate);
+    int32_t reach_search_category_includes(reach_search_category category,
+                                           const reach_search_candidate *candidate);
     reach_search_location_rank reach_search_classify_location(const uint16_t *path);
 
     void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,

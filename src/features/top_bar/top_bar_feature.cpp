@@ -203,8 +203,7 @@ void reach_top_bar_set_routes(reach_top_bar *top_bar, const reach_top_bar_routes
 static int32_t reach_top_bar_update_clock(reach_top_bar *top_bar);
 static void reach_top_bar_update_language(reach_top_bar *top_bar);
 
-static void reach_top_bar_format_percent(uint16_t *dst, size_t dst_count, const char *label,
-                                         float percent)
+static void reach_top_bar_format_percent(uint16_t *dst, size_t dst_count, float percent)
 {
     char text[16] = {};
     int32_t value = (int32_t)(percent + 0.5f);
@@ -216,12 +215,11 @@ static void reach_top_bar_format_percent(uint16_t *dst, size_t dst_count, const 
     {
         value = 100;
     }
-    snprintf(text, sizeof(text), "%s %d%%", label, value);
+    snprintf(text, sizeof(text), "%d%%", value);
     reach_copy_ascii_to_utf16(dst, dst_count, text);
 }
 
-static void reach_top_bar_format_rate(uint16_t *dst, size_t dst_count, uint16_t prefix,
-                                      uint64_t bytes_per_second)
+static void reach_top_bar_format_rate(uint16_t *dst, size_t dst_count, uint64_t bytes_per_second)
 {
     static const char *units[] = {"B", "KB", "MB", "GB"};
     const size_t unit_count = sizeof(units) / sizeof(units[0]);
@@ -239,14 +237,8 @@ static void reach_top_bar_format_rate(uint16_t *dst, size_t dst_count, uint16_t 
     }
 
     char text[16] = {};
-    snprintf(text, sizeof(text), " %llu%s", (unsigned long long)value, units[unit]);
-
-    if (dst == nullptr || dst_count < 2)
-    {
-        return;
-    }
-    dst[0] = prefix;
-    reach_copy_ascii_to_utf16(dst + 1, dst_count - 1, text);
+    snprintf(text, sizeof(text), "%llu%s", (unsigned long long)value, units[unit]);
+    reach_copy_ascii_to_utf16(dst, dst_count, text);
 }
 
 static int32_t reach_top_bar_stats_text_equal(const uint16_t *left, const uint16_t *right)
@@ -264,11 +256,10 @@ static int32_t reach_top_bar_update_stats(reach_top_bar *top_bar,
     uint16_t upload[16] = {};
     if (snapshot->valid)
     {
-        reach_top_bar_format_percent(cpu, 16, "CPU", snapshot->cpu_percent);
-        reach_top_bar_format_percent(memory, 16, "RAM", snapshot->memory_percent);
-        reach_top_bar_format_rate(download, 16, 0x2193,
-                                  snapshot->network_received_bytes_per_second);
-        reach_top_bar_format_rate(upload, 16, 0x2191, snapshot->network_sent_bytes_per_second);
+        reach_top_bar_format_percent(cpu, 16, snapshot->cpu_percent);
+        reach_top_bar_format_percent(memory, 16, snapshot->memory_percent);
+        reach_top_bar_format_rate(download, 16, snapshot->network_received_bytes_per_second);
+        reach_top_bar_format_rate(upload, 16, snapshot->network_sent_bytes_per_second);
     }
 
     int32_t changed = (state->stats_valid != 0) != (snapshot->valid != 0) ||
@@ -479,11 +470,16 @@ static float reach_top_bar_stats_slot_advance(const reach_text_measure_port *mea
 
 static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
                                          const reach_text_measure_port *measure, float scale,
-                                         float out_advances[REACH_TOP_BAR_STATS_SLOT_COUNT])
+                                         float out_advances[REACH_TOP_BAR_STATS_SLOT_COUNT],
+                                         float out_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT])
 {
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
         out_advances[slot] = 0.0f;
+        if (out_label_advances != nullptr)
+        {
+            out_label_advances[slot] = 0.0f;
+        }
     }
     if (!top_bar->state.stats_valid)
     {
@@ -491,16 +487,27 @@ static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
     }
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     const float size = metrics.stats_text_size * scale;
+    const float label_gap = metrics.stats_label_gap * scale;
+    const uint16_t *labels[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
+        (const uint16_t *)L"CPU", (const uint16_t *)L"RAM", (const uint16_t *)L"\u2193",
+        (const uint16_t *)L"\u2191"};
     const uint16_t *texts[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
         top_bar->state.stats_cpu_text, top_bar->state.stats_memory_text,
         top_bar->state.stats_download_text, top_bar->state.stats_upload_text};
     const uint16_t *widest[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
-        (const uint16_t *)L"CPU 100%", (const uint16_t *)L"RAM 100%",
-        (const uint16_t *)L"\u2193 999KB", (const uint16_t *)L"\u2191 999KB"};
+        (const uint16_t *)L"100%", (const uint16_t *)L"100%", (const uint16_t *)L"999KB",
+        (const uint16_t *)L"999KB"};
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
-        out_advances[slot] = reach_top_bar_stats_slot_advance(measure, texts[slot], widest[slot],
-                                                              size, metrics.stats_text_weight);
+        float label_advance =
+            reach_top_bar_text_advance(measure, labels[slot], size, metrics.stats_text_weight);
+        float value_advance = reach_top_bar_stats_slot_advance(measure, texts[slot], widest[slot],
+                                                               size, metrics.stats_text_weight);
+        if (out_label_advances != nullptr)
+        {
+            out_label_advances[slot] = label_advance;
+        }
+        out_advances[slot] = label_advance + label_gap + value_advance;
     }
 }
 
@@ -515,7 +522,8 @@ int32_t reach_top_bar_apply_stats(reach_top_bar *top_bar,
         return 0;
     }
     float advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
-    reach_top_bar_stats_advances(top_bar, measure, dpi_scale > 0.0f ? dpi_scale : 1.0f, advances);
+    reach_top_bar_stats_advances(top_bar, measure, dpi_scale > 0.0f ? dpi_scale : 1.0f, advances,
+                                 nullptr);
     *out_layout_changed = memcmp(advances, top_bar->stats_advances, sizeof(advances)) != 0 ? 1 : 0;
     return 1;
 }
@@ -584,8 +592,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
                                    metrics.clock_date_text_weight);
     float clock_width = time_advance + clock_gap + date_advance;
 
-    const float dot_size = ctx->theme->bar_separator_dot_size * scale;
-    const float dot_gap = ctx->theme->bar_separator_dot_gap * scale;
+    const float section_gap = metrics.section_gap * scale;
     const float border_thickness =
         profile.border ? reach_theme_border_thickness(ctx->theme, scale) : 0.0f;
 
@@ -595,7 +602,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
                                                 scale));
 
     float power_clock_width = border_thickness * 2.0f + padding + power_button_width + clock_gap +
-                              clock_width + dot_gap + dot_size + dot_gap + now_playing_width;
+                              clock_width + section_gap + now_playing_width;
     float left = roundf(edge_inset);
     power_clock_width = roundf(edge_inset + power_clock_width) - left;
     layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =
@@ -612,8 +619,6 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     layout->now_playing =
         reach_top_bar_rect(left + power_clock_width - border_thickness - now_playing_width,
                            border_thickness, now_playing_width, height - border_thickness * 2.0f);
-    layout->now_playing_separator = reach_top_bar_rect(
-        layout->now_playing.x - dot_gap - dot_size, (height - dot_size) * 0.5f, dot_size, dot_size);
 
     reach_top_bar_update_language(top_bar);
 
@@ -634,7 +639,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
 
     const float stats_gap = metrics.stats_gap * scale;
     const float stats_group_gap = metrics.stats_group_gap * scale;
-    reach_top_bar_stats_advances(top_bar, &ctx->text_measure, scale, top_bar->stats_advances);
+    reach_top_bar_stats_advances(top_bar, &ctx->text_measure, scale, top_bar->stats_advances,
+                                 top_bar->stats_label_advances);
     float cpu_advance = top_bar->stats_advances[0];
     float memory_advance = top_bar->stats_advances[1];
     float download_advance = top_bar->stats_advances[2];
@@ -739,13 +745,12 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             responsive_budget &&
         now_playing_width > 0.0f)
     {
-        power_clock_width -= now_playing_width + dot_gap * 2.0f + dot_size;
+        power_clock_width -= now_playing_width + section_gap;
         now_playing_width = 0.0f;
         top_bar->now_playing_target_width = 0.0f;
         reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH], 0.0f);
         layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width = power_clock_width;
         layout->now_playing = {};
-        layout->now_playing_separator = {};
     }
     if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
         responsive_budget)
@@ -762,17 +767,13 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         layout->clock_date = {};
     }
 
-    float quick_settings_width = border_thickness + dot_size * 0.5f + dot_gap + stats_width +
+    float quick_settings_width = border_thickness + section_gap * 0.5f + stats_width +
                                  language_width + language_gap + battery_width + battery_gap +
                                  quick_settings_button_width + padding;
     layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS] =
         reach_top_bar_rect(right - quick_settings_width, 0.0f, quick_settings_width, height);
-    layout->tray_separator =
-        reach_top_bar_rect(layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x - dot_size * 0.5f,
-                           (height - dot_size) * 0.5f, dot_size, dot_size);
 
-    float cluster_x =
-        layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x + dot_size * 0.5f + dot_gap;
+    float cluster_x = layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x + section_gap * 0.5f;
     if (show_stats)
     {
         layout->stats_cpu = reach_top_bar_text_run(cluster_x, height, cpu_advance);
@@ -838,7 +839,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     const float tray_edge_inset = tray_background_top_inset - border_thickness;
 
     float tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
-                              tray_cells_span + dot_gap + dot_size * 0.5f;
+                              tray_cells_span + section_gap * 0.5f;
     int32_t compact_tray = 0;
     float tray_available_width =
         right - (layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
@@ -853,7 +854,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         tray_background_padding = metrics.tray_background_padding * scale;
         tray_cells_span = tray_slot;
         tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
-                            tray_cells_span + dot_gap + dot_size * 0.5f;
+                            tray_cells_span + section_gap * 0.5f;
     }
     float tray_width = reach_top_bar_resolve_animated_width(
         top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width);

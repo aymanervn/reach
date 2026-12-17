@@ -29,8 +29,9 @@
 - The color scheme adapts to fixed text, never the reverse. Text, glyph and knob colors keep their tokens on every background. Contrast is fixed by `reach_theme_resolve`: `accent.fill` at ≥4.5:1 with `text.primary`, `accent.text` at ≥4.5:1 on the elevated surface. New color sources feed the same resolver.
 - Every color is authored in OKLCH in `tools/theme_palette.py`, which generates `src/core/theme_palette.h`; the architecture check fails when the header is stale. Features, apps and adapters take colors only from `reach_theme` tokens and never write literal colors, alphas or mix amounts. White tint bases for retained color feedback and image modulation are not colors.
 - Grays share one tint (`NEUTRAL_TINT`) and come only from the per-mode steps in `NEUTRALS` (`tools/theme_palette.py`): surface base, raised and elevated, plus divider and an opaque border. Accents never tint grays.
-- Text, glyphs and placeholders use one base per mode (`DARK_TEXT`, `LIGHT_TEXT`) at a strength from `TEXT_STRENGTHS`: primary, secondary, tertiary (placeholders, disabled), quaternary. Accent contrast judges translucent text as drawn over the fill (`reach_theme_contrast_met`).
-- Areas behind content use `FILL` at a per-mode strength from `FILL_STRENGTHS` (`fill` roles). Shapes that read like glyphs (thumbs, dots, muted fills, toggle-off tracks, small dividers) use text strengths. Knobs are pure white.
+- Text and glyph-like shapes are solid colors at full opacity: one OKLCH lightness per level per mode in `TEXT_LEVELS`, never an alpha.
+- A new color is discussed with the maintainer first; the theme stays small.
+- Areas behind content use `FILL` at a per-mode strength from `FILL_STRENGTHS` (`fill` roles). Knobs are pure white.
 - Opaque surfaces draw dividers with `divider`; glass surfaces and dividers inside filled or accent controls use `text.quaternary` (`reach_ui_separator_color`).
 - Exception: Analog time's and Square time's minute ticks use the opaque `border` role instead of a text strength; their hour ticks stay `text.primary` (`reach_widgets_analog_face`).
 - Colors come from the nine families in `HUE_FAMILIES`, each with one hue and deep, bright and ink levels. Fills use deep in dark mode and bright in light mode; colored marks the reverse; small colored text in light mode uses ink. Red buttons with white glyphs stay deep in both modes.

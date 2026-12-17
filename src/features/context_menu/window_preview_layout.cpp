@@ -142,10 +142,14 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
             }
         }
     }
-    float height =
-        reach_window_preview_height(aspects, state->item_count, reach_preview_height_dp * scale,
-                                    available_height - chrome, room);
-    float fit_scale = reach_window_preview_row_fit(aspects, state->item_count, height, gap, room);
+    float slot_aspects[REACH_MENU_MAX_WINDOWS] = {};
+    for (size_t index = 0; index < state->item_count; ++index)
+        slot_aspects[index] = fmaxf(aspects[index], 1.2f);
+    float height = reach_window_preview_height(slot_aspects, state->item_count,
+                                               reach_preview_height_dp * scale,
+                                               available_height - chrome, room);
+    float fit_scale =
+        reach_window_preview_row_fit(slot_aspects, state->item_count, height, gap, room);
     float tallest_popup =
         (border + padding) * 2 + notch + header + header_gap +
         fminf(reach_preview_height_dp * scale, fmaxf(0.0f, available_height - chrome));
@@ -154,7 +158,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float label_padding_y = reach_context_menu_label_padding_y * scale;
     float label_width = label_mode ? fminf(room, ceilf(reach_text_width_or_estimate(
                                                      &ctx->text_measure, menu->request.label,
-                                                     reach_context_menu_text_size * scale,
+                                                     reach_context_menu_label_text_size * scale,
                                                      REACH_TEXT_WEIGHT_NORMAL, .55f)))
                                    : 0.0f;
     height *= fit_scale;
@@ -162,18 +166,21 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     header *= fit_scale;
     header_gap *= fit_scale;
     float widths[REACH_MENU_MAX_WINDOWS] = {};
+    float slot_widths[REACH_MENU_MAX_WINDOWS] = {};
+    float min_slot_width = 1.2f * reach_preview_height_dp * scale * fit_scale;
     float content_width = 0.0f;
     for (size_t index = 0; index < state->item_count; ++index)
     {
         widths[index] = aspects[index] * height;
-        content_width += (index > 0 ? gap : 0.0f) + widths[index];
+        slot_widths[index] = fmaxf(widths[index], min_slot_width);
+        content_width += (index > 0 ? gap : 0.0f) + slot_widths[index];
     }
     reach_context_menu_preview_layout layout = {};
     layout.card_scale = label_mode ? scale : scale * fit_scale;
     layout.label_mode = label_mode;
     layout.label_width = label_width;
     layout.label_height = header;
-    float row_width = fminf(room, fmaxf(content_width, header));
+    float row_width = fminf(room, content_width);
     float target_width = label_mode ? label_width + (label_padding_x + border) * 2
                                     : row_width + (padding + border) * 2;
     float content =
@@ -201,11 +208,13 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.window = state->item_windows[index];
         card.index = index;
         card.live = live[index];
+        card.slot_width = slot_widths[index];
         card.source_width = widths[index];
         card.source_height = height;
         card.header_height = header;
         card.header_gap = header_gap;
         source_geometry_changed |=
+            card.slot_width != menu->previews.cards[visible].slot_width ||
             card.source_width != menu->previews.cards[visible].source_width ||
             card.source_height != menu->previews.cards[visible].source_height;
         sources_changed |= card.window != menu->previews.cards[visible].window;
@@ -333,9 +342,9 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                                  (header + header_gap - height) * .5f, layout.header_y,
                                  &card.motion.y) != REACH_OK)
             return 0;
-        card.motion.width = reach_motion_affine(&size, card.source_width, 0);
+        card.motion.width = reach_motion_affine(&size, card.slot_width, 0);
         card.motion.height = reach_motion_affine(&size, height, 0);
-        prefix += card.source_width + gap;
+        prefix += card.slot_width + gap;
     }
     state->dpi_scale = scale;
     if (reach_context_menu_reflow_previews(menu, &layout, now, restart,
@@ -356,8 +365,8 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         const auto &old = menu->previews.cards[index];
         changed |=
             card.index != old.index ||
-            (card.source_width != old.source_width || card.source_height != old.source_height ||
-             card.header_height != old.header_height) ||
+            (card.slot_width != old.slot_width || card.source_width != old.source_width ||
+             card.source_height != old.source_height || card.header_height != old.header_height) ||
             !reach_motion_equal(&card.motion.x, &old.motion.x) ||
             !reach_motion_equal(&card.motion.y, &old.motion.y) ||
             !reach_motion_equal(&card.motion.width, &old.motion.width) ||
@@ -528,7 +537,8 @@ reach_result reach_context_menu_thumbnail_motion_at(const reach_context_menu *me
     const reach_context_menu_preview_card *card = &menu->previews.cards[index];
     *out_window = card->live ? card->window : 0;
     *out_destination = card->motion;
-    if (reach_motion_combine(&menu->previews.body.x, 1, &card->motion.x, 1,
+    out_destination->width = reach_motion_affine(&card->size, card->source_width, 0);
+    if (reach_motion_combine(&menu->previews.body.x, 1, &card->thumbnail_x, 1,
                              menu->previews.envelope.x, &out_destination->x) != REACH_OK ||
         reach_motion_combine(&menu->previews.body.y, 1, &card->motion.y, 1,
                              menu->previews.envelope.y, &out_destination->y) != REACH_OK)

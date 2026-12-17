@@ -75,11 +75,13 @@ static void test_launcher_border_wraps_stable_content_geometry(void)
                 "launcher layout accepts a runtime border thickness");
     expect_near(narrow_border.search_box.width, 562.0f, 0.001f,
                 "launcher outer width includes both 1dp border sides");
-    expect_near(narrow_border.bounds.height, 116.0f, 0.001f,
+    expect_near(narrow_border.bounds.height, 156.0f, 0.001f,
                 "launcher outer height includes both 1dp border sides");
     expect_near(narrow_border.envelope_bounds.height,
-                66.0f + REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
-                    REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
+                66.0f + REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP +
+                    REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
+                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
+                    REACH_LAUNCHER_FOOTER_HEIGHT_DP + REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
                 0.001f, "launcher reserves one stable maximum-results envelope");
 
     input.border_thickness = 3.0f;
@@ -88,11 +90,13 @@ static void test_launcher_border_wraps_stable_content_geometry(void)
                 "launcher layout accepts a wider runtime border");
     expect_near(wide_border.search_box.width, 566.0f, 0.001f,
                 "launcher outer width derives arbitrary border thickness");
-    expect_near(wide_border.bounds.height, 120.0f, 0.001f,
+    expect_near(wide_border.bounds.height, 160.0f, 0.001f,
                 "launcher outer height derives arbitrary border thickness");
     expect_near(wide_border.envelope_bounds.height,
-                70.0f + REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
-                    REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
+                70.0f + REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP +
+                    REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
+                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
+                    REACH_LAUNCHER_FOOTER_HEIGHT_DP + REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
                 0.001f, "launcher envelope includes arbitrary border thickness");
     expect_near(wide_border.search_text_input.x, narrow_border.search_text_input.x, 0.001f,
                 "launcher text content stays fixed while the outer border grows");

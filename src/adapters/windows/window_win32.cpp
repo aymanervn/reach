@@ -239,6 +239,10 @@ static uint32_t reach_platform_window_modifiers(void)
     {
         modifiers |= REACH_UI_EVENT_MODIFIER_SHIFT;
     }
+    if ((GetKeyState(VK_MENU) & 0x8000) != 0)
+    {
+        modifiers |= REACH_UI_EVENT_MODIFIER_ALT;
+    }
     return modifiers;
 }
 
@@ -461,6 +465,31 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    case WM_SYSKEYDOWN:
+        if (window != nullptr && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0 &&
+            wparam == VK_MENU)
+        {
+            if ((HIWORD(lparam) & KF_REPEAT) == 0)
+            {
+                reach_ui_event event = {};
+                event.type = REACH_UI_EVENT_MODIFIERS_CHANGED;
+                event.modifiers = reach_platform_window_modifiers() | REACH_UI_EVENT_MODIFIER_ALT;
+                reach_platform_window_queue_event(window, &event);
+            }
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    case WM_SYSKEYUP:
+        if (window != nullptr && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0 &&
+            wparam == VK_MENU)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_MODIFIERS_CHANGED;
+            event.modifiers = reach_platform_window_modifiers() & ~REACH_UI_EVENT_MODIFIER_ALT;
+            reach_platform_window_queue_event(window, &event);
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
     case WM_KEYUP:
         if (window != nullptr && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0 &&
             wparam == VK_SHIFT)
@@ -493,6 +522,10 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             else if (wparam == VK_DOWN)
             {
                 event.type = REACH_UI_EVENT_ARROW_DOWN;
+            }
+            else if (wparam == VK_TAB && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0)
+            {
+                event.type = REACH_UI_EVENT_TAB;
             }
             else if (wparam == VK_SHIFT)
             {

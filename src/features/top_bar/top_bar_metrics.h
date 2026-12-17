@@ -13,6 +13,12 @@ typedef enum reach_top_bar_background_style
     REACH_TOP_BAR_BACKGROUND_TRANSPARENT = 2
 } reach_top_bar_background_style;
 
+typedef enum reach_top_bar_chip_background
+{
+    REACH_TOP_BAR_CHIP_FILL = 0,
+    REACH_TOP_BAR_CHIP_SURFACE = 1
+} reach_top_bar_chip_background;
+
 struct reach_top_bar_style_profile
 {
     float height;
@@ -21,6 +27,7 @@ struct reach_top_bar_style_profile
     float edge_inset;
     reach_top_bar_background_style background;
     int32_t border;
+    reach_top_bar_chip_background chip_background;
 };
 
 static constexpr reach_top_bar_style_profile
@@ -34,14 +41,16 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
                 6.0f,
                 reach_bar_edge_inset(style),
                 REACH_TOP_BAR_BACKGROUND_UNIFIED,
-                reach_bar_has_border(style)};
+                reach_bar_has_border(style),
+                REACH_TOP_BAR_CHIP_FILL};
     case REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT:
         return {34.5f,
                 0.0f,
                 0.0f,
                 reach_bar_edge_inset(style),
                 REACH_TOP_BAR_BACKGROUND_TRANSPARENT,
-                reach_bar_has_border(style)};
+                reach_bar_has_border(style),
+                REACH_TOP_BAR_CHIP_SURFACE};
     case REACH_CONFIG_TOP_BAR_STYLE_SPLIT:
     default:
         return {34.5f,
@@ -49,7 +58,8 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
                 6.0f,
                 reach_bar_edge_inset(style),
                 REACH_TOP_BAR_BACKGROUND_SPLIT,
-                reach_bar_has_border(style)};
+                reach_bar_has_border(style),
+                REACH_TOP_BAR_CHIP_FILL};
     }
 }
 
@@ -57,6 +67,7 @@ struct reach_top_bar_metrics
 {
     float pill_gap;
     float pill_padding;
+    float section_gap;
 
     float glyph_advance_ratio;
 
@@ -94,6 +105,7 @@ struct reach_top_bar_metrics
     float language_text_size;
     int32_t language_text_weight;
 
+    float stats_label_gap;
     float stats_gap;
     float stats_group_gap;
     float stats_text_size;
@@ -113,6 +125,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
 
     metrics.pill_gap = 6.0f;
     metrics.pill_padding = reach_bar_pill_padding;
+    metrics.section_gap = 12.0f;
 
     metrics.glyph_advance_ratio = 0.62f;
 
@@ -150,6 +163,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.language_text_size = REACH_TEXT_SIZE_SMALL;
     metrics.language_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
 
+    metrics.stats_label_gap = 4.0f;
     metrics.stats_gap = 8.0f;
     metrics.stats_group_gap = 12.0f;
     metrics.stats_text_size = REACH_TEXT_SIZE_SMALL;

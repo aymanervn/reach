@@ -313,6 +313,39 @@ static int32_t reach_search_path_contains_ascii_ci(const uint16_t *path, const c
     return 0;
 }
 
+reach_search_category reach_search_candidate_category(const reach_search_candidate *candidate)
+{
+    REACH_ASSERT(candidate != nullptr);
+    if (candidate->source == REACH_SEARCH_SOURCE_NAME)
+    {
+        return REACH_SEARCH_CATEGORY_APPS;
+    }
+    switch (candidate->kind)
+    {
+    case REACH_SEARCH_RESULT_APP:
+        return REACH_SEARCH_CATEGORY_EXECUTABLES;
+    case REACH_SEARCH_RESULT_DOCUMENT:
+        return REACH_SEARCH_CATEGORY_DOCUMENTS;
+    case REACH_SEARCH_RESULT_PHOTO:
+        return REACH_SEARCH_CATEGORY_IMAGES;
+    case REACH_SEARCH_RESULT_VIDEO:
+        return REACH_SEARCH_CATEGORY_VIDEOS;
+    case REACH_SEARCH_RESULT_MUSIC:
+        return REACH_SEARCH_CATEGORY_MUSIC;
+    case REACH_SEARCH_RESULT_FOLDER:
+    case REACH_SEARCH_RESULT_FILE:
+    default:
+        return REACH_SEARCH_CATEGORY_FILES;
+    }
+}
+
+int32_t reach_search_category_includes(reach_search_category category,
+                                       const reach_search_candidate *candidate)
+{
+    return category == REACH_SEARCH_CATEGORY_ALL ||
+           reach_search_candidate_category(candidate) == category;
+}
+
 reach_search_location_rank reach_search_classify_location(const uint16_t *path)
 {
     static const char *const transient_fragments[] = {
@@ -590,5 +623,5 @@ size_t reach_search_merge_candidates(const uint16_t *query, const reach_search_c
             out[count++] = files[index];
         }
     }
-    return reach_search_rank_candidates(query, out, count, REACH_SEARCH_MAX_RESULTS);
+    return reach_search_rank_candidates(query, out, count, REACH_SEARCH_MERGE_CAPACITY);
 }

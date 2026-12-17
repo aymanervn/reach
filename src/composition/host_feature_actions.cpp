@@ -185,8 +185,10 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
 
     case REACH_FEATURE_ACTION_REVEAL_TARGET:
     {
-        if (action->target.kind != REACH_FEATURE_TARGET_APP || action->target.path == nullptr ||
-            action->target.path[0] == 0 || !reach_app_control_reveal_available(host->app_control))
+        if ((action->target.kind != REACH_FEATURE_TARGET_APP &&
+             action->target.kind != REACH_FEATURE_TARGET_PATH) ||
+            action->target.path == nullptr || action->target.path[0] == 0 ||
+            !reach_app_control_reveal_available(host->app_control))
         {
             return REACH_OK;
         }

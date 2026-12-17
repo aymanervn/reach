@@ -250,18 +250,53 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
     }
 
     const reach_theme *theme = input->theme;
+    float dpi_scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
     float radius = input->layout->bounds.height * 0.5f;
 
     if (!input->model->visible)
     {
-        reach_top_bar_now_playing_push_rect(out_commands, input->layout->bounds,
-                                            theme->fill.secondary, radius);
+        if (input->surface_chip_background)
+        {
+            reach_render_command shape = {};
+            shape.type = REACH_RENDER_COMMAND_RECT;
+            shape.rect = input->layout->bounds;
+            shape.radius = radius;
+            shape.glass = theme->glass;
+            reach_result bg = reach_render_push_bordered_background(
+                out_commands, &shape, theme->surface.base, theme->border,
+                reach_theme_border_thickness(theme, dpi_scale), &theme->shadow, dpi_scale);
+            if (bg != REACH_OK)
+            {
+                return bg;
+            }
+        }
+        else
+        {
+            reach_top_bar_now_playing_push_rect(out_commands, input->layout->bounds,
+                                                theme->fill.secondary, radius);
+        }
         reach_render_command glyph = {};
         glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
         glyph.rect = input->layout->cover;
         glyph.icon_id = REACH_VECTOR_ICON_MUSIC_NOTE;
         glyph.color = theme->text.primary;
         return reach_render_command_buffer_push(out_commands, &glyph);
+    }
+
+    if (input->surface_chip_background)
+    {
+        reach_render_command shape = {};
+        shape.type = REACH_RENDER_COMMAND_RECT;
+        shape.rect = input->layout->bounds;
+        shape.radius = radius;
+        shape.glass = theme->glass;
+        reach_result bg = reach_render_push_bordered_background(
+            out_commands, &shape, theme->surface.base, theme->border,
+            reach_theme_border_thickness(theme, dpi_scale), &theme->shadow, dpi_scale);
+        if (bg != REACH_OK)
+        {
+            return bg;
+        }
     }
 
     reach_render_group artwork_group = {};
@@ -271,7 +306,8 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
     artwork.bounds = input->layout->bounds;
     artwork.cover_bounds = input->layout->cover;
     artwork.cover_image_id = input->model->cover_image_id;
-    artwork.base_background = theme->fill.secondary;
+    artwork.base_background =
+        input->surface_chip_background ? reach_color{} : theme->fill.secondary;
     artwork.overlay = theme->artwork_scrim;
     artwork.radius = radius;
     artwork.blur = REACH_NOW_PLAYING_ARTWORK_BLUR;
@@ -291,7 +327,6 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
         return REACH_OK;
     }
 
-    float dpi_scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
     reach_rect_f32 text = input->layout->text;
     text.width =
         input->layout->text_advance > text.width ? input->layout->text_advance : text.width;
@@ -500,6 +535,7 @@ reach_result reach_top_bar_now_playing_append_render_commands(
     input.layout = &now_playing->layout;
     input.dpi_scale = ctx->dpi_scale;
     input.animate_text = ctx->animate_text;
+    input.surface_chip_background = ctx->surface_chip_background;
     reach_top_bar_now_playing_update_marquee(&input, &now_playing->marquee,
                                              reach_motion_now_seconds());
     input.marquee = now_playing->marquee;

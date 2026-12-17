@@ -284,42 +284,72 @@ reach_result reach_scroll_view_limit(reach_scroll_view *view, const reach_motion
     return result;
 }
 
-reach_scroll_view_window reach_scroll_view_item_window(const reach_scroll_view *view, float pitch,
-                                                       size_t item_count, size_t visible_count,
-                                                       size_t overscan, size_t capacity)
+template <typename Span>
+static reach_scroll_view_window reach_scroll_view_fit_window(const reach_scroll_view *view,
+                                                             size_t capacity, Span span)
 {
-    reach_scroll_view_window window = {};
-    REACH_ASSERT(pitch > 0.0f && capacity > 0);
-    if (view == nullptr || !(pitch > 0.0f) || item_count == 0 || capacity == 0)
-        return window;
     float resting = reach_scroll_view_resting_offset(view);
     float minimum = resting, maximum = resting;
     if (reach_motion_range(&view->offset, &minimum, &maximum) != REACH_OK)
         minimum = maximum = resting;
+    reach_scroll_view_window window = span(minimum, maximum, 0);
+    if (window.count > capacity)
+        window = span(resting, resting, 1);
+    if (window.count > capacity)
+        window.count = capacity;
+    return window;
+}
+
+reach_scroll_view_window reach_scroll_view_item_window(const reach_scroll_view *view, float pitch,
+                                                       size_t item_count, size_t visible_count,
+                                                       size_t overscan, size_t capacity)
+{
+    REACH_ASSERT(pitch > 0.0f && capacity > 0);
+    if (view == nullptr || !(pitch > 0.0f) || item_count == 0 || capacity == 0)
+        return reach_scroll_view_window{};
     auto index_at = [&](float offset, int32_t round_up)
     {
         float rows = fmaxf(0.0f, offset) / pitch;
         size_t index = (size_t)(round_up ? ceilf(rows - 0.001f) : floorf(rows + 0.001f));
         return index < item_count ? index : item_count;
     };
-    auto span = [&](size_t first, size_t last)
-    {
-        first = first > overscan ? first - overscan : 0;
-        last = last + visible_count + overscan;
-        if (last > item_count)
-            last = item_count;
-        reach_scroll_view_window result = {first, last > first ? last - first : 0};
-        return result;
-    };
-    window = span(index_at(minimum, 0), index_at(maximum, 1));
-    if (window.count > capacity)
-    {
-        size_t target = index_at(resting, 0);
-        window = span(target, target);
-    }
-    if (window.count > capacity)
-        window.count = capacity;
-    return window;
+    return reach_scroll_view_fit_window(view, capacity,
+                                        [&](float minimum, float maximum, int32_t resting)
+                                        {
+                                            size_t first = index_at(minimum, 0);
+                                            size_t last = index_at(maximum, !resting);
+                                            first = first > overscan ? first - overscan : 0;
+                                            last = last + visible_count + overscan;
+                                            if (last > item_count)
+                                                last = item_count;
+                                            return reach_scroll_view_window{
+                                                first, last > first ? last - first : 0};
+                                        });
+}
+
+reach_scroll_view_window reach_scroll_view_offset_window(const reach_scroll_view *view,
+                                                         const float *item_tops, size_t item_count,
+                                                         float item_extent, float viewport_extent,
+                                                         float overscan_extent, size_t capacity)
+{
+    REACH_ASSERT(item_extent > 0.0f && capacity > 0);
+    if (view == nullptr || item_tops == nullptr || !(item_extent > 0.0f) || item_count == 0 ||
+        capacity == 0)
+        return reach_scroll_view_window{};
+    return reach_scroll_view_fit_window(
+        view, capacity,
+        [&](float minimum, float maximum, int32_t)
+        {
+            float top = minimum - overscan_extent;
+            float bottom = maximum + viewport_extent + overscan_extent;
+            size_t first = 0;
+            while (first < item_count && item_tops[first] + item_extent <= top)
+                ++first;
+            size_t last = first;
+            while (last < item_count && item_tops[last] < bottom)
+                ++last;
+            return reach_scroll_view_window{first, last - first};
+        });
 }
 
 int32_t reach_scroll_view_has_scrollbar(const reach_scroll_view *view)

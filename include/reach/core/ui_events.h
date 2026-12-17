@@ -76,7 +76,8 @@ extern "C"
         REACH_UI_EVENT_SWIPE_UP = 62,
         REACH_UI_EVENT_SWIPE_DOWN = 63,
         REACH_UI_EVENT_MODIFIERS_CHANGED = 64,
-        REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED = 65
+        REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED = 65,
+        REACH_UI_EVENT_TAB = 66
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key
@@ -93,6 +94,7 @@ extern "C"
 
 #define REACH_UI_EVENT_MODIFIER_CTRL 0x1u
 #define REACH_UI_EVENT_MODIFIER_SHIFT 0x2u
+#define REACH_UI_EVENT_MODIFIER_ALT 0x4u
 
     typedef struct reach_ui_event
     {

@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shlwapi.h>
+#include <shobjidl.h>
 
 #include <mutex>
 #include <new>
@@ -325,6 +326,35 @@ static int32_t reach_windows_packaged_aumid(const uint16_t *app_user_model_id)
     return family != nullptr && entry != nullptr && family < entry && entry[1] != 0;
 }
 
+static void reach_windows_resolve_packaged_display_name(const uint16_t *app_user_model_id,
+                                                        uint16_t *out_name, size_t out_capacity)
+{
+    if (app_user_model_id == nullptr || app_user_model_id[0] == 0 || out_name == nullptr ||
+        out_capacity == 0 || out_name[0] != 0)
+    {
+        return;
+    }
+    wchar_t parsing[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    if (swprintf_s(parsing, REACH_APPLICATION_TEXT_CAPACITY, L"shell:AppsFolder\\%ls",
+                   reinterpret_cast<const wchar_t *>(app_user_model_id)) <= 0)
+    {
+        return;
+    }
+    IShellItem *item = nullptr;
+    if (FAILED(SHCreateItemFromParsingName(parsing, nullptr, IID_PPV_ARGS(&item))) ||
+        item == nullptr)
+    {
+        return;
+    }
+    PWSTR name = nullptr;
+    if (SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && name != nullptr)
+    {
+        (void)reach_copy_utf16(out_name, out_capacity, reinterpret_cast<const uint16_t *>(name));
+        CoTaskMemFree(name);
+    }
+    item->Release();
+}
+
 reach_result reach_windows_enrich_application(reach_application *application)
 {
     if (application == nullptr)
@@ -345,6 +375,9 @@ reach_result reach_windows_enrich_application(reach_application *application)
                 return REACH_ERROR;
             }
         }
+        reach_windows_resolve_packaged_display_name(application->identity.app_user_model_id,
+                                                    application->display_name,
+                                                    REACH_APPLICATION_TEXT_CAPACITY);
         return REACH_OK;
     }
 

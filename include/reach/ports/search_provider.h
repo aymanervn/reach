@@ -23,8 +23,10 @@ extern "C"
         uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t arguments[REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY];
         uint16_t app_user_model_id[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t type_name[REACH_SEARCH_RESULT_NAME_CAPACITY];
         reach_search_result_kind kind;
         int32_t is_directory;
+        int32_t system_app;
         int32_t score;
     } reach_search_result;
 
@@ -34,7 +36,8 @@ extern "C"
     {
         reach_result (*list_names)(reach_search_provider *provider, reach_search_name_visit visit,
                                    void *user);
-        reach_result (*query)(reach_search_provider *provider, const uint16_t *query);
+        reach_result (*query)(reach_search_provider *provider, const uint16_t *query,
+                              reach_search_category category);
         size_t (*result_count)(const reach_search_provider *provider);
         reach_result (*result_at)(const reach_search_provider *provider, size_t index,
                                   reach_search_result *out_result);

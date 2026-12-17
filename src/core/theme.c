@@ -5,7 +5,6 @@
 #include <math.h>
 
 #define REACH_THEME_STAGE_BACKDROP_ALPHA 1.0f
-#define REACH_THEME_ACCENT_CONTRAST 4.5f
 #define REACH_THEME_GLASS_PRIMARY_CONTRAST 4.5f
 #define REACH_THEME_GLASS_SECONDARY_CONTRAST 3.0f
 
@@ -13,15 +12,14 @@
     {.offset_x = 0.0f, .offset_y = 0.0f, .blur = (blur_px), .color = REACH_PURE_BLACK(0.3f)}
 
 #define REACH_THEME_METRICS                                                                        \
-    .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,                          \
-    .button_pressed_darken = 0.65f, .dock_corner_radius_ratio = 0.5f, .border_thickness = 1.0f,    \
+    .radius_min = 6.0f, .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,      \
+    .button_pressed_darken = 0.65f, .dock_corner_radius_ratio = 0.355f, .border_thickness = 1.0f,  \
     .icon_box_height_ratio = 0.60f, .icon_max_box_ratio = 0.76f,                                   \
     .icon_box_corner_radius_ratio = 0.28f, .icon_box_corner_radius_max = 14.0f,                    \
-    .tray_slot_size_ratio = 0.605f, .bar_separator_dot_size = 4.0f, .bar_separator_dot_gap = 9.0f, \
-    .now_playing_width = 220.0f, .now_playing_padding = 9.0f, .now_playing_gap = 6.0f,             \
-    .now_playing_control_gap = 8.0f, .now_playing_play_button_width = 20.0f,                       \
-    .now_playing_prev_next_button_width = 13.2f, .stage_animation_seconds = 0.30f,                 \
-    .popup_rise_distance = 10.0f, .popup_rise_scale = 0.97f
+    .tray_slot_size_ratio = 0.605f, .now_playing_width = 220.0f, .now_playing_padding = 9.0f,      \
+    .now_playing_gap = 6.0f, .now_playing_control_gap = 8.0f,                                      \
+    .now_playing_play_button_width = 20.0f, .now_playing_prev_next_button_width = 13.2f,           \
+    .stage_animation_seconds = 0.30f, .popup_rise_distance = 10.0f, .popup_rise_scale = 0.97f
 
 #define REACH_THEME_SPRING(response, damping) {REACH_EASING_SPRING, (response), (damping), 0.0}
 #define REACH_THEME_FADE(seconds) {REACH_EASING_EASE_OUT, 0.0f, 0.0f, (seconds)}
@@ -51,11 +49,11 @@ static const reach_theme reach_theme_dark = {
     .mode = REACH_THEME_MODE_DARK,
     .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
 
-    .text = {.primary = REACH_DARK_TEXT(REACH_TEXT_PRIMARY),
-             .secondary = REACH_DARK_TEXT(REACH_TEXT_SECONDARY),
-             .tertiary = REACH_DARK_TEXT(REACH_TEXT_TERTIARY),
-             .quaternary = REACH_DARK_TEXT(REACH_TEXT_QUATERNARY),
-             .inverse = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY)},
+    .text = {.primary = REACH_DARK_TEXT_PRIMARY,
+             .secondary = REACH_DARK_TEXT_SECONDARY,
+             .tertiary = REACH_DARK_TEXT_TERTIARY,
+             .quaternary = REACH_DARK_TEXT_QUATERNARY,
+             .inverse = REACH_LIGHT_TEXT_PRIMARY},
     .surface = {.base = REACH_DARK_SURFACE_BASE(1.0f),
                 .raised = REACH_DARK_SURFACE_RAISED(1.0f),
                 .card = REACH_DARK_SURFACE_ELEVATED(1.0f),
@@ -86,12 +84,8 @@ static const reach_theme reach_theme_dark = {
     .top_bar_battery_low_fill = REACH_RED_DEEP(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_DEEP(1.0f),
     .top_bar_battery_charging_fill = REACH_BLUE_DEEP(1.0f),
-    .top_bar_cpu_text = REACH_CYAN_BRIGHT(1.0f),
-    .top_bar_memory_text = REACH_LAVENDER_BRIGHT(1.0f),
-    .top_bar_download_text = REACH_GREEN_BRIGHT(1.0f),
-    .top_bar_upload_text = REACH_ORANGE_BRIGHT(1.0f),
     .dock_fallback_icon_background = REACH_PURE_WHITE(0.80f),
-    .bar_fallback_icon_text = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
+    .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_DARK_SURFACE_RAISED(0.48f),
     .widgets_accent_background = REACH_DARK_SURFACE_RAISED(1.0f),
     .stage_background = REACH_DARK_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
@@ -111,11 +105,11 @@ static const reach_theme reach_theme_light = {
     .mode = REACH_THEME_MODE_LIGHT,
     .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
 
-    .text = {.primary = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
-             .secondary = REACH_LIGHT_TEXT(REACH_TEXT_SECONDARY),
-             .tertiary = REACH_LIGHT_TEXT(REACH_TEXT_TERTIARY),
-             .quaternary = REACH_LIGHT_TEXT(REACH_TEXT_QUATERNARY),
-             .inverse = REACH_DARK_TEXT(REACH_TEXT_PRIMARY)},
+    .text = {.primary = REACH_LIGHT_TEXT_PRIMARY,
+             .secondary = REACH_LIGHT_TEXT_SECONDARY,
+             .tertiary = REACH_LIGHT_TEXT_TERTIARY,
+             .quaternary = REACH_LIGHT_TEXT_QUATERNARY,
+             .inverse = REACH_DARK_TEXT_PRIMARY},
     .surface = {.base = REACH_LIGHT_SURFACE_BASE(1.0f),
                 .raised = REACH_LIGHT_SURFACE_BASE(1.0f),
                 .card = REACH_LIGHT_SURFACE_BASE(1.0f),
@@ -146,12 +140,8 @@ static const reach_theme reach_theme_light = {
     .top_bar_battery_low_fill = REACH_RED_BRIGHT(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_BRIGHT(1.0f),
     .top_bar_battery_charging_fill = REACH_BLUE_BRIGHT(1.0f),
-    .top_bar_cpu_text = REACH_CYAN_INK(1.0f),
-    .top_bar_memory_text = REACH_LAVENDER_INK(1.0f),
-    .top_bar_download_text = REACH_GREEN_INK(1.0f),
-    .top_bar_upload_text = REACH_ORANGE_INK(1.0f),
     .dock_fallback_icon_background = REACH_LIGHT_SURFACE_RAISED(0.80f),
-    .bar_fallback_icon_text = REACH_LIGHT_TEXT(REACH_TEXT_PRIMARY),
+    .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_LIGHT_SURFACE_BASE(0.48f),
     .widgets_accent_background = REACH_LIGHT_SURFACE_BASE(1.0f),
     .stage_background = REACH_LIGHT_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
@@ -225,8 +215,7 @@ static float reach_theme_contrast(reach_color a, reach_color b)
 
 static int32_t reach_theme_contrast_met(reach_color color, reach_color reference)
 {
-    return reach_theme_contrast(color, reach_theme_color_mix(color, reference, reference.a)) >=
-           REACH_THEME_ACCENT_CONTRAST;
+    return reach_theme_contrast(color, reference) >= REACH_THEME_ACCENT_CONTRAST;
 }
 
 static reach_color reach_theme_meet_contrast(reach_color color, reach_color reference,
@@ -257,12 +246,10 @@ static reach_color reach_theme_meet_contrast(reach_color color, reach_color refe
 static int32_t reach_theme_glass_surface_readable(const reach_theme *theme, float level)
 {
     const reach_color surface = {level, level, level, 1.0f};
-    const reach_color primary =
-        reach_theme_color_mix(surface, theme->text.primary, theme->text.primary.a);
-    const reach_color secondary =
-        reach_theme_color_mix(surface, theme->text.secondary, theme->text.secondary.a);
-    return reach_theme_contrast(primary, surface) >= REACH_THEME_GLASS_PRIMARY_CONTRAST &&
-           reach_theme_contrast(secondary, surface) >= REACH_THEME_GLASS_SECONDARY_CONTRAST;
+    return reach_theme_contrast(theme->text.primary, surface) >=
+               REACH_THEME_GLASS_PRIMARY_CONTRAST &&
+           reach_theme_contrast(theme->text.secondary, surface) >=
+               REACH_THEME_GLASS_SECONDARY_CONTRAST;
 }
 
 static float reach_theme_glass_limit(const reach_theme *theme, int32_t light)

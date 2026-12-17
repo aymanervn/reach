@@ -6,6 +6,8 @@
 #include "reach/features/common/icon_feedback.h"
 #include "reach/features/common/ui_controls.h"
 
+#include <string.h>
+
 static const uint64_t REACH_TOP_BAR_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
 
 typedef struct reach_top_bar_render_input
@@ -33,6 +35,8 @@ typedef struct reach_top_bar_render_input
     const uint16_t *stats_memory_text;
     const uint16_t *stats_download_text;
     const uint16_t *stats_upload_text;
+    float stats_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
+    reach_top_bar_chip_background chip_background;
     int32_t battery_valid;
     int32_t battery_percent;
     int32_t battery_saver_on;
@@ -109,6 +113,23 @@ static reach_result reach_top_bar_push_pill_background(const reach_theme *theme,
         border ? reach_theme_border_thickness(theme, dpi_scale) : 0.0f, &theme->shadow, dpi_scale);
 }
 
+static reach_result reach_top_bar_push_chip_background(const reach_top_bar_render_input *input,
+                                                       reach_render_command_buffer *commands,
+                                                       reach_rect_f32 rect)
+{
+    if (rect.width <= 0.0f || rect.height <= 0.0f)
+    {
+        return REACH_OK;
+    }
+    if (input->chip_background == REACH_TOP_BAR_CHIP_SURFACE)
+    {
+        return reach_top_bar_push_pill_background(input->theme, commands, rect, input->dpi_scale,
+                                                  1);
+    }
+    reach_top_bar_push_rect(commands, rect, input->theme->fill.secondary, rect.height * 0.5f);
+    return REACH_OK;
+}
+
 static reach_result reach_top_bar_push_transparent_scrim(const reach_theme *theme,
                                                          reach_render_command_buffer *commands,
                                                          reach_rect_f32 bounds)
@@ -151,7 +172,6 @@ static void reach_top_bar_push_power_button(const reach_top_bar_render_input *in
         return;
     }
 
-    reach_top_bar_push_rect(commands, power_box, theme->fill.secondary, power_box.height * 0.5f);
     reach_top_bar_push_vector_icon(
         commands,
         reach_top_bar_center_square(power_box, metrics.reach_icon_size * input->dpi_scale),
@@ -178,7 +198,7 @@ static void reach_top_bar_push_clock(const reach_top_bar_render_input *input,
     reach_top_bar_push_text(commands, layout->clock_date, input->date_text,
                             metrics.clock_date_text_size * input->dpi_scale,
                             metrics.clock_date_text_weight, REACH_TEXT_ALIGNMENT_LEADING,
-                            input->theme->text.primary);
+                            input->theme->text.secondary);
 }
 
 static void reach_top_bar_push_button_feedback_colored(const reach_top_bar_render_input *input,
@@ -200,17 +220,6 @@ static void reach_top_bar_push_button_feedback(const reach_top_bar_render_input 
 {
     reach_top_bar_push_button_feedback_colored(input, commands, button, feedback_slot,
                                                input->theme->surface.item);
-}
-
-static void reach_top_bar_push_separator_dot(const reach_top_bar_render_input *input,
-                                             reach_render_command_buffer *commands,
-                                             reach_rect_f32 dot)
-{
-    if (dot.width <= 0.0f)
-    {
-        return;
-    }
-    reach_top_bar_push_rect(commands, dot, input->theme->text.secondary, dot.height * 0.5f);
 }
 
 static void reach_top_bar_push_current_app(const reach_top_bar_render_input *input,
@@ -278,8 +287,7 @@ static void reach_top_bar_push_tray(const reach_top_bar_render_input *input,
 
     if (layout->tray_background.width > 0.0f)
     {
-        reach_top_bar_push_rect(commands, layout->tray_background, input->theme->fill.secondary,
-                                layout->tray_background.height * 0.5f);
+        (void)reach_top_bar_push_chip_background(input, commands, layout->tray_background);
     }
 
     for (size_t index = 0; index < layout->tray_icon_count && index < input->tray_item_count;
@@ -320,32 +328,43 @@ static void reach_top_bar_push_tray(const reach_top_bar_render_input *input,
 
 static void reach_top_bar_push_stat(const reach_top_bar_render_input *input,
                                     reach_render_command_buffer *commands, reach_rect_f32 slot,
-                                    const uint16_t *text, reach_color color)
+                                    const uint16_t *label, float label_advance,
+                                    const uint16_t *value)
 {
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     if (slot.width <= 0.0f)
     {
         return;
     }
-
-    reach_top_bar_push_text(commands, slot, text, metrics.stats_text_size * input->dpi_scale,
-                            metrics.stats_text_weight, REACH_TEXT_ALIGNMENT_LEADING, color);
+    const float text_size = metrics.stats_text_size * input->dpi_scale;
+    const float label_gap = metrics.stats_label_gap * input->dpi_scale;
+    reach_rect_f32 label_rect = reach_top_bar_rect(slot.x, slot.y, label_advance, slot.height);
+    float value_x = slot.x + label_advance + label_gap;
+    float value_width = slot.width - label_advance - label_gap;
+    if (value_width < 0.0f)
+    {
+        value_width = 0.0f;
+    }
+    reach_rect_f32 value_rect = reach_top_bar_rect(value_x, slot.y, value_width, slot.height);
+    reach_top_bar_push_text(commands, label_rect, label, text_size, metrics.stats_text_weight,
+                            REACH_TEXT_ALIGNMENT_LEADING, input->theme->text.secondary);
+    reach_top_bar_push_text(commands, value_rect, value, text_size, metrics.stats_text_weight,
+                            REACH_TEXT_ALIGNMENT_LEADING, input->theme->text.primary);
 }
 
 static void reach_top_bar_push_stats(const reach_top_bar_render_input *input,
                                      reach_render_command_buffer *commands)
 {
     const reach_top_bar_layout *layout = input->layout;
-    const reach_theme *theme = input->theme;
 
-    reach_top_bar_push_stat(input, commands, layout->stats_cpu, input->stats_cpu_text,
-                            theme->top_bar_cpu_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_memory, input->stats_memory_text,
-                            theme->top_bar_memory_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_download, input->stats_download_text,
-                            theme->top_bar_download_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_upload, input->stats_upload_text,
-                            theme->top_bar_upload_text);
+    reach_top_bar_push_stat(input, commands, layout->stats_cpu, (const uint16_t *)L"CPU",
+                            input->stats_label_advances[0], input->stats_cpu_text);
+    reach_top_bar_push_stat(input, commands, layout->stats_memory, (const uint16_t *)L"RAM",
+                            input->stats_label_advances[1], input->stats_memory_text);
+    reach_top_bar_push_stat(input, commands, layout->stats_download, (const uint16_t *)L"\u2193",
+                            input->stats_label_advances[2], input->stats_download_text);
+    reach_top_bar_push_stat(input, commands, layout->stats_upload, (const uint16_t *)L"\u2191",
+                            input->stats_label_advances[3], input->stats_upload_text);
 }
 
 static void reach_top_bar_push_language(const reach_top_bar_render_input *input,
@@ -358,7 +377,6 @@ static void reach_top_bar_push_language(const reach_top_bar_render_input *input,
         return;
     }
 
-    reach_top_bar_push_rect(commands, button, input->theme->fill.secondary, button.height * 0.5f);
     reach_top_bar_push_text(
         commands, button, input->language_code, metrics.language_text_size * input->dpi_scale,
         metrics.language_text_weight, REACH_TEXT_ALIGNMENT_CENTER, input->theme->text.primary);
@@ -387,8 +405,11 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
         percent = 100;
     }
 
-    float shell_radius = shell.height * 0.5f;
-    reach_top_bar_push_rect(commands, shell, theme->fill.secondary, shell_radius);
+    reach_rect_f32 fill_bounds =
+        input->chip_background == REACH_TOP_BAR_CHIP_SURFACE
+            ? reach_theme_border_content_rect(theme, input->dpi_scale, shell)
+            : shell;
+    float fill_radius = fill_bounds.height * 0.5f;
 
     reach_color fill_color = theme->top_bar_battery_fill;
     if (input->battery_charging)
@@ -404,15 +425,16 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
         fill_color = theme->top_bar_battery_saver_fill;
     }
 
-    float fill_width = shell.width * (float)percent / 100.0f;
+    float fill_width = fill_bounds.width * (float)percent / 100.0f;
     if (fill_width > 0.0f)
     {
         reach_render_command fill = {};
         fill.type = REACH_RENDER_COMMAND_CLIPPED_ROUNDED_RECT;
-        fill.rect = reach_top_bar_rect(shell.x, shell.y, fill_width, shell.height);
-        fill.clip_rect = shell;
-        fill.radius = fill_width < shell.height ? fill_width * 0.5f : shell_radius;
-        fill.clip_radius = shell_radius;
+        fill.rect =
+            reach_top_bar_rect(fill_bounds.x, fill_bounds.y, fill_width, fill_bounds.height);
+        fill.clip_rect = fill_bounds;
+        fill.radius = fill_width < fill_bounds.height ? fill_width * 0.5f : fill_radius;
+        fill.clip_radius = fill_radius;
         fill.color = fill_color;
         reach_render_command_buffer_push(commands, &fill);
     }
@@ -458,7 +480,6 @@ static void reach_top_bar_push_quick_settings(const reach_top_bar_render_input *
         return;
     }
 
-    reach_top_bar_push_rect(commands, button, input->theme->fill.secondary, button.height * 0.5f);
     reach_top_bar_push_vector_icon(
         commands, layout->network_icon, input->network_icon_id,
         reach_top_bar_status_glyph_color(input, input->network_connected));
@@ -590,6 +611,9 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     input.stats_memory_text = state->stats_memory_text;
     input.stats_download_text = state->stats_download_text;
     input.stats_upload_text = state->stats_upload_text;
+    memcpy(input.stats_label_advances, top_bar->stats_label_advances,
+           sizeof(input.stats_label_advances));
+    input.chip_background = profile.chip_background;
     if (state->current_app_icon_ref[0] != 0)
     {
         input.current_app_icon_id = reach_icon_service_get(
@@ -604,8 +628,6 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_clock(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
-    reach_top_bar_push_separator_dot(&input, out_commands, layout->now_playing_separator);
-    reach_top_bar_push_separator_dot(&input, out_commands, layout->tray_separator);
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 3;
@@ -621,12 +643,21 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_stats(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
+    result = reach_top_bar_push_chip_background(&input, out_commands, layout->language_button);
+    if (result != REACH_OK)
+        return result;
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 5;
         reach_render_command_buffer_begin_group(out_commands, &group);
         reach_top_bar_push_language(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
+    }
+    if (input.battery_valid)
+    {
+        result = reach_top_bar_push_chip_background(&input, out_commands, layout->battery_shell);
+        if (result != REACH_OK)
+            return result;
     }
     {
         reach_render_group group = {};
@@ -635,6 +666,10 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_battery(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
+    result =
+        reach_top_bar_push_chip_background(&input, out_commands, layout->quick_settings_button);
+    if (result != REACH_OK)
+        return result;
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 7;
@@ -647,6 +682,8 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     now_playing.theme = ctx->theme;
     now_playing.dpi_scale = ctx->dpi_scale;
     now_playing.animate_text = ctx->retained_supported && !top_bar->state.visibility.target_hidden;
+    now_playing.surface_chip_background =
+        profile.chip_background == REACH_TOP_BAR_CHIP_SURFACE ? 1 : 0;
     result = reach_top_bar_now_playing_append_render_commands(
         reach_top_bar_now_playing_subfeature(top_bar), &now_playing, out_commands);
     if (result != REACH_OK)

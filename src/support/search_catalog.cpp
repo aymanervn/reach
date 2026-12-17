@@ -190,6 +190,7 @@ int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint
                      entry->app_user_model_id);
     reach_copy_utf16(out_candidate->icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY,
                      entry->icon_ref[0] != 0 ? entry->icon_ref : entry->path);
+    reach_copy_utf16(out_candidate->publisher, REACH_SEARCH_RESULT_NAME_CAPACITY, entry->publisher);
     out_candidate->kind = entry->kind == REACH_SEARCH_NAME_SYSTEM_FILE
                               ? reach_search_classify_result(entry->path, 0)
                               : REACH_SEARCH_RESULT_APP;
@@ -198,6 +199,8 @@ int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint
     out_candidate->match_tier = (int32_t)tier;
     out_candidate->matched_alias = matched_alias;
     out_candidate->can_elevate = entry->can_elevate;
+    out_candidate->packaged = entry->packaged;
+    out_candidate->system_app = entry->system_app;
     out_candidate->pinned = suggestable && tier == REACH_SEARCH_MATCH_EXACT ? 1 : 0;
     return 1;
 }

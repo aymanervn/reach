@@ -77,9 +77,9 @@ extern "C"
                fabsf(a.width - b.width) < 0.5f && fabsf(a.height - b.height) < 0.5f;
     }
 
-    static inline float reach_nested_radius(float outer_radius, float gap)
+    static inline float reach_nested_radius(float outer_radius, float gap, float minimum)
     {
-        return fmaxf(0.0f, outer_radius - gap);
+        return fmaxf(minimum, outer_radius - gap);
     }
 
 #ifdef __cplusplus

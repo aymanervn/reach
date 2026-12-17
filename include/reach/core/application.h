@@ -41,6 +41,7 @@ extern "C"
         reach_application_identity identity;
         reach_application_launch_target launch;
         uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY];
+        uint16_t display_name[REACH_APPLICATION_TEXT_CAPACITY];
     } reach_application;
 
     int32_t reach_application_identity_matches(const reach_application_identity *a,

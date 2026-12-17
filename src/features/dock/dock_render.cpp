@@ -211,15 +211,20 @@ static void reach_dock_push_trigger_button(const reach_dock_render_input *input,
                                            reach_render_command_buffer *commands,
                                            float icon_box_size)
 {
+    const reach_dock_metrics &metrics = reach_dock_metrics_values;
     const reach_theme *theme = input->theme;
     reach_rect_f32 trigger_box =
         reach_dock_icon_box_for_slot(input->layout->trigger_button, icon_box_size);
+    float glyph_size = icon_box_size * metrics.trigger_glyph_scale;
+    reach_rect_f32 glyph_box = {trigger_box.x + (trigger_box.width - glyph_size) * 0.5f,
+                                trigger_box.y + (trigger_box.height - glyph_size) * 0.5f,
+                                glyph_size, glyph_size};
 
     int32_t feedback = input->click_feedback_index == input->trigger_feedback_index &&
                        reach_ui_color_feedback_begin(commands, REACH_DOCK_FEEDBACK_GROUP_ID,
                                                      trigger_box, theme->text.primary,
                                                      theme->surface.item, input->click_feedback);
-    reach_dock_push_vector_icon(commands, trigger_box, REACH_VECTOR_ICON_MENU,
+    reach_dock_push_vector_icon(commands, glyph_box, REACH_VECTOR_ICON_MENU,
                                 feedback ? reach_color{1, 1, 1, 1} : theme->text.primary);
     if (feedback)
         reach_render_command_buffer_end_group(commands);

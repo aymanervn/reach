@@ -46,6 +46,21 @@ static inline reach_rect_motion reach_launcher_body_motion(const reach_launcher_
     return bounds;
 }
 
+static inline const uint16_t *reach_launcher_category_label(size_t category)
+{
+    static const wchar_t *const labels[REACH_SEARCH_CATEGORY_COUNT] = {
+        L"All", L"Apps", L"Executables", L"Docs", L"Images", L"Video", L"Music", L"Files"};
+    REACH_ASSERT(category < REACH_SEARCH_CATEGORY_COUNT);
+    return reinterpret_cast<const uint16_t *>(
+        labels[category < REACH_SEARCH_CATEGORY_COUNT ? category : 0]);
+}
+
+static inline int32_t reach_launcher_message_row_visible(const reach_launcher_model *model)
+{
+    return model != nullptr && (model->search_error || model->category_empty) &&
+           model->result_count == 0 && model->query_length > 0;
+}
+
 static inline size_t reach_launcher_visible_result_count(const reach_launcher_model *model)
 {
     if (model == nullptr)
@@ -61,7 +76,8 @@ typedef enum reach_launcher_hit_type
 {
     REACH_LAUNCHER_HIT_NONE = 0,
     REACH_LAUNCHER_HIT_SEARCH_RESULT = 2,
-    REACH_LAUNCHER_HIT_SCROLLBAR = 3
+    REACH_LAUNCHER_HIT_SCROLLBAR = 3,
+    REACH_LAUNCHER_HIT_CATEGORY = 4
 } reach_launcher_hit_type;
 
 typedef struct reach_launcher_hit_result
@@ -74,7 +90,8 @@ typedef enum reach_launcher_action_type
 {
     REACH_LAUNCHER_ACTION_NONE = 0,
     REACH_LAUNCHER_ACTION_OPEN_RESULT = 2,
-    REACH_LAUNCHER_ACTION_REVEAL_RESULT = 3
+    REACH_LAUNCHER_ACTION_REVEAL_RESULT = 3,
+    REACH_LAUNCHER_ACTION_SELECT_CATEGORY = 4
 } reach_launcher_action_type;
 
 typedef struct reach_launcher_action

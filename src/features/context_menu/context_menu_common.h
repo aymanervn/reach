@@ -48,11 +48,13 @@ typedef struct reach_context_menu_preview_card
 {
     reach_window_id window;
     size_t index;
+    float slot_width;
     float source_width;
     float source_height;
     float header_height;
     float header_gap;
     reach_rect_motion motion;
+    reach_motion thumbnail_x;
     reach_motion size;
     reach_motion header_top;
     uint64_t render_id;
@@ -181,6 +183,7 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
 int32_t reach_context_menu_arrange_previews(reach_context_menu *menu,
                                             const reach_context_menu_open_context *ctx);
 int32_t reach_context_menu_settle_previews(reach_context_menu *menu);
+const uint16_t *reach_context_menu_command_shortcut(uint32_t command);
 const uint16_t *reach_context_menu_preview_icon_path(const reach_context_menu *menu,
                                                      reach_window_id window);
 reach_result reach_context_menu_render_previews(reach_context_menu *menu,

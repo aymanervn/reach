@@ -288,6 +288,7 @@ enum class reach_widget_control_slot
 {
     none,
     header_edges,
+    header_end,
     footer_buttons,
     footer_icons
 };
@@ -303,7 +304,7 @@ static constexpr reach_widget_controls reach_widgets_controls[REACH_MAX_DESKTOP_
     {},
     {},
     {REACH_WIDGET_CONTROL_MEDIA_PREVIOUS, 3, reach_widget_control_slot::footer_icons},
-    {REACH_WIDGET_CONTROL_CALENDAR_PREVIOUS, 2, reach_widget_control_slot::header_edges},
+    {REACH_WIDGET_CONTROL_CALENDAR_PREVIOUS, 2, reach_widget_control_slot::header_end},
     {REACH_WIDGET_CONTROL_STOPWATCH_START, 2, reach_widget_control_slot::footer_buttons},
     {REACH_WIDGET_CONTROL_POMODORO_START, 3, reach_widget_control_slot::footer_buttons},
 };
@@ -325,6 +326,14 @@ static reach_rect_f32 reach_widgets_control_bounds(const reach_widget_chrome &ch
         const float x =
             button == 0 ? chrome.header.x : chrome.header.x + chrome.header.width - edge_width;
         return {x, chrome.header.y, edge_width, chrome.header.height};
+    }
+    if (controls.slot == reach_widget_control_slot::header_end)
+    {
+        const float cell_width = 20.0f * scale;
+        const float gap = 4.0f * scale;
+        const float right = chrome.header.x + chrome.header.width;
+        const float x = button == 0 ? right - cell_width * 2.0f - gap : right - cell_width;
+        return {x, chrome.header.y, cell_width, chrome.header.height};
     }
     const auto &footer = chrome.footer;
     const float cell = footer.width / controls.count;
@@ -1375,20 +1384,34 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         int32_t shifted = (year * 12 + month - 1) + widgets->calendar_month_offset;
         year = shifted / 12;
         month = shifted % 12 + 1;
-        swprintf_s(buffer, L"%ls %d", months[month - 1], year);
-        auto month_title = title;
-        month_title.x += 20.0f * scale;
-        month_title.width -= 40.0f * scale;
-        reach_widgets_title(commands, actual, month_title,
-                            reinterpret_cast<const uint16_t *>(buffer), scale,
-                            REACH_TEXT_ALIGNMENT_CENTER, REACH_TEXT_SIZE_MEDIUM);
+        const uint16_t *month_label = reinterpret_cast<const uint16_t *>(months[month - 1]);
+        const float month_size = REACH_TEXT_SIZE_HEADING * scale;
+        const float arrows_span = 48.0f * scale;
+        const float header_avail = std::max(0.0f, title.width - arrows_span);
+        const float month_width =
+            std::min(header_avail,
+                     std::ceil(reach_text_width_or_estimate(text_measure, month_label, month_size,
+                                                            REACH_TEXT_WEIGHT_SEMIBOLD, 0.55f)));
+        reach_widgets_text(commands, {title.x, title.y, month_width, title.height}, month_label,
+                           month_size, REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary,
+                           REACH_TEXT_ALIGNMENT_LEADING);
+        const float year_x = title.x + month_width + 8.0f * scale;
+        const float year_width = std::max(0.0f, title.x + header_avail - year_x);
+        if (year_width > 0.0f)
+        {
+            swprintf_s(buffer, L"%d", year);
+            reach_widgets_text(commands, {year_x, title.y + 3.0f * scale, year_width, title.height},
+                               reinterpret_cast<const uint16_t *>(buffer),
+                               REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_NORMAL,
+                               actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
+        }
         reach_widgets_text(commands, reach_widgets_control_bounds(chrome, (int32_t)index, 0, scale),
-                           reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_MEDIUM * scale,
-                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary,
+                           reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_LARGE * scale,
+                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
                            REACH_TEXT_ALIGNMENT_CENTER);
         reach_widgets_text(commands, reach_widgets_control_bounds(chrome, (int32_t)index, 1, scale),
-                           reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_MEDIUM * scale,
-                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary,
+                           reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_LARGE * scale,
+                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
                            REACH_TEXT_ALIGNMENT_CENTER);
         const wchar_t *weekdays[7] = {L"S", L"M", L"T", L"W", L"T", L"F", L"S"};
         float cell_width = body.width / 7.0f;
@@ -1396,36 +1419,52 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         int32_t first_weekday = reach_widgets_month_weekday(year, month);
         for (int32_t column = 0; column < 7; ++column)
         {
+            const bool weekend = column == 0 || column == 6;
             reach_rect_f32 cell = {body.x + column * cell_width, body.y + 3.0f * scale, cell_width,
                                    22.0f * scale};
             reach_widgets_text(commands, cell, reinterpret_cast<const uint16_t *>(weekdays[column]),
                                REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
-                               actual->text.primary);
+                               weekend ? actual->text.tertiary : actual->text.secondary,
+                               REACH_TEXT_ALIGNMENT_CENTER);
         }
         int32_t days = reach_widgets_days_in_month(year, month);
-        for (int32_t day = 1; day <= days; ++day)
+        int32_t prev_year = month == 1 ? year - 1 : year;
+        int32_t prev_month = month == 1 ? 12 : month - 1;
+        int32_t prev_days = reach_widgets_days_in_month(prev_year, prev_month);
+        const float today_diameter =
+            std::max(0.0f, std::min(28.0f * scale, std::min(cell_height - 2.0f * scale,
+                                                            cell_width - 2.0f * scale)));
+        for (int32_t slot = 0; slot < 42; ++slot)
         {
-            int32_t slot = first_weekday + day - 1;
             int32_t row = slot / 7;
             int32_t column = slot % 7;
+            int32_t day_offset = slot - first_weekday + 1;
+            const bool in_month = day_offset >= 1 && day_offset <= days;
+            int32_t display_day =
+                in_month ? day_offset
+                         : (day_offset < 1 ? prev_days + day_offset : day_offset - days);
+            const bool today = in_month && widgets->calendar_month_offset == 0 &&
+                               day_offset == widgets->clock_snapshot.day;
+            const bool weekend = column == 0 || column == 6;
             reach_rect_f32 cell = {body.x + column * cell_width,
-                                   body.y + 29.0f * scale + row * cell_height,
-                                   cell_width - 3.0f * scale, cell_height - 3.0f * scale};
-            const bool today =
-                widgets->calendar_month_offset == 0 && day == widgets->clock_snapshot.day;
-            if (today)
+                                   body.y + 29.0f * scale + row * cell_height, cell_width,
+                                   cell_height};
+            if (today && today_diameter > 0.0f)
             {
-                reach_widgets_rect(commands, cell, widget_control_radius_dp * scale,
-                                   actual->accent.fill);
+                reach_rect_f32 circle = {cell.x + (cell.width - today_diameter) * 0.5f,
+                                         cell.y + (cell.height - today_diameter) * 0.5f,
+                                         today_diameter, today_diameter};
+                reach_widgets_rect(commands, circle, today_diameter * 0.5f, actual->accent.fill);
             }
-            swprintf_s(buffer, L"%d", day);
-            reach_widgets_text(commands,
-                               {cell.x + 7.0f * scale, cell.y + 5.0f * scale,
-                                cell.width - 8.0f * scale, cell.height - 4.0f * scale},
-                               reinterpret_cast<const uint16_t *>(buffer),
-                               REACH_TEXT_SIZE_SMALL * scale,
-                               today ? REACH_TEXT_WEIGHT_SEMIBOLD : REACH_TEXT_WEIGHT_NORMAL,
-                               actual->text.primary);
+            reach_color day_color =
+                today ? actual->text.primary
+                      : (!in_month ? actual->text.quaternary
+                                   : (weekend ? actual->text.secondary : actual->text.primary));
+            swprintf_s(buffer, L"%d", display_day);
+            reach_widgets_text(commands, cell, reinterpret_cast<const uint16_t *>(buffer),
+                               REACH_TEXT_SIZE_MEDIUM * scale,
+                               today ? REACH_TEXT_WEIGHT_BOLD : REACH_TEXT_WEIGHT_NORMAL, day_color,
+                               REACH_TEXT_ALIGNMENT_CENTER);
         }
         return;
     }
@@ -1534,13 +1573,13 @@ static bool reach_widgets_square_face(size_t index)
     return index == REACH_WIDGET_SQUARE_TIME;
 }
 
-static float reach_widgets_square_edge(reach_rect_f32 card, float card_radius, float unit,
-                                       double degrees)
+static float reach_widgets_square_edge(reach_rect_f32 card, float card_radius, float radius_min,
+                                       float unit, double degrees)
 {
     const float gap = 7.0f * unit;
     const double half_x = card.width * 0.5 - gap;
     const double half_y = card.height * 0.5 - gap;
-    const double corner = reach_nested_radius(card_radius, gap);
+    const double corner = reach_nested_radius(card_radius, gap, radius_min);
     const double radians = degrees * 3.14159265358979323846 / 180.0;
     const double x = std::fabs(std::sin(radians));
     const double y = std::fabs(std::cos(radians));
@@ -1566,7 +1605,9 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
         const bool hour = mark % 5 == 0;
         const double degrees = mark * 6.0;
         const float outer =
-            square ? reach_widgets_square_edge(card, card_radius, unit, degrees) : 70.0f * unit;
+            square ? reach_widgets_square_edge(
+                         card, card_radius, theme->radius_min * widgets->dpi_scale, unit, degrees)
+                   : 70.0f * unit;
         const float inner = square ? (hour ? 58.0f * unit : outer - 8.0f * unit) : 65.0f * unit;
         reach_widgets_stroke(commands, reach_widgets_polar(center, inner, degrees),
                              reach_widgets_polar(center, outer, degrees),
@@ -1742,8 +1783,8 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             (widgets->glass_mask & (1u << index)) != 0 ? actual->glass : reach_glass{};
         reach_widgets_card(commands, actual, rect, card_radius, scale, glass);
         const auto inner = reach_theme_border_content_rect(actual, scale, rect);
-        const float inner_radius =
-            reach_nested_radius(card_radius, reach_theme_border_thickness(actual, scale));
+        const float inner_radius = reach_nested_radius(
+            card_radius, reach_theme_border_thickness(actual, scale), actual->radius_min * scale);
         const bool has_artwork =
             index == REACH_WIDGET_NOW_PLAYING && widgets->media_snapshot.cover_image_id != 0;
         reach_render_command_buffer_set_scissor(
@@ -1759,8 +1800,11 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             artwork.glass = glass;
             (void)reach_now_playing_artwork_build_render_commands(&artwork, commands);
         }
-        reach_widgets_decorate(commands, inner, inner_radius, actual->accent.tint,
-                               actual->accent.faint, has_artwork ? reach_glass{} : glass);
+        if ((widgets->glass_mask & (1u << index)) == 0)
+        {
+            reach_widgets_decorate(commands, inner, inner_radius, actual->accent.tint,
+                                   actual->accent.faint, reach_glass{});
+        }
         reach_render_command_buffer_clear_scissor(commands);
         const auto chrome =
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));

@@ -1547,8 +1547,9 @@ reach_quick_settings_build_render_commands(const reach_quick_settings_render_inp
         viewport_bottom =
             reach_motion_affine(&input->surface_motion.height, -1, body_bounds.height);
     const reach_rect_f32 &interior = input->layout.interior;
-    float interior_radius = reach_nested_radius(
-        reach_popup_radius_scaled(&input->theme, input->dpi_scale), interior.x - body_bounds.x);
+    float interior_radius =
+        reach_nested_radius(reach_popup_radius_scaled(&input->theme, input->dpi_scale),
+                            interior.x - body_bounds.x, input->theme.radius_min * input->dpi_scale);
     if (reach_quick_settings_declare_group(commands, 1, 7, interior, interior, nullptr,
                                            &viewport_bottom, nullptr, true,
                                            interior_radius) != REACH_OK ||

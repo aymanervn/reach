@@ -154,10 +154,6 @@ extern "C"
         reach_color top_bar_battery_low_fill;
         reach_color top_bar_battery_saver_fill;
         reach_color top_bar_battery_charging_fill;
-        reach_color top_bar_cpu_text;
-        reach_color top_bar_memory_text;
-        reach_color top_bar_download_text;
-        reach_color top_bar_upload_text;
         reach_color dock_fallback_icon_background;
         reach_color bar_fallback_icon_text;
         reach_color widgets_artwork_overlay;
@@ -171,6 +167,7 @@ extern "C"
         reach_color settings_window_minimize_hover_background;
         reach_color settings_avatar_border;
 
+        float radius_min;
         float radius_small;
         float radius_medium;
         float radius_large;
@@ -182,8 +179,6 @@ extern "C"
         float icon_box_corner_radius_ratio;
         float icon_box_corner_radius_max;
         float tray_slot_size_ratio;
-        float bar_separator_dot_size;
-        float bar_separator_dot_gap;
         float now_playing_width;
         float now_playing_padding;
         float now_playing_gap;

@@ -237,7 +237,7 @@ int main()
     pointer.kind = REACH_POINTER_EVENT_UP;
     capsule_ops->handle_pointer(capsule, &pointer, &pointer_result);
     failed += expect(pointer_result.action.kind == REACH_FEATURE_ACTION_REVEAL_TARGET);
-    failed += expect(pointer_result.action.target.kind == REACH_FEATURE_TARGET_NONE);
+    failed += expect(pointer_result.action.target.kind == REACH_FEATURE_TARGET_PATH);
 
     pointer.kind = REACH_POINTER_EVENT_DOWN;
     pointer.y = (int32_t)(expansion_layout.search_result_items.y + result_row_height * 0.5f);

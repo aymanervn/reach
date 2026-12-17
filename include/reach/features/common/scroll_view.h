@@ -105,6 +105,10 @@ extern "C"
                                                            float pitch, size_t item_count,
                                                            size_t visible_count, size_t overscan,
                                                            size_t capacity);
+    reach_scroll_view_window
+    reach_scroll_view_offset_window(const reach_scroll_view *view, const float *item_tops,
+                                    size_t item_count, float item_extent, float viewport_extent,
+                                    float overscan_extent, size_t capacity);
 
     int32_t reach_scroll_view_has_scrollbar(const reach_scroll_view *view);
     reach_rect_f32 reach_scroll_view_thumb_at(const reach_scroll_view *view, double now_seconds);

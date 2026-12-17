@@ -59,7 +59,6 @@ extern "C"
         reach_rect_f32 power_button;
         reach_rect_f32 clock_time;
         reach_rect_f32 clock_date;
-        reach_rect_f32 now_playing_separator;
         reach_rect_f32 now_playing;
         reach_rect_f32 current_app_icon;
         reach_rect_f32 current_app_text;
@@ -67,7 +66,6 @@ extern "C"
         reach_rect_f32 tray_icons[REACH_TOP_BAR_MAX_TRAY_ICONS];
         size_t tray_icon_count;
         reach_rect_f32 tray_overflow_button;
-        reach_rect_f32 tray_separator;
         reach_rect_f32 quick_settings_button;
         reach_rect_f32 network_icon;
         reach_rect_f32 network_label;

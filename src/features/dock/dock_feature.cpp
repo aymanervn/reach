@@ -1744,7 +1744,25 @@ int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float
         reach_copy_utf16(out_request->windows[index].title, REACH_MENU_TEXT_CAPACITY,
                          item_windows[index].title);
     }
-    reach_copy_path_stem_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY, out_request->path);
+    if (item->pinned && out_request->launch_kind == REACH_APPLICATION_LAUNCH_SHORTCUT &&
+        out_request->path[0] != 0)
+    {
+        reach_copy_path_stem_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY, out_request->path);
+    }
+    else if (item->application.display_name[0] != 0)
+    {
+        reach_copy_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
+                         item->application.display_name);
+    }
+    else
+    {
+        const uint16_t *fallback =
+            out_request->path[0] != 0
+                ? out_request->path
+                : reach_application_identity_primary_runtime_path(&item->application.identity);
+        reach_copy_path_stem_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
+                                   fallback != nullptr ? fallback : (const uint16_t *)L"");
+    }
 
     reach_rect_f32 anchor = {};
     float bar_edge_y = 0.0f;

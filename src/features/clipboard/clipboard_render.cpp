@@ -695,7 +695,8 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
     interior.bounds = {0.0f, 0.0f, width, height};
     interior.clip = interior.bounds;
     interior.has_clip = 1;
-    interior.clip_radius = reach_nested_radius(radius, border_thickness);
+    interior.clip_radius =
+        reach_nested_radius(radius, border_thickness, theme->radius_min * input->dpi_scale);
     interior.clip_uniform_radius = interior.clip_radius > 0.0f ? 1 : 0;
     reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_LEFT], border_thickness);
     reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_RIGHT], border_thickness);

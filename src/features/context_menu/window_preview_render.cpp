@@ -110,7 +110,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         text.type = REACH_RENDER_COMMAND_TEXT;
         text.rect = {0, 0, ceilf(layout.label_width) + 1, layout.label_height};
         text.color = theme->text.primary;
-        text.text_size = reach_context_menu_text_size * scale;
+        text.text_size = reach_context_menu_label_text_size * scale;
         text.text_weight = REACH_TEXT_WEIGHT_NORMAL;
         text.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
         text.text_ellipsis = 1;
@@ -126,13 +126,13 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         const auto &card = layout.cards[visible];
         float header = card.header_height, border = layout.border;
         float thumbnail_y = header + card.header_gap;
-        float close_width = fminf(header, card.source_width);
+        float close_width = fminf(header, card.slot_width);
         float close_radius = fminf(theme->radius_small * card_scale, header * .4f);
         float glyph = close_width * .32f;
         int32_t interactive =
             state.hovered_index == card.index || state.close_hovered_index == card.index;
         float title_maximum =
-            fmaxf(0, card.source_width - (interactive ? close_width + 4 * card_scale : 0));
+            fmaxf(0, card.slot_width - (interactive ? close_width + 4 * card_scale : 0));
         const auto *label = state.item_titles[card.index][0] ? state.item_titles[card.index]
                                                              : (const uint16_t *)L"App";
         uint64_t icon = 0;
@@ -143,15 +143,15 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
             icon =
                 path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;
         }
-        reach_rect_f32 close_rect = {card.source_width - close_width * .9f, header * .1f,
+        reach_rect_f32 close_rect = {card.slot_width - close_width * .9f, header * .1f,
                                      close_width * .8f, header * .8f};
-        reach_rect_f32 glyph_rect = {card.source_width - close_width * .66f,
+        reach_rect_f32 glyph_rect = {card.slot_width - close_width * .66f,
                                      header * .5f - close_width * .16f, glyph, glyph};
 
         reach_render_group frame = {};
         frame.parent_id = body.id;
         float pad = ceilf(border) + 1;
-        frame.bounds = {-pad, 0, ceilf(card.source_width + pad * 2),
+        frame.bounds = {-pad, 0, ceilf(card.slot_width + pad * 2),
                         ceilf(thumbnail_y + card.source_height + pad)};
         frame.x = card.motion.x;
         frame.y = card.header_top;
@@ -174,7 +174,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         {
             reach_render_command image = {};
             image.type = REACH_RENDER_COMMAND_ICON;
-            image.rect = {(card.source_width - icon_size) * .5f,
+            image.rect = {(card.slot_width - icon_size) * .5f,
                           thumbnail_y + (card.source_height - icon_size) * .5f, icon_size,
                           icon_size};
             image.icon_id = icon;
@@ -187,7 +187,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
             text.type = REACH_RENDER_COMMAND_TEXT;
             text.rect = {0, 0, title_maximum, header};
             text.color = theme->text.primary;
-            text.text_size = reach_context_menu_text_size * card_scale;
+            text.text_size = reach_context_menu_label_text_size * card_scale;
             text.text_weight = REACH_TEXT_WEIGHT_NORMAL;
             text.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
             text.text_ellipsis = 1;
@@ -203,7 +203,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         reach_render_group reveal = {};
         reveal.id = card.render_id + 12;
         reveal.parent_id = frame.id;
-        reveal.bounds = {0, 0, ceilf(card.source_width), ceilf(header)};
+        reveal.bounds = {0, 0, ceilf(card.slot_width), ceilf(header)};
         reveal.opacity = hover;
         result = reach_render_command_buffer_begin_group(out, &reveal);
         reach_render_command_buffer_end_group(out);

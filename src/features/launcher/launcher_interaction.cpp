@@ -35,17 +35,32 @@ reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *st
         return hit;
     }
 
+    for (size_t category = 0; category < REACH_SEARCH_CATEGORY_COUNT; ++category)
+    {
+        if (reach_launcher_rect_contains(layout->category_pills[category], x, y))
+        {
+            hit.type = REACH_LAUNCHER_HIT_CATEGORY;
+            hit.index = category;
+            return hit;
+        }
+    }
+
     if (reach_launcher_rect_contains(layout->search_result_items, x, y))
     {
-        hit.type = REACH_LAUNCHER_HIT_SEARCH_RESULT;
-        float local_y = (float)y - layout->search_result_items.y;
-        size_t visible_count = reach_launcher_visible_result_count(model);
-        float row_height =
-            visible_count > 0 ? layout->search_result_items.height / (float)visible_count : 0.0f;
-        size_t visible_index =
-            row_height > 0.0f && local_y > 0.0f ? (size_t)(local_y / row_height) : 0;
-        size_t index = reach_launcher_result_scroll_offset_state(state) + visible_index;
-        hit.index = index < model->result_count ? index : REACH_SEARCH_MAX_RESULTS;
+        float scale = state->scroll.config.unit > 0.0f ? state->scroll.config.unit : 1.0f;
+        float scroll_dp = reach_scroll_view_position(&state->scroll);
+        float content_y_dp = ((float)y - layout->search_result_items.y) / scale + scroll_dp;
+        for (size_t index = 0; index < model->result_count; ++index)
+        {
+            float row_top = model->results[index].y_dp;
+            if (content_y_dp >= row_top && content_y_dp < row_top + REACH_LAUNCHER_ROW_HEIGHT_DP)
+            {
+                hit.type = REACH_LAUNCHER_HIT_SEARCH_RESULT;
+                hit.index = index;
+                return hit;
+            }
+        }
+        return hit;
     }
     return hit;
 }
@@ -56,6 +71,13 @@ static uint64_t reach_launcher_pressable_target(const reach_launcher *launcher,
                                                 reach_launcher_hit_result hit,
                                                 reach_pointer_button button)
 {
+    if (state != nullptr && hit.type == REACH_LAUNCHER_HIT_CATEGORY &&
+        hit.index < REACH_SEARCH_CATEGORY_COUNT && button == REACH_POINTER_BUTTON_PRIMARY)
+    {
+        return (static_cast<uint64_t>(hit.type) << 56) |
+               (static_cast<uint64_t>(reach_launcher_search_generation(launcher)) << 24) |
+               static_cast<uint32_t>(hit.index);
+    }
     if (state != nullptr && hit.type == REACH_LAUNCHER_HIT_SEARCH_RESULT &&
         hit.index < state->model.result_count &&
         (button == REACH_POINTER_BUTTON_PRIMARY || button == REACH_POINTER_BUTTON_SECONDARY))
@@ -137,7 +159,11 @@ void reach_launcher_pointer_down(reach_launcher *launcher, int32_t x, int32_t y,
     {
         reach_pressable_result pressable = {};
         reach_pressable_feedback_style feedback = reach_launcher_pressable_feedback(launcher);
-        reach_pressable_press(&state->pressable, button, target, hit.index, &feedback, &pressable);
+        size_t feedback_index = hit.type == REACH_LAUNCHER_HIT_CATEGORY
+                                    ? REACH_SEARCH_MAX_RESULTS + hit.index
+                                    : hit.index;
+        reach_pressable_press(&state->pressable, button, target, feedback_index, &feedback,
+                              &pressable);
         reach_launcher_apply_pressable_result(&pressable, out);
         out->handled = 1;
     }

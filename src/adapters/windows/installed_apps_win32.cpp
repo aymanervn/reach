@@ -268,9 +268,7 @@ reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_
         return REACH_ERROR;
     }
 
-    const auto packages = include_management
-                              ? reach_windows_read_packages()
-                              : std::unordered_map<std::wstring, reach_windows_package_info>{};
+    const auto packages = reach_windows_read_packages();
     std::vector<reach_installed_app> found;
     IShellItem *item = nullptr;
     while (items->Next(1, &item, nullptr) == S_OK)
@@ -294,7 +292,7 @@ reach_result reach_windows_collect_installed_apps(reach_installed_app_list *out_
                 entry.can_open = 1;
                 entry.can_elevate = reach_windows_shell_app_can_elevate(item2);
                 reach_windows_fill_package_fields(&entry, packages);
-                if (entry.kind == REACH_INSTALLED_APP_PACKAGED)
+                if (include_management && entry.kind == REACH_INSTALLED_APP_PACKAGED)
                 {
                     entry.can_uninstall = reach_windows_shell_item_has_verb(item, L"uninstall");
                 }

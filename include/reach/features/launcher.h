@@ -41,6 +41,7 @@ extern "C"
         const reach_theme *theme;
         reach_rect_f32 monitor_bounds;
         float dpi_scale;
+        reach_text_measure_port text_measure;
     } reach_launcher_arrange_context;
 
     int32_t reach_launcher_arrange(reach_launcher *launcher,
@@ -84,6 +85,8 @@ extern "C"
         reach_motion press_feedback;
         size_t press_index;
         int32_t has_press;
+        size_t press_category;
+        int32_t has_category_press;
         reach_motion hover_opacity;
         size_t hover_index;
         int32_t has_hover;
@@ -103,6 +106,7 @@ extern "C"
         int32_t completion_visible;
         int32_t completion_replaces_query;
         int32_t suggestion_elevates;
+        int32_t show_full_paths;
         reach_text_measure_port text_measure;
     } reach_launcher_render_input;
 

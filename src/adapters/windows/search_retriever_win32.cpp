@@ -5,6 +5,7 @@
 #include "retriever.h"
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <new>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <vector>
 
 static const uint32_t REACH_RETRIEVER_REQUEST_CAP = 512;
+static const uint32_t REACH_RETRIEVER_CATEGORY_REQUEST_CAP = 8192;
 static const size_t REACH_RETRIEVER_CANDIDATE_CAP = 1024;
 static const uint64_t REACH_RETRIEVER_QUERY_BUDGET_MS = 3000;
 static const DWORD REACH_RETRIEVER_BUSY_WAIT_MS = 1000;
@@ -213,7 +215,7 @@ static int32_t reach_retriever_read_chunk(reach_search_provider *provider, char 
 }
 
 static void reach_search_add_candidate(std::vector<reach_search_candidate> *candidates,
-                                       const uint16_t *path)
+                                       const uint16_t *path, reach_search_category category)
 {
     if (path == nullptr || path[0] == 0 || candidates->size() >= REACH_RETRIEVER_CANDIDATE_CAP)
     {
@@ -225,24 +227,29 @@ static void reach_search_add_candidate(std::vector<reach_search_candidate> *cand
         return;
     }
 
-    for (const reach_search_candidate &candidate : *candidates)
-    {
-        if (reach_path_equals(candidate.path, path) && candidate.arguments[0] == 0)
-        {
-            return;
-        }
-    }
-
     reach_search_candidate candidate = {};
     reach_copy_utf16(candidate.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
     reach_copy_utf16(candidate.name, REACH_SEARCH_RESULT_NAME_CAPACITY,
                      reach_search_file_name(path));
     candidate.is_directory = 0;
     candidate.kind = reach_search_classify_result(candidate.path, 0);
+    if (!reach_search_category_includes(category, &candidate))
+    {
+        return;
+    }
+
+    for (const reach_search_candidate &listed : *candidates)
+    {
+        if (reach_path_equals(listed.path, path) && listed.arguments[0] == 0)
+        {
+            return;
+        }
+    }
     candidates->push_back(candidate);
 }
 
 static void reach_retriever_accept_line(const char *line, size_t length,
+                                        reach_search_category category,
                                         std::vector<reach_search_candidate> *candidates)
 {
     if (length == 0 || line[0] == '*' || line[0] == '!')
@@ -259,11 +266,12 @@ static void reach_retriever_accept_line(const char *line, size_t length,
         return;
     }
     path[converted] = 0;
-    reach_search_add_candidate(candidates, path);
+    reach_search_add_candidate(candidates, path, category);
 }
 
 static reach_result reach_retriever_collect(reach_search_provider *provider, const char *mode,
-                                            const char *query_utf8, uint64_t deadline_ms,
+                                            const char *query_utf8, reach_search_category category,
+                                            uint64_t deadline_ms,
                                             std::vector<reach_search_candidate> *candidates)
 {
     if (!reach_retriever_connect(provider))
@@ -272,8 +280,11 @@ static reach_result reach_retriever_collect(reach_search_provider *provider, con
     }
 
     char request[RTV_MAX_LINE] = {};
-    int request_length = snprintf(request, sizeof(request), "S %s %u %s\n", mode,
-                                  REACH_RETRIEVER_REQUEST_CAP, query_utf8);
+    uint32_t request_cap = category == REACH_SEARCH_CATEGORY_ALL
+                               ? REACH_RETRIEVER_REQUEST_CAP
+                               : REACH_RETRIEVER_CATEGORY_REQUEST_CAP;
+    int request_length =
+        snprintf(request, sizeof(request), "S %s %u %s\n", mode, request_cap, query_utf8);
     if (request_length <= 0 || (size_t)request_length >= sizeof(request))
     {
         return REACH_INVALID_ARGUMENT;
@@ -322,13 +333,14 @@ static reach_result reach_retriever_collect(reach_search_provider *provider, con
             {
                 return REACH_OK;
             }
-            reach_retriever_accept_line(line_start, line_length, candidates);
+            reach_retriever_accept_line(line_start, line_length, category, candidates);
         }
     }
 }
 
 static reach_result reach_search_retriever_query(reach_search_provider *provider,
-                                                 const uint16_t *query)
+                                                 const uint16_t *query,
+                                                 reach_search_category category)
 {
     if (provider == nullptr || query == nullptr)
     {
@@ -358,17 +370,17 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
 
     if (modes & REACH_RETRIEVER_MODE_NAME)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "name", query_utf8, deadline_ms,
+        any_pass_ok |= reach_retriever_collect(provider, "name", query_utf8, category, deadline_ms,
                                                &candidates) == REACH_OK;
     }
     if (modes & REACH_RETRIEVER_MODE_PATH)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "path", query_utf8, deadline_ms,
+        any_pass_ok |= reach_retriever_collect(provider, "path", query_utf8, category, deadline_ms,
                                                &candidates) == REACH_OK;
     }
     if (modes & REACH_RETRIEVER_MODE_REGEX)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "regex", query_utf8, deadline_ms,
+        any_pass_ok |= reach_retriever_collect(provider, "regex", query_utf8, category, deadline_ms,
                                                &candidates) == REACH_OK;
     }
 
@@ -379,6 +391,9 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
 
     size_t count = reach_search_rank_candidates(query, candidates.data(), candidates.size(),
                                                 REACH_SEARCH_MAX_RESULTS);
+    wchar_t windows_directory[MAX_PATH] = {};
+    (void)GetWindowsDirectoryW(windows_directory, MAX_PATH);
+    size_t win_len = wcslen(windows_directory);
     provider->result_count = count;
     for (size_t index = 0; index < count; ++index)
     {
@@ -389,6 +404,25 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
             attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         provider->results[index].kind = reach_search_classify_result(
             provider->results[index].path, provider->results[index].is_directory);
+        if (win_len > 0 &&
+            _wcsnicmp(reinterpret_cast<LPCWSTR>(provider->results[index].path), windows_directory,
+                      win_len) == 0 &&
+            (provider->results[index].path[win_len] == 0 ||
+             provider->results[index].path[win_len] == '\\' ||
+             provider->results[index].path[win_len] == '/'))
+        {
+            provider->results[index].system_app = 1;
+        }
+        SHFILEINFOW shfi = {};
+        DWORD file_attrs = provider->results[index].is_directory ? FILE_ATTRIBUTE_DIRECTORY
+                                                                 : FILE_ATTRIBUTE_NORMAL;
+        if (SHGetFileInfoW(reinterpret_cast<LPCWSTR>(provider->results[index].path), file_attrs,
+                           &shfi, sizeof(shfi), SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES) != 0 &&
+            shfi.szTypeName[0] != 0)
+        {
+            reach_copy_utf16(provider->results[index].type_name, REACH_SEARCH_RESULT_NAME_CAPACITY,
+                             reinterpret_cast<const uint16_t *>(shfi.szTypeName));
+        }
     }
 
     return REACH_OK;
@@ -423,8 +457,11 @@ static reach_result reach_search_retriever_result_at(const reach_search_provider
                      candidate->arguments);
     reach_copy_utf16(out_result->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
                      candidate->app_user_model_id);
+    reach_copy_utf16(out_result->type_name, REACH_SEARCH_RESULT_NAME_CAPACITY,
+                     candidate->type_name);
     out_result->kind = candidate->kind;
     out_result->is_directory = candidate->is_directory;
+    out_result->system_app = candidate->system_app;
     out_result->score = candidate->score;
     return REACH_OK;
 }

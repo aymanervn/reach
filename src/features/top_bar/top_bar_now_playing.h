@@ -46,6 +46,7 @@ typedef struct reach_top_bar_now_playing_render_input
     const reach_top_bar_now_playing_layout *layout;
     float dpi_scale;
     int32_t animate_text;
+    int32_t surface_chip_background;
     reach_motion marquee;
 } reach_top_bar_now_playing_render_input;
 
@@ -54,6 +55,7 @@ typedef struct reach_top_bar_now_playing_render_context
     const reach_theme *theme;
     float dpi_scale;
     int32_t animate_text;
+    int32_t surface_chip_background;
 } reach_top_bar_now_playing_render_context;
 
 reach_result reach_top_bar_now_playing_create(reach_top_bar_now_playing **out_now_playing);

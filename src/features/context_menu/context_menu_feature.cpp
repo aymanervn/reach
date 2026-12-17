@@ -124,6 +124,19 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
     return (const uint16_t *)L"";
 }
 
+const uint16_t *reach_context_menu_command_shortcut(uint32_t command)
+{
+    if (command == REACH_CONTEXT_MENU_COMMAND_TASK_MANAGER)
+    {
+        return (const uint16_t *)L"Ctrl Shift Esc";
+    }
+    if (command == REACH_CONTEXT_MENU_COMMAND_POWER_LOCK)
+    {
+        return (const uint16_t *)L"Win L";
+    }
+    return nullptr;
+}
+
 enum
 {
     REACH_CONTEXT_MENU_PRESSABLE_BACKGROUND = 1,
@@ -339,7 +352,19 @@ static void reach_context_menu_place(reach_context_menu_state *state,
                 &ctx->text_measure, reach_context_menu_command_text(state->item_commands[index]),
                 reach_context_menu_text_size * scale, REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
             1.0f;
-        item_width = fmaxf(item_width, (lead + reach_context_menu_item_inset) * scale + text);
+        const uint16_t *shortcut = reach_context_menu_command_shortcut(state->item_commands[index]);
+        float shortcut_width = 0.0f;
+        if (shortcut != nullptr && shortcut[0] != 0)
+        {
+            shortcut_width =
+                reach_context_menu_shortcut_gap * scale +
+                ceilf(reach_text_width_or_estimate(&ctx->text_measure, shortcut,
+                                                   reach_context_menu_shortcut_text_size * scale,
+                                                   REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+                1.0f;
+        }
+        item_width = fmaxf(item_width,
+                           (lead + reach_context_menu_item_inset) * scale + text + shortcut_width);
     }
     float popup_width = item_width + (padding + border_thickness) * 2.0f;
     if (state->power_open)

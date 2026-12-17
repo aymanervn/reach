@@ -23,7 +23,7 @@ extern "C"
     reach_result reach_search_service_refresh_names(reach_search_service *service);
 
     reach_result reach_search_service_submit(reach_search_service *service, const uint16_t *query,
-                                             uint32_t generation);
+                                             reach_search_category category, uint32_t generation);
 
     void reach_search_service_cancel(reach_search_service *service);
 
