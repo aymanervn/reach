@@ -32,7 +32,7 @@
 - Text and glyph-like shapes are solid colors at full opacity at rest: one OKLCH lightness per level per mode in `TEXT_LEVELS`, never an alpha. Opacity changes only as a transition (fades, reveals), never as a resting color.
 - A new color is discussed with the maintainer first; the theme stays small.
 - Areas behind content use `FILL` at a per-mode strength from `FILL_STRENGTHS` (`fill` roles). Knobs are pure white.
-- Opaque surfaces draw dividers with `divider`; glass surfaces and dividers inside filled or accent controls use `text.quaternary` (`reach_ui_separator_color`).
+- Separators are the opaque `border` role at 1 display pixel (`reach_ui_separator_color`, `reach_ui_horizontal_separator_bounds`, `reach_ui_vertical_separator_bounds`).
 - Exception: Analog time's and Square time's minute ticks use the opaque `border` role instead of a text strength; their hour ticks stay `text.primary` (`reach_widgets_analog_face`).
 - Colors come from the nine families in `HUE_FAMILIES`, each with one hue and deep, bright and ink levels. Fills use deep in dark mode and bright in light mode; colored marks the reverse; small colored text in light mode uses ink. Red buttons with white glyphs stay deep in both modes.
 - Accent washes use one of `ACCENT_STRENGTHS` (faint, tint, selection, muted) on the resolved accent fill or text; `reach_theme_resolve` derives the `accent` roles, and controls take any blend amount from the theme (`accent.tint_amount`, passed as `reach_ui_selection_item_style.selected_tint`).
