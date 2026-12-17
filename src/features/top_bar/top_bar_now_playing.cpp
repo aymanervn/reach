@@ -7,10 +7,9 @@
 #include <string.h>
 #include <new>
 
-static const float REACH_NOW_PLAYING_ICON_X_DP = 7.0f;
 static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 14.0f;
 static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 16.0f;
-static const float REACH_NOW_PLAYING_TEXT_X_DP = 26.0f;
+static const float REACH_NOW_PLAYING_ICON_TEXT_GAP_DP = 5.0f;
 static const float REACH_NOW_PLAYING_MAX_TEXT_DP = 220.0f;
 static const float REACH_NOW_PLAYING_RIGHT_PAD_DP = 10.0f;
 static const float REACH_NOW_PLAYING_CONTROLS_EXTRA_DP = 62.0f;
@@ -129,6 +128,17 @@ void reach_top_bar_now_playing_model_init(reach_top_bar_now_playing_model *model
     }
 }
 
+static float reach_top_bar_now_playing_icon_pad(float height, float icon_size)
+{
+    return fmaxf(0.0f, (height - icon_size) * 0.5f);
+}
+
+static float reach_top_bar_now_playing_default_height(float scale)
+{
+    return reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_SPLIT).height *
+           reach_top_bar_metrics_values.tray_background_scale * scale;
+}
+
 float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_playing_model *model,
                                                     const reach_theme *theme, float dpi_scale,
                                                     int32_t hovered,
@@ -136,6 +146,10 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
 {
     (void)theme;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
+    float icon_pad = reach_top_bar_now_playing_icon_pad(
+        reach_top_bar_now_playing_default_height(scale), icon_size);
+    float text_offset = icon_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
     if (model == nullptr || !model->visible)
     {
         if (!hovered)
@@ -145,7 +159,7 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
         float label_w = reach_top_bar_now_playing_measure(
             text_measure, reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_IDLE_LABEL),
             REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL);
-        return (REACH_NOW_PLAYING_TEXT_X_DP + REACH_NOW_PLAYING_RIGHT_PAD_DP) * scale + label_w;
+        return text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + label_w;
     }
     float artist_w = 0.0f;
     float sep_w = 0.0f;
@@ -153,7 +167,7 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
     float text_w = 0.0f;
     reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &sep_w, &title_w,
                                            &text_w);
-    float resting = (REACH_NOW_PLAYING_TEXT_X_DP + REACH_NOW_PLAYING_RIGHT_PAD_DP) * scale + text_w;
+    float resting = text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + text_w;
     return hovered ? resting + REACH_NOW_PLAYING_CONTROLS_EXTRA_DP * scale : resting;
 }
 
@@ -182,12 +196,12 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
             return layout;
         }
         float glyph = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
+        float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, glyph);
         layout.cover =
-            reach_top_bar_now_playing_rect(bounds.x + REACH_NOW_PLAYING_ICON_X_DP * scale,
-                                           bounds.y + (bounds.height - glyph) * 0.5f, glyph, glyph);
-        float text_x = bounds.x + REACH_NOW_PLAYING_TEXT_X_DP * scale;
-        float text_w =
-            bounds.width - (REACH_NOW_PLAYING_TEXT_X_DP + REACH_NOW_PLAYING_RIGHT_PAD_DP) * scale;
+            reach_top_bar_now_playing_rect(bounds.x + icon_pad, bounds.y + icon_pad, glyph, glyph);
+        float text_offset = icon_pad + glyph + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+        float text_x = bounds.x + text_offset;
+        float text_w = bounds.width - text_offset - REACH_NOW_PLAYING_RIGHT_PAD_DP * scale;
         if (text_w > 0.0f)
         {
             layout.text = reach_top_bar_now_playing_rect(text_x, bounds.y, text_w, bounds.height);
@@ -196,9 +210,10 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
     }
 
     float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
-    layout.cover = reach_top_bar_now_playing_rect(bounds.x + REACH_NOW_PLAYING_ICON_X_DP * scale,
-                                                  bounds.y + (bounds.height - icon_size) * 0.5f,
+    float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, icon_size);
+    layout.cover = reach_top_bar_now_playing_rect(bounds.x + icon_pad, bounds.y + icon_pad,
                                                   icon_size, icon_size);
+    float text_offset = icon_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
     float artist_w = 0.0f;
     float sep_w = 0.0f;
     float title_w = 0.0f;
@@ -209,12 +224,10 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
     layout.separator_width = sep_w;
     layout.title_width = title_w;
     layout.text_advance = text_w;
-    layout.resting_width =
-        (REACH_NOW_PLAYING_TEXT_X_DP + REACH_NOW_PLAYING_RIGHT_PAD_DP) * scale + text_w;
+    layout.resting_width = text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + text_w;
 
-    float text_x = bounds.x + REACH_NOW_PLAYING_TEXT_X_DP * scale;
-    float max_avail =
-        bounds.width - (REACH_NOW_PLAYING_TEXT_X_DP + REACH_NOW_PLAYING_RIGHT_PAD_DP) * scale;
+    float text_x = bounds.x + text_offset;
+    float max_avail = bounds.width - text_offset - REACH_NOW_PLAYING_RIGHT_PAD_DP * scale;
     float clamped_text_w = text_w < max_avail ? text_w : (max_avail > 0.0f ? max_avail : 0.0f);
     layout.text = reach_top_bar_now_playing_rect(text_x, bounds.y, clamped_text_w, bounds.height);
 

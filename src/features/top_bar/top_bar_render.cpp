@@ -39,6 +39,7 @@ typedef struct reach_top_bar_render_input
     const uint16_t *stats_upload_text;
     float stats_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     reach_top_bar_chip_background chip_background;
+    int32_t transparent_bare;
     int32_t battery_valid;
     int32_t battery_percent;
     int32_t battery_saver_on;
@@ -268,7 +269,7 @@ static void reach_top_bar_push_tray(const reach_top_bar_render_input *input,
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     const reach_top_bar_layout *layout = input->layout;
 
-    if (layout->tray_background.width > 0.0f)
+    if (layout->tray_background.width > 0.0f && !input->transparent_bare)
     {
         (void)reach_top_bar_push_chip_background(input, commands, layout->tray_background);
     }
@@ -595,14 +596,20 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     }
 
     const int32_t transparent_bare = profile.background == REACH_TOP_BAR_BACKGROUND_TRANSPARENT;
+    input.transparent_bare = transparent_bare;
     reach_theme adapted_theme = *ctx->theme;
     if (transparent_bare && state->transparent_tone != REACH_TOP_BAR_TONE_UNSET)
     {
-        const reach_theme *tone = reach_theme_for_mode(
-            state->transparent_tone == REACH_TOP_BAR_TONE_LIGHT_TEXT ? REACH_THEME_MODE_DARK
-                                                                     : REACH_THEME_MODE_LIGHT);
+        const reach_theme_mode tone_mode = state->transparent_tone == REACH_TOP_BAR_TONE_LIGHT_TEXT
+                                               ? REACH_THEME_MODE_DARK
+                                               : REACH_THEME_MODE_LIGHT;
+        const reach_theme *tone = reach_theme_for_mode(tone_mode);
         adapted_theme.text = tone->text;
         adapted_theme.top_bar_text_shadow = tone->top_bar_text_shadow;
+        if (tone_mode != ctx->theme->mode)
+        {
+            adapted_theme.accent.text = ctx->theme->accent.fill;
+        }
     }
     reach_top_bar_render_input bare_input = input;
     if (transparent_bare)
@@ -636,6 +643,20 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             reach_top_bar_push_clock(&shadow_input, out_commands);
             reach_top_bar_push_stats(&shadow_input, out_commands);
             reach_top_bar_push_current_app(&shadow_input, out_commands);
+            if (shadow_input.tray_overflow && layout->tray_overflow_button.width > 0.0f)
+            {
+                const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
+                reach_rect_f32 overflow = layout->tray_overflow_button;
+                reach_rect_f32 glyph = reach_top_bar_center_square(
+                    overflow, overflow.height * metrics.tray_overflow_glyph_scale);
+                reach_top_bar_push_vector_icon(out_commands, glyph,
+                                               shadow_input.tray_popup_open
+                                                   ? REACH_VECTOR_ICON_ARROW_UP
+                                                   : REACH_VECTOR_ICON_ARROW_DOWN,
+                                               adapted_theme.text.primary);
+            }
+            reach_top_bar_push_language(&shadow_input, out_commands);
+            reach_top_bar_push_quick_settings(&shadow_input, out_commands);
             reach_rect_f32 idle_glyph = {};
             if (reach_top_bar_now_playing_idle_glyph_rect(
                     reach_top_bar_now_playing_subfeature(top_bar), input.dpi_scale, &idle_glyph))
@@ -667,7 +688,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_current_app(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
-    reach_top_bar_push_tray(&input, out_commands);
+    reach_top_bar_push_tray(&bare_input, out_commands);
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 4;
@@ -675,14 +696,17 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_stats(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
-    result = reach_top_bar_push_chip_background(&input, out_commands, layout->language_button);
-    if (result != REACH_OK)
-        return result;
+    if (!transparent_bare)
+    {
+        result = reach_top_bar_push_chip_background(&input, out_commands, layout->language_button);
+        if (result != REACH_OK)
+            return result;
+    }
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 5;
         reach_render_command_buffer_begin_group(out_commands, &group);
-        reach_top_bar_push_language(&input, out_commands);
+        reach_top_bar_push_language(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
     if (input.battery_valid)
@@ -698,15 +722,18 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_push_battery(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
-    result =
-        reach_top_bar_push_chip_background(&input, out_commands, layout->quick_settings_button);
-    if (result != REACH_OK)
-        return result;
+    if (!transparent_bare)
+    {
+        result =
+            reach_top_bar_push_chip_background(&input, out_commands, layout->quick_settings_button);
+        if (result != REACH_OK)
+            return result;
+    }
     {
         reach_render_group group = {};
         group.id = UINT64_C(0x10000000000) + 7;
         reach_render_command_buffer_begin_group(out_commands, &group);
-        reach_top_bar_push_quick_settings(&input, out_commands);
+        reach_top_bar_push_quick_settings(&bare_input, out_commands);
         reach_render_command_buffer_end_group(out_commands);
     }
 
