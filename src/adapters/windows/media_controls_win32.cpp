@@ -857,6 +857,10 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
 
         media::GlobalSystemMediaTransportControlsSessionMediaProperties properties =
             session.TryGetMediaPropertiesAsync().get();
+        if (properties == nullptr)
+        {
+            return REACH_ERROR;
+        }
         reach_media_controls_state state = {};
         reach_media_controls_copy_hstring(state.title, 260, properties.Title());
         reach_media_controls_copy_hstring(state.artist, 260, properties.Artist());
@@ -866,13 +870,20 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
         reach_media_controls_resolve_icon_ref(adapter, state.source_app_user_model_id,
                                               state.icon_ref, REACH_APPLICATION_TEXT_CAPACITY);
         auto playback_info = session.GetPlaybackInfo();
+        if (playback_info == nullptr)
+        {
+            return REACH_ERROR;
+        }
         auto controls = playback_info.Controls();
 
         state.playback =
             reach_media_controls_playback_state_from_winrt(playback_info.PlaybackStatus());
-        state.previous_enabled = controls.IsPreviousEnabled() ? 1 : 0;
-        state.play_pause_enabled = controls.IsPlayPauseToggleEnabled() ? 1 : 0;
-        state.next_enabled = controls.IsNextEnabled() ? 1 : 0;
+        if (controls != nullptr)
+        {
+            state.previous_enabled = controls.IsPreviousEnabled() ? 1 : 0;
+            state.play_pause_enabled = controls.IsPlayPauseToggleEnabled() ? 1 : 0;
+            state.next_enabled = controls.IsNextEnabled() ? 1 : 0;
+        }
         state.has_media = 1;
         state.media_generation = generation;
         if (reach_media_controls_generation(adapter) != generation)
@@ -928,6 +939,11 @@ static reach_result reach_media_controls_read_cover(reach_media_controls_adapter
         if (reach_media_controls_generation(adapter) != media_generation)
         {
             return REACH_OK;
+        }
+        if (properties == nullptr)
+        {
+            out_cover->current = 1;
+            return REACH_ERROR;
         }
 
         reach_color accent = {};
