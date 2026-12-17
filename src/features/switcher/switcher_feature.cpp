@@ -719,11 +719,14 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
                 row_width > 0
                     ? fminf(fmaxf((target.width - (padding + border) * 2) / row_width, 0), 1)
                     : 1;
-            float inset = REACH_SELECTION_PILL_INSET * scale;
-            selection.x = settled_fit * (prefix - row_width * .5f) - inset;
-            selection.y = border + padding + height * (1 - settled_fit) * .5f - inset;
-            selection.width = widths[index] * settled_fit + inset * 2;
-            selection.height = height * settled_fit + inset * 2;
+            float margin = (1.0f - REACH_SWITCHER_THUMBNAIL_SCALE) * .5f;
+            float ring = REACH_SWITCHER_SELECTION_RING * layout.card_scale;
+            selection.x = settled_fit * (prefix - row_width * .5f + widths[index] * margin) - ring;
+            selection.y = border + padding + height * (1 - settled_fit) * .5f +
+                          height * settled_fit * margin - ring;
+            selection.width =
+                widths[index] * settled_fit * REACH_SWITCHER_THUMBNAIL_SCALE + ring * 2;
+            selection.height = height * settled_fit * REACH_SWITCHER_THUMBNAIL_SCALE + ring * 2;
             layout.has_selection = 1;
         }
         prefix += widths[index] + gap;

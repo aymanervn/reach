@@ -120,7 +120,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
             float thumb_h = card.preview.height * REACH_SWITCHER_THUMBNAIL_SCALE;
             float margin = (1.0f - REACH_SWITCHER_THUMBNAIL_SCALE) * 0.5f;
             float thumb_radius_dp = reach_nested_radius(
-                theme->radius_small, REACH_SELECTION_PILL_INSET, theme->radius_min);
+                theme->radius_small, REACH_SWITCHER_SELECTION_RING, theme->radius_min);
             reach_render_group thumb = {};
             thumb.id = card.render_id + 1;
             thumb.parent_id = body.id;
