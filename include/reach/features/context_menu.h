@@ -37,6 +37,8 @@ extern "C"
         uint16_t item_titles[REACH_MENU_MAX_WINDOWS][260];
         size_t item_count;
         size_t visible_count;
+        size_t page_start;
+        int32_t paginated;
         size_t hovered_index;
         size_t close_hovered_index;
         float dpi_scale;

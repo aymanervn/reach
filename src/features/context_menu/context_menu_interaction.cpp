@@ -57,6 +57,27 @@ reach_context_menu_hit_result reach_context_menu_hit_test_items(const reach_rect
     return hit;
 }
 
+int32_t reach_context_menu_hit_test_nav(const reach_context_menu *menu, int32_t x, int32_t y)
+{
+    if (menu == nullptr || !menu->state.window_list_open || !menu->previews.paginated)
+    {
+        return 0;
+    }
+    reach_rect_f32 prev = {};
+    reach_rect_f32 next = {};
+    reach_context_menu_preview_nav_at(menu, reach_motion_now_seconds(), &prev, &next);
+    if (menu->previews.page_start > 0 && reach_context_menu_rect_contains(prev, x, y))
+    {
+        return -1;
+    }
+    if (menu->previews.page_start + menu->previews.count < menu->state.item_count &&
+        reach_context_menu_rect_contains(next, x, y))
+    {
+        return 1;
+    }
+    return 0;
+}
+
 reach_context_menu_hit_result reach_context_menu_hit_test_menu_items(const reach_context_menu *menu,
                                                                      int32_t x, int32_t y)
 {
@@ -69,13 +90,10 @@ reach_context_menu_hit_result reach_context_menu_hit_test_menu_items(const reach
     for (size_t index = 0; index < menu->previews.count; ++index)
     {
         auto sampled = reach_context_menu_preview_card_at(menu, index, now);
-        const auto *card = &sampled;
-        reach_rect_f32 slot = {card->header.x, card->header.y, card->header.width,
-                               card->preview.y + card->preview.height - card->header.y};
-        if (reach_context_menu_rect_contains(slot, x, y))
+        if (reach_context_menu_rect_contains(sampled.preview, x, y))
         {
             hit.hit = 1;
-            hit.index = card->index;
+            hit.index = sampled.index;
             break;
         }
     }

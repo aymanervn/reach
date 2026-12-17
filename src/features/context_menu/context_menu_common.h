@@ -59,12 +59,14 @@ typedef struct reach_context_menu_preview_card
     float slot_width;
     float source_width;
     float source_height;
-    float header_height;
-    float header_gap;
+    float pill_width;
+    float pill_height;
+    float pill_x;
+    float pill_y;
+    reach_rect_f32 close_local;
     reach_rect_motion motion;
     reach_motion thumbnail_x;
     reach_motion size;
-    reach_motion header_top;
     uint64_t render_id;
     int32_t live;
 } reach_context_menu_preview_card;
@@ -74,7 +76,7 @@ typedef struct reach_context_menu_preview_placement
     reach_window_id window;
     size_t index;
     reach_rect_f32 preview;
-    reach_rect_f32 header;
+    reach_rect_f32 pill;
     reach_rect_f32 close;
     int32_t live;
 } reach_context_menu_preview_placement;
@@ -83,6 +85,12 @@ typedef struct reach_context_menu_preview_layout
 {
     reach_context_menu_preview_card cards[REACH_MENU_MAX_WINDOWS];
     size_t count;
+    size_t page_start;
+    size_t prev_start;
+    size_t next_start;
+    int32_t paginated;
+    float nav_size;
+    float nav_gap;
     reach_rect_motion body;
     reach_rect_motion viewport;
     reach_rect_f32 envelope;
@@ -126,6 +134,8 @@ struct reach_context_menu
     reach_context_menu_preview_layout previews;
     reach_context_menu_open_context preview_context;
     size_t preview_generation;
+    size_t preview_page_start;
+    int32_t nav_hovered;
     reach_context_menu_preview_origin preview_origins[REACH_MENU_MAX_WINDOWS];
     size_t preview_origin_count;
 };
@@ -133,6 +143,9 @@ struct reach_context_menu
 reach_context_menu_preview_placement
 reach_context_menu_preview_card_at(const reach_context_menu *menu, size_t index,
                                    double now_seconds);
+void reach_context_menu_preview_nav_at(const reach_context_menu *menu, double now_seconds,
+                                       reach_rect_f32 *out_prev, reach_rect_f32 *out_next);
+int32_t reach_context_menu_hit_test_nav(const reach_context_menu *menu, int32_t x, int32_t y);
 reach_context_menu_hit_result reach_context_menu_hit_test_menu_items(const reach_context_menu *menu,
                                                                      int32_t x, int32_t y);
 

@@ -572,10 +572,12 @@ static void test_preview_row_fits_every_window_across_dpi(void)
             advance_preview_layout(menu, &ctx, 0.8);
             expect_true(reach_context_menu_state_ptr(menu)->item_count == REACH_MENU_MAX_WINDOWS,
                         "preview capacity is independent of command capacity");
-            expect_true(reach_context_menu_thumbnail_count(menu) == REACH_MENU_MAX_WINDOWS,
-                        "every supplied window is shown at once");
-            expect_window_list_renders(menu, "every supplied window fits the render budget");
+            size_t visible = reach_context_menu_thumbnail_count(menu);
+            expect_true(visible >= 1 && visible <= 20,
+                        "paginated previews cap each page to at most twenty windows");
+            expect_window_list_renders(menu, "every page fits the render budget");
             const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
+            expect_true(state->paginated == 1, "many windows paginate instead of shrinking");
             expect_true(
                 state->bounds.x >= monitor.x && state->bounds.y >= monitor.y &&
                     state->bounds.x + state->bounds.width <= monitor.x + monitor.width + 0.01f &&
@@ -583,7 +585,7 @@ static void test_preview_row_fits_every_window_across_dpi(void)
                 "preview popup fits its monitor");
             float common_height = 0.0f;
             float previous_right = -INFINITY;
-            for (size_t index = 0; index < reach_context_menu_thumbnail_count(menu); ++index)
+            for (size_t index = 0; index < visible; ++index)
             {
                 reach_window_id window = 0;
                 reach_rect_f32 rect = {};
@@ -610,8 +612,11 @@ static void test_preview_row_fits_every_window_across_dpi(void)
                         rect.y + rect.height <= state->bounds.y + state->bounds.height + 0.01f,
                     "complete previews fit inside the popup");
             }
-            expect_true(common_height > 0.0f && common_height < 80.0f * scale,
-                        "many windows shrink the row height to fit");
+            if (monitor.width >= 1920.0f && monitor.height >= 1080.0f)
+            {
+                expect_near(common_height, 80.0f * scale, 0.01f,
+                            "paginated previews keep their full nominal height");
+            }
         }
     }
 
@@ -714,12 +719,14 @@ static void test_preview_membership_refresh_and_reanchor(void)
     ctx.anchor_button = {300, 320, 40, 40};
     ctx.bar_edge_y = 320;
     reach_context_menu_reanchor(menu, &ctx);
-    expect_true(reach_context_menu_thumbnail_count(menu) == 3,
-                "constrained sources all stay visible");
+    expect_true(reach_context_menu_thumbnail_count(menu) >= 1 &&
+                    reach_context_menu_state_ptr(menu)->item_count == 3,
+                "constrained sources paginate while keeping all items tracked");
     preview_window_count = 2;
     reach_window_tracking_refresh(windows, nullptr);
     reach_context_menu_notify_windows_changed(menu, &tick);
-    expect_true(reach_context_menu_thumbnail_count(menu) == 2,
+    expect_true(reach_context_menu_thumbnail_count(menu) >= 1 &&
+                    reach_context_menu_state_ptr(menu)->item_count == 2,
                 "departure leaves the surviving sources visible");
     preview_window_count = 0;
     reach_window_tracking_refresh(windows, nullptr);
@@ -815,8 +822,9 @@ static void test_hovered_card_keeps_its_title_in_place(void)
         pointer.kind = REACH_POINTER_EVENT_MOVE;
         pointer.coordinate_space = REACH_POINTER_COORDINATE_SURFACE_LOCAL;
         pointer.surface_relation = REACH_POINTER_SURFACE_INSIDE;
-        const float targets[][2] = {{slot.x + slot.width * .5f, slot.y + slot.height * .5f},
-                                    {slot.x + slot.width - 4.0f * scale, slot.y + 6.0f * scale}};
+        const float targets[][2] = {
+            {slot.x + slot.width * .5f, slot.y + slot.height * .5f},
+            {slot.x + slot.width * .5f + 16.0f * scale, slot.y + slot.height * .5f}};
         for (const auto &target : targets)
         {
             pointer.x = (int32_t)target[0];
@@ -826,26 +834,27 @@ static void test_hovered_card_keeps_its_title_in_place(void)
             advance_preview_layout(menu, &ctx, 0.05);
             expect_true(reach_context_menu_append_render_commands(menu, &render, &buffer) ==
                             REACH_OK,
-                        "a hovered card with its fading close button renders");
+                        "a hovered card with its stage-style pill renders");
             reach_render_command hovered = {};
             expect_true(find_title(&buffer, card_group, &hovered) &&
                             hovered.rect.x == resting.rect.x && hovered.rect.y == resting.rect.y &&
+                            hovered.rect.width == resting.rect.width &&
                             hovered.rect.height == resting.rect.height &&
                             hovered.text_size == resting.text_size &&
                             hovered.text_fit_to_clip == resting.text_fit_to_clip,
-                        "hovering a card does not move or restyle its title");
-            expect_true(hovered.rect.width < resting.rect.width,
-                        "a resting title uses the close button's space until hover");
+                        "hovering a card keeps its centered pill title fixed");
         }
     }
     reach_context_menu_destroy(menu);
     reach_window_tracking_destroy(windows);
 }
 
-static void test_shrunk_cards_grow_smoothly_after_a_close(void)
+static void test_preview_pagination_and_arrows(void)
 {
-    const size_t count = 40;
+    const size_t count = 25;
     reset_preview_windows(count);
+    for (size_t index = 0; index < count; ++index)
+        preview_frames[index] = {0, 0, 900, 900};
     reach_window_manager_port port = {};
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
@@ -859,52 +868,80 @@ static void test_shrunk_cards_grow_smoothly_after_a_close(void)
     reach_menu_request request = {};
     request.window_count = count;
     for (size_t index = 0; index < count; ++index)
-    {
         request.windows[index].window = index + 1;
-    }
     reach_context_menu_open_context ctx = {};
     ctx.theme = reach_theme_default();
-    ctx.monitor = {0, 0, 1920, 1080};
+    ctx.monitor = {0, 0, 3840, 2160};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
     ctx.drop_direction = REACH_POPUP_DROP_UP;
-    ctx.anchor_button = {940, 1040, 40, 40};
-    ctx.bar_edge_y = 1040;
+    ctx.anchor_button = {1900, 2120, 40, 40};
+    ctx.bar_edge_y = 2120;
     ctx.request = &request;
     reach_context_menu_open_window_list(menu, 0, &ctx);
     advance_preview_layout(menu, &ctx, 0.5);
-    expect_window_list_renders(menu, "a settled shrunk window list renders");
-    float before = first_thumbnail_height(menu);
-    float popup_before = reach_context_menu_state_ptr(menu)->bounds.height;
-    reach_feature_surface_geometry window_before = {};
-    reach_context_menu_capsule_ops()->surface_geometry(menu, &window_before);
-    expect_true(before > 0.0f && before < 80.0f, "forty windows shrink the cards");
+    expect_window_list_renders(menu, "a paginated window list renders");
+    const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
+    expect_true(state->paginated == 1 && state->page_start == 0,
+                "twenty-five items paginate from the first window");
+    expect_true(reach_context_menu_thumbnail_count(menu) == 20,
+                "the first page caps at twenty items");
+    expect_near(first_thumbnail_height(menu), 80.0f, 0.01f,
+                "paginated thumbnails stay at full height");
+    reach_rect_f32 first_page_bounds = state->bounds;
+
+    reach_pointer_event pointer = {};
+    pointer.coordinate_space = REACH_POINTER_COORDINATE_SURFACE_LOCAL;
+    pointer.surface_relation = REACH_POINTER_SURFACE_INSIDE;
+    pointer.button = REACH_POINTER_BUTTON_PRIMARY;
+    pointer.x = (int32_t)(state->bounds.width - 10.0f);
+    pointer.y = (int32_t)(state->bounds.height * 0.5f);
+    reach_capsule_pointer_result result = {};
+    pointer.kind = REACH_POINTER_EVENT_DOWN;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    pointer.kind = REACH_POINTER_EVENT_UP;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    expect_true(result.redraw == 1 && result.relayout == 1 &&
+                    result.action.kind == REACH_FEATURE_ACTION_NONE,
+                "clicking the right arrow advances pages without closing");
+    state = reach_context_menu_state_ptr(menu);
+    expect_true(state->page_start == 5 && reach_context_menu_thumbnail_count(menu) == 20,
+                "sliding pagination keeps a full twenty-item page by shifting by remaining items");
+    expect_near(state->bounds.x, first_page_bounds.x, 0.01f,
+                "pagination never shifts the popup horizontally");
+    expect_near(state->bounds.width, first_page_bounds.width, 0.01f,
+                "pagination never shrinks the popup width");
+    reach_window_id first_on_page_two = 0;
+    reach_rect_f32 rect = {};
+    reach_context_menu_thumbnail_at(menu, 0, &first_on_page_two, &rect);
+    expect_true(first_on_page_two == 6,
+                "the final page starts at window six to end at twenty-five");
+
+    pointer.x = 10;
+    pointer.y = (int32_t)(state->bounds.height * 0.5f);
+    pointer.kind = REACH_POINTER_EVENT_DOWN;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    pointer.kind = REACH_POINTER_EVENT_UP;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    state = reach_context_menu_state_ptr(menu);
+    expect_true(state->page_start == 0 && reach_context_menu_thumbnail_count(menu) == 20,
+                "clicking the left arrow slides back to the first window");
+
+    pointer.kind = REACH_POINTER_EVENT_WHEEL;
+    pointer.wheel_delta = -120;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    expect_true(reach_context_menu_state_ptr(menu)->page_start == 5,
+                "scrolling wheel down slides forward");
 
     reach_feature_tick_result tick = {};
-    preview_window_count = count - 20;
+    preview_window_count = 20;
     reach_window_tracking_refresh(windows, nullptr);
     reach_context_menu_notify_windows_changed(menu, &tick);
-    expect_near(first_thumbnail_height(menu), before, 0.5f,
-                "closing a card keeps the current card size on the first frame");
-    expect_near(reach_context_menu_state_ptr(menu)->bounds.height, popup_before, 0.5f,
-                "closing a card keeps the current popup height on the first frame");
+    state = reach_context_menu_state_ptr(menu);
+    expect_true(state->page_start == 0 && state->paginated == 0 &&
+                    reach_context_menu_thumbnail_count(menu) == 20,
+                "dropping to twenty windows collapses back to one unpaginated page");
 
-    advance_preview_layout(menu, &ctx, 0.09);
-    expect_window_list_renders(menu, "a reflowing window list renders");
-    float middle = first_thumbnail_height(menu);
-    float popup_middle = reach_context_menu_state_ptr(menu)->bounds.height;
-    advance_preview_layout(menu, &ctx, 0.5);
-    float after = first_thumbnail_height(menu);
-    float popup_after = reach_context_menu_state_ptr(menu)->bounds.height;
-    reach_feature_surface_geometry settled = {};
-    reach_context_menu_capsule_ops()->surface_geometry(menu, &settled);
-    expect_true(reach_rect_equal(settled.visible_bounds, window_before.visible_bounds),
-                "closing a card never resizes or moves the popup window");
-    expect_true(after > before + 1.0f, "fewer windows let the cards grow");
-    expect_true(middle > before + 0.5f && middle < after - 0.5f,
-                "cards grow through intermediate sizes");
-    expect_true(popup_middle > popup_before + 0.5f && popup_middle < popup_after - 0.5f,
-                "popup height grows through intermediate sizes");
     reach_context_menu_destroy(menu);
     reach_window_tracking_destroy(windows);
 }
@@ -1235,7 +1272,7 @@ int main(void)
     test_window_list_remove();
     test_preview_row_fits_every_window_across_dpi();
     test_preview_membership_refresh_and_reanchor();
-    test_shrunk_cards_grow_smoothly_after_a_close();
+    test_preview_pagination_and_arrows();
     test_hovered_card_keeps_its_title_in_place();
     test_preview_width_animation_retarget_and_reset();
     test_preview_reflow_preserves_surviving_sources();

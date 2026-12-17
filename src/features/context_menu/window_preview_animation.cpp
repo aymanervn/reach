@@ -44,7 +44,6 @@ void reach_context_menu_stop_preview_reflow(reach_context_menu *menu)
         freeze_rect(menu->previews.cards[index].motion);
         freeze(menu->previews.cards[index].thumbnail_x);
         freeze(menu->previews.cards[index].size);
-        freeze(menu->previews.cards[index].header_top);
     }
     reach_motion_set(&menu->reflow, 1);
     menu->preview_origin_count = 0;
@@ -62,17 +61,18 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
         menu->preview_origin_count = layout->count;
         auto body = reach_rect_motion_value_at(&menu->previews.body, now);
         auto next_body = reach_rect_motion_value_at(&layout->body, now);
+        float enter_offset = (layout->page_start < menu->previews.page_start ? -12.0f : 12.0f) *
+                             menu->state.dpi_scale;
         for (size_t index = 0; index < layout->count; ++index)
         {
             const auto &card = layout->cards[index];
             const auto *previous = reach_preview_find_card(&menu->previews, card.window);
             menu->preview_origins[index].window = card.window;
             menu->preview_origins[index].screen_x =
-                previous
-                    ? menu->previews.envelope.x + body.x +
-                          reach_motion_value_at(&previous->motion.x, now)
-                    : layout->envelope.x + next_body.x +
-                          reach_motion_value_at(&card.motion.x, now) + 12 * menu->state.dpi_scale;
+                previous ? menu->previews.envelope.x + body.x +
+                               reach_motion_value_at(&previous->motion.x, now)
+                         : layout->envelope.x + next_body.x +
+                               reach_motion_value_at(&card.motion.x, now) + enter_offset;
         }
     }
     for (size_t index = 0; index < layout->count; ++index)
@@ -125,12 +125,34 @@ reach_context_menu_preview_card_at(const reach_context_menu *menu, size_t index,
     card.index = source.index;
     card.live = source.live;
     card.preview = reach_context_menu_preview_bounds_at(menu, &source.motion, now);
-    auto body = reach_rect_motion_value_at(&menu->previews.body, now);
     float size = reach_motion_value_at(&source.size, now);
-    card.header = {card.preview.x, body.y + reach_motion_value_at(&source.header_top, now),
-                   card.preview.width, source.header_height * size};
-    float close = fminf(card.header.height, card.header.width);
-    card.close = {card.header.x + card.header.width - close, card.header.y, close,
-                  card.header.height};
+    card.pill = {card.preview.x + source.pill_x * size, card.preview.y + source.pill_y * size,
+                 source.pill_width * size, source.pill_height * size};
+    card.close = {card.pill.x + source.close_local.x * size,
+                  card.pill.y + source.close_local.y * size, source.close_local.width * size,
+                  source.close_local.height * size};
     return card;
+}
+
+void reach_context_menu_preview_nav_at(const reach_context_menu *menu, double now,
+                                       reach_rect_f32 *out_prev, reach_rect_f32 *out_next)
+{
+    if (out_prev != nullptr)
+        *out_prev = {};
+    if (out_next != nullptr)
+        *out_next = {};
+    if (menu == nullptr || !menu->layout_initialized || !menu->previews.paginated ||
+        menu->previews.nav_size <= 0.0f)
+    {
+        return;
+    }
+    auto body = reach_rect_motion_value_at(&menu->previews.body, now);
+    auto viewport = reach_context_menu_preview_bounds_at(menu, &menu->previews.viewport, now);
+    float border = menu->previews.border;
+    float size = fminf(menu->previews.nav_size, fmaxf(0.0f, body.width - border * 2.0f) * 0.5f);
+    if (out_prev != nullptr)
+        *out_prev = {body.x + border, viewport.y, size, viewport.height};
+    if (out_next != nullptr)
+        *out_next = {body.x + fmaxf(border, body.width - border - size), viewport.y, size,
+                     viewport.height};
 }

@@ -151,7 +151,9 @@ enum
 {
     REACH_CONTEXT_MENU_PRESSABLE_BACKGROUND = 1,
     REACH_CONTEXT_MENU_PRESSABLE_ITEM = 2,
-    REACH_CONTEXT_MENU_PRESSABLE_CLOSE = 3
+    REACH_CONTEXT_MENU_PRESSABLE_CLOSE = 3,
+    REACH_CONTEXT_MENU_PRESSABLE_PREV_PAGE = 4,
+    REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE = 5
 };
 
 const reach_context_menu_state *reach_context_menu_state_ptr(const reach_context_menu *menu)
@@ -170,8 +172,7 @@ const reach_context_menu_state *reach_context_menu_state_ptr(const reach_context
         for (size_t visible = 0; visible < menu->previews.count; ++visible)
         {
             auto card = reach_context_menu_preview_card_at(menu, visible, now);
-            state->item_slots[card.index] = {card.header.x, card.header.y, card.header.width,
-                                             card.preview.y + card.preview.height - card.header.y};
+            state->item_slots[card.index] = card.preview;
         }
     }
     return menu != nullptr ? &menu->state : nullptr;
@@ -190,6 +191,8 @@ void reach_context_menu_force_close(reach_context_menu *menu)
         menu->pressable_identity = 0;
         menu->state.open = 0;
         menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+        menu->preview_page_start = 0;
+        menu->nav_hovered = 0;
         reach_motion_set(&menu->hover, 0.0f);
         reach_motion_set(&menu->close_hover, 0.0f);
         reach_context_menu_stop_preview_reflow(menu);
@@ -270,6 +273,10 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     menu->state.item_count = 0;
     menu->state.visible_count = 0;
+    menu->state.page_start = 0;
+    menu->state.paginated = 0;
+    menu->preview_page_start = 0;
+    menu->nav_hovered = 0;
     menu->previews = {};
     ++menu->preview_generation;
     for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
@@ -747,6 +754,18 @@ static uint64_t reach_context_menu_pressable_target(const reach_context_menu *me
                    ? ((uint64_t)REACH_CONTEXT_MENU_PRESSABLE_BACKGROUND << 32)
                    : REACH_PRESSABLE_TARGET_NONE;
     }
+    if (menu->state.window_list_open)
+    {
+        int32_t nav = reach_context_menu_hit_test_nav(menu, x, y);
+        if (nav < 0)
+        {
+            return ((uint64_t)REACH_CONTEXT_MENU_PRESSABLE_PREV_PAGE << 32);
+        }
+        if (nav > 0)
+        {
+            return ((uint64_t)REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE << 32);
+        }
+    }
     if (menu->state.window_list_open &&
         reach_context_menu_point_in_item_viewport(&menu->state, x, y))
     {
@@ -780,6 +799,11 @@ static uint64_t reach_context_menu_pressable_identity(const reach_context_menu *
     }
     size_t index = (size_t)(target & UINT32_MAX);
     uint64_t kind = target >> 32;
+    if (kind == REACH_CONTEXT_MENU_PRESSABLE_PREV_PAGE ||
+        kind == REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE)
+    {
+        return kind;
+    }
     if (kind == REACH_CONTEXT_MENU_PRESSABLE_BACKGROUND || index >= menu->state.item_count)
     {
         return 0;
@@ -891,6 +915,34 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
         }
         uint64_t kind = result.activated_target >> 32;
         size_t index = (size_t)(result.activated_target & UINT32_MAX);
+        if (kind == REACH_CONTEXT_MENU_PRESSABLE_PREV_PAGE ||
+            kind == REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE)
+        {
+            if (menu->state.window_list_open && menu->previews.paginated)
+            {
+                size_t next_start = menu->previews.page_start;
+                if (kind == REACH_CONTEXT_MENU_PRESSABLE_PREV_PAGE && menu->previews.page_start > 0)
+                {
+                    next_start = menu->previews.prev_start;
+                }
+                else if (kind == REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE &&
+                         menu->previews.page_start + menu->previews.count < menu->state.item_count)
+                {
+                    next_start = menu->previews.next_start;
+                }
+                if (next_start != menu->previews.page_start)
+                {
+                    menu->preview_page_start = next_start;
+                    menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+                    menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+                    reach_context_menu_arrange_previews(menu, &menu->preview_context);
+                    menu->nav_hovered = reach_context_menu_hit_test_nav(menu, event->x, event->y);
+                    out->redraw = 1;
+                    out->relayout = 1;
+                }
+            }
+            break;
+        }
         if (kind == REACH_CONTEXT_MENU_PRESSABLE_BACKGROUND)
         {
             out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
@@ -938,18 +990,22 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
                                                 reach_pressable_button(&menu->pressable)),
             &pressable_result);
         reach_context_menu_apply_pressable_result(&pressable_result, out);
+        int32_t next_nav = menu->state.window_list_open
+                               ? reach_context_menu_hit_test_nav(menu, event->x, event->y)
+                               : 0;
+        int32_t nav_changed = next_nav != menu->nav_hovered;
+        menu->nav_hovered = next_nav;
         reach_context_menu_hit_result hit = {};
-        if (reach_context_menu_point_in_item_viewport(&menu->state, event->x, event->y))
+        reach_context_menu_hit_result close_hit = {};
+        if (next_nav == 0 &&
+            reach_context_menu_point_in_item_viewport(&menu->state, event->x, event->y))
         {
             hit = reach_context_menu_hit_test_menu_items(menu, event->x, event->y);
-        }
-        size_t hovered = hit.hit ? hit.index : REACH_CONTEXT_MENU_NO_ITEM;
-        reach_context_menu_hit_result close_hit = {};
-        if (reach_context_menu_point_in_item_viewport(&menu->state, event->x, event->y))
-        {
             close_hit = reach_context_menu_hit_test_close_buttons(menu, event->x, event->y);
         }
+        size_t hovered = hit.hit ? hit.index : REACH_CONTEXT_MENU_NO_ITEM;
         out->handled = 1;
+        out->redraw |= nav_changed;
         out->redraw |= reach_context_menu_set_hovered(menu, hovered);
         out->redraw |= reach_context_menu_set_close_hovered(
             menu, close_hit.hit ? close_hit.index : REACH_CONTEXT_MENU_NO_ITEM);
@@ -970,7 +1026,10 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
             menu->pressable_identity = 0;
         }
         reach_context_menu_apply_pressable_result(&result, out);
+        int32_t nav_changed = menu->nav_hovered != 0;
+        menu->nav_hovered = 0;
         out->handled = 1;
+        out->redraw |= nav_changed;
         out->redraw |= reach_context_menu_set_hovered(menu, REACH_CONTEXT_MENU_NO_ITEM);
         out->redraw |= reach_context_menu_set_close_hovered(menu, REACH_CONTEXT_MENU_NO_ITEM);
         break;
@@ -981,6 +1040,28 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
         if (menu->state.window_list_open)
         {
             out->handled = 1;
+            if (menu->previews.paginated && event->wheel_delta != 0)
+            {
+                size_t next_start = menu->previews.page_start;
+                if (event->wheel_delta < 0 &&
+                    menu->previews.page_start + menu->previews.count < menu->state.item_count)
+                {
+                    next_start = menu->previews.next_start;
+                }
+                else if (event->wheel_delta > 0 && menu->previews.page_start > 0)
+                {
+                    next_start = menu->previews.prev_start;
+                }
+                if (next_start != menu->previews.page_start)
+                {
+                    menu->preview_page_start = next_start;
+                    menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+                    menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+                    reach_context_menu_arrange_previews(menu, &menu->preview_context);
+                    out->redraw = 1;
+                    out->relayout = 1;
+                }
+            }
         }
         break;
     }
