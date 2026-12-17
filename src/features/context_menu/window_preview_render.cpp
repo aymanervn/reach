@@ -1,5 +1,6 @@
 #include "context_menu_common.h"
 
+#include "reach/core/geometry.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/ui_controls.h"
 
@@ -135,14 +136,10 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
             fmaxf(0, card.slot_width - (interactive ? close_width + 4 * card_scale : 0));
         const auto *label = state.item_titles[card.index][0] ? state.item_titles[card.index]
                                                              : (const uint16_t *)L"App";
-        uint64_t icon = 0;
+        const auto *path = reach_context_menu_preview_icon_path(menu, card.window);
+        uint64_t icon =
+            path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;
         float icon_size = fminf(64 * card_scale, fminf(card.source_width, card.source_height));
-        if (!card.live)
-        {
-            const auto *path = reach_context_menu_preview_icon_path(menu, card.window);
-            icon =
-                path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;
-        }
         reach_rect_f32 close_rect = {card.slot_width - close_width * .9f, header * .1f,
                                      close_width * .8f, header * .8f};
         reach_rect_f32 glyph_rect = {card.slot_width - close_width * .66f,
@@ -170,7 +167,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
             if (result == REACH_OK)
                 result = reach_render_command_buffer_push(out, &command);
         };
-        if (icon != 0)
+        if (!card.live && icon != 0)
         {
             reach_render_command image = {};
             image.type = REACH_RENDER_COMMAND_ICON;
@@ -197,6 +194,36 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         reach_render_command_buffer_end_group(out);
         if (result != REACH_OK)
             return result;
+        if (card.live && card.window != 0 && card.source_width > 0.0f && card.source_height > 0.0f)
+        {
+            reach_render_group thumb = {};
+            thumb.id = card.render_id + 2;
+            thumb.parent_id = frame.id;
+            thumb.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(card.source_width)),
+                            fmaxf(1.0f, ceilf(card.source_height))};
+            float thumb_x = (card.slot_width - card.source_width) * 0.5f;
+            reach_motion_set(&thumb.x, thumb_x);
+            reach_motion_set(&thumb.y, thumbnail_y);
+            thumb.has_clip = 1;
+            thumb.clip = {thumb_x, thumbnail_y, card.source_width, card.source_height};
+            thumb.clip_radius =
+                reach_nested_radius(theme->radius_medium,
+                                    reach_context_menu_preview_padding + theme->border_thickness,
+                                    theme->radius_min) *
+                card_scale;
+            result = reach_render_command_buffer_begin_group(out, &thumb);
+            reach_render_command thumbnail = {};
+            thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
+            thumbnail.rect = {0.0f, 0.0f, card.source_width, card.source_height};
+            thumbnail.window_id = card.window;
+            thumbnail.icon_id = icon;
+            thumbnail.color = theme->surface.item;
+            if (result == REACH_OK)
+                result = reach_render_command_buffer_push(out, &thumbnail);
+            reach_render_command_buffer_end_group(out);
+            if (result != REACH_OK)
+                return result;
+        }
         if (!interactive)
             continue;
 

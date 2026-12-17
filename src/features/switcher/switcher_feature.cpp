@@ -557,53 +557,6 @@ size_t reach_switcher_preview_generation(const reach_switcher *switcher)
     return switcher != nullptr ? switcher->preview_generation : 0;
 }
 
-size_t reach_switcher_thumbnail_count(const reach_switcher *switcher)
-{
-    return switcher != nullptr && switcher->state.open ? switcher->layout.count : 0;
-}
-
-reach_result reach_switcher_thumbnail_motion_at(const reach_switcher *switcher, size_t index,
-                                                reach_window_id *out_window,
-                                                reach_rect_motion *out_destination,
-                                                int32_t *out_visible)
-{
-    if (switcher == nullptr || out_window == nullptr || out_destination == nullptr ||
-        out_visible == nullptr || index >= switcher->layout.count)
-        return REACH_INVALID_ARGUMENT;
-    const auto &card = switcher->layout.cards[index];
-    *out_window = card.preview_visible ? card.window : 0;
-    *out_visible = card.preview_visible;
-    float margin = (1 - REACH_SWITCHER_THUMBNAIL_SCALE) * .5f;
-    reach_motion x = {}, y = {};
-    out_destination->width =
-        reach_motion_affine(&card.preview_motion.width, REACH_SWITCHER_THUMBNAIL_SCALE, 0);
-    out_destination->height =
-        reach_motion_affine(&card.preview_motion.height, REACH_SWITCHER_THUMBNAIL_SCALE, 0);
-    if (reach_motion_combine(&card.preview_motion.x, 1, &switcher->layout.fit,
-                             card.preview.width * margin, 0, &x) != REACH_OK ||
-        reach_motion_combine(&card.preview_motion.y, 1, &switcher->layout.fit,
-                             card.preview.height * margin, 0, &y) != REACH_OK ||
-        reach_motion_combine(&switcher->layout.body.x, 1, &x, 1, switcher->layout.envelope.x,
-                             &out_destination->x) != REACH_OK ||
-        reach_motion_combine(&switcher->layout.body.y, 1, &y, 1, switcher->layout.envelope.y,
-                             &out_destination->y) != REACH_OK)
-        return REACH_INVALID_ARGUMENT;
-    return REACH_OK;
-}
-
-reach_result reach_switcher_thumbnail_at(const reach_switcher *switcher, size_t index,
-                                         reach_switcher_thumbnail_placement *out)
-{
-    if (out == nullptr)
-        return REACH_INVALID_ARGUMENT;
-    reach_rect_motion motion = {};
-    reach_result result =
-        reach_switcher_thumbnail_motion_at(switcher, index, &out->window, &motion, &out->visible);
-    if (result == REACH_OK)
-        out->destination = reach_rect_motion_value_at(&motion, reach_motion_now_seconds());
-    return result;
-}
-
 static int32_t reach_switcher_update_layout(reach_switcher *switcher,
                                             const reach_switcher_layout *layout)
 {

@@ -61,7 +61,6 @@ struct reach_stage
     reach_stage_routes routes;
     int32_t desktop_hidden;
 
-    int32_t compositor_motion;
     int32_t compositor_sampled;
     double compositor_event_seconds;
 };
@@ -69,7 +68,6 @@ struct reach_stage
 typedef struct reach_stage_tile_motion
 {
     reach_rect_motion rect;
-    reach_motion bar;
     reach_motion alpha;
     reach_motion presence;
     uint32_t tracks;
@@ -80,7 +78,6 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
 double reach_stage_motion_event_seconds(const reach_stage *stage,
                                         const reach_stage_tile_motion *motions, double now);
 void reach_stage_sample_at(reach_stage *stage, double now);
-int32_t reach_stage_compositor_active(const reach_stage *stage);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
 
@@ -130,6 +127,7 @@ void reach_stage_apply_progress(reach_stage *stage);
 void reach_stage_start_reflow(reach_stage *stage);
 void reach_stage_settle_reflow(reach_stage *stage);
 void reach_stage_depart_tile(reach_stage *stage, size_t index);
-float reach_stage_tile_bar_height(const reach_stage_state *state);
+float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,
+                                  const reach_text_measure_port *measure);
 
 #endif

@@ -23,186 +23,26 @@ static float reach_stage_scaled(const reach_stage_render_context *ctx, float val
     return value * scale;
 }
 
-static reach_result reach_stage_push_tile_background(const reach_stage_render_context *ctx,
-                                                     reach_render_command_buffer *commands,
-                                                     reach_rect_f32 item, float alpha)
+float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,
+                                  const reach_text_measure_port *measure)
 {
-    if (ctx == nullptr || commands == nullptr)
+    if (tile == nullptr || tile->desktop || tile->departing || tile_width <= 0.0f)
     {
-        return REACH_OK;
+        return 0.0f;
     }
-
-    reach_color background = ctx->theme->stage_background;
-    background.a = 1.0f;
-    reach_render_command shape = {};
-    shape.type = REACH_RENDER_COMMAND_RECT;
-    shape.rect = reach_render_pixel_aligned_rect(item);
-    shape.color = reach_theme_color_alpha(background, alpha);
-    return reach_render_command_buffer_push(commands, &shape);
-}
-
-static reach_result reach_stage_push_tile_placeholder(const reach_stage_render_context *ctx,
-                                                      const reach_stage_tile *tile,
-                                                      reach_rect_f32 rect, float alpha,
-                                                      reach_render_command_buffer *out_commands)
-{
-    reach_render_command plate = {};
-    plate.type = REACH_RENDER_COMMAND_RECT;
-    plate.rect = rect;
-    plate.color = reach_theme_color_alpha(ctx->theme->surface.item, alpha);
-    reach_result result = reach_render_command_buffer_push(out_commands, &plate);
-    if (result != REACH_OK || tile->icon_id == 0)
+    float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    float text_width =
+        tile->label[0] != 0
+            ? reach_text_width_or_estimate(measure, tile->label, REACH_TEXT_SIZE_MEDIUM * scale,
+                                           REACH_TEXT_WEIGHT_SEMIBOLD, 0.56f)
+            : 0.0f;
+    float desired = 42.0f * scale + ceilf(text_width);
+    float maximum = tile_width - 16.0f * scale;
+    if (maximum <= 0.0f)
     {
-        return result;
+        return 0.0f;
     }
-
-    float icon_size = reach_stage_scaled(ctx, 48.0f);
-    if (icon_size > rect.width * 0.5f)
-    {
-        icon_size = rect.width * 0.5f;
-    }
-    if (icon_size > rect.height * 0.5f)
-    {
-        icon_size = rect.height * 0.5f;
-    }
-
-    reach_render_command icon = {};
-    icon.type = REACH_RENDER_COMMAND_ICON;
-    icon.icon_id = tile->icon_id;
-    icon.rect.x = rect.x + (rect.width - icon_size) * 0.5f;
-    icon.rect.y = rect.y + (rect.height - icon_size) * 0.5f;
-    icon.rect.width = icon_size;
-    icon.rect.height = icon_size;
-    icon.color = reach_stage_rgba(1.0f, 1.0f, 1.0f, alpha);
-    return reach_render_command_buffer_push(out_commands, &icon);
-}
-
-static reach_result reach_stage_push_close_button(reach_stage *stage,
-                                                  const reach_stage_render_context *ctx,
-                                                  size_t index, float alpha,
-                                                  reach_render_command_buffer *out_commands)
-{
-    const reach_stage_state *state = &stage->state;
-    const reach_stage_tile *tile = &state->tiles[index];
-    if (tile->desktop || tile->departing)
-    {
-        return REACH_OK;
-    }
-
-    reach_rect_f32 button = reach_stage_tile_close_button_rect(stage, index);
-    if (button.width <= 0.0f || button.height <= 0.0f)
-    {
-        return REACH_OK;
-    }
-
-    button.x -= ctx->bounds.x;
-    button.y -= ctx->bounds.y;
-
-    const reach_motion *hover =
-        state->close_hover_index == index &&
-                (stage->close_hover.to > 0.0f || reach_motion_active(&stage->close_hover))
-            ? &stage->close_hover
-            : nullptr;
-    const reach_theme *theme = ctx->theme;
-    reach_render_command backing = {};
-    backing.type = REACH_RENDER_COMMAND_RECT;
-    backing.rect = button;
-    backing.radius = button.width * 0.5f;
-    reach_color background = theme->text.secondary;
-    reach_color hover_background = theme->danger;
-    background.a *= alpha;
-    hover_background.a *= alpha;
-    int32_t retained = reach_ui_color_feedback_begin(out_commands, tile->window, button, background,
-                                                     hover_background, hover);
-    backing.color = retained ? reach_color{1, 1, 1, 1} : background;
-    reach_result result = reach_render_command_buffer_push(out_commands, &backing);
-    if (retained)
-        reach_render_command_buffer_end_group(out_commands);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
-    float inset = button.width * 0.24f;
-    reach_render_command glyph = {};
-    glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
-    glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
-    glyph.rect.x = button.x + inset;
-    glyph.rect.y = button.y + inset;
-    glyph.rect.width = button.width - inset * 2.0f;
-    glyph.rect.height = button.height - inset * 2.0f;
-    reach_color foreground = theme->stage_close_glyph;
-    reach_color hover_foreground = theme->on_color;
-    foreground.a *= alpha;
-    hover_foreground.a *= alpha;
-    retained =
-        reach_ui_color_feedback_begin(out_commands, tile->window | UINT64_C(0x4000000000000000),
-                                      button, foreground, hover_foreground, hover);
-    glyph.color = retained ? reach_color{1, 1, 1, 1} : foreground;
-    result = reach_render_command_buffer_push(out_commands, &glyph);
-    if (retained)
-        reach_render_command_buffer_end_group(out_commands);
-    return result;
-}
-
-static reach_result reach_stage_push_tile_header(reach_stage *stage,
-                                                 const reach_stage_render_context *ctx,
-                                                 size_t index, float alpha,
-                                                 reach_render_command_buffer *out_commands)
-{
-    const reach_stage_tile *tile = &stage->state.tiles[index];
-    if (tile->desktop)
-    {
-        return REACH_OK;
-    }
-    reach_rect_f32 header = tile->current_bar;
-    if (header.width <= 0.0f || header.height <= 0.0f)
-    {
-        return REACH_OK;
-    }
-
-    header.x -= ctx->bounds.x;
-    header.y -= ctx->bounds.y;
-
-    reach_render_command background = {};
-    background.type = REACH_RENDER_COMMAND_RECT;
-    background.rect = header;
-    background.color = ctx->theme->stage_tile_header_background;
-    background.color.a *= alpha;
-    reach_result result = reach_render_command_buffer_push(out_commands, &background);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
-    reach_rect_f32 button = reach_stage_tile_close_button_rect(stage, index);
-    float padding = reach_stage_scaled(ctx, 8.0f);
-    float trailing = button.width > 0.0f ? button.width + padding : padding;
-    float label_width = header.width - padding - trailing;
-    if (tile->label[0] != 0 && label_width > 0.0f)
-    {
-        reach_render_command label = {};
-        label.type = REACH_RENDER_COMMAND_TEXT;
-        label.rect.x = header.x + padding;
-        label.rect.y = header.y;
-        label.rect.width = label_width;
-        label.rect.height = header.height;
-        label.text_size = reach_stage_scaled(ctx, REACH_TEXT_SIZE_MEDIUM);
-        label.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-        label.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
-        label.text_ellipsis = 1;
-        label.color = ctx->theme->text.primary;
-        label.color.a *= alpha;
-        label.text_color = label.color;
-        (void)reach_copy_utf16(label.text, 260, tile->label);
-        result = reach_render_command_buffer_push(out_commands, &label);
-        if (result != REACH_OK)
-        {
-            return result;
-        }
-    }
-
-    return reach_stage_push_close_button(stage, ctx, index, alpha, out_commands);
+    return desired < maximum ? desired : maximum;
 }
 
 #define REACH_STAGE_NOTICE_WIDTH 560.0f
@@ -282,38 +122,11 @@ static float reach_stage_notice_rise_distance(const reach_stage *stage)
     return stage->notice.rise_distance * stage->notice.dpi_scale;
 }
 
-static reach_result reach_stage_push_sampled_backdrop(const reach_stage *stage,
-                                                      const reach_stage_render_context *ctx,
-                                                      reach_render_command_buffer *commands)
-{
-    float progress = fminf(1.0f, fmaxf(0.0f, stage->state.progress));
-    if (progress <= 0.0f)
-        return REACH_OK;
-    reach_render_command scrim = {};
-    scrim.type = REACH_RENDER_COMMAND_RECT;
-    scrim.rect = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
-    scrim.color = ctx->theme->artwork_scrim;
-    scrim.color.a *= progress;
-    reach_result result = reach_render_command_buffer_push(commands, &scrim);
-    if (result != REACH_OK || !reach_feature_transition_visible(&stage->notice))
-        return result;
-    float alpha = progress * fminf(1.0f, fmaxf(0.0f, reach_motion_value(&stage->notice.opacity)));
-    if (alpha <= 0.0f)
-        return REACH_OK;
-    float rise = reach_motion_value(&stage->notice.rise);
-    reach_stage_notice_layout layout = reach_stage_notice_layout_in(ctx);
-    return reach_stage_push_notice_lines(
-        ctx, &layout, alpha, {0.0f, reach_stage_notice_rise_distance(stage) * (1.0f - rise)}, {},
-        commands);
-}
-
 enum
 {
     REACH_STAGE_GROUP_BACKDROP = 1,
     REACH_STAGE_GROUP_BACKGROUND,
-    REACH_STAGE_GROUP_HEADER,
-    REACH_STAGE_GROUP_LABEL,
-    REACH_STAGE_GROUP_CLOSE,
+    REACH_STAGE_GROUP_NAME_PILL,
     REACH_STAGE_GROUP_CLOSE_BACKING,
     REACH_STAGE_GROUP_CLOSE_GLYPH,
     REACH_STAGE_GROUP_PLACEHOLDER,
@@ -327,8 +140,8 @@ enum
     REACH_STAGE_GROUP_NOTICE_TEXT
 };
 
-#define REACH_STAGE_COMPOSITOR_TILE_GROUPS 6
-#define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 6
+#define REACH_STAGE_COMPOSITOR_TILE_GROUPS 5
+#define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 8
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS + 4 + 5 <=
                   REACH_MAX_RENDER_GROUPS,
               "every tracked window fits the render group budget on the compositor path");
@@ -378,6 +191,26 @@ static reach_render_group reach_stage_scaled_group(uint64_t id, const reach_rect
     return group;
 }
 
+static reach_result reach_stage_round_clip(reach_render_group *group,
+                                           const reach_stage_render_context *ctx,
+                                           const reach_rect_motion *rect)
+{
+    group->has_clip = 1;
+    group->clip = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
+    group->clip_insets[REACH_RENDER_CLIP_LEFT] = rect->x;
+    group->clip_insets[REACH_RENDER_CLIP_TOP] = rect->y;
+    group->clip_radius = reach_nested_radius(ctx->theme->radius_small,
+                                             REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET,
+                                             ctx->theme->radius_min) *
+                         ctx->dpi_scale;
+    if (reach_motion_combine(&rect->x, -1.0f, &rect->width, -1.0f, ctx->bounds.width,
+                             &group->clip_insets[REACH_RENDER_CLIP_RIGHT]) != REACH_OK ||
+        reach_motion_combine(&rect->y, -1.0f, &rect->height, -1.0f, ctx->bounds.height,
+                             &group->clip_insets[REACH_RENDER_CLIP_BOTTOM]) != REACH_OK)
+        return REACH_ERROR;
+    return REACH_OK;
+}
+
 static reach_result reach_stage_push_grouped(reach_render_command_buffer *commands,
                                              const reach_render_group *group,
                                              const reach_render_command *command)
@@ -390,73 +223,128 @@ static reach_result reach_stage_push_grouped(reach_render_command_buffer *comman
     return result;
 }
 
-static reach_result reach_stage_push_compositor_close(reach_stage *stage,
-                                                      const reach_stage_render_context *ctx,
-                                                      size_t index, const reach_rect_motion *rect,
-                                                      const reach_stage_tile_motion *motion,
-                                                      float bar_rest,
-                                                      reach_render_command_buffer *commands)
+static reach_result reach_stage_push_name_pill(reach_stage *stage,
+                                               const reach_stage_render_context *ctx, size_t index,
+                                               const reach_stage_tile_motion *motion,
+                                               reach_render_command_buffer *commands)
 {
-    const reach_stage_state *state = &stage->state;
-    const reach_stage_tile *tile = &state->tiles[index];
-    const reach_theme *theme = ctx->theme;
-    float button = bar_rest * 0.5f;
-    reach_render_group position = {};
-    position.id = reach_stage_group_id(REACH_STAGE_GROUP_CLOSE, tile->window);
-    position.bounds = {0.0f, 0.0f, button, button};
-    reach_motion trailing = {};
-    if (reach_motion_combine(&rect->x, 1.0f, &rect->width, 1.0f, 0.0f, &trailing) != REACH_OK ||
-        reach_motion_combine(&trailing, 1.0f, &motion->bar, -0.75f, 0.0f, &position.x) !=
-            REACH_OK ||
-        reach_motion_combine(&rect->y, 1.0f, &motion->bar, -0.75f, 0.0f, &position.y) != REACH_OK)
-        return REACH_ERROR;
-    position.scale = reach_motion_affine(&motion->bar, 1.0f / bar_rest, 0.0f);
-    position.scale_y = position.scale;
-    position.opacity = motion->alpha;
+    reach_stage_state *state = &stage->state;
+    reach_stage_tile *tile = &state->tiles[index];
+    if (tile->desktop || tile->departing || !reach_stage_motion_visible(&motion->alpha))
+    {
+        return REACH_OK;
+    }
 
-    float inset = button * 0.24f;
-    reach_render_command backing = {};
-    backing.type = REACH_RENDER_COMMAND_RECT;
-    backing.rect = position.bounds;
-    backing.radius = button * 0.5f;
-    backing.color = theme->text.secondary;
+    const reach_theme *theme = ctx->theme;
+    float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
+    float tile_width =
+        reach_motion_value_at(&motion->rect.width, reach_motion_deadline(&motion->rect.width));
+    if (tile_width <= 0.0f)
+    {
+        tile_width = tile->target_rect.width;
+    }
+    float pill_width = reach_stage_tile_pill_width(tile, tile_width, scale, &ctx->text_measure);
+    tile->pill_width = pill_width;
+    float pill_height = 28.0f * scale;
+    if (pill_width <= 0.0f || pill_height <= 0.0f)
+    {
+        return REACH_OK;
+    }
+
+    reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
+    reach_render_group pill_group = {};
+    pill_group.id = reach_stage_group_id(REACH_STAGE_GROUP_NAME_PILL, tile->window);
+    pill_group.bounds = {0.0f, 0.0f, ceilf(pill_width), ceilf(pill_height)};
+    if (reach_motion_combine(&rect.x, 1.0f, &rect.width, 0.5f, -0.5f * pill_width, &pill_group.x) !=
+        REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+    if (reach_motion_combine(&rect.y, 1.0f, &rect.height, 0.5f, -0.5f * pill_height,
+                             &pill_group.y) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+    pill_group.opacity = motion->alpha;
+
+    reach_result result = reach_render_command_buffer_begin_group(commands, &pill_group);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+
+    reach_render_command shape = {};
+    shape.type = REACH_RENDER_COMMAND_RECT;
+    shape.rect = {0.0f, 0.0f, pill_width, pill_height};
+    shape.radius = 14.0f * scale;
+    shape.glass = theme->glass;
+    result = reach_render_push_bordered_background(
+        commands, &shape, theme->surface.base, theme->border,
+        reach_theme_border_thickness(theme, scale), &theme->shadow, scale);
+
+    float left_inset = 12.0f * scale;
+    float close_size = 20.0f * scale;
+    float right_inset = 4.0f * scale;
+    float text_gap = 6.0f * scale;
+    float label_width = pill_width - left_inset - text_gap - close_size - right_inset;
+    if (result == REACH_OK && tile->label[0] != 0 && label_width > 0.0f)
+    {
+        reach_render_command label = {};
+        label.type = REACH_RENDER_COMMAND_TEXT;
+        label.rect = {left_inset, 0.0f, label_width, pill_height};
+        label.text_size = REACH_TEXT_SIZE_MEDIUM * scale;
+        label.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+        label.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
+        label.text_ellipsis = 1;
+        label.color = theme->text.primary;
+        label.text_color = label.color;
+        (void)reach_copy_utf16(label.text, 260, tile->label);
+        result = reach_render_command_buffer_push(commands, &label);
+    }
+
+    float close_x = pill_width - right_inset - close_size;
+    float close_y = (pill_height - close_size) * 0.5f;
+    int32_t close_hovered =
+        state->close_hover_index == index &&
+        (stage->close_hover.to > 0.0f || reach_motion_active(&stage->close_hover));
+    float glyph_size = 10.0f * scale;
     reach_render_command glyph = {};
     glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
     glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
-    glyph.rect = {inset, inset, button - inset * 2.0f, button - inset * 2.0f};
-    glyph.color = theme->stage_close_glyph;
+    glyph.rect = {close_x + (close_size - glyph_size) * 0.5f,
+                  close_y + (close_size - glyph_size) * 0.5f, glyph_size, glyph_size};
+    glyph.color = theme->text.secondary;
 
-    int32_t hovered = state->close_hover_index == index &&
-                      (stage->close_hover.to > 0.0f || reach_motion_active(&stage->close_hover));
-    reach_result result = reach_render_command_buffer_begin_group(commands, &position);
-    if (result != REACH_OK)
-        return result;
-    if (!hovered)
+    if (result == REACH_OK && !close_hovered && close_x >= 0.0f)
     {
-        result = reach_render_command_buffer_push(commands, &backing);
-        if (result == REACH_OK)
-            result = reach_render_command_buffer_push(commands, &glyph);
-        reach_render_command_buffer_end_group(commands);
-        return result;
+        result = reach_render_command_buffer_push(commands, &glyph);
     }
     reach_render_command_buffer_end_group(commands);
+    if (result != REACH_OK || !close_hovered || close_x < 0.0f)
+    {
+        return result;
+    }
 
     reach_render_group backing_group = {};
     backing_group.id = reach_stage_group_id(REACH_STAGE_GROUP_CLOSE_BACKING, tile->window);
-    backing_group.parent_id = position.id;
-    backing_group.bounds = position.bounds;
-    reach_ui_color_feedback_apply(&backing_group, theme->text.secondary, theme->danger,
-                                  &stage->close_hover);
-    backing.color = reach_stage_rgba(1.0f, 1.0f, 1.0f, 1.0f);
+    backing_group.parent_id = pill_group.id;
+    backing_group.bounds = {close_x, close_y, close_size, close_size};
+    backing_group.opacity = reach_motion_clamp(&stage->close_hover, 0.0f, 1.0f);
+    reach_render_command backing = {};
+    backing.type = REACH_RENDER_COMMAND_RECT;
+    backing.rect = backing_group.bounds;
+    backing.radius = close_size * 0.5f;
+    backing.color = theme->fill.secondary;
     result = reach_stage_push_grouped(commands, &backing_group, &backing);
     if (result != REACH_OK)
+    {
         return result;
+    }
 
-    reach_render_group glyph_group = backing_group;
+    reach_render_group glyph_group = {};
     glyph_group.id = reach_stage_group_id(REACH_STAGE_GROUP_CLOSE_GLYPH, tile->window);
-    reach_ui_color_feedback_apply(&glyph_group, theme->stage_close_glyph, theme->on_color,
-                                  &stage->close_hover);
-    glyph.color = reach_stage_rgba(1.0f, 1.0f, 1.0f, 1.0f);
+    glyph_group.parent_id = pill_group.id;
+    glyph_group.bounds = backing_group.bounds;
     return reach_stage_push_grouped(commands, &glyph_group, &glyph);
 }
 
@@ -510,80 +398,21 @@ reach_stage_push_compositor_chrome(reach_stage *stage, const reach_stage_render_
     const reach_stage_tile *tile = &state->tiles[index];
     const reach_theme *theme = ctx->theme;
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
-    reach_rect_motion item = rect;
-    if (reach_motion_combine(&rect.y, 1.0f, &motion->bar, -1.0f, 0.0f, &item.y) != REACH_OK ||
-        reach_motion_combine(&rect.height, 1.0f, &motion->bar, 1.0f, 0.0f, &item.height) !=
-            REACH_OK)
-        return REACH_ERROR;
 
     reach_color background = theme->stage_background;
     background.a = 1.0f;
-    reach_rect_f32 base = {0.0f, 0.0f, reach_stage_motion_extent(&item.width, now),
-                           reach_stage_motion_extent(&item.height, now)};
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_RECT;
-    shape.rect = base;
-    shape.color = background;
     shape.rect = reach_stage_fill_base;
+    shape.color = background;
     reach_render_group background_group =
         reach_stage_scaled_group(reach_stage_group_id(REACH_STAGE_GROUP_BACKGROUND, tile->window),
-                                 &item, reach_stage_fill_base, &motion->alpha);
+                                 &rect, reach_stage_fill_base, &motion->alpha);
+    if (!tile->desktop && reach_stage_round_clip(&background_group, ctx, &rect) != REACH_OK)
+        return REACH_ERROR;
     reach_result result = reach_stage_push_grouped(commands, &background_group, &shape);
     if (result != REACH_OK)
         return result;
-
-    float bar_rest = reach_stage_motion_extent(&motion->bar, now);
-    if (reach_stage_motion_visible(&motion->bar))
-    {
-        reach_rect_motion header = {rect.x, item.y, rect.width, motion->bar};
-        reach_rect_f32 header_base = reach_stage_fill_base;
-        shape = {};
-        shape.type = REACH_RENDER_COMMAND_RECT;
-        shape.rect = header_base;
-        shape.color = theme->stage_tile_header_background;
-        reach_render_group group =
-            reach_stage_scaled_group(reach_stage_group_id(REACH_STAGE_GROUP_HEADER, tile->window),
-                                     &header, header_base, &motion->alpha);
-        result = reach_stage_push_grouped(commands, &group, &shape);
-        if (result != REACH_OK)
-            return result;
-
-        float width_rest = reach_motion_value_at(&rect.width, reach_motion_deadline(&rect.width));
-        float padding = reach_stage_scaled(ctx, 8.0f);
-        float button = tile->departing ? 0.0f : bar_rest * 0.5f;
-        float label_width = width_rest - padding - (button > 0.0f ? button + padding : padding);
-        if (tile->label[0] != 0 && label_width > 0.0f)
-        {
-            reach_render_group label_group = {};
-            label_group.id = reach_stage_group_id(REACH_STAGE_GROUP_LABEL, tile->window);
-            label_group.bounds = {0.0f, 0.0f, label_width, bar_rest};
-            label_group.x = reach_motion_affine(&rect.x, 1.0f, padding);
-            if (reach_motion_combine(&rect.y, 1.0f, &motion->bar, -0.5f, -0.5f * bar_rest,
-                                     &label_group.y) != REACH_OK)
-                return REACH_ERROR;
-            label_group.opacity = motion->alpha;
-            reach_render_command label = {};
-            label.type = REACH_RENDER_COMMAND_TEXT;
-            label.rect = label_group.bounds;
-            label.text_size = reach_stage_scaled(ctx, REACH_TEXT_SIZE_MEDIUM);
-            label.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-            label.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
-            label.text_ellipsis = 1;
-            label.color = theme->text.primary;
-            label.text_color = label.color;
-            (void)reach_copy_utf16(label.text, 260, tile->label);
-            result = reach_stage_push_grouped(commands, &label_group, &label);
-            if (result != REACH_OK)
-                return result;
-        }
-        if (button > 0.0f)
-        {
-            result = reach_stage_push_compositor_close(stage, ctx, index, &rect, motion, bar_rest,
-                                                       commands);
-            if (result != REACH_OK)
-                return result;
-        }
-    }
 
     if (!tile->departing)
         return REACH_OK;
@@ -604,18 +433,17 @@ static reach_result reach_stage_push_compositor_thumbnail(const reach_stage_rend
     reach_motion opacity = reach_motion_clamp(&motion->presence, 0.0f, 1.0f);
     reach_render_group group = reach_stage_scaled_group(
         reach_stage_group_id(REACH_STAGE_GROUP_THUMBNAIL, tile->window), &rect, base, &opacity);
+    if (!tile->desktop && reach_stage_round_clip(&group, ctx, &rect) != REACH_OK)
+        return REACH_ERROR;
     reach_render_command thumbnail = {};
     thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
     thumbnail.rect = base;
     thumbnail.window_id = tile->window;
+    thumbnail.icon_id = tile->icon_id;
+    thumbnail.color = ctx->theme->surface.item;
     if (tile->desktop)
         thumbnail.source_screen = tile->source_rect;
     return reach_stage_push_grouped(commands, &group, &thumbnail);
-}
-
-int32_t reach_stage_compositor_active(const reach_stage *stage)
-{
-    return stage != nullptr && stage->compositor_motion;
 }
 
 static int32_t reach_stage_update_hover_pill(reach_stage *stage,
@@ -640,9 +468,9 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
     {
         float inset = (REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET) * ctx->dpi_scale;
         reach_rect_f32 target = {tile->target_rect.x - ctx->bounds.x - inset,
-                                 tile->target_rect.y - tile->bar_height - ctx->bounds.y - inset,
+                                 tile->target_rect.y - ctx->bounds.y - inset,
                                  tile->target_rect.width + inset * 2.0f,
-                                 tile->target_rect.height + tile->bar_height + inset * 2.0f};
+                                 tile->target_rect.height + inset * 2.0f};
         int32_t shown = stage->hover_pill_opacity.to > 0.0f ||
                         reach_motion_value_at(&stage->hover_pill_opacity, now) > 0.0f;
         reach_selection_pill_retarget(&stage->hover_pill, ctx->theme, target, state->hover_index,
@@ -693,24 +521,6 @@ static reach_result reach_stage_push_compositor_hover_pill(reach_stage *stage,
                                          ctx->theme->accent.fill);
 }
 
-static reach_result reach_stage_push_sampled_hover_pill(reach_stage *stage,
-                                                        const reach_stage_render_context *ctx,
-                                                        reach_render_command_buffer *commands)
-{
-    double now = reach_motion_now_seconds();
-    if (!reach_stage_update_hover_pill(stage, ctx, now))
-        return REACH_OK;
-    float opacity =
-        fminf(1.0f, fmaxf(0.0f, reach_motion_value_at(&stage->hover_pill_opacity, now)));
-    reach_render_command pill = {};
-    pill.type = REACH_RENDER_COMMAND_RECT;
-    pill.rect = reach_rect_motion_value_at(&stage->hover_pill.rect, now);
-    pill.radius = reach_stage_hover_pill_radius(stage, ctx);
-    pill.color =
-        reach_theme_color_alpha(ctx->theme->accent.fill, ctx->theme->accent.fill.a * opacity);
-    return opacity > 0.0f ? reach_render_command_buffer_push(commands, &pill) : REACH_OK;
-}
-
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage)
 {
     const reach_rect_motion *rect = &stage->hover_pill.rect;
@@ -731,7 +541,6 @@ static void reach_stage_sampled_motions(const reach_stage *stage, reach_stage_ti
         reach_motion_set(&motion->rect.y, tile->current_rect.y);
         reach_motion_set(&motion->rect.width, tile->current_rect.width);
         reach_motion_set(&motion->rect.height, tile->current_rect.height);
-        reach_motion_set(&motion->bar, tile->current_bar.height);
         reach_motion_set(&motion->alpha, state->progress * tile->presence);
         reach_motion_set(&motion->presence, tile->presence);
     }
@@ -877,8 +686,13 @@ static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
             if (tile->desktop || preferred != (int32_t)(pass & 1))
                 continue;
             if (pass >= 2)
+            {
                 result =
                     reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
+                if (result == REACH_OK)
+                    result =
+                        reach_stage_push_name_pill(stage, ctx, index, &motions[index], commands);
+            }
             else if (reach_stage_motion_visible(&motions[index].alpha))
                 result = reach_stage_push_compositor_chrome(stage, ctx, index, &motions[index], now,
                                                             commands);
@@ -929,84 +743,5 @@ reach_result reach_stage_append_render_commands(reach_stage *stage,
     }
 
     reach_render_command_buffer_clear(out_commands);
-    if (reach_stage_compositor_active(stage))
-        return reach_stage_append_compositor_commands(stage, ctx, out_commands);
-
-    const reach_stage_state *state = &stage->state;
-    if (!state->open || state->close_failed || state->tile_count == 0)
-    {
-        return REACH_OK;
-    }
-
-    float eased = state->progress;
-
-    reach_result backdrop_result = reach_stage_push_sampled_backdrop(stage, ctx, out_commands);
-    if (backdrop_result != REACH_OK)
-    {
-        return backdrop_result;
-    }
-    reach_result pill_result = reach_stage_push_sampled_hover_pill(stage, ctx, out_commands);
-    if (pill_result != REACH_OK)
-    {
-        return pill_result;
-    }
-    for (size_t pass = 0; pass < 2; ++pass)
-    {
-        for (size_t index = 0; index < state->tile_count; ++index)
-        {
-            const reach_stage_tile *tile = &state->tiles[index];
-            int32_t preferred =
-                ctx->preferred_front_window != 0 && tile->window == ctx->preferred_front_window;
-            if (preferred != (pass == 1))
-            {
-                continue;
-            }
-
-            reach_rect_f32 rect = tile->current_rect;
-            if (rect.width <= 0.0f || rect.height <= 0.0f)
-            {
-                continue;
-            }
-
-            float alpha = eased * tile->presence;
-            if (alpha <= 0.0f)
-            {
-                continue;
-            }
-
-            if (tile->desktop)
-            {
-                continue;
-            }
-
-            rect.x -= ctx->bounds.x;
-            rect.y -= ctx->bounds.y;
-
-            reach_rect_f32 item = rect;
-            item.y -= tile->current_bar.height;
-            item.height += tile->current_bar.height;
-            reach_result result = reach_stage_push_tile_background(ctx, out_commands, item, alpha);
-            if (result != REACH_OK)
-            {
-                return result;
-            }
-
-            result = reach_stage_push_tile_header(stage, ctx, index, alpha, out_commands);
-            if (result != REACH_OK)
-            {
-                return result;
-            }
-
-            if (tile->departing && !tile->desktop)
-            {
-                result = reach_stage_push_tile_placeholder(ctx, tile, rect, alpha, out_commands);
-                if (result != REACH_OK)
-                {
-                    return result;
-                }
-            }
-        }
-    }
-
-    return REACH_OK;
+    return reach_stage_append_compositor_commands(stage, ctx, out_commands);
 }

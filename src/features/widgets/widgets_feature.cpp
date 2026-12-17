@@ -1144,7 +1144,7 @@ static void reach_widgets_section_header(reach_render_command_buffer *commands,
     {
         reach_widgets_rect(commands,
                            reach_ui_horizontal_separator_bounds(
-                               divider_x, section.y + section.height * 0.5f, divider_width, scale),
+                               divider_x, section.y + section.height * 0.5f, divider_width),
                            0.0f, theme->accent.text_tint);
     }
 }

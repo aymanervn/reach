@@ -335,7 +335,6 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/screen_capture_win32.cpp
     src/adapters/windows/wallpaper_luminance_win32.cpp
     src/adapters/windows/screen_hotspot_win32.cpp
-    src/adapters/windows/window_thumbnail_dwm.cpp
     src/adapters/windows/foreground_watcher_win32.cpp
     src/adapters/windows/monitor_win32.cpp
     src/adapters/windows/startup_apps_win32.cpp

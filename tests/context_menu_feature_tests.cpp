@@ -5,10 +5,91 @@
 #include "test_utf16.h"
 
 #include <math.h>
+#include <memory>
 #include <stdio.h>
 #include <string.h>
 
 static int failures;
+
+static reach_rect_f32 test_menu_resolve_group_rect(const reach_render_command_buffer *buf,
+                                                   uint64_t group_id, reach_rect_f32 local,
+                                                   double now)
+{
+    reach_rect_f32 rect = local;
+    uint64_t id = group_id;
+    size_t depth = 0;
+    while (id != 0 && id != 1 && depth++ < buf->group_count)
+    {
+        const reach_render_group *group = reach_render_command_buffer_group(buf, id);
+        if (group == nullptr)
+            break;
+        float sx = group->scale.generation != 0 ? reach_motion_value_at(&group->scale, now) : 1.0f;
+        float sy =
+            group->scale_y.generation != 0 ? reach_motion_value_at(&group->scale_y, now) : sx;
+        float gx = group->x.generation != 0 ? reach_motion_value_at(&group->x, now) : 0.0f;
+        float gy = group->y.generation != 0 ? reach_motion_value_at(&group->y, now) : 0.0f;
+        rect.x = rect.x * sx + gx;
+        rect.y = rect.y * sy + gy;
+        rect.width *= sx;
+        rect.height *= sy;
+        id = group->parent_id;
+    }
+    return rect;
+}
+
+static size_t reach_context_menu_thumbnail_count(const reach_context_menu *menu)
+{
+    const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
+    if (menu == nullptr || !state->open || !state->window_list_open)
+        return 0;
+    auto buf = std::make_unique<reach_render_command_buffer>();
+    reach_context_menu_render_context ctx = {};
+    ctx.theme = reach_theme_default();
+    ctx.icon_size_px = 48;
+    if (reach_context_menu_append_render_commands(const_cast<reach_context_menu *>(menu), &ctx,
+                                                  buf.get()) != REACH_OK)
+        return 0;
+    size_t count = 0;
+    for (size_t i = 0; i < buf->count; ++i)
+        if (buf->commands[i].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL)
+            ++count;
+    return count;
+}
+
+static reach_result reach_context_menu_thumbnail_at(const reach_context_menu *menu, size_t index,
+                                                    reach_window_id *out_window,
+                                                    reach_rect_f32 *out_destination)
+{
+    if (menu == nullptr || out_window == nullptr || out_destination == nullptr)
+        return REACH_INVALID_ARGUMENT;
+    *out_window = 0;
+    *out_destination = {};
+    auto buf = std::make_unique<reach_render_command_buffer>();
+    reach_context_menu_render_context ctx = {};
+    ctx.theme = reach_theme_default();
+    ctx.icon_size_px = 48;
+    if (reach_context_menu_append_render_commands(const_cast<reach_context_menu *>(menu), &ctx,
+                                                  buf.get()) != REACH_OK)
+        return REACH_ERROR;
+    const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
+    double now = reach_motion_now_seconds();
+    size_t found = 0;
+    for (size_t i = 0; i < buf->count; ++i)
+    {
+        const reach_render_command &cmd = buf->commands[i];
+        if (cmd.type != REACH_RENDER_COMMAND_WINDOW_THUMBNAIL)
+            continue;
+        if (found++ == index)
+        {
+            *out_window = cmd.window_id;
+            *out_destination = test_menu_resolve_group_rect(buf.get(), cmd.group_id, cmd.rect, now);
+            out_destination->x += state->bounds.x;
+            out_destination->y += state->bounds.y;
+            return REACH_OK;
+        }
+    }
+    return REACH_INVALID_ARGUMENT;
+}
 
 static void expect_true(int condition, const char *message)
 {

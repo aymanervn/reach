@@ -21,7 +21,7 @@ static void reach_host_arm_close_handoff(reach_host *host, reach_feature_runtime
     if (action->kind == REACH_FEATURE_ACTION_ACTIVATE_WINDOW && action->window != 0)
     {
         desc->surface->close_handoff_window = action->window;
-        reach_host_set_native_overlay_front_source(host, desc, action->window);
+        desc->preferred_front_source = action->window;
     }
     if (desc->definition != nullptr && desc->definition->capsule_ops != nullptr &&
         desc->definition->capsule_ops->set_close_handoff_pending != nullptr)
@@ -140,7 +140,10 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
                    : REACH_OK;
 
     case REACH_FEATURE_ACTION_PIN_APP:
-        return reach_host_pin_feature_target(host, &action->target, action->window);
+        return reach_host_pin_feature_target(
+            host, &action->target, action->window,
+            (action->flags & REACH_FEATURE_ACTION_FLAG_PIN_AT_INDEX) != 0 ? action->index
+                                                                          : SIZE_MAX);
 
     case REACH_FEATURE_ACTION_UNPIN_APP:
         return action->id != 0 ? reach_host_unpin_id(host, (uint32_t)action->id) : REACH_ERROR;

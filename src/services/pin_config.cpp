@@ -193,7 +193,8 @@ reach_result reach_pin_config_pin_path(reach_config_snapshot *snapshot, const ui
 }
 
 reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
-                                      const reach_pinned_app_model *app, int32_t *out_changed)
+                                      const reach_pinned_app_model *app, size_t insert_index,
+                                      int32_t *out_changed)
 {
     reach_pin_set_changed(out_changed, 0);
     if (snapshot == nullptr || app == nullptr || app->application.launch.path[0] == 0)
@@ -215,7 +216,13 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     {
         return REACH_ERROR;
     }
-    reach_pinned_app_model *pinned = &snapshot->pinned_apps[snapshot->pinned_app_count];
+    size_t target =
+        insert_index < snapshot->pinned_app_count ? insert_index : snapshot->pinned_app_count;
+    for (size_t index = snapshot->pinned_app_count; index > target; --index)
+    {
+        snapshot->pinned_apps[index] = snapshot->pinned_apps[index - 1];
+    }
+    reach_pinned_app_model *pinned = &snapshot->pinned_apps[target];
     *pinned = *app;
     pinned->id = reach_pin_next_available_id(snapshot);
     if (pinned->application.icon_ref[0] == 0)

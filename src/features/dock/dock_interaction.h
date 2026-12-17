@@ -50,6 +50,11 @@ typedef struct reach_dock_interaction_result
     int32_t move_pin;
     uint32_t move_pin_id;
     size_t move_pin_target;
+    int32_t pin;
+    size_t pin_item_index;
+    size_t pin_insert_index;
+    int32_t unpin;
+    uint32_t unpin_id;
 } reach_dock_interaction_result;
 
 void reach_dock_item_press(reach_dock *dock, size_t index, int32_t x, int32_t y,

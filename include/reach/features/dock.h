@@ -96,6 +96,7 @@ extern "C"
         const reach_dock_render_item *render_items;
         size_t render_item_count;
         const reach_motion *item_motion;
+        const reach_motion *running_separator_motion;
 
         const float *item_reveal;
         size_t item_reveal_count;
@@ -291,6 +292,7 @@ extern "C"
         reach_motion item_x[REACH_MAX_DOCK_ITEMS];
         int32_t item_x_valid[REACH_MAX_DOCK_ITEMS];
         uint32_t item_x_keys[REACH_MAX_DOCK_ITEMS];
+        reach_motion running_separator_x;
         int32_t items_changed;
     } reach_dock_state;
 

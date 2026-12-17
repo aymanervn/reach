@@ -24,7 +24,8 @@ extern "C"
                                                         const uint16_t *app_user_model_id,
                                                         int32_t *out_changed);
     reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
-                                          const reach_pinned_app_model *app, int32_t *out_changed);
+                                          const reach_pinned_app_model *app, size_t insert_index,
+                                          int32_t *out_changed);
 
 #ifdef __cplusplus
 }

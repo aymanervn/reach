@@ -219,8 +219,6 @@ static inline reach_quick_settings_metrics reach_quick_settings_metrics_for_scal
         reach_quick_settings_metric_scale_value(metrics.toggle_divider_trailing_gap, dpi_scale);
     metrics.toggle_divider_height =
         reach_quick_settings_metric_scale_value(metrics.toggle_divider_height, dpi_scale);
-    metrics.toggle_divider_width = reach_line_thickness(
-        reach_quick_settings_metric_scale_value(metrics.toggle_divider_width, dpi_scale));
     metrics.toggle_title_height =
         reach_quick_settings_metric_scale_value(metrics.toggle_title_height, dpi_scale);
     metrics.toggle_status_height =

@@ -251,7 +251,7 @@ static void test_order_preserved_and_new_groups_append(void)
                                          matches_thunk, nullptr);
     expect_true(model.item_count == 3, "pinned plus two unpinned groups");
 
-    reach_dock_feature_model_move_order(&model, 2, 0);
+    reach_dock_feature_model_move_order(&model, 2, 1);
     reach_window_snapshot with_new[3] = {windows[0], windows[1],
                                          make_window(203, "C:\\apps\\mail.exe", "")};
     uint32_t new_group_ids[3] = {7, 8, 9};
@@ -259,7 +259,10 @@ static void test_order_preserved_and_new_groups_append(void)
                                          matches_thunk, nullptr);
 
     expect_true(
-        reach_test_utf16_equals_ascii(model.items[0].application.launch.path, "C:\\apps\\code.exe"),
+        reach_test_utf16_equals_ascii(model.items[0].application.launch.path, "C:\\apps\\term.exe"),
+        "pinned item stays in the pinned compartment");
+    expect_true(
+        reach_test_utf16_equals_ascii(model.items[1].application.launch.path, "C:\\apps\\code.exe"),
         "moved group keeps its position across rebuild");
     expect_true(
         reach_test_utf16_equals_ascii(model.items[3].application.launch.path, "C:\\apps\\mail.exe"),

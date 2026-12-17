@@ -307,8 +307,7 @@ void reach_host_cancel_close_handoff(reach_host *host, reach_feature_runtime *ru
     {
         return;
     }
-    runtime->native_overlay_front_source = 0;
-    runtime->native_overlay_front_id = REACH_WINDOW_THUMBNAIL_NONE;
+    runtime->preferred_front_source = 0;
     reach_host_clear_close_handoff(host, runtime);
 }
 
@@ -375,7 +374,7 @@ void reach_host_process_deferred_launch(reach_host *host)
 }
 
 reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature_target *target,
-                                           uintptr_t window_id)
+                                           uintptr_t window_id, size_t insert_index)
 {
     if (host == nullptr || target == nullptr)
     {
@@ -401,7 +400,7 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
         if (host->application_resolver.ops.resolve(host->application_resolver.resolver,
                                                    &observation, &app.application) == REACH_OK)
         {
-            return reach_host_pin_app(host, &app);
+            return reach_host_pin_app(host, &app, insert_index);
         }
     }
     app = {};
@@ -422,7 +421,8 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
         (void)reach_copy_utf16(app.application.identity.app_user_model_id, 260,
                                target->app_user_model_id);
     }
-    return app.application.launch.path[0] != 0 ? reach_host_pin_app(host, &app) : REACH_ERROR;
+    return app.application.launch.path[0] != 0 ? reach_host_pin_app(host, &app, insert_index)
+                                               : REACH_ERROR;
 }
 
 reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id source,

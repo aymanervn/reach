@@ -101,7 +101,8 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_PIN_PATH:
         return reach_pin_config_pin_path(snapshot, operation->path, out_changed);
     case REACH_CONFIG_OPERATION_PIN_APP:
-        return reach_pin_config_pin_app(snapshot, &operation->app, out_changed);
+        return reach_pin_config_pin_app(snapshot, &operation->app, operation->target_index,
+                                        out_changed);
     case REACH_CONFIG_OPERATION_UNPIN_ID:
         return reach_pin_config_unpin_id(snapshot, operation->pin_id, out_changed);
     case REACH_CONFIG_OPERATION_UNPIN_PATH:
@@ -671,8 +672,8 @@ reach_result reach_config_service_pin_path(reach_config_service *service, const 
     return reach_config_service_commit(service, &operation);
 }
 
-reach_result reach_config_service_pin_app(reach_config_service *service,
-                                          const reach_pinned_app_model *app)
+reach_result reach_config_service_pin_app_at(reach_config_service *service,
+                                             const reach_pinned_app_model *app, size_t insert_index)
 {
     if (app == nullptr || app->application.launch.path[0] == 0)
     {
@@ -681,7 +682,14 @@ reach_result reach_config_service_pin_app(reach_config_service *service,
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_PIN_APP;
     operation.app = *app;
+    operation.target_index = insert_index;
     return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_pin_app(reach_config_service *service,
+                                          const reach_pinned_app_model *app)
+{
+    return reach_config_service_pin_app_at(service, app, SIZE_MAX);
 }
 
 reach_result reach_config_service_unpin_id(reach_config_service *service, uint32_t pin_id)

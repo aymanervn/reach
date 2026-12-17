@@ -175,7 +175,6 @@ struct reach_stage_motion_math
 template <typename Math> struct reach_stage_tile_shape
 {
     typename Math::rect rect;
-    typename Math::value bar;
     typename Math::value presence;
 };
 
@@ -192,7 +191,7 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     value presence =
         math.affine(presence_driver, presence_target - tile->presence_from, tile->presence_from);
     if (tile->desktop)
-        return {math.constant_rect(tile->source_rect), math.constant(0.0f), presence};
+        return {math.constant_rect(tile->source_rect), presence};
 
     value progress = math.track(REACH_STAGE_ANIMATION_PROGRESS);
 
@@ -232,8 +231,7 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
         current = math.lerp_rect(from, resolved, progress);
     }
 
-    return {current, math.product(math.affine(progress, tile->bar_height, 0.0f), presence),
-            presence};
+    return {current, presence};
 }
 
 }
@@ -253,10 +251,6 @@ void reach_stage_apply_progress(reach_stage *stage)
             reach_stage_tile_geometry(math, state, tile);
         tile->presence = shape.presence;
         tile->current_rect = shape.rect;
-        tile->current_bar.x = shape.rect.x;
-        tile->current_bar.y = shape.rect.y - shape.bar;
-        tile->current_bar.width = shape.rect.width;
-        tile->current_bar.height = shape.bar;
     }
 }
 
@@ -276,16 +270,12 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
         return 0;
 
     out->rect = shape.rect;
-    out->bar = shape.bar;
     out->alpha = alpha;
     out->presence = shape.presence;
     out->tracks = math.tracks;
 
     reach_rect_f32 sampled = reach_rect_motion_value_at(&shape.rect, now);
-    return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) &&
-                   fabsf(reach_motion_value_at(&shape.bar, now) - tile->current_bar.height) <= 0.5f
-               ? 1
-               : 0;
+    return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) ? 1 : 0;
 }
 
 double reach_stage_motion_event_seconds(const reach_stage *stage,
@@ -321,12 +311,9 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
                 continue;
             reach_rect_f32 now_rect = reach_rect_motion_value_at(&motion.rect, at);
             reach_rect_f32 end_rect = reach_rect_motion_value_at(&motion.rect, spring_end);
-            float now_bar = reach_motion_value_at(&motion.bar, at);
-            float end_bar = reach_motion_value_at(&motion.bar, spring_end);
             float now_presence = reach_motion_value_at(&motion.presence, at);
             float end_presence = reach_motion_value_at(&motion.presence, spring_end);
             if (!reach_stage_rect_within(now_rect, end_rect, 1.999f) ||
-                fabsf(now_bar - end_bar) >= 2.0f ||
                 fabsf(now_presence - end_presence) >= 1.0f / 512.0f)
                 return false;
         }

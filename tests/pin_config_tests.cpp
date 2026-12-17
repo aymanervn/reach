@@ -48,7 +48,8 @@ int main()
     reach_application_identity_add_runtime_path(&helper_app.application.identity,
                                                 (const uint16_t *)L"steam.exe");
 
-    failed += expect(reach_pin_config_pin_app(&snapshot, &helper_app, &changed) == REACH_OK);
+    failed +=
+        expect(reach_pin_config_pin_app(&snapshot, &helper_app, SIZE_MAX, &changed) == REACH_OK);
     failed += expect(changed == 1);
     failed += expect(snapshot.pinned_app_count == 5);
     failed += expect(snapshot.pinned_apps[4].application.identity.runtime_paths[0][0] == 's');
@@ -73,7 +74,8 @@ int main()
     reach_application_identity_add_runtime_path(&update_app.application.identity,
                                                 (const uint16_t *)L"c:/apps/HELPER.EXE");
 
-    failed += expect(reach_pin_config_pin_app(&update_snapshot, &update_app, &changed) == REACH_OK);
+    failed += expect(reach_pin_config_pin_app(&update_snapshot, &update_app, SIZE_MAX, &changed) ==
+                     REACH_OK);
     failed += expect(changed == 1);
     failed += expect(update_snapshot.pinned_app_count == 1);
     failed += expect(update_snapshot.pinned_apps[0].application.launch.arguments[0] == '-');
@@ -101,14 +103,15 @@ int main()
 
     reach_pinned_app_model last_app = {};
     reach_copy_ascii_to_utf16(last_app.application.launch.path, 260, "last.exe");
-    failed += expect(reach_pin_config_pin_app(&capacity_snapshot, &last_app, &changed) == REACH_OK);
+    failed += expect(reach_pin_config_pin_app(&capacity_snapshot, &last_app, SIZE_MAX, &changed) ==
+                     REACH_OK);
     failed += expect(changed == 1);
     failed += expect(capacity_snapshot.pinned_app_count == REACH_MAX_PINNED_APPS);
 
     reach_pinned_app_model overflow_app = {};
     reach_copy_ascii_to_utf16(overflow_app.application.launch.path, 260, "overflow.exe");
-    failed += expect(reach_pin_config_pin_app(&capacity_snapshot, &overflow_app, &changed) ==
-                     REACH_ERROR);
+    failed += expect(reach_pin_config_pin_app(&capacity_snapshot, &overflow_app, SIZE_MAX,
+                                              &changed) == REACH_ERROR);
     failed += expect(changed == 0);
     failed += expect(capacity_snapshot.pinned_app_count == REACH_MAX_PINNED_APPS);
 

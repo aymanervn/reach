@@ -38,7 +38,6 @@
 #include "reach/ports/wallpaper_surface.h"
 #include "reach/ports/wifi.h"
 #include "reach/ports/window_manager.h"
-#include "reach/ports/window_thumbnail.h"
 #include "reach/ports/windows_update.h"
 #include "reach/core/pinned_app.h"
 #include "reach/support/util.h"
@@ -137,7 +136,6 @@ extern "C"
     reach_result reach_windows_create_input_language(reach_input_language_port *out_port);
     reach_result reach_windows_create_system_stats(reach_system_stats_port *out_port);
     reach_result reach_windows_create_clock(reach_clock_port *out_port);
-    reach_result reach_windows_create_window_thumbnails(reach_window_thumbnail_port *out_port);
     reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_port *out_port);
     reach_result reach_windows_create_explorer_desktop_compat_host(void);
     reach_window_id reach_windows_desktop_compat_window(void);

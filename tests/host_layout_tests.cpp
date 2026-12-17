@@ -45,7 +45,6 @@ static reach_host transition_frame_host;
 static reach_host registry_host;
 static reach_host input_passthrough_host;
 static reach_host generic_frame_host;
-static reach_host native_overlay_host;
 static reach_host closing_stage_host;
 static reach_host focus_restore_host;
 static reach_host foreground_reconciliation_host;
@@ -76,7 +75,6 @@ static size_t thumbnail_background_place_count;
 static float thumbnail_background_alpha;
 static size_t thumbnail_release_count;
 static size_t thumbnail_bring_to_front_count;
-static reach_window_thumbnail_id thumbnail_front_id;
 static reach_window_id thumbnail_unavailable_source;
 static reach_result thumbnail_placement_result = REACH_OK;
 static int32_t captured_release_active;
@@ -246,86 +244,6 @@ static const reach_monitor_info *fake_primary_monitor(const reach_monitor_list *
 static reach_window_id fake_window_id(const reach_platform_window *window)
 {
     return (reach_window_id)(uintptr_t)window;
-}
-
-static reach_result fake_thumbnail_create(reach_window_thumbnails *thumbnails,
-                                          reach_window_id target, reach_window_id source,
-                                          reach_window_thumbnail_plane plane,
-                                          reach_window_thumbnail_id *out_id)
-{
-    (void)thumbnails;
-    if (target == 0 || source == 0 || out_id == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (source == thumbnail_unavailable_source)
-    {
-        return REACH_ERROR;
-    }
-    if (plane == REACH_WINDOW_THUMBNAIL_PLANE_TARGET)
-    {
-        thumbnail_target_plane_create_count++;
-    }
-    else if (plane == REACH_WINDOW_THUMBNAIL_PLANE_BEHIND_TARGET)
-    {
-        thumbnail_behind_plane_create_count++;
-    }
-    else
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    *out_id = ++thumbnail_create_count;
-    thumbnail_targets[*out_id] = target;
-    thumbnail_released[*out_id] = 0;
-    return REACH_OK;
-}
-
-static reach_result fake_thumbnail_set_placement(reach_window_thumbnails *thumbnails,
-                                                 reach_window_thumbnail_id id,
-                                                 const reach_window_thumbnail_placement *placement)
-{
-    (void)thumbnails;
-    if (id == REACH_WINDOW_THUMBNAIL_NONE || placement == nullptr || thumbnail_released[id])
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (thumbnail_placement_result != REACH_OK)
-    {
-        return thumbnail_placement_result;
-    }
-    thumbnail_place_count++;
-    if (placement->background_visible)
-    {
-        thumbnail_background_place_count++;
-        thumbnail_background_alpha = placement->background.a;
-    }
-    return REACH_OK;
-}
-
-static reach_result fake_thumbnail_bring_to_front(reach_window_thumbnails *thumbnails,
-                                                  reach_window_thumbnail_id id)
-{
-    (void)thumbnails;
-    if (id == REACH_WINDOW_THUMBNAIL_NONE)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    thumbnail_bring_to_front_count++;
-    thumbnail_front_id = id;
-    return REACH_OK;
-}
-
-static reach_result fake_thumbnail_release(reach_window_thumbnails *thumbnails,
-                                           reach_window_thumbnail_id id)
-{
-    (void)thumbnails;
-    if (id == REACH_WINDOW_THUMBNAIL_NONE)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    thumbnail_release_count++;
-    thumbnail_released[id] = 1;
-    return REACH_OK;
 }
 
 static void record_call(fake_window_call_kind kind, const reach_platform_window *window,
@@ -1120,8 +1038,6 @@ static void test_registered_feature_lifecycle(void)
     const reach_feature_definition *launcher = host->feature_runtimes[launcher_id].definition;
     expect_true(launcher->capsule_ops->surface_geometry != nullptr,
                 "Launcher owns its presentation while composition applies its transform");
-    expect_true(host->feature_runtimes[stage_id].definition->surface_ops->native_overlay != nullptr,
-                "Stage declares its native overlay contract");
     const reach_surface_id presentation_owned_surfaces[] = {
         launcher_id,
         reach_host_find_surface<reach_clipboard_feature>(host),
@@ -1326,192 +1242,6 @@ static void test_registered_surface_frame_uses_declared_anchor(void)
     expect_true(render_count == 1, "the generic frame executes the feature command buffer");
 
     reach_host_destroy_registered_features(host);
-}
-
-static void test_registered_surface_frame_syncs_native_overlay(void)
-{
-    reach_host *host = &native_overlay_host;
-    reach_host_init_feature_registry(host);
-    const auto stage_id = reach_host_find_surface<reach_stage>(host);
-    expect_true(reach_host_create_registered_features(host) == REACH_OK,
-                "registered native-overlay feature is available");
-    reach_host_init_layout(host);
-    host->layout_dpi_scale = 1.0f;
-
-    static const uint16_t label[] = {'W', 'i', 'n', 'd', 'o', 'w', 0};
-    reach_stage_open_window windows[2] = {};
-    windows[0].window = 42;
-    windows[0].label = label;
-    windows[0].frame = {100.0f, 100.0f, 800.0f, 600.0f};
-    windows[1].window = 84;
-    windows[1].desktop = 1;
-    windows[1].frame = {0.0f, 0.0f, 1920.0f, 1080.0f};
-    reach_rect_f32 monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};
-    expect_true(reach_stage_open(reach_host_feature_capsule<reach_stage>(host, stage_id), monitor,
-                                 1.0f, windows, 2) == REACH_OK,
-                "Stage opens for native-overlay frame testing");
-
-    reach_feature_runtime *stage = &host->feature_runtimes[stage_id];
-    stage->surface->window.window = reinterpret_cast<reach_platform_window *>(9);
-    stage->surface->window.ops.set_bounds = fake_set_bounds;
-    stage->surface->window.ops.native_id = fake_window_id;
-    stage->surface->renderer.backend = reinterpret_cast<reach_render_backend *>(1);
-    stage->surface->renderer.ops.begin_frame = fake_begin_frame;
-    stage->surface->renderer.ops.end_frame = fake_end_frame;
-    stage->surface->renderer.ops.execute = fake_execute;
-    stage->surface->dirty_flags = 1;
-    host->window_thumbnails.thumbnails = reinterpret_cast<reach_window_thumbnails *>(1);
-    host->window_thumbnails.ops.create = fake_thumbnail_create;
-    host->window_thumbnails.ops.set_placement = fake_thumbnail_set_placement;
-    host->window_thumbnails.ops.bring_to_front = fake_thumbnail_bring_to_front;
-    host->window_thumbnails.ops.release = fake_thumbnail_release;
-
-    thumbnail_create_count = 0;
-    thumbnail_target_plane_create_count = 0;
-    thumbnail_behind_plane_create_count = 0;
-    thumbnail_place_count = 0;
-    thumbnail_background_place_count = 0;
-    thumbnail_background_alpha = 0.0f;
-    thumbnail_release_count = 0;
-    thumbnail_bring_to_front_count = 0;
-    thumbnail_front_id = REACH_WINDOW_THUMBNAIL_NONE;
-    observed_bounds = {};
-    reach_host_frame_context frame = {};
-    frame.monitor_bounds = monitor;
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "generic frame renders a native-overlay surface");
-    expect_true(reach_rect_equal(observed_bounds, monitor),
-                "Stage animation keeps the fullscreen surface on the monitor bounds");
-    expect_true(thumbnail_create_count == 2 && thumbnail_place_count == 2,
-                "generic frame registers and places the Stage thumbnail");
-    expect_true(thumbnail_target_plane_create_count == 1 &&
-                    thumbnail_behind_plane_create_count == 1,
-                "generic frame separates app and Desktop thumbnail planes");
-    expect_true(thumbnail_background_place_count == 1 && thumbnail_background_alpha == 1.0f,
-                "Desktop lower plane carries one fully opaque Stage background");
-
-    reach_window_thumbnail_id app_thumbnail = stage->native_overlay_ids[0];
-    size_t creates_before_front = thumbnail_create_count;
-    size_t releases_before_front = thumbnail_release_count;
-    reach_host_set_native_overlay_front_source(host, stage, windows[0].window);
-    expect_true(thumbnail_bring_to_front_count == 1 && thumbnail_front_id == app_thumbnail,
-                "the requested app relationship becomes the visual front owner");
-    expect_true(thumbnail_create_count == creates_before_front &&
-                    thumbnail_release_count == releases_before_front,
-                "front ownership preserves every native relationship");
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "the promoted native overlay keeps presenting");
-    expect_true(thumbnail_bring_to_front_count == 1,
-                "the promoted relationship is not recreated on every frame");
-
-    reach_stage_open_window joined[3] = {windows[0], {}, windows[1]};
-    joined[1].window = 126;
-    joined[1].label = label;
-    joined[1].frame = {300.0f, 200.0f, 900.0f, 700.0f};
-    thumbnail_unavailable_source = 126;
-    expect_true(reach_stage_update_windows(reach_host_feature_capsule<reach_stage>(host, stage_id),
-                                           joined, 3),
-                "a new source starts a Stage reflow");
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "an unavailable new thumbnail does not abort the Stage frame");
-    expect_true(reach_host_surface_presented(stage),
-                "Stage remains presented while the new source becomes available");
-    expect_true(thumbnail_create_count == 2 && thumbnail_behind_plane_create_count == 1 &&
-                    thumbnail_release_count == 0,
-                "joining a source preserves every existing native relationship");
-    thumbnail_unavailable_source = 0;
-    reach_feature_tick_result tick = {};
-    reach_test_motion_clock_advance(0.016);
-    stage->definition->capsule_ops->tick(stage->capsule, 0.016, &tick);
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "the unavailable relationship is retried on the next frame");
-    expect_true(thumbnail_create_count == 3 && thumbnail_behind_plane_create_count == 1,
-                "the retry adds only the new app relationship");
-
-    thumbnail_placement_result = REACH_ERROR;
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "a transient native placement failure does not abort an animated Stage frame");
-    thumbnail_placement_result = REACH_OK;
-
-    reach_stage_open_window remaining[2] = {joined[1], joined[2]};
-    expect_true(reach_stage_update_windows(reach_host_feature_capsule<reach_stage>(host, stage_id),
-                                           remaining, 2),
-                "a closed source starts a Stage reflow");
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "the departing source keeps its relationship through the transition");
-    reach_test_motion_clock_advance(1.0);
-    stage->definition->capsule_ops->tick(stage->capsule, 1.0, &tick);
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "Stage presents the settled layout after the source departs");
-    expect_true(
-        reach_stage_thumbnail_count(reach_host_feature_capsule<reach_stage>(host, stage_id)) == 2,
-        "the closed source is removed after its reflow");
-    expect_true(thumbnail_create_count == 3 && thumbnail_behind_plane_create_count == 1 &&
-                    thumbnail_release_count == 1,
-                "settling the reflow releases only the departed app relationship");
-
-    reach_window_manager_port preview_port = {};
-    preview_port.ops.window_count = fake_foreground_window_count;
-    preview_port.ops.window_at = fake_foreground_window_at;
-    preview_port.ops.frame_bounds = fake_preview_frame_bounds;
-    reach_window_tracking *preview_windows = nullptr;
-    expect_true(reach_window_tracking_create(preview_port, &preview_windows) == REACH_OK,
-                "second preview consumer has window tracking");
-    observed_foreground_window = 126;
-    foreground_window_available = 1;
-    (void)reach_window_tracking_refresh(preview_windows, nullptr);
-    reach_feature_runtime *switcher =
-        &host->feature_runtimes[reach_host_find_surface<reach_switcher>(host)];
-    reach_switcher_attach_services(static_cast<reach_switcher *>(switcher->capsule), nullptr,
-                                   preview_windows);
-    switcher->surface->window.window = reinterpret_cast<reach_platform_window *>(10);
-    switcher->surface->window.ops.set_bounds = fake_set_bounds;
-    switcher->surface->window.ops.native_id = fake_window_id;
-    switcher->surface->renderer.backend = reinterpret_cast<reach_render_backend *>(1);
-    switcher->surface->renderer.ops.begin_frame = fake_begin_frame;
-    switcher->surface->renderer.ops.end_frame = fake_end_frame;
-    switcher->surface->renderer.ops.execute = fake_execute;
-    reach_ui_event begin = {};
-    begin.type = REACH_UI_EVENT_APP_SWITCH_BEGIN;
-    reach_capsule_event_result begin_result = {};
-    switcher->definition->capsule_ops->handle_event(switcher->capsule, &begin, &begin_result);
-    expect_true(reach_host_frame_registered_surface(host, switcher, &frame) == REACH_OK,
-                "another surface registers its own preview destination");
-    reach_window_thumbnail_id switcher_id = switcher->native_overlay_ids[0];
-    expect_true(switcher_id != 0 && thumbnail_targets[switcher_id] == 10,
-                "preview creation carries its owning destination");
-    const reach_window_thumbnail_id stage_thumbnail = stage->native_overlay_ids[0];
-    expect_true(!thumbnail_released[stage_thumbnail] && thumbnail_targets[stage_thumbnail] == 9,
-                "second destination preserves Stage relationships");
-    switcher->surface->window.window = reinterpret_cast<reach_platform_window *>(11);
-    expect_true(reach_host_frame_registered_surface(host, switcher, &frame) == REACH_OK,
-                "a destination replacement reconciles without a generation change");
-    expect_true(thumbnail_released[switcher_id] && !thumbnail_released[stage_thumbnail],
-                "destination replacement releases only its own relationships");
-    switcher_id = switcher->native_overlay_ids[0];
-    expect_true(thumbnail_targets[switcher_id] == 11,
-                "replacement relationship belongs to the new destination");
-
-    size_t releases_before_close = thumbnail_release_count;
-    reach_stage_force_close(reach_host_feature_capsule<reach_stage>(host, stage_id));
-    expect_true(reach_host_frame_registered_surface(host, stage, &frame) == REACH_OK,
-                "generic frame handles native-overlay closure");
-    expect_true(thumbnail_release_count == releases_before_close + 2,
-                "generic frame releases native overlays when the capsule closes");
-    expect_true(stage->native_overlay_front_source == 0 &&
-                    stage->native_overlay_front_id == REACH_WINDOW_THUMBNAIL_NONE,
-                "native overlay closure clears visual front ownership");
-
-    expect_true(!thumbnail_released[switcher_id] &&
-                    reach_host_frame_registered_surface(host, switcher, &frame) == REACH_OK,
-                "closing Stage leaves the other preview consumer valid");
-    expect_true(switcher->native_overlay_ids[0] == switcher_id,
-                "the surviving consumer retains its stable relationship");
-    reach_host_release_native_overlay(host, switcher);
-    expect_true(thumbnail_released[switcher_id], "second consumer releases its own relationship");
-    reach_host_destroy_registered_features(host);
-    reach_window_tracking_destroy(preview_windows);
-    foreground_window_available = 0;
 }
 
 static void test_forced_bars_hold_through_a_closing_stage(void)
@@ -2033,38 +1763,6 @@ static void test_switcher_publishes_arranged_surface_geometry(void)
                 "switcher surface geometry is centered on the monitor");
 
     reach_switcher_destroy(switcher);
-}
-
-static void test_native_overlay_placement_follows_surface_presentation(void)
-{
-    reach_feature_surface_geometry geometry = {};
-    geometry.visible_bounds = {100.0f, 200.0f, 400.0f, 200.0f};
-    reach_feature_surface_context ctx = {};
-    reach_shadow_pad pad = {};
-    pad.left = 12.0f;
-    pad.top = 18.0f;
-    reach_window_thumbnail_placement placement = {};
-    placement.destination = {150.0f, 240.0f, 100.0f, 60.0f};
-    placement.opacity = 0.8f;
-    placement.background.a = 0.6f;
-    reach_window_thumbnail_placement resolved =
-        reach_host_native_overlay_placement(placement, &geometry, &ctx, pad, 11.0);
-    expect_true(reach_rect_equal(resolved.destination, {62.0f, 58.0f, 100.0f, 60.0f}),
-                "native placement accounts for ordinary client shadow offsets");
-    ctx.content_transform_active = 1;
-    ctx.content_rect = {30.0f, 40.0f, 400.0f, 200.0f};
-    ctx.render_transform = {1.0f, 1.0f, 30.0f, 40.0f};
-    geometry.presentation.retained = 1;
-    reach_motion_set(&geometry.presentation.group.x, 10.0f);
-    reach_motion_set(&geometry.presentation.group.y, 8.0f);
-    reach_motion_set(&geometry.presentation.group.opacity, 0.25f);
-    geometry.presentation.group.scale = {0.5f, 1.0f, 10.0, 2.0, REACH_EASING_EASE_IN_OUT, 1};
-    resolved = reach_host_native_overlay_placement(placement, &geometry, &ctx, pad, 11.0);
-    expect_true(reach_rect_equal(resolved.destination, {127.5f, 103.0f, 75.0f, 45.0f}),
-                "native placement samples the shared translation and centered scale");
-    expect_true(reach_host_scalar_equal(resolved.opacity, 0.2f) &&
-                    reach_host_scalar_equal(resolved.background.a, 0.15f),
-                "native content and helper background follow the shared opacity");
 }
 
 static reach_host stats_host;
@@ -3945,7 +3643,6 @@ int main(void)
 {
     test_work_area_claims_merge_per_monitor();
     test_close_handoff_readiness_waits_for_observed_restore();
-    test_native_overlay_placement_follows_surface_presentation();
     test_order_invalidation_rechains_without_replaying_visibility();
     test_app_band_surface_does_not_invalidate_topmost_order();
     test_window_manipulation_relevance_survives_unavailable_pointer();
@@ -3968,7 +3665,6 @@ int main(void)
     test_frame_scheduling_does_not_present_a_closed_surface();
     test_popup_surface_retains_presentation();
     test_registered_surface_frame_uses_declared_anchor();
-    test_registered_surface_frame_syncs_native_overlay();
     test_forced_bars_hold_through_a_closing_stage();
     test_bar_conditions_sync_once_from_host_state();
     test_dropped_bar_enter_reveals_after_manipulation_clears();

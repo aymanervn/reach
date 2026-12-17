@@ -22,6 +22,8 @@ typedef struct reach_dock_item_x_snapshot
     uint32_t keys[REACH_MAX_DOCK_ITEMS];
     float x[REACH_MAX_DOCK_ITEMS];
     size_t count;
+    float running_separator_x;
+    int32_t running_separator_present;
 } reach_dock_item_x_snapshot;
 
 void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,

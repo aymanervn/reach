@@ -29,22 +29,7 @@ extern "C"
 
     typedef struct reach_switcher reach_switcher;
 
-    typedef struct reach_switcher_thumbnail_placement
-    {
-        reach_window_id window;
-        reach_rect_f32 destination;
-        int32_t visible;
-    } reach_switcher_thumbnail_placement;
-
     size_t reach_switcher_preview_generation(const reach_switcher *switcher);
-    size_t reach_switcher_thumbnail_count(const reach_switcher *switcher);
-    reach_result reach_switcher_thumbnail_at(const reach_switcher *switcher, size_t index,
-                                             reach_switcher_thumbnail_placement *out);
-
-    reach_result reach_switcher_thumbnail_motion_at(const reach_switcher *switcher, size_t index,
-                                                    reach_window_id *out_window,
-                                                    reach_rect_motion *out_destination,
-                                                    int32_t *out_visible);
 
     typedef struct reach_switcher_arrange_context
     {

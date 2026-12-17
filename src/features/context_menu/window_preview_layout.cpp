@@ -5,7 +5,6 @@
 #include <math.h>
 
 static constexpr float reach_preview_height_dp = 80.0f;
-static constexpr float reach_preview_padding_dp = 8.0f;
 static constexpr float reach_preview_gap_dp = 10.0f;
 static constexpr float reach_preview_header_dp = reach_context_menu_label_height;
 static constexpr float reach_preview_header_gap_dp = 4.0f;
@@ -101,14 +100,15 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     reach_context_menu_load_motion_specs(menu, ctx->theme);
     float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
     float margin_dp = reach_context_menu_screen_margin;
-    scale = fminf(scale, ctx->monitor.width /
-                             (2.0f * (margin_dp + reach_preview_padding_dp + base_border) + 1.0f));
-    float chrome_units = 2.0f * (margin_dp + reach_preview_padding_dp + base_border) +
+    scale = fminf(
+        scale, ctx->monitor.width /
+                   (2.0f * (margin_dp + reach_context_menu_preview_padding + base_border) + 1.0f));
+    float chrome_units = 2.0f * (margin_dp + reach_context_menu_preview_padding + base_border) +
                          reach_popup_notch_height() + reach_preview_header_dp +
                          reach_preview_header_gap_dp;
     scale = fminf(scale, available_height / (chrome_units + 1.0f));
     float border = reach_theme_border_thickness(ctx->theme, scale);
-    float padding = reach_preview_padding_dp * scale;
+    float padding = reach_context_menu_preview_padding * scale;
     float gap = reach_preview_gap_dp * scale;
     float header = reach_preview_header_dp * scale;
     float header_gap = reach_preview_header_gap_dp * scale;
@@ -518,43 +518,4 @@ void reach_context_menu_notify_windows_changed(reach_context_menu *menu,
 size_t reach_context_menu_preview_generation(const reach_context_menu *menu)
 {
     return menu != nullptr ? menu->preview_generation : 0;
-}
-
-size_t reach_context_menu_thumbnail_count(const reach_context_menu *menu)
-{
-    return menu != nullptr && menu->state.open && menu->state.window_list_open
-               ? menu->previews.count
-               : 0;
-}
-
-reach_result reach_context_menu_thumbnail_motion_at(const reach_context_menu *menu, size_t index,
-                                                    reach_window_id *out_window,
-                                                    reach_rect_motion *out_destination)
-{
-    if (menu == nullptr || out_window == nullptr || out_destination == nullptr ||
-        index >= reach_context_menu_thumbnail_count(menu))
-        return REACH_INVALID_ARGUMENT;
-    const reach_context_menu_preview_card *card = &menu->previews.cards[index];
-    *out_window = card->live ? card->window : 0;
-    *out_destination = card->motion;
-    out_destination->width = reach_motion_affine(&card->size, card->source_width, 0);
-    if (reach_motion_combine(&menu->previews.body.x, 1, &card->thumbnail_x, 1,
-                             menu->previews.envelope.x, &out_destination->x) != REACH_OK ||
-        reach_motion_combine(&menu->previews.body.y, 1, &card->motion.y, 1,
-                             menu->previews.envelope.y, &out_destination->y) != REACH_OK)
-        return REACH_INVALID_ARGUMENT;
-    return REACH_OK;
-}
-
-reach_result reach_context_menu_thumbnail_at(const reach_context_menu *menu, size_t index,
-                                             reach_window_id *out_window,
-                                             reach_rect_f32 *out_destination)
-{
-    if (out_destination == nullptr)
-        return REACH_INVALID_ARGUMENT;
-    reach_rect_motion motion = {};
-    reach_result result = reach_context_menu_thumbnail_motion_at(menu, index, out_window, &motion);
-    if (result == REACH_OK)
-        *out_destination = reach_rect_motion_value_at(&motion, reach_motion_now_seconds());
-    return result;
 }

@@ -8,6 +8,7 @@
 #include "reach/features/common/ui_controls.h"
 
 static const uint64_t REACH_DOCK_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
+static const uint64_t REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID = UINT64_C(0x4000000000000001);
 #include "reach/core/typography.h"
 
 static_assert(REACH_MAX_DOCK_ITEMS + 128 <= REACH_MAX_RENDER_GROUPS,
@@ -235,13 +236,31 @@ static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
                                         float icon_box_radius)
 {
     const reach_dock_layout *layout = input->layout;
+    if (layout->running_separator.width > 0.0f && layout->running_separator.height > 0.0f)
+    {
+        reach_rect_f32 separator = reach_render_pixel_aligned_rect(layout->running_separator);
+        reach_render_group group = {};
+        if (input->running_separator_motion != nullptr)
+        {
+            group.id = REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID;
+            group.bounds = separator;
+            group.x = *input->running_separator_motion;
+            reach_render_command_buffer_begin_group(commands, &group);
+        }
+        (void)reach_ui_separator_render(commands, separator,
+                                        reach_ui_separator_color(input->theme));
+        if (input->running_separator_motion != nullptr)
+        {
+            reach_render_command_buffer_end_group(commands);
+        }
+    }
     if (layout->recycle_bin.width <= 0.0f)
     {
         return;
     }
     (void)reach_ui_separator_render(commands,
                                     reach_render_pixel_aligned_rect(layout->recycle_bin_separator),
-                                    reach_ui_separator_color(input->theme, input->theme->glass));
+                                    reach_ui_separator_color(input->theme));
     if (input->recycle_bin_icon_id == 0)
     {
         return;
@@ -399,6 +418,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.render_items = render_items;
     input.render_item_count = REACH_MAX_DOCK_ITEMS;
     input.item_motion = item_motion;
+    input.running_separator_motion = &state->running_separator_x;
     input.item_reveal = item_reveal;
     input.item_reveal_count = REACH_MAX_DOCK_ITEMS;
     input.dragged_render_index = dragged_render_index;

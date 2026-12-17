@@ -82,7 +82,6 @@ Open items only.
 - Quick Settings copies about 20 KB by value per frame for its render input.
 - Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alphas (`media_controls_win32.cpp:232-251`, `top_bar_now_playing.cpp:331`); move it to OKLCH with that work.
 - Clipboard's close glyph hover opacity range is a literal (`clipboard_render.cpp:528`).
-- Window thumbnails fall back to literal black when no background is set (`window_thumbnail_dwm.cpp:69`).
 - Color feedback ignores the ambient parent group (harmless today).
 - Screenshot: GDI capture is not HDR-aware, freezes all monitors in memory, and puts only `CF_DIB` on the clipboard.
 - Bluetooth "connect" for an already-paired device is not implemented (accepted scope).

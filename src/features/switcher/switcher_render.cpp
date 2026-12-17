@@ -101,48 +101,138 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
         const auto &card = layout.cards[index];
         const auto *window =
             reach_window_tracking_window_by_id(reach_switcher_windows(switcher), card.window);
-        reach_render_group group = {};
-        group.id = card.render_id;
-        group.parent_id = body.id;
-        group.bounds = {0, 0, ceilf(card.preview.width + inset * 2),
-                        ceilf(card.preview.height + inset * 2)};
-        group.scale = layout.fit;
-        if (reach_motion_combine(&card.preview_motion.x, 1, &layout.fit, -inset, 0, &group.x) !=
-                REACH_OK ||
-            reach_motion_combine(&card.preview_motion.y, 1, &layout.fit, -inset, 0, &group.y) !=
-                REACH_OK)
-            return REACH_INVALID_ARGUMENT;
-        result = reach_render_command_buffer_begin_group(out_commands, &group);
-        auto push = [&](const reach_render_command &command)
-        {
-            if (result == REACH_OK)
-                result = reach_render_command_buffer_push(out_commands, &command);
-        };
-        if (!card.preview_visible && window != nullptr)
+        uint64_t app_icon = 0;
+        if (window != nullptr)
         {
             const auto *runtime_path =
                 reach_application_identity_primary_runtime_path(&window->identity);
             const auto *path = window->icon_ref[0] != 0 ? window->icon_ref : runtime_path;
-            uint64_t icon = path != nullptr && path[0] != 0
-                                ? reach_icon_service_get(reach_switcher_icons(switcher), path,
-                                                         ctx->icon_size_px)
-                                : 0;
+            if (path != nullptr && path[0] != 0)
+            {
+                app_icon =
+                    reach_icon_service_get(reach_switcher_icons(switcher), path, ctx->icon_size_px);
+            }
+        }
+        if (card.preview_visible && card.window != 0 && card.preview.width > 0.0f &&
+            card.preview.height > 0.0f)
+        {
+            float thumb_w = card.preview.width * REACH_SWITCHER_THUMBNAIL_SCALE;
+            float thumb_h = card.preview.height * REACH_SWITCHER_THUMBNAIL_SCALE;
+            float margin = (1.0f - REACH_SWITCHER_THUMBNAIL_SCALE) * 0.5f;
+            float thumb_radius_dp = reach_nested_radius(
+                theme->radius_small, REACH_SELECTION_PILL_INSET, theme->radius_min);
+            reach_render_group thumb = {};
+            thumb.id = card.render_id + 1;
+            thumb.parent_id = body.id;
+            thumb.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(thumb_w)), fmaxf(1.0f, ceilf(thumb_h))};
+            thumb.scale = layout.fit;
+            if (reach_motion_combine(&card.preview_motion.x, 1.0f, &layout.fit,
+                                     card.preview.width * margin, 0.0f, &thumb.x) != REACH_OK ||
+                reach_motion_combine(&card.preview_motion.y, 1.0f, &layout.fit,
+                                     card.preview.height * margin, 0.0f, &thumb.y) != REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            thumb.has_clip = 1;
+            thumb.clip = body.bounds;
+            thumb.clip_radius = thumb_radius_dp * card_scale;
+            thumb.clip_insets[REACH_RENDER_CLIP_LEFT] = thumb.x;
+            thumb.clip_insets[REACH_RENDER_CLIP_TOP] = thumb.y;
+            if (reach_motion_combine(&thumb.x, -1.0f, &layout.fit, -thumb_w, body.bounds.width,
+                                     &thumb.clip_insets[REACH_RENDER_CLIP_RIGHT]) != REACH_OK ||
+                reach_motion_combine(&thumb.y, -1.0f, &layout.fit, -thumb_h, body.bounds.height,
+                                     &thumb.clip_insets[REACH_RENDER_CLIP_BOTTOM]) != REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            result = reach_render_command_buffer_begin_group(out_commands, &thumb);
+            reach_render_command thumbnail = {};
+            thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
+            thumbnail.rect = {0.0f, 0.0f, thumb_w, thumb_h};
+            thumbnail.window_id = card.window;
+            thumbnail.icon_id = app_icon;
+            thumbnail.color = theme->surface.item;
+            if (result == REACH_OK)
+                result = reach_render_command_buffer_push(out_commands, &thumbnail);
+            reach_render_command_buffer_end_group(out_commands);
+            if (result != REACH_OK)
+                return result;
+            if (app_icon != 0)
+            {
+                float icon_size = 22.0f * card_scale;
+                float icon_inset = 12.0f * card_scale;
+                reach_shadow_pad pad = reach_theme_shadow_pad(&theme->shadow, card_scale);
+                reach_render_group badge = {};
+                badge.id = card.render_id + 2;
+                badge.parent_id = body.id;
+                badge.bounds = {-pad.left, -pad.top, ceilf(icon_size + pad.left + pad.right),
+                                ceilf(icon_size + pad.top + pad.bottom)};
+                badge.has_shadow = 1;
+                badge.shadow = theme->shadow;
+                badge.shadow.offset_x *= card_scale;
+                badge.shadow.offset_y *= card_scale;
+                badge.shadow.blur *= card_scale;
+                badge.x = reach_motion_affine(&thumb.x, 1.0f, icon_inset);
+                if (reach_motion_combine(&thumb.y, 1.0f, &layout.fit, thumb_h,
+                                         -(icon_inset + icon_size), &badge.y) != REACH_OK)
+                    return REACH_INVALID_ARGUMENT;
+                result = reach_render_command_buffer_begin_group(out_commands, &badge);
+                reach_render_command_buffer_end_group(out_commands);
+                reach_render_group icon_group = {};
+                icon_group.id = card.render_id + 3;
+                icon_group.parent_id = badge.id;
+                icon_group.bounds = {0.0f, 0.0f, ceilf(icon_size), ceilf(icon_size)};
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_begin_group(out_commands, &icon_group);
+                reach_render_command icon = {};
+                icon.type = REACH_RENDER_COMMAND_ICON;
+                icon.rect = {0.0f, 0.0f, icon_size, icon_size};
+                icon.icon_id = app_icon;
+                icon.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_push(out_commands, &icon);
+                reach_render_command_buffer_end_group(out_commands);
+                reach_render_group visible = {};
+                visible.id = card.render_id + 4;
+                visible.parent_id = body.id;
+                visible.bounds = icon_group.bounds;
+                visible.x = badge.x;
+                visible.y = badge.y;
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_begin_group(out_commands, &visible);
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_push(out_commands, &icon);
+                reach_render_command_buffer_end_group(out_commands);
+                if (result != REACH_OK)
+                    return result;
+            }
+        }
+        else if (app_icon != 0)
+        {
+            reach_render_group group = {};
+            group.id = card.render_id;
+            group.parent_id = body.id;
+            group.bounds = {0, 0, ceilf(card.preview.width + inset * 2),
+                            ceilf(card.preview.height + inset * 2)};
+            group.scale = layout.fit;
+            if (reach_motion_combine(&card.preview_motion.x, 1, &layout.fit, -inset, 0, &group.x) !=
+                    REACH_OK ||
+                reach_motion_combine(&card.preview_motion.y, 1, &layout.fit, -inset, 0, &group.y) !=
+                    REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            result = reach_render_command_buffer_begin_group(out_commands, &group);
             float size = fminf(REACH_SWITCHER_FALLBACK_ICON_SIZE * card_scale,
                                fminf(card.preview.width, card.preview.height));
-            if (icon != 0 && size > 0)
+            if (result == REACH_OK && size > 0)
             {
                 reach_render_command image = {};
                 image.type = REACH_RENDER_COMMAND_ICON;
                 image.rect = {inset + (card.preview.width - size) * .5f,
                               inset + (card.preview.height - size) * .5f, size, size};
-                image.icon_id = icon;
+                image.icon_id = app_icon;
                 image.color.a = 1;
-                push(image);
+                result = reach_render_command_buffer_push(out_commands, &image);
             }
+            reach_render_command_buffer_end_group(out_commands);
+            if (result != REACH_OK)
+                return result;
         }
-        reach_render_command_buffer_end_group(out_commands);
-        if (result != REACH_OK)
-            return result;
         if (!card.selected)
             continue;
         uint16_t label_text[260] = {};

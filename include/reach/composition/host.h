@@ -31,7 +31,6 @@
 #include "reach/ports/wifi.h"
 #include "reach/ports/wallpaper_surface.h"
 #include "reach/ports/window_manager.h"
-#include "reach/ports/window_thumbnail.h"
 #include "reach/ports/audio_volume.h"
 #include "reach/ports/image_loader.h"
 #include "reach/ports/screen_hotspot.h"
@@ -62,7 +61,6 @@ extern "C"
                                              reach_render_backend_port *renderer);
         reach_screen_hotspot_factory_port screen_hotspots;
         reach_image_loader_port image_loader;
-        reach_window_thumbnail_port window_thumbnails;
         reach_input_source_port input_source;
         reach_clock_port clock;
         reach_input_language_port input_language;

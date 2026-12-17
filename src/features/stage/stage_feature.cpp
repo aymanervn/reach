@@ -177,8 +177,7 @@ int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 boun
         }
         reach_stage_apply_progress(stage);
     }
-    else if (reach_stage_compositor_active(stage) &&
-             reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
+    else if (reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
              !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_REFLOW))
     {
         for (size_t index = 0; index < stage->state.tile_count; ++index)
@@ -661,48 +660,6 @@ void reach_stage_refresh_tile_frames(reach_stage *stage, const reach_stage_open_
     }
 }
 
-size_t reach_stage_thumbnail_count(const reach_stage *stage)
-{
-    return stage != nullptr && !reach_stage_compositor_active(stage) ? stage->state.tile_count : 0;
-}
-
-int32_t reach_stage_set_compositor_motion(reach_stage *stage, int32_t enabled)
-{
-    if (stage == nullptr || stage->compositor_motion == (enabled ? 1 : 0))
-        return 0;
-    reach_stage_sync_compositor(stage);
-    stage->compositor_motion = enabled ? 1 : 0;
-    stage->compositor_sampled = 0;
-    stage->compositor_event_seconds = 0.0;
-    return 1;
-}
-
-reach_result reach_stage_thumbnail_at(const reach_stage *stage, size_t index,
-                                      reach_stage_thumbnail_placement *out_placement)
-{
-    if (stage == nullptr || out_placement == nullptr || index >= stage->state.tile_count)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    *out_placement = {};
-
-    const reach_stage_state *state = &stage->state;
-    const reach_stage_tile *tile = &state->tiles[index];
-
-    out_placement->window = tile->window;
-    out_placement->destination = tile->current_rect;
-    out_placement->source_screen = tile->source_rect;
-    out_placement->opacity = tile->presence;
-    out_placement->backdrop_opacity = state->backdrop_opacity;
-    out_placement->visible = state->open && !state->close_failed && tile->presence > 0.0f ? 1 : 0;
-    out_placement->source_screen_valid = tile->desktop;
-    out_placement->minimized = tile->minimized;
-    out_placement->desktop = tile->desktop;
-    out_placement->behind_surface = tile->desktop;
-    return REACH_OK;
-}
-
 static void reach_stage_capsule_reset(void *capsule)
 {
     reach_stage_force_close(static_cast<reach_stage *>(capsule));
@@ -783,7 +740,7 @@ void reach_stage_sample_at(reach_stage *stage, double now)
 
 void reach_stage_sync_compositor(reach_stage *stage)
 {
-    if (stage != nullptr && stage->state.open && reach_stage_compositor_active(stage))
+    if (stage != nullptr && stage->state.open)
         reach_stage_sample_at(stage, reach_motion_now_seconds());
 }
 
@@ -811,7 +768,6 @@ static void reach_stage_finish_settled_springs(reach_stage *stage)
         const reach_stage_tile *now = &stage->state.tiles[index];
         const reach_stage_tile *end = &settled.state.tiles[index];
         if (!reach_stage_rect_within(now->current_rect, end->current_rect, pixel_tolerance) ||
-            !reach_stage_rect_within(now->current_bar, end->current_bar, pixel_tolerance) ||
             fabsf(now->presence - end->presence) >= presence_tolerance)
             return;
     }
@@ -917,7 +873,7 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
     {
         return 0;
     }
-    int32_t compositor = reach_stage_compositor_active(stage) && !stage->compositor_sampled;
+    int32_t compositor = !stage->compositor_sampled;
     if (!compositor && reach_stage_animation_active(stage))
     {
         return 1;
@@ -968,7 +924,7 @@ static void reach_stage_capsule_surface_geometry(const void *capsule,
         out->synchronize_presentation = (stage->state.close_phase == REACH_STAGE_CLOSE_ALIGNED &&
                                          !stage->state.close_aligned_committed) ||
                                         stage->state.close_phase == REACH_STAGE_CLOSE_TRANSPARENT;
-        if (stage->state.open && reach_stage_compositor_active(stage) && !stage->compositor_sampled)
+        if (stage->state.open && !stage->compositor_sampled)
             out->deadline_seconds = stage->compositor_event_seconds;
         double notice = stage->notice.completion_seconds;
         if (stage->state.open && notice > 0.0 &&

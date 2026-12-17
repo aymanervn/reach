@@ -63,14 +63,6 @@ extern "C"
     void reach_context_menu_refresh_window_list(reach_context_menu *menu,
                                                 const reach_menu_request *request);
     size_t reach_context_menu_preview_generation(const reach_context_menu *menu);
-    size_t reach_context_menu_thumbnail_count(const reach_context_menu *menu);
-    reach_result reach_context_menu_thumbnail_at(const reach_context_menu *menu, size_t index,
-                                                 reach_window_id *out_window,
-                                                 reach_rect_f32 *out_destination);
-
-    reach_result reach_context_menu_thumbnail_motion_at(const reach_context_menu *menu,
-                                                        size_t index, reach_window_id *out_window,
-                                                        reach_rect_motion *out_destination);
 
     int32_t reach_context_menu_is_open(const reach_context_menu *menu);
     void reach_context_menu_force_close(reach_context_menu *menu);

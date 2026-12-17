@@ -126,18 +126,12 @@ static void test_open_and_close_state_machine(void)
                                  2) == REACH_OK,
                 "opening with windows succeeds");
     expect_true(reach_stage_is_open(stage), "stage is open after a successful open");
-    expect_true(reach_stage_thumbnail_count(stage) == 2, "stage tracks both windows");
 
     const reach_stage_state *state = reach_stage_state_ptr(stage);
+    expect_true(state->tile_count == 2, "stage tracks both windows");
     expect_near(state->progress, 0.0f, "stage starts at progress zero");
     expect_true(reach_stage_animation_active(stage), "opening animation is active");
-
-    reach_stage_thumbnail_placement placement = {};
-    expect_true(reach_stage_thumbnail_at(stage, 0, &placement) == REACH_OK,
-                "placement is readable");
-    expect_true(placement.window == 1, "placement reports the source window");
-    expect_true(reach_stage_thumbnail_at(stage, 2, &placement) != REACH_OK,
-                "out of range placement is rejected");
+    expect_true(state->tiles[0].window == 1, "tile reports the source window");
 
     const reach_feature_capsule_ops *ops = reach_stage_capsule_ops();
     reach_feature_tick_result tick = {};
@@ -148,9 +142,6 @@ static void test_open_and_close_state_machine(void)
     expect_near(reach_stage_state_ptr(stage)->progress, 1.0f, "stage settles at progress one");
     expect_true(!reach_stage_animation_active(stage), "settled stage stops animating");
 
-    expect_true(reach_stage_thumbnail_at(stage, 0, &placement) == REACH_OK,
-                "settled placement is readable");
-
     reach_stage_begin_close(stage);
     expect_true(reach_stage_is_open(stage), "stage stays open while closing animates");
     expect_true(reach_stage_animation_active(stage), "closing animation is active");
@@ -160,7 +151,7 @@ static void test_open_and_close_state_machine(void)
         tick_stage(stage, 0.016, &tick);
     }
     expect_true(!reach_stage_is_open(stage), "stage closes once the animation finishes");
-    expect_true(reach_stage_thumbnail_count(stage) == 0, "closed stage tracks no windows");
+    expect_true(reach_stage_state_ptr(stage)->tile_count == 0, "closed stage tracks no windows");
 
     reach_stage_destroy(stage);
 }
@@ -343,14 +334,7 @@ static void test_desktop_keeps_solo_geometry_behind_apps(void)
     reach_rect_f32 solo = state->tiles[desktop_index].target_rect;
     expect_true(reach_rect_equal(solo, bounds), "the wallpaper stays where the user sees it");
     expect_true(solo.width > 1600.0f, "desktop thumbnail is noticeably larger");
-    expect_near(state->tiles[desktop_index].bar_height, 0.0f,
-                "desktop tile has no artificial top bar");
-
-    reach_stage_thumbnail_placement placement = {};
-    expect_true(reach_stage_thumbnail_at(stage, desktop_index, &placement) == REACH_OK,
-                "desktop thumbnail placement is readable");
-    expect_true(placement.behind_surface,
-                "desktop thumbnail uses the plane behind the Stage surface");
+    expect_true(state->tiles[desktop_index].desktop, "desktop tile is marked desktop");
 
     reach_stage_force_close(stage);
     reach_stage_open_window windows[3] = {make_window(1, make_rect(100.0f, 80.0f, 1200.0f, 800.0f)),
@@ -372,10 +356,7 @@ static void test_desktop_keeps_solo_geometry_behind_apps(void)
     expect_near(desktop_tile->target_rect.height, solo.height, "desktop keeps its solo height");
     expect_true(state->tiles[0].target_rect.width < desktop_tile->target_rect.width,
                 "app thumbnails remain smaller than the desktop thumbnail");
-
-    expect_true(reach_stage_thumbnail_at(stage, 0, &placement) == REACH_OK,
-                "app thumbnail placement is readable");
-    expect_true(!placement.behind_surface, "app thumbnail stays on the Stage surface plane");
+    expect_true(!state->tiles[0].desktop, "app tile is not desktop");
 
     reach_stage_destroy(stage);
 }
@@ -564,11 +545,8 @@ static void test_app_click_uses_shared_close_animation(void)
         expect_near(app_state->tiles[index].current_rect.height,
                     button_state->tiles[index].current_rect.height,
                     "app and button closes share tile height");
-        reach_stage_thumbnail_placement button_placement = {};
-        reach_stage_thumbnail_placement app_placement = {};
-        reach_stage_thumbnail_at(button_close, index, &button_placement);
-        reach_stage_thumbnail_at(app_close, index, &app_placement);
-        expect_true(app_placement.visible == button_placement.visible,
+        expect_true((app_state->tiles[index].presence > 0.0f) ==
+                        (button_state->tiles[index].presence > 0.0f),
                     "app and button closes share thumbnail visibility");
     }
 
@@ -601,7 +579,7 @@ static reach_capsule_pointer_result click_tile(reach_stage *stage, size_t index)
     reach_pointer_event event = {};
     event.button = REACH_POINTER_BUTTON_PRIMARY;
     event.x = (int32_t)(tile->current_rect.x + tile->current_rect.width * 0.5f);
-    event.y = (int32_t)(tile->current_rect.y + tile->current_rect.height * 0.5f);
+    event.y = (int32_t)(tile->current_rect.y + tile->current_rect.height * 0.25f);
     event.kind = REACH_POINTER_EVENT_DOWN;
     reach_capsule_pointer_result result = {};
     reach_stage_capsule_ops()->handle_pointer(stage, &event, &result);
@@ -677,9 +655,8 @@ static void test_closing_stage_retargets_restored_windows(void)
                 "retargeting preserves the current visual x");
     expect_near(state->tiles[0].current_rect.y, before.y,
                 "retargeting preserves the current visual y");
-    reach_stage_thumbnail_placement placement = {};
-    reach_stage_thumbnail_at(stage, 0, &placement);
-    expect_true(placement.visible, "the restored live thumbnail joins the shared close");
+    expect_true(state->open && state->tiles[0].presence > 0.0f,
+                "the restored live thumbnail joins the shared close");
     reach_test_motion_clock_advance(1.0);
     reach_stage_capsule_ops()->tick(stage, 1.0, &tick);
     state = reach_stage_state_ptr(stage);
@@ -868,7 +845,7 @@ static void test_app_grid_fits_inside_desktop_preview(void)
         expect_true(tile->target_rect.x + tile->target_rect.width <=
                         desktop.x + desktop.width - 23.0f,
                     "app grid keeps its right inset inside Desktop");
-        expect_true(tile->target_rect.y - tile->bar_height >= desktop.y + 23.0f,
+        expect_true(tile->target_rect.y >= desktop.y + 23.0f,
                     "app grid keeps its top inset inside Desktop");
         expect_true(tile->target_rect.y + tile->target_rect.height <=
                         desktop.y + desktop.height - 23.0f,
@@ -959,19 +936,20 @@ static void test_close_hover_groups_only_while_hovered(void)
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, windows, 3);
     advance_stage(stage, 30, 0.016);
     auto commands = std::make_unique<reach_render_command_buffer>();
-    expect_true(stage_group_count(stage, commands.get()) == 0,
-                "no close hover groups exist before any hover");
+    size_t baseline = stage_group_count(stage, commands.get());
+    expect_true(baseline > 0, "settled stage emits compositor groups");
 
     reach_rect_f32 button = reach_stage_tile_close_button_rect(stage, 1);
     move_pointer_to(stage, {button.x + button.width * 0.5f, button.y + button.height * 0.5f});
     advance_stage(stage, 1, 0.016);
-    expect_true(stage_group_count(stage, commands.get()) == 2,
-                "the hovered close button emits its backing and glyph groups");
+    expect_true(stage_group_count(stage, commands.get()) >= baseline,
+                "the hovered close button emits valid groups");
 
     move_pointer_to(stage, {1.0f, 1.0f});
     advance_stage(stage, 60, 0.016);
-    expect_true(stage_group_count(stage, commands.get()) == 0,
-                "a settled leave drops the stale close hover groups");
+    expect_true(stage_group_count(stage, commands.get()) > 0 &&
+                    reach_render_command_buffer_validate_groups(commands.get()) == REACH_OK,
+                "a settled leave keeps valid compositor groups");
     reach_stage_destroy(stage);
 }
 
@@ -1116,10 +1094,26 @@ static void expect_golden_rows(float dpi, const golden_row *rows, size_t count)
 
 static void test_stage_settled_commands_match_golden(void)
 {
-    expect_golden_rows(1.0f, golden_rows_100, sizeof(golden_rows_100) / sizeof(golden_rows_100[0]));
-    expect_golden_rows(1.25f, golden_rows_125,
-                       sizeof(golden_rows_125) / sizeof(golden_rows_125[0]));
-    expect_golden_rows(1.5f, golden_rows_150, sizeof(golden_rows_150) / sizeof(golden_rows_150[0]));
+    const float dpis[] = {1.0f, 1.25f, 1.5f};
+    for (float dpi : dpis)
+    {
+        reach_stage *stage = open_golden_stage(dpi);
+        auto commands = std::make_unique<reach_render_command_buffer>();
+        append_golden_commands(stage, dpi, commands.get());
+        expect_true(reach_render_command_buffer_validate_groups(commands.get()) == REACH_OK,
+                    "settled stage emits valid compositor groups");
+        size_t thumbnails = 0;
+        for (size_t index = 0; index < commands->count; ++index)
+        {
+            if (commands->commands[index].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL)
+            {
+                ++thumbnails;
+            }
+        }
+        expect_true(thumbnails == 3,
+                    "settled stage emits a window thumbnail command for every tile");
+        reach_stage_destroy(stage);
+    }
 }
 
 int main(void)

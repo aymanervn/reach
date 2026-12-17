@@ -24,7 +24,6 @@ typedef struct reach_stage_layout_item
     float floor_scale;
     float thumbnail_width;
     float thumbnail_height;
-    float bar;
     float slot_width;
     float slot_height;
 } reach_stage_layout_item;
@@ -44,7 +43,6 @@ typedef struct reach_stage_layout
     size_t order[REACH_STAGE_MAX_TILES];
     reach_stage_layout_row rows[REACH_STAGE_MAX_TILES];
     size_t row_count;
-    float bar_height;
     float border;
     float margin;
     float gap;
@@ -67,12 +65,6 @@ static reach_rect_f32 reach_stage_content_area(reach_rect_f32 monitor_bounds, fl
     area.width = monitor_bounds.width - inset * 2.0f;
     area.height = monitor_bounds.height - inset * 2.0f;
     return area;
-}
-
-float reach_stage_tile_bar_height(const reach_stage_state *state)
-{
-    float dpi_scale = state != nullptr && state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
-    return REACH_STAGE_BAR_HEIGHT * dpi_scale;
 }
 
 static reach_stage_tile *reach_stage_desktop_tile(reach_stage_state *state)
@@ -145,11 +137,8 @@ static void reach_stage_scale_layout_items(reach_stage_layout *layout, float fit
         scale = scale > 1.0f ? 1.0f : scale;
         item->thumbnail_width = item->width * scale;
         item->thumbnail_height = item->height * scale;
-        float bar_limit = item->thumbnail_height * REACH_STAGE_BAR_MAX_THUMBNAIL_RATIO;
-        item->bar = layout->bar_height < bar_limit ? layout->bar_height : bar_limit;
         item->slot_width = item->thumbnail_width + layout->margin * 2.0f;
-        item->slot_height =
-            item->bar + layout->border * 2.0f + item->thumbnail_height + layout->margin * 2.0f;
+        item->slot_height = layout->border * 2.0f + item->thumbnail_height + layout->margin * 2.0f;
     }
 }
 
@@ -385,9 +374,7 @@ static void reach_stage_place_layout(reach_stage_state *state, reach_stage_layou
             float anchored_y = item->anchor.y * area.height - row_top - item->slot_height * 0.5f;
             float y = reach_stage_pull(spare * 0.5f, anchored_y, 0.0f, spare);
 
-            tile->bar_height = item->bar;
-            tile->target_rect.y =
-                area.y + row_top + y + layout->margin + item->bar + layout->border;
+            tile->target_rect.y = area.y + row_top + y + layout->margin + layout->border;
             tile->target_rect.width = item->thumbnail_width;
             tile->target_rect.height = item->thumbnail_height;
         }
@@ -440,7 +427,6 @@ void reach_stage_rebuild_layout(reach_stage *stage)
     reach_stage_tile *desktop = reach_stage_desktop_tile(state);
     if (desktop != nullptr)
     {
-        desktop->bar_height = 0.0f;
         desktop->target_rect = desktop->source_rect;
     }
     reach_rect_f32 area = reach_stage_content_area(state->available_bounds, dpi_scale);
@@ -451,7 +437,6 @@ void reach_stage_rebuild_layout(reach_stage *stage)
 
     static reach_stage_layout layout;
     layout = {};
-    layout.bar_height = reach_stage_tile_bar_height(state);
     layout.border = border_thickness;
     layout.margin = REACH_STAGE_TILE_MARGIN * dpi_scale;
     layout.gap = REACH_STAGE_TILE_GAP * dpi_scale;

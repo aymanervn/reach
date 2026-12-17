@@ -89,6 +89,29 @@ static reach_result reach_d2d_execute_command(reach_render_backend *backend,
         return reach_d2d_draw_textbox(backend, command, caret_opacity);
     }
 
+    if (command->type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL)
+    {
+        reach_render_command bg = *command;
+        bg.type = REACH_RENDER_COMMAND_RECT;
+        reach_result result = reach_d2d_fill_rect_or_rounded_rect(target, &bg);
+        if (result == REACH_OK && command->icon_id != 0 && command->rect.width > 0.0f &&
+            command->rect.height > 0.0f)
+        {
+            float size = fminf(fminf(command->rect.width, command->rect.height) * 0.45f, 48.0f);
+            if (size > 0.0f)
+            {
+                reach_render_command icon = {};
+                icon.type = REACH_RENDER_COMMAND_ICON;
+                icon.icon_id = command->icon_id;
+                icon.rect = {command->rect.x + (command->rect.width - size) * 0.5f,
+                             command->rect.y + (command->rect.height - size) * 0.5f, size, size};
+                icon.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                (void)reach_d2d_draw_icon(backend, &icon);
+            }
+        }
+        return result;
+    }
+
     return REACH_OK;
 }
 

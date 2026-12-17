@@ -12,6 +12,7 @@
 #include "reach/core/ui_layout.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
+#include "reach/ports/text_measure.h"
 #include "reach/core/ui_events.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/support/util.h"
@@ -36,12 +37,11 @@ extern "C"
         int32_t departing;
         float presence;
         float presence_from;
-        float bar_height;
+        float pill_width;
         reach_rect_f32 source_rect;
         reach_rect_f32 target_rect;
         reach_rect_f32 reflow_from;
         reach_rect_f32 current_rect;
-        reach_rect_f32 current_bar;
         reach_rect_f32 close_from_rect;
         reach_rect_f32 close_destination_rect;
         float close_from_progress;
@@ -96,20 +96,6 @@ extern "C"
         reach_rect_f32 frame;
     } reach_stage_open_window;
 
-    typedef struct reach_stage_thumbnail_placement
-    {
-        uintptr_t window;
-        reach_rect_f32 destination;
-        reach_rect_f32 source_screen;
-        float opacity;
-        int32_t visible;
-        int32_t source_screen_valid;
-        int32_t minimized;
-        int32_t desktop;
-        int32_t behind_surface;
-        float backdrop_opacity;
-    } reach_stage_thumbnail_placement;
-
     typedef struct reach_stage_routes
     {
         void *user;
@@ -128,7 +114,6 @@ extern "C"
     void reach_stage_set_routes(reach_stage *stage, const reach_stage_routes *routes);
     void reach_stage_set_display(reach_stage *stage, const reach_display_environment *display);
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
-    int32_t reach_stage_set_compositor_motion(reach_stage *stage, int32_t enabled);
     int32_t reach_stage_set_open(reach_stage *stage, int32_t open);
     int32_t reach_stage_sync_windows(reach_stage *stage);
     int32_t reach_stage_animation_active(const reach_stage *stage);
@@ -147,10 +132,6 @@ extern "C"
                                          size_t window_count);
     size_t reach_stage_tile_generation(const reach_stage *stage);
 
-    size_t reach_stage_thumbnail_count(const reach_stage *stage);
-    reach_result reach_stage_thumbnail_at(const reach_stage *stage, size_t index,
-                                          reach_stage_thumbnail_placement *out_placement);
-
     int32_t reach_stage_tile_at_point(const reach_stage *stage, reach_point_f32 point,
                                       size_t *out_index);
     int32_t reach_stage_close_button_at_point(const reach_stage *stage, reach_point_f32 point,
@@ -166,6 +147,7 @@ extern "C"
         reach_rect_f32 bounds;
         float dpi_scale;
         uintptr_t preferred_front_window;
+        reach_text_measure_port text_measure;
     } reach_stage_render_context;
 
     reach_result reach_stage_append_render_commands(reach_stage *stage,

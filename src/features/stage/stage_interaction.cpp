@@ -54,20 +54,29 @@ reach_rect_f32 reach_stage_tile_close_button_rect(const reach_stage *stage, size
     }
 
     const reach_stage_tile *tile = &stage->state.tiles[index];
-    if (tile->desktop || tile->current_bar.height <= 0.0f)
+    if (tile->desktop || tile->departing || tile->current_rect.width <= 0.0f ||
+        tile->current_rect.height <= 0.0f)
     {
         return rect;
     }
 
-    float size = tile->current_bar.height * 0.5f;
-    float inset = (tile->current_bar.height - size) * 0.5f;
-    if (size <= 0.0f || size > tile->current_bar.width)
+    float scale = stage->state.dpi_scale > 0.0f ? stage->state.dpi_scale : 1.0f;
+    float pill_width =
+        tile->pill_width > 0.0f
+            ? tile->pill_width
+            : reach_stage_tile_pill_width(tile, tile->current_rect.width, scale, nullptr);
+    float pill_height = 28.0f * scale;
+    float size = 20.0f * scale;
+    float right_inset = 4.0f * scale;
+    if (pill_width < size + right_inset * 2.0f)
     {
         return rect;
     }
 
-    rect.x = tile->current_bar.x + tile->current_bar.width - size - inset;
-    rect.y = tile->current_bar.y + inset;
+    float pill_x = tile->current_rect.x + (tile->current_rect.width - pill_width) * 0.5f;
+    float pill_y = tile->current_rect.y + (tile->current_rect.height - pill_height) * 0.5f;
+    rect.x = pill_x + pill_width - right_inset - size;
+    rect.y = pill_y + (pill_height - size) * 0.5f;
     rect.width = size;
     rect.height = size;
     return rect;
@@ -91,7 +100,6 @@ int32_t reach_stage_tile_at_point(const reach_stage *stage, reach_point_f32 poin
                 continue;
             }
             if (reach_stage_rect_contains(tile->current_rect, point) ||
-                reach_stage_rect_contains(tile->current_bar, point) ||
                 reach_stage_rect_contains(reach_stage_tile_close_button_rect(stage, index), point))
             {
                 if (out_index != nullptr)

@@ -383,7 +383,7 @@ static reach_result reach_quick_settings_push_toggle(
         icon.icon_id = icon_id;
         icon.color = theme->text.primary;
         (void)reach_render_command_buffer_push(commands, &icon);
-        (void)reach_ui_separator_render(commands, layout->divider, theme->text.quaternary);
+        (void)reach_ui_separator_render(commands, layout->divider, reach_ui_separator_color(theme));
         reach_quick_settings_push_fitted_text(
             commands, layout->title, title, metrics->toggle_title_text_size, REACH_TEXT_WEIGHT_BOLD,
             REACH_TEXT_ALIGNMENT_CENTER, theme->text.primary, text_measure);

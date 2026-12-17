@@ -751,6 +751,25 @@ reach_dock_capsule_apply_interaction_result(reach_dock *dock,
         out->action.id = interaction->move_pin_id;
         out->action.index = interaction->move_pin_target;
     }
+    else if (interaction->unpin && interaction->unpin_id != 0)
+    {
+        out->action.kind = REACH_FEATURE_ACTION_UNPIN_APP;
+        out->action.id = interaction->unpin_id;
+    }
+    else if (interaction->pin && interaction->pin_item_index < dock->state.model.item_count)
+    {
+        const reach_dock_item_model *item = &dock->state.model.items[interaction->pin_item_index];
+        out->action.kind = REACH_FEATURE_ACTION_PIN_APP;
+        out->action.flags = REACH_FEATURE_ACTION_FLAG_PIN_AT_INDEX;
+        out->action.index = interaction->pin_insert_index;
+        out->action.window = item->window;
+        out->action.target.kind = REACH_FEATURE_TARGET_APP;
+        out->action.target.launch_kind = item->application.launch.kind;
+        out->action.target.path = item->application.launch.path;
+        out->action.target.arguments = item->application.launch.arguments;
+        out->action.target.icon_ref = item->application.icon_ref;
+        out->action.target.app_user_model_id = item->application.identity.app_user_model_id;
+    }
 }
 
 static const uint64_t REACH_DOCK_PRESSABLE_TRIGGER = UINT64_MAX - 1;
@@ -1531,7 +1550,8 @@ static void reach_dock_order_candidates(reach_dock_feature_model *model,
     {
         for (size_t index = 0; index < candidate_count; ++index)
         {
-            if (!used[index] && candidates[index].key == model->order[order_index])
+            if (!used[index] && candidates[index].pinned &&
+                candidates[index].key == model->order[order_index])
             {
                 model->items[ordered_count++] = candidates[index];
                 used[index] = 1;
@@ -1542,9 +1562,34 @@ static void reach_dock_order_candidates(reach_dock_feature_model *model,
 
     for (size_t index = 0; index < candidate_count && ordered_count < REACH_MAX_DOCK_ITEMS; ++index)
     {
-        if (!used[index])
+        if (!used[index] && candidates[index].pinned)
         {
             model->items[ordered_count++] = candidates[index];
+            used[index] = 1;
+        }
+    }
+
+    for (size_t order_index = 0;
+         order_index < model->order_count && ordered_count < REACH_MAX_DOCK_ITEMS; ++order_index)
+    {
+        for (size_t index = 0; index < candidate_count; ++index)
+        {
+            if (!used[index] && !candidates[index].pinned &&
+                candidates[index].key == model->order[order_index])
+            {
+                model->items[ordered_count++] = candidates[index];
+                used[index] = 1;
+                break;
+            }
+        }
+    }
+
+    for (size_t index = 0; index < candidate_count && ordered_count < REACH_MAX_DOCK_ITEMS; ++index)
+    {
+        if (!used[index] && !candidates[index].pinned)
+        {
+            model->items[ordered_count++] = candidates[index];
+            used[index] = 1;
         }
     }
 
@@ -2179,6 +2224,21 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
 
     layout->app_slot_count = dock->state.model.item_count;
+    size_t pinned_count = 0;
+    size_t running_count = 0;
+    for (size_t index = 0; index < dock->state.model.item_count; ++index)
+    {
+        if (dock->state.model.items[index].pinned)
+        {
+            ++pinned_count;
+        }
+        else
+        {
+            ++running_count;
+        }
+    }
+    layout->pinned_slot_count = pinned_count;
+    const int32_t has_running_separator = pinned_count > 0 && running_count > 0;
     reach_dock_sync_slots(dock);
 
     float app_slot_units = 0.0f;
@@ -2189,6 +2249,10 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     }
 
     const float native_slot_width = ctx->icon_size + ctx->gap;
+    if (has_running_separator && native_slot_width > 0.0f)
+    {
+        app_slot_units += ctx->gap / native_slot_width;
+    }
     if (dock->recycle_bin_shown && native_slot_width > 0.0f)
     {
         app_slot_units += 1.0f + ctx->gap / native_slot_width;
@@ -2228,6 +2292,8 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     layout->trigger_button.y = top;
     x += app_slot_width;
 
+    layout->running_separator = {};
+    int32_t running_sep_placed = 0;
     size_t item_index = 0;
     for (size_t at = 0; at < dock->slot_order_count; ++at)
     {
@@ -2236,6 +2302,17 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
             slot->lifecycle == REACH_DOCK_SLOT_STEADY)
         {
+            if (has_running_separator && !running_sep_placed && item_index == pinned_count)
+            {
+                const float separator_height =
+                    reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
+                    reach_dock_metrics_values.separator_height_ratio;
+                layout->running_separator = reach_ui_vertical_separator_bounds(
+                    x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
+                layout->running_separator.x -= layout->running_separator.width * 0.5f;
+                x += gap;
+                running_sep_placed = 1;
+            }
             if (item_index < layout->app_slot_count)
             {
                 layout->app_slots[item_index].x = x;
@@ -2250,6 +2327,17 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
 
     for (; item_index < layout->app_slot_count; ++item_index)
     {
+        if (has_running_separator && !running_sep_placed && item_index == pinned_count)
+        {
+            const float separator_height =
+                reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
+                reach_dock_metrics_values.separator_height_ratio;
+            layout->running_separator = reach_ui_vertical_separator_bounds(
+                x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
+            layout->running_separator.x -= layout->running_separator.width * 0.5f;
+            x += gap;
+            running_sep_placed = 1;
+        }
         layout->app_slots[item_index].x = x;
         layout->app_slots[item_index].y = top;
         layout->app_slots[item_index].width = icon_size;
@@ -2264,9 +2352,8 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         const float separator_height =
             reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
             reach_dock_metrics_values.separator_height_ratio;
-        layout->recycle_bin_separator =
-            reach_ui_vertical_separator_bounds(x, (layout->bounds.height - separator_height) * 0.5f,
-                                               separator_height, dpi_scale * fit.scale);
+        layout->recycle_bin_separator = reach_ui_vertical_separator_bounds(
+            x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
         layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
         layout->recycle_bin = {x + gap, top, icon_size, icon_size};
     }
@@ -2388,6 +2475,7 @@ void reach_dock_clear_item_x_animations(reach_dock *dock)
         dock->state.item_x_valid[index] = 0;
         dock->state.item_x_keys[index] = {};
     }
+    reach_motion_set(&dock->state.running_separator_x, 0.0f);
 }
 
 void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
@@ -2413,6 +2501,12 @@ void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
     {
         out_snapshot->keys[index] = reach_dock_item_key_at(&state->model, index);
         out_snapshot->x[index] = reach_dock_item_current_x(dock, theme, old_layout, index);
+    }
+    if (old_layout != nullptr && old_layout->running_separator.width > 0.0f)
+    {
+        out_snapshot->running_separator_present = 1;
+        out_snapshot->running_separator_x =
+            old_layout->running_separator.x + reach_motion_value(&state->running_separator_x);
     }
 }
 
@@ -2456,5 +2550,19 @@ void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
         state->item_x_valid[index] = 0;
         reach_motion_set(&dock->state.item_x[index], 0.0f);
         state->item_x_keys[index] = {};
+    }
+    const float separator_offset =
+        snapshot->running_separator_present && layout->running_separator.width > 0.0f
+            ? snapshot->running_separator_x - layout->running_separator.x
+            : 0.0f;
+    if (fabsf(separator_offset) < 0.5f)
+    {
+        reach_motion_set(&state->running_separator_x, 0.0f);
+    }
+    else
+    {
+        reach_motion_start_spec_at(&state->running_separator_x, separator_offset, 0.0f, 0.0f,
+                                   reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SMOOTH),
+                                   reach_motion_now_seconds());
     }
 }

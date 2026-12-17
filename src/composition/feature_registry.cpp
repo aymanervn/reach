@@ -1069,52 +1069,15 @@ static reach_result reach_context_menu_surface_render(void *capsule,
                                                      &render, out_commands);
 }
 
-static size_t reach_context_menu_native_overlay_generation(const void *capsule)
-{
-    return reach_context_menu_preview_generation(static_cast<const reach_context_menu *>(capsule));
-}
-
-static size_t reach_context_menu_native_overlay_count(const void *capsule)
-{
-    return reach_context_menu_thumbnail_count(static_cast<const reach_context_menu *>(capsule));
-}
-
-static reach_result reach_context_menu_native_overlay_item(const void *capsule, size_t index,
-                                                           const reach_theme *theme,
-                                                           reach_feature_native_overlay_item *out)
-{
-    (void)theme;
-    if (out == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    *out = {};
-    out->plane = REACH_WINDOW_THUMBNAIL_PLANE_TARGET;
-    out->placement.opacity = 1.0f;
-    reach_result result =
-        reach_context_menu_thumbnail_motion_at(static_cast<const reach_context_menu *>(capsule),
-                                               index, &out->source, &out->destination_motion);
-    out->has_destination_motion = 1;
-    out->placement.visible = out->source != 0;
-    return result;
-}
-
 static int32_t reach_context_menu_pointer_observation(const void *capsule, reach_rect_union *out)
 {
     return reach_context_menu_window_list_hold_shape(
         static_cast<const reach_context_menu *>(capsule), out);
 }
 
-static const reach_feature_native_overlay_ops reach_context_menu_native_overlay_ops = {
-    reach_context_menu_native_overlay_generation,
-    reach_context_menu_native_overlay_count,
-    reach_context_menu_native_overlay_item,
-};
-
 static const reach_feature_surface_ops reach_context_menu_surface_ops = {
     reach_context_menu_surface_arrange,
     reach_context_menu_surface_render,
-    &reach_context_menu_native_overlay_ops,
     reach_context_menu_pointer_observation,
 };
 
@@ -1127,66 +1090,20 @@ static reach_result reach_stage_surface_render(void *capsule,
     render.bounds = ctx->visible_bounds;
     render.dpi_scale = ctx->dpi_scale;
     render.preferred_front_window = ctx->preferred_front_source;
+    render.text_measure = ctx->text_measure;
     return reach_stage_append_render_commands(static_cast<reach_stage *>(capsule), &render,
                                               out_commands);
-}
-
-static size_t reach_stage_native_overlay_generation(const void *capsule)
-{
-    return reach_stage_tile_generation(static_cast<const reach_stage *>(capsule));
-}
-
-static size_t reach_stage_native_overlay_count(const void *capsule)
-{
-    return reach_stage_thumbnail_count(static_cast<const reach_stage *>(capsule));
-}
-
-static reach_result reach_stage_native_overlay_item(const void *capsule, size_t index,
-                                                    const reach_theme *theme,
-                                                    reach_feature_native_overlay_item *out)
-{
-    if (theme == nullptr || out == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    const reach_stage *stage = static_cast<const reach_stage *>(capsule);
-    reach_stage_thumbnail_placement placement = {};
-    reach_result result = reach_stage_thumbnail_at(stage, index, &placement);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    out->source = placement.window;
-    out->plane = placement.behind_surface ? REACH_WINDOW_THUMBNAIL_PLANE_BEHIND_TARGET
-                                          : REACH_WINDOW_THUMBNAIL_PLANE_TARGET;
-    out->placement.destination = placement.destination;
-    out->placement.source_screen = placement.source_screen;
-    out->placement.opacity = placement.opacity;
-    out->placement.visible = placement.visible;
-    out->placement.source_screen_valid = placement.source_screen_valid;
-    out->placement.background = theme->stage_background;
-    out->placement.background.a = placement.backdrop_opacity;
-    out->placement.background_visible = placement.desktop && reach_stage_is_open(stage);
-    return REACH_OK;
 }
 
 static int32_t reach_stage_surface_arrange(void *capsule, const reach_feature_surface_context *ctx)
 {
     reach_stage *stage = static_cast<reach_stage *>(capsule);
-    int32_t changed = reach_stage_set_compositor_motion(stage, ctx->window_thumbnails_supported);
-    return reach_stage_set_available_bounds(stage, ctx->available_bounds) || changed;
+    return reach_stage_set_available_bounds(stage, ctx->available_bounds);
 }
-
-static const reach_feature_native_overlay_ops reach_stage_native_overlay_ops = {
-    reach_stage_native_overlay_generation,
-    reach_stage_native_overlay_count,
-    reach_stage_native_overlay_item,
-};
 
 static const reach_feature_surface_ops reach_stage_surface_ops = {
     reach_stage_surface_arrange,
     reach_stage_surface_render,
-    &reach_stage_native_overlay_ops,
 };
 
 static int32_t reach_system_hud_surface_arrange(void *capsule,
@@ -1241,47 +1158,9 @@ static reach_result reach_switcher_surface_render(void *capsule,
                                                  out_commands);
 }
 
-static size_t reach_switcher_native_overlay_generation(const void *capsule)
-{
-    return reach_switcher_preview_generation(static_cast<const reach_switcher *>(capsule));
-}
-
-static size_t reach_switcher_native_overlay_count(const void *capsule)
-{
-    return reach_switcher_thumbnail_count(static_cast<const reach_switcher *>(capsule));
-}
-
-static reach_result reach_switcher_native_overlay_item(const void *capsule, size_t index,
-                                                       const reach_theme *theme,
-                                                       reach_feature_native_overlay_item *out)
-{
-    (void)theme;
-    if (out == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    *out = {};
-    out->plane = REACH_WINDOW_THUMBNAIL_PLANE_TARGET;
-    out->placement.opacity = 1;
-    reach_result result = reach_switcher_thumbnail_motion_at(
-        static_cast<const reach_switcher *>(capsule), index, &out->source, &out->destination_motion,
-        &out->placement.visible);
-    out->has_destination_motion = 1;
-    if (result != REACH_OK)
-        return result;
-    return REACH_OK;
-}
-
-static const reach_feature_native_overlay_ops reach_switcher_native_overlay_ops = {
-    reach_switcher_native_overlay_generation,
-    reach_switcher_native_overlay_count,
-    reach_switcher_native_overlay_item,
-};
-
 static const reach_feature_surface_ops reach_switcher_surface_ops = {
     reach_switcher_surface_arrange,
     reach_switcher_surface_render,
-    &reach_switcher_native_overlay_ops,
 };
 
 static int32_t reach_clipboard_surface_arrange(void *capsule,
@@ -1829,6 +1708,8 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.control_ops = &reach_context_menu_control_ops;
             definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.layer = 160;
+            definition.surface.window_flags =
+                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
             definition.surface.pointer_priority = 10;
             definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
             definition.surface.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
@@ -1849,6 +1730,8 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.control_ops = &reach_switcher_control_ops;
             definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.layer = 200;
+            definition.surface.window_flags =
+                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
             definition.surface.pointer_priority = 100;
             definition.surface.behavior_flags =
                 REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE;

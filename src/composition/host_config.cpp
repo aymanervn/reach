@@ -29,10 +29,12 @@ reach_result reach_host_request_config_reload(reach_host *host)
                            : REACH_INVALID_ARGUMENT;
 }
 
-reach_result reach_host_pin_app(reach_host *host, const reach_pinned_app_model *app)
+reach_result reach_host_pin_app(reach_host *host, const reach_pinned_app_model *app,
+                                size_t insert_index)
 {
-    return host != nullptr ? reach_config_service_pin_app(host->config_service, app)
-                           : REACH_INVALID_ARGUMENT;
+    return host != nullptr
+               ? reach_config_service_pin_app_at(host->config_service, app, insert_index)
+               : REACH_INVALID_ARGUMENT;
 }
 
 reach_result reach_host_unpin_id(reach_host *host, uint32_t pin_id)

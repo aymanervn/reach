@@ -328,29 +328,11 @@ typedef enum reach_popup_activation_decision
     REACH_POPUP_ACTIVATION_CLOSE = 2
 } reach_popup_activation_decision;
 
-typedef struct reach_feature_native_overlay_item
-{
-    reach_window_id source;
-    reach_window_thumbnail_plane plane;
-    reach_window_thumbnail_placement placement;
-    int32_t has_destination_motion;
-    reach_rect_motion destination_motion;
-} reach_feature_native_overlay_item;
-
-typedef struct reach_feature_native_overlay_ops
-{
-    size_t (*generation)(const void *capsule);
-    size_t (*count)(const void *capsule);
-    reach_result (*item)(const void *capsule, size_t index, const reach_theme *theme,
-                         reach_feature_native_overlay_item *out);
-} reach_feature_native_overlay_ops;
-
 typedef struct reach_feature_surface_ops
 {
     int32_t (*arrange)(void *capsule, const reach_feature_surface_context *ctx);
     reach_result (*append_render_commands)(void *capsule, const reach_feature_surface_context *ctx,
                                            reach_render_command_buffer *out_commands);
-    const reach_feature_native_overlay_ops *native_overlay;
     int32_t (*pointer_observation)(const void *capsule, reach_rect_union *out);
 } reach_feature_surface_ops;
 
@@ -443,29 +425,19 @@ typedef struct reach_feature_runtime
     int32_t resolved_bounds_valid;
     int32_t bar_auto_hide_active;
     reach_host_work_area_claim work_area_claim;
-    reach_window_thumbnail_id native_overlay_ids[REACH_SURFACE_NATIVE_OVERLAY_CAPACITY];
-    reach_window_id native_overlay_sources[REACH_SURFACE_NATIVE_OVERLAY_CAPACITY];
-    reach_window_thumbnail_plane native_overlay_planes[REACH_SURFACE_NATIVE_OVERLAY_CAPACITY];
-    reach_window_id native_overlay_target;
-    size_t native_overlay_generation;
-    int32_t native_overlay_registered;
-    reach_window_id native_overlay_front_source;
-    reach_window_thumbnail_id native_overlay_front_id;
+    reach_window_id preferred_front_source;
     int32_t presentation_visible;
     int32_t frame_context_valid;
-    int32_t native_overlay_motion_pending;
     int32_t frame_retained_supported;
     reach_platform_window *frame_window;
     reach_window_id frame_native_target;
     reach_feature_surface_context layout_context;
-    reach_feature_surface_context native_overlay_context;
     reach_feature_layout_anchor popup_owner;
     reach_feature_layout_anchor resolved_anchor_owner;
     reach_feature_anchor resolved_anchor;
     reach_rect_f32 resolved_anchor_bounds;
     int32_t resolved_anchor_valid;
     reach_feature_surface_geometry frame_geometry;
-    reach_shadow_pad native_overlay_shadow_pad;
     reach_platform_window *cursor_region_window;
     reach_cursor_kind cursor_kind;
     reach_rect_f32 cursor_region;
@@ -687,7 +659,6 @@ struct reach_host
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
     reach_image_loader_port image_loader;
-    reach_window_thumbnail_port window_thumbnails;
     reach_render_command_buffer render_commands;
     reach_render_command_buffer popup_render_commands;
     uintptr_t focus_restore_window[REACH_HOST_SURFACE_CAPACITY];
@@ -872,9 +843,6 @@ reach_host_surface_presentation_frame reach_host_surface_presentation_frame_comp
 void reach_host_surface_presentation_extent(const reach_render_group *group,
                                             reach_rect_f32 *translation_bounds, float *max_scale);
 void reach_host_finish_surface_presentations(reach_host *host);
-reach_window_thumbnail_placement reach_host_native_overlay_placement(
-    reach_window_thumbnail_placement placement, const reach_feature_surface_geometry *geometry,
-    const reach_feature_surface_context *ctx, reach_shadow_pad shadow_pad, double now_seconds);
 
 reach_point_i32
 reach_host_project_surface_screen_point(const reach_feature_runtime *desc,
@@ -911,9 +879,6 @@ void reach_host_apply_app_launch_results(reach_host *host);
 void reach_host_tick_pending_unpins(reach_host *host);
 int32_t reach_host_pending_unpin_due(const reach_host *host);
 uint32_t reach_host_pending_unpin_wait_ms(const reach_host *host);
-void reach_host_release_native_overlay(reach_host *host, reach_feature_runtime *desc);
-void reach_host_set_native_overlay_front_source(reach_host *host, reach_feature_runtime *desc,
-                                                reach_window_id source);
 reach_result reach_host_defer_launch_until_surface_closed(reach_host *host, reach_surface_id source,
                                                           const reach_app_launch_request *request,
                                                           uint32_t pin_id,
@@ -922,7 +887,7 @@ reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id s
                                             const reach_feature_target *target, uint32_t flags,
                                             uint32_t pin_id);
 reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature_target *target,
-                                           uintptr_t window_id);
+                                           uintptr_t window_id, size_t insert_index);
 
 reach_result reach_host_focus_window(reach_host *host, uintptr_t window_id,
                                      int32_t minimize_if_foreground);
@@ -1013,7 +978,8 @@ void reach_host_on_system_controls_changed_any_thread(void *user, uint32_t chang
 void reach_host_on_audio_volume_changed_any_thread(void *user);
 
 reach_result reach_host_request_config_reload(reach_host *host);
-reach_result reach_host_pin_app(reach_host *host, const reach_pinned_app_model *app);
+reach_result reach_host_pin_app(reach_host *host, const reach_pinned_app_model *app,
+                                size_t insert_index);
 reach_result reach_host_unpin_id(reach_host *host, uint32_t pin_id);
 reach_result reach_host_move_pin(reach_host *host, uint32_t pin_id, size_t target_index);
 int32_t reach_host_apply_config_update(reach_host *host);

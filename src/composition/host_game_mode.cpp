@@ -71,7 +71,7 @@ reach_result reach_host_update_game_mode(reach_host *host)
         if (next_active && (desc->definition->surface.behavior_flags &
                             REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE) == 0)
         {
-            reach_host_release_native_overlay(host, desc);
+            desc->preferred_front_source = 0;
         }
         if (desc->definition->capsule_ops != nullptr &&
             desc->definition->capsule_ops->on_game_mode != nullptr)

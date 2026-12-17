@@ -362,7 +362,7 @@ static void reach_battery_place(reach_battery_state *state, const reach_battery_
     float row_height = metrics.row_height * scale;
     float row_gap = metrics.row_gap * scale;
     float row_inset = metrics.row_inset * scale;
-    float separator_height = reach_ui_horizontal_separator_bounds(0, 0, 0, scale).height;
+    float separator_height = reach_ui_horizontal_separator_bounds(0, 0, 0).height;
     float separator_inset = metrics.separator_inset * scale;
     float body_width = metrics.popup_width * scale;
     float popup_width = body_width + border_thickness * 2.0f;
@@ -399,7 +399,7 @@ static void reach_battery_place(reach_battery_state *state, const reach_battery_
     content_y += row_height + row_gap;
 
     state->separator = reach_ui_horizontal_separator_bounds(
-        border_thickness + separator_inset, content_y, body_width - separator_inset * 2.0f, scale);
+        border_thickness + separator_inset, content_y, body_width - separator_inset * 2.0f);
     content_y += separator_height + row_gap;
 
     state->saver_row = {border_thickness + padding, content_y, body_width - padding * 2.0f,

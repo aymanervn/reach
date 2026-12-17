@@ -72,10 +72,6 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 
     if (result == REACH_OK)
     {
-        result = reach_windows_create_window_thumbnails(&dependencies.window_thumbnails);
-    }
-    if (result == REACH_OK)
-    {
         result = reach_windows_create_image_loader(&dependencies.image_loader);
     }
     if (result == REACH_OK)
@@ -315,10 +311,6 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.media_controls.destroy != nullptr)
         {
             dependencies.media_controls.destroy(dependencies.media_controls.userdata);
-        }
-        if (dependencies.window_thumbnails.ops.destroy != nullptr)
-        {
-            dependencies.window_thumbnails.ops.destroy(dependencies.window_thumbnails.thumbnails);
         }
         if (dependencies.image_loader.ops.destroy != nullptr)
         {

@@ -159,7 +159,6 @@ extern "C"
         reach_color widgets_artwork_overlay;
         reach_color widgets_accent_background;
         reach_color stage_background;
-        reach_color stage_tile_header_background;
         reach_color stage_close_glyph;
         reach_color screenshot_scrim;
         reach_color screenshot_label_background;

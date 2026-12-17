@@ -1488,7 +1488,8 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
                                   local.size() * sizeof(reach_render_command)) != 0);
     bool surface_recreated = false;
     HRESULT hr = S_OK;
-    bool thumbnail = count == 1 && local[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
+    bool thumbnail = count == 1 && local[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL &&
+                     reach_d2d_window_thumbnails_supported(backend);
     if (content_changed && !thumbnail)
         layer.thumbnail.reset();
     if (content_changed && thumbnail)
@@ -2236,7 +2237,8 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                 capacity = {existing->capacity_width, existing->capacity_height};
             bool raster = plan.count != 0 &&
                           !(plan.count == 1 &&
-                            plan.commands[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL);
+                            plan.commands[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL &&
+                            reach_d2d_window_thumbnails_supported(backend));
             bytes +=
                 reach_d2d_planned_layer_bytes(plan.group.bounds.width, plan.group.bounds.height,
                                               raster, plan.group.has_shadow, capacity);
