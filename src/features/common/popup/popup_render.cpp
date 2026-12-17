@@ -262,7 +262,7 @@ float reach_popup_notch_width_scaled(float dpi_scale)
 
 float reach_popup_notch_height(void)
 {
-    return 8.0f;
+    return 5.2f;
 }
 
 float reach_popup_notch_height_scaled(float dpi_scale)

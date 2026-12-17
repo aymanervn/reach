@@ -376,6 +376,8 @@ static void reach_battery_place(reach_battery_state *state, const reach_battery_
     anchor.monitor = ctx->monitor;
     anchor.bar_edge_y = ctx->bar_edge_y;
     anchor.direction = ctx->drop_direction;
+    anchor.bar_offset = reach_popup_bar_gap_scaled(scale);
+    anchor.has_bar_offset = 1;
 
     reach_popup_placement placement = reach_popup_place(&anchor, popup_width, popup_height, margin);
     state->bounds = placement.bounds;
