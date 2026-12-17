@@ -20,7 +20,15 @@ typedef struct reach_context_menu_render_input
     int32_t top_bar_dropdown;
     float dpi_scale;
     int32_t text_alignment_leading;
+    reach_text_measure_port text_measure;
 } reach_context_menu_render_input;
+
+typedef struct reach_context_menu_shortcut
+{
+    const uint16_t *prefix;
+    uint32_t icon_id;
+    const uint16_t *suffix;
+} reach_context_menu_shortcut;
 
 reach_result reach_context_menu_build_render_commands(const reach_context_menu_render_input *input,
                                                       reach_render_command_buffer *out_commands);
@@ -183,7 +191,8 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
 int32_t reach_context_menu_arrange_previews(reach_context_menu *menu,
                                             const reach_context_menu_open_context *ctx);
 int32_t reach_context_menu_settle_previews(reach_context_menu *menu);
-const uint16_t *reach_context_menu_command_shortcut(uint32_t command);
+int32_t reach_context_menu_command_shortcut(uint32_t command,
+                                            reach_context_menu_shortcut *out_shortcut);
 const uint16_t *reach_context_menu_preview_icon_path(const reach_context_menu *menu,
                                                      reach_window_id window);
 reach_result reach_context_menu_render_previews(reach_context_menu *menu,

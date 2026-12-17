@@ -2,6 +2,8 @@
 
 #include "reach/features/common/ui_controls.h"
 
+#include <math.h>
+
 static float reach_context_menu_scale(const reach_context_menu_render_input *input, float value)
 {
     float scale = input != nullptr && input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
@@ -105,22 +107,81 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
                          reach_context_menu_command_text(input->item_commands[index]));
         reach_render_command_buffer_push(out_commands, &command);
 
-        const uint16_t *shortcut = reach_context_menu_command_shortcut(input->item_commands[index]);
-        if (shortcut != nullptr && shortcut[0] != 0)
+        reach_context_menu_shortcut shortcut = {};
+        if (reach_context_menu_command_shortcut(input->item_commands[index], &shortcut))
         {
-            command = {};
-            command.type = REACH_RENDER_COMMAND_TEXT;
-            command.rect.x = item.x + text_left;
-            command.rect.y = item.y;
-            command.rect.width = item.width - text_left - text_right;
-            command.rect.height = item.height;
-            command.color = input->theme->text.tertiary;
-            command.text_size =
+            float shortcut_size =
                 reach_context_menu_scale(input, reach_context_menu_shortcut_text_size);
-            command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
-            command.text_alignment = REACH_TEXT_ALIGNMENT_TRAILING;
-            reach_copy_utf16(command.text, 260, shortcut);
-            reach_render_command_buffer_push(out_commands, &command);
+            if (shortcut.icon_id == 0)
+            {
+                if (shortcut.prefix != nullptr && shortcut.prefix[0] != 0)
+                {
+                    command = {};
+                    command.type = REACH_RENDER_COMMAND_TEXT;
+                    command.rect.x = item.x + text_left;
+                    command.rect.y = item.y;
+                    command.rect.width = item.width - text_left - text_right;
+                    command.rect.height = item.height;
+                    command.color = input->theme->text.tertiary;
+                    command.text_size = shortcut_size;
+                    command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+                    command.text_alignment = REACH_TEXT_ALIGNMENT_TRAILING;
+                    reach_copy_utf16(command.text, 260, shortcut.prefix);
+                    reach_render_command_buffer_push(out_commands, &command);
+                }
+            }
+            else
+            {
+                float cursor_x = item.x + item.width - text_right;
+                float part_gap =
+                    reach_context_menu_scale(input, reach_context_menu_shortcut_part_gap);
+                float icon_size =
+                    reach_context_menu_scale(input, reach_context_menu_shortcut_icon_size);
+                if (shortcut.suffix != nullptr && shortcut.suffix[0] != 0)
+                {
+                    float suffix_w = ceilf(reach_text_width_or_estimate(
+                                         &input->text_measure, shortcut.suffix, shortcut_size,
+                                         REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+                                     1.0f;
+                    cursor_x -= suffix_w;
+                    command = {};
+                    command.type = REACH_RENDER_COMMAND_TEXT;
+                    command.rect = {cursor_x, item.y, suffix_w, item.height};
+                    command.color = input->theme->text.tertiary;
+                    command.text_size = shortcut_size;
+                    command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+                    command.text_alignment = REACH_TEXT_ALIGNMENT_TRAILING;
+                    reach_copy_utf16(command.text, 260, shortcut.suffix);
+                    reach_render_command_buffer_push(out_commands, &command);
+                    cursor_x -= part_gap;
+                }
+                cursor_x -= icon_size;
+                reach_render_command icon_command = {};
+                icon_command.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+                icon_command.rect = {cursor_x, item.y + (item.height - icon_size) * 0.5f, icon_size,
+                                     icon_size};
+                icon_command.color = input->theme->text.tertiary;
+                icon_command.icon_id = shortcut.icon_id;
+                reach_render_command_buffer_push(out_commands, &icon_command);
+                if (shortcut.prefix != nullptr && shortcut.prefix[0] != 0)
+                {
+                    cursor_x -= part_gap;
+                    float prefix_w = ceilf(reach_text_width_or_estimate(
+                                         &input->text_measure, shortcut.prefix, shortcut_size,
+                                         REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+                                     1.0f;
+                    cursor_x -= prefix_w;
+                    command = {};
+                    command.type = REACH_RENDER_COMMAND_TEXT;
+                    command.rect = {cursor_x, item.y, prefix_w, item.height};
+                    command.color = input->theme->text.tertiary;
+                    command.text_size = shortcut_size;
+                    command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+                    command.text_alignment = REACH_TEXT_ALIGNMENT_TRAILING;
+                    reach_copy_utf16(command.text, 260, shortcut.prefix);
+                    reach_render_command_buffer_push(out_commands, &command);
+                }
+            }
         }
     }
 
@@ -158,6 +219,7 @@ reach_result reach_context_menu_append_render_commands(reach_context_menu *menu,
     input.top_bar_dropdown = state->power_open;
     input.dpi_scale = ctx->dpi_scale;
     input.text_alignment_leading = REACH_TEXT_ALIGNMENT_LEADING;
+    input.text_measure = ctx->text_measure;
 
     return reach_context_menu_build_render_commands(&input, out_commands);
 }

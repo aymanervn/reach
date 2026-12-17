@@ -1065,6 +1065,7 @@ static reach_result reach_context_menu_surface_render(void *capsule,
     render.theme = ctx->theme;
     render.icon_size_px = ctx->icon_size_px;
     render.dpi_scale = ctx->dpi_scale;
+    render.text_measure = ctx->text_measure;
     return reach_context_menu_append_render_commands(static_cast<reach_context_menu *>(capsule),
                                                      &render, out_commands);
 }

@@ -123,6 +123,7 @@ extern "C"
         const reach_theme *theme;
         float dpi_scale;
         int32_t icon_size_px;
+        reach_text_measure_port text_measure;
     } reach_context_menu_render_context;
 
     reach_result

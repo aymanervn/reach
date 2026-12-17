@@ -124,17 +124,27 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
     return (const uint16_t *)L"";
 }
 
-const uint16_t *reach_context_menu_command_shortcut(uint32_t command)
+int32_t reach_context_menu_command_shortcut(uint32_t command,
+                                            reach_context_menu_shortcut *out_shortcut)
 {
+    if (out_shortcut == nullptr)
+    {
+        return 0;
+    }
+    *out_shortcut = {};
     if (command == REACH_CONTEXT_MENU_COMMAND_TASK_MANAGER)
     {
-        return (const uint16_t *)L"Ctrl Shift Esc";
+        out_shortcut->prefix = (const uint16_t *)L"Ctrl";
+        out_shortcut->icon_id = REACH_VECTOR_ICON_SHIFT;
+        out_shortcut->suffix = (const uint16_t *)L"Esc";
+        return 1;
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_LOCK)
     {
-        return (const uint16_t *)L"Win L";
+        out_shortcut->prefix = (const uint16_t *)L"Win L";
+        return 1;
     }
-    return nullptr;
+    return 0;
 }
 
 enum
@@ -352,16 +362,44 @@ static void reach_context_menu_place(reach_context_menu_state *state,
                 &ctx->text_measure, reach_context_menu_command_text(state->item_commands[index]),
                 reach_context_menu_text_size * scale, REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
             1.0f;
-        const uint16_t *shortcut = reach_context_menu_command_shortcut(state->item_commands[index]);
+        reach_context_menu_shortcut shortcut = {};
         float shortcut_width = 0.0f;
-        if (shortcut != nullptr && shortcut[0] != 0)
+        if (reach_context_menu_command_shortcut(state->item_commands[index], &shortcut))
         {
-            shortcut_width =
-                reach_context_menu_shortcut_gap * scale +
-                ceilf(reach_text_width_or_estimate(&ctx->text_measure, shortcut,
-                                                   reach_context_menu_shortcut_text_size * scale,
-                                                   REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
-                1.0f;
+            float content_width = 0.0f;
+            float part_gap = reach_context_menu_shortcut_part_gap * scale;
+            if (shortcut.prefix != nullptr && shortcut.prefix[0] != 0)
+            {
+                content_width += ceilf(reach_text_width_or_estimate(
+                                     &ctx->text_measure, shortcut.prefix,
+                                     reach_context_menu_shortcut_text_size * scale,
+                                     REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+                                 1.0f;
+            }
+            if (shortcut.icon_id != 0)
+            {
+                if (content_width > 0.0f)
+                {
+                    content_width += part_gap;
+                }
+                content_width += reach_context_menu_shortcut_icon_size * scale;
+            }
+            if (shortcut.suffix != nullptr && shortcut.suffix[0] != 0)
+            {
+                if (content_width > 0.0f)
+                {
+                    content_width += part_gap;
+                }
+                content_width += ceilf(reach_text_width_or_estimate(
+                                     &ctx->text_measure, shortcut.suffix,
+                                     reach_context_menu_shortcut_text_size * scale,
+                                     REACH_TEXT_WEIGHT_NORMAL, 0.55f)) +
+                                 1.0f;
+            }
+            if (content_width > 0.0f)
+            {
+                shortcut_width = reach_context_menu_shortcut_gap * scale + content_width;
+            }
         }
         item_width = fmaxf(item_width,
                            (lead + reach_context_menu_item_inset) * scale + text + shortcut_width);
