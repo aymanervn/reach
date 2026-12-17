@@ -97,6 +97,7 @@ extern "C"
         size_t render_item_count;
         const reach_motion *item_motion;
         const reach_motion *running_separator_motion;
+        const float *running_separator_reveal;
 
         const float *item_reveal;
         size_t item_reveal_count;
@@ -153,7 +154,7 @@ extern "C"
                                      const reach_dock_layout *layout, size_t current_index,
                                      float dragged_box_x);
 
-#define REACH_DOCK_SLOT_CAPACITY (REACH_MAX_DOCK_ITEMS + 1)
+#define REACH_DOCK_SLOT_CAPACITY (REACH_MAX_DOCK_ITEMS + 3)
 
 #define REACH_DOCK_RECYCLE_BIN_INDEX (REACH_MAX_DOCK_ITEMS + 1)
 #define REACH_DOCK_RECYCLE_BIN_KEY UINT32_MAX
@@ -277,6 +278,13 @@ extern "C"
         float x;
         reach_motion snap;
         reach_drag_velocity velocity;
+        int32_t preview_active;
+        int32_t preview_pinned;
+        int32_t started_pinned;
+        uint32_t started_pin_id;
+        int32_t pending_active;
+        uint32_t pending_key;
+        int32_t pending_pinned;
     } reach_dock_drag_state;
 
     typedef struct reach_dock_state

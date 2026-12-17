@@ -22,12 +22,20 @@ enum reach_dock_slot_lifecycle
     REACH_DOCK_SLOT_DYING = 3
 };
 
+enum reach_dock_slot_kind
+{
+    REACH_DOCK_SLOT_KIND_APP = 0,
+    REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR = 1
+};
+
 struct reach_dock_slot
 {
     int32_t lifecycle;
+    int32_t kind;
     uint32_t key;
 };
 
+static const uint32_t REACH_DOCK_RUNNING_SEPARATOR_KEY = UINT32_MAX - 1;
 static const float REACH_DOCK_SLOT_REVEAL_THRESHOLD = 0.7f;
 static const float REACH_DOCK_OUTER_PADDING_SCALE = 1.15f;
 
@@ -354,6 +362,13 @@ static int32_t reach_dock_window_matches_app_thunk(void *user,
     return reach_window_tracking_window_matches_app(pinned_app, window);
 }
 
+static void reach_dock_feature_model_build_items_override(
+    reach_dock_feature_model *model, uint32_t *next_key, const reach_pinned_app_model *pinned_apps,
+    size_t pinned_app_count, const reach_window_snapshot *open_windows,
+    const uint32_t *window_group_ids, size_t open_window_count,
+    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user,
+    uint32_t override_key, int32_t override_pinned);
+
 static void reach_dock_build_items(reach_dock *dock, const reach_pinned_app_model *pinned_apps,
                                    size_t pinned_app_count)
 {
@@ -361,12 +376,24 @@ static void reach_dock_build_items(reach_dock *dock, const reach_pinned_app_mode
     {
         return;
     }
-    reach_dock_feature_model_build_items(&dock->state.model, &dock->next_app_key, pinned_apps,
-                                         pinned_app_count,
-                                         reach_window_tracking_windows(dock->windows),
-                                         reach_window_tracking_window_group_ids(dock->windows),
-                                         reach_window_tracking_window_count(dock->windows),
-                                         reach_dock_window_matches_app_thunk, nullptr);
+    uint32_t override_key = 0;
+    int32_t override_pinned = 0;
+    if (dock->state.drag.preview_active && dock->state.drag.key != 0)
+    {
+        override_key = dock->state.drag.key;
+        override_pinned = dock->state.drag.preview_pinned;
+    }
+    else if (dock->state.drag.pending_active && dock->state.drag.pending_key != 0)
+    {
+        override_key = dock->state.drag.pending_key;
+        override_pinned = dock->state.drag.pending_pinned;
+    }
+    reach_dock_feature_model_build_items_override(
+        &dock->state.model, &dock->next_app_key, pinned_apps, pinned_app_count,
+        reach_window_tracking_windows(dock->windows),
+        reach_window_tracking_window_group_ids(dock->windows),
+        reach_window_tracking_window_count(dock->windows), reach_dock_window_matches_app_thunk,
+        nullptr, override_key, override_pinned);
 }
 
 size_t reach_dock_collect_item_windows(reach_dock *dock, size_t item_index,
@@ -498,6 +525,13 @@ static void reach_dock_capsule_reset(void *capsule)
         reach_draggable_init(&dock->state.drag.gesture);
         dock->state.drag.target_index = REACH_MAX_DOCK_ITEMS;
         dock->state.drag.key = {};
+        dock->state.drag.preview_active = 0;
+        dock->state.drag.preview_pinned = 0;
+        dock->state.drag.started_pinned = 0;
+        dock->state.drag.started_pin_id = 0;
+        dock->state.drag.pending_active = 0;
+        dock->state.drag.pending_key = 0;
+        dock->state.drag.pending_pinned = 0;
         reach_pressable_feedback_style feedback = reach_dock_pressable_feedback(dock);
         reach_pressable_reset(&dock->state.pressable, &feedback);
         reach_bar_trespass_cache_reset(&dock->trespass);
@@ -1078,7 +1112,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         if (reach_draggable_tracking(&state->drag.gesture))
         {
             reach_dock_interaction_result interaction = {};
-            reach_dock_drag_end(dock, &interaction_ctx, &interaction);
+            reach_dock_drag_cancel(dock, &interaction_ctx, &interaction);
             reach_dock_capsule_apply_interaction_result(dock, &interaction, out);
         }
         reach_pressable_feedback_style feedback = reach_dock_pressable_feedback(dock);
@@ -1601,11 +1635,12 @@ static void reach_dock_order_candidates(reach_dock_feature_model *model,
     }
 }
 
-void reach_dock_feature_model_build_items(
+static void reach_dock_feature_model_build_items_override(
     reach_dock_feature_model *model, uint32_t *next_key, const reach_pinned_app_model *pinned_apps,
     size_t pinned_app_count, const reach_window_snapshot *open_windows,
     const uint32_t *window_group_ids, size_t open_window_count,
-    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user)
+    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user,
+    uint32_t override_key, int32_t override_pinned)
 {
     if (model == nullptr || model->items == nullptr || next_key == nullptr)
     {
@@ -1622,7 +1657,29 @@ void reach_dock_feature_model_build_items(
                                               pinned_app_count, open_windows, window_group_ids,
                                               open_window_count, window_matches_pinned, match_user);
     reach_dock_assign_keys(model, candidates, candidate_count, next_key);
+    if (override_key != 0)
+    {
+        for (size_t index = 0; index < candidate_count; ++index)
+        {
+            if (candidates[index].key == override_key)
+            {
+                candidates[index].pinned = override_pinned ? 1 : 0;
+                break;
+            }
+        }
+    }
     reach_dock_order_candidates(model, candidates, candidate_count);
+}
+
+void reach_dock_feature_model_build_items(
+    reach_dock_feature_model *model, uint32_t *next_key, const reach_pinned_app_model *pinned_apps,
+    size_t pinned_app_count, const reach_window_snapshot *open_windows,
+    const uint32_t *window_group_ids, size_t open_window_count,
+    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user)
+{
+    reach_dock_feature_model_build_items_override(model, next_key, pinned_apps, pinned_app_count,
+                                                  open_windows, window_group_ids, open_window_count,
+                                                  window_matches_pinned, match_user, 0, 0);
 }
 
 size_t reach_dock_item_count(reach_dock *dock)
@@ -1700,6 +1757,9 @@ void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model
     {
         dock->pinned_apps[index] = apps[index];
     }
+    dock->state.drag.pending_active = 0;
+    dock->state.drag.pending_key = 0;
+    dock->state.drag.pending_pinned = 0;
     reach_dock_mark_items_changed(dock);
 }
 
@@ -1938,12 +1998,12 @@ static size_t reach_dock_slot_alloc(reach_dock *dock)
     return REACH_DOCK_SLOT_CAPACITY;
 }
 
-static size_t reach_dock_slot_find(reach_dock *dock, uint32_t key)
+static size_t reach_dock_slot_find(const reach_dock *dock, int32_t kind, uint32_t key)
 {
     for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
     {
-        if (dock->slots[pool].lifecycle != REACH_DOCK_SLOT_EMPTY && key != 0 &&
-            dock->slots[pool].key == key)
+        if (dock->slots[pool].lifecycle != REACH_DOCK_SLOT_EMPTY &&
+            dock->slots[pool].kind == kind && key != 0 && dock->slots[pool].key == key)
         {
             return pool;
         }
@@ -1972,13 +2032,47 @@ static void reach_dock_settle_slots(reach_dock *dock)
     }
 }
 
-static void reach_dock_sync_slots(reach_dock *dock)
+static void reach_dock_append_dying_for_anchor(const reach_dock *dock, const uint16_t *dying_anchor,
+                                               size_t anchor, uint16_t *new_order,
+                                               size_t *new_count)
+{
+    for (size_t at = 0; at < dock->slot_order_count; ++at)
+    {
+        size_t pool = dock->slot_order[at];
+        if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_DYING && dying_anchor[pool] == anchor &&
+            pool != anchor && *new_count < REACH_DOCK_SLOT_CAPACITY)
+        {
+            new_order[(*new_count)++] = (uint16_t)pool;
+        }
+    }
+}
+
+static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t running_count)
 {
     reach_dock_state *state = &dock->state;
     size_t item_count = state->model.item_count;
     if (item_count > REACH_MAX_DOCK_ITEMS)
     {
         item_count = REACH_MAX_DOCK_ITEMS;
+    }
+
+    struct desired_slot
+    {
+        int32_t kind;
+        uint32_t key;
+    };
+    desired_slot desired[REACH_MAX_DOCK_ITEMS + 1] = {};
+    size_t desired_count = 0;
+    const int32_t has_running_separator = pinned_count > 0 && running_count > 0;
+    for (size_t index = 0; index < item_count; ++index)
+    {
+        if (has_running_separator && index == pinned_count)
+        {
+            desired[desired_count++] = {REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR,
+                                        REACH_DOCK_RUNNING_SEPARATOR_KEY};
+        }
+        desired[desired_count++] = {REACH_DOCK_SLOT_KIND_APP,
+                                    reach_dock_item_key_at(&state->model, index)};
     }
 
     if (!dock->slots_synced)
@@ -1989,11 +2083,12 @@ static void reach_dock_sync_slots(reach_dock *dock)
             reach_motion_set(&dock->slot_motions[pool], 0.0f);
         }
         dock->slot_order_count = 0;
-        for (size_t index = 0; index < item_count; ++index)
+        for (size_t index = 0; index < desired_count; ++index)
         {
             size_t pool = index;
             dock->slots[pool].lifecycle = REACH_DOCK_SLOT_STEADY;
-            dock->slots[pool].key = reach_dock_item_key_at(&state->model, index);
+            dock->slots[pool].kind = desired[index].kind;
+            dock->slots[pool].key = desired[index].key;
             reach_motion_set(&dock->slot_motions[pool], 1.0f);
             dock->slot_order[dock->slot_order_count++] = (uint16_t)pool;
         }
@@ -2010,9 +2105,10 @@ static void reach_dock_sync_slots(reach_dock *dock)
             continue;
         }
         int32_t found = 0;
-        for (size_t index = 0; index < item_count; ++index)
+        for (size_t index = 0; index < desired_count; ++index)
         {
-            if (slot->key != 0 && slot->key == reach_dock_item_key_at(&state->model, index))
+            if (slot->kind == desired[index].kind && slot->key != 0 &&
+                slot->key == desired[index].key)
             {
                 found = 1;
                 break;
@@ -2026,7 +2122,7 @@ static void reach_dock_sync_slots(reach_dock *dock)
     }
 
     uint16_t dying_anchor[REACH_DOCK_SLOT_CAPACITY] = {};
-    size_t last_live = 0;
+    size_t last_live = REACH_DOCK_SLOT_CAPACITY;
     for (size_t at = 0; at < dock->slot_order_count; ++at)
     {
         size_t pool = dock->slot_order[at];
@@ -2042,17 +2138,20 @@ static void reach_dock_sync_slots(reach_dock *dock)
 
     uint16_t new_order[REACH_DOCK_SLOT_CAPACITY] = {};
     size_t new_count = 0;
-    for (size_t index = 0; index < item_count; ++index)
+    reach_dock_append_dying_for_anchor(dock, dying_anchor, REACH_DOCK_SLOT_CAPACITY, new_order,
+                                       &new_count);
+    for (size_t index = 0; index < desired_count; ++index)
     {
-        uint32_t item_key = reach_dock_item_key_at(&state->model, index);
-        size_t pool = reach_dock_slot_find(dock, item_key);
+        const int32_t kind = desired[index].kind;
+        const uint32_t key = desired[index].key;
+        size_t pool = reach_dock_slot_find(dock, kind, key);
         if (pool < REACH_DOCK_SLOT_CAPACITY)
         {
             reach_dock_slot *slot = &dock->slots[pool];
-            slot->key = item_key;
+            slot->kind = kind;
+            slot->key = key;
             if (slot->lifecycle == REACH_DOCK_SLOT_DYING)
             {
-
                 slot->lifecycle = REACH_DOCK_SLOT_APPEARING;
             }
             if (slot->lifecycle != REACH_DOCK_SLOT_STEADY)
@@ -2071,37 +2170,32 @@ static void reach_dock_sync_slots(reach_dock *dock)
                 continue;
             }
             dock->slots[pool].lifecycle = REACH_DOCK_SLOT_APPEARING;
-            dock->slots[pool].key = item_key;
+            dock->slots[pool].kind = kind;
+            dock->slots[pool].key = key;
             reach_motion_set(&dock->slot_motions[pool], 0.0f);
             reach_dock_slot_animate(dock, pool, 1.0f);
         }
         new_order[new_count++] = (uint16_t)pool;
-        for (size_t dying = 0; dying < REACH_DOCK_SLOT_CAPACITY; ++dying)
-        {
-            if (dock->slots[dying].lifecycle == REACH_DOCK_SLOT_DYING &&
-                dying_anchor[dying] == pool && dying != pool)
-            {
-                new_order[new_count++] = (uint16_t)dying;
-            }
-        }
+        reach_dock_append_dying_for_anchor(dock, dying_anchor, pool, new_order, &new_count);
     }
 
-    for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
+    for (size_t at = 0; at < dock->slot_order_count; ++at)
     {
+        size_t pool = dock->slot_order[at];
         if (dock->slots[pool].lifecycle != REACH_DOCK_SLOT_DYING)
         {
             continue;
         }
         int32_t present = 0;
-        for (size_t at = 0; at < new_count; ++at)
+        for (size_t seen = 0; seen < new_count; ++seen)
         {
-            if (new_order[at] == pool)
+            if (new_order[seen] == pool)
             {
                 present = 1;
                 break;
             }
         }
-        if (!present)
+        if (!present && new_count < REACH_DOCK_SLOT_CAPACITY)
         {
             new_order[new_count++] = (uint16_t)pool;
         }
@@ -2132,14 +2226,8 @@ static void reach_dock_snap_slots(reach_dock *dock)
     }
 }
 
-float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
+static float reach_dock_slot_visual_reveal(const reach_dock *dock, size_t pool)
 {
-    if (dock == nullptr || item_index >= dock->state.model.item_count)
-    {
-        return 0.0f;
-    }
-    uint32_t key = reach_dock_item_key_at(&dock->state.model, item_index);
-    size_t pool = reach_dock_slot_find(dock, key);
     if (pool >= REACH_DOCK_SLOT_CAPACITY)
     {
         return 1.0f;
@@ -2147,6 +2235,10 @@ float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
     if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_STEADY)
     {
         return 1.0f;
+    }
+    if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_DYING)
+    {
+        return 0.0f;
     }
     const float progress = reach_dock_slot_reveal(dock, pool);
     if (progress <= REACH_DOCK_SLOT_REVEAL_THRESHOLD)
@@ -2156,6 +2248,32 @@ float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
     float reveal =
         (progress - REACH_DOCK_SLOT_REVEAL_THRESHOLD) / (1.0f - REACH_DOCK_SLOT_REVEAL_THRESHOLD);
     return reveal > 1.0f ? 1.0f : reveal;
+}
+
+float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
+{
+    if (dock == nullptr || item_index >= dock->state.model.item_count)
+    {
+        return 0.0f;
+    }
+    uint32_t key = reach_dock_item_key_at(&dock->state.model, item_index);
+    size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, key);
+    return reach_dock_slot_visual_reveal(dock, pool);
+}
+
+float reach_dock_running_separator_reveal(reach_dock *dock)
+{
+    if (dock == nullptr)
+    {
+        return 0.0f;
+    }
+    size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR,
+                                       REACH_DOCK_RUNNING_SEPARATOR_KEY);
+    if (pool >= REACH_DOCK_SLOT_CAPACITY)
+    {
+        return 0.0f;
+    }
+    return reach_dock_slot_visual_reveal(dock, pool);
 }
 
 reach_dock_fit_result reach_dock_fit_metrics(float native_height, float native_icon_size,
@@ -2238,24 +2356,24 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         }
     }
     layout->pinned_slot_count = pinned_count;
-    const int32_t has_running_separator = pinned_count > 0 && running_count > 0;
-    reach_dock_sync_slots(dock);
+    reach_dock_sync_slots(dock, pinned_count, running_count);
 
+    const float native_slot_width = ctx->icon_size + ctx->gap;
+    const float separator_slot_units =
+        native_slot_width > 0.0f ? ctx->gap / native_slot_width : 0.0f;
     float app_slot_units = 0.0f;
     for (size_t at = 0; at < dock->slot_order_count; ++at)
     {
-        float reveal = reach_dock_slot_reveal(dock, dock->slot_order[at]);
-        app_slot_units += reveal;
+        size_t pool = dock->slot_order[at];
+        float weight = dock->slots[pool].kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR
+                           ? separator_slot_units
+                           : 1.0f;
+        app_slot_units += reach_dock_slot_reveal(dock, pool) * weight;
     }
 
-    const float native_slot_width = ctx->icon_size + ctx->gap;
-    if (has_running_separator && native_slot_width > 0.0f)
-    {
-        app_slot_units += ctx->gap / native_slot_width;
-    }
     if (dock->recycle_bin_shown && native_slot_width > 0.0f)
     {
-        app_slot_units += 1.0f + ctx->gap / native_slot_width;
+        app_slot_units += 1.0f + separator_slot_units;
     }
 
     const float dpi_scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
@@ -2293,51 +2411,43 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     x += app_slot_width;
 
     layout->running_separator = {};
-    int32_t running_sep_placed = 0;
     size_t item_index = 0;
     for (size_t at = 0; at < dock->slot_order_count; ++at)
     {
         size_t pool = dock->slot_order[at];
         const reach_dock_slot *slot = &dock->slots[pool];
-        if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
-            slot->lifecycle == REACH_DOCK_SLOT_STEADY)
+        const float slot_reveal = reach_dock_slot_reveal(dock, pool);
+        if (slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
         {
-            if (has_running_separator && !running_sep_placed && item_index == pinned_count)
+            if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                slot->lifecycle == REACH_DOCK_SLOT_STEADY)
             {
                 const float separator_height =
                     reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
                     reach_dock_metrics_values.separator_height_ratio;
+                const float center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
                 layout->running_separator = reach_ui_vertical_separator_bounds(
-                    x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
+                    center_x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
                 layout->running_separator.x -= layout->running_separator.width * 0.5f;
-                x += gap;
-                running_sep_placed = 1;
             }
-            if (item_index < layout->app_slot_count)
-            {
-                layout->app_slots[item_index].x = x;
-                layout->app_slots[item_index].y = top;
-                layout->app_slots[item_index].width = icon_size;
-                layout->app_slots[item_index].height = icon_size;
-                ++item_index;
-            }
+            x += slot_reveal * gap;
+            continue;
         }
-        x += reach_dock_slot_reveal(dock, pool) * app_slot_width;
+        if ((slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+             slot->lifecycle == REACH_DOCK_SLOT_STEADY) &&
+            item_index < layout->app_slot_count)
+        {
+            layout->app_slots[item_index].x = x;
+            layout->app_slots[item_index].y = top;
+            layout->app_slots[item_index].width = icon_size;
+            layout->app_slots[item_index].height = icon_size;
+            ++item_index;
+        }
+        x += slot_reveal * app_slot_width;
     }
 
     for (; item_index < layout->app_slot_count; ++item_index)
     {
-        if (has_running_separator && !running_sep_placed && item_index == pinned_count)
-        {
-            const float separator_height =
-                reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
-                reach_dock_metrics_values.separator_height_ratio;
-            layout->running_separator = reach_ui_vertical_separator_bounds(
-                x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
-            layout->running_separator.x -= layout->running_separator.width * 0.5f;
-            x += gap;
-            running_sep_placed = 1;
-        }
         layout->app_slots[item_index].x = x;
         layout->app_slots[item_index].y = top;
         layout->app_slots[item_index].width = icon_size;
@@ -2538,6 +2648,14 @@ void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
             (reach_draggable_tracking(&state->drag.gesture) ||
              reach_motion_active(&state->drag.snap)))
         {
+            if (reach_motion_active(&state->drag.snap) &&
+                fabsf(state->drag.snap.to - target_x) >= 0.5f)
+            {
+                reach_motion_animate_spec_to_at(
+                    &state->drag.snap, target_x,
+                    reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SNAPPY),
+                    reach_motion_now_seconds());
+            }
             reach_dock_start_item_x_animation(dock, index, target_x, target_x);
         }
         else

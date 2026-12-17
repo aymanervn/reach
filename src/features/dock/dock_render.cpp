@@ -231,29 +231,54 @@ static void reach_dock_push_trigger_button(const reach_dock_render_input *input,
         reach_render_command_buffer_end_group(commands);
 }
 
+static void reach_dock_push_running_separator(const reach_dock_render_input *input,
+                                              reach_render_command_buffer *commands)
+{
+    const reach_dock_layout *layout = input->layout;
+    if (layout->running_separator.width <= 0.0f || layout->running_separator.height <= 0.0f)
+    {
+        return;
+    }
+    float reveal =
+        input->running_separator_reveal != nullptr ? *input->running_separator_reveal : 1.0f;
+    if (reveal <= 0.0f)
+    {
+        return;
+    }
+    reach_rect_f32 separator = reach_render_pixel_aligned_rect(layout->running_separator);
+    if (reveal < 1.0f)
+    {
+        const float inset = separator.height * (1.0f - reveal) * 0.5f;
+        separator.y += inset;
+        separator.height -= inset * 2.0f;
+        if (separator.height <= 0.0f)
+        {
+            return;
+        }
+    }
+    reach_render_group group = {};
+    if (input->running_separator_motion != nullptr)
+    {
+        group.id = REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID;
+        group.bounds = separator;
+        group.x = *input->running_separator_motion;
+        reach_render_command_buffer_begin_group(commands, &group);
+    }
+    reach_color color = reach_ui_separator_color(input->theme);
+    color.a *= reveal;
+    (void)reach_ui_separator_render(commands, separator, color);
+    if (input->running_separator_motion != nullptr)
+    {
+        reach_render_command_buffer_end_group(commands);
+    }
+}
+
 static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
                                         reach_render_command_buffer *commands, float icon_box_size,
                                         float icon_box_radius)
 {
     const reach_dock_layout *layout = input->layout;
-    if (layout->running_separator.width > 0.0f && layout->running_separator.height > 0.0f)
-    {
-        reach_rect_f32 separator = reach_render_pixel_aligned_rect(layout->running_separator);
-        reach_render_group group = {};
-        if (input->running_separator_motion != nullptr)
-        {
-            group.id = REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID;
-            group.bounds = separator;
-            group.x = *input->running_separator_motion;
-            reach_render_command_buffer_begin_group(commands, &group);
-        }
-        (void)reach_ui_separator_render(commands, separator,
-                                        reach_ui_separator_color(input->theme));
-        if (input->running_separator_motion != nullptr)
-        {
-            reach_render_command_buffer_end_group(commands);
-        }
-    }
+    reach_dock_push_running_separator(input, commands);
     if (layout->recycle_bin.width <= 0.0f)
     {
         return;
@@ -411,6 +436,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
         }
     }
 
+    float running_separator_reveal = reach_dock_running_separator_reveal(dock);
     reach_dock_render_input input = {};
     input.theme = ctx->theme;
     input.layout = ctx->layout;
@@ -419,6 +445,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.render_item_count = REACH_MAX_DOCK_ITEMS;
     input.item_motion = item_motion;
     input.running_separator_motion = &state->running_separator_x;
+    input.running_separator_reveal = &running_separator_reveal;
     input.item_reveal = item_reveal;
     input.item_reveal_count = REACH_MAX_DOCK_ITEMS;
     input.dragged_render_index = dragged_render_index;

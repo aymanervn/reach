@@ -177,8 +177,108 @@ static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int
     state->drag.grab_offset_x = (float)x - (ctx->layout->bounds.x + box_x);
 
     state->drag.x = box_x;
+    state->drag.preview_active = 1;
+    state->drag.preview_pinned = state->model.items[index].pinned;
+    state->drag.started_pinned = state->model.items[index].pinned;
+    state->drag.started_pin_id =
+        state->model.items[index].pinned ? state->model.items[index].pin_id : 0;
+    state->drag.pending_active = 0;
+    state->drag.pending_key = 0;
+    state->drag.pending_pinned = 0;
     reach_drag_velocity_reset(&state->drag.velocity, box_x, reach_motion_now_seconds());
     reach_motion_set(&state->drag.snap, state->drag.x);
+}
+
+static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *model,
+                                             const reach_dock_layout *layout, size_t current_index,
+                                             float dragged_box_x, int32_t allow_cross_to_pinned,
+                                             int32_t *out_pinned)
+{
+    if (model == nullptr || layout == nullptr || model->item_count == 0 ||
+        layout->app_slot_count == 0)
+    {
+        return REACH_MAX_DOCK_ITEMS;
+    }
+
+    size_t count =
+        model->item_count < layout->app_slot_count ? model->item_count : layout->app_slot_count;
+    if (current_index >= count)
+    {
+        return REACH_MAX_DOCK_ITEMS;
+    }
+
+    size_t pinned_count = 0;
+    for (size_t index = 0; index < count; ++index)
+    {
+        if (model->items[index].pinned)
+        {
+            ++pinned_count;
+        }
+    }
+    const int32_t current_pinned = model->items[current_index].pinned;
+    if (out_pinned != nullptr)
+    {
+        *out_pinned = current_pinned;
+    }
+
+    if (layout->running_separator.width > 0.0f && pinned_count > 0 && pinned_count < count &&
+        (current_pinned || allow_cross_to_pinned))
+    {
+        reach_rect_f32 slots[REACH_MAX_DOCK_ITEMS + 1] = {};
+        for (size_t index = 0; index < pinned_count; ++index)
+        {
+            slots[index] = layout->app_slots[index];
+        }
+        const float icon_width = layout->app_slots[0].width;
+        const float sep_center =
+            layout->running_separator.x + layout->running_separator.width * 0.5f;
+        slots[pinned_count] = {sep_center - icon_width * 0.5f, layout->app_slots[0].y, icon_width,
+                               layout->app_slots[0].height};
+        for (size_t index = pinned_count; index < count; ++index)
+        {
+            slots[index + 1] = layout->app_slots[index];
+        }
+
+        const size_t visual_current = current_pinned ? current_index : current_index + 1;
+        const size_t visual_target = reach_horizontal_reorder_target(
+            slots, count + 1, visual_current, dragged_box_x,
+            reach_dock_metrics_values.reorder_neighbor_threshold_ratio);
+        if (visual_target == SIZE_MAX)
+        {
+            return REACH_MAX_DOCK_ITEMS;
+        }
+        if (current_pinned)
+        {
+            if (visual_target < pinned_count)
+            {
+                if (out_pinned != nullptr)
+                {
+                    *out_pinned = 1;
+                }
+                return visual_target;
+            }
+            if (out_pinned != nullptr)
+            {
+                *out_pinned = 0;
+            }
+            return visual_target - 1;
+        }
+        if (visual_target > pinned_count)
+        {
+            if (out_pinned != nullptr)
+            {
+                *out_pinned = 0;
+            }
+            return visual_target - 1;
+        }
+        if (out_pinned != nullptr)
+        {
+            *out_pinned = 1;
+        }
+        return visual_target;
+    }
+
+    return reach_dock_reorder_target(model, layout, current_index, dragged_box_x);
 }
 
 void reach_dock_item_press(reach_dock *dock, size_t index, int32_t x, int32_t y,
@@ -231,19 +331,30 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
 
     float dragged_box_x = state->drag.x;
 
-    size_t current = reach_dock_feature_model_find_order_key(&state->model, state->drag.key);
-
-    size_t target = reach_dock_reorder_target(&state->model, ctx->layout, current, dragged_box_x);
-
-    if (target != REACH_MAX_DOCK_ITEMS && target != state->drag.target_index)
+    size_t current = reach_dock_feature_model_find_item_key(&state->model, state->drag.key);
+    if (current >= state->model.item_count)
     {
-        if (current != REACH_MAX_DOCK_ITEMS)
-        {
-            reach_dock_feature_model_move_order(&state->model, current, target);
-            out->rebuild_items = 1;
-        }
+        return;
+    }
 
+    const int32_t can_pin =
+        state->drag.started_pinned || state->model.items[current].application.launch.path[0] != 0;
+    int32_t target_pinned = state->drag.preview_pinned;
+    size_t target = reach_dock_drag_reorder_target(&state->model, ctx->layout, current,
+                                                   dragged_box_x, can_pin, &target_pinned);
+
+    if (target != REACH_MAX_DOCK_ITEMS &&
+        (target != current || target_pinned != state->drag.preview_pinned))
+    {
+        size_t order_current =
+            reach_dock_feature_model_find_order_key(&state->model, state->drag.key);
+        state->drag.preview_pinned = target_pinned;
+        if (order_current != REACH_MAX_DOCK_ITEMS && target != order_current)
+        {
+            reach_dock_feature_model_move_order(&state->model, order_current, target);
+        }
         state->drag.target_index = target;
+        out->rebuild_items = 1;
         out->redraw = 1;
         return;
     }
@@ -265,46 +376,15 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
         return;
     }
 
-    size_t target_index = reach_dock_feature_model_find_item_key(&state->model, state->drag.key);
-    uint32_t pin_id = target_index < state->model.item_count
-                          ? reach_dock_feature_model_item_pin_id(&state->model, target_index)
-                          : 0;
-    int32_t dragged_pinned = pin_id != 0;
+    uint32_t drag_key = state->drag.key;
+    size_t target_index = reach_dock_feature_model_find_item_key(&state->model, drag_key);
+    int32_t started_pinned = state->drag.started_pinned;
+    uint32_t pin_id = state->drag.started_pin_id;
+    int32_t final_pinned = state->drag.preview_active ? state->drag.preview_pinned : started_pinned;
     int32_t moved = reach_draggable_moved(&state->drag.gesture);
-    size_t target_pinned_index =
-        dragged_pinned ? reach_dock_feature_model_pinned_order_index(&state->model, pin_id)
-                       : REACH_MAX_DOCK_ITEMS;
-
-    float dragged_center_x = state->drag.x;
-    if (ctx->layout->app_slot_count > 0)
-    {
-        dragged_center_x += ctx->layout->app_slots[0].width * 0.5f;
-    }
-    size_t pinned_count = 0;
-    for (size_t index = 0; index < state->model.item_count; ++index)
-    {
-        if (state->model.items[index].pinned)
-        {
-            ++pinned_count;
-        }
-    }
-    float separator_x = 0.0f;
-    if (ctx->layout->running_separator.width > 0.0f)
-    {
-        separator_x =
-            ctx->layout->running_separator.x + ctx->layout->running_separator.width * 0.5f;
-    }
-    else if (pinned_count > 0 && pinned_count <= ctx->layout->app_slot_count)
-    {
-        const reach_rect_f32 &last_pin = ctx->layout->app_slots[pinned_count - 1];
-        separator_x = last_pin.x + last_pin.width;
-    }
-    else
-    {
-        separator_x = ctx->layout->trigger_button.x + ctx->layout->trigger_button.width;
-    }
 
     reach_draggable_end(&state->drag.gesture, nullptr);
+    state->drag.preview_active = 0;
     out->redraw = 1;
 
     if (moved && target_index < ctx->layout->app_slot_count)
@@ -326,36 +406,87 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
         reach_motion_set(&state->drag.snap, state->drag.x);
     }
 
-    if (moved && dragged_pinned)
+    if (moved && started_pinned)
     {
-        if (dragged_center_x > separator_x)
+        if (!final_pinned && pin_id != 0)
         {
             out->unpin = 1;
             out->unpin_id = pin_id;
+            state->drag.pending_active = 1;
+            state->drag.pending_key = drag_key;
+            state->drag.pending_pinned = 0;
         }
-        else if (target_pinned_index != REACH_MAX_DOCK_ITEMS)
+        else if (final_pinned && pin_id != 0)
         {
-            out->move_pin = 1;
-            out->move_pin_id = pin_id;
-            out->move_pin_target = target_pinned_index;
-        }
-    }
-    else if (moved && !dragged_pinned && target_index < state->model.item_count &&
-             dragged_center_x < separator_x)
-    {
-        size_t insert_index = 0;
-        for (size_t index = 0; index < pinned_count && index < ctx->layout->app_slot_count; ++index)
-        {
-            float slot_center =
-                ctx->layout->app_slots[index].x + ctx->layout->app_slots[index].width * 0.5f;
-            if (dragged_center_x > slot_center)
+            size_t target_pinned_index =
+                reach_dock_feature_model_pinned_order_index(&state->model, pin_id);
+            if (target_pinned_index != REACH_MAX_DOCK_ITEMS)
             {
-                insert_index = index + 1;
+                out->move_pin = 1;
+                out->move_pin_id = pin_id;
+                out->move_pin_target = target_pinned_index;
             }
         }
+    }
+    else if (moved && !started_pinned && final_pinned && target_index < state->model.item_count)
+    {
         out->pin = 1;
         out->pin_item_index = target_index;
-        out->pin_insert_index = insert_index;
+        out->pin_insert_index = target_index;
+        state->drag.pending_active = 1;
+        state->drag.pending_key = drag_key;
+        state->drag.pending_pinned = 1;
+    }
+}
+
+void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_context *ctx,
+                            reach_dock_interaction_result *out)
+{
+    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->theme == nullptr ||
+        ctx->layout == nullptr)
+    {
+        return;
+    }
+
+    reach_dock_state *state = reach_dock_state_mut(dock);
+
+    if (!reach_draggable_tracking(&state->drag.gesture))
+    {
+        return;
+    }
+
+    int32_t compartment_changed =
+        state->drag.preview_active && state->drag.preview_pinned != state->drag.started_pinned;
+    size_t target_index = reach_dock_feature_model_find_item_key(&state->model, state->drag.key);
+    int32_t moved = reach_draggable_moved(&state->drag.gesture);
+
+    reach_draggable_end(&state->drag.gesture, nullptr);
+    state->drag.preview_active = 0;
+    state->drag.pending_active = 0;
+    state->drag.pending_key = 0;
+    state->drag.pending_pinned = 0;
+    out->redraw = 1;
+    if (compartment_changed)
+    {
+        out->rebuild_items = 1;
+    }
+
+    if (moved && target_index < ctx->layout->app_slot_count)
+    {
+        float target_x = reach_dock_slot_box_x(ctx->theme, ctx->layout, target_index);
+        double now = reach_motion_now_seconds();
+        reach_motion_start_spec_at(
+            &state->drag.snap, state->drag.x, target_x,
+            reach_drag_velocity_release(&state->drag.velocity, now),
+            reach_theme_motion_preset(ctx->theme != nullptr ? ctx->theme : reach_theme_default(),
+                                      REACH_MOTION_PRESET_SNAPPY),
+            now);
+    }
+    else
+    {
+        state->drag.target_index = REACH_MAX_DOCK_ITEMS;
+        state->drag.key = {};
+        reach_motion_set(&state->drag.snap, state->drag.x);
     }
 }
 

@@ -65,6 +65,8 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
                             reach_dock_interaction_result *out);
 void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context *ctx,
                          reach_dock_interaction_result *out);
+void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_context *ctx,
+                            reach_dock_interaction_result *out);
 reach_dock_item_action reach_dock_item_action_for_index(const reach_dock_feature_model *model,
                                                         size_t item_index);
 
