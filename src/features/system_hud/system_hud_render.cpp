@@ -56,9 +56,9 @@ static void reach_system_hud_push_media_button(const reach_system_hud_state *sta
                                                const reach_theme *theme,
                                                reach_render_command_buffer *commands,
                                                reach_rect_f32 rect, reach_vector_icon_id icon,
-                                               reach_now_playing_action action)
+                                               reach_now_playing_action action, int32_t enabled)
 {
-    int32_t active = state->media_action == action;
+    int32_t active = enabled && state->media_action == action;
     if (active)
     {
         reach_system_hud_push_circle(
@@ -66,9 +66,10 @@ static void reach_system_hud_push_media_button(const reach_system_hud_state *sta
             reach_system_hud_centered_glyph(rect, rect.height * REACH_SYSTEM_HUD_MEDIA_BUTTON_FILL),
             theme->fill.secondary);
     }
-    reach_system_hud_push_vector_icon(commands,
-                                      reach_system_hud_centered_glyph(rect, rect.height * 0.5f),
-                                      icon, active ? theme->text.primary : theme->text.secondary);
+    reach_color color =
+        !enabled ? theme->text.quaternary : (active ? theme->text.primary : theme->text.secondary);
+    reach_system_hud_push_vector_icon(
+        commands, reach_system_hud_centered_glyph(rect, rect.height * 0.5f), icon, color);
 }
 
 static reach_result reach_system_hud_render_media(const reach_system_hud_state *state,
@@ -116,16 +117,17 @@ static reach_result reach_system_hud_render_media(const reach_system_hud_state *
                                REACH_TEXT_SIZE_SMALL * ctx->dpi_scale, REACH_TEXT_WEIGHT_NORMAL,
                                REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
 
-    reach_system_hud_push_media_button(state, theme, commands, state->layout.media_previous,
-                                       REACH_VECTOR_ICON_PREVIOUS,
-                                       REACH_NOW_PLAYING_ACTION_PREVIOUS);
-    reach_system_hud_push_media_button(state, theme, commands, state->layout.media_play,
-                                       state->media.playback == REACH_MEDIA_PLAYBACK_PLAYING
-                                           ? REACH_VECTOR_ICON_PAUSE
-                                           : REACH_VECTOR_ICON_PLAY,
-                                       REACH_NOW_PLAYING_ACTION_PLAY_PAUSE);
+    reach_system_hud_push_media_button(
+        state, theme, commands, state->layout.media_previous, REACH_VECTOR_ICON_PREVIOUS,
+        REACH_NOW_PLAYING_ACTION_PREVIOUS, state->media.previous_enabled);
+    reach_system_hud_push_media_button(
+        state, theme, commands, state->layout.media_play,
+        state->media.playback == REACH_MEDIA_PLAYBACK_PLAYING ? REACH_VECTOR_ICON_PAUSE
+                                                              : REACH_VECTOR_ICON_PLAY,
+        REACH_NOW_PLAYING_ACTION_PLAY_PAUSE, state->media.play_pause_enabled);
     reach_system_hud_push_media_button(state, theme, commands, state->layout.media_next,
-                                       REACH_VECTOR_ICON_NEXT, REACH_NOW_PLAYING_ACTION_NEXT);
+                                       REACH_VECTOR_ICON_NEXT, REACH_NOW_PLAYING_ACTION_NEXT,
+                                       state->media.next_enabled);
     return REACH_OK;
 }
 

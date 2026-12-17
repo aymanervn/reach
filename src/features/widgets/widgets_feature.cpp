@@ -362,6 +362,16 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
                                              reach_widgets_has_footer(index));
     for (int32_t button = 0; button < controls.count; ++button)
     {
+        if (index == REACH_WIDGET_NOW_PLAYING)
+        {
+            const int32_t enabled[3] = {widgets->media_snapshot.previous_enabled,
+                                        widgets->media_snapshot.play_pause_enabled,
+                                        widgets->media_snapshot.next_enabled};
+            if (button < 3 && !enabled[button])
+            {
+                continue;
+            }
+        }
         if (reach_rect_contains(
                 reach_widgets_control_bounds(chrome, index, button, widgets->dpi_scale), x, y))
         {
@@ -1503,18 +1513,24 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                                                           ? REACH_VECTOR_ICON_PAUSE
                                                           : REACH_VECTOR_ICON_PLAY,
                                                       REACH_VECTOR_ICON_NEXT};
+            const int32_t enabled[3] = {widgets->media_snapshot.previous_enabled,
+                                        widgets->media_snapshot.play_pause_enabled,
+                                        widgets->media_snapshot.next_enabled};
             for (int32_t control = 0; control < reach_widgets_controls[index].count; ++control)
             {
+                const int32_t control_enabled = control < 3 ? enabled[control] : 1;
                 const auto button =
                     reach_widgets_control_bounds(chrome, (int32_t)index, control, scale);
-                reach_widgets_rect(commands, button, button.height * 0.5f,
-                                   control == 1 ? actual->accent.tint : actual->accent.faint);
+                reach_widgets_rect(
+                    commands, button, button.height * 0.5f,
+                    !control_enabled ? actual->fill.tertiary
+                                     : (control == 1 ? actual->accent.tint : actual->accent.faint));
                 reach_render_command icon = {};
                 icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
                 icon.icon_id = controls[control];
                 icon.rect = {button.x + 8.0f * scale, button.y + 5.0f * scale, 20.0f * scale,
                              20.0f * scale};
-                icon.color = actual->text.primary;
+                icon.color = control_enabled ? actual->text.primary : actual->text.tertiary;
                 (void)reach_render_command_buffer_push(commands, &icon);
             }
             return;

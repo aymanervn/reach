@@ -606,6 +606,23 @@ reach_top_bar_now_playing_action_at(const reach_top_bar_now_playing *now_playing
     return reach_top_bar_now_playing_hit_test(&now_playing->model, &now_playing->layout, x, y);
 }
 
+static int32_t
+reach_top_bar_now_playing_on_any_control(const reach_top_bar_now_playing_layout *layout, int32_t x,
+                                         int32_t y)
+{
+    if (layout == nullptr || !layout->controls_visible)
+    {
+        return 0;
+    }
+    return reach_top_bar_now_playing_contains(
+               reach_top_bar_now_playing_hit_box(layout->previous_button, layout->bounds), x, y) ||
+           reach_top_bar_now_playing_contains(
+               reach_top_bar_now_playing_hit_box(layout->play_pause_button, layout->bounds), x,
+               y) ||
+           reach_top_bar_now_playing_contains(
+               reach_top_bar_now_playing_hit_box(layout->next_button, layout->bounds), x, y);
+}
+
 int32_t reach_top_bar_now_playing_source_at(const reach_top_bar_now_playing *now_playing, int32_t x,
                                             int32_t y)
 {
@@ -615,7 +632,7 @@ int32_t reach_top_bar_now_playing_source_at(const reach_top_bar_now_playing *now
     {
         return 0;
     }
-    return reach_top_bar_now_playing_action_at(now_playing, x, y) == REACH_NOW_PLAYING_ACTION_NONE;
+    return !reach_top_bar_now_playing_on_any_control(&now_playing->layout, x, y);
 }
 
 int32_t reach_top_bar_now_playing_idle_at(const reach_top_bar_now_playing *now_playing, int32_t x,
