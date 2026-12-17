@@ -18,6 +18,7 @@ Open items only.
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
+- A failed frame ends Reach through the normal shutdown path (`update failed` in `reach_main.cpp`, logged `exit=1`), and Windows did not restart it (observed 2026-12-17). Any fatal exit must end Reach in a way Windows restarts, like the hang guard does.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - Display settings has no overflow policy at short window heights.
 - The Launcher window is seven times taller than what it draws.
