@@ -49,6 +49,7 @@ struct reach_top_bar
     reach_system_status *status;
     reach_tray_service *tray;
     reach_wallpaper_tone_service *wallpaper_tone;
+    uint32_t wallpaper_tone_target;
     reach_top_bar_routes routes;
     uint32_t tray_order[REACH_MAX_TRAY_ITEMS];
     size_t tray_order_count;

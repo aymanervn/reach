@@ -23,6 +23,7 @@
 #include <mutex>
 #include <new>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -42,15 +43,23 @@ static const uint32_t REACH_WALLPAPER_POKE_FALLBACK_MS = 150;
 static const uint32_t REACH_WALLPAPER_STAGING_DEFER_MS = 20;
 static const int32_t REACH_WALLPAPER_MAX_STAGING_RETRIES = 3;
 static const int32_t REACH_WALLPAPER_MAX_BLACK_RETRIES = 2;
-static const uint32_t REACH_WALLPAPER_SAMPLE_STEP_X = 4u;
-static const uint32_t REACH_WALLPAPER_SAMPLE_STEP_Y = 2u;
+static const uint32_t REACH_WALLPAPER_SAMPLE_STEP_X = 13u;
+static const uint32_t REACH_WALLPAPER_SAMPLE_STEP_Y = 4u;
 static const uint32_t REACH_WALLPAPER_MAX_CACHED_ROWS = 256u;
 static const size_t REACH_WALLPAPER_MAX_CACHED_MONITORS = 16u;
+static const size_t REACH_WALLPAPER_MAX_DIR_WATCHERS = 4u;
 
 struct reach_wallpaper_monitor_rows
 {
     reach_rect_i32 monitor_bounds;
     std::vector<reach_wallpaper_row_histogram> row_histograms;
+};
+
+struct reach_workerw_child_info
+{
+    HWND hwnd;
+    RECT rect;
+    int32_t visible;
 };
 
 struct reach_wallpaper_luminance_impl
@@ -63,12 +72,14 @@ struct reach_wallpaper_luminance_impl
     std::atomic<DWORD> hook_thread_id;
     int32_t stop;
     int32_t enabled;
-    reach_wallpaper_strip strip_bounds;
+    std::vector<reach_wallpaper_target> targets;
+    int32_t targets_dirty;
     int32_t pending;
     std::chrono::steady_clock::time_point target_time;
     int32_t followup_pending;
     std::chrono::steady_clock::time_point followup_time;
     int32_t pending_on_show;
+    int32_t visibility_check_pending;
     int32_t reset_black_retries;
     reach_wallpaper_luminance_callback callback;
     void *callback_user;
@@ -78,18 +89,10 @@ struct reach_wallpaper_luminance_impl
 static std::mutex g_hookInstanceMutex;
 static reach_wallpaper_luminance_impl *g_hookInstance = nullptr;
 
-struct reach_workerw_child_probe
+static BOOL CALLBACK reach_wallpaper_collect_workerw_children(HWND child, LPARAM lparam)
 {
-    RECT strip;
-    int32_t any_covering;
-    int32_t any_visible;
-    HWND covering_hwnd;
-};
-
-static BOOL CALLBACK reach_wallpaper_probe_workerw_child(HWND child, LPARAM lparam)
-{
-    reach_workerw_child_probe *probe = reinterpret_cast<reach_workerw_child_probe *>(lparam);
-    if (probe == nullptr)
+    auto *children = reinterpret_cast<std::vector<reach_workerw_child_info> *>(lparam);
+    if (children == nullptr)
     {
         return FALSE;
     }
@@ -103,22 +106,53 @@ static BOOL CALLBACK reach_wallpaper_probe_workerw_child(HWND child, LPARAM lpar
     {
         return TRUE;
     }
-    RECT intersect = {};
-    if (IntersectRect(&intersect, &rect, &probe->strip))
+    children->push_back({child, rect, IsWindowVisible(child) ? 1 : 0});
+    return TRUE;
+}
+
+static void reach_wallpaper_snapshot_workerw_children(std::vector<reach_workerw_child_info> *out)
+{
+    out->clear();
+    HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
+    if (workerw != nullptr && IsWindow(workerw))
     {
-        probe->any_covering = 1;
-        if (probe->covering_hwnd == nullptr)
+        EnumChildWindows(workerw, reach_wallpaper_collect_workerw_children,
+                         reinterpret_cast<LPARAM>(out));
+    }
+}
+
+struct reach_workerw_strip_match
+{
+    int32_t any_covering;
+    int32_t any_visible;
+    HWND covering_hwnd;
+};
+
+static reach_workerw_strip_match
+reach_wallpaper_match_strip(const std::vector<reach_workerw_child_info> &children,
+                            reach_wallpaper_strip strip)
+{
+    reach_workerw_strip_match match = {};
+    RECT strip_rect = {strip.left, strip.top, strip.right, strip.bottom};
+    for (const reach_workerw_child_info &child : children)
+    {
+        RECT intersect = {};
+        if (IntersectRect(&intersect, &child.rect, &strip_rect))
         {
-            probe->covering_hwnd = child;
-        }
-        if (IsWindowVisible(child))
-        {
-            probe->any_visible = 1;
-            probe->covering_hwnd = child;
-            return FALSE;
+            match.any_covering = 1;
+            if (match.covering_hwnd == nullptr)
+            {
+                match.covering_hwnd = child.hwnd;
+            }
+            if (child.visible)
+            {
+                match.any_visible = 1;
+                match.covering_hwnd = child.hwnd;
+                break;
+            }
         }
     }
-    return TRUE;
+    return match;
 }
 
 static void reach_wallpaper_luminance_schedule_locked(reach_wallpaper_luminance_impl *impl,
@@ -239,15 +273,16 @@ reach_wallpaper_luminance_compute_cached_locked(const reach_wallpaper_luminance_
     return 1;
 }
 
-static void CALLBACK reach_wallpaper_object_show_hook(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
-                                                      LONG id_object, LONG id_child,
-                                                      DWORD event_thread, DWORD event_time)
+static void CALLBACK reach_wallpaper_object_visibility_hook(HWINEVENTHOOK hook, DWORD event,
+                                                            HWND hwnd, LONG id_object,
+                                                            LONG id_child, DWORD event_thread,
+                                                            DWORD event_time)
 {
     (void)hook;
     (void)event_thread;
     (void)event_time;
-    if (event != EVENT_OBJECT_SHOW || id_object != OBJID_WINDOW || id_child != CHILDID_SELF ||
-        hwnd == nullptr)
+    if ((event != EVENT_OBJECT_SHOW && event != EVENT_OBJECT_HIDE) || id_object != OBJID_WINDOW ||
+        id_child != CHILDID_SELF || hwnd == nullptr)
     {
         return;
     }
@@ -263,10 +298,26 @@ static void CALLBACK reach_wallpaper_object_show_hook(HWINEVENTHOOK hook, DWORD 
         return;
     }
     std::lock_guard<std::mutex> lock(impl->mutex);
-    if (impl->enabled && impl->pending_on_show)
+    if (!impl->enabled)
     {
-        impl->pending_on_show = 0;
-        reach_wallpaper_luminance_schedule_locked(impl, 0, 0, 0, 0, 1);
+        return;
+    }
+    if (event == EVENT_OBJECT_SHOW)
+    {
+        if (impl->pending_on_show || impl->visibility_check_pending)
+        {
+            impl->pending_on_show = 0;
+            impl->visibility_check_pending = 0;
+            reach_wallpaper_luminance_schedule_locked(impl, 0, 0, 0, 0, 1);
+        }
+    }
+    else
+    {
+        impl->visibility_check_pending = 1;
+        if (impl->wake_event != nullptr)
+        {
+            SetEvent(impl->wake_event);
+        }
     }
 }
 
@@ -276,8 +327,8 @@ static void reach_wallpaper_hook_thread_main(reach_wallpaper_luminance_impl *imp
     MSG message = {};
     PeekMessageW(&message, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
     impl->hook_thread_id.store(GetCurrentThreadId());
-    HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr,
-                                         reach_wallpaper_object_show_hook, 0, 0,
+    HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, nullptr,
+                                         reach_wallpaper_object_visibility_hook, 0, 0,
                                          WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     if (ready_event != nullptr)
     {
@@ -383,7 +434,6 @@ struct reach_wallpaper_dir_watcher
     OVERLAPPED overlapped = {};
     alignas(DWORD) uint8_t buffer[4096] = {};
     wchar_t dir_path[520] = {};
-    HWND watched_hwnd = nullptr;
     int32_t armed = 0;
 
     void init(void)
@@ -409,7 +459,6 @@ struct reach_wallpaper_dir_watcher
             dir_handle = INVALID_HANDLE_VALUE;
         }
         dir_path[0] = 0;
-        watched_hwnd = nullptr;
         if (overlapped.hEvent != nullptr)
         {
             ResetEvent(overlapped.hEvent);
@@ -451,29 +500,12 @@ struct reach_wallpaper_dir_watcher
         }
     }
 
-    void ensure_watching_hwnd(HWND hwnd)
+    int32_t open_dir(const wchar_t *next_dir)
     {
         init();
-        if (overlapped.hEvent == nullptr || hwnd == nullptr)
+        if (overlapped.hEvent == nullptr || next_dir == nullptr || next_dir[0] == 0)
         {
-            return;
-        }
-        if (dir_handle != INVALID_HANDLE_VALUE && watched_hwnd == hwnd)
-        {
-            arm();
-            return;
-        }
-        wchar_t next_dir[520] = {};
-        if (!reach_wallpaper_resolve_hwnd_dir(hwnd, next_dir, 520))
-        {
-            close();
-            return;
-        }
-        if (dir_handle != INVALID_HANDLE_VALUE && _wcsicmp(dir_path, next_dir) == 0)
-        {
-            watched_hwnd = hwnd;
-            arm();
-            return;
+            return 0;
         }
         close();
         HANDLE handle = CreateFileW(
@@ -481,12 +513,12 @@ struct reach_wallpaper_dir_watcher
             nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
         {
-            return;
+            return 0;
         }
         dir_handle = handle;
-        watched_hwnd = hwnd;
         wcsncpy_s(dir_path, next_dir, _TRUNCATE);
         arm();
+        return armed;
     }
 
     int32_t consume_and_rearm(void)
@@ -540,6 +572,176 @@ struct reach_wallpaper_dir_watcher
     }
 };
 
+struct reach_wallpaper_hwnd_dir_entry
+{
+    HWND hwnd;
+    wchar_t dir_path[520];
+};
+
+struct reach_wallpaper_dir_watcher_pool
+{
+    reach_wallpaper_dir_watcher watchers[REACH_WALLPAPER_MAX_DIR_WATCHERS];
+    std::vector<reach_wallpaper_hwnd_dir_entry> hwnd_cache;
+
+    void close_all(void)
+    {
+        for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+        {
+            watchers[i].close();
+        }
+        hwnd_cache.clear();
+    }
+
+    void destroy_all(void)
+    {
+        for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+        {
+            watchers[i].destroy();
+        }
+        hwnd_cache.clear();
+    }
+
+    const wchar_t *resolve_cached_dir(HWND hwnd)
+    {
+        if (hwnd == nullptr)
+        {
+            return nullptr;
+        }
+        for (const reach_wallpaper_hwnd_dir_entry &entry : hwnd_cache)
+        {
+            if (entry.hwnd == hwnd)
+            {
+                return entry.dir_path[0] != 0 ? entry.dir_path : nullptr;
+            }
+        }
+        reach_wallpaper_hwnd_dir_entry added = {};
+        added.hwnd = hwnd;
+        (void)reach_wallpaper_resolve_hwnd_dir(hwnd, added.dir_path, 520);
+        if (hwnd_cache.size() >= REACH_WALLPAPER_MAX_TARGETS)
+        {
+            hwnd_cache.erase(hwnd_cache.begin());
+        }
+        hwnd_cache.push_back(added);
+        const reach_wallpaper_hwnd_dir_entry &back = hwnd_cache.back();
+        return back.dir_path[0] != 0 ? back.dir_path : nullptr;
+    }
+
+    void sync_hwnds(const std::vector<HWND> &hwnds)
+    {
+        if (hwnds.empty())
+        {
+            close_all();
+            return;
+        }
+
+        for (size_t i = hwnd_cache.size(); i > 0; --i)
+        {
+            int32_t present = 0;
+            for (HWND hwnd : hwnds)
+            {
+                if (hwnd_cache[i - 1].hwnd == hwnd)
+                {
+                    present = 1;
+                    break;
+                }
+            }
+            if (!present)
+            {
+                hwnd_cache.erase(hwnd_cache.begin() + static_cast<ptrdiff_t>(i - 1));
+            }
+        }
+
+        wchar_t desired_dirs[REACH_WALLPAPER_MAX_DIR_WATCHERS][520] = {};
+        size_t desired_count = 0;
+        for (HWND hwnd : hwnds)
+        {
+            const wchar_t *dir = resolve_cached_dir(hwnd);
+            if (dir == nullptr || dir[0] == 0)
+            {
+                continue;
+            }
+            int32_t duplicate = 0;
+            for (size_t j = 0; j < desired_count; ++j)
+            {
+                if (_wcsicmp(desired_dirs[j], dir) == 0)
+                {
+                    duplicate = 1;
+                    break;
+                }
+            }
+            if (!duplicate && desired_count < REACH_WALLPAPER_MAX_DIR_WATCHERS)
+            {
+                wcsncpy_s(desired_dirs[desired_count++], dir, _TRUNCATE);
+            }
+        }
+
+        for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+        {
+            if (watchers[i].dir_handle == INVALID_HANDLE_VALUE)
+            {
+                continue;
+            }
+            int32_t needed = 0;
+            for (size_t j = 0; j < desired_count; ++j)
+            {
+                if (_wcsicmp(watchers[i].dir_path, desired_dirs[j]) == 0)
+                {
+                    needed = 1;
+                    break;
+                }
+            }
+            if (!needed)
+            {
+                watchers[i].close();
+            }
+            else
+            {
+                watchers[i].arm();
+            }
+        }
+
+        for (size_t j = 0; j < desired_count; ++j)
+        {
+            int32_t found = 0;
+            for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+            {
+                if (watchers[i].dir_handle != INVALID_HANDLE_VALUE &&
+                    _wcsicmp(watchers[i].dir_path, desired_dirs[j]) == 0)
+                {
+                    found = 1;
+                    break;
+                }
+            }
+            if (found)
+            {
+                continue;
+            }
+            for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+            {
+                if (watchers[i].dir_handle == INVALID_HANDLE_VALUE)
+                {
+                    (void)watchers[i].open_dir(desired_dirs[j]);
+                    break;
+                }
+            }
+        }
+    }
+};
+
+struct reach_wallpaper_copy_slice
+{
+    uint32_t target_id;
+    UINT dst_y;
+    UINT width;
+    UINT height;
+};
+
+struct reach_wallpaper_target_sample
+{
+    uint32_t target_id;
+    reach_wallpaper_strip_sample sample;
+};
+
 struct reach_wallpaper_capture_context
 {
     ComPtr<ID3D11Device> d3d_device;
@@ -568,8 +770,7 @@ struct reach_wallpaper_capture_context
 
     int32_t staging_pending = 0;
     int32_t staging_retries = 0;
-    UINT pending_copy_width = 0;
-    UINT pending_copy_height = 0;
+    std::vector<reach_wallpaper_copy_slice> pending_slices;
     std::chrono::steady_clock::time_point staging_ready_time;
 
     void init(void)
@@ -635,6 +836,7 @@ struct reach_wallpaper_capture_context
         item_closed.store(0);
         staging_pending = 0;
         staging_retries = 0;
+        pending_slices.clear();
         if (frame_event != nullptr)
         {
             ResetEvent(frame_event);
@@ -749,7 +951,7 @@ struct reach_wallpaper_capture_context
 
     int32_t ensure_staging(UINT width, UINT height, DXGI_FORMAT format)
     {
-        if (staging != nullptr && staging_width == width && staging_height == height &&
+        if (staging != nullptr && staging_width >= width && staging_height >= height &&
             staging_format == format)
         {
             return 1;
@@ -885,7 +1087,7 @@ struct reach_wallpaper_capture_context
         }
     }
 
-    int32_t copy_arrived_frame(reach_wallpaper_strip strip)
+    int32_t copy_arrived_frame(const std::vector<reach_wallpaper_target> &live_targets)
     {
         if (!session_active || !pool || session_hwnd == nullptr || !IsWindow(session_hwnd))
         {
@@ -893,16 +1095,14 @@ struct reach_wallpaper_capture_context
             return 0;
         }
         ResetEvent(frame_event);
+        if (live_targets.empty())
+        {
+            return 0;
+        }
         RECT progman_rect = {};
         if (!GetWindowRect(session_hwnd, &progman_rect))
         {
             close_session();
-            return 0;
-        }
-        int32_t strip_w = strip.right - strip.left;
-        int32_t strip_h = strip.bottom - strip.top;
-        if (strip_w <= 0 || strip_h <= 0)
-        {
             return 0;
         }
 
@@ -936,40 +1136,75 @@ struct reach_wallpaper_capture_context
                 {
                     D3D11_TEXTURE2D_DESC desc = {};
                     src_tex->GetDesc(&desc);
-                    int32_t rel_x = strip.left - progman_rect.left;
-                    int32_t rel_y = strip.top - progman_rect.top;
-                    int32_t x0 = rel_x < 0 ? 0 : rel_x;
-                    int32_t y0 = rel_y < 0 ? 0 : rel_y;
-                    int32_t x1 = rel_x + strip_w;
-                    int32_t y1 = rel_y + strip_h;
-                    if (x1 > static_cast<int32_t>(desc.Width))
+
+                    struct copy_job
                     {
-                        x1 = static_cast<int32_t>(desc.Width);
-                    }
-                    if (y1 > static_cast<int32_t>(desc.Height))
+                        uint32_t target_id;
+                        D3D11_BOX box;
+                        UINT dst_y;
+                        UINT width;
+                        UINT height;
+                    };
+                    std::vector<copy_job> jobs;
+                    jobs.reserve(live_targets.size());
+                    UINT max_w = 0;
+                    UINT total_h = 0;
+                    for (const reach_wallpaper_target &target : live_targets)
                     {
-                        y1 = static_cast<int32_t>(desc.Height);
-                    }
-                    if (x1 > x0 && y1 > y0)
-                    {
-                        UINT cw = static_cast<UINT>(x1 - x0);
-                        UINT ch = static_cast<UINT>(y1 - y0);
-                        if (ensure_staging(cw, ch, desc.Format))
+                        int32_t strip_w = target.strip.right - target.strip.left;
+                        int32_t strip_h = target.strip.bottom - target.strip.top;
+                        if (strip_w <= 0 || strip_h <= 0)
                         {
+                            continue;
+                        }
+                        int32_t rel_x = target.strip.left - progman_rect.left;
+                        int32_t rel_y = target.strip.top - progman_rect.top;
+                        int32_t x0 = rel_x < 0 ? 0 : rel_x;
+                        int32_t y0 = rel_y < 0 ? 0 : rel_y;
+                        int32_t x1 = rel_x + strip_w;
+                        int32_t y1 = rel_y + strip_h;
+                        if (x1 > static_cast<int32_t>(desc.Width))
+                        {
+                            x1 = static_cast<int32_t>(desc.Width);
+                        }
+                        if (y1 > static_cast<int32_t>(desc.Height))
+                        {
+                            y1 = static_cast<int32_t>(desc.Height);
+                        }
+                        if (x1 > x0 && y1 > y0)
+                        {
+                            UINT cw = static_cast<UINT>(x1 - x0);
+                            UINT ch = static_cast<UINT>(y1 - y0);
                             D3D11_BOX box = {static_cast<UINT>(x0), static_cast<UINT>(y0), 0,
                                              static_cast<UINT>(x1), static_cast<UINT>(y1), 1};
-                            d3d_context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0,
-                                                               src_tex.Get(), 0, &box);
-                            d3d_context->Flush();
-                            pending_copy_width = cw;
-                            pending_copy_height = ch;
-                            staging_pending = 1;
-                            staging_retries = 0;
-                            staging_ready_time =
-                                std::chrono::steady_clock::now() +
-                                std::chrono::milliseconds(REACH_WALLPAPER_STAGING_DEFER_MS);
-                            copied = 1;
+                            jobs.push_back({target.id, box, total_h, cw, ch});
+                            if (cw > max_w)
+                            {
+                                max_w = cw;
+                            }
+                            total_h += ch;
                         }
+                    }
+
+                    if (!jobs.empty() && max_w > 0 && total_h > 0 &&
+                        ensure_staging(max_w, total_h, desc.Format))
+                    {
+                        pending_slices.clear();
+                        pending_slices.reserve(jobs.size());
+                        for (const copy_job &job : jobs)
+                        {
+                            d3d_context->CopySubresourceRegion(staging.Get(), 0, 0, job.dst_y, 0,
+                                                               src_tex.Get(), 0, &job.box);
+                            pending_slices.push_back(
+                                {job.target_id, job.dst_y, job.width, job.height});
+                        }
+                        d3d_context->Flush();
+                        staging_pending = 1;
+                        staging_retries = 0;
+                        staging_ready_time =
+                            std::chrono::steady_clock::now() +
+                            std::chrono::milliseconds(REACH_WALLPAPER_STAGING_DEFER_MS);
+                        copied = 1;
                     }
                 }
             }
@@ -1008,12 +1243,13 @@ struct reach_wallpaper_capture_context
         }
     }
 
-    int32_t try_read_staging(reach_wallpaper_strip_sample *out_sample)
+    int32_t try_read_staging(std::vector<reach_wallpaper_target_sample> *out_samples)
     {
         if (!staging_pending || staging == nullptr || d3d_context == nullptr ||
-            out_sample == nullptr)
+            out_samples == nullptr || pending_slices.empty())
         {
             staging_pending = 0;
+            pending_slices.clear();
             return -1;
         }
         UINT flags =
@@ -1031,19 +1267,45 @@ struct reach_wallpaper_capture_context
         staging_retries = 0;
         if (FAILED(hr))
         {
+            pending_slices.clear();
             if (d3d_device != nullptr && FAILED(d3d_device->GetDeviceRemovedReason()))
             {
                 reset();
             }
             return -1;
         }
-        *out_sample = reach_wallpaper_strip_sample_bgra(
-            static_cast<const uint8_t *>(mapped.pData), pending_copy_width, pending_copy_height,
-            mapped.RowPitch, REACH_WALLPAPER_SAMPLE_STEP_X, REACH_WALLPAPER_SAMPLE_STEP_Y);
+
+        out_samples->clear();
+        out_samples->reserve(pending_slices.size());
+        const uint8_t *base = static_cast<const uint8_t *>(mapped.pData);
+        for (const reach_wallpaper_copy_slice &slice : pending_slices)
+        {
+            const uint8_t *slice_ptr =
+                base + static_cast<size_t>(slice.dst_y) * static_cast<size_t>(mapped.RowPitch);
+            reach_wallpaper_strip_sample sample = reach_wallpaper_strip_sample_bgra(
+                slice_ptr, slice.width, slice.height, mapped.RowPitch,
+                REACH_WALLPAPER_SAMPLE_STEP_X, REACH_WALLPAPER_SAMPLE_STEP_Y);
+            out_samples->push_back({slice.target_id, sample});
+        }
         d3d_context->Unmap(staging.Get(), 0);
+        pending_slices.clear();
         return 1;
     }
 };
+
+static int32_t &reach_wallpaper_black_retry_slot(std::vector<std::pair<uint32_t, int32_t>> &slots,
+                                                 uint32_t target_id)
+{
+    for (auto &entry : slots)
+    {
+        if (entry.first == target_id)
+        {
+            return entry.second;
+        }
+    }
+    slots.push_back({target_id, 0});
+    return slots.back().second;
+}
 
 static DWORD reach_wallpaper_compute_wait_ms(std::chrono::steady_clock::time_point now,
                                              int32_t has_deadline,
@@ -1075,22 +1337,25 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
 
     {
         reach_wallpaper_capture_context capture_ctx;
-        reach_wallpaper_dir_watcher dir_watcher;
-        int32_t live_wallpaper_active = 0;
+        reach_wallpaper_dir_watcher_pool dir_watchers;
+        std::vector<reach_wallpaper_target> live_targets;
+        std::vector<std::pair<uint32_t, int32_t>> black_retries;
+        std::vector<reach_workerw_child_info> workerw_children;
+        std::vector<HWND> covering_hwnds;
+        std::vector<reach_wallpaper_target_sample> read_samples;
+        std::vector<reach_wallpaper_luminance_sample> batch;
         int32_t has_last_live_measure = 0;
-        int32_t black_retries = 0;
         int32_t poke_fallback_pending = 0;
         std::chrono::steady_clock::time_point last_live_measure_time;
         std::chrono::steady_clock::time_point poke_fallback_time;
 
         for (;;)
         {
-            reach_wallpaper_strip strip = {};
+            std::vector<reach_wallpaper_target> active_targets;
             reach_wallpaper_luminance_callback callback = nullptr;
             void *callback_user = nullptr;
-            float cached_reach_lum = 0.0f;
-            int32_t has_cached_reach_lum = 0;
             int32_t should_measure = 0;
+            int32_t should_check_visibility = 0;
             int32_t should_read_staging = 0;
             int32_t should_reopen_session = 0;
             DWORD wait_ms = INFINITE;
@@ -1116,12 +1381,12 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                     {
                         poke_fallback_pending = 0;
                         should_reopen_session = 1;
-                        strip = impl->strip_bounds;
                     }
                     else
                     {
+                        int32_t live_active = !live_targets.empty() ? 1 : 0;
                         int32_t use_fallback_timer =
-                            live_wallpaper_active && has_last_live_measure &&
+                            live_active && has_last_live_measure &&
                             (!capture_ctx.min_interval_supported || !capture_ctx.session_active);
                         auto safety_deadline =
                             last_live_measure_time +
@@ -1140,17 +1405,24 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                             {
                                 impl->followup_pending = 0;
                             }
+                            impl->visibility_check_pending = 0;
+                            impl->targets_dirty = 0;
                             if (impl->reset_black_retries)
                             {
-                                black_retries = 0;
+                                black_retries.clear();
                                 impl->reset_black_retries = 0;
                             }
-                            strip = impl->strip_bounds;
+                            active_targets = impl->targets;
                             callback = impl->callback;
                             callback_user = impl->callback_user;
-                            has_cached_reach_lum = reach_wallpaper_luminance_compute_cached_locked(
-                                impl, strip, &cached_reach_lum);
                             should_measure = 1;
+                        }
+                        else if (impl->visibility_check_pending || impl->targets_dirty)
+                        {
+                            impl->visibility_check_pending = 0;
+                            impl->targets_dirty = 0;
+                            active_targets = impl->targets;
+                            should_check_visibility = 1;
                         }
                         else
                         {
@@ -1193,10 +1465,10 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
             if (!enabled)
             {
                 capture_ctx.close_session();
-                dir_watcher.close();
-                live_wallpaper_active = 0;
+                dir_watchers.close_all();
+                live_targets.clear();
+                black_retries.clear();
                 has_last_live_measure = 0;
-                black_retries = 0;
                 poke_fallback_pending = 0;
                 HANDLE handles[2] = {impl->wake_event, impl->stop_event};
                 WaitForMultipleObjects(2, handles, FALSE, INFINITE);
@@ -1211,8 +1483,7 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
 
             if (should_read_staging)
             {
-                reach_wallpaper_strip_sample sample = {};
-                int32_t read_status = capture_ctx.try_read_staging(&sample);
+                int32_t read_status = capture_ctx.try_read_staging(&read_samples);
                 if (read_status == 1)
                 {
                     last_live_measure_time = std::chrono::steady_clock::now();
@@ -1226,19 +1497,35 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                     }
                     if (still_active && callback != nullptr)
                     {
-                        if (sample.all_black && black_retries < REACH_WALLPAPER_MAX_BLACK_RETRIES)
+                        batch.clear();
+                        int32_t need_black_retry = 0;
+                        for (const reach_wallpaper_target_sample &item : read_samples)
                         {
-                            ++black_retries;
+                            int32_t &retries =
+                                reach_wallpaper_black_retry_slot(black_retries, item.target_id);
+                            if (item.sample.all_black &&
+                                retries < REACH_WALLPAPER_MAX_BLACK_RETRIES)
+                            {
+                                ++retries;
+                                need_black_retry = 1;
+                            }
+                            else
+                            {
+                                if (!item.sample.all_black)
+                                {
+                                    retries = 0;
+                                }
+                                batch.push_back({item.target_id, item.sample.luminance});
+                            }
+                        }
+                        if (need_black_retry)
+                        {
                             reach_wallpaper_luminance_schedule(impl, REACH_WALLPAPER_BLACK_RETRY_MS,
                                                                0, 0, 1, 0);
                         }
-                        else
+                        if (!batch.empty())
                         {
-                            if (!sample.all_black)
-                            {
-                                black_retries = 0;
-                            }
-                            callback(callback_user, sample.luminance);
+                            callback(callback_user, batch.data(), batch.size());
                         }
                     }
                 }
@@ -1247,25 +1534,35 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
 
             if (should_reopen_session)
             {
-                HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
-                if (progman != nullptr && IsWindow(progman))
+                if (!live_targets.empty())
                 {
-                    capture_ctx.open_session(progman, impl->wake_event);
+                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
+                    if (progman != nullptr && IsWindow(progman))
+                    {
+                        capture_ctx.open_session(progman, impl->wake_event);
+                    }
                 }
                 continue;
             }
 
-            if (!should_measure)
+            if (!should_measure && !should_check_visibility)
             {
-                HANDLE handles[4] = {impl->wake_event, impl->stop_event, nullptr, nullptr};
+                HANDLE handles[2 + REACH_WALLPAPER_MAX_DIR_WATCHERS + 1] = {};
+                handles[0] = impl->wake_event;
+                handles[1] = impl->stop_event;
                 DWORD count = 2u;
-                DWORD dir_index = 0xFFFFFFFFu;
-                DWORD frame_index = 0xFFFFFFFFu;
-                if (dir_watcher.armed && dir_watcher.overlapped.hEvent != nullptr)
+                DWORD dir_handle_indices[REACH_WALLPAPER_MAX_DIR_WATCHERS];
+                for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
                 {
-                    dir_index = count;
-                    handles[count++] = dir_watcher.overlapped.hEvent;
+                    dir_handle_indices[i] = 0xFFFFFFFFu;
+                    if (dir_watchers.watchers[i].armed &&
+                        dir_watchers.watchers[i].overlapped.hEvent != nullptr)
+                    {
+                        dir_handle_indices[i] = count;
+                        handles[count++] = dir_watchers.watchers[i].overlapped.hEvent;
+                    }
                 }
+                DWORD frame_index = 0xFFFFFFFFu;
                 if (capture_ctx.session_active && !capture_ctx.staging_pending &&
                     capture_ctx.frame_event != nullptr)
                 {
@@ -1277,107 +1574,152 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                 {
                     break;
                 }
-                if (dir_index != 0xFFFFFFFFu && wait_result == WAIT_OBJECT_0 + dir_index)
+                if (frame_index != 0xFFFFFFFFu && wait_result == WAIT_OBJECT_0 + frame_index)
                 {
-                    if (dir_watcher.consume_and_rearm())
-                    {
-                        reach_wallpaper_luminance_schedule(impl, REACH_WALLPAPER_DIR_CHANGE_MS, 1,
-                                                           REACH_WALLPAPER_WPE_SETTLE_MS, 0, 1);
-                    }
-                }
-                else if (frame_index != 0xFFFFFFFFu && wait_result == WAIT_OBJECT_0 + frame_index)
-                {
-                    reach_wallpaper_strip current_strip = {};
-                    {
-                        std::lock_guard<std::mutex> lock(impl->mutex);
-                        current_strip = impl->strip_bounds;
-                    }
                     poke_fallback_pending = 0;
-                    capture_ctx.copy_arrived_frame(current_strip);
+                    capture_ctx.copy_arrived_frame(live_targets);
+                }
+                else
+                {
+                    for (size_t i = 0; i < REACH_WALLPAPER_MAX_DIR_WATCHERS; ++i)
+                    {
+                        if (dir_handle_indices[i] != 0xFFFFFFFFu &&
+                            wait_result == WAIT_OBJECT_0 + dir_handle_indices[i])
+                        {
+                            if (dir_watchers.watchers[i].consume_and_rearm())
+                            {
+                                reach_wallpaper_luminance_schedule(
+                                    impl, REACH_WALLPAPER_DIR_CHANGE_MS, 1,
+                                    REACH_WALLPAPER_WPE_SETTLE_MS, 0, 1);
+                            }
+                            break;
+                        }
+                    }
                 }
                 continue;
             }
 
-            if (callback == nullptr || strip.right <= strip.left || strip.bottom <= strip.top)
-            {
-                continue;
-            }
+            reach_wallpaper_snapshot_workerw_children(&workerw_children);
+            live_targets.clear();
+            covering_hwnds.clear();
+            batch.clear();
+            int32_t any_covering = 0;
+            int32_t any_hidden_covering = 0;
 
-            HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
-            HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
-            reach_workerw_child_probe probe = {};
-            probe.strip = {strip.left, strip.top, strip.right, strip.bottom};
-            if (workerw != nullptr && IsWindow(workerw))
+            for (const reach_wallpaper_target &target : active_targets)
             {
-                EnumChildWindows(workerw, reach_wallpaper_probe_workerw_child,
-                                 reinterpret_cast<LPARAM>(&probe));
-            }
-
-            if (probe.any_covering)
-            {
-                if (!probe.any_visible)
+                if (target.strip.right <= target.strip.left ||
+                    target.strip.bottom <= target.strip.top)
                 {
-                    capture_ctx.close_session();
-                    dir_watcher.close();
-                    live_wallpaper_active = 0;
-                    has_last_live_measure = 0;
-                    black_retries = 0;
-                    poke_fallback_pending = 0;
-                    std::lock_guard<std::mutex> lock(impl->mutex);
-                    if (impl->enabled)
-                    {
-                        impl->pending_on_show = 1;
-                    }
                     continue;
                 }
+                reach_workerw_strip_match match =
+                    reach_wallpaper_match_strip(workerw_children, target.strip);
+                if (match.any_covering)
+                {
+                    any_covering = 1;
+                    if (match.any_visible)
+                    {
+                        live_targets.push_back(target);
+                        if (match.covering_hwnd != nullptr)
+                        {
+                            covering_hwnds.push_back(match.covering_hwnd);
+                        }
+                    }
+                    else
+                    {
+                        any_hidden_covering = 1;
+                    }
+                }
+                else if (should_measure)
+                {
+                    float cached_lum = 0.0f;
+                    int32_t has_cached = 0;
+                    {
+                        std::lock_guard<std::mutex> lock(impl->mutex);
+                        has_cached = reach_wallpaper_luminance_compute_cached_locked(
+                            impl, target.strip, &cached_lum);
+                    }
+                    if (has_cached)
+                    {
+                        batch.push_back({target.id, cached_lum});
+                    }
+                }
+            }
 
-                dir_watcher.ensure_watching_hwnd(probe.covering_hwnd);
-                live_wallpaper_active = 1;
+            if (any_hidden_covering)
+            {
+                std::lock_guard<std::mutex> lock(impl->mutex);
+                if (impl->enabled)
+                {
+                    impl->pending_on_show = 1;
+                }
+            }
+
+            if (live_targets.empty())
+            {
+                dir_watchers.close_all();
+                if (any_covering)
+                {
+                    capture_ctx.close_session();
+                }
+                else
+                {
+                    capture_ctx.reset();
+                }
+                has_last_live_measure = 0;
+                black_retries.clear();
+                poke_fallback_pending = 0;
+            }
+            else
+            {
+                dir_watchers.sync_hwnds(covering_hwnds);
                 if (!has_last_live_measure)
                 {
                     last_live_measure_time = std::chrono::steady_clock::now();
                     has_last_live_measure = 1;
                 }
-
-                if (capture_ctx.session_active && capture_ctx.session_hwnd == progman &&
-                    !capture_ctx.item_closed.load() && capture_ctx.min_interval_supported)
+                if (should_measure)
                 {
-                    capture_ctx.set_interval_fast(1);
-                    poke_fallback_pending = 1;
-                    poke_fallback_time =
-                        std::chrono::steady_clock::now() +
-                        std::chrono::milliseconds(REACH_WALLPAPER_POKE_FALLBACK_MS);
+                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
+                    if (capture_ctx.session_active && capture_ctx.session_hwnd == progman &&
+                        !capture_ctx.item_closed.load() && capture_ctx.min_interval_supported)
+                    {
+                        capture_ctx.set_interval_fast(1);
+                        poke_fallback_pending = 1;
+                        poke_fallback_time =
+                            std::chrono::steady_clock::now() +
+                            std::chrono::milliseconds(REACH_WALLPAPER_POKE_FALLBACK_MS);
+                    }
+                    else
+                    {
+                        poke_fallback_pending = 0;
+                        capture_ctx.open_session(progman, impl->wake_event);
+                    }
                 }
-                else
+                else if (!capture_ctx.session_active)
                 {
+                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
                     poke_fallback_pending = 0;
                     capture_ctx.open_session(progman, impl->wake_event);
                 }
             }
-            else
+
+            if (should_measure && !batch.empty() && callback != nullptr)
             {
-                capture_ctx.reset();
-                dir_watcher.close();
-                live_wallpaper_active = 0;
-                has_last_live_measure = 0;
-                black_retries = 0;
-                poke_fallback_pending = 0;
-                if (has_cached_reach_lum)
+                int32_t still_active = 0;
                 {
-                    int32_t still_active = 0;
-                    {
-                        std::lock_guard<std::mutex> lock(impl->mutex);
-                        still_active = impl->enabled && !impl->stop;
-                    }
-                    if (still_active)
-                    {
-                        callback(callback_user, cached_reach_lum);
-                    }
+                    std::lock_guard<std::mutex> lock(impl->mutex);
+                    still_active = impl->enabled && !impl->stop;
+                }
+                if (still_active)
+                {
+                    callback(callback_user, batch.data(), batch.size());
                 }
             }
         }
 
-        dir_watcher.destroy();
+        dir_watchers.destroy_all();
         capture_ctx.destroy();
     }
 
@@ -1398,15 +1740,29 @@ static void reach_wallpaper_luminance_set_callback(void *raw,
     impl->callback_user = user;
 }
 
-static void reach_wallpaper_luminance_set_strip(void *raw, reach_wallpaper_strip strip_bounds)
+static void reach_wallpaper_luminance_set_targets(void *raw, const reach_wallpaper_target *targets,
+                                                  size_t count)
 {
     reach_wallpaper_luminance_impl *impl = static_cast<reach_wallpaper_luminance_impl *>(raw);
     if (impl == nullptr)
     {
         return;
     }
+    if (count > REACH_WALLPAPER_MAX_TARGETS)
+    {
+        count = REACH_WALLPAPER_MAX_TARGETS;
+    }
     std::lock_guard<std::mutex> lock(impl->mutex);
-    impl->strip_bounds = strip_bounds;
+    impl->targets.clear();
+    if (targets != nullptr && count > 0)
+    {
+        impl->targets.assign(targets, targets + count);
+    }
+    impl->targets_dirty = 1;
+    if (impl->wake_event != nullptr)
+    {
+        SetEvent(impl->wake_event);
+    }
 }
 
 static void reach_wallpaper_luminance_set_enabled(void *raw, int32_t enabled)
@@ -1423,6 +1779,7 @@ static void reach_wallpaper_luminance_set_enabled(void *raw, int32_t enabled)
         impl->pending = 0;
         impl->followup_pending = 0;
         impl->pending_on_show = 0;
+        impl->visibility_check_pending = 0;
         impl->reset_black_retries = 0;
     }
     if (impl->wake_event != nullptr)
@@ -1477,12 +1834,10 @@ static void reach_wallpaper_luminance_on_wallpaper_frame(void *raw, reach_rect_i
                                             REACH_WALLPAPER_SAMPLE_STEP_X, rows.data());
     }
 
-    reach_wallpaper_strip strip = {};
     int32_t enabled = 0;
     reach_wallpaper_luminance_callback callback = nullptr;
     void *callback_user = nullptr;
-    float luminance = 0.0f;
-    int32_t has_luminance = 0;
+    std::vector<std::pair<reach_wallpaper_target, float>> candidates;
     {
         std::lock_guard<std::mutex> lock(impl->mutex);
         for (size_t index = impl->cached_monitors.size(); index > 0; --index)
@@ -1500,32 +1855,46 @@ static void reach_wallpaper_luminance_on_wallpaper_frame(void *raw, reach_rect_i
         }
         impl->cached_monitors.push_back({monitor_bounds, std::move(rows)});
 
-        strip = impl->strip_bounds;
         enabled = impl->enabled;
         callback = impl->callback;
         callback_user = impl->callback_user;
-        if (reach_wallpaper_rect_overlap_area(monitor_bounds, strip) > 0)
+        if (enabled && callback != nullptr)
         {
-            has_luminance =
-                reach_wallpaper_luminance_compute_cached_locked(impl, strip, &luminance);
+            for (const reach_wallpaper_target &target : impl->targets)
+            {
+                if (reach_wallpaper_rect_overlap_area(monitor_bounds, target.strip) > 0)
+                {
+                    float lum = 0.0f;
+                    if (reach_wallpaper_luminance_compute_cached_locked(impl, target.strip, &lum))
+                    {
+                        candidates.push_back({target, lum});
+                    }
+                }
+            }
         }
     }
 
-    if (!enabled || !has_luminance || callback == nullptr)
+    if (!enabled || callback == nullptr || candidates.empty())
     {
         return;
     }
-    HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
-    reach_workerw_child_probe probe = {};
-    probe.strip = {strip.left, strip.top, strip.right, strip.bottom};
-    if (workerw != nullptr && IsWindow(workerw))
+
+    std::vector<reach_workerw_child_info> workerw_children;
+    reach_wallpaper_snapshot_workerw_children(&workerw_children);
+    std::vector<reach_wallpaper_luminance_sample> batch;
+    batch.reserve(candidates.size());
+    for (const auto &entry : candidates)
     {
-        EnumChildWindows(workerw, reach_wallpaper_probe_workerw_child,
-                         reinterpret_cast<LPARAM>(&probe));
+        reach_workerw_strip_match match =
+            reach_wallpaper_match_strip(workerw_children, entry.first.strip);
+        if (!match.any_covering)
+        {
+            batch.push_back({entry.first.id, entry.second});
+        }
     }
-    if (!probe.any_covering)
+    if (!batch.empty())
     {
-        callback(callback_user, luminance);
+        callback(callback_user, batch.data(), batch.size());
     }
 }
 
@@ -1610,9 +1979,11 @@ reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_por
     }
     impl->stop = 0;
     impl->enabled = 0;
+    impl->targets_dirty = 0;
     impl->pending = 0;
     impl->followup_pending = 0;
     impl->pending_on_show = 0;
+    impl->visibility_check_pending = 0;
     impl->reset_black_retries = 0;
     impl->callback = nullptr;
     impl->callback_user = nullptr;
@@ -1637,7 +2008,7 @@ reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_por
 
     out_port->impl = impl;
     out_port->ops.set_callback = reach_wallpaper_luminance_set_callback;
-    out_port->ops.set_strip = reach_wallpaper_luminance_set_strip;
+    out_port->ops.set_targets = reach_wallpaper_luminance_set_targets;
     out_port->ops.set_enabled = reach_wallpaper_luminance_set_enabled;
     out_port->ops.request_measure = reach_wallpaper_luminance_request_measure;
     out_port->ops.on_wallpaper_frame = reach_wallpaper_luminance_on_wallpaper_frame;

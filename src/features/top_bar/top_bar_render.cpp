@@ -617,7 +617,8 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     reach_theme adapted_theme = *ctx->theme;
     const reach_wallpaper_tone transparent_tone =
         transparent_bare && top_bar->wallpaper_tone != nullptr
-            ? reach_wallpaper_tone_service_tone(top_bar->wallpaper_tone)
+            ? reach_wallpaper_tone_service_tone(top_bar->wallpaper_tone,
+                                                top_bar->wallpaper_tone_target)
             : REACH_WALLPAPER_TONE_UNSET;
     if (transparent_tone != REACH_WALLPAPER_TONE_UNSET)
     {

@@ -54,11 +54,12 @@ static void reach_top_bar_sync_wallpaper_tone_mode(reach_top_bar *top_bar)
 
 static void reach_top_bar_sync_wallpaper_tone_visibility(reach_top_bar *top_bar)
 {
-    if (top_bar != nullptr && top_bar->wallpaper_tone != nullptr)
+    if (top_bar != nullptr && top_bar->wallpaper_tone != nullptr &&
+        top_bar->wallpaper_tone_target != 0)
     {
-        reach_wallpaper_tone_service_set_suspended(top_bar->wallpaper_tone,
-                                                   REACH_WALLPAPER_TONE_SUSPEND_SURFACE_HIDDEN,
-                                                   top_bar->state.visibility.target_hidden);
+        reach_wallpaper_tone_service_set_target_hidden(top_bar->wallpaper_tone,
+                                                       top_bar->wallpaper_tone_target,
+                                                       top_bar->state.visibility.target_hidden);
     }
 }
 
@@ -194,6 +195,12 @@ void reach_top_bar_destroy(reach_top_bar *top_bar)
 {
     if (top_bar != nullptr)
     {
+        if (top_bar->wallpaper_tone != nullptr && top_bar->wallpaper_tone_target != 0)
+        {
+            reach_wallpaper_tone_service_unregister_target(top_bar->wallpaper_tone,
+                                                           top_bar->wallpaper_tone_target);
+            top_bar->wallpaper_tone_target = 0;
+        }
         reach_top_bar_window_push_release(top_bar->window_push);
         reach_top_bar_window_push_destroy(top_bar->window_push);
         reach_top_bar_now_playing_destroy(top_bar->now_playing_subfeature);
@@ -252,7 +259,18 @@ void reach_top_bar_attach_wallpaper_tone(reach_top_bar *top_bar,
 {
     if (top_bar != nullptr)
     {
+        if (top_bar->wallpaper_tone != nullptr && top_bar->wallpaper_tone_target != 0)
+        {
+            reach_wallpaper_tone_service_unregister_target(top_bar->wallpaper_tone,
+                                                           top_bar->wallpaper_tone_target);
+            top_bar->wallpaper_tone_target = 0;
+        }
         top_bar->wallpaper_tone = wallpaper_tone;
+        if (wallpaper_tone != nullptr)
+        {
+            top_bar->wallpaper_tone_target =
+                reach_wallpaper_tone_service_register_target(wallpaper_tone);
+        }
         reach_top_bar_sync_wallpaper_tone_mode(top_bar);
         reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     }
@@ -676,8 +694,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     layout->bounds.height = height;
     layout->app_clearance = profile.app_clearance * scale;
 
-    if (top_bar->wallpaper_tone != nullptr && ctx->monitor_bounds.width > 0.0f &&
-        ctx->monitor_bounds.height > 0.0f)
+    if (top_bar->wallpaper_tone != nullptr && top_bar->wallpaper_tone_target != 0 &&
+        ctx->monitor_bounds.width > 0.0f && ctx->monitor_bounds.height > 0.0f)
     {
         const reach_top_bar_style_profile transparent_profile =
             reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
@@ -695,7 +713,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             static_cast<int32_t>(lroundf(ctx->monitor_bounds.x + ctx->monitor_bounds.width)),
             strip_top + strip_h,
         };
-        reach_wallpaper_tone_service_set_strip(top_bar->wallpaper_tone, strip);
+        reach_wallpaper_tone_service_set_target_strip(top_bar->wallpaper_tone,
+                                                      top_bar->wallpaper_tone_target, strip);
     }
 
     if (height <= 0.0f || layout->bounds.width <= 0.0f)

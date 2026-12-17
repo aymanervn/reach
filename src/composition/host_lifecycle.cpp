@@ -361,8 +361,6 @@ static void reach_host_cleanup(reach_host *host)
         host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface, nullptr,
                                                        nullptr);
     }
-    reach_wallpaper_tone_service_destroy(host->wallpaper_tone_service);
-    host->wallpaper_tone_service = nullptr;
     if (host->search_provider.ops.destroy != nullptr)
     {
         host->search_provider.ops.destroy(host->search_provider.provider);
@@ -386,6 +384,8 @@ static void reach_host_cleanup(reach_host *host)
     reach_wallpaper_destroy(host->wallpaper);
     host->wallpaper = nullptr;
     reach_host_destroy_registered_features(host);
+    reach_wallpaper_tone_service_destroy(host->wallpaper_tone_service);
+    host->wallpaper_tone_service = nullptr;
     if (host->wallpaper_service.ops.destroy != nullptr)
     {
         host->wallpaper_service.ops.destroy(host->wallpaper_service.service);

@@ -68,14 +68,27 @@ static float reach_clamp01(float v)
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
+static float reach_fast_cbrt01(float x)
+{
+    if (x <= 0.0f)
+    {
+        return 0.0f;
+    }
+    uint32_t bits = 0;
+    memcpy(&bits, &x, sizeof(bits));
+    bits = bits / 3u + 0x2A517D47u;
+    float y = 0.0f;
+    memcpy(&y, &bits, sizeof(y));
+    float y3 = y * y * y;
+    y *= (y3 + 2.0f * x) / (2.0f * y3 + x);
+    return y;
+}
+
 static uint32_t reach_linear_rgb_to_oklab_bin(float r, float g, float b)
 {
     float l = 0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b;
     float m = 0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b;
-    float s = 0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b;
-    float lightness = 0.2104542553f * cbrtf(l > 0.0f ? l : 0.0f) +
-                      0.7936177850f * cbrtf(m > 0.0f ? m : 0.0f) -
-                      0.0040720468f * cbrtf(s > 0.0f ? s : 0.0f);
+    float lightness = 0.2104542553f * reach_fast_cbrt01(l) + 0.7936177850f * reach_fast_cbrt01(m);
     lightness = reach_clamp01(lightness);
     uint32_t bin = (uint32_t)(lightness * (float)(REACH_WALLPAPER_LIGHTNESS_BINS - 1u) + 0.5f);
     if (bin >= REACH_WALLPAPER_LIGHTNESS_BINS)
