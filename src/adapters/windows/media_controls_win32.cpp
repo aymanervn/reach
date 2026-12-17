@@ -6,18 +6,42 @@
 #include "windows_icon_handle_internal.h"
 
 #include <shcore.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <tlhelp32.h>
 #include <windows.h>
 #include <wincodec.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/base.h>
+#include <algorithm>
 #include <condition_variable>
+#include <cwctype>
 #include <math.h>
 #include <mutex>
 #include <new>
+#include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
+
+struct reach_media_session_entry
+{
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession session = nullptr;
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus status =
+        winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus::
+            Closed;
+    uint64_t last_became_playing_seq = 0;
+};
+
+struct reach_media_session_subscription
+{
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession session = nullptr;
+    winrt::event_token media_properties_token = {};
+    winrt::event_token playback_info_token = {};
+};
 
 struct reach_media_controls_adapter
 {
@@ -25,9 +49,17 @@ struct reach_media_controls_adapter
     std::condition_variable cv;
     std::thread watcher_thread;
     uint64_t media_generation;
+    uint64_t selection_seq;
     int32_t watcher_started;
+    int32_t sessions_synced;
     int32_t stop_requested;
     int32_t resubscribe_requested;
+    std::vector<reach_media_session_entry> sessions;
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession current_session =
+        nullptr;
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession selected_session =
+        nullptr;
+    std::unordered_map<std::wstring, std::wstring> icon_ref_cache;
     reach_callback_gate<reach_media_controls_change_callback_any_thread> callbacks;
 };
 
@@ -44,11 +76,143 @@ static reach_result reach_media_controls_ensure_apartment(void)
     }
 }
 
-static reach_result reach_media_controls_with_current_session(bool (*execute)(
-    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session))
+static int32_t reach_media_controls_playback_rank(
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus status)
 {
+    namespace media = winrt::Windows::Media::Control;
+    switch (status)
+    {
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing:
+        return 3;
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused:
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Changing:
+        return 2;
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Opened:
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Stopped:
+        return 1;
+    case media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed:
+    default:
+        return 0;
+    }
+}
+
+static winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus
+reach_media_controls_read_session_status(
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session)
+{
+    namespace media = winrt::Windows::Media::Control;
+    if (session == nullptr)
+    {
+        return media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed;
+    }
+    try
+    {
+        auto playback_info = session.GetPlaybackInfo();
+        if (playback_info == nullptr)
+        {
+            return media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed;
+        }
+        return playback_info.PlaybackStatus();
+    }
+    catch (winrt::hresult_error const &)
+    {
+        return media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed;
+    }
+}
+
+static winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession
+reach_media_controls_pick_winner_locked(const reach_media_controls_adapter *adapter)
+{
+    namespace media = winrt::Windows::Media::Control;
+    media::GlobalSystemMediaTransportControlsSession best = nullptr;
+    int32_t best_rank = 0;
+    uint64_t best_seq = 0;
+    int32_t best_is_current = 0;
+
+    for (const reach_media_session_entry &entry : adapter->sessions)
+    {
+        if (entry.session == nullptr)
+        {
+            continue;
+        }
+        int32_t rank = reach_media_controls_playback_rank(entry.status);
+        if (rank <= 0)
+        {
+            continue;
+        }
+        int32_t is_current =
+            adapter->current_session != nullptr && entry.session == adapter->current_session ? 1
+                                                                                             : 0;
+        if (best == nullptr || rank > best_rank ||
+            (rank == best_rank && entry.last_became_playing_seq > best_seq) ||
+            (rank == best_rank && entry.last_became_playing_seq == best_seq && is_current &&
+             !best_is_current))
+        {
+            best = entry.session;
+            best_rank = rank;
+            best_seq = entry.last_became_playing_seq;
+            best_is_current = is_current;
+        }
+    }
+    return best;
+}
+
+static winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession
+reach_media_controls_resolve_session(reach_media_controls_adapter *adapter)
+{
+    namespace media = winrt::Windows::Media::Control;
+    if (adapter != nullptr)
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        if (adapter->selected_session != nullptr)
+        {
+            return adapter->selected_session;
+        }
+        if (adapter->watcher_started && adapter->sessions_synced)
+        {
+            return nullptr;
+        }
+    }
+
+    media::GlobalSystemMediaTransportControlsSessionManager manager =
+        media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+    media::GlobalSystemMediaTransportControlsSession current = manager.GetCurrentSession();
+    auto sessions = manager.GetSessions();
+    media::GlobalSystemMediaTransportControlsSession best = nullptr;
+    int32_t best_rank = 0;
+    int32_t best_is_current = 0;
+    for (media::GlobalSystemMediaTransportControlsSession const &session : sessions)
+    {
+        if (session == nullptr)
+        {
+            continue;
+        }
+        int32_t rank =
+            reach_media_controls_playback_rank(reach_media_controls_read_session_status(session));
+        if (rank <= 0)
+        {
+            continue;
+        }
+        int32_t is_current = current != nullptr && session == current ? 1 : 0;
+        if (best == nullptr || rank > best_rank ||
+            (rank == best_rank && is_current && !best_is_current))
+        {
+            best = session;
+            best_rank = rank;
+            best_is_current = is_current;
+        }
+    }
+    return best != nullptr ? best : current;
+}
+
+static reach_result reach_media_controls_with_selected_session(
+    reach_media_controls_adapter *adapter,
+    bool (*execute)(
+        winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session))
+{
+    REACH_ASSERT(adapter != nullptr);
     REACH_ASSERT(execute != nullptr);
-    if (execute == nullptr)
+    if (adapter == nullptr || execute == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -60,9 +224,8 @@ static reach_result reach_media_controls_with_current_session(bool (*execute)(
     try
     {
         namespace media = winrt::Windows::Media::Control;
-        media::GlobalSystemMediaTransportControlsSessionManager manager =
-            media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
-        media::GlobalSystemMediaTransportControlsSession session = manager.GetCurrentSession();
+        media::GlobalSystemMediaTransportControlsSession session =
+            reach_media_controls_resolve_session(adapter);
         if (session == nullptr)
         {
             return REACH_ERROR;
@@ -75,11 +238,14 @@ static reach_result reach_media_controls_with_current_session(bool (*execute)(
     }
 }
 
-static reach_result reach_media_controls_with_current_session_on_worker(bool (*execute)(
-    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session))
+static reach_result reach_media_controls_with_selected_session_on_worker(
+    reach_media_controls_adapter *adapter,
+    bool (*execute)(
+        winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session))
 {
+    REACH_ASSERT(adapter != nullptr);
     REACH_ASSERT(execute != nullptr);
-    if (execute == nullptr)
+    if (adapter == nullptr || execute == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -88,9 +254,9 @@ static reach_result reach_media_controls_with_current_session_on_worker(bool (*e
     try
     {
         std::thread worker(
-            [execute, &result]()
+            [adapter, execute, &result]()
             {
-                result = reach_media_controls_with_current_session(execute);
+                result = reach_media_controls_with_selected_session(adapter, execute);
                 winrt::uninit_apartment();
             });
         worker.join();
@@ -101,6 +267,301 @@ static reach_result reach_media_controls_with_current_session_on_worker(bool (*e
     }
 
     return result;
+}
+
+static int32_t reach_media_controls_file_exists(const wchar_t *path)
+{
+    if (path == nullptr || path[0] == 0)
+    {
+        return 0;
+    }
+    DWORD attrs = GetFileAttributesW(path);
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 ? 1 : 0;
+}
+
+static std::wstring reach_media_controls_lower_key(const wchar_t *text)
+{
+    std::wstring result(text != nullptr ? text : L"");
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](wchar_t ch) { return (wchar_t)towlower(ch); });
+    return result;
+}
+
+static int32_t reach_media_controls_try_apps_folder(const wchar_t *aumid, wchar_t *out_ref,
+                                                    size_t out_capacity)
+{
+    wchar_t shell_ref[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    if (_wcsnicmp(aumid, L"shell:AppsFolder\\", 17) == 0)
+    {
+        wcsncpy_s(shell_ref, REACH_APPLICATION_TEXT_CAPACITY, aumid, _TRUNCATE);
+    }
+    else if (swprintf_s(shell_ref, REACH_APPLICATION_TEXT_CAPACITY, L"shell:AppsFolder\\%ls",
+                        aumid) <= 0)
+    {
+        return 0;
+    }
+
+    IShellItem *item = nullptr;
+    if (FAILED(SHCreateItemFromParsingName(shell_ref, nullptr, IID_PPV_ARGS(&item))) ||
+        item == nullptr)
+    {
+        return 0;
+    }
+    item->Release();
+    wcsncpy_s(out_ref, out_capacity, shell_ref, _TRUNCATE);
+    return 1;
+}
+
+static int32_t reach_media_controls_try_enriched_aumid(const wchar_t *aumid, wchar_t *out_ref,
+                                                       size_t out_capacity)
+{
+    reach_application app = {};
+    reach_copy_utf16(app.identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
+                     reinterpret_cast<const uint16_t *>(aumid));
+    if (reach_windows_enrich_application(&app) != REACH_OK || app.launch.path[0] == 0)
+    {
+        return 0;
+    }
+    const wchar_t *resolved = reinterpret_cast<const wchar_t *>(app.launch.path);
+    if (!reach_media_controls_file_exists(resolved))
+    {
+        return 0;
+    }
+    wcsncpy_s(out_ref, out_capacity, resolved, _TRUNCATE);
+    return 1;
+}
+
+static int32_t reach_media_controls_try_known_folder_path(const wchar_t *aumid, wchar_t *out_ref,
+                                                          size_t out_capacity)
+{
+    if (aumid[0] != L'{')
+    {
+        return 0;
+    }
+    const wchar_t *close = wcschr(aumid, L'}');
+    if (close == nullptr || close[1] != L'\\' || close[2] == 0)
+    {
+        return 0;
+    }
+    size_t guid_length = (size_t)(close - aumid + 1);
+    if (guid_length >= 64)
+    {
+        return 0;
+    }
+    wchar_t guid_text[64] = {};
+    wmemcpy(guid_text, aumid, guid_length);
+    guid_text[guid_length] = 0;
+
+    KNOWNFOLDERID folder_id = {};
+    if (FAILED(CLSIDFromString(guid_text, &folder_id)))
+    {
+        return 0;
+    }
+
+    PWSTR folder_path = nullptr;
+    if (FAILED(SHGetKnownFolderPath(folder_id, KF_FLAG_DEFAULT, nullptr, &folder_path)) ||
+        folder_path == nullptr)
+    {
+        return 0;
+    }
+
+    size_t base_length = wcslen(folder_path);
+    int32_t has_trailing_slash = base_length > 0 && (folder_path[base_length - 1] == L'\\' ||
+                                                     folder_path[base_length - 1] == L'/');
+    wchar_t joined[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    int written = has_trailing_slash ? swprintf_s(joined, REACH_APPLICATION_TEXT_CAPACITY,
+                                                  L"%ls%ls", folder_path, close + 2)
+                                     : swprintf_s(joined, REACH_APPLICATION_TEXT_CAPACITY,
+                                                  L"%ls\\%ls", folder_path, close + 2);
+    CoTaskMemFree(folder_path);
+    if (written <= 0 || !reach_media_controls_file_exists(joined))
+    {
+        return 0;
+    }
+    wcsncpy_s(out_ref, out_capacity, joined, _TRUNCATE);
+    return 1;
+}
+
+static int32_t reach_media_controls_try_running_process_exe(const wchar_t *exe_name,
+                                                            wchar_t *out_ref, size_t out_capacity)
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+
+    int32_t found = 0;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry))
+    {
+        do
+        {
+            if (_wcsicmp(entry.szExeFile, exe_name) != 0)
+            {
+                continue;
+            }
+            HANDLE process =
+                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (process == nullptr)
+            {
+                continue;
+            }
+            wchar_t path[REACH_APPLICATION_TEXT_CAPACITY] = {};
+            DWORD count = REACH_APPLICATION_TEXT_CAPACITY;
+            int32_t ok = QueryFullProcessImageNameW(process, 0, path, &count) != 0;
+            CloseHandle(process);
+            if (ok && reach_media_controls_file_exists(path))
+            {
+                wcsncpy_s(out_ref, out_capacity, path, _TRUNCATE);
+                found = 1;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+
+    CloseHandle(snapshot);
+    return found;
+}
+
+static int32_t reach_media_controls_try_app_paths_root(HKEY root, const wchar_t *exe_name,
+                                                       wchar_t *out_ref, size_t out_capacity)
+{
+    wchar_t subkey[REACH_APPLICATION_TEXT_CAPACITY + 80] = {};
+    if (swprintf_s(subkey, _countof(subkey),
+                   L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%ls", exe_name) <= 0)
+    {
+        return 0;
+    }
+
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(root, subkey, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS)
+    {
+        return 0;
+    }
+
+    DWORD type = 0;
+    DWORD bytes = 0;
+    LONG query = RegQueryValueExW(key, nullptr, nullptr, &type, nullptr, &bytes);
+    if (query != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ) ||
+        bytes < sizeof(wchar_t))
+    {
+        RegCloseKey(key);
+        return 0;
+    }
+
+    std::vector<wchar_t> raw(bytes / sizeof(wchar_t) + 1);
+    query = RegQueryValueExW(key, nullptr, nullptr, &type, reinterpret_cast<BYTE *>(raw.data()),
+                             &bytes);
+    RegCloseKey(key);
+    if (query != ERROR_SUCCESS)
+    {
+        return 0;
+    }
+    raw.back() = 0;
+
+    std::wstring value(raw.data());
+    if (type == REG_EXPAND_SZ)
+    {
+        DWORD required = ExpandEnvironmentStringsW(value.c_str(), nullptr, 0);
+        if (required > 0)
+        {
+            std::vector<wchar_t> expanded(required);
+            if (ExpandEnvironmentStringsW(value.c_str(), expanded.data(), required) > 0)
+            {
+                value.assign(expanded.data());
+            }
+        }
+    }
+
+    size_t start = value.find_first_not_of(L" \t\"");
+    if (start == std::wstring::npos)
+    {
+        return 0;
+    }
+    size_t end = value.find_last_not_of(L" \t\"");
+    std::wstring trimmed = value.substr(start, end - start + 1);
+    if (!reach_media_controls_file_exists(trimmed.c_str()))
+    {
+        return 0;
+    }
+    wcsncpy_s(out_ref, out_capacity, trimmed.c_str(), _TRUNCATE);
+    return 1;
+}
+
+static void reach_media_controls_resolve_icon_ref(reach_media_controls_adapter *adapter,
+                                                  const uint16_t *aumid_utf16, uint16_t *out_ref,
+                                                  size_t out_capacity)
+{
+    if (out_ref == nullptr || out_capacity == 0)
+    {
+        return;
+    }
+    out_ref[0] = 0;
+    if (aumid_utf16 == nullptr || aumid_utf16[0] == 0)
+    {
+        return;
+    }
+
+    const wchar_t *aumid = reinterpret_cast<const wchar_t *>(aumid_utf16);
+    std::wstring cache_key = reach_media_controls_lower_key(aumid);
+    if (adapter != nullptr)
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        auto found = adapter->icon_ref_cache.find(cache_key);
+        if (found != adapter->icon_ref_cache.end())
+        {
+            reach_copy_utf16(out_ref, out_capacity,
+                             reinterpret_cast<const uint16_t *>(found->second.c_str()));
+            return;
+        }
+    }
+
+    wchar_t resolved[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    int32_t ok =
+        reach_media_controls_try_apps_folder(aumid, resolved, REACH_APPLICATION_TEXT_CAPACITY);
+    if (!ok)
+    {
+        ok = reach_media_controls_try_enriched_aumid(aumid, resolved,
+                                                     REACH_APPLICATION_TEXT_CAPACITY);
+    }
+    if (!ok && reach_media_controls_file_exists(aumid))
+    {
+        wcsncpy_s(resolved, REACH_APPLICATION_TEXT_CAPACITY, aumid, _TRUNCATE);
+        ok = 1;
+    }
+    if (!ok)
+    {
+        ok = reach_media_controls_try_known_folder_path(aumid, resolved,
+                                                        REACH_APPLICATION_TEXT_CAPACITY);
+    }
+    if (!ok && wcschr(aumid, L'\\') == nullptr && wcschr(aumid, L'/') == nullptr)
+    {
+        const wchar_t *ext = PathFindExtensionW(aumid);
+        if (ext != nullptr && _wcsicmp(ext, L".exe") == 0)
+        {
+            ok = reach_media_controls_try_running_process_exe(aumid, resolved,
+                                                              REACH_APPLICATION_TEXT_CAPACITY);
+            if (!ok)
+            {
+                ok = reach_media_controls_try_app_paths_root(HKEY_CURRENT_USER, aumid, resolved,
+                                                             REACH_APPLICATION_TEXT_CAPACITY) ||
+                     reach_media_controls_try_app_paths_root(HKEY_LOCAL_MACHINE, aumid, resolved,
+                                                             REACH_APPLICATION_TEXT_CAPACITY);
+            }
+        }
+    }
+
+    if (ok && resolved[0] != 0)
+    {
+        if (adapter != nullptr)
+        {
+            std::lock_guard<std::mutex> lock(adapter->mutex);
+            adapter->icon_ref_cache[std::move(cache_key)] = resolved;
+        }
+        reach_copy_utf16(out_ref, out_capacity, reinterpret_cast<const uint16_t *>(resolved));
+    }
 }
 
 static uint64_t reach_media_controls_generation(reach_media_controls_adapter *adapter)
@@ -156,14 +617,8 @@ static void reach_media_controls_notify_changed(reach_media_controls_adapter *ad
     }
 }
 
-static void reach_media_controls_advance_generation(reach_media_controls_adapter *adapter)
+static void reach_media_controls_advance_generation_locked(reach_media_controls_adapter *adapter)
 {
-    if (adapter == nullptr)
-    {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock(adapter->mutex);
     ++adapter->media_generation;
     if (adapter->media_generation == 0)
     {
@@ -391,9 +846,8 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
     {
         uint64_t generation = reach_media_controls_generation(adapter);
         namespace media = winrt::Windows::Media::Control;
-        media::GlobalSystemMediaTransportControlsSessionManager manager =
-            media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
-        media::GlobalSystemMediaTransportControlsSession session = manager.GetCurrentSession();
+        media::GlobalSystemMediaTransportControlsSession session =
+            reach_media_controls_resolve_session(adapter);
         if (session == nullptr)
         {
             *out_state = {};
@@ -409,6 +863,8 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
         reach_media_controls_copy_hstring(state.source_app_user_model_id,
                                           REACH_APPLICATION_TEXT_CAPACITY,
                                           session.SourceAppUserModelId());
+        reach_media_controls_resolve_icon_ref(adapter, state.source_app_user_model_id,
+                                              state.icon_ref, REACH_APPLICATION_TEXT_CAPACITY);
         auto playback_info = session.GetPlaybackInfo();
         auto controls = playback_info.Controls();
 
@@ -458,9 +914,8 @@ static reach_result reach_media_controls_read_cover(reach_media_controls_adapter
     try
     {
         namespace media = winrt::Windows::Media::Control;
-        media::GlobalSystemMediaTransportControlsSessionManager manager =
-            media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
-        media::GlobalSystemMediaTransportControlsSession session = manager.GetCurrentSession();
+        media::GlobalSystemMediaTransportControlsSession session =
+            reach_media_controls_resolve_session(adapter);
         if (session == nullptr)
         {
             out_cover->current =
@@ -575,46 +1030,311 @@ static void reach_media_controls_request_resubscribe(reach_media_controls_adapte
     adapter->cv.notify_one();
 }
 
-static void reach_media_controls_subscribe_current_session(
+static void reach_media_controls_on_media_properties_changed(
+    reach_media_controls_adapter *adapter,
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &sender)
+{
+    if (adapter == nullptr || sender == nullptr)
+    {
+        return;
+    }
+
+    int32_t should_notify = 0;
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        if (adapter->stop_requested)
+        {
+            return;
+        }
+        if (adapter->selected_session != nullptr && sender == adapter->selected_session)
+        {
+            reach_media_controls_advance_generation_locked(adapter);
+            should_notify = 1;
+        }
+    }
+    if (should_notify)
+    {
+        reach_media_controls_notify_changed(adapter);
+    }
+}
+
+static void reach_media_controls_on_playback_info_changed(
+    reach_media_controls_adapter *adapter,
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &sender)
+{
+    if (adapter == nullptr || sender == nullptr)
+    {
+        return;
+    }
+
+    namespace media = winrt::Windows::Media::Control;
+    auto status = reach_media_controls_read_session_status(sender);
+    int32_t should_notify = 0;
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        if (adapter->stop_requested)
+        {
+            return;
+        }
+        for (reach_media_session_entry &entry : adapter->sessions)
+        {
+            if (entry.session == sender)
+            {
+                if (entry.status !=
+                        media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing &&
+                    status ==
+                        media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                {
+                    ++adapter->selection_seq;
+                    entry.last_became_playing_seq = adapter->selection_seq;
+                }
+                entry.status = status;
+                break;
+            }
+        }
+        media::GlobalSystemMediaTransportControlsSession next_selected =
+            reach_media_controls_pick_winner_locked(adapter);
+        int32_t selection_changed = next_selected != adapter->selected_session ? 1 : 0;
+        if (selection_changed)
+        {
+            adapter->selected_session = next_selected;
+            reach_media_controls_advance_generation_locked(adapter);
+        }
+        should_notify = selection_changed || (adapter->selected_session != nullptr &&
+                                              sender == adapter->selected_session);
+    }
+    if (should_notify)
+    {
+        reach_media_controls_notify_changed(adapter);
+    }
+}
+
+static void reach_media_controls_on_current_session_changed(
+    reach_media_controls_adapter *adapter,
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager const &manager)
+{
+    if (adapter == nullptr || manager == nullptr)
+    {
+        return;
+    }
+
+    namespace media = winrt::Windows::Media::Control;
+    media::GlobalSystemMediaTransportControlsSession current = nullptr;
+    try
+    {
+        current = manager.GetCurrentSession();
+    }
+    catch (winrt::hresult_error const &)
+    {
+        return;
+    }
+
+    int32_t should_notify = 0;
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        if (adapter->stop_requested)
+        {
+            return;
+        }
+        adapter->current_session = current;
+        media::GlobalSystemMediaTransportControlsSession next_selected =
+            reach_media_controls_pick_winner_locked(adapter);
+        if (next_selected != adapter->selected_session)
+        {
+            adapter->selected_session = next_selected;
+            reach_media_controls_advance_generation_locked(adapter);
+            should_notify = 1;
+        }
+    }
+    if (should_notify)
+    {
+        reach_media_controls_notify_changed(adapter);
+    }
+}
+
+static void
+reach_media_controls_unsubscribe_all(std::vector<reach_media_session_subscription> *subscriptions)
+{
+    if (subscriptions == nullptr)
+    {
+        return;
+    }
+    for (reach_media_session_subscription &sub : *subscriptions)
+    {
+        if (sub.session == nullptr)
+        {
+            continue;
+        }
+        try
+        {
+            sub.session.MediaPropertiesChanged(sub.media_properties_token);
+            sub.session.PlaybackInfoChanged(sub.playback_info_token);
+        }
+        catch (winrt::hresult_error const &)
+        {
+        }
+    }
+    subscriptions->clear();
+}
+
+static void reach_media_controls_sync_sessions(
     reach_media_controls_adapter *adapter,
     winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager const &manager,
-    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession *session,
-    winrt::event_token *media_properties_token, winrt::event_token *playback_info_token)
+    std::vector<reach_media_session_subscription> *subscriptions, int32_t initial_sync)
 {
     namespace media = winrt::Windows::Media::Control;
-
-    if (session == nullptr || media_properties_token == nullptr || playback_info_token == nullptr)
+    if (adapter == nullptr || manager == nullptr || subscriptions == nullptr)
     {
         return;
     }
 
-    if (*session != nullptr)
+    struct snapshot_item
     {
-        (*session).MediaPropertiesChanged(*media_properties_token);
-        (*session).PlaybackInfoChanged(*playback_info_token);
-    }
+        media::GlobalSystemMediaTransportControlsSession session = nullptr;
+        media::GlobalSystemMediaTransportControlsSessionPlaybackStatus status =
+            media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed;
+    };
 
-    *session = manager.GetCurrentSession();
-    *media_properties_token = {};
-    *playback_info_token = {};
-
-    if (*session == nullptr)
+    std::vector<snapshot_item> snapshot;
+    media::GlobalSystemMediaTransportControlsSession current = nullptr;
+    try
     {
-        return;
-    }
-
-    *media_properties_token = (*session).MediaPropertiesChanged(
-        [adapter](media::GlobalSystemMediaTransportControlsSession const &,
-                  media::MediaPropertiesChangedEventArgs const &)
+        current = manager.GetCurrentSession();
+        auto raw_sessions = manager.GetSessions();
+        snapshot.reserve(raw_sessions.Size());
+        for (media::GlobalSystemMediaTransportControlsSession const &session : raw_sessions)
         {
-            reach_media_controls_advance_generation(adapter);
-            reach_media_controls_notify_changed(adapter);
-        });
+            if (session == nullptr)
+            {
+                continue;
+            }
+            snapshot.push_back({session, reach_media_controls_read_session_status(session)});
+        }
+    }
+    catch (winrt::hresult_error const &)
+    {
+        return;
+    }
 
-    *playback_info_token = (*session).PlaybackInfoChanged(
-        [adapter](media::GlobalSystemMediaTransportControlsSession const &,
-                  media::PlaybackInfoChangedEventArgs const &)
-        { reach_media_controls_notify_changed(adapter); });
+    for (size_t index = subscriptions->size(); index > 0; --index)
+    {
+        reach_media_session_subscription &sub = (*subscriptions)[index - 1];
+        int32_t still_present = 0;
+        for (const snapshot_item &item : snapshot)
+        {
+            if (item.session == sub.session)
+            {
+                still_present = 1;
+                break;
+            }
+        }
+        if (!still_present)
+        {
+            try
+            {
+                sub.session.MediaPropertiesChanged(sub.media_properties_token);
+                sub.session.PlaybackInfoChanged(sub.playback_info_token);
+            }
+            catch (winrt::hresult_error const &)
+            {
+            }
+            subscriptions->erase(subscriptions->begin() + (ptrdiff_t)(index - 1));
+        }
+    }
+
+    std::vector<snapshot_item> newly_added;
+    for (const snapshot_item &item : snapshot)
+    {
+        int32_t subscribed = 0;
+        for (const reach_media_session_subscription &sub : *subscriptions)
+        {
+            if (sub.session == item.session)
+            {
+                subscribed = 1;
+                break;
+            }
+        }
+        if (!subscribed)
+        {
+            newly_added.push_back(item);
+        }
+    }
+
+    int32_t selection_changed = 0;
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        std::vector<reach_media_session_entry> next_entries;
+        next_entries.reserve(snapshot.size());
+        for (const snapshot_item &item : snapshot)
+        {
+            uint64_t seq = 0;
+            int32_t existed = 0;
+            media::GlobalSystemMediaTransportControlsSessionPlaybackStatus prev_status =
+                media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed;
+            for (const reach_media_session_entry &existing : adapter->sessions)
+            {
+                if (existing.session == item.session)
+                {
+                    seq = existing.last_became_playing_seq;
+                    prev_status = existing.status;
+                    existed = 1;
+                    break;
+                }
+            }
+            if (item.status ==
+                    media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing &&
+                ((!existed && !initial_sync) ||
+                 (existed &&
+                  prev_status !=
+                      media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)))
+            {
+                ++adapter->selection_seq;
+                seq = adapter->selection_seq;
+            }
+            next_entries.push_back({item.session, item.status, seq});
+        }
+        adapter->sessions = std::move(next_entries);
+        adapter->current_session = current;
+        adapter->sessions_synced = 1;
+        media::GlobalSystemMediaTransportControlsSession next_selected =
+            reach_media_controls_pick_winner_locked(adapter);
+        if (next_selected != adapter->selected_session)
+        {
+            adapter->selected_session = next_selected;
+            reach_media_controls_advance_generation_locked(adapter);
+            selection_changed = 1;
+        }
+    }
+
+    for (const snapshot_item &item : newly_added)
+    {
+        try
+        {
+            reach_media_session_subscription sub = {};
+            sub.session = item.session;
+            sub.media_properties_token = sub.session.MediaPropertiesChanged(
+                [adapter](media::GlobalSystemMediaTransportControlsSession const &sender,
+                          media::MediaPropertiesChangedEventArgs const &)
+                { reach_media_controls_on_media_properties_changed(adapter, sender); });
+            sub.playback_info_token = sub.session.PlaybackInfoChanged(
+                [adapter](media::GlobalSystemMediaTransportControlsSession const &sender,
+                          media::PlaybackInfoChangedEventArgs const &)
+                { reach_media_controls_on_playback_info_changed(adapter, sender); });
+            subscriptions->push_back(sub);
+            if (reach_media_controls_read_session_status(sub.session) != item.status)
+            {
+                reach_media_controls_on_playback_info_changed(adapter, sub.session);
+            }
+        }
+        catch (winrt::hresult_error const &)
+        {
+        }
+    }
+
+    if (initial_sync || selection_changed)
+    {
+        reach_media_controls_notify_changed(adapter);
+    }
 }
 
 static void reach_media_controls_watcher_thread_main(reach_media_controls_adapter *adapter)
@@ -633,30 +1353,18 @@ static void reach_media_controls_watcher_thread_main(reach_media_controls_adapte
         namespace media = winrt::Windows::Media::Control;
         media::GlobalSystemMediaTransportControlsSessionManager manager =
             media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
-        media::GlobalSystemMediaTransportControlsSession session = nullptr;
-        winrt::event_token media_properties_token = {};
-        winrt::event_token playback_info_token = {};
+        std::vector<reach_media_session_subscription> subscriptions;
         winrt::event_token sessions_token = manager.SessionsChanged(
             [adapter](media::GlobalSystemMediaTransportControlsSessionManager const &,
                       media::SessionsChangedEventArgs const &)
-            {
-                reach_media_controls_advance_generation(adapter);
-                reach_media_controls_request_resubscribe(adapter);
-                reach_media_controls_notify_changed(adapter);
-            });
+            { reach_media_controls_request_resubscribe(adapter); });
 
         winrt::event_token current_session_token = manager.CurrentSessionChanged(
-            [adapter](media::GlobalSystemMediaTransportControlsSessionManager const &,
+            [adapter](media::GlobalSystemMediaTransportControlsSessionManager const &sender,
                       media::CurrentSessionChangedEventArgs const &)
-            {
-                reach_media_controls_advance_generation(adapter);
-                reach_media_controls_request_resubscribe(adapter);
-                reach_media_controls_notify_changed(adapter);
-            });
+            { reach_media_controls_on_current_session_changed(adapter, sender); });
 
-        reach_media_controls_subscribe_current_session(
-            adapter, manager, &session, &media_properties_token, &playback_info_token);
-        reach_media_controls_notify_changed(adapter);
+        reach_media_controls_sync_sessions(adapter, manager, &subscriptions, 1);
 
         std::unique_lock<std::mutex> lock(adapter->mutex);
         for (;;)
@@ -673,23 +1381,36 @@ static void reach_media_controls_watcher_thread_main(reach_media_controls_adapte
             {
                 adapter->resubscribe_requested = 0;
                 lock.unlock();
-                reach_media_controls_subscribe_current_session(
-                    adapter, manager, &session, &media_properties_token, &playback_info_token);
+                reach_media_controls_sync_sessions(adapter, manager, &subscriptions, 0);
                 lock.lock();
             }
         }
 
         lock.unlock();
-        if (session != nullptr)
+        reach_media_controls_unsubscribe_all(&subscriptions);
+        try
         {
-            session.MediaPropertiesChanged(media_properties_token);
-            session.PlaybackInfoChanged(playback_info_token);
+            manager.CurrentSessionChanged(current_session_token);
+            manager.SessionsChanged(sessions_token);
         }
-        manager.CurrentSessionChanged(current_session_token);
-        manager.SessionsChanged(sessions_token);
+        catch (winrt::hresult_error const &)
+        {
+        }
+        {
+            std::lock_guard<std::mutex> clear_lock(adapter->mutex);
+            adapter->sessions.clear();
+            adapter->current_session = nullptr;
+            adapter->selected_session = nullptr;
+            adapter->sessions_synced = 0;
+        }
     }
     catch (winrt::hresult_error const &)
     {
+        std::lock_guard<std::mutex> clear_lock(adapter->mutex);
+        adapter->sessions.clear();
+        adapter->current_session = nullptr;
+        adapter->selected_session = nullptr;
+        adapter->sessions_synced = 0;
     }
 
     winrt::uninit_apartment();
@@ -735,22 +1456,22 @@ static void reach_media_controls_release_cover(void *userdata, uint64_t cover_ic
 
 static reach_result reach_media_controls_previous_track(void *userdata)
 {
-    (void)userdata;
-    return reach_media_controls_with_current_session_on_worker(
+    return reach_media_controls_with_selected_session_on_worker(
+        static_cast<reach_media_controls_adapter *>(userdata),
         reach_media_controls_execute_previous);
 }
 
 static reach_result reach_media_controls_play_pause(void *userdata)
 {
-    (void)userdata;
-    return reach_media_controls_with_current_session_on_worker(
+    return reach_media_controls_with_selected_session_on_worker(
+        static_cast<reach_media_controls_adapter *>(userdata),
         reach_media_controls_execute_play_pause);
 }
 
 static reach_result reach_media_controls_next_track(void *userdata)
 {
-    (void)userdata;
-    return reach_media_controls_with_current_session_on_worker(reach_media_controls_execute_next);
+    return reach_media_controls_with_selected_session_on_worker(
+        static_cast<reach_media_controls_adapter *>(userdata), reach_media_controls_execute_next);
 }
 
 static reach_result reach_media_controls_start_watching(

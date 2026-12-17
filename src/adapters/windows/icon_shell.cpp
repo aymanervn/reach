@@ -10,6 +10,7 @@
 #include <commctrl.h>
 #include <commoncontrols.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
 #include <wincodec.h>
@@ -280,6 +281,73 @@ static HICON reach_icon_from_extract_icon(const wchar_t *path, int32_t size_px, 
     return count > 0 && icon != nullptr ? icon : nullptr;
 }
 
+static HICON reach_icon_from_apps_folder_extract_icon(const wchar_t *path, int32_t size_px)
+{
+    if (path == nullptr || _wcsnicmp(path, L"shell:AppsFolder\\", 17) != 0)
+    {
+        return nullptr;
+    }
+
+    IShellItem *item = nullptr;
+    if (FAILED(SHCreateItemFromParsingName(path, nullptr, IID_PPV_ARGS(&item))) || item == nullptr)
+    {
+        return nullptr;
+    }
+
+    IExtractIconW *extract = nullptr;
+    HRESULT hr = item->BindToHandler(nullptr, BHID_SFUIObject, IID_PPV_ARGS(&extract));
+    item->Release();
+    if (FAILED(hr) || extract == nullptr)
+    {
+        return nullptr;
+    }
+
+    wchar_t icon_file[MAX_PATH] = {};
+    int icon_index = 0;
+    UINT flags = 0;
+    hr = extract->GetIconLocation(0, icon_file, MAX_PATH, &icon_index, &flags);
+    HICON result = nullptr;
+    if (hr == S_OK)
+    {
+        int32_t requested_size = size_px;
+        if (requested_size < 64)
+        {
+            requested_size = 64;
+        }
+        if (requested_size > 256)
+        {
+            requested_size = 256;
+        }
+
+        HICON large_icon = nullptr;
+        HICON small_icon = nullptr;
+        HRESULT extract_hr = extract->Extract(icon_file, icon_index, &large_icon, &small_icon,
+                                              MAKELONG(requested_size, 16));
+        if (small_icon != nullptr)
+        {
+            DestroyIcon(small_icon);
+        }
+        if (extract_hr == S_OK && large_icon != nullptr)
+        {
+            result = large_icon;
+        }
+        else
+        {
+            if (large_icon != nullptr)
+            {
+                DestroyIcon(large_icon);
+            }
+            if (extract_hr == S_FALSE && (flags & GIL_NOTFILENAME) == 0 && icon_file[0] != 0)
+            {
+                result = reach_icon_from_extract_icon(icon_file, size_px, icon_index);
+            }
+        }
+    }
+
+    extract->Release();
+    return result;
+}
+
 uint64_t reach_windows_icon_load_resource_ref(const wchar_t *resource_ref, int32_t size_px)
 {
     if (resource_ref == nullptr || resource_ref[0] == 0)
@@ -463,6 +531,12 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     if (indexed)
     {
         hicon = reach_icon_from_extract_icon(icon_path, request->size_px, icon_index);
+        icon_id = reach_windows_icon_id_from_hicon(hicon);
+    }
+
+    if (icon_id == 0)
+    {
+        hicon = reach_icon_from_apps_folder_extract_icon(icon_path, request->size_px);
         icon_id = reach_windows_icon_id_from_hicon(hicon);
     }
 

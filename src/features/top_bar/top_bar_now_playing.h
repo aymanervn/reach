@@ -14,6 +14,7 @@ typedef struct reach_top_bar_now_playing_model
     uint16_t artist[260];
     uint16_t line[260];
     uint16_t source_app_user_model_id[REACH_APPLICATION_TEXT_CAPACITY];
+    uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY];
     uint64_t cover_image_id;
     reach_color cover_accent;
     reach_media_playback_state playback;
@@ -115,6 +116,7 @@ int32_t reach_top_bar_now_playing_idle_glyph_rect(const reach_top_bar_now_playin
                                                   float dpi_scale, reach_rect_f32 *out_rect);
 const uint16_t *
 reach_top_bar_now_playing_source_app_user_model_id(const reach_top_bar_now_playing *now_playing);
+const uint16_t *reach_top_bar_now_playing_icon_ref(const reach_top_bar_now_playing *now_playing);
 
 reach_result reach_top_bar_now_playing_append_render_commands(
     reach_top_bar_now_playing *now_playing, const reach_top_bar_now_playing_render_context *ctx,

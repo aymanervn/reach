@@ -26,6 +26,7 @@ extern "C"
         uint16_t title[260];
         uint16_t artist[260];
         uint16_t source_app_user_model_id[REACH_APPLICATION_TEXT_CAPACITY];
+        uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY];
         reach_media_playback_state playback;
         int32_t previous_enabled;
         int32_t play_pause_enabled;

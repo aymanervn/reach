@@ -7,12 +7,10 @@
 #include <string.h>
 #include <new>
 
-static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 14.0f;
+static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 12.0f;
 static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 16.0f;
 static const float REACH_NOW_PLAYING_ICON_TEXT_GAP_DP = 5.0f;
 static const float REACH_NOW_PLAYING_MAX_TEXT_DP = 220.0f;
-static const float REACH_NOW_PLAYING_RIGHT_PAD_DP = 10.0f;
-static const float REACH_NOW_PLAYING_CONTROLS_EXTRA_DP = 62.0f;
 static const float REACH_NOW_PLAYING_CONTROLS_GAP_DP = 6.0f;
 static const float REACH_NOW_PLAYING_PREV_OFFSET_DP = 2.0f;
 static const float REACH_NOW_PLAYING_PREV_SIZE_DP = 9.0f;
@@ -20,6 +18,9 @@ static const float REACH_NOW_PLAYING_PLAY_OFFSET_DP = 20.0f;
 static const float REACH_NOW_PLAYING_PLAY_SIZE_DP = 12.0f;
 static const float REACH_NOW_PLAYING_NEXT_OFFSET_DP = 42.0f;
 static const float REACH_NOW_PLAYING_NEXT_SIZE_DP = 9.0f;
+static const float REACH_NOW_PLAYING_CONTROLS_EXTRA_DP = REACH_NOW_PLAYING_CONTROLS_GAP_DP +
+                                                         REACH_NOW_PLAYING_NEXT_OFFSET_DP +
+                                                         REACH_NOW_PLAYING_NEXT_SIZE_DP;
 static const wchar_t REACH_NOW_PLAYING_SEPARATOR[] = L" | ";
 static const wchar_t REACH_NOW_PLAYING_IDLE_LABEL[] = L"Open music app";
 
@@ -159,7 +160,7 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
         float label_w = reach_top_bar_now_playing_measure(
             text_measure, reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_IDLE_LABEL),
             REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL);
-        return text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + label_w;
+        return text_offset + icon_pad + label_w;
     }
     float artist_w = 0.0f;
     float sep_w = 0.0f;
@@ -167,7 +168,7 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
     float text_w = 0.0f;
     reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &sep_w, &title_w,
                                            &text_w);
-    float resting = text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + text_w;
+    float resting = text_offset + icon_pad + text_w;
     return hovered ? resting + REACH_NOW_PLAYING_CONTROLS_EXTRA_DP * scale : resting;
 }
 
@@ -201,7 +202,7 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
             reach_top_bar_now_playing_rect(bounds.x + icon_pad, bounds.y + icon_pad, glyph, glyph);
         float text_offset = icon_pad + glyph + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
         float text_x = bounds.x + text_offset;
-        float text_w = bounds.width - text_offset - REACH_NOW_PLAYING_RIGHT_PAD_DP * scale;
+        float text_w = bounds.width - text_offset - icon_pad;
         if (text_w > 0.0f)
         {
             layout.text = reach_top_bar_now_playing_rect(text_x, bounds.y, text_w, bounds.height);
@@ -224,10 +225,10 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
     layout.separator_width = sep_w;
     layout.title_width = title_w;
     layout.text_advance = text_w;
-    layout.resting_width = text_offset + REACH_NOW_PLAYING_RIGHT_PAD_DP * scale + text_w;
+    layout.resting_width = text_offset + icon_pad + text_w;
 
     float text_x = bounds.x + text_offset;
-    float max_avail = bounds.width - text_offset - REACH_NOW_PLAYING_RIGHT_PAD_DP * scale;
+    float max_avail = bounds.width - text_offset - icon_pad;
     float clamped_text_w = text_w < max_avail ? text_w : (max_avail > 0.0f ? max_avail : 0.0f);
     layout.text = reach_top_bar_now_playing_rect(text_x, bounds.y, clamped_text_w, bounds.height);
 
@@ -532,6 +533,7 @@ void reach_top_bar_now_playing_sync(reach_top_bar_now_playing *now_playing,
     reach_copy_utf16(next.artist, 260, snapshot.artist);
     reach_copy_utf16(next.source_app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
                      snapshot.source_app_user_model_id);
+    reach_copy_utf16(next.icon_ref, REACH_APPLICATION_TEXT_CAPACITY, snapshot.icon_ref);
     next.cover_image_id = snapshot.cover_image_id;
     next.cover_accent = snapshot.cover_accent;
     next.playback = snapshot.playback;
@@ -645,6 +647,13 @@ reach_top_bar_now_playing_source_app_user_model_id(const reach_top_bar_now_playi
 {
     return now_playing != nullptr && now_playing->model.source_app_user_model_id[0] != 0
                ? now_playing->model.source_app_user_model_id
+               : nullptr;
+}
+
+const uint16_t *reach_top_bar_now_playing_icon_ref(const reach_top_bar_now_playing *now_playing)
+{
+    return now_playing != nullptr && now_playing->model.icon_ref[0] != 0
+               ? now_playing->model.icon_ref
                : nullptr;
 }
 

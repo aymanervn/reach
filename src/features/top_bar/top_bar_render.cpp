@@ -744,36 +744,18 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     now_playing.animate_text = ctx->retained_supported && !top_bar->state.visibility.target_hidden;
     now_playing.surface_chip_background =
         profile.chip_background == REACH_TOP_BAR_CHIP_SURFACE ? 1 : 0;
-    const uint16_t *media_aumid = reach_top_bar_now_playing_source_app_user_model_id(
-        reach_top_bar_now_playing_subfeature(top_bar));
-    if (media_aumid != nullptr && media_aumid[0] != 0 && reach_top_bar_icons(top_bar) != nullptr)
+    const uint16_t *media_icon_ref =
+        reach_top_bar_now_playing_icon_ref(reach_top_bar_now_playing_subfeature(top_bar));
+    if (media_icon_ref != nullptr && media_icon_ref[0] != 0 &&
+        reach_top_bar_icons(top_bar) != nullptr)
     {
-        uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY] = {};
-        const wchar_t *w = reinterpret_cast<const wchar_t *>(media_aumid);
-        const wchar_t *underscore = wcschr(w, L'_');
-        const wchar_t *bang = wcschr(w, L'!');
-        if (underscore != nullptr && bang != nullptr && underscore < bang)
+        int32_t mono_px = (int32_t)(12.0f * input.dpi_scale + 0.5f);
+        if (mono_px < 12)
         {
-            wchar_t shell_ref[REACH_APPLICATION_TEXT_CAPACITY] = {};
-            if (swprintf_s(shell_ref, REACH_APPLICATION_TEXT_CAPACITY, L"shell:AppsFolder\\%ls",
-                           w) > 0)
-            {
-                reach_copy_utf16(icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
-                                 reinterpret_cast<const uint16_t *>(shell_ref));
-            }
+            mono_px = 12;
         }
-        else
-        {
-            reach_copy_utf16(icon_ref, REACH_APPLICATION_TEXT_CAPACITY, media_aumid);
-        }
-        if (icon_ref[0] != 0)
-        {
-            int32_t mono_px = (int32_t)(14.0f * input.dpi_scale + 0.5f);
-            if (mono_px < 14)
-                mono_px = 14;
-            now_playing.app_icon_id =
-                reach_icon_service_get_monochrome(reach_top_bar_icons(top_bar), icon_ref, mono_px);
-        }
+        now_playing.app_icon_id = reach_icon_service_get_monochrome(reach_top_bar_icons(top_bar),
+                                                                    media_icon_ref, mono_px);
     }
     result = reach_top_bar_now_playing_append_render_commands(
         reach_top_bar_now_playing_subfeature(top_bar), &now_playing, out_commands);
