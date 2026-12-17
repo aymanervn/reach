@@ -54,6 +54,9 @@ IDI_ICON1 ICON DISCARDABLE "favicon.ico"
 250 RCDATA "quick_settings/arrow_right.svg"
 252 RCDATA "top_bar/reach.svg"
 253 RCDATA "clipboard/disk.svg"
+254 RCDATA "launcher/return.svg"
+255 RCDATA "launcher/tab.svg"
+256 RCDATA "launcher/shift.svg"
 
 #include "fonts.rc"
 

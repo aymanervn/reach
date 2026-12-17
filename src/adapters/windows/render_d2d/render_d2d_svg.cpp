@@ -114,6 +114,12 @@ static int reach_d2d_vector_icon_resource(uint64_t icon_id)
         return 252;
     case REACH_VECTOR_ICON_DISK:
         return 253;
+    case REACH_VECTOR_ICON_RETURN:
+        return 254;
+    case REACH_VECTOR_ICON_TAB:
+        return 255;
+    case REACH_VECTOR_ICON_SHIFT:
+        return 256;
     default:
         return 0;
     }

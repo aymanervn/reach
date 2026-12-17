@@ -56,6 +56,23 @@ static float reach_launcher_key_cap_width(const reach_launcher_render_input *inp
     return width > min_w ? width : min_w;
 }
 
+static const float reach_launcher_icon_cap_width_dp = 22.0f;
+static const float reach_launcher_key_cap_icon_dp = REACH_TEXT_SIZE_XSMALL;
+
+static float reach_launcher_icon_key_cap_width(const reach_launcher_render_input *input)
+{
+    return reach_launcher_scale(input, reach_launcher_icon_cap_width_dp);
+}
+
+static float reach_launcher_combo_icon_key_cap_width(const reach_launcher_render_input *input,
+                                                     const uint16_t *prefix, float label_size)
+{
+    float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
+    float text_w = ceilf(reach_text_width_or_estimate(
+        &input->text_measure, prefix, label_size * scale, REACH_TEXT_WEIGHT_DEMIBOLD, 0.58f));
+    return (10.0f + 4.0f + reach_launcher_key_cap_icon_dp) * scale + text_w;
+}
+
 struct reach_launcher_completion_hint
 {
     float cap_x;
@@ -64,15 +81,13 @@ struct reach_launcher_completion_hint
     float caption_width;
 };
 
-static const uint16_t *const reach_launcher_completion_cap = (const uint16_t *)L"Tab";
 static const uint16_t *const reach_launcher_completion_caption = (const uint16_t *)L"complete";
 
 static reach_launcher_completion_hint
 reach_launcher_completion_hint_at(const reach_launcher_render_input *input)
 {
     reach_launcher_completion_hint hint = {};
-    hint.cap_width =
-        reach_launcher_key_cap_width(input, reach_launcher_completion_cap, REACH_TEXT_SIZE_XSMALL);
+    hint.cap_width = reach_launcher_icon_key_cap_width(input);
     hint.caption_width = ceilf(reach_text_width_or_estimate(
         &input->text_measure, reach_launcher_completion_caption,
         reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL), REACH_TEXT_WEIGHT_NORMAL, 0.55f));
@@ -123,6 +138,72 @@ static void reach_launcher_push_key_cap(const reach_launcher_render_input *input
     text.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
     reach_copy_utf16(text.text, 260, label);
     reach_render_command_buffer_push(commands, &text);
+}
+
+static void reach_launcher_push_icon_key_cap(const reach_launcher_render_input *input,
+                                             reach_render_command_buffer *commands, float x,
+                                             float center_y, uint32_t icon_id, float cap_width)
+{
+    float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
+    float height = 18.0f * scale;
+    reach_rect_f32 rect = {x, center_y - height * 0.5f, cap_width, height};
+
+    reach_render_command bg = {};
+    bg.type = REACH_RENDER_COMMAND_RECT;
+    bg.rect = rect;
+    bg.radius = height * 0.5f;
+    bg.color = input->theme->fill.secondary;
+    reach_render_command_buffer_push(commands, &bg);
+
+    float glyph = reach_launcher_key_cap_icon_dp * scale;
+    reach_render_command icon = {};
+    icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+    icon.rect = {rect.x + (rect.width - glyph) * 0.5f, rect.y + (rect.height - glyph) * 0.5f, glyph,
+                 glyph};
+    icon.icon_id = icon_id;
+    icon.color = input->theme->text.primary;
+    reach_render_command_buffer_push(commands, &icon);
+}
+
+static void reach_launcher_push_combo_icon_key_cap(const reach_launcher_render_input *input,
+                                                   reach_render_command_buffer *commands, float x,
+                                                   float center_y, const uint16_t *prefix,
+                                                   uint32_t icon_id, float cap_width,
+                                                   float label_size)
+{
+    float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
+    float height = 18.0f * scale;
+    reach_rect_f32 rect = {x, center_y - height * 0.5f, cap_width, height};
+
+    reach_render_command bg = {};
+    bg.type = REACH_RENDER_COMMAND_RECT;
+    bg.rect = rect;
+    bg.radius = height * 0.5f;
+    bg.color = input->theme->fill.secondary;
+    reach_render_command_buffer_push(commands, &bg);
+
+    float pad = 5.0f * scale;
+    float glyph = reach_launcher_key_cap_icon_dp * scale;
+    float gap = 4.0f * scale;
+    float text_w = fmaxf(0.0f, rect.width - pad * 2.0f - glyph - gap);
+
+    reach_render_command text = {};
+    text.type = REACH_RENDER_COMMAND_TEXT;
+    text.rect = {rect.x + pad, rect.y, text_w, rect.height};
+    text.color = input->theme->text.primary;
+    text.text_size = label_size * scale;
+    text.text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+    text.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
+    reach_copy_utf16(text.text, 260, prefix);
+    reach_render_command_buffer_push(commands, &text);
+
+    reach_render_command icon = {};
+    icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+    icon.rect = {rect.x + rect.width - pad - glyph, rect.y + (rect.height - glyph) * 0.5f, glyph,
+                 glyph};
+    icon.icon_id = icon_id;
+    icon.color = input->theme->text.primary;
+    reach_render_command_buffer_push(commands, &icon);
 }
 
 static void reach_launcher_push_completion(const reach_launcher_render_input *input,
@@ -306,9 +387,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         float center_y =
             (layout->search_box.y - layout->bounds.y) + layout->search_box.height * 0.5f;
         float caption_h = reach_launcher_scale(input, 18.0f);
-        reach_launcher_push_key_cap(input, out_commands, hint.cap_x, center_y,
-                                    reach_launcher_completion_cap, hint.cap_width,
-                                    REACH_TEXT_SIZE_XSMALL);
+        reach_launcher_push_icon_key_cap(input, out_commands, hint.cap_x, center_y,
+                                         REACH_VECTOR_ICON_TAB, hint.cap_width);
         command = {};
         command.type = REACH_RENDER_COMMAND_TEXT;
         command.rect = {hint.caption_x, center_y - caption_h * 0.5f, hint.caption_width, caption_h};
@@ -567,10 +647,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             float open_caption_x = 0.0f;
             if (selected && input->has_selection)
             {
-                const uint16_t *return_glyph = (const uint16_t *)L"\u21B5";
                 const uint16_t *open_label = (const uint16_t *)L"Open";
-                open_cap_width =
-                    reach_launcher_key_cap_width(input, return_glyph, REACH_TEXT_SIZE_MEDIUM);
+                open_cap_width = reach_launcher_icon_key_cap_width(input);
                 open_caption_width = ceilf(
                     reach_text_width_or_estimate(&input->text_measure, open_label,
                                                  reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL),
@@ -635,9 +713,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 command.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
                 reach_copy_utf16(command.text, 260, (const uint16_t *)L"Open");
                 reach_render_command_buffer_push(out_commands, &command);
-                reach_launcher_push_key_cap(input, out_commands, open_cap_x, center_y,
-                                            (const uint16_t *)L"\u21B5", open_cap_width,
-                                            REACH_TEXT_SIZE_MEDIUM);
+                reach_launcher_push_icon_key_cap(input, out_commands, open_cap_x, center_y,
+                                                 REACH_VECTOR_ICON_RETURN, open_cap_width);
             }
             result = reach_render_retain_commands(out_commands, first, row_id + 7, content_id,
                                                   &row.opacity, &offset);
@@ -727,17 +804,12 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             if (result != REACH_OK)
                 return result;
 
-            auto push_footer_item = [&](float &cursor_x, const wchar_t *cap, const wchar_t *caption)
+            auto push_footer_caption = [&](float &cursor_x, const wchar_t *caption)
             {
-                const uint16_t *cap_u16 = reinterpret_cast<const uint16_t *>(cap);
                 const uint16_t *caption_u16 = reinterpret_cast<const uint16_t *>(caption);
-                float cap_w = reach_launcher_key_cap_width(input, cap_u16, REACH_TEXT_SIZE_XSMALL);
                 float caption_w = ceilf(
                     reach_text_width_or_estimate(&input->text_measure, caption_u16, caption_size,
                                                  REACH_TEXT_WEIGHT_NORMAL, 0.55f));
-                reach_launcher_push_key_cap(input, out_commands, cursor_x, center_y, cap_u16, cap_w,
-                                            REACH_TEXT_SIZE_XSMALL);
-                cursor_x += cap_w + gap;
                 command = {};
                 command.type = REACH_RENDER_COMMAND_TEXT;
                 command.rect = {cursor_x, center_y - caption_h * 0.5f, caption_w, caption_h};
@@ -750,10 +822,45 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 cursor_x += caption_w + item_gap;
             };
 
+            auto push_footer_item = [&](float &cursor_x, const wchar_t *cap, const wchar_t *caption)
+            {
+                const uint16_t *cap_u16 = reinterpret_cast<const uint16_t *>(cap);
+                float cap_w = reach_launcher_key_cap_width(input, cap_u16, REACH_TEXT_SIZE_XSMALL);
+                reach_launcher_push_key_cap(input, out_commands, cursor_x, center_y, cap_u16, cap_w,
+                                            REACH_TEXT_SIZE_XSMALL);
+                cursor_x += cap_w + gap;
+                push_footer_caption(cursor_x, caption);
+            };
+
+            auto push_footer_icon_item =
+                [&](float &cursor_x, uint32_t icon_id, const wchar_t *caption)
+            {
+                float cap_w = reach_launcher_icon_key_cap_width(input);
+                reach_launcher_push_icon_key_cap(input, out_commands, cursor_x, center_y, icon_id,
+                                                 cap_w);
+                cursor_x += cap_w + gap;
+                push_footer_caption(cursor_x, caption);
+            };
+
+            auto push_footer_combo_icon_item = [&](float &cursor_x, const wchar_t *prefix,
+                                                   uint32_t icon_id, const wchar_t *caption)
+            {
+                const uint16_t *prefix_u16 = reinterpret_cast<const uint16_t *>(prefix);
+                float cap_w = reach_launcher_combo_icon_key_cap_width(input, prefix_u16,
+                                                                      REACH_TEXT_SIZE_XSMALL);
+                reach_launcher_push_combo_icon_key_cap(input, out_commands, cursor_x, center_y,
+                                                       prefix_u16, icon_id, cap_w,
+                                                       REACH_TEXT_SIZE_XSMALL);
+                cursor_x += cap_w + gap;
+                push_footer_caption(cursor_x, caption);
+            };
+
             float cursor_x = border_thickness + reach_launcher_scale(input, 22.0f);
-            push_footer_item(cursor_x, L"Ctrl \u21B5", L"Open folder");
+            push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_RETURN,
+                                        L"Open folder");
+            push_footer_icon_item(cursor_x, REACH_VECTOR_ICON_SHIFT, L"Open as admin");
             push_footer_item(cursor_x, L"Alt", L"Show paths");
-            push_footer_item(cursor_x, L"Ctrl Tab", L"Category");
+            push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_TAB, L"Category");
 
             const uint16_t *esc_u16 = (const uint16_t *)L"Esc";
             const uint16_t *close_u16 = (const uint16_t *)L"Close";

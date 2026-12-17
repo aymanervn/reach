@@ -119,24 +119,28 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     out_layout->envelope_bounds.height =
         envelope_height + reach_scale(REACH_LAUNCHER_BOUNCE_HEADROOM_DP, scale);
 
-    float search_icon_padding_x = reach_scale(22.0f, scale);
+    float search_right_padding_x = reach_scale(22.0f, scale);
     float search_text_padding_y = reach_scale(8.0f, scale);
     float search_icon_size = reach_scale(22.0f, scale);
+    float search_icon_pad = (search_content_height - search_icon_size) * 0.5f;
+    if (search_icon_pad < 0.0f)
+    {
+        search_icon_pad = 0.0f;
+    }
     out_layout->search_icon.width = search_icon_size;
     out_layout->search_icon.height = search_icon_size;
-    out_layout->search_icon.x = out_layout->search_box.x + border_thickness + search_icon_padding_x;
-    out_layout->search_icon.y = out_layout->search_box.y + border_thickness +
-                                (search_content_height - search_icon_size) * 0.5f;
+    out_layout->search_icon.x = out_layout->search_box.x + border_thickness + search_icon_pad;
+    out_layout->search_icon.y = out_layout->search_box.y + border_thickness + search_icon_pad;
     float textbox_inset = reach_scale(REACH_TEXT_SIZE_XLARGE * REACH_TEXTBOX_INSET_RATIO, scale);
     out_layout->search_text_input.x =
-        out_layout->search_box.x + border_thickness + reach_scale(58.0f, scale) - textbox_inset;
+        out_layout->search_icon.x + search_icon_size + reach_scale(14.0f, scale) - textbox_inset;
     out_layout->search_text_input.y =
         out_layout->search_box.y + border_thickness + search_text_padding_y;
     float suggestion_icon_size = reach_scale(19.0f, scale);
     out_layout->search_suggestion_icon.width = suggestion_icon_size;
     out_layout->search_suggestion_icon.height = suggestion_icon_size;
     out_layout->search_suggestion_icon.x = out_layout->search_box.x + border_thickness +
-                                           search_content_width - search_icon_padding_x -
+                                           search_content_width - search_right_padding_x -
                                            suggestion_icon_size;
     out_layout->search_suggestion_icon.y = out_layout->search_box.y + border_thickness +
                                            (search_content_height - suggestion_icon_size) * 0.5f;
