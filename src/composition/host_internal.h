@@ -22,7 +22,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/now_playing.h"
-#include "reach/services/top_bar_tone.h"
+#include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
 #include "reach/services/monitor_topology.h"
 #include "reach/services/search.h"
@@ -121,7 +121,8 @@ enum reach_surface_redraw_reason
     REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED = 1u << 2,
     REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED = 1u << 3,
     REACH_SURFACE_REDRAW_CLOCK = 1u << 4,
-    REACH_SURFACE_REDRAW_INPUT_LANGUAGE = 1u << 5
+    REACH_SURFACE_REDRAW_INPUT_LANGUAGE = 1u << 5,
+    REACH_SURFACE_REDRAW_WALLPAPER_TONE = 1u << 6
 };
 
 typedef enum reach_edge_reveal_anchor
@@ -190,6 +191,7 @@ typedef struct reach_feature_dependencies
     const reach_screen_capture_port *screen_capture;
     reach_config_service *config;
     reach_recycle_bin *recycle_bin;
+    reach_wallpaper_tone_service *wallpaper_tone;
 } reach_feature_dependencies;
 
 typedef struct reach_feature_lifecycle_ops
@@ -213,8 +215,7 @@ typedef enum reach_feature_notification_kind
     REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED = 9,
     REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED = 10,
     REACH_FEATURE_NOTIFICATION_POPUPS_CLOSED = 11,
-    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12,
-    REACH_FEATURE_NOTIFICATION_WALLPAPER_TONE_CHANGED = 13
+    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12
 } reach_feature_notification_kind;
 
 typedef struct reach_feature_notification
@@ -234,7 +235,6 @@ typedef struct reach_feature_notification
     const reach_config_snapshot *config;
     reach_app_launch_failure app_launch_failure;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
-    reach_top_bar_tone wallpaper_tone;
 } reach_feature_notification;
 
 typedef struct reach_feature_render_resource
@@ -725,7 +725,7 @@ struct reach_host
     reach_system_controls_port system_controls;
     reach_media_controls_port media_controls;
     reach_now_playing_service *now_playing_service;
-    reach_top_bar_tone_service *top_bar_tone_service;
+    reach_wallpaper_tone_service *wallpaper_tone_service;
 
     double popup_hook_reassert_seconds;
     int32_t high_refresh_rate;
@@ -996,8 +996,6 @@ void reach_host_reload_wallpaper(reach_host *host, int32_t force);
 void reach_host_apply_ui_font(reach_host *host, int32_t bundled_font);
 
 void reach_host_apply_display_config(reach_host *host, const reach_config_snapshot *snapshot);
-void reach_host_sync_wallpaper_tone(reach_host *host);
-void reach_host_sync_wallpaper_tone_strip(reach_host *host);
 void reach_host_set_light_theme(reach_host *host, int32_t light_theme);
 void reach_host_take_keyboard_focus(reach_host *host, reach_feature_runtime *runtime);
 

@@ -396,11 +396,11 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
-    case REACH_WM_TOP_BAR_TONE_CHANGED:
+    case REACH_WM_WALLPAPER_TONE_CHANGED:
         if (window != nullptr)
         {
             reach_ui_event event = {};
-            event.type = REACH_UI_EVENT_TOP_BAR_TONE_CHANGED;
+            event.type = REACH_UI_EVENT_WALLPAPER_TONE_CHANGED;
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
@@ -433,10 +433,24 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         return 0;
     }
     case WM_WTSSESSION_CHANGE:
-        if (wparam == WTS_SESSION_UNLOCK)
+        if (wparam == WTS_SESSION_LOCK)
+        {
+            if (window != nullptr)
+            {
+                reach_ui_event event = {};
+                event.type = REACH_UI_EVENT_SESSION_LOCKED;
+                reach_platform_window_queue_event(window, &event);
+            }
+        }
+        else if (wparam == WTS_SESSION_UNLOCK)
         {
             reach_windows_render_device_hint(REACH_RENDER_DEVICE_HINT_UNLOCK);
-            reach_windows_notify_session_unlocked();
+            if (window != nullptr)
+            {
+                reach_ui_event event = {};
+                event.type = REACH_UI_EVENT_SESSION_UNLOCKED;
+                reach_platform_window_queue_event(window, &event);
+            }
         }
         return 0;
     case WM_POWERBROADCAST:
@@ -1357,8 +1371,8 @@ static reach_result reach_platform_window_post_event(reach_platform_window *wind
     case REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED:
         message = REACH_WM_INPUT_LANGUAGE_CHANGED;
         break;
-    case REACH_UI_EVENT_TOP_BAR_TONE_CHANGED:
-        message = REACH_WM_TOP_BAR_TONE_CHANGED;
+    case REACH_UI_EVENT_WALLPAPER_TONE_CHANGED:
+        message = REACH_WM_WALLPAPER_TONE_CHANGED;
         break;
     default:
         return REACH_INVALID_ARGUMENT;

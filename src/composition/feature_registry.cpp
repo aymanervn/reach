@@ -62,6 +62,8 @@ static reach_result reach_feature_attach_top_bar(void *capsule,
                                      dependencies != nullptr ? dependencies->app_control : nullptr);
     reach_top_bar_attach_status(top_bar,
                                 dependencies != nullptr ? dependencies->system_status : nullptr);
+    reach_top_bar_attach_wallpaper_tone(
+        top_bar, dependencies != nullptr ? dependencies->wallpaper_tone : nullptr);
     return REACH_OK;
 }
 
@@ -354,13 +356,10 @@ static void reach_feature_notify_top_bar(void *capsule,
         return;
     }
 
-    if (notification->kind == REACH_FEATURE_NOTIFICATION_WALLPAPER_TONE_CHANGED)
+    if (notification->kind == REACH_FEATURE_NOTIFICATION_ICONS_RETAIN)
     {
-        if (reach_top_bar_set_transparent_tone(static_cast<reach_top_bar *>(capsule),
-                                               notification->wallpaper_tone))
-        {
-            out->redraw = 1;
-        }
+        reach_top_bar_touch_icons(static_cast<reach_top_bar *>(capsule), notification->icon_size_px,
+                                  notification->dpi_scale);
         return;
     }
     if (notification->kind == REACH_FEATURE_NOTIFICATION_SYSTEM_STATS_CHANGED)
@@ -391,6 +390,12 @@ static void reach_feature_notify_top_bar(void *capsule,
     {
         out->redraw = 1;
         out->relayout = 1;
+        out->request_update = 1;
+    }
+    if (reach_top_bar_apply_transparent_text(top_bar,
+                                             notification->config->top_bar_transparent_text))
+    {
+        out->redraw = 1;
         out->request_update = 1;
     }
     if (reach_top_bar_apply_icon_only(top_bar, notification->config->top_bar_icon_only))
@@ -1574,7 +1579,8 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
             definition.surface.redraw_on =
                 REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
-                REACH_SURFACE_REDRAW_CLOCK | REACH_SURFACE_REDRAW_INPUT_LANGUAGE;
+                REACH_SURFACE_REDRAW_CLOCK | REACH_SURFACE_REDRAW_INPUT_LANGUAGE |
+                REACH_SURFACE_REDRAW_WALLPAPER_TONE;
             definition.layout.priority = 35;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_TOP;
             return definition;

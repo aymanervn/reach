@@ -23,6 +23,45 @@ reach_top_bar_state *reach_top_bar_state_mut(reach_top_bar *top_bar)
     return top_bar != nullptr ? &top_bar->state : nullptr;
 }
 
+static reach_wallpaper_tone_mode
+reach_top_bar_resolved_tone_mode(reach_config_top_bar_style style,
+                                 reach_config_top_bar_transparent_text transparent_text)
+{
+    if (style != REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT)
+    {
+        return REACH_WALLPAPER_TONE_MODE_DISABLED;
+    }
+    if (transparent_text == REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_LIGHT)
+    {
+        return REACH_WALLPAPER_TONE_MODE_LIGHT_TEXT;
+    }
+    if (transparent_text == REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK)
+    {
+        return REACH_WALLPAPER_TONE_MODE_DARK_TEXT;
+    }
+    return REACH_WALLPAPER_TONE_MODE_AUTO;
+}
+
+static void reach_top_bar_sync_wallpaper_tone_mode(reach_top_bar *top_bar)
+{
+    if (top_bar != nullptr && top_bar->wallpaper_tone != nullptr)
+    {
+        reach_wallpaper_tone_service_set_mode(
+            top_bar->wallpaper_tone, reach_top_bar_resolved_tone_mode(
+                                         top_bar->state.style, top_bar->state.transparent_text));
+    }
+}
+
+static void reach_top_bar_sync_wallpaper_tone_visibility(reach_top_bar *top_bar)
+{
+    if (top_bar != nullptr && top_bar->wallpaper_tone != nullptr)
+    {
+        reach_wallpaper_tone_service_set_suspended(top_bar->wallpaper_tone,
+                                                   REACH_WALLPAPER_TONE_SUSPEND_SURFACE_HIDDEN,
+                                                   top_bar->state.visibility.target_hidden);
+    }
+}
+
 int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_style style,
                                    reach_config_top_bar_mode mode)
 {
@@ -36,9 +75,11 @@ int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_
     int32_t changed = top_bar->state.style != style || top_bar->state.mode != mode;
     top_bar->state.style = style;
     top_bar->state.mode = mode;
+    reach_top_bar_sync_wallpaper_tone_mode(top_bar);
     if (changed)
     {
         reach_bar_visibility_reset(&top_bar->state.visibility);
+        reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
         if (mode == REACH_CONFIG_TOP_BAR_MODE_STATIC)
         {
             reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_Y],
@@ -47,6 +88,20 @@ int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_
         reach_top_bar_window_push_release(top_bar->window_push);
         reach_top_bar_invalidate_trespass(top_bar);
     }
+    return changed;
+}
+
+int32_t reach_top_bar_apply_transparent_text(reach_top_bar *top_bar,
+                                             reach_config_top_bar_transparent_text transparent_text)
+{
+    if (top_bar == nullptr || transparent_text < REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO ||
+        transparent_text > REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK)
+    {
+        return 0;
+    }
+    int32_t changed = top_bar->state.transparent_text != transparent_text;
+    top_bar->state.transparent_text = transparent_text;
+    reach_top_bar_sync_wallpaper_tone_mode(top_bar);
     return changed;
 }
 
@@ -189,6 +244,36 @@ void reach_top_bar_attach_status(reach_top_bar *top_bar, reach_system_status *st
     if (top_bar != nullptr)
     {
         top_bar->status = status;
+    }
+}
+
+void reach_top_bar_attach_wallpaper_tone(reach_top_bar *top_bar,
+                                         reach_wallpaper_tone_service *wallpaper_tone)
+{
+    if (top_bar != nullptr)
+    {
+        top_bar->wallpaper_tone = wallpaper_tone;
+        reach_top_bar_sync_wallpaper_tone_mode(top_bar);
+        reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
+    }
+}
+
+void reach_top_bar_touch_icons(reach_top_bar *top_bar, int32_t icon_size_px, float dpi_scale)
+{
+    if (top_bar == nullptr || top_bar->icons == nullptr)
+    {
+        return;
+    }
+    if (top_bar->state.current_app_icon_ref[0] != 0)
+    {
+        reach_icon_service_touch(top_bar->icons, top_bar->state.current_app_icon_ref, icon_size_px);
+    }
+    const uint16_t *media_icon_ref =
+        reach_top_bar_now_playing_icon_ref(top_bar->now_playing_subfeature);
+    if (media_icon_ref != nullptr && media_icon_ref[0] != 0)
+    {
+        reach_icon_service_touch_monochrome(top_bar->icons, media_icon_ref,
+                                            reach_top_bar_now_playing_icon_size_px(dpi_scale));
     }
 }
 
@@ -475,6 +560,11 @@ static float reach_top_bar_height(reach_config_top_bar_style style, float dpi_sc
                   (dpi_scale > 0.0f ? dpi_scale : 1.0f));
 }
 
+static float reach_top_bar_content_height(float dpi_scale)
+{
+    return roundf(reach_top_bar_content_height_dp * (dpi_scale > 0.0f ? dpi_scale : 1.0f));
+}
+
 static float reach_top_bar_stats_slot_advance(const reach_text_measure_port *measure,
                                               const uint16_t *text, const uint16_t *widest,
                                               float text_size, int32_t text_weight)
@@ -576,6 +666,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         reach_top_bar_style_profile_for(top_bar->state.style);
     const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     const float height = reach_top_bar_height(top_bar->state.style, scale);
+    const float content_height = reach_top_bar_content_height(scale);
     reach_top_bar_layout *layout = &top_bar->state.layout;
 
     *layout = {};
@@ -585,6 +676,28 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     layout->bounds.height = height;
     layout->app_clearance = profile.app_clearance * scale;
 
+    if (top_bar->wallpaper_tone != nullptr && ctx->monitor_bounds.width > 0.0f &&
+        ctx->monitor_bounds.height > 0.0f)
+    {
+        const reach_top_bar_style_profile transparent_profile =
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
+        int32_t strip_top = static_cast<int32_t>(
+            lroundf(ctx->monitor_bounds.y + transparent_profile.screen_gap * scale));
+        int32_t strip_h = static_cast<int32_t>(
+            lroundf(reach_top_bar_height(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT, scale)));
+        if (strip_h < 1)
+        {
+            strip_h = 1;
+        }
+        reach_wallpaper_strip strip = {
+            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x)),
+            strip_top,
+            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x + ctx->monitor_bounds.width)),
+            strip_top + strip_h,
+        };
+        reach_wallpaper_tone_service_set_strip(top_bar->wallpaper_tone, strip);
+    }
+
     if (height <= 0.0f || layout->bounds.width <= 0.0f)
     {
         return;
@@ -593,7 +706,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     const float edge_inset = profile.edge_inset * scale;
     const float pill_gap = metrics.pill_gap * scale;
     const float padding = metrics.pill_padding * scale;
-    const float power_button_size = height * metrics.bar_button_scale;
+    const float power_button_size = content_height * metrics.bar_button_scale;
     const float power_button_width =
         (metrics.reach_icon_size + metrics.reach_icon_padding * 2.0f) * scale;
     const float clock_gap = metrics.clock_gap * scale;
@@ -630,8 +743,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             desired_now_playing_width);
     }
 
-    float now_playing_height = height * metrics.tray_background_scale;
-    float now_playing_top_inset = (height - now_playing_height) * 0.5f;
+    float now_playing_height = content_height * metrics.tray_background_scale;
+    float now_playing_top_inset = fmaxf(0.0f, (height - now_playing_height) * 0.5f);
     float now_playing_right_padding = profile.background == REACH_TOP_BAR_BACKGROUND_SPLIT
                                           ? fmaxf(0.0f, now_playing_top_inset - border_thickness)
                                           : padding;
@@ -658,7 +771,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     reach_top_bar_update_language(top_bar);
 
     float right = layout->bounds.width - edge_inset;
-    float button_size = height * metrics.bar_button_scale;
+    float button_size = content_height * metrics.bar_button_scale;
     const float language_size = metrics.language_text_size * scale;
     const float language_padding = metrics.language_padding * scale;
     float language_width =
@@ -861,17 +974,17 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     right = layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x;
 
     reach_top_bar_sync_tray_items(top_bar);
-    const float tray_slot = height * metrics.tray_icon_scale;
+    const float tray_slot = content_height * metrics.tray_icon_scale;
     const float tray_gap = metrics.tray_icon_gap * scale;
     size_t tray_count = top_bar->state.tray_item_count;
     size_t tray_cells = tray_count + (top_bar->state.tray_overflow ? 1u : 0u);
     float tray_background_padding = tray_cells > 0 ? metrics.tray_background_padding * scale : 0.0f;
-    const float tray_background_height = height * metrics.tray_background_scale;
-    const float tray_background_top_inset = (height - tray_background_height) * 0.5f;
+    const float tray_background_height = content_height * metrics.tray_background_scale;
+    const float tray_background_top_inset = fmaxf(0.0f, (height - tray_background_height) * 0.5f);
     float tray_cells_span =
         tray_cells > 0 ? (float)tray_cells * tray_slot + (float)(tray_cells - 1) * tray_gap : 0.0f;
 
-    const float tray_edge_inset = tray_background_top_inset - border_thickness;
+    const float tray_edge_inset = fmaxf(0.0f, tray_background_top_inset - border_thickness);
 
     float tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
                               tray_cells_span + section_gap * 0.5f;
@@ -929,7 +1042,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     const float current_app_gap = metrics.current_app_gap * scale;
     const float name_size = metrics.current_app_name_text_size * scale;
     float current_app_icon_size = reach_top_bar_has_current_app_icon(top_bar)
-                                      ? height * metrics.current_app_icon_scale
+                                      ? content_height * metrics.current_app_icon_scale
                                       : 0.0f;
     int32_t current_app_icon_only = top_bar->state.icon_only && current_app_icon_size > 0.0f;
     float current_app_icon_gap =
@@ -1139,6 +1252,7 @@ static void reach_top_bar_bar_begin_session(void *capsule)
     if (top_bar != nullptr)
     {
         reach_bar_begin_reveal_session(&top_bar->state.visibility);
+        reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     }
 }
 
@@ -1211,6 +1325,10 @@ reach_top_bar_bar_update_visibility(void *capsule, const reach_bar_visibility_re
     reach_bar_visibility_result result = reach_bar_update_visibility(
         &top_bar->state.visibility, &top_bar->motions[REACH_TOP_BAR_ANIM_Y], &bar_request);
     result.redraw = was_target_hidden != top_bar->state.visibility.target_hidden;
+    if (result.redraw)
+    {
+        reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
+    }
     result.keep_above_windows = reach_bar_keep_above_windows(
         top_bar->state.overlay, request->auto_hide_active, result.reveal_progress);
 
@@ -1303,6 +1421,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
         return;
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
+    reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     reach_top_bar_window_push_release(top_bar->window_push);
     reach_top_bar_invalidate_trespass(top_bar);
     reach_top_bar_now_playing_reset(top_bar->now_playing_subfeature);
@@ -1324,6 +1443,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
         return;
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
+    reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     reach_top_bar_window_push_release(top_bar->window_push);
     reach_top_bar_invalidate_trespass(top_bar);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
@@ -1471,7 +1591,6 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
         out->bar_reveal_policy =
             static_mode ? REACH_FEATURE_BAR_REVEAL_FULLSCREEN : REACH_FEATURE_BAR_REVEAL_ALWAYS;
         out->force_topmost = static_mode;
-        out->shadowless = top_bar->state.style == REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT;
     }
 }
 
@@ -1591,16 +1710,6 @@ static int32_t reach_top_bar_capsule_control_at_point(const void *capsule, int32
         return 0;
     }
     out->valid = 1;
-    return 1;
-}
-
-int32_t reach_top_bar_set_transparent_tone(reach_top_bar *top_bar, reach_top_bar_tone tone)
-{
-    if (top_bar == nullptr || top_bar->state.transparent_tone == tone)
-    {
-        return 0;
-    }
-    top_bar->state.transparent_tone = tone;
     return 1;
 }
 

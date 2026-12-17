@@ -83,6 +83,7 @@ static const reach_theme reach_theme_dark = {
     .shadow = REACH_SHADOW_AMBIENT(5.0f),
 
     .top_bar_text_shadow = REACH_SHADOW_STRONG(REACH_PURE_BLACK(0.85f)),
+    .top_bar_transparent_text_secondary = REACH_DARK_TEXT_TOP_BAR_SECONDARY,
     .top_bar_battery_fill = REACH_GREEN_DEEP(1.0f),
     .top_bar_battery_low_fill = REACH_RED_DEEP(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_DEEP(1.0f),
@@ -138,6 +139,7 @@ static const reach_theme reach_theme_light = {
     .shadow = REACH_SHADOW_AMBIENT(5.0f),
 
     .top_bar_text_shadow = REACH_SHADOW_STRONG(REACH_PURE_WHITE(0.90f)),
+    .top_bar_transparent_text_secondary = REACH_LIGHT_TEXT_TOP_BAR_SECONDARY,
     .top_bar_battery_fill = REACH_GREEN_BRIGHT(1.0f),
     .top_bar_battery_low_fill = REACH_RED_BRIGHT(1.0f),
     .top_bar_battery_saver_fill = REACH_YELLOW_BRIGHT(1.0f),

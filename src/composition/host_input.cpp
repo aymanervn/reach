@@ -18,8 +18,8 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_MEDIA_NEXT || type == REACH_UI_EVENT_VOLUME_UP ||
            type == REACH_UI_EVENT_VOLUME_DOWN || type == REACH_UI_EVENT_VOLUME_MUTE ||
            type == REACH_UI_EVENT_NOW_PLAYING_CHANGED ||
-           type == REACH_UI_EVENT_TOP_BAR_TONE_CHANGED ||
-           type == REACH_UI_EVENT_FEATURE_WORK_READY ||
+           type == REACH_UI_EVENT_WALLPAPER_TONE_CHANGED || type == REACH_UI_EVENT_SESSION_LOCKED ||
+           type == REACH_UI_EVENT_SESSION_UNLOCKED || type == REACH_UI_EVENT_FEATURE_WORK_READY ||
            type == REACH_UI_EVENT_WINDOW_MANIPULATION_CHANGED ||
            type == REACH_UI_EVENT_APP_SWITCH_BEGIN || type == REACH_UI_EVENT_APP_SWITCH_NEXT ||
            type == REACH_UI_EVENT_APP_SWITCH_PREVIOUS || type == REACH_UI_EVENT_APP_SWITCH_COMMIT ||
@@ -928,9 +928,26 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
         return REACH_OK;
     }
 
-    if (event->type == REACH_UI_EVENT_TOP_BAR_TONE_CHANGED)
+    if (event->type == REACH_UI_EVENT_WALLPAPER_TONE_CHANGED)
     {
-        reach_host_sync_wallpaper_tone(host);
+        reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_WALLPAPER_TONE);
+        host->dirty.render = 1;
+        reach_host_request_update(host);
+        return REACH_OK;
+    }
+
+    if (event->type == REACH_UI_EVENT_SESSION_LOCKED)
+    {
+        reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
+                                                   REACH_WALLPAPER_TONE_SUSPEND_SESSION_LOCKED, 1);
+        return REACH_OK;
+    }
+
+    if (event->type == REACH_UI_EVENT_SESSION_UNLOCKED)
+    {
+        reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
+                                                   REACH_WALLPAPER_TONE_SUSPEND_SESSION_LOCKED, 0);
+        reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
         return REACH_OK;
     }
 
@@ -1007,8 +1024,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
     if (event->type == REACH_UI_EVENT_DISPLAY_CHANGED)
     {
         reach_host_invalidate_display_geometry(host);
-        reach_host_sync_wallpaper_tone_strip(host);
-        reach_top_bar_tone_service_request_measure(host->top_bar_tone_service);
+        reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
         return REACH_OK;
     }
 

@@ -14,6 +14,9 @@ static HWND g_workerwHwnd = nullptr;
 static std::mutex g_displayCallbackMutex;
 static void (*g_displayCallback)(void *user) = nullptr;
 static void *g_displayCallbackUser = nullptr;
+static std::mutex g_workerwChildCallbackMutex;
+static void (*g_workerwChildCallback)(void *user, int32_t created) = nullptr;
+static void *g_workerwChildCallbackUser = nullptr;
 static HWINEVENTHOOK g_wpeCreateHook = nullptr;
 static HWINEVENTHOOK g_wpeDestroyHook = nullptr;
 static HPOWERNOTIFY g_powerSavingNotify = nullptr;
@@ -109,6 +112,15 @@ static void reach_explorer_desktop_compat_notify_display_callback(void)
     }
 }
 
+static void reach_explorer_desktop_compat_notify_workerw_child_callback(int32_t created)
+{
+    std::lock_guard<std::mutex> lock(g_workerwChildCallbackMutex);
+    if (g_workerwChildCallback != nullptr)
+    {
+        g_workerwChildCallback(g_workerwChildCallbackUser, created);
+    }
+}
+
 static void reach_explorer_desktop_compat_paint_background(HWND hwnd, HDC dc)
 {
     RECT client = {};
@@ -189,9 +201,10 @@ static LRESULT CALLBACK reach_explorer_desktop_compat_host_proc(HWND hwnd, UINT 
         {
             reach_explorer_desktop_compat_schedule_sync(
                 REACH_EXPLORER_DESKTOP_COMPAT_SYNC_DELAY_MS);
-            if (LOWORD(wparam) == WM_CREATE && hwnd == g_workerwHwnd)
+            if (hwnd == g_workerwHwnd)
             {
-                reach_windows_notify_workerw_child_created();
+                reach_explorer_desktop_compat_notify_workerw_child_callback(
+                    LOWORD(wparam) == WM_CREATE ? 1 : 0);
             }
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -429,6 +442,7 @@ static int32_t reach_explorer_desktop_compat_attach_wallpaper_engine_child(HWND 
     if (GetParent(hwnd) != g_workerwHwnd)
     {
         SetParent(hwnd, g_workerwHwnd);
+        reach_explorer_desktop_compat_notify_workerw_child_callback(1);
         changed = 1;
     }
 
@@ -885,4 +899,12 @@ reach_windows_desktop_compat_set_display_callback(void (*callback_on_worker)(voi
     std::lock_guard<std::mutex> lock(g_displayCallbackMutex);
     g_displayCallback = callback_on_worker;
     g_displayCallbackUser = user;
+}
+
+extern "C" void reach_windows_desktop_compat_set_workerw_child_callback(
+    void (*callback_on_worker)(void *user, int32_t created), void *user)
+{
+    std::lock_guard<std::mutex> lock(g_workerwChildCallbackMutex);
+    g_workerwChildCallback = callback_on_worker;
+    g_workerwChildCallbackUser = user;
 }

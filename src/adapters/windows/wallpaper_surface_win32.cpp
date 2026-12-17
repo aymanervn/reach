@@ -67,6 +67,7 @@ struct reach_wallpaper_render_job
     size_t monitor_index;
     uint32_t generation;
     uint16_t path[260];
+    reach_rect_i32 monitor_bounds;
     int target_width;
     int target_height;
     int32_t hdr_enabled;
@@ -108,6 +109,9 @@ struct reach_wallpaper_surface
     int32_t render_thread_started;
     int32_t render_stop_requested;
     uint32_t last_render_generation;
+    std::mutex frame_callback_mutex;
+    reach_wallpaper_frame_callback frame_callback;
+    void *frame_callback_user;
 };
 
 static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
@@ -298,11 +302,20 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
             result.result = reach_wallpaper_prepare_frame(
                 worker_wic_factory, job.path, job.target_width, job.target_height, job.hdr_enabled,
                 job.sdr_scale, &result.frame);
-            if (result.result == REACH_OK && !result.frame.pixels.empty())
+            if (result.result == REACH_OK && !result.frame.pixels.empty() &&
+                result.frame.width > 0 && result.frame.height > 0)
             {
-                reach_windows_notify_wallpaper_frame(job.monitor, result.frame.width,
-                                                     result.frame.height,
-                                                     result.frame.pixels.data(), result.frame.hdr);
+                std::lock_guard<std::mutex> callback_lock(surface->frame_callback_mutex);
+                if (surface->frame_callback != nullptr)
+                {
+                    reach_wallpaper_frame frame = {};
+                    frame.monitor_bounds = job.monitor_bounds;
+                    frame.width = static_cast<uint32_t>(result.frame.width);
+                    frame.height = static_cast<uint32_t>(result.frame.height);
+                    frame.pixels = result.frame.pixels.data();
+                    frame.hdr = result.frame.hdr;
+                    surface->frame_callback(surface->frame_callback_user, &frame);
+                }
             }
         }
         else
@@ -1327,6 +1340,10 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         job.monitor = monitor;
         job.monitor_index = monitor_index;
         job.generation = monitor->render_generation;
+        job.monitor_bounds.left = static_cast<int32_t>(lroundf(monitor->last_bounds.x));
+        job.monitor_bounds.top = static_cast<int32_t>(lroundf(monitor->last_bounds.y));
+        job.monitor_bounds.right = job.monitor_bounds.left + target_width;
+        job.monitor_bounds.bottom = job.monitor_bounds.top + target_height;
         job.target_width = target_width;
         job.target_height = target_height;
         job.hdr_enabled = monitor->hdr_enabled;
@@ -1896,6 +1913,19 @@ static void reach_wallpaper_surface_recover_device(reach_wallpaper_surface *surf
     (void)reach_wallpaper_render_all(surface);
 }
 
+static void reach_wallpaper_surface_set_frame_callback(reach_wallpaper_surface *surface,
+                                                       reach_wallpaper_frame_callback callback,
+                                                       void *user)
+{
+    if (surface == nullptr)
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(surface->frame_callback_mutex);
+    surface->frame_callback = callback;
+    surface->frame_callback_user = user;
+}
+
 static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
 {
     if (surface == nullptr)
@@ -1904,6 +1934,7 @@ static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
     }
 
     reach_windows_desktop_compat_set_display_callback(nullptr, nullptr);
+    reach_wallpaper_surface_set_frame_callback(surface, nullptr, nullptr);
     reach_wallpaper_stop_render_worker(surface);
 
     surface->visible = 0;
@@ -1968,6 +1999,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
     out_port->ops.clear_monitor_wallpaper = reach_wallpaper_surface_clear_monitor_wallpaper;
     out_port->ops.clear = reach_wallpaper_surface_clear;
     out_port->ops.desktop_window = reach_wallpaper_surface_desktop_window;
+    out_port->ops.set_frame_callback = reach_wallpaper_surface_set_frame_callback;
     out_port->ops.recover_device = reach_wallpaper_surface_recover_device;
     out_port->ops.destroy = reach_wallpaper_surface_destroy;
     return REACH_OK;

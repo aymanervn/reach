@@ -49,7 +49,7 @@
 #define REACH_WM_NOW_PLAYING_CHANGED 0x8018
 #define REACH_WM_SYSTEM_STATS_CHANGED 0x8019
 #define REACH_WM_INPUT_LANGUAGE_CHANGED 0x801A
-#define REACH_WM_TOP_BAR_TONE_CHANGED 0x801B
+#define REACH_WM_WALLPAPER_TONE_CHANGED 0x801B
 
 #ifdef __cplusplus
 extern "C"
@@ -66,6 +66,8 @@ extern "C"
     void *reach_windows_desktop_compat_background_window(void);
     void reach_windows_desktop_compat_set_display_callback(void (*callback_on_worker)(void *user),
                                                            void *user);
+    void reach_windows_desktop_compat_set_workerw_child_callback(
+        void (*callback_on_worker)(void *user, int32_t created), void *user);
 
     reach_result reach_windows_create_platform_window(uint32_t window_flags,
                                                       reach_platform_window_port *out_port);
@@ -129,10 +131,6 @@ extern "C"
     reach_result reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_port);
     void *reach_windows_explorer_progman_hwnd(void);
     void *reach_windows_explorer_workerw_hwnd(void);
-    void reach_windows_notify_workerw_child_created(void);
-    void reach_windows_notify_session_unlocked(void);
-    void reach_windows_notify_wallpaper_frame(void *monitor_handle, int width, int height,
-                                              const uint8_t *pixels, int32_t hdr);
     reach_result reach_windows_create_input_language(reach_input_language_port *out_port);
     reach_result reach_windows_create_system_stats(reach_system_stats_port *out_port);
     reach_result reach_windows_create_clock(reach_clock_port *out_port);

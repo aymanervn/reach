@@ -6,6 +6,7 @@
 
 #include "reach/core/geometry.h"
 #include "reach/core/window_id.h"
+#include "reach/support/layout.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -14,6 +15,17 @@ extern "C"
 #endif
 
     typedef struct reach_wallpaper_surface reach_wallpaper_surface;
+
+    typedef struct reach_wallpaper_frame
+    {
+        reach_rect_i32 monitor_bounds;
+        uint32_t width;
+        uint32_t height;
+        const uint8_t *pixels;
+        int32_t hdr;
+    } reach_wallpaper_frame;
+
+    typedef void (*reach_wallpaper_frame_callback)(void *user, const reach_wallpaper_frame *frame);
 
     typedef struct reach_wallpaper_surface_ops
     {
@@ -27,6 +39,8 @@ extern "C"
                                                 size_t monitor_index);
         reach_result (*clear)(reach_wallpaper_surface *surface);
         reach_window_id (*desktop_window)(const reach_wallpaper_surface *surface);
+        void (*set_frame_callback)(reach_wallpaper_surface *surface,
+                                   reach_wallpaper_frame_callback callback, void *user);
         void (*recover_device)(reach_wallpaper_surface *surface);
         void (*destroy)(reach_wallpaper_surface *surface);
     } reach_wallpaper_surface_ops;

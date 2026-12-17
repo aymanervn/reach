@@ -8,7 +8,8 @@
 #include <new>
 
 static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 12.0f;
-static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 16.0f;
+static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 12.0f;
+static const float REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP = 22.0f;
 static const float REACH_NOW_PLAYING_ICON_TEXT_GAP_DP = 5.0f;
 static const float REACH_NOW_PLAYING_MAX_TEXT_DP = 220.0f;
 static const float REACH_NOW_PLAYING_CONTROLS_GAP_DP = 6.0f;
@@ -136,8 +137,8 @@ static float reach_top_bar_now_playing_icon_pad(float height, float icon_size)
 
 static float reach_top_bar_now_playing_default_height(float scale)
 {
-    return reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_SPLIT).height *
-           reach_top_bar_metrics_values.tray_background_scale * scale;
+    return roundf(reach_top_bar_content_height_dp * scale) *
+           reach_top_bar_metrics_values.tray_background_scale;
 }
 
 float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_playing_model *model,
@@ -187,7 +188,7 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
 
     if (!model->visible)
     {
-        float expanded_threshold = (REACH_NOW_PLAYING_IDLE_GLYPH_DP + 6.0f) * scale;
+        float expanded_threshold = REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP * scale;
         if (bounds.width <= expanded_threshold)
         {
             float glyph = REACH_NOW_PLAYING_IDLE_GLYPH_DP * scale;
@@ -335,7 +336,7 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
 
     if (!input->model->visible)
     {
-        float expanded_threshold = (REACH_NOW_PLAYING_IDLE_GLYPH_DP + 6.0f) * scale;
+        float expanded_threshold = REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP * scale;
         if (input->layout->bounds.width <= expanded_threshold)
         {
             const reach_theme *idle_theme =
@@ -633,7 +634,7 @@ int32_t reach_top_bar_now_playing_idle_glyph_rect(const reach_top_bar_now_playin
         return 0;
     }
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    float expanded_threshold = (REACH_NOW_PLAYING_IDLE_GLYPH_DP + 6.0f) * scale;
+    float expanded_threshold = REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP * scale;
     if (now_playing->layout.bounds.width > expanded_threshold)
     {
         return 0;

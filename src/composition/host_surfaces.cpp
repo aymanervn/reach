@@ -66,17 +66,6 @@ const reach_shadow *reach_host_surface_shadow(const reach_host *host, reach_surf
     }
 
     const reach_feature_runtime *runtime = &host->feature_runtimes[id];
-    if (runtime->definition->capsule_ops != nullptr &&
-        runtime->definition->capsule_ops->surface_geometry != nullptr)
-    {
-        reach_feature_surface_geometry geometry = {};
-        runtime->definition->capsule_ops->surface_geometry(runtime->capsule, &geometry);
-        if (geometry.shadowless)
-        {
-            return nullptr;
-        }
-    }
-
     const reach_theme *theme = host->theme != nullptr ? host->theme : reach_theme_default();
     switch (runtime->definition->surface.shadow)
     {

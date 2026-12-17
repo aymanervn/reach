@@ -64,6 +64,8 @@ reach_result reach_host_update_game_mode(reach_host *host)
     reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_GAME_MODE,
                                next_active);
     reach_system_stats_set_enabled(host->system_stats, !next_active);
+    reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
+                                               REACH_WALLPAPER_TONE_SUSPEND_GAME_MODE, next_active);
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {

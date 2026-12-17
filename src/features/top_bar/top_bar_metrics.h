@@ -30,13 +30,15 @@ struct reach_top_bar_style_profile
     reach_top_bar_chip_background chip_background;
 };
 
+static constexpr float reach_top_bar_content_height_dp = 34.5f;
+
 static constexpr reach_top_bar_style_profile
 reach_top_bar_style_profile_for(reach_config_top_bar_style style)
 {
     switch (style)
     {
     case REACH_CONFIG_TOP_BAR_STYLE_UNIFIED:
-        return {34.5f,
+        return {reach_top_bar_content_height_dp,
                 6.0f,
                 6.0f,
                 reach_bar_edge_inset(style),
@@ -44,7 +46,7 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
                 reach_bar_has_border(style),
                 REACH_TOP_BAR_CHIP_FILL};
     case REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT:
-        return {34.5f,
+        return {28.0f,
                 0.0f,
                 0.0f,
                 reach_bar_edge_inset(style),
@@ -53,7 +55,7 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
                 REACH_TOP_BAR_CHIP_SURFACE};
     case REACH_CONFIG_TOP_BAR_STYLE_SPLIT:
     default:
-        return {34.5f,
+        return {reach_top_bar_content_height_dp,
                 6.0f,
                 6.0f,
                 reach_bar_edge_inset(style),

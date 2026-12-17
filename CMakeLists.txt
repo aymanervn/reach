@@ -127,7 +127,7 @@ add_library(reach_services STATIC
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
     src/services/now_playing.cpp
-    src/services/top_bar_tone.cpp
+    src/services/wallpaper_tone.cpp
     src/services/pin_config.cpp
     src/services/profile.cpp
     src/services/recycle_bin.cpp

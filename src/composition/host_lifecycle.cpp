@@ -77,7 +77,18 @@ static void reach_host_on_now_playing_ready_any_thread(void *user)
 
 static void reach_host_on_wallpaper_tone_changed_any_thread(void *user)
 {
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_TOP_BAR_TONE_CHANGED);
+    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_WALLPAPER_TONE_CHANGED);
+}
+
+static void reach_host_on_wallpaper_frame_any_thread(void *user, const reach_wallpaper_frame *frame)
+{
+    if (frame == nullptr)
+    {
+        return;
+    }
+    reach_wallpaper_tone_service_notify_wallpaper_frame(
+        static_cast<reach_wallpaper_tone_service *>(user), frame->monitor_bounds, frame->width,
+        frame->height, frame->pixels, frame->hdr);
 }
 
 static void reach_host_on_input_language_changed(void *user)
@@ -345,8 +356,13 @@ static void reach_host_cleanup(reach_host *host)
     host->input_language = nullptr;
     reach_now_playing_service_destroy(host->now_playing_service);
     host->now_playing_service = nullptr;
-    reach_top_bar_tone_service_destroy(host->top_bar_tone_service);
-    host->top_bar_tone_service = nullptr;
+    if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
+    {
+        host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface, nullptr,
+                                                       nullptr);
+    }
+    reach_wallpaper_tone_service_destroy(host->wallpaper_tone_service);
+    host->wallpaper_tone_service = nullptr;
     if (host->search_provider.ops.destroy != nullptr)
     {
         host->search_provider.ops.destroy(host->search_provider.provider);
@@ -672,12 +688,18 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     {
         result = REACH_ERROR;
     }
-    host->top_bar_tone_service = nullptr;
-    if (reach_top_bar_tone_service_create(dependencies->wallpaper_luminance,
-                                          reach_host_on_wallpaper_tone_changed_any_thread, host,
-                                          &host->top_bar_tone_service) != REACH_OK)
+    host->wallpaper_tone_service = nullptr;
+    if (reach_wallpaper_tone_service_create(dependencies->wallpaper_luminance,
+                                            reach_host_on_wallpaper_tone_changed_any_thread, host,
+                                            &host->wallpaper_tone_service) != REACH_OK)
     {
         result = REACH_ERROR;
+    }
+    else if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
+    {
+        host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface,
+                                                       reach_host_on_wallpaper_frame_any_thread,
+                                                       host->wallpaper_tone_service);
     }
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
     if (host->terminal_launcher.ops.icon_ref != nullptr)
@@ -705,7 +727,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        terminal_icon_ref,
                                                        &host->screen_capture,
                                                        host->config_service,
-                                                       host->recycle_bin};
+                                                       host->recycle_bin,
+                                                       host->wallpaper_tone_service};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);
@@ -925,8 +948,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     }
 
     host->running = 1;
-    reach_host_sync_wallpaper_tone_strip(host);
-    reach_top_bar_tone_service_request_measure(host->top_bar_tone_service);
+    reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
     reach_runtime_policy_init(&host->runtime_policy);
     host->dirty.layout = 1;
     host->dirty.render = 1;

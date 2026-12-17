@@ -34,6 +34,7 @@ TEXT_LEVELS = [
     ("SECONDARY", 0.720, 0.500),
     ("TERTIARY", 0.500, 0.735),
     ("QUATERNARY", 0.380, 0.845),
+    ("TOP_BAR_SECONDARY", 0.860, 0.500),
 ]
 
 GLASS_BANDS = [

@@ -48,6 +48,7 @@ struct reach_top_bar
     reach_input_language_service *input_language;
     reach_system_status *status;
     reach_tray_service *tray;
+    reach_wallpaper_tone_service *wallpaper_tone;
     reach_top_bar_routes routes;
     uint32_t tray_order[REACH_MAX_TRAY_ITEMS];
     size_t tray_order_count;
@@ -128,6 +129,13 @@ static inline float reach_top_bar_text_advance(const reach_text_measure_port *me
 static inline reach_rect_f32 reach_top_bar_text_run(float left, float height, float advance)
 {
     return reach_top_bar_rect(left, 0.0f, advance, height);
+}
+
+static inline int32_t reach_top_bar_now_playing_icon_size_px(float dpi_scale)
+{
+    float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    int32_t size_px = static_cast<int32_t>(12.0f * scale + 0.5f);
+    return size_px < 12 ? 12 : size_px;
 }
 
 #endif

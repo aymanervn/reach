@@ -150,6 +150,7 @@ extern "C"
         reach_shadow shadow;
 
         reach_shadow top_bar_text_shadow;
+        reach_color top_bar_transparent_text_secondary;
         reach_color top_bar_battery_fill;
         reach_color top_bar_battery_low_fill;
         reach_color top_bar_battery_saver_fill;
