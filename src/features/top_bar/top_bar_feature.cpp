@@ -117,19 +117,69 @@ int32_t reach_top_bar_apply_icon_only(reach_top_bar *top_bar, int32_t icon_only)
     return 1;
 }
 
+static void reach_top_bar_normalize_now_playing_target(const uint16_t *target, uint16_t *out,
+                                                       size_t capacity)
+{
+    if (out == nullptr || capacity == 0)
+    {
+        return;
+    }
+    if (target == nullptr)
+    {
+        reach_copy_utf16(out, capacity, (const uint16_t *)L"last");
+        return;
+    }
+    size_t start = 0;
+    while (target[start] == L' ' || target[start] == L'\t' || target[start] == L'\r' ||
+           target[start] == L'\n')
+    {
+        ++start;
+    }
+    size_t end = start;
+    while (target[end] != 0)
+    {
+        ++end;
+    }
+    while (end > start && (target[end - 1] == L' ' || target[end - 1] == L'\t' ||
+                           target[end - 1] == L'\r' || target[end - 1] == L'\n'))
+    {
+        --end;
+    }
+    if (end - start >= 2 && target[start] == L'"' && target[end - 1] == L'"')
+    {
+        ++start;
+        --end;
+    }
+    if (end <= start)
+    {
+        reach_copy_utf16(out, capacity, (const uint16_t *)L"last");
+        return;
+    }
+    size_t length = end - start;
+    if (length >= capacity)
+    {
+        length = capacity - 1;
+    }
+    for (size_t index = 0; index < length; ++index)
+    {
+        out[index] = target[start + index];
+    }
+    out[length] = 0;
+}
+
 int32_t reach_top_bar_apply_now_playing_target(reach_top_bar *top_bar, const uint16_t *target)
 {
     if (top_bar == nullptr)
     {
         return 0;
     }
-    const uint16_t *value =
-        target != nullptr && target[0] != 0 ? target : (const uint16_t *)L"last";
-    if (reach_utf16_equal(top_bar->state.now_playing_target, value))
+    uint16_t normalized[260] = {};
+    reach_top_bar_normalize_now_playing_target(target, normalized, 260);
+    if (reach_utf16_equal(top_bar->state.now_playing_target, normalized))
     {
         return 0;
     }
-    reach_copy_utf16(top_bar->state.now_playing_target, 260, value);
+    reach_copy_utf16(top_bar->state.now_playing_target, 260, normalized);
     return 1;
 }
 

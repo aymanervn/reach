@@ -582,11 +582,202 @@ static void render_slider_card(const reach_settings_render_input *input,
         REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_TRAILING, theme->text.primary, 1);
 }
 
+static int32_t equals_utf16_ci(const uint16_t *a, const uint16_t *b)
+{
+    if (a == nullptr || b == nullptr)
+    {
+        return 0;
+    }
+    size_t index = 0;
+    while (a[index] != 0 && b[index] != 0)
+    {
+        uint16_t ca =
+            a[index] >= u'A' && a[index] <= u'Z' ? (uint16_t)(a[index] - u'A' + u'a') : a[index];
+        uint16_t cb =
+            b[index] >= u'A' && b[index] <= u'Z' ? (uint16_t)(b[index] - u'A' + u'a') : b[index];
+        if (ca != cb)
+        {
+            return 0;
+        }
+        ++index;
+    }
+    return a[index] == 0 && b[index] == 0;
+}
+
+static void render_now_playing_picker_view(const reach_settings_render_input *input,
+                                           reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+
+    reach_ui_button_style back_style = reach_settings_muted_button_style(input);
+    back_style.radius = layout->top_bar_now_playing_picker_back.height * 0.5f;
+    reach_ui_button_render(commands, layout->top_bar_now_playing_picker_back,
+                           (const uint16_t *)u"Back", &back_style, 1, 2,
+                           reach_settings_model_button_press_motion(
+                               model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK));
+
+    {
+        reach_ui_selection_item_style search_style = reach_settings_pill_style(input);
+        search_style.background = input->theme->fill.secondary;
+        search_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
+        const int32_t focused = model->top_bar_now_playing_picker_search_focused;
+        const reach_rect_f32 field_rect = layout->top_bar_now_playing_picker_search_field;
+        reach_ui_selection_item_backdrop_render(commands, field_rect, &search_style,
+                                                focused ? 1.0f : 0.0f);
+        reach_ui_textbox_state state = {};
+        state.text = model->top_bar_now_playing_picker_search_edit.text;
+        state.placeholder = (const uint16_t *)u"Filter packaged apps...";
+        state.text_alignment = input->text_alignment_leading;
+        state.caret_index = model->top_bar_now_playing_picker_search_edit.caret;
+        state.caret_visible = focused && model->top_bar_now_playing_picker_search_caret.visible;
+        state.caret = focused && input->retained_supported
+                          ? &model->top_bar_now_playing_picker_search_caret
+                          : nullptr;
+        state.caret_id = UINT64_C(0x2A00000000000001);
+        state.caret_viewport = field_rect;
+        reach_text_edit_selection_range(&model->top_bar_now_playing_picker_search_edit,
+                                        &state.selection_start, &state.selection_end);
+        if (!focused)
+        {
+            state.selection_start = 0;
+            state.selection_end = 0;
+        }
+        state.text_color = input->theme->text.primary;
+        state.placeholder_color = input->theme->text.tertiary;
+        state.selection_color = input->theme->accent.selection;
+        const float text_inset = reach_settings_scale(input, 10.0f);
+        reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
+                                    field_rect.width - text_inset * 2.0f, field_rect.height};
+        reach_ui_textbox_render(commands, text_rect, &search_style, focused ? 1.0f : 0.0f, &state);
+    }
+
+    reach_settings_push_text(commands, layout->top_bar_now_playing_picker_summary,
+                             (const uint16_t *)u"Choose a packaged app to open from Now Playing",
+                             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                             input->theme->text.secondary, 1);
+
+    uint16_t count_text[64] = {};
+    append_number(count_text, 64, layout->top_bar_now_playing_picker_row_count);
+    append_text(count_text, 64,
+                layout->top_bar_now_playing_picker_row_count == 1
+                    ? (const uint16_t *)u" packaged app"
+                    : (const uint16_t *)u" packaged apps");
+    reach_settings_push_text(commands, layout->top_bar_now_playing_picker_summary, count_text,
+                             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                             REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_TRAILING,
+                             input->theme->text.secondary, 1);
+
+    if (layout->top_bar_now_playing_picker_loader_bar.width > 0.0f)
+    {
+        (void)reach_loader_build_render_commands(
+            &model->installed_apps_loader, layout->top_bar_now_playing_picker_loader_bar, {},
+            input->theme->accent.text, input->retained_supported, UINT64_C(0x2800000000000301),
+            commands);
+    }
+
+    if (layout->top_bar_now_playing_picker_row_count == 0)
+    {
+        const uint16_t *empty_label =
+            !model->installed_apps_loaded
+                ? (const uint16_t *)u"Reading packaged applications..."
+                : (model->top_bar_now_playing_picker_search_edit.length > 0
+                       ? (const uint16_t *)u"No matching packaged applications"
+                       : (const uint16_t *)u"No packaged applications found");
+        reach_settings_push_text(commands, layout->top_bar_now_playing_picker_viewport, empty_label,
+                                 reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                                 REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_CENTER,
+                                 input->theme->text.secondary, 1);
+        return;
+    }
+
+    const uint16_t *current_target = reach_settings_model_top_bar_now_playing_target(model);
+    reach_render_command_buffer_set_scissor(commands, layout->top_bar_now_playing_picker_viewport);
+    for (size_t row_index = 0; row_index < layout->top_bar_now_playing_picker_row_count;
+         ++row_index)
+    {
+        size_t app_index = layout->top_bar_now_playing_picker_indices[row_index];
+        const reach_installed_app *entry = &model->installed_apps.entries[app_index];
+        reach_rect_f32 row = layout->top_bar_now_playing_picker_rows[row_index];
+        reach_settings_push_rect(commands, row,
+                                 reach_settings_scale(input, input->theme->radius_small),
+                                 input->theme->surface.card);
+
+        float icon_size = reach_settings_scale(input, 36.0f);
+        reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 14.0f),
+                                   row.y + (row.height - icon_size) * 0.5f, icon_size, icon_size};
+        reach_settings_push_rect(commands, icon_box,
+                                 reach_settings_scale(input, input->theme->radius_small),
+                                 input->theme->surface.well);
+        if (model->installed_app_icons[app_index] != 0)
+        {
+            float inset = reach_settings_scale(input, 6.0f);
+            reach_settings_push_app_icon(commands,
+                                         {icon_box.x + inset, icon_box.y + inset,
+                                          icon_box.width - inset * 2.0f,
+                                          icon_box.height - inset * 2.0f},
+                                         model->installed_app_icons[app_index], 1.0f);
+        }
+        else
+        {
+            reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
+                                     REACH_VECTOR_ICON_EXECUTABLE, 0.26f);
+        }
+
+        float text_x = icon_box.x + icon_box.width + reach_settings_scale(input, 14.0f);
+        float text_right = layout->top_bar_now_playing_picker_buttons[row_index].x -
+                           reach_settings_scale(input, 14.0f);
+        float text_width = text_right > text_x ? text_right - text_x : 0.0f;
+        reach_settings_push_text(commands,
+                                 {text_x, row.y + reach_settings_scale(input, 13.0f), text_width,
+                                  reach_settings_scale(input, 19.0f)},
+                                 entry->display_name,
+                                 reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                                 REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                                 input->theme->text.primary, 1);
+        const uint16_t *detail =
+            entry->publisher[0] != 0 ? entry->publisher : entry->app_user_model_id;
+        reach_settings_push_text(commands,
+                                 {text_x, row.y + reach_settings_scale(input, 38.0f), text_width,
+                                  reach_settings_scale(input, 15.0f)},
+                                 detail, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                                 REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                                 input->theme->text.secondary, 1);
+
+        int32_t selected = equals_utf16_ci(current_target, entry->app_user_model_id) ||
+                           equals_utf16_ci(current_target, entry->launch_path);
+        const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
+            model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT, app_index);
+        reach_ui_button_style button_style = selected ? reach_settings_accent_button_style(input)
+                                                      : reach_settings_muted_button_style(input);
+        button_style.radius = layout->top_bar_now_playing_picker_buttons[row_index].height * 0.5f;
+        reach_ui_button_render(commands, layout->top_bar_now_playing_picker_buttons[row_index],
+                               selected ? (const uint16_t *)u"Selected"
+                                        : (const uint16_t *)u"Select",
+                               &button_style, 1, 2, press);
+    }
+    reach_render_command_buffer_clear_scissor(commands);
+
+    if (layout->top_bar_now_playing_picker_scrollbar_thumb.height > 0.0f)
+    {
+        (void)reach_scroll_view_push_scrollbar(
+            &model->top_bar_now_playing_picker_scroll, {0.0f, 0.0f, 0.0f, 0.0f},
+            {input->theme->fill.primary, input->theme->text.secondary}, nullptr,
+            layout->scroll_time, commands);
+    }
+}
+
 static void render_theme_page(const reach_settings_render_input *input,
                               reach_render_command_buffer *commands)
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
+    if (model->top_bar_now_playing_picker_open)
+    {
+        render_now_playing_picker_view(input, commands);
+        return;
+    }
     reach_color accent = input->theme->accent.text;
     reach_render_command_buffer_set_scissor(commands, layout->theme_viewport);
 
@@ -722,16 +913,16 @@ static void render_theme_page(const reach_settings_render_input *input,
         const float card_radius = reach_settings_scale(input, input->theme->radius_small);
         reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,
                                  input->theme->surface.card);
-        reach_settings_push_text(commands, layout->top_bar_now_playing_target_title,
-                                 (const uint16_t *)u"Open when nothing is playing",
-                                 reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
-                                 REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
-                                 input->theme->text.primary, 1);
-        reach_settings_push_text(commands, layout->top_bar_now_playing_target_subtitle,
-                                 (const uint16_t *)u"Use \"last\", an app path, or a URL",
-                                 reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-                                 REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
-                                 input->theme->text.secondary, 1);
+        reach_settings_push_text(
+            commands, layout->top_bar_now_playing_target_title, (const uint16_t *)u"Open music app",
+            reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM), REACH_TEXT_WEIGHT_SEMIBOLD,
+            input->text_alignment_leading, input->theme->text.primary, 1);
+        reach_settings_push_text(
+            commands, layout->top_bar_now_playing_target_subtitle,
+            (const uint16_t *)u"Use \"last\", an executable path, or an https:// URL (opens in "
+                              u"browser)\nOr select a packaged app",
+            reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_NORMAL,
+            input->text_alignment_leading, input->theme->text.secondary, 0);
         reach_ui_selection_item_style field_style = reach_settings_pill_style(input);
         field_style.background = input->theme->fill.secondary;
         field_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
@@ -741,7 +932,7 @@ static void render_theme_page(const reach_settings_render_input *input,
                                                 focused ? 1.0f : 0.0f);
         reach_ui_textbox_state state = {};
         state.text = model->top_bar_now_playing_target_edit.text;
-        state.placeholder = (const uint16_t *)u"last";
+        state.placeholder = (const uint16_t *)u"last, C:\\path\\app.exe, or https://...";
         state.text_alignment = input->text_alignment_leading;
         state.caret_index = model->top_bar_now_playing_target_edit.caret;
         state.caret_visible = focused && model->top_bar_now_playing_target_caret.visible;
@@ -764,6 +955,12 @@ static void render_theme_page(const reach_settings_render_input *input,
         reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
                                     field_rect.width - text_inset * 2.0f, field_rect.height};
         reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f, &state);
+        reach_ui_button_style picker_style = reach_settings_muted_button_style(input);
+        picker_style.radius = layout->top_bar_now_playing_picker_button.height * 0.5f;
+        reach_ui_button_render(commands, layout->top_bar_now_playing_picker_button,
+                               (const uint16_t *)u"Packaged apps", &picker_style, 1, 2,
+                               reach_settings_model_button_press_motion(
+                                   model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN));
     }
     int32_t dock_size = reach_settings_model_dock_size(model);
     render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",

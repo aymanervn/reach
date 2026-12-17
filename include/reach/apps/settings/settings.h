@@ -103,6 +103,12 @@ extern "C"
         REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE,
         REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SEARCH,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK,
+        REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB,
         REACH_SETTINGS_HIT_WIDGET_CHECKBOX,
         REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE,
         REACH_SETTINGS_HIT_WIDGET_RESET,
@@ -292,6 +298,11 @@ extern "C"
         reach_text_edit top_bar_now_playing_target_edit;
         int32_t top_bar_now_playing_target_focused;
         reach_blink top_bar_now_playing_target_caret;
+        int32_t top_bar_now_playing_picker_open;
+        reach_text_edit top_bar_now_playing_picker_search_edit;
+        int32_t top_bar_now_playing_picker_search_focused;
+        reach_blink top_bar_now_playing_picker_search_caret;
+        reach_scroll_view top_bar_now_playing_picker_scroll;
         uint32_t desktop_widgets;
         reach_motion widget_checks[REACH_MAX_DESKTOP_WIDGETS];
         uint32_t glass_widgets;
@@ -491,6 +502,19 @@ extern "C"
         reach_rect_f32 top_bar_now_playing_target_title;
         reach_rect_f32 top_bar_now_playing_target_subtitle;
         reach_rect_f32 top_bar_now_playing_target_field;
+        reach_rect_f32 top_bar_now_playing_picker_button;
+        reach_rect_f32 top_bar_now_playing_picker_back;
+        reach_rect_f32 top_bar_now_playing_picker_search_field;
+        reach_rect_f32 top_bar_now_playing_picker_summary;
+        reach_rect_f32 top_bar_now_playing_picker_loader_bar;
+        reach_rect_f32 top_bar_now_playing_picker_viewport;
+        reach_rect_f32 top_bar_now_playing_picker_scrollbar_track;
+        reach_rect_f32 top_bar_now_playing_picker_scrollbar_thumb;
+        reach_rect_f32 top_bar_now_playing_picker_rows[REACH_INSTALLED_APP_MAX_ENTRIES];
+        reach_rect_f32 top_bar_now_playing_picker_buttons[REACH_INSTALLED_APP_MAX_ENTRIES];
+        size_t top_bar_now_playing_picker_indices[REACH_INSTALLED_APP_MAX_ENTRIES];
+        size_t top_bar_now_playing_picker_row_count;
+        float top_bar_now_playing_picker_content_height;
         reach_rect_f32 account_card;
         reach_rect_f32 account_avatar;
         reach_rect_f32 account_name;
@@ -736,8 +760,21 @@ extern "C"
     void reach_settings_model_top_bar_now_playing_blur(reach_settings_model *model);
     int32_t reach_settings_model_top_bar_now_playing_insert_char(reach_settings_model *model,
                                                                  uint16_t ch);
+    int32_t reach_settings_model_top_bar_now_playing_paste(reach_settings_model *model,
+                                                           const uint16_t *text);
     int32_t reach_settings_model_top_bar_now_playing_handle_edit_key(
         reach_settings_model *model, reach_text_edit_key key, reach_text_edit_modifiers modifiers);
+    void reach_settings_model_top_bar_now_playing_picker_open(reach_settings_model *model);
+    void reach_settings_model_top_bar_now_playing_picker_close(reach_settings_model *model);
+    void reach_settings_model_top_bar_now_playing_picker_focus_search(reach_settings_model *model);
+    void reach_settings_model_top_bar_now_playing_picker_blur_search(reach_settings_model *model);
+    int32_t reach_settings_model_top_bar_now_playing_picker_insert_char(reach_settings_model *model,
+                                                                        uint16_t ch);
+    int32_t reach_settings_model_top_bar_now_playing_picker_paste(reach_settings_model *model,
+                                                                  const uint16_t *text);
+    int32_t reach_settings_model_top_bar_now_playing_picker_handle_edit_key(
+        reach_settings_model *model, reach_text_edit_key key, reach_text_edit_modifiers modifiers);
+    void reach_settings_model_scroll_now_playing_picker(reach_settings_model *model, float delta);
     int32_t reach_settings_model_set_dock_size(reach_settings_model *model, int32_t size);
     int32_t reach_settings_model_dock_size(const reach_settings_model *model);
     void reach_settings_model_set_dock_auto_hide(reach_settings_model *model, int32_t auto_hide);

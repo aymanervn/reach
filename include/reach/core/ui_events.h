@@ -92,7 +92,8 @@ extern "C"
         REACH_UI_EDIT_KEY_RIGHT = 4,
         REACH_UI_EDIT_KEY_HOME = 5,
         REACH_UI_EDIT_KEY_END = 6,
-        REACH_UI_EDIT_KEY_SELECT_ALL = 7
+        REACH_UI_EDIT_KEY_SELECT_ALL = 7,
+        REACH_UI_EDIT_KEY_PASTE = 8
     } reach_ui_edit_key;
 
 #define REACH_UI_EVENT_MODIFIER_CTRL 0x1u

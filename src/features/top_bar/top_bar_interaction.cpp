@@ -517,6 +517,23 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
                 }
                 return 1;
             };
+            auto is_packaged_aumid = [](const uint16_t *value) -> int32_t
+            {
+                int32_t has_bang = 0;
+                for (size_t i = 0; value[i] != 0; ++i)
+                {
+                    uint16_t ch = value[i];
+                    if (ch == L'\\' || ch == L'/' || ch == L':')
+                    {
+                        return 0;
+                    }
+                    if (ch == L'!')
+                    {
+                        has_bang = 1;
+                    }
+                }
+                return has_bang;
+            };
             if (eq_ascii_ci(target, "last"))
             {
                 if (state->last_media_app[0] != 0)
@@ -533,11 +550,26 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
                         (const uint16_t *)L"--section top-bar-now-playing";
                 }
             }
-            else if (starts_ascii_ci(target, "http://") || starts_ascii_ci(target, "https://"))
+            else if (starts_ascii_ci(target, "https://") || starts_ascii_ci(target, "http://"))
             {
                 out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
-                out->action.target.kind = REACH_FEATURE_TARGET_LOCATION;
+                out->action.target.kind = REACH_FEATURE_TARGET_PATH;
                 out->action.target.path = target;
+            }
+            else if (starts_ascii_ci(target, "shell:AppsFolder\\") && target[17] != 0)
+            {
+                out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+                out->action.target.kind = REACH_FEATURE_TARGET_APP;
+                out->action.target.path = target;
+                out->action.target.app_user_model_id = target + 17;
+                out->action.target.launch_kind = REACH_APPLICATION_LAUNCH_PACKAGED;
+            }
+            else if (is_packaged_aumid(target))
+            {
+                out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
+                out->action.target.kind = REACH_FEATURE_TARGET_APP;
+                out->action.target.app_user_model_id = target;
+                out->action.target.launch_kind = REACH_APPLICATION_LAUNCH_PACKAGED;
             }
             else
             {

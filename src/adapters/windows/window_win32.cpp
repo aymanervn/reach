@@ -586,6 +586,12 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
                         edit_key = REACH_UI_EDIT_KEY_SELECT_ALL;
                     }
                     break;
+                case 'V':
+                    if (ctrl_down)
+                    {
+                        edit_key = REACH_UI_EDIT_KEY_PASTE;
+                    }
+                    break;
                 default:
                     break;
                 }

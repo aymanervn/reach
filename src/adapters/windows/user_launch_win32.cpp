@@ -171,7 +171,7 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
     HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     int32_t packaged = reach_windows_is_packaged(launch);
     HRESULT result = packaged ? reach_windows_activate_package(launch) : E_FAIL;
-    if (!packaged || (FAILED(result) && reach_windows_has_text(launch->path)))
+    if (!packaged || FAILED(result))
     {
         result = reach_windows_shell_execute(launch);
     }

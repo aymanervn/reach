@@ -1859,6 +1859,9 @@ static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
            type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
            type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
            type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT ||
            type == REACH_SETTINGS_HIT_WIFI_SCAN || type == REACH_SETTINGS_HIT_WIFI_ADD ||
            type == REACH_SETTINGS_HIT_WIFI_KNOWN || type == REACH_SETTINGS_HIT_WIFI_BACK ||
            type == REACH_SETTINGS_HIT_WIFI_SHOW_KEY || type == REACH_SETTINGS_HIT_WIFI_CONNECT ||
@@ -1905,6 +1908,7 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
         detail = (uint32_t)hit.startup_index;
         break;
     case REACH_SETTINGS_HIT_APPLICATION_UNINSTALL:
+    case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT:
         detail = (uint32_t)hit.installed_app_index;
         break;
     case REACH_SETTINGS_HIT_THEME_WINDOWS_SYSTEM_THEME:
@@ -1935,6 +1939,8 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_NONE:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
+    case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_UPDATE_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_UPDATE_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_STARTUP_SCROLLBAR_TRACK:
@@ -1961,8 +1967,10 @@ static size_t reach_settings_pressable_feedback_index(reach_settings_hit_result 
     {
         return REACH_PRESSABLE_FEEDBACK_NONE;
     }
-    return hit.type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ? static_cast<size_t>(target)
-                                                                : static_cast<size_t>(hit.type);
+    return (hit.type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
+            hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT)
+               ? static_cast<size_t>(target)
+               : static_cast<size_t>(hit.type);
 }
 
 static reach_pressable_feedback_style reach_settings_pressable_feedback(reach_settings_app *app)
@@ -2247,6 +2255,20 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             reach_settings_model_wifi_blur(&app->model);
             app->dirty = 1;
         }
+        else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
+        {
+            if (app->model.top_bar_now_playing_target_focused)
+            {
+                reach_settings_model_top_bar_now_playing_blur(&app->model);
+                reach_settings_save_top_bar_config(app);
+                app->dirty = 1;
+            }
+            if (app->model.top_bar_now_playing_picker_search_focused)
+            {
+                reach_settings_model_top_bar_now_playing_picker_blur_search(&app->model);
+                app->dirty = 1;
+            }
+        }
         return;
     }
     if (app->model.top_bar_now_playing_target_focused &&
@@ -2254,6 +2276,12 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
     {
         reach_settings_model_top_bar_now_playing_blur(&app->model);
         reach_settings_save_top_bar_config(app);
+        app->dirty = 1;
+    }
+    if (app->model.top_bar_now_playing_picker_search_focused &&
+        hit.type != REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SEARCH)
+    {
+        reach_settings_model_top_bar_now_playing_picker_blur_search(&app->model);
         app->dirty = 1;
     }
     if (hit.type == REACH_SETTINGS_HIT_CLOSE)
@@ -2468,6 +2496,41 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             reach_settings_model_top_bar_now_playing_focus(&app->model);
             app->dirty = 1;
         }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN)
+        {
+            reach_settings_model_top_bar_now_playing_picker_open(&app->model);
+            if (!app->model.installed_apps_loaded && !app->model.installed_apps_busy)
+            {
+                reach_settings_enter_applications_page(app);
+            }
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK)
+        {
+            reach_settings_model_top_bar_now_playing_picker_close(&app->model);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SEARCH)
+        {
+            reach_settings_model_top_bar_now_playing_picker_focus_search(&app->model);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT)
+        {
+            if (hit.installed_app_index < app->model.installed_apps.count)
+            {
+                const reach_installed_app *entry =
+                    &app->model.installed_apps.entries[hit.installed_app_index];
+                if (entry->app_user_model_id[0] != 0)
+                {
+                    reach_settings_model_set_top_bar_now_playing_target(&app->model,
+                                                                        entry->app_user_model_id);
+                    reach_settings_model_top_bar_now_playing_picker_close(&app->model);
+                    reach_settings_save_top_bar_config(app);
+                    app->dirty = 1;
+                }
+            }
+        }
         else if (hit.type == REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE)
         {
             (void)reach_settings_model_toggle_dock_auto_hide(&app->model);
@@ -2571,6 +2634,39 @@ static reach_text_edit_key reach_settings_map_edit_key(const reach_ui_event *eve
     }
 }
 
+static int32_t reach_settings_read_clipboard_text(uint16_t *out_text, size_t capacity)
+{
+    if (out_text == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    out_text[0] = 0;
+    if (!OpenClipboard(nullptr))
+    {
+        return 0;
+    }
+    int32_t ok = 0;
+    HANDLE handle = GetClipboardData(CF_UNICODETEXT);
+    if (handle != nullptr)
+    {
+        const wchar_t *src = static_cast<const wchar_t *>(GlobalLock(handle));
+        if (src != nullptr)
+        {
+            size_t len = 0;
+            while (src[len] != 0 && len + 1 < capacity)
+            {
+                out_text[len] = static_cast<uint16_t>(src[len]);
+                ++len;
+            }
+            out_text[len] = 0;
+            ok = len > 0 ? 1 : 0;
+            GlobalUnlock(handle);
+        }
+    }
+    CloseClipboard();
+    return ok;
+}
+
 static void reach_settings_handle_text_event(reach_settings_app *app, const reach_ui_event *event)
 {
     int32_t power_focused = app->model.selected_page == REACH_SETTINGS_PAGE_POWER_SLEEP &&
@@ -2580,9 +2676,55 @@ static void reach_settings_handle_text_event(reach_settings_app *app, const reac
     int32_t wifi_focused = app->model.selected_page == REACH_SETTINGS_PAGE_WIFI &&
                            app->model.wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE;
     int32_t now_playing_focused = app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+                                  !app->model.top_bar_now_playing_picker_open &&
                                   app->model.top_bar_now_playing_target_focused;
-    if (!power_focused && !account_focused && !wifi_focused && !now_playing_focused)
+    int32_t now_playing_picker_focused = app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+                                         app->model.top_bar_now_playing_picker_open &&
+                                         app->model.top_bar_now_playing_picker_search_focused;
+    if (!power_focused && !account_focused && !wifi_focused && !now_playing_focused &&
+        !now_playing_picker_focused)
     {
+        return;
+    }
+    if (now_playing_picker_focused)
+    {
+        int32_t handled = 0;
+        if (event->type == REACH_UI_EVENT_TEXT_CHAR)
+        {
+            handled = reach_settings_model_top_bar_now_playing_picker_insert_char(
+                &app->model, (uint16_t)event->id);
+        }
+        else if (event->id == REACH_UI_EDIT_KEY_PASTE)
+        {
+            uint16_t pasted[260] = {};
+            if (reach_settings_read_clipboard_text(pasted, 260))
+            {
+                handled =
+                    reach_settings_model_top_bar_now_playing_picker_paste(&app->model, pasted);
+            }
+        }
+        else
+        {
+            reach_text_edit_modifiers modifiers = {};
+            modifiers.shift = (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) ? 1 : 0;
+            modifiers.ctrl = (event->modifiers & REACH_UI_EVENT_MODIFIER_CTRL) ? 1 : 0;
+            int32_t select_all = 0;
+            reach_text_edit_key key = reach_settings_map_edit_key(event, &select_all);
+            if (select_all)
+            {
+                reach_text_edit_select_all(&app->model.top_bar_now_playing_picker_search_edit);
+                handled = 1;
+            }
+            else if (key != REACH_TEXT_EDIT_KEY_NONE)
+            {
+                handled = reach_settings_model_top_bar_now_playing_picker_handle_edit_key(
+                    &app->model, key, modifiers);
+            }
+        }
+        if (handled)
+        {
+            app->dirty = 1;
+        }
         return;
     }
     if (now_playing_focused)
@@ -2592,6 +2734,14 @@ static void reach_settings_handle_text_event(reach_settings_app *app, const reac
         {
             handled = reach_settings_model_top_bar_now_playing_insert_char(&app->model,
                                                                            (uint16_t)event->id);
+        }
+        else if (event->id == REACH_UI_EDIT_KEY_PASTE)
+        {
+            uint16_t pasted[260] = {};
+            if (reach_settings_read_clipboard_text(pasted, 260))
+            {
+                handled = reach_settings_model_top_bar_now_playing_paste(&app->model, pasted);
+            }
         }
         else
         {
@@ -2881,7 +3031,33 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
             }
             app->dirty = 1;
         }
-        if (app->model.top_bar_now_playing_target_focused)
+        if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+            app->model.top_bar_now_playing_picker_open)
+        {
+            if (event->type == REACH_UI_EVENT_ESCAPE)
+            {
+                reach_settings_model_top_bar_now_playing_picker_close(&app->model);
+            }
+            else if (app->layout.top_bar_now_playing_picker_row_count == 1)
+            {
+                size_t app_index = app->layout.top_bar_now_playing_picker_indices[0];
+                if (app_index < app->model.installed_apps.count &&
+                    app->model.installed_apps.entries[app_index].app_user_model_id[0] != 0)
+                {
+                    reach_settings_model_set_top_bar_now_playing_target(
+                        &app->model,
+                        app->model.installed_apps.entries[app_index].app_user_model_id);
+                    reach_settings_model_top_bar_now_playing_picker_close(&app->model);
+                    reach_settings_save_top_bar_config(app);
+                }
+            }
+            else
+            {
+                reach_settings_model_top_bar_now_playing_picker_blur_search(&app->model);
+            }
+            app->dirty = 1;
+        }
+        else if (app->model.top_bar_now_playing_target_focused)
         {
             reach_settings_model_top_bar_now_playing_blur(&app->model);
             if (event->type == REACH_UI_EVENT_ENTER)
@@ -2924,9 +3100,16 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
     else if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
              app->model.selected_page == REACH_SETTINGS_PAGE_THEME && event->wheel_delta != 0)
     {
-        reach_settings_model_scroll_theme(&app->model, event->wheel_delta > 0
-                                                           ? -86.0f * reach_settings_app_scale(app)
-                                                           : 86.0f * reach_settings_app_scale(app));
+        float delta = event->wheel_delta > 0 ? -86.0f * reach_settings_app_scale(app)
+                                             : 86.0f * reach_settings_app_scale(app);
+        if (app->model.top_bar_now_playing_picker_open)
+        {
+            reach_settings_model_scroll_now_playing_picker(&app->model, delta);
+        }
+        else
+        {
+            reach_settings_model_scroll_theme(&app->model, delta);
+        }
         app->dirty = 1;
     }
     else if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
@@ -3213,7 +3396,14 @@ static double reach_settings_app_caret_deadline(const reach_settings_app *app)
             field = app->layout.wifi_add_key_field;
     }
     else if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
-             model->top_bar_now_playing_target_focused)
+             model->top_bar_now_playing_picker_open &&
+             model->top_bar_now_playing_picker_search_focused)
+    {
+        field = app->layout.top_bar_now_playing_picker_search_field;
+        viewport = field;
+    }
+    else if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+             !model->top_bar_now_playing_picker_open && model->top_bar_now_playing_target_focused)
     {
         viewport = app->layout.theme_viewport;
         field = app->layout.top_bar_now_playing_target_field;
@@ -3498,6 +3688,7 @@ void reach_settings_app_open_section(reach_settings_app *app, const wchar_t *sec
     if (lstrcmpiW(section, L"top-bar-now-playing") == 0)
     {
         reach_settings_model_select_page(&app->model, REACH_SETTINGS_PAGE_THEME);
+        reach_settings_model_top_bar_now_playing_picker_close(&app->model);
         reach_settings_refresh_bounds(app);
         reach_settings_refresh_layout(app);
         const float target_scroll =

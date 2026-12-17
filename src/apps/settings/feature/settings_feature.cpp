@@ -51,6 +51,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_scroll_init(&model->installed_apps_scroll);
     reach_loader_model_init(&model->installed_apps_loader, 0.7f);
     reach_settings_scroll_init(&model->theme_scroll);
+    reach_settings_scroll_init(&model->top_bar_now_playing_picker_scroll);
     reach_settings_scroll_init(&model->wifi_scroll);
     reach_settings_scroll_init(&model->bluetooth_scroll);
     reach_loader_model_init(&model->update_loader, 0.7f);
@@ -84,6 +85,9 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_top_bar_now_playing_target(
         model, reinterpret_cast<const uint16_t *>(u"last"));
     model->top_bar_now_playing_target_focused = 0;
+    model->top_bar_now_playing_picker_open = 0;
+    reach_text_edit_init(&model->top_bar_now_playing_picker_search_edit, 127);
+    model->top_bar_now_playing_picker_search_focused = 0;
     model->dock_size = REACH_CONFIG_DOCK_SIZE_MAX;
     reach_settings_model_set_dock_auto_hide(model, 1);
     reach_settings_model_set_dock_recycle_bin(model, 1);
@@ -170,9 +174,17 @@ static auto reach_settings_active_caret(Model *model) -> decltype(&model->power_
     if (model->selected_page == REACH_SETTINGS_PAGE_WIFI &&
         model->wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE)
         return &model->wifi_caret;
-    if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
-        model->top_bar_now_playing_target_focused)
-        return &model->top_bar_now_playing_target_caret;
+    if (model->selected_page == REACH_SETTINGS_PAGE_THEME)
+    {
+        if (model->top_bar_now_playing_picker_open)
+        {
+            if (model->top_bar_now_playing_picker_search_focused)
+                return &model->top_bar_now_playing_picker_search_caret;
+            return nullptr;
+        }
+        if (model->top_bar_now_playing_target_focused)
+            return &model->top_bar_now_playing_target_caret;
+    }
     return nullptr;
 }
 
@@ -188,7 +200,8 @@ int32_t reach_settings_model_update_caret(reach_settings_model *model, double no
         return 0;
     reach_blink *caret = reach_settings_active_caret(model);
     reach_blink *clocks[] = {&model->power_caret, &model->account_caret, &model->wifi_caret,
-                             &model->top_bar_now_playing_target_caret};
+                             &model->top_bar_now_playing_target_caret,
+                             &model->top_bar_now_playing_picker_search_caret};
     for (reach_blink *clock : clocks)
         if (clock != caret)
             reach_blink_stop(clock);
@@ -216,6 +229,7 @@ void reach_settings_model_select_page(reach_settings_model *model, reach_setting
     reach_blink_stop(&model->power_caret);
     reach_blink_stop(&model->account_caret);
     reach_blink_stop(&model->wifi_caret);
+    reach_settings_model_top_bar_now_playing_picker_close(model);
     model->selected_page = page;
     reach_settings_model_update_caret(model, reach_motion_now_seconds());
     float nav_distance = fabsf(target_index - model->nav_selection.to);
@@ -856,6 +870,120 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                      layout.scroll_time, &layout.installed_apps_scrollbar_thumb);
     }
 
+    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+        model->top_bar_now_playing_picker_open)
+    {
+        float scrollbar_width = 6.0f * scale;
+        float area_x = layout.content_title.x;
+        float area_y = layout.content_title.y + layout.content_title.height + 12.0f * scale;
+        float area_width = layout.content.width - 64.0f * scale - scrollbar_width;
+        float header_height = 32.0f * scale;
+        float back_width = 86.0f * scale;
+        float header_gap = 10.0f * scale;
+        layout.top_bar_now_playing_picker_back =
+            reach_settings_rect(area_x, area_y, back_width, header_height);
+        float search_x = area_x + back_width + header_gap;
+        float search_width = area_width - back_width - header_gap;
+        layout.top_bar_now_playing_picker_search_field = reach_settings_rect(
+            search_x, area_y, search_width > 0.0f ? search_width : 0.0f, header_height);
+
+        float summary_y = area_y + header_height + 12.0f * scale;
+        layout.top_bar_now_playing_picker_summary =
+            reach_settings_rect(area_x, summary_y, area_width, 16.0f * scale);
+        float viewport_y = summary_y + 26.0f * scale;
+        if (model->installed_apps_busy)
+        {
+            layout.top_bar_now_playing_picker_loader_bar =
+                reach_settings_rect(area_x, viewport_y, area_width, 3.0f * scale);
+            viewport_y += 3.0f * scale + 10.0f * scale;
+        }
+        float viewport_bottom = layout.content.y + layout.content.height - 22.0f * scale;
+        layout.top_bar_now_playing_picker_viewport =
+            reach_settings_rect(area_x, viewport_y, area_width,
+                                viewport_bottom > viewport_y ? viewport_bottom - viewport_y : 0.0f);
+        layout.top_bar_now_playing_picker_scrollbar_track = reach_settings_rect(
+            layout.top_bar_now_playing_picker_viewport.x +
+                layout.top_bar_now_playing_picker_viewport.width + 11.0f * scale,
+            layout.top_bar_now_playing_picker_viewport.y, scrollbar_width,
+            layout.top_bar_now_playing_picker_viewport.height);
+
+        auto contains_ci = [](const uint16_t *haystack, const uint16_t *needle) -> int32_t
+        {
+            if (needle == nullptr || needle[0] == 0)
+            {
+                return 1;
+            }
+            if (haystack == nullptr || haystack[0] == 0)
+            {
+                return 0;
+            }
+            auto lower = [](uint16_t ch) -> uint16_t
+            { return ch >= u'A' && ch <= u'Z' ? (uint16_t)(ch - u'A' + u'a') : ch; };
+            for (size_t i = 0; haystack[i] != 0; ++i)
+            {
+                size_t j = 0;
+                while (needle[j] != 0 && haystack[i + j] != 0 &&
+                       lower(haystack[i + j]) == lower(needle[j]))
+                {
+                    ++j;
+                }
+                if (needle[j] == 0)
+                {
+                    return 1;
+                }
+            }
+            return 0;
+        };
+
+        const uint16_t *query = model->top_bar_now_playing_picker_search_edit.text;
+        float row_height = 64.0f * scale;
+        float row_gap = 8.0f * scale;
+        float select_height = 32.0f * scale;
+        float select_width = 88.0f * scale;
+        float content_y = 0.0f;
+        float scroll_offset = reach_scroll_view_value_at(&model->top_bar_now_playing_picker_scroll,
+                                                         layout.scroll_time);
+        size_t total = model->installed_apps.count < REACH_INSTALLED_APP_MAX_ENTRIES
+                           ? model->installed_apps.count
+                           : REACH_INSTALLED_APP_MAX_ENTRIES;
+        layout.top_bar_now_playing_picker_row_count = 0;
+        for (size_t index = 0; index < total; ++index)
+        {
+            const reach_installed_app *entry = &model->installed_apps.entries[index];
+            if (entry->app_user_model_id[0] == 0)
+            {
+                continue;
+            }
+            if (!contains_ci(entry->display_name, query) && !contains_ci(entry->publisher, query) &&
+                !contains_ci(entry->app_user_model_id, query))
+            {
+                continue;
+            }
+            size_t row_index = layout.top_bar_now_playing_picker_row_count++;
+            layout.top_bar_now_playing_picker_indices[row_index] = index;
+            layout.top_bar_now_playing_picker_rows[row_index] = reach_settings_rect(
+                layout.top_bar_now_playing_picker_viewport.x,
+                layout.top_bar_now_playing_picker_viewport.y + content_y - scroll_offset,
+                layout.top_bar_now_playing_picker_viewport.width, row_height);
+            float right = layout.top_bar_now_playing_picker_rows[row_index].x +
+                          layout.top_bar_now_playing_picker_rows[row_index].width - 14.0f * scale;
+            layout.top_bar_now_playing_picker_buttons[row_index] =
+                reach_settings_rect(right - select_width,
+                                    layout.top_bar_now_playing_picker_rows[row_index].y +
+                                        (row_height - select_height) * 0.5f,
+                                    select_width, select_height);
+            content_y += row_height + row_gap;
+        }
+        float base_height = content_y > 0.0f ? content_y - row_gap : 0.0f;
+        layout.top_bar_now_playing_picker_content_height = base_height;
+        reach_settings_layout_scroll(
+            &model->top_bar_now_playing_picker_scroll, layout.top_bar_now_playing_picker_viewport,
+            layout.top_bar_now_playing_picker_scrollbar_track,
+            layout.top_bar_now_playing_picker_content_height, 34.0f * scale, layout.scroll_time,
+            &layout.top_bar_now_playing_picker_scrollbar_thumb);
+        return layout;
+    }
+
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_THEME)
     {
         float area_x = layout.content_title.x;
@@ -984,23 +1112,29 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                           area_width, card_height, scale);
         const float np_y =
             layout.top_bar_icon_only_card.y + layout.top_bar_icon_only_card.height + card_spacing;
+        const float np_card_height = 112.0f * scale;
         layout.top_bar_now_playing_target_card =
-            reach_settings_rect(area_x, np_y, area_width, appearance_card_height);
-        const float np_field_width = 230.0f * scale;
-        const float np_field_height = 32.0f * scale;
+            reach_settings_rect(area_x, np_y, area_width, np_card_height);
         const float np_inset = 16.0f * scale;
-        layout.top_bar_now_playing_target_field =
-            reach_settings_rect(area_x + area_width - np_inset - np_field_width,
-                                np_y + (appearance_card_height - np_field_height) * 0.5f,
-                                np_field_width, np_field_height);
-        const float np_text_width =
-            layout.top_bar_now_playing_target_field.x - (area_x + np_inset) - 12.0f * scale;
+        const float np_inner_width = area_width - np_inset * 2.0f;
         layout.top_bar_now_playing_target_title =
             reach_settings_rect(area_x + np_inset, np_y + 13.0f * scale,
-                                np_text_width > 0.0f ? np_text_width : 0.0f, 18.0f * scale);
+                                np_inner_width > 0.0f ? np_inner_width : 0.0f, 18.0f * scale);
         layout.top_bar_now_playing_target_subtitle =
-            reach_settings_rect(area_x + np_inset, np_y + 34.0f * scale,
-                                np_text_width > 0.0f ? np_text_width : 0.0f, 16.0f * scale);
+            reach_settings_rect(area_x + np_inset, np_y + 33.0f * scale,
+                                np_inner_width > 0.0f ? np_inner_width : 0.0f, 28.0f * scale);
+        const float np_control_y = np_y + 68.0f * scale;
+        const float np_control_height = 32.0f * scale;
+        const float np_picker_width = 132.0f * scale;
+        const float np_control_gap = 8.0f * scale;
+        layout.top_bar_now_playing_picker_button =
+            reach_settings_rect(area_x + area_width - np_inset - np_picker_width, np_control_y,
+                                np_picker_width, np_control_height);
+        const float np_field_width =
+            layout.top_bar_now_playing_picker_button.x - np_control_gap - (area_x + np_inset);
+        layout.top_bar_now_playing_target_field =
+            reach_settings_rect(area_x + np_inset, np_control_y,
+                                np_field_width > 0.0f ? np_field_width : 0.0f, np_control_height);
         reach_settings_layout_slider_card(&layout.dock_size, area_x,
                                           layout.top_bar_now_playing_target_card.y +
                                               layout.top_bar_now_playing_target_card.height +
@@ -1465,6 +1599,49 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.theme_preference = (reach_config_theme_preference)option;
         return result;
     }
+    if (layout->top_bar_now_playing_picker_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_scrollbar_thumb, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB;
+        return result;
+    }
+    if (layout->top_bar_now_playing_picker_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_scrollbar_track, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK;
+        return result;
+    }
+    if (layout->top_bar_now_playing_picker_back.width > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_back, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK;
+        return result;
+    }
+    if (layout->top_bar_now_playing_picker_search_field.width > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_search_field, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SEARCH;
+        return result;
+    }
+    if (layout->top_bar_now_playing_picker_viewport.width > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_viewport, x, y))
+    {
+        for (size_t index = 0; index < layout->top_bar_now_playing_picker_row_count; ++index)
+        {
+            if (reach_settings_rect_contains(layout->top_bar_now_playing_picker_rows[index], x, y))
+            {
+                result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT;
+                result.installed_app_index = layout->top_bar_now_playing_picker_indices[index];
+                return result;
+            }
+        }
+    }
+    if (theme_pointer && layout->top_bar_now_playing_picker_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->top_bar_now_playing_picker_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN;
+        return result;
+    }
     if (theme_pointer && layout->top_bar_now_playing_target_field.width > 0.0f &&
         reach_settings_rect_contains(layout->top_bar_now_playing_target_field, x, y))
     {
@@ -1698,9 +1875,13 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
 
 static reach_scroll_view *reach_settings_model_scrolls(reach_settings_model *model, size_t index)
 {
-    reach_scroll_view *scrolls[] = {&model->update_scroll,         &model->startup_scroll,
-                                    &model->installed_apps_scroll, &model->theme_scroll,
-                                    &model->wifi_scroll,           &model->bluetooth_scroll};
+    reach_scroll_view *scrolls[] = {&model->update_scroll,
+                                    &model->startup_scroll,
+                                    &model->installed_apps_scroll,
+                                    &model->theme_scroll,
+                                    &model->top_bar_now_playing_picker_scroll,
+                                    &model->wifi_scroll,
+                                    &model->bluetooth_scroll};
     return index < sizeof(scrolls) / sizeof(scrolls[0]) ? scrolls[index] : nullptr;
 }
 
@@ -1742,6 +1923,9 @@ reach_scroll_view *reach_settings_model_scroll_for_hit(reach_settings_model *mod
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
         return &model->theme_scroll;
+    case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB:
+        return &model->top_bar_now_playing_picker_scroll;
     case REACH_SETTINGS_HIT_WIFI_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_WIFI_SCROLLBAR_THUMB:
         return &model->wifi_scroll;
