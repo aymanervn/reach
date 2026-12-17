@@ -11,89 +11,162 @@ namespace composition = winrt::Windows::UI::Composition;
 using reach_wuc_source = winrt::Windows::Graphics::Effects::IGraphicsEffectSource;
 using reach_wuc_value = winrt::Windows::Foundation::IInspectable;
 
-static reach_wuc_source reach_wuc_glass_matrix(const wchar_t *name, reach_wuc_source input,
-                                               float scale, float alpha_weight)
+static constexpr float REACH_WUC_LUMA_R = 0.2126f;
+static constexpr float REACH_WUC_LUMA_G = 0.7152f;
+static constexpr float REACH_WUC_LUMA_B = 0.0722f;
+
+static reach_wuc_source reach_wuc_glass_luma_matrix(winrt::hstring name, reach_wuc_source input,
+                                                    float scale, float alpha_weight,
+                                                    float alpha_scale)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    float matrix[20] = {};
-    matrix[0] = matrix[5] = matrix[10] = scale;
-    matrix[12] = matrix[13] = matrix[14] = alpha_weight;
+    const float r = scale * REACH_WUC_LUMA_R;
+    const float g = scale * REACH_WUC_LUMA_G;
+    const float b = scale * REACH_WUC_LUMA_B;
+    float matrix[20] = {
+        r,           r, r, 0, g, g, g, 0, b, b, b, 0, alpha_weight, alpha_weight, alpha_weight,
+        alpha_scale, 0, 0, 0, 0,
+    };
     return winrt::make<reach_wuc_effect>(
-        CLSID_D2D1ColorMatrix, name,
+        CLSID_D2D1ColorMatrix, std::move(name),
         std::vector<reach_wuc_value>{
             PropertyValue::CreateSingleArray(matrix),
             PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_STRAIGHT),
             PropertyValue::CreateBoolean(true)},
-        std::vector<reach_wuc_source>{input});
+        std::vector<reach_wuc_source>{std::move(input)});
 }
 
-static reach_wuc_source reach_wuc_glass_sum(const wchar_t *name, reach_wuc_source first,
-                                            reach_wuc_source second, float second_weight)
+static reach_wuc_source reach_wuc_glass_backdrop(winrt::hstring name, reach_glass glass)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    float coefficients[4] = {0, 1, second_weight, 0};
+    float luma_scale = 1.0f;
+    float chroma_scale = 1.0f;
+    float offset = 0.0f;
+    if (glass.ceiling < 1.0f)
+    {
+        luma_scale = 0.22f;
+        chroma_scale = 1.20f;
+    }
+    else if (glass.floor > 0.0f)
+    {
+        luma_scale = 0.25f;
+        chroma_scale = 1.00f;
+        offset = 1.0f - luma_scale;
+    }
+    const float delta = luma_scale - chroma_scale;
+    const float r = delta * REACH_WUC_LUMA_R;
+    const float g = delta * REACH_WUC_LUMA_G;
+    const float b = delta * REACH_WUC_LUMA_B;
+    float matrix[20] = {
+        r + chroma_scale,
+        r,
+        r,
+        0,
+        g,
+        g + chroma_scale,
+        g,
+        0,
+        b,
+        b,
+        b + chroma_scale,
+        0,
+        offset,
+        offset,
+        offset,
+        reach_glass_backdrop_weight(glass),
+        0,
+        0,
+        0,
+        0,
+    };
     return winrt::make<reach_wuc_effect>(
-        CLSID_D2D1ArithmeticComposite, name,
-        std::vector<reach_wuc_value>{PropertyValue::CreateSingleArray(coefficients),
-                                     PropertyValue::CreateBoolean(true)},
-        std::vector<reach_wuc_source>{first, second});
-}
-
-static reach_wuc_source reach_wuc_glass_bound(const wchar_t *matrix_name, const wchar_t *name,
-                                              float level, bool ceiling)
-{
-    reach_wuc_source paint = composition::CompositionEffectSourceParameter(L"Paint");
-    auto offset = reach_wuc_glass_matrix(matrix_name, paint, ceiling ? -1.0f : 1.0f,
-                                         ceiling ? level : -level);
-    return reach_wuc_glass_sum(name, paint, offset, ceiling ? 1.0f : -1.0f);
-}
-
-static reach_wuc_source reach_wuc_glass_ceiling(reach_wuc_source glass, float ceiling)
-{
-    auto excess = reach_wuc_glass_sum(
-        L"GlassCeilingExcess",
-        reach_wuc_glass_bound(L"GlassCeilingRaiseA", L"GlassCeilingBoundA", ceiling, true), glass,
-        -1);
-    return reach_wuc_glass_sum(
-        L"GlassCeiling",
-        reach_wuc_glass_bound(L"GlassCeilingRaiseB", L"GlassCeilingBoundB", ceiling, true), excess,
-        -1);
-}
-
-static reach_wuc_source reach_wuc_glass_floor(reach_wuc_source glass, float floor)
-{
-    auto rise = reach_wuc_glass_sum(
-        L"GlassFloorRise", glass,
-        reach_wuc_glass_bound(L"GlassFloorLowerA", L"GlassFloorBoundA", floor, false), -1);
-    return reach_wuc_glass_sum(
-        L"GlassFloor",
-        reach_wuc_glass_bound(L"GlassFloorLowerB", L"GlassFloorBoundB", floor, false), rise, 1);
-}
-
-static composition::CompositionEffectFactory
-reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_glass glass)
-{
-    using winrt::Windows::Foundation::PropertyValue;
-    float matrix[20] = {};
-    matrix[0] = matrix[5] = matrix[10] = 1;
-    matrix[15] = reach_glass_backdrop_weight(glass);
-    auto tinted_backdrop = winrt::make<reach_wuc_effect>(
-        CLSID_D2D1ColorMatrix, L"GlassOpacity",
+        CLSID_D2D1ColorMatrix, std::move(name),
         std::vector<reach_wuc_value>{
             PropertyValue::CreateSingleArray(matrix),
             PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED),
             PropertyValue::CreateBoolean(true)},
         std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Backdrop")});
-    auto composite = winrt::make<reach_wuc_effect>(
-        CLSID_D2D1Composite, L"Glass",
+}
+
+static reach_wuc_source reach_wuc_glass_composite(winrt::hstring name, winrt::hstring backdrop_name,
+                                                  reach_glass glass)
+{
+    using winrt::Windows::Foundation::PropertyValue;
+    return winrt::make<reach_wuc_effect>(
+        CLSID_D2D1Composite, std::move(name),
         std::vector<reach_wuc_value>{PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_ATOP)},
         std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Paint"),
-                                      tinted_backdrop.as<reach_wuc_source>()});
-    reach_wuc_source result = composite.as<reach_wuc_source>();
-    if (glass.ceiling < 1)
-        result = reach_wuc_glass_ceiling(result, glass.ceiling);
-    if (glass.floor > 0)
-        result = reach_wuc_glass_floor(result, glass.floor);
+                                      reach_wuc_glass_backdrop(std::move(backdrop_name), glass)});
+}
+
+static reach_wuc_source reach_wuc_glass_sum(winrt::hstring name, reach_wuc_source first,
+                                            reach_wuc_source second, float second_weight)
+{
+    using winrt::Windows::Foundation::PropertyValue;
+    float coefficients[4] = {0, 1, second_weight, 0};
+    return winrt::make<reach_wuc_effect>(
+        CLSID_D2D1ArithmeticComposite, std::move(name),
+        std::vector<reach_wuc_value>{PropertyValue::CreateSingleArray(coefficients),
+                                     PropertyValue::CreateBoolean(true)},
+        std::vector<reach_wuc_source>{std::move(first), std::move(second)});
+}
+
+static reach_wuc_source reach_wuc_glass_bound(winrt::hstring prefix, float level, bool ceiling)
+{
+    auto luma = reach_wuc_glass_luma_matrix(prefix + L"PaintLuma",
+                                            composition::CompositionEffectSourceParameter(L"Paint"),
+                                            1.0f, 0.0f, 1.0f);
+    auto offset = reach_wuc_glass_luma_matrix(
+        prefix + L"Offset", composition::CompositionEffectSourceParameter(L"Paint"),
+        ceiling ? -1.0f : 1.0f, ceiling ? level : -level, 0.0f);
+    return reach_wuc_glass_sum(prefix + L"Bound", std::move(luma), std::move(offset),
+                               ceiling ? 1.0f : -1.0f);
+}
+
+static reach_wuc_source reach_wuc_glass_ceiling(reach_glass glass)
+{
+    auto base = reach_wuc_glass_composite(L"GlassCeilingBase", L"GlassCeilingBackdropA", glass);
+    auto luma = reach_wuc_glass_luma_matrix(
+        L"GlassCeilingLuma",
+        reach_wuc_glass_composite(L"GlassCeilingLumaBase", L"GlassCeilingBackdropB", glass), 1.0f,
+        0.0f, 1.0f);
+    auto bound = reach_wuc_glass_bound(L"GlassCeiling", glass.ceiling, true);
+    auto excess = reach_wuc_glass_sum(L"GlassCeilingExcess", std::move(luma), std::move(bound), -1);
+    return reach_wuc_glass_sum(L"GlassCeiling", std::move(base), std::move(excess), -1);
+}
+
+static reach_wuc_source reach_wuc_glass_floor_lift(winrt::hstring prefix, reach_glass glass)
+{
+    auto base = reach_wuc_glass_composite(prefix + L"Base", prefix + L"BackdropA", glass);
+    auto luma = reach_wuc_glass_luma_matrix(
+        prefix + L"Luma",
+        reach_wuc_glass_composite(prefix + L"LumaBase", prefix + L"BackdropB", glass), 1.0f, 0.0f,
+        1.0f);
+    auto bound = reach_wuc_glass_bound(prefix, glass.floor, false);
+    auto deficit =
+        reach_wuc_glass_sum(prefix + L"Deficit", std::move(bound), std::move(luma), -1.0f);
+    return reach_wuc_glass_sum(prefix + L"Lift", std::move(base), std::move(deficit), 1.0f);
+}
+
+static reach_wuc_source reach_wuc_glass_floor(reach_glass glass)
+{
+    auto lifted_a = reach_wuc_glass_floor_lift(L"GlassFloorA", glass);
+    auto lifted_b = reach_wuc_glass_floor_lift(L"GlassFloorB", glass);
+    auto alpha = reach_wuc_glass_luma_matrix(
+        L"GlassFloorAlpha", composition::CompositionEffectSourceParameter(L"Paint"), 0.0f, 1.0f,
+        1.0f);
+    auto over = reach_wuc_glass_sum(L"GlassFloorOver", std::move(lifted_b), std::move(alpha), -1);
+    return reach_wuc_glass_sum(L"GlassFloor", std::move(lifted_a), std::move(over), -1);
+}
+
+static composition::CompositionEffectFactory
+reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_glass glass)
+{
+    reach_wuc_source result =
+        glass.ceiling < 1.0f
+            ? reach_wuc_glass_ceiling(glass)
+            : (glass.floor > 0.0f ? reach_wuc_glass_floor(glass)
+                                  : reach_wuc_glass_composite(L"Glass", L"GlassBackdrop", glass));
     return compositor.CreateEffectFactory(
         result.as<winrt::Windows::Graphics::Effects::IGraphicsEffect>());
 }

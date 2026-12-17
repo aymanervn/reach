@@ -328,8 +328,8 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
 
 float reach_glass_backdrop_weight(reach_glass glass)
 {
-    const float default_weight = 0.32f;
-    const float maximum_weight = 0.85f;
+    const float default_weight = 0.36f;
+    const float maximum_weight = 0.60f;
     const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
     const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
     float intensity = (float)glass.intensity;
