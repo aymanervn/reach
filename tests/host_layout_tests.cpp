@@ -360,7 +360,7 @@ static int32_t has_call(fake_window_call_kind kind, reach_window_id window, reac
 }
 
 static void attach_window(reach_host *host, reach_surface_id id, uint32_t window_flags,
-                          reach_window_id window_id, int32_t layer)
+                          reach_window_id window_id, reach_surface_plane plane, int32_t layer)
 {
     reach_surface_runtime *surface = host->feature_runtimes[id].surface;
     surface->window.window = (reach_platform_window *)(uintptr_t)window_id;
@@ -373,11 +373,14 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
     reach_feature_runtime *runtime = &host->feature_runtimes[id];
     expect_true(runtime->definition->surface.window_flags == window_flags,
                 "test window capabilities match its registered definition");
+    expect_true(runtime->definition->surface.plane == plane,
+                "test window plane matches its registered definition");
     expect_true(runtime->definition->surface.layer == layer,
                 "test window layer matches its registered definition");
 
     reach_layout_participant participant = 0;
-    expect_true(reach_layout_register(&host->layout_manager, layer, &participant) == REACH_OK,
+    expect_true(reach_layout_register(&host->layout_manager, plane, layer, &participant) ==
+                    REACH_OK,
                 "layout participant registers");
     host->surface_participants[id] = participant;
     host->layout_targets[participant].runtime = runtime;
@@ -386,17 +389,15 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
 static void initialize_host(reach_host *host)
 {
     reach_host_init_feature_registry(host);
-    const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
-    attach_window(host, top_bar_id, REACH_WINDOW_COMPOSITION_BACKED, 101, 0);
+    attach_window(host, reach_host_find_surface<reach_top_bar>(host),
+                  REACH_WINDOW_COMPOSITION_BACKED, 101, REACH_SURFACE_PLANE_SHELL, 130);
     attach_window(host, reach_host_find_surface<reach_dock>(host),
                   REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_SESSION_EVENTS |
                       REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT,
-                  102, 110);
+                  102, REACH_SURFACE_PLANE_SHELL, 110);
     attach_window(host, reach_host_find_surface<reach_stage>(host),
-                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS, 103, 50);
-    reach_layout_register_override(&host->layout_manager, host->surface_participants[top_bar_id],
-                                   REACH_LAYOUT_CONDITION_BARS_FORCED, 130);
-    reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_BARS_FORCED, 1);
+                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS, 103,
+                  REACH_SURFACE_PLANE_SHELL, 50);
 }
 
 static void test_order_invalidation_rechains_without_replaying_visibility(void)
@@ -436,16 +437,19 @@ static void test_app_band_surface_does_not_invalidate_topmost_order(void)
 {
     reach_host *host = &app_band_host;
     initialize_host(host);
+    const auto widgets_id = reach_host_find_surface<reach_widgets>(host);
+    attach_window(host, widgets_id,
+                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_STACK_ABOVE_DESKTOP, 104,
+                  REACH_SURFACE_PLANE_DESKTOP, 10);
     reach_host_apply_layout(host);
 
-    reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_BARS_FORCED, 0);
-    reach_host_apply_layout(host);
     host->dirty.update_requested = 0;
     host->dirty.z_order = 0;
 
-    reach_host_invalidate_surface_z_order(host, reach_host_find_surface<reach_top_bar>(host));
-    expect_true(!host->dirty.z_order, "an app-band surface leaves native order to Windows");
-    expect_true(!host->dirty.update_requested, "an app-band press schedules no order repair");
+    reach_host_invalidate_surface_z_order(host, widgets_id);
+    expect_true(!host->dirty.z_order,
+                "a desktop-plane surface without restack leaves native order untouched");
+    expect_true(!host->dirty.update_requested, "a desktop-plane press schedules no order repair");
 }
 
 static void test_window_manipulation_relevance_survives_unavailable_pointer(void)
@@ -1592,14 +1596,6 @@ static void bar_push_setup(bar_enter_fixture *fixture)
     bar_enter_setup_with_port(fixture, port);
 }
 
-static int32_t bar_push_layer_intent_active(const bar_enter_fixture *fixture)
-{
-    const reach_host *host = fixture->host;
-    const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
-    return host->layout_manager.participants[host->surface_participants[top_bar_id]]
-        .layer_intent_active;
-}
-
 static void bar_push_step(bar_enter_fixture *fixture)
 {
     for (int32_t step = 0; step < 8; ++step)
@@ -1635,8 +1631,6 @@ static void test_top_bar_push_moves_windows_without_overlay(void)
     expect_true(bar_push_move_count > 0 && bar_push_moves[bar_push_move_count - 1].window == 126 &&
                     bar_push_moves[bar_push_move_count - 1].position.y > 0.0f,
                 "the pushed window ends below the top edge");
-    expect_true(!bar_push_layer_intent_active(&fixture),
-                "a settled pushing bar keeps today's layer intent");
 
     bar_enter_teardown(&fixture);
 }
@@ -1650,14 +1644,10 @@ static void test_top_bar_overlay_never_moves_windows(void)
     bar_push_reveal(&fixture);
     expect_true(!bar_enter_hidden(&fixture), "the overlay bar reveals on hover");
     expect_true(bar_push_move_count == 0, "an overlay reveal moves no window");
-    expect_true(bar_push_layer_intent_active(&fixture),
-                "a revealed overlay bar stays above windows after it settles");
 
     bar_push_hide(&fixture);
     expect_true(bar_enter_hidden(&fixture), "the overlay bar hides when the pointer leaves");
     expect_true(bar_push_move_count == 0, "an overlay hide moves no window");
-    expect_true(!bar_push_layer_intent_active(&fixture),
-                "a fully hidden overlay bar no longer asks to stay above windows");
 
     bar_enter_teardown(&fixture);
 }
@@ -1683,11 +1673,6 @@ static void test_top_bar_overlay_releases_an_active_push(void)
     bar_enter_teardown(&fixture);
 }
 
-static int32_t bar_condition_active(const reach_host *host, reach_layout_condition condition)
-{
-    return (host->layout_manager.active_conditions & (1u << (uint32_t)condition)) != 0;
-}
-
 static void test_bar_conditions_sync_once_from_host_state(void)
 {
     reach_host *host = &bar_conditions_host;
@@ -1698,8 +1683,7 @@ static void test_bar_conditions_sync_once_from_host_state(void)
     reach_host_init_layout(host);
 
     reach_host_sync_bar_layout_conditions(host);
-    expect_true(!bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_FORCED) &&
-                    !bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_HELD),
+    expect_true(!host->bars_forced_shown && !host->bars_held_open,
                 "closed surfaces leave both global bar conditions clear");
 
     static const uint16_t label[] = {'W', 'i', 'n', 'd', 'o', 'w', 0};
@@ -1718,8 +1702,7 @@ static void test_bar_conditions_sync_once_from_host_state(void)
     host->dirty = {};
     reach_host_sync_bar_layout_conditions(host);
     expect_true(!host->dirty.bar_visibility, "an unchanged condition requests no bar update");
-    expect_true(bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_FORCED),
-                "the host-level sync publishes the forced-bar condition");
+    expect_true(host->bars_forced_shown, "the host-level sync tracks the forced-bar condition");
 
     reach_battery_open_context battery_context = {};
     battery_context.theme = reach_theme_default();
@@ -1728,16 +1711,14 @@ static void test_bar_conditions_sync_once_from_host_state(void)
     reach_battery_open(reach_host_feature_capsule<reach_battery>(host, battery_id),
                        &battery_context);
     reach_host_sync_bar_layout_conditions(host);
-    expect_true(bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_HELD),
-                "the host-level sync publishes the popup-held condition");
+    expect_true(host->bars_held_open, "the host-level sync tracks the popup-held condition");
 
     reach_stage_force_close(stage);
     reach_battery_force_close(reach_host_feature_capsule<reach_battery>(host, battery_id));
     host->dirty = {};
     reach_host_sync_bar_layout_conditions(host);
     expect_true(host->dirty.bar_visibility, "Stage no longer presented requests a bar update");
-    expect_true(!bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_FORCED) &&
-                    !bar_condition_active(host, REACH_LAYOUT_CONDITION_BARS_HELD),
+    expect_true(!host->bars_forced_shown && !host->bars_held_open,
                 "one host-level sync clears both global conditions after closure");
 
     reach_host_destroy_registered_features(host);

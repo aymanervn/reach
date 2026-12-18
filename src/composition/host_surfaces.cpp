@@ -213,8 +213,9 @@ reach_host_register_edge_reveal_participant(reach_host *host,
                                             reach_host_edge_reveal_runtime *runtime)
 {
     reach_layout_participant participant = 0;
-    reach_result result = reach_layout_register(
-        &host->layout_manager, runtime->owner->definition->surface.edge_reveal.layer, &participant);
+    reach_result result =
+        reach_layout_register(&host->layout_manager, REACH_SURFACE_PLANE_SHELL,
+                              runtime->owner->definition->surface.edge_reveal.layer, &participant);
     if (result != REACH_OK)
     {
         return result;
@@ -236,6 +237,8 @@ reach_result reach_host_init_layout(reach_host *host)
     host->layout_manager = {};
     host->applied_layout_plan = {};
     host->has_applied_layout_plan = 0;
+    host->bars_forced_shown = 0;
+    host->bars_held_open = 0;
     host->dirty.z_order = 0;
     for (size_t index = 0; index < REACH_LAYOUT_MAX_PARTICIPANTS; ++index)
     {
@@ -246,8 +249,9 @@ reach_result reach_host_init_layout(reach_host *host)
     {
         reach_feature_runtime *desc = &host->feature_runtimes[index];
         reach_layout_participant participant = 0;
-        reach_result result = reach_layout_register(&host->layout_manager,
-                                                    desc->definition->surface.layer, &participant);
+        reach_result result =
+            reach_layout_register(&host->layout_manager, desc->definition->surface.plane,
+                                  desc->definition->surface.layer, &participant);
         if (result != REACH_OK)
         {
             return result;
@@ -282,23 +286,6 @@ reach_result reach_host_init_layout(reach_host *host)
         }
         reach_layout_register_visibility(&host->layout_manager, participant,
                                          REACH_LAYOUT_CONDITION_GAME_MODE, 0);
-    }
-
-    for (size_t index = 0; index < host->surface_count; ++index)
-    {
-        const reach_feature_runtime *desc = &host->feature_runtimes[index];
-        if (desc->definition->surface.bar_reveal.ops == nullptr ||
-            desc->definition->surface.bar_reveal.active_layer <= 0)
-        {
-            continue;
-        }
-        reach_layout_participant participant = host->surface_participants[index];
-        reach_layout_register_override(&host->layout_manager, participant,
-                                       REACH_LAYOUT_CONDITION_BARS_FORCED,
-                                       desc->definition->surface.bar_reveal.active_layer);
-        reach_layout_register_override(&host->layout_manager, participant,
-                                       REACH_LAYOUT_CONDITION_BARS_HELD,
-                                       desc->definition->surface.bar_reveal.active_layer);
     }
     return REACH_OK;
 }

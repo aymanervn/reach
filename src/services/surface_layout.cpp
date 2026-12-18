@@ -1,4 +1,4 @@
-#include "reach/features/common/layout.h"
+#include "reach/services/surface_layout.h"
 
 static uint32_t reach_layout_condition_bit(reach_layout_condition condition)
 {
@@ -8,6 +8,11 @@ static uint32_t reach_layout_condition_bit(reach_layout_condition condition)
 static int32_t reach_layout_condition_valid(reach_layout_condition condition)
 {
     return (uint32_t)condition < (uint32_t)REACH_LAYOUT_CONDITION_COUNT;
+}
+
+static int32_t reach_layout_plane_valid(reach_surface_plane plane)
+{
+    return plane == REACH_SURFACE_PLANE_DESKTOP || plane == REACH_SURFACE_PLANE_SHELL;
 }
 
 static reach_layout_participant_state *
@@ -20,10 +25,20 @@ reach_layout_participant_at(reach_layout *layout, reach_layout_participant parti
     return &layout->participants[participant];
 }
 
-reach_result reach_layout_register(reach_layout *layout, int32_t base_layer,
+static int32_t reach_layout_entry_outranks(const reach_layout_entry *left,
+                                           const reach_layout_entry *right)
+{
+    if (left->plane != right->plane)
+    {
+        return left->plane > right->plane;
+    }
+    return left->layer > right->layer;
+}
+
+reach_result reach_layout_register(reach_layout *layout, reach_surface_plane plane, int32_t layer,
                                    reach_layout_participant *out_participant)
 {
-    if (layout == nullptr || out_participant == nullptr)
+    if (layout == nullptr || out_participant == nullptr || !reach_layout_plane_valid(plane))
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -31,29 +46,23 @@ reach_result reach_layout_register(reach_layout *layout, int32_t base_layer,
     {
         return REACH_ERROR;
     }
+    for (size_t index = 0; index < layout->participant_count; ++index)
+    {
+        if (layout->participants[index].plane == plane &&
+            layout->participants[index].layer == layer)
+        {
+            return REACH_INVALID_ARGUMENT;
+        }
+    }
 
     reach_layout_participant_state *state = &layout->participants[layout->participant_count];
     *state = {};
-    state->base_layer = base_layer;
+    state->plane = plane;
+    state->layer = layer;
     state->wants_visible = 1;
 
     *out_participant = (reach_layout_participant)layout->participant_count;
     ++layout->participant_count;
-    return REACH_OK;
-}
-
-reach_result reach_layout_register_override(reach_layout *layout,
-                                            reach_layout_participant participant,
-                                            reach_layout_condition condition, int32_t layer)
-{
-    reach_layout_participant_state *state = reach_layout_participant_at(layout, participant);
-    if (state == nullptr || !reach_layout_condition_valid(condition))
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    state->layer_conditions |= reach_layout_condition_bit(condition);
-    state->layer_overrides[condition] = layer;
     return REACH_OK;
 }
 
@@ -91,18 +100,6 @@ void reach_layout_set_condition(reach_layout *layout, reach_layout_condition con
     }
 }
 
-void reach_layout_set_layer_intent(reach_layout *layout, reach_layout_participant participant,
-                                   int32_t active, int32_t layer)
-{
-    reach_layout_participant_state *state = reach_layout_participant_at(layout, participant);
-    if (state == nullptr)
-    {
-        return;
-    }
-    state->layer_intent_active = active ? 1 : 0;
-    state->layer_intent = layer;
-}
-
 void reach_layout_set_visible(reach_layout *layout, reach_layout_participant participant,
                               int32_t wants_visible)
 {
@@ -119,42 +116,25 @@ static reach_layout_entry reach_layout_resolve_participant(const reach_layout *l
 
     reach_layout_entry entry = {};
     entry.participant = (reach_layout_participant)index;
-    entry.layer = state->base_layer;
+    entry.plane = state->plane;
+    entry.layer = state->layer;
     entry.visible = state->wants_visible ? 1 : 0;
 
-    int32_t layer_overridden = 0;
     int32_t visibility_overridden = 0;
 
     for (uint32_t condition = 0; condition < (uint32_t)REACH_LAYOUT_CONDITION_COUNT; ++condition)
     {
         uint32_t bit = (uint32_t)1u << condition;
-        if ((layout->active_conditions & bit) == 0)
+        if ((layout->active_conditions & bit) == 0 || (state->visibility_conditions & bit) == 0)
         {
             continue;
         }
-        if ((state->layer_conditions & bit) != 0)
+        int32_t candidate = state->visibility_overrides[condition];
+        if (!visibility_overridden || candidate < entry.visible)
         {
-            int32_t candidate = state->layer_overrides[condition];
-            if (!layer_overridden || candidate > entry.layer)
-            {
-                entry.layer = candidate;
-                layer_overridden = 1;
-            }
+            entry.visible = candidate;
+            visibility_overridden = 1;
         }
-        if ((state->visibility_conditions & bit) != 0)
-        {
-            int32_t candidate = state->visibility_overrides[condition];
-            if (!visibility_overridden || candidate < entry.visible)
-            {
-                entry.visible = candidate;
-                visibility_overridden = 1;
-            }
-        }
-    }
-
-    if (state->layer_intent_active && (!layer_overridden || state->layer_intent > entry.layer))
-    {
-        entry.layer = state->layer_intent;
     }
 
     return entry;
@@ -178,7 +158,7 @@ void reach_layout_resolve(const reach_layout *layout, reach_layout_plan *out_pla
         reach_layout_entry entry = reach_layout_resolve_participant(layout, index);
 
         size_t at = out_plan->count;
-        while (at > 0 && out_plan->entries[at - 1].layer < entry.layer)
+        while (at > 0 && reach_layout_entry_outranks(&entry, &out_plan->entries[at - 1]))
         {
             out_plan->entries[at] = out_plan->entries[at - 1];
             --at;
@@ -202,6 +182,7 @@ int32_t reach_layout_plan_equal(const reach_layout_plan *left, const reach_layou
     for (size_t index = 0; index < left->count; ++index)
     {
         if (left->entries[index].participant != right->entries[index].participant ||
+            left->entries[index].plane != right->entries[index].plane ||
             left->entries[index].layer != right->entries[index].layer ||
             left->entries[index].visible != right->entries[index].visible)
         {

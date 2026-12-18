@@ -237,6 +237,16 @@ static const reach_feature_runtime *reach_host_event_source(const reach_host *ho
     return runtime->definition->capsule_ops != nullptr ? runtime : nullptr;
 }
 
+static int32_t reach_host_surface_outranks(const reach_surface_spec *left,
+                                           const reach_surface_spec *right)
+{
+    if (left->plane != right->plane)
+    {
+        return left->plane > right->plane;
+    }
+    return left->layer > right->layer;
+}
+
 static size_t reach_host_pointer_order(reach_host *host,
                                        reach_surface_id out[REACH_HOST_SURFACE_CAPACITY])
 {
@@ -250,8 +260,9 @@ static size_t reach_host_pointer_order(reach_host *host,
             continue;
         }
         size_t at = count;
-        while (at > 0 && host->feature_runtimes[out[at - 1]].definition->surface.pointer_priority >
-                             desc->definition->surface.pointer_priority)
+        while (at > 0 && reach_host_surface_outranks(
+                             &desc->definition->surface,
+                             &host->feature_runtimes[out[at - 1]].definition->surface))
         {
             out[at] = out[at - 1];
             --at;
@@ -487,8 +498,8 @@ static const reach_feature_runtime *reach_host_pointer_capture_owner(reach_host 
         {
             continue;
         }
-        if (owner == nullptr || desc->definition->surface.pointer_priority >
-                                    owner->definition->surface.pointer_priority)
+        if (owner == nullptr ||
+            reach_host_surface_outranks(&desc->definition->surface, &owner->definition->surface))
         {
             owner = desc;
         }

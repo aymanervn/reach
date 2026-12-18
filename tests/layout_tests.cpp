@@ -1,4 +1,4 @@
-#include "reach/features/common/layout.h"
+#include "reach/services/surface_layout.h"
 #include "reach/core/ui_layout.h"
 #include "reach/core/render_commands.h"
 #include "reach/features/common/popup.h"
@@ -129,100 +129,50 @@ static size_t position_of(const reach_layout_plan *plan, reach_layout_participan
     return plan->count;
 }
 
-static void test_resolve_orders_descending_by_layer(void)
+static void test_resolve_orders_descending_by_plane_and_layer(void)
 {
     reach_layout layout = {};
     reach_layout_participant low = 0;
     reach_layout_participant high = 0;
     reach_layout_participant middle = 0;
-    reach_layout_register(&layout, 100, &low);
-    reach_layout_register(&layout, 200, &high);
-    reach_layout_register(&layout, 150, &middle);
+    reach_layout_participant desktop = 0;
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 100, &low);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 200, &high);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 150, &middle);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_DESKTOP, 500, &desktop);
 
     reach_layout_plan plan = {};
     reach_layout_resolve(&layout, &plan);
 
-    expect_int((int32_t)plan.count, 3, "every participant is emitted");
-    expect_true(plan.entries[0].participant == high, "highest layer is emitted first");
-    expect_true(plan.entries[1].participant == middle, "middle layer is emitted second");
-    expect_true(plan.entries[2].participant == low, "lowest layer is emitted last");
+    expect_int((int32_t)plan.count, 4, "every participant is emitted");
+    expect_true(plan.entries[0].participant == high, "highest shell layer is emitted first");
+    expect_true(plan.entries[1].participant == middle, "middle shell layer is emitted second");
+    expect_true(plan.entries[2].participant == low, "lowest shell layer is emitted third");
+    expect_true(plan.entries[3].participant == desktop,
+                "desktop plane stays below shell plane regardless of layer");
     expect_int(plan.entries[0].visible, 1, "participants are visible by default");
 }
 
-static void test_override_precedence(void)
+static void test_duplicate_plane_and_layer_is_rejected(void)
 {
     reach_layout layout = {};
-    reach_layout_participant bar = 0;
-    reach_layout_register(&layout, 0, &bar);
-    reach_layout_register_override(&layout, bar, REACH_LAYOUT_CONDITION_BARS_HELD, 130);
-    reach_layout_register_override(&layout, bar, REACH_LAYOUT_CONDITION_BARS_FORCED, 90);
+    reach_layout_participant shell = 0;
+    reach_layout_participant duplicate = 0;
+    reach_layout_participant desktop = 0;
+    expect_true(reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 100, &shell) == REACH_OK,
+                "first registration on a plane and layer succeeds");
+    expect_true(reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 100, &duplicate) !=
+                    REACH_OK,
+                "duplicate plane and layer is rejected");
+    expect_true(reach_layout_register(&layout, REACH_SURFACE_PLANE_DESKTOP, 100, &desktop) ==
+                    REACH_OK,
+                "same layer on another plane succeeds");
 
     reach_layout_plan plan = {};
     reach_layout_resolve(&layout, &plan);
-    expect_int(plan.entries[0].layer, 0, "no active condition leaves the base layer");
-
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_FORCED, 1);
-    reach_layout_resolve(&layout, &plan);
-    expect_int(plan.entries[0].layer, 90, "a single override replaces the base layer");
-
-    reach_layout_set_layer_intent(&layout, bar, 1, 120);
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_resolve(&layout, &plan);
-    expect_int(plan.entries[0].layer, 130, "the highest matching override wins");
-
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_HELD, 0);
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_FORCED, 0);
-    reach_layout_set_layer_intent(&layout, bar, 0, 120);
-    reach_layout_resolve(&layout, &plan);
-    expect_int(plan.entries[0].layer, 0, "clearing every condition falls back to the base layer");
-}
-
-static void test_set_condition_order_independence(void)
-{
-    reach_layout forward = {};
-    reach_layout backward = {};
-    reach_layout_participant participant = 0;
-
-    reach_layout_register(&forward, 0, &participant);
-    reach_layout_register_override(&forward, participant, REACH_LAYOUT_CONDITION_BARS_FORCED, 90);
-    reach_layout_register_override(&forward, participant, REACH_LAYOUT_CONDITION_BARS_HELD, 130);
-    backward = forward;
-
-    reach_layout_set_condition(&forward, REACH_LAYOUT_CONDITION_BARS_FORCED, 1);
-    reach_layout_set_condition(&forward, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_set_condition(&backward, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_set_condition(&backward, REACH_LAYOUT_CONDITION_BARS_FORCED, 1);
-
-    reach_layout_plan forward_plan = {};
-    reach_layout_plan backward_plan = {};
-    reach_layout_resolve(&forward, &forward_plan);
-    reach_layout_resolve(&backward, &backward_plan);
-    expect_true(reach_layout_plan_equal(&forward_plan, &backward_plan),
-                "condition order does not change the plan");
-
-    reach_layout_set_condition(&forward, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_plan repeated = {};
-    reach_layout_resolve(&forward, &repeated);
-    expect_true(reach_layout_plan_equal(&forward_plan, &repeated),
-                "setting an already active condition is a no-op");
-}
-
-static void test_tie_break_is_registration_order(void)
-{
-    reach_layout layout = {};
-    reach_layout_participant first = 0;
-    reach_layout_participant second = 0;
-    reach_layout_participant third = 0;
-    reach_layout_register(&layout, 100, &first);
-    reach_layout_register(&layout, 100, &second);
-    reach_layout_register(&layout, 100, &third);
-
-    reach_layout_plan plan = {};
-    reach_layout_resolve(&layout, &plan);
-
-    expect_true(plan.entries[0].participant == first, "equal layers keep registration order");
-    expect_true(plan.entries[1].participant == second, "equal layers keep registration order");
-    expect_true(plan.entries[2].participant == third, "equal layers keep registration order");
+    expect_int((int32_t)plan.count, 2, "only valid registrations appear in the plan");
+    expect_true(plan.entries[0].participant == shell, "shell plane outranks desktop plane");
+    expect_true(plan.entries[1].participant == desktop, "desktop plane follows shell plane");
 
     reach_layout_plan again = {};
     reach_layout_resolve(&layout, &again);
@@ -235,9 +185,9 @@ static void test_hidden_participants(void)
     reach_layout_participant above = 0;
     reach_layout_participant hidden = 0;
     reach_layout_participant below = 0;
-    reach_layout_register(&layout, 200, &above);
-    reach_layout_register(&layout, 150, &hidden);
-    reach_layout_register(&layout, 100, &below);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 200, &above);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 150, &hidden);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 100, &below);
     reach_layout_register_visibility(&layout, hidden, REACH_LAYOUT_CONDITION_GAME_MODE, 0);
 
     reach_layout_set_visible(&layout, hidden, 0);
@@ -256,59 +206,33 @@ static void test_hidden_participants(void)
     reach_layout_resolve(&layout, &plan);
     expect_int(entry_for(&plan, hidden)->visible, 0, "an override hides against the intent");
 
-    reach_layout_register_visibility(&layout, hidden, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
-    reach_layout_resolve(&layout, &plan);
-    expect_int(entry_for(&plan, hidden)->visible, 0, "hidden wins over a conflicting override");
-
     reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_GAME_MODE, 0);
-    reach_layout_set_visible(&layout, hidden, 0);
     reach_layout_resolve(&layout, &plan);
-    expect_int(entry_for(&plan, hidden)->visible, 1, "an override replaces the intent");
-}
-
-static void test_layer_zero_resolves_as_exit(void)
-{
-    reach_layout layout = {};
-    reach_layout_participant resting = 0;
-    reach_layout_participant banded = 0;
-    reach_layout_register(&layout, 0, &resting);
-    reach_layout_register(&layout, 50, &banded);
-    reach_layout_plan plan = {};
-    reach_layout_resolve(&layout, &plan);
-    expect_true(plan.entries[0].participant == banded, "a banded participant outranks layer 0");
-    expect_int(entry_for(&plan, resting)->layer, 0, "layer 0 is reported, not skipped");
-
-    reach_layout_set_layer_intent(&layout, resting, 1, 130);
-    reach_layout_resolve(&layout, &plan);
-    expect_true(plan.entries[0].participant == resting,
-                "the promoted participant rises above the band");
-
-    reach_layout_set_layer_intent(&layout, resting, 0, 130);
-    reach_layout_resolve(&layout, &plan);
-    expect_int(entry_for(&plan, resting)->layer, 0, "the participant falls back on its own");
+    expect_int(entry_for(&plan, hidden)->visible, 1, "clearing the override restores intent");
 }
 
 static void test_plan_equality_detects_changes(void)
 {
     reach_layout layout = {};
     reach_layout_participant participant = 0;
-    reach_layout_register(&layout, 100, &participant);
-    reach_layout_register_override(&layout, participant, REACH_LAYOUT_CONDITION_BARS_HELD, 130);
+    reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, 100, &participant);
+    reach_layout_register_visibility(&layout, participant, REACH_LAYOUT_CONDITION_GAME_MODE, 0);
 
     reach_layout_plan before = {};
     reach_layout_plan after = {};
     reach_layout_resolve(&layout, &before);
-    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_BARS_HELD, 1);
+    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_GAME_MODE, 1);
     reach_layout_resolve(&layout, &after);
 
-    expect_true(!reach_layout_plan_equal(&before, &after), "a layer change makes plans differ");
+    expect_true(!reach_layout_plan_equal(&before, &after),
+                "a visibility override makes plans differ");
 
+    reach_layout_set_condition(&layout, REACH_LAYOUT_CONDITION_GAME_MODE, 0);
     reach_layout_set_visible(&layout, participant, 0);
     reach_layout_plan hidden = {};
     reach_layout_resolve(&layout, &hidden);
-    expect_true(!reach_layout_plan_equal(&after, &hidden),
-                "a visibility change makes plans differ");
+    expect_true(!reach_layout_plan_equal(&before, &hidden),
+                "a visibility intent change makes plans differ");
 }
 
 static void test_registration_limits(void)
@@ -317,13 +241,16 @@ static void test_registration_limits(void)
     reach_layout_participant participant = 0;
     for (size_t index = 0; index < REACH_LAYOUT_MAX_PARTICIPANTS; ++index)
     {
-        expect_true(reach_layout_register(&layout, (int32_t)index, &participant) == REACH_OK,
+        expect_true(reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL, (int32_t)index,
+                                          &participant) == REACH_OK,
                     "registration succeeds up to the capacity");
     }
-    expect_true(reach_layout_register(&layout, 0, &participant) != REACH_OK,
+    expect_true(reach_layout_register(&layout, REACH_SURFACE_PLANE_SHELL,
+                                      (int32_t)REACH_LAYOUT_MAX_PARTICIPANTS,
+                                      &participant) != REACH_OK,
                 "registration past the capacity fails");
-    expect_true(reach_layout_register_override(&layout, REACH_LAYOUT_MAX_PARTICIPANTS,
-                                               REACH_LAYOUT_CONDITION_GAME_MODE, 10) != REACH_OK,
+    expect_true(reach_layout_register_visibility(&layout, REACH_LAYOUT_MAX_PARTICIPANTS,
+                                                 REACH_LAYOUT_CONDITION_GAME_MODE, 0) != REACH_OK,
                 "an unknown participant is rejected");
 }
 
@@ -1849,12 +1776,9 @@ int main(void)
     test_animated_clip_samples_absolute_geometry();
     test_dock_reserves_side_safe_margins();
     test_launcher_border_wraps_stable_content_geometry();
-    test_resolve_orders_descending_by_layer();
-    test_override_precedence();
-    test_set_condition_order_independence();
-    test_tie_break_is_registration_order();
+    test_resolve_orders_descending_by_plane_and_layer();
+    test_duplicate_plane_and_layer_is_rejected();
     test_hidden_participants();
-    test_layer_zero_resolves_as_exit();
     test_plan_equality_detects_changes();
     test_registration_limits();
 

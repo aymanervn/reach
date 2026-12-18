@@ -47,12 +47,6 @@ float reach_bar_reserved_edge(reach_bar_edge edge, reach_rect_f32 shown_bounds, 
                                       : shown_bounds.y - resolved_clearance;
 }
 
-int32_t reach_bar_keep_above_windows(int32_t overlay, int32_t auto_hide_active,
-                                     float reveal_progress)
-{
-    return overlay && auto_hide_active && reveal_progress > 0.0f;
-}
-
 void reach_bar_trespass_cache_reset(reach_bar_trespass_cache *cache)
 {
     if (cache != nullptr)

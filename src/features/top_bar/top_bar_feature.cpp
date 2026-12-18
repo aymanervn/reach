@@ -1406,8 +1406,6 @@ reach_top_bar_bar_update_visibility(void *capsule, const reach_bar_visibility_re
     {
         reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     }
-    result.keep_above_windows = reach_bar_keep_above_windows(
-        top_bar->state.overlay, request->auto_hide_active, result.reveal_progress);
 
     top_bar->push_monitor_bounds = bar_request.monitor_bounds;
     top_bar->push_shown_bounds = bar_request.shown_bounds;
@@ -1667,7 +1665,6 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
         out->work_area_clearance = top_bar->state.layout.app_clearance;
         out->bar_reveal_policy =
             static_mode ? REACH_FEATURE_BAR_REVEAL_FULLSCREEN : REACH_FEATURE_BAR_REVEAL_ALWAYS;
-        out->force_topmost = static_mode;
     }
 }
 

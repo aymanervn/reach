@@ -1,9 +1,10 @@
-#ifndef REACH_FEATURES_COMMON_LAYOUT_H
-#define REACH_FEATURES_COMMON_LAYOUT_H
+#ifndef REACH_SERVICES_SURFACE_LAYOUT_H
+#define REACH_SERVICES_SURFACE_LAYOUT_H
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include "reach/core/surface_plane.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -16,21 +17,16 @@ extern "C"
     typedef enum reach_layout_condition
     {
         REACH_LAYOUT_CONDITION_GAME_MODE = 0,
-        REACH_LAYOUT_CONDITION_BARS_FORCED = 1,
-        REACH_LAYOUT_CONDITION_BARS_HELD = 2,
-        REACH_LAYOUT_CONDITION_COUNT = 3
+        REACH_LAYOUT_CONDITION_COUNT = 1
     } reach_layout_condition;
 
     typedef uint32_t reach_layout_participant;
 
     typedef struct reach_layout_participant_state
     {
-        int32_t base_layer;
-        int32_t layer_intent_active;
-        int32_t layer_intent;
+        reach_surface_plane plane;
+        int32_t layer;
         int32_t wants_visible;
-        uint32_t layer_conditions;
-        int32_t layer_overrides[REACH_LAYOUT_CONDITION_COUNT];
         uint32_t visibility_conditions;
         int32_t visibility_overrides[REACH_LAYOUT_CONDITION_COUNT];
     } reach_layout_participant_state;
@@ -45,6 +41,7 @@ extern "C"
     typedef struct reach_layout_entry
     {
         reach_layout_participant participant;
+        reach_surface_plane plane;
         int32_t layer;
         int32_t visible;
     } reach_layout_entry;
@@ -55,11 +52,8 @@ extern "C"
         size_t count;
     } reach_layout_plan;
 
-    reach_result reach_layout_register(reach_layout *layout, int32_t base_layer,
-                                       reach_layout_participant *out_participant);
-    reach_result reach_layout_register_override(reach_layout *layout,
-                                                reach_layout_participant participant,
-                                                reach_layout_condition condition, int32_t layer);
+    reach_result reach_layout_register(reach_layout *layout, reach_surface_plane plane,
+                                       int32_t layer, reach_layout_participant *out_participant);
     reach_result reach_layout_register_visibility(reach_layout *layout,
                                                   reach_layout_participant participant,
                                                   reach_layout_condition condition,
@@ -67,8 +61,6 @@ extern "C"
 
     void reach_layout_set_condition(reach_layout *layout, reach_layout_condition condition,
                                     int32_t active);
-    void reach_layout_set_layer_intent(reach_layout *layout, reach_layout_participant participant,
-                                       int32_t active, int32_t layer);
     void reach_layout_set_visible(reach_layout *layout, reach_layout_participant participant,
                                   int32_t wants_visible);
 

@@ -137,6 +137,7 @@ add_library(reach_services STATIC
     src/services/installed_apps.cpp
     src/services/system_stats.cpp
     src/services/system_status.cpp
+    src/services/surface_layout.cpp
     src/services/tray.cpp
     src/services/wallpaper.cpp
     src/services/wifi.cpp
@@ -189,7 +190,6 @@ add_library(reach_features STATIC
     src/features/common/draggable/draggable.cpp
     src/features/common/icon_feedback/icon_feedback.cpp
     src/features/common/keyed_rows/keyed_rows.cpp
-    src/features/common/layout/layout.cpp
     src/features/common/level_presentation/level_presentation.cpp
     src/features/common/loader/loader_render.cpp
     src/features/common/now_playing_artwork/now_playing_artwork.cpp

@@ -9,10 +9,10 @@
 #include "reach/core/ui_layout.h"
 
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/common/layout.h"
 #include "reach/features/common/text_edit.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/services/pin_config.h"
+#include "reach/services/surface_layout.h"
 #include "reach/features/common/popup.h"
 
 #include "reach/core/runtime_policy.h"
@@ -157,7 +157,6 @@ typedef struct reach_surface_edge_reveal_spec
 typedef struct reach_surface_bar_reveal_spec
 {
     const reach_bar_reveal_ops *ops;
-    int32_t active_layer;
     float span_start_inset_dp;
 } reach_surface_bar_reveal_spec;
 
@@ -342,9 +341,9 @@ typedef struct reach_surface_spec
     reach_surface_shadow shadow;
     uint32_t behavior_flags;
     uint32_t redraw_on;
+    reach_surface_plane plane = REACH_SURFACE_PLANE_SHELL;
     int32_t layer;
     uint32_t window_flags = REACH_WINDOW_COMPOSITION_BACKED;
-    int32_t pointer_priority;
     int32_t popup_chrome;
     int32_t bar_shown_while_open;
     int32_t restores_focus_on_close;
@@ -676,6 +675,8 @@ struct reach_host
     reach_layout_participant surface_participants[REACH_HOST_SURFACE_CAPACITY];
     reach_layout_plan applied_layout_plan;
     int32_t has_applied_layout_plan;
+    int32_t bars_forced_shown;
+    int32_t bars_held_open;
     reach_input_source_port input_source;
     reach_clock *clock;
     reach_input_language_service *input_language;

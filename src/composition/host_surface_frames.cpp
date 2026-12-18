@@ -401,9 +401,8 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            a->reserve_monitor_work_area == b->reserve_monitor_work_area &&
            a->work_area_clearance == b->work_area_clearance &&
            reach_rect_equal(a->work_area_bounds, b->work_area_bounds) &&
-           a->bar_reveal_policy == b->bar_reveal_policy && a->force_topmost == b->force_topmost &&
-           a->notch_anchor_x == b->notch_anchor_x && a->notch_side == b->notch_side &&
-           a->deadline_seconds == b->deadline_seconds &&
+           a->bar_reveal_policy == b->bar_reveal_policy && a->notch_anchor_x == b->notch_anchor_x &&
+           a->notch_side == b->notch_side && a->deadline_seconds == b->deadline_seconds &&
            a->wait_for_presentation == b->wait_for_presentation &&
            a->presentation.max_scale == b->presentation.max_scale &&
            reach_rect_equal(a->presentation.translation_bounds,

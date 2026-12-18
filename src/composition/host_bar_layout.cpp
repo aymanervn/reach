@@ -28,15 +28,12 @@ void reach_host_sync_bar_layout_conditions(reach_host *host)
     {
         return;
     }
-    const uint32_t forced_bit = 1u << (uint32_t)REACH_LAYOUT_CONDITION_BARS_FORCED;
-    const uint32_t held_bit = 1u << (uint32_t)REACH_LAYOUT_CONDITION_BARS_HELD;
-    const uint32_t before = host->layout_manager.active_conditions;
-    reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_BARS_FORCED,
-                               reach_host_bar_forced_shown(host));
-    reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_BARS_HELD,
-                               reach_host_popup_open(host));
-    if (((before ^ host->layout_manager.active_conditions) & (forced_bit | held_bit)) != 0)
+    const int32_t forced = reach_host_bar_forced_shown(host);
+    const int32_t held = reach_host_popup_open(host);
+    if (forced != host->bars_forced_shown || held != host->bars_held_open)
     {
+        host->bars_forced_shown = forced;
+        host->bars_held_open = held;
         reach_host_request_bar_visibility_update(host);
     }
 }
@@ -253,12 +250,6 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
     if (!reach_host_bar_reveal_enabled(desc))
     {
         reach_host_set_pointer_observation(host, id, nullptr);
-        if (desc->definition->surface.bar_reveal.active_layer > 0)
-        {
-            reach_layout_set_layer_intent(&host->layout_manager, host->surface_participants[id],
-                                          geometry->force_topmost,
-                                          desc->definition->surface.bar_reveal.active_layer);
-        }
         reach_host_apply_edge_reveal(host, edge_reveal, 0, {});
         return shown_bounds;
     }
@@ -293,15 +284,6 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
         desc->definition->surface.bar_reveal.ops->update_visibility(desc->capsule, &request);
 
     reach_host_apply_bar_pointer_observation(host, id, &result);
-
-    if (desc->definition->surface.bar_reveal.active_layer > 0)
-    {
-        reach_layout_set_layer_intent(
-            &host->layout_manager, host->surface_participants[id],
-            result.reveal_transition_active || result.keep_above_windows ||
-                (!request.auto_hide_active && geometry != nullptr && geometry->force_topmost),
-            desc->definition->surface.bar_reveal.active_layer);
-    }
 
     if (result.redraw && desc->surface != nullptr)
     {
