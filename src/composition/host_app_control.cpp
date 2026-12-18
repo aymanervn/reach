@@ -350,6 +350,10 @@ reach_result reach_host_defer_launch_until_surface_closed(reach_host *host, reac
     host->deferred_launch.pin_id = pin_id;
     reach_copy_utf16(host->deferred_launch.app_name, REACH_APPLICATION_TEXT_CAPACITY, app_name);
     host->deferred_launch.active = 1;
+    if (host->app_launcher.ops.allow_foreground != nullptr)
+    {
+        (void)host->app_launcher.ops.allow_foreground(host->app_launcher.launcher);
+    }
     reach_host_close_registered_surface(host, source, REACH_SURFACE_CLOSE_SUPERSEDED);
     reach_host_request_update(host);
     return REACH_OK;
@@ -367,6 +371,10 @@ void reach_host_process_deferred_launch(reach_host *host)
         return;
     }
 
+    if (host->app_launcher.ops.allow_foreground != nullptr)
+    {
+        (void)host->app_launcher.ops.allow_foreground(host->app_launcher.launcher);
+    }
     reach_host_deferred_launch deferred = host->deferred_launch;
     host->deferred_launch = {};
     (void)reach_host_schedule_app_launch_from(host, &deferred.request, deferred.pin_id,

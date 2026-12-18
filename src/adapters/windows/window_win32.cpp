@@ -331,6 +331,12 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
     case WM_SETCURSOR:
         reach_platform_window_update_cursor(window, hwnd, LOWORD(lparam) == HTCLIENT);
         return TRUE;
+    case WM_MOUSEACTIVATE:
+        if (window != nullptr && (window->window_flags & REACH_WINDOW_ACTIVATE) == 0)
+        {
+            return MA_NOACTIVATE;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
     case WM_ACTIVATE:
         if (window != nullptr && LOWORD(wparam) == WA_INACTIVE &&
             (window->window_flags & REACH_WINDOW_FOCUS_LOST_EVENT) != 0)
@@ -782,25 +788,15 @@ static DWORD reach_window_ex_style(uint32_t window_flags)
         (window_flags & REACH_WINDOW_APPLICATION) != 0 ? WS_EX_APPWINDOW : WS_EX_TOOLWINDOW;
     style |= (window_flags & REACH_WINDOW_COMPOSITION_BACKED) != 0 ? WS_EX_NOREDIRECTIONBITMAP
                                                                    : WS_EX_LAYERED;
+    if ((window_flags & (REACH_WINDOW_APPLICATION | REACH_WINDOW_STACK_ABOVE_DESKTOP)) == 0)
+    {
+        style |= WS_EX_TOPMOST;
+    }
     if ((window_flags & REACH_WINDOW_ACTIVATE) == 0)
     {
         style |= WS_EX_NOACTIVATE;
     }
     return style;
-}
-
-static reach_result reach_platform_window_place_behind(reach_platform_window *window,
-                                                       reach_window_id target_window)
-{
-    if (window == nullptr || window->hwnd == nullptr || target_window == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HWND target = reinterpret_cast<HWND>(target_window);
-    BOOL ok = SetWindowPos(window->hwnd, target, 0, 0, 0, 0,
-                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    return ok ? REACH_OK : REACH_ERROR;
 }
 
 static HWND reach_platform_window_visible_above(HWND desktop, HWND hwnd)
@@ -1141,19 +1137,6 @@ static reach_result reach_platform_window_set_pointer_capture(reach_platform_win
     return REACH_OK;
 }
 
-static reach_result reach_platform_window_set_topmost(reach_platform_window *window,
-                                                      int32_t enabled)
-{
-    if (window == nullptr || window->hwnd == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    BOOL ok = SetWindowPos(window->hwnd, enabled ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return ok ? REACH_OK : REACH_ERROR;
-}
-
 void *reach_windows_platform_window_native_handle(reach_platform_window *window)
 {
     return window == nullptr ? nullptr : window->hwnd;
@@ -1475,13 +1458,11 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
     out_port->ops.dispatch_events = reach_platform_window_dispatch_events;
     out_port->ops.set_pointer_move_enabled = reach_platform_window_set_pointer_move_enabled;
     out_port->ops.set_pointer_capture = reach_platform_window_set_pointer_capture;
-    out_port->ops.set_topmost = reach_platform_window_set_topmost;
     out_port->ops.raise = reach_platform_window_raise;
     out_port->ops.minimize = reach_platform_window_minimize;
     out_port->ops.is_minimized = reach_platform_window_is_minimized;
     out_port->ops.is_active = reach_platform_window_is_active;
     out_port->ops.native_id = reach_platform_window_native_id;
-    out_port->ops.place_behind = reach_platform_window_place_behind;
     out_port->ops.post_event = reach_platform_window_post_event;
     out_port->ops.set_input_passthrough = reach_platform_window_set_input_passthrough;
     out_port->ops.set_input_regions = reach_platform_window_set_input_regions;

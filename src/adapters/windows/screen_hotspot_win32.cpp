@@ -1,10 +1,13 @@
 #include "windows_adapters_internal.h"
 
+#include "reach/adapters/windows/diagnostics_log.h"
+
 #include <windows.h>
 
 #include <new>
 
 #define REACH_SCREEN_HOTSPOT_MAX_PENDING_EVENTS 8
+#define REACH_SCREEN_HOTSPOT_WM_YIELD_FOREGROUND (WM_APP + 1)
 
 struct reach_screen_hotspot
 {
@@ -62,6 +65,36 @@ static LRESULT CALLBACK reach_screen_hotspot_proc(HWND hwnd, UINT message, WPARA
     }
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
+    case WM_WINDOWPOSCHANGING:
+        if (lparam != 0)
+        {
+            WINDOWPOS *position = reinterpret_cast<WINDOWPOS *>(lparam);
+            position->flags |= SWP_NOACTIVATE;
+        }
+        return 0;
+    case WM_SYSCOMMAND:
+        if ((wparam & 0xFFF0) == SC_KEYMENU)
+        {
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    case WM_ACTIVATE:
+        if (LOWORD(wparam) != WA_INACTIVE)
+        {
+            (void)PostMessageW(hwnd, REACH_SCREEN_HOTSPOT_WM_YIELD_FOREGROUND, 0, 0);
+        }
+        return 0;
+    case REACH_SCREEN_HOTSPOT_WM_YIELD_FOREGROUND:
+        if (GetForegroundWindow() == hwnd)
+        {
+            HWND shell_window = GetShellWindow();
+            if (shell_window != nullptr && shell_window != hwnd && IsWindow(shell_window))
+            {
+                (void)SetForegroundWindow(shell_window);
+            }
+            reach_log_info("screen hotspot yielded accidental foreground");
+        }
+        return 0;
     case WM_NCHITTEST:
         return HTCLIENT;
     case WM_MOUSEMOVE:
@@ -167,18 +200,6 @@ static reach_result reach_screen_hotspot_hide(reach_screen_hotspot *hotspot)
     return REACH_OK;
 }
 
-static reach_result reach_screen_hotspot_set_topmost(reach_screen_hotspot *hotspot, int32_t enabled)
-{
-    if (hotspot == nullptr || hotspot->hwnd == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    BOOL ok = SetWindowPos(hotspot->hwnd, enabled ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return ok ? REACH_OK : REACH_ERROR;
-}
-
 static reach_window_id reach_screen_hotspot_native_id(const reach_screen_hotspot *hotspot)
 {
     if (hotspot == nullptr || hotspot->hwnd == nullptr)
@@ -186,20 +207,6 @@ static reach_window_id reach_screen_hotspot_native_id(const reach_screen_hotspot
         return 0;
     }
     return reinterpret_cast<reach_window_id>(hotspot->hwnd);
-}
-
-static reach_result reach_screen_hotspot_place_behind(reach_screen_hotspot *hotspot,
-                                                      reach_window_id target_window)
-{
-    if (hotspot == nullptr || hotspot->hwnd == nullptr || target_window == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HWND target = reinterpret_cast<HWND>(target_window);
-    BOOL ok = SetWindowPos(hotspot->hwnd, target, 0, 0, 0, 0,
-                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    return ok ? REACH_OK : REACH_ERROR;
 }
 
 static reach_result reach_screen_hotspot_set_callback(reach_screen_hotspot *hotspot,
@@ -300,9 +307,7 @@ static reach_result reach_windows_create_screen_hotspot(reach_screen_hotspot_por
     out_port->ops.set_bounds = reach_screen_hotspot_set_bounds;
     out_port->ops.show = reach_screen_hotspot_show;
     out_port->ops.hide = reach_screen_hotspot_hide;
-    out_port->ops.set_topmost = reach_screen_hotspot_set_topmost;
     out_port->ops.native_id = reach_screen_hotspot_native_id;
-    out_port->ops.place_behind = reach_screen_hotspot_place_behind;
     out_port->ops.set_callback = reach_screen_hotspot_set_callback;
     out_port->ops.has_pending_events = reach_screen_hotspot_has_pending_events;
     out_port->ops.dispatch_events = reach_screen_hotspot_dispatch_events;

@@ -45,6 +45,7 @@ extern "C"
     typedef struct reach_app_launcher_ops
     {
 
+        reach_result (*allow_foreground)(reach_app_launcher *launcher);
         reach_result (*launch)(reach_app_launcher *launcher,
                                const reach_app_launch_request *request,
                                reach_app_launch_failure *out_failure);

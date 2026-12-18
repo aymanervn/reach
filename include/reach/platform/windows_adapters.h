@@ -15,6 +15,7 @@
 #include "reach/ports/screen_capture.h"
 #include "reach/ports/wallpaper_luminance.h"
 #include "reach/ports/screen_hotspot.h"
+#include "reach/ports/surface_stack.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/explorer_service.h"
 #include "reach/ports/icon_provider.h"
@@ -90,6 +91,7 @@ extern "C"
     reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port);
     reach_result
     reach_windows_create_screen_hotspot_factory(reach_screen_hotspot_factory_port *out_port);
+    reach_result reach_windows_create_surface_stack(reach_surface_stack_port *out_port);
     reach_result reach_windows_create_image_loader(reach_image_loader_port *out_port);
     reach_result reach_windows_create_screen_capture(reach_screen_capture_port *out_port);
     reach_result reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_port);

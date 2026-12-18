@@ -10,13 +10,14 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 
+#include <atomic>
 #include <cstring>
 #include <cwchar>
 #include <new>
 
 struct reach_app_launcher
 {
-    int32_t reserved;
+    std::atomic<int32_t> foreground_granted;
 };
 
 struct reach_terminal_launcher
@@ -25,11 +26,25 @@ struct reach_terminal_launcher
     int32_t windows_terminal;
 };
 
+static reach_result reach_app_launcher_allow_foreground(reach_app_launcher *launcher)
+{
+    if (launcher == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    BOOL ok = AllowSetForegroundWindow(ASFW_ANY);
+    if (ok)
+    {
+        launcher->foreground_granted.store(1);
+        return REACH_OK;
+    }
+    return REACH_ERROR;
+}
+
 static reach_result reach_app_launcher_launch(reach_app_launcher *launcher,
                                               const reach_app_launch_request *request,
                                               reach_app_launch_failure *out_failure)
 {
-    (void)launcher;
     if (request == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -40,6 +55,7 @@ static reach_result reach_app_launcher_launch(reach_app_launcher *launcher,
     launch.app_user_model_id = reinterpret_cast<const wchar_t *>(request->app_user_model_id);
     launch.packaged = request->launch_kind == REACH_APPLICATION_LAUNCH_PACKAGED;
     launch.run_as_admin = request->run_as_admin;
+    launch.foreground_granted = launcher != nullptr ? launcher->foreground_granted.exchange(0) : 0;
     return reach_windows_launch_for_user(&launch, out_failure);
 }
 
@@ -419,6 +435,7 @@ reach_result reach_windows_create_app_launcher(reach_app_launcher_port *out_port
     }
 
     out_port->launcher = launcher;
+    out_port->ops.allow_foreground = reach_app_launcher_allow_foreground;
     out_port->ops.launch = reach_app_launcher_launch;
     out_port->ops.resolve_system_tool = reach_app_launcher_resolve_system_tool;
     out_port->ops.destroy = reach_app_launcher_destroy;

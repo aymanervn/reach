@@ -306,6 +306,10 @@ static void reach_host_cleanup(reach_host *host)
     }
     reach_host_destroy_registered_surface_ports(host);
     reach_host_destroy_edge_reveals(host);
+    if (host->surface_stack.ops.destroy != nullptr)
+    {
+        host->surface_stack.ops.destroy(host->surface_stack.stack);
+    }
     reach_profile_service_destroy(host->profile_service);
     host->profile_service = nullptr;
     reach_recycle_bin_destroy(host->recycle_bin);
@@ -428,6 +432,7 @@ static void reach_host_cleanup(reach_host *host)
     host->monitors = {};
     host->popup_capture = {};
     host->screen_hotspots = {};
+    host->surface_stack = {};
     host->image_loader = {};
     host->pointer_move = {};
     host->input_source = {};
@@ -505,6 +510,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     *owned_dependencies = {};
     const auto *dependencies = &moved_dependencies;
 
+    host->surface_stack = dependencies->surface_stack;
     host->image_loader = dependencies->image_loader;
     host->input_source = dependencies->input_source;
     host->monitors = dependencies->monitors;

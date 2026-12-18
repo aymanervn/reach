@@ -656,6 +656,7 @@ struct reach_host
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
+    reach_surface_stack_port surface_stack;
     reach_image_loader_port image_loader;
     reach_render_command_buffer render_commands;
     reach_render_command_buffer popup_render_commands;

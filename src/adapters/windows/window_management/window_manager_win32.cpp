@@ -824,6 +824,75 @@ static reach_result reach_window_manager_activate_covered(reach_window_manager *
                                                     window_id, REACH_SPLIT_LEFT, 1);
 }
 
+static int32_t reach_window_manager_window_cloaked(HWND hwnd)
+{
+    DWORD cloaked = 0;
+    return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+           cloaked != 0;
+}
+
+static int32_t reach_window_manager_is_ghost_window(HWND hwnd)
+{
+    wchar_t class_name[32] = {};
+    return GetClassNameW(hwnd, class_name, 32) > 0 && lstrcmpiW(class_name, L"Ghost") == 0;
+}
+
+static int32_t reach_window_manager_covered_in_normal_band(HWND target)
+{
+    if (target == nullptr || !IsWindow(target) || IsIconic(target))
+    {
+        return 0;
+    }
+    if ((GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+    {
+        return 0;
+    }
+
+    RECT target_rect = {};
+    if (!GetWindowRect(target, &target_rect) || IsRectEmpty(&target_rect))
+    {
+        return 0;
+    }
+
+    HWND target_root = GetAncestor(target, GA_ROOTOWNER);
+    for (HWND above = GetWindow(target, GW_HWNDPREV); above != nullptr;
+         above = GetWindow(above, GW_HWNDPREV))
+    {
+        LONG_PTR ex_style = GetWindowLongPtrW(above, GWL_EXSTYLE);
+        if ((ex_style & WS_EX_TOPMOST) != 0)
+        {
+            continue;
+        }
+        if (!IsWindowVisible(above) || IsIconic(above) ||
+            reach_window_manager_window_cloaked(above))
+        {
+            continue;
+        }
+        HWND above_root = GetAncestor(above, GA_ROOTOWNER);
+        if (above == target_root || (target_root != nullptr && above_root == target_root))
+        {
+            continue;
+        }
+        int32_t is_ghost = reach_window_manager_is_ghost_window(above);
+        if (!is_ghost && (ex_style & WS_EX_TOOLWINDOW) != 0)
+        {
+            continue;
+        }
+        RECT above_rect = {};
+        if (!GetWindowRect(above, &above_rect) || IsRectEmpty(&above_rect))
+        {
+            continue;
+        }
+        RECT overlap = {};
+        if (is_ghost || IsHungAppWindow(above) ||
+            IntersectRect(&overlap, &target_rect, &above_rect))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int32_t reach_window_manager_is_foreground(const reach_window_manager *manager,
                                                   reach_window_id window)
 {
@@ -833,10 +902,15 @@ static int32_t reach_window_manager_is_foreground(const reach_window_manager *ma
     }
     HWND target = reinterpret_cast<HWND>(window);
     HWND foreground = GetForegroundWindow();
-    return IsWindow(target) && foreground != nullptr &&
-           (foreground == target || GetAncestor(foreground, GA_ROOTOWNER) == target ||
-            (GetAncestor(target, GA_ROOTOWNER) != nullptr &&
-             GetAncestor(foreground, GA_ROOTOWNER) == GetAncestor(target, GA_ROOTOWNER)));
+    if (!IsWindow(target) || foreground == nullptr)
+    {
+        return 0;
+    }
+    int32_t matches_foreground =
+        foreground == target || GetAncestor(foreground, GA_ROOTOWNER) == target ||
+        (GetAncestor(target, GA_ROOTOWNER) != nullptr &&
+         GetAncestor(foreground, GA_ROOTOWNER) == GetAncestor(target, GA_ROOTOWNER));
+    return matches_foreground && !reach_window_manager_covered_in_normal_band(target);
 }
 
 static reach_result reach_window_manager_minimize(reach_window_manager *manager,

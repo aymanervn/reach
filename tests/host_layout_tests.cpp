@@ -22,9 +22,8 @@ enum fake_window_call_kind
 {
     FAKE_WINDOW_CALL_SHOW = 1,
     FAKE_WINDOW_CALL_HIDE = 2,
-    FAKE_WINDOW_CALL_SET_TOPMOST = 3,
-    FAKE_WINDOW_CALL_PLACE_BEHIND = 4,
-    FAKE_WINDOW_CALL_SET_INPUT_PASSTHROUGH = 5
+    FAKE_WINDOW_CALL_STACK_COMMIT = 3,
+    FAKE_WINDOW_CALL_SET_INPUT_PASSTHROUGH = 4
 };
 
 typedef struct fake_window_call
@@ -301,15 +300,20 @@ static reach_result fake_execute(reach_render_backend *backend,
     return REACH_OK;
 }
 
-static reach_result fake_set_topmost(reach_platform_window *window, int32_t enabled)
-{
-    record_call(FAKE_WINDOW_CALL_SET_TOPMOST, window, (reach_window_id)enabled);
-    return REACH_OK;
-}
+static reach_window_id committed_stack_windows[32];
+static size_t committed_stack_count;
 
-static reach_result fake_place_behind(reach_platform_window *window, reach_window_id target)
+static reach_result fake_commit_surface_stack(reach_surface_stack *stack,
+                                              const reach_surface_stack_entry *entries,
+                                              size_t count)
 {
-    record_call(FAKE_WINDOW_CALL_PLACE_BEHIND, window, target);
+    (void)stack;
+    committed_stack_count = count < 32 ? count : 32;
+    for (size_t index = 0; index < committed_stack_count; ++index)
+    {
+        committed_stack_windows[index] = entries[index].window;
+    }
+    record_call(FAKE_WINDOW_CALL_STACK_COMMIT, nullptr, (reach_window_id)count);
     return REACH_OK;
 }
 
@@ -366,8 +370,6 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
     surface->window.window = (reach_platform_window *)(uintptr_t)window_id;
     surface->window.ops.show = fake_show;
     surface->window.ops.hide = fake_hide;
-    surface->window.ops.set_topmost = fake_set_topmost;
-    surface->window.ops.place_behind = fake_place_behind;
     surface->window.ops.native_id = fake_native_id;
 
     reach_feature_runtime *runtime = &host->feature_runtimes[id];
@@ -389,6 +391,7 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
 static void initialize_host(reach_host *host)
 {
     reach_host_init_feature_registry(host);
+    host->surface_stack.ops.commit = fake_commit_surface_stack;
     attach_window(host, reach_host_find_surface<reach_top_bar>(host),
                   REACH_WINDOW_COMPOSITION_BACKED, 101, REACH_SURFACE_PLANE_SHELL, 130);
     attach_window(host, reach_host_find_surface<reach_dock>(host),
@@ -406,13 +409,15 @@ static void test_order_invalidation_rechains_without_replaying_visibility(void)
     initialize_host(host);
 
     call_count = 0;
+    committed_stack_count = 0;
     reach_host_apply_layout(host);
     expect_true(count_calls(FAKE_WINDOW_CALL_SHOW) == 3,
                 "the first apply shows every visible surface");
-    expect_true(count_calls(FAKE_WINDOW_CALL_SET_TOPMOST) == 1,
-                "the first apply seeds the topmost chain once");
-    expect_true(count_calls(FAKE_WINDOW_CALL_PLACE_BEHIND) == 2,
-                "the first apply orders the remaining surfaces");
+    expect_true(count_calls(FAKE_WINDOW_CALL_STACK_COMMIT) == 1,
+                "the first apply commits the shell stack atomically once");
+    expect_true(committed_stack_count == 3 && committed_stack_windows[0] == 101 &&
+                    committed_stack_windows[1] == 102 && committed_stack_windows[2] == 103,
+                "the committed shell stack matches descending layer order");
 
     call_count = 0;
     reach_host_apply_layout(host);
@@ -423,13 +428,15 @@ static void test_order_invalidation_rechains_without_replaying_visibility(void)
     expect_true(host->dirty.update_requested, "order invalidation schedules reconciliation");
 
     call_count = 0;
+    committed_stack_count = 0;
     reach_host_apply_layout(host);
     expect_true(count_calls(FAKE_WINDOW_CALL_SHOW) == 0, "order repair does not replay visibility");
     expect_true(count_calls(FAKE_WINDOW_CALL_HIDE) == 0, "order repair does not hide surfaces");
-    expect_true(count_calls(FAKE_WINDOW_CALL_SET_TOPMOST) == 1,
-                "order repair reseeds the topmost chain");
-    expect_true(count_calls(FAKE_WINDOW_CALL_PLACE_BEHIND) == 2,
-                "order repair restores every relative layer");
+    expect_true(count_calls(FAKE_WINDOW_CALL_STACK_COMMIT) == 1,
+                "order repair commits the shell stack atomically once");
+    expect_true(committed_stack_count == 3 && committed_stack_windows[0] == 101 &&
+                    committed_stack_windows[1] == 102 && committed_stack_windows[2] == 103,
+                "order repair preserves descending layer order");
     expect_true(!host->dirty.z_order, "a completed repair clears the dirty state");
 }
 

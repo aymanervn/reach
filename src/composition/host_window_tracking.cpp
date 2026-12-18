@@ -326,7 +326,6 @@ void reach_host_apply_foreground_change(reach_host *host)
     if (foreground != reach_window_tracking_current_foreground(host->window_tracking))
     {
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
-        host->dirty.z_order = 1;
         reach_host_request_update(host);
     }
     if (foreground == reach_host_foreground_window(host) ||

@@ -14,36 +14,6 @@ static reach_window_id reach_host_layout_native_id(const reach_host_layout_targe
     return 0;
 }
 
-static reach_result reach_host_layout_set_topmost(const reach_host_layout_target *target,
-                                                  int32_t enabled)
-{
-    if (target->runtime != nullptr && target->runtime->surface->window.ops.set_topmost != nullptr)
-    {
-        return target->runtime->surface->window.ops.set_topmost(
-            target->runtime->surface->window.window, enabled);
-    }
-    if (target->edge_reveal != nullptr && target->edge_reveal->ops.set_topmost != nullptr)
-    {
-        return target->edge_reveal->ops.set_topmost(target->edge_reveal->hotspot, enabled);
-    }
-    return REACH_NOT_IMPLEMENTED;
-}
-
-static reach_result reach_host_layout_place_behind(const reach_host_layout_target *target,
-                                                   reach_window_id above)
-{
-    if (target->runtime != nullptr && target->runtime->surface->window.ops.place_behind != nullptr)
-    {
-        return target->runtime->surface->window.ops.place_behind(
-            target->runtime->surface->window.window, above);
-    }
-    if (target->edge_reveal != nullptr && target->edge_reveal->ops.place_behind != nullptr)
-    {
-        return target->edge_reveal->ops.place_behind(target->edge_reveal->hotspot, above);
-    }
-    return REACH_NOT_IMPLEMENTED;
-}
-
 static void reach_host_layout_apply_visibility(const reach_host_layout_target *target,
                                                int32_t visible)
 {
@@ -164,7 +134,8 @@ void reach_host_apply_layout(reach_host *host)
         }
     }
 
-    reach_window_id above = 0;
+    reach_surface_stack_entry stack_entries[REACH_LAYOUT_MAX_PARTICIPANTS] = {};
+    size_t stack_count = 0;
     for (size_t index = 0; index < plan.count; ++index)
     {
         const reach_layout_entry *entry = &plan.entries[index];
@@ -193,15 +164,16 @@ void reach_host_apply_layout(reach_host *host)
             continue;
         }
 
-        if (above == 0)
-        {
-            (void)reach_host_layout_set_topmost(target, 1);
-        }
-        else
-        {
-            (void)reach_host_layout_place_behind(target, above);
-        }
-        above = native;
+        stack_entries[stack_count].window = native;
+        stack_entries[stack_count].plane = entry->plane;
+        ++stack_count;
+    }
+
+    if (stack_count > 0 && host->surface_stack.ops.commit != nullptr &&
+        host->surface_stack.ops.commit(host->surface_stack.stack, stack_entries, stack_count) !=
+            REACH_OK)
+    {
+        reach_log_error("Failed to commit shell surface z-order stack.");
     }
 
     host->applied_layout_plan = plan;

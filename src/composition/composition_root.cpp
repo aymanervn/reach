@@ -61,6 +61,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 
     if (result == REACH_OK)
     {
+        result = reach_windows_create_surface_stack(&dependencies.surface_stack);
+    }
+
+    if (result == REACH_OK)
+    {
         result = reach_windows_create_explorer_desktop_compat_host();
     }
 
@@ -211,6 +216,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.clipboard.ops.destroy != nullptr)
         {
             dependencies.clipboard.ops.destroy(dependencies.clipboard.provider);
+        }
+        if (dependencies.surface_stack.ops.destroy != nullptr)
+        {
+            dependencies.surface_stack.ops.destroy(dependencies.surface_stack.stack);
         }
         if (dependencies.screen_capture.ops.destroy != nullptr)
         {

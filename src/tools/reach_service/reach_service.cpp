@@ -119,7 +119,8 @@ static int32_t reach_helper_string_has_prefix(const wchar_t *value, const wchar_
 static int32_t reach_helper_is_reach_window_class(const wchar_t *class_name)
 {
     return lstrcmpiW(class_name, L"ReachPlatformWindow") == 0 ||
-           lstrcmpiW(class_name, L"ReachInputMessageWindow") == 0;
+           lstrcmpiW(class_name, L"ReachInputMessageWindow") == 0 ||
+           lstrcmpiW(class_name, L"ReachScreenHotspotWindow") == 0;
 }
 
 static int32_t reach_helper_window_cloaked(HWND hwnd)
@@ -138,6 +139,67 @@ static int32_t reach_helper_window_cloaked(HWND hwnd)
     return SUCCEEDED(hr) && cloaked != 0;
 }
 
+static int32_t reach_helper_is_ghost_window(HWND hwnd)
+{
+    wchar_t class_name[32] = {};
+    return GetClassNameW(hwnd, class_name, 32) > 0 && lstrcmpiW(class_name, L"Ghost") == 0;
+}
+
+static int32_t reach_helper_window_covered_in_normal_band(HWND target)
+{
+    if (target == nullptr || !IsWindow(target) || IsIconic(target))
+    {
+        return 0;
+    }
+    if ((GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+    {
+        return 0;
+    }
+
+    RECT target_rect = {};
+    if (!GetWindowRect(target, &target_rect) || IsRectEmpty(&target_rect))
+    {
+        return 0;
+    }
+
+    HWND target_root = GetAncestor(target, GA_ROOTOWNER);
+    for (HWND above = GetWindow(target, GW_HWNDPREV); above != nullptr;
+         above = GetWindow(above, GW_HWNDPREV))
+    {
+        LONG_PTR ex_style = GetWindowLongPtrW(above, GWL_EXSTYLE);
+        if ((ex_style & WS_EX_TOPMOST) != 0)
+        {
+            continue;
+        }
+        if (!IsWindowVisible(above) || IsIconic(above) || reach_helper_window_cloaked(above))
+        {
+            continue;
+        }
+        HWND above_root = GetAncestor(above, GA_ROOTOWNER);
+        if (above == target_root || (target_root != nullptr && above_root == target_root))
+        {
+            continue;
+        }
+        int32_t is_ghost = reach_helper_is_ghost_window(above);
+        if (!is_ghost && (ex_style & WS_EX_TOOLWINDOW) != 0)
+        {
+            continue;
+        }
+        RECT above_rect = {};
+        if (!GetWindowRect(above, &above_rect) || IsRectEmpty(&above_rect))
+        {
+            continue;
+        }
+        RECT overlap = {};
+        if (is_ghost || IsHungAppWindow(above) ||
+            IntersectRect(&overlap, &target_rect, &above_rect))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int32_t reach_helper_window_has_foreground(HWND hwnd)
 {
     HWND foreground = GetForegroundWindow();
@@ -146,16 +208,21 @@ static int32_t reach_helper_window_has_foreground(HWND hwnd)
         return 0;
     }
 
+    int32_t matches = 0;
     if (foreground == hwnd || GetAncestor(foreground, GA_ROOT) == hwnd ||
         GetAncestor(foreground, GA_ROOTOWNER) == hwnd)
     {
-        return 1;
+        matches = 1;
     }
-
-    HWND root_owner = GetAncestor(hwnd, GA_ROOTOWNER);
-    HWND popup = root_owner != nullptr ? GetLastActivePopup(root_owner) : nullptr;
-    return popup != nullptr && (foreground == popup || GetAncestor(foreground, GA_ROOT) == popup ||
-                                GetAncestor(foreground, GA_ROOTOWNER) == popup);
+    else
+    {
+        HWND root_owner = GetAncestor(hwnd, GA_ROOTOWNER);
+        HWND popup = root_owner != nullptr ? GetLastActivePopup(root_owner) : nullptr;
+        matches =
+            popup != nullptr && (foreground == popup || GetAncestor(foreground, GA_ROOT) == popup ||
+                                 GetAncestor(foreground, GA_ROOTOWNER) == popup);
+    }
+    return matches && !reach_helper_window_covered_in_normal_band(hwnd);
 }
 
 static BOOL CALLBACK reach_helper_initialize_metadata_cache(PINIT_ONCE init_once, PVOID parameter,

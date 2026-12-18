@@ -14,6 +14,7 @@ struct reach_windows_user_launch
     int32_t packaged;
     int32_t run_as_admin;
     int32_t show_errors;
+    int32_t foreground_granted;
 };
 
 reach_result reach_windows_launch_for_user(const reach_windows_user_launch *launch,

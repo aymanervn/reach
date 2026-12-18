@@ -163,7 +163,7 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (!AllowSetForegroundWindow(ASFW_ANY))
+    if (!AllowSetForegroundWindow(ASFW_ANY) && !launch->foreground_granted)
     {
         reach_log_info("app launch: the foreground could not be handed over");
     }
