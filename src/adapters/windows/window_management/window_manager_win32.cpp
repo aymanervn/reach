@@ -779,24 +779,34 @@ static reach_result reach_window_manager_move_windows(reach_window_manager *mana
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_result result = REACH_OK;
-    for (size_t index = 0; index < count; ++index)
+    reach_service_window_move batch[REACH_SERVICE_MAX_WINDOW_MOVES] = {};
+    size_t offset = 0;
+    while (offset < count)
     {
-        HWND hwnd = reinterpret_cast<HWND>(windows[index].window);
-        if (!IsWindow(hwnd))
+        uint32_t batch_count = 0;
+        while (offset < count && batch_count < REACH_SERVICE_MAX_WINDOW_MOVES)
+        {
+            if (windows[offset].window != 0)
+            {
+                batch[batch_count].window = static_cast<uint64_t>(windows[offset].window);
+                batch[batch_count].x = static_cast<int32_t>(windows[offset].position.x);
+                batch[batch_count].y = static_cast<int32_t>(windows[offset].position.y);
+                ++batch_count;
+            }
+            ++offset;
+        }
+        if (batch_count == 0)
         {
             continue;
         }
-        const reach_point_f32 *position = &windows[index].position;
-        if (!SetWindowPos(hwnd, nullptr, (int)position->x, (int)position->y, 0, 0,
-                          SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING |
-                              SWP_ASYNCWINDOWPOS))
+        reach_result result = reach_service_shared_publish_window_moves(batch, batch_count);
+        if (result != REACH_OK)
         {
-            result = REACH_ERROR;
+            return result;
         }
     }
 
-    return result;
+    return REACH_OK;
 }
 
 static reach_result reach_window_manager_activate(reach_window_manager *manager,

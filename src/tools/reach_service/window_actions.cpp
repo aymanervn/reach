@@ -558,6 +558,20 @@ reach_result reach_window_management_snap(HWND hwnd, reach_split_mode mode)
     return REACH_ERROR;
 }
 
+reach_result reach_window_management_move(HWND hwnd, int32_t x, int32_t y)
+{
+    if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    return SetWindowPos(hwnd, nullptr, x, y, 0, 0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING |
+                            SWP_ASYNCWINDOWPOS)
+               ? REACH_OK
+               : REACH_ERROR;
+}
+
 static reach_result reach_window_management_close_with(HWND hwnd, UINT message, WPARAM wparam)
 {
     if (hwnd == nullptr || !IsWindow(hwnd))

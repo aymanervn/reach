@@ -2,7 +2,7 @@
 
 uint32_t reach_service_protocol_version(void)
 {
-    return 16;
+    return 17;
 }
 
 int32_t reach_service_command_valid(uint32_t command)

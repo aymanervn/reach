@@ -15,6 +15,8 @@ struct reach_helper_session_state
 {
     HANDLE window_event_thread;
     DWORD window_event_thread_id;
+    HANDLE move_thread;
+    HANDLE move_stop_event;
     HWINEVENTHOOK create_hook;
     HWINEVENTHOOK destroy_hook;
     HWINEVENTHOOK show_hook;
@@ -656,13 +658,15 @@ static void reach_helper_publish_game_mode(void)
 
 struct reach_helper_snapshot_builder
 {
-    reach_service_response *response;
+    reach_service_window_snapshot *windows;
+    uint32_t capacity;
+    uint32_t count;
 };
 static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
 {
     reach_helper_snapshot_builder *builder =
         reinterpret_cast<reach_helper_snapshot_builder *>(param);
-    if (builder == nullptr || builder->response == nullptr)
+    if (builder == nullptr || builder->windows == nullptr)
     {
         return FALSE;
     }
@@ -673,26 +677,13 @@ static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
         return TRUE;
     }
 
-    if (builder->response->window_count >= REACH_SERVICE_MAX_WINDOWS)
+    if (builder->count >= builder->capacity)
     {
         return FALSE;
     }
 
-    builder->response->windows[builder->response->window_count++] = snapshot;
+    builder->windows[builder->count++] = snapshot;
     return TRUE;
-}
-
-static void reach_helper_build_snapshot_response(reach_service_response *response)
-{
-    if (response == nullptr)
-    {
-        return;
-    }
-    reach_helper_snapshot_builder builder = {};
-    builder.response = response;
-    ++g_metadata_generation;
-    EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&builder));
-    reach_helper_prune_window_metadata(g_metadata_generation);
 }
 
 static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot *windows,
@@ -703,19 +694,13 @@ static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot 
         return 0;
     }
 
-    reach_service_response response = {};
-    response.version = reach_service_protocol_version();
-    reach_helper_build_snapshot_response(&response);
-
-    uint32_t window_count = 0;
-    for (uint32_t index = 0; index < response.window_count && window_count < capacity; ++index)
-    {
-        if (response.windows[index].include_in_switcher)
-        {
-            windows[window_count++] = response.windows[index];
-        }
-    }
-    return window_count;
+    reach_helper_snapshot_builder builder = {};
+    builder.windows = windows;
+    builder.capacity = capacity;
+    ++g_metadata_generation;
+    EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&builder));
+    reach_helper_prune_window_metadata(g_metadata_generation);
+    return builder.count;
 }
 
 static void reach_helper_store_window_state(const reach_service_window_snapshot *windows,
@@ -1025,6 +1010,104 @@ static void reach_helper_start_window_events(void)
     CloseHandle(ready);
 }
 
+static int32_t reach_helper_is_tracked_window(HWND hwnd)
+{
+    if (hwnd == nullptr)
+    {
+        return 0;
+    }
+    uint64_t target = reinterpret_cast<uint64_t>(hwnd);
+    int32_t found = 0;
+    reach_helper_lock_window_state();
+    for (uint32_t index = 0; index < g_window_state.window_count; ++index)
+    {
+        if (g_window_state.windows[index].window == target &&
+            g_window_state.windows[index].include_in_switcher)
+        {
+            found = 1;
+            break;
+        }
+    }
+    reach_helper_unlock_window_state();
+    return found;
+}
+
+static DWORD WINAPI reach_helper_move_thread_proc(void *param)
+{
+    (void)param;
+    HANDLE moves_event = static_cast<HANDLE>(reach_service_shared_moves_event());
+    if (moves_event == nullptr || g_session.move_stop_event == nullptr)
+    {
+        return 0;
+    }
+
+    uint64_t last_sequence = 0;
+    HANDLE waits[2] = {g_session.move_stop_event, moves_event};
+    for (;;)
+    {
+        DWORD wait = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
+        if (wait != WAIT_OBJECT_0 + 1)
+        {
+            return 0;
+        }
+
+        reach_service_window_move moves[REACH_SERVICE_MAX_WINDOWS] = {};
+        uint32_t count = 0;
+        if (reach_service_shared_drain_window_moves(&last_sequence, moves,
+                                                    REACH_SERVICE_MAX_WINDOWS, &count) != REACH_OK)
+        {
+            continue;
+        }
+        for (uint32_t index = 0; index < count; ++index)
+        {
+            HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(moves[index].window));
+            if (reach_helper_is_tracked_window(hwnd))
+            {
+                (void)reach_window_management_move(hwnd, moves[index].x, moves[index].y);
+            }
+        }
+    }
+}
+
+static void reach_helper_start_move_worker(void)
+{
+    if (g_session.move_thread != nullptr)
+    {
+        return;
+    }
+    g_session.move_stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (g_session.move_stop_event == nullptr)
+    {
+        return;
+    }
+    g_session.move_thread =
+        CreateThread(nullptr, 0, reach_helper_move_thread_proc, nullptr, 0, nullptr);
+    if (g_session.move_thread == nullptr)
+    {
+        CloseHandle(g_session.move_stop_event);
+        g_session.move_stop_event = nullptr;
+    }
+}
+
+static void reach_helper_stop_move_worker(void)
+{
+    if (g_session.move_stop_event != nullptr)
+    {
+        SetEvent(g_session.move_stop_event);
+    }
+    if (g_session.move_thread != nullptr)
+    {
+        WaitForSingleObject(g_session.move_thread, 1000);
+        CloseHandle(g_session.move_thread);
+        g_session.move_thread = nullptr;
+    }
+    if (g_session.move_stop_event != nullptr)
+    {
+        CloseHandle(g_session.move_stop_event);
+        g_session.move_stop_event = nullptr;
+    }
+}
+
 static void reach_helper_stop_window_events(void)
 {
     if (g_session.window_event_thread != nullptr)
@@ -1251,11 +1334,12 @@ static HANDLE reach_helper_create_pipe(void)
 {
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     SECURITY_ATTRIBUTES security = reach_helper_pipe_security(&descriptor);
-    HANDLE pipe = CreateNamedPipeW(
-        REACH_SERVICE_PIPE_NAME, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT, PIPE_UNLIMITED_INSTANCES,
-        sizeof(reach_service_response), sizeof(reach_service_request), 1000,
-        security.lpSecurityDescriptor != nullptr ? &security : nullptr);
+    HANDLE pipe =
+        CreateNamedPipeW(REACH_SERVICE_PIPE_NAME,
+                         PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                         PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT, 1,
+                         sizeof(reach_service_response), sizeof(reach_service_request), 1000,
+                         security.lpSecurityDescriptor != nullptr ? &security : nullptr);
 
     if (descriptor != nullptr)
     {
@@ -1346,6 +1430,43 @@ reach_helper_write_response(HANDLE shell_mutex, HANDLE pipe, OVERLAPPED *overlap
                : wait;
 }
 
+static reach_helper_pipe_wait_result
+reach_helper_wait_for_client_close(HANDLE shell_mutex, HANDLE pipe, OVERLAPPED *overlapped)
+{
+    ResetEvent(overlapped->hEvent);
+    BYTE scratch = 0;
+    DWORD read = 0;
+    if (ReadFile(pipe, &scratch, sizeof(scratch), &read, overlapped))
+    {
+        return REACH_HELPER_PIPE_WAIT_COMPLETED;
+    }
+    if (GetLastError() != ERROR_IO_PENDING)
+    {
+        return REACH_HELPER_PIPE_WAIT_COMPLETED;
+    }
+
+    HANDLE waits[] = {shell_mutex, overlapped->hEvent};
+    DWORD wait = WaitForMultipleObjects(2, waits, FALSE, 100);
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED_0)
+    {
+        (void)CancelIoEx(pipe, overlapped);
+        DWORD transferred = 0;
+        (void)GetOverlappedResult(pipe, overlapped, &transferred, TRUE);
+        return REACH_HELPER_PIPE_WAIT_SHELL_EXITED;
+    }
+    if (wait == WAIT_OBJECT_0 + 1)
+    {
+        DWORD transferred = 0;
+        (void)GetOverlappedResult(pipe, overlapped, &transferred, FALSE);
+        return REACH_HELPER_PIPE_WAIT_COMPLETED;
+    }
+
+    (void)CancelIoEx(pipe, overlapped);
+    DWORD transferred = 0;
+    (void)GetOverlappedResult(pipe, overlapped, &transferred, TRUE);
+    return REACH_HELPER_PIPE_WAIT_COMPLETED;
+}
+
 static reach_helper_pipe_wait_result reach_helper_serve_client(HANDLE shell_mutex, HANDLE pipe,
                                                                OVERLAPPED *overlapped)
 {
@@ -1365,7 +1486,13 @@ static reach_helper_pipe_wait_result reach_helper_serve_client(HANDLE shell_mute
         result = reach_helper_execute(&request, &response);
     }
     response.result = static_cast<int32_t>(result);
-    return reach_helper_write_response(shell_mutex, pipe, overlapped, &response);
+    reach_helper_pipe_wait_result write =
+        reach_helper_write_response(shell_mutex, pipe, overlapped, &response);
+    if (write != REACH_HELPER_PIPE_WAIT_COMPLETED)
+    {
+        return write;
+    }
+    return reach_helper_wait_for_client_close(shell_mutex, pipe, overlapped);
 }
 
 static void reach_helper_hide_minimized_window_icons(void)
@@ -1398,9 +1525,16 @@ static void reach_helper_use_normal_priority(void)
 
 static int reach_helper_run_pipe_server(HANDLE shell_mutex)
 {
+    HANDLE pipe = reach_helper_create_pipe();
+    if (pipe == INVALID_HANDLE_VALUE)
+    {
+        return 1;
+    }
+
     HANDLE pipe_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (pipe_event == nullptr)
     {
+        CloseHandle(pipe);
         return 1;
     }
 
@@ -1410,14 +1544,8 @@ static int reach_helper_run_pipe_server(HANDLE shell_mutex)
         if (shell_wait == WAIT_OBJECT_0 || shell_wait == WAIT_ABANDONED)
         {
             CloseHandle(pipe_event);
+            CloseHandle(pipe);
             return 0;
-        }
-
-        HANDLE pipe = reach_helper_create_pipe();
-        if (pipe == INVALID_HANDLE_VALUE)
-        {
-            CloseHandle(pipe_event);
-            return 1;
         }
 
         OVERLAPPED overlapped = {};
@@ -1446,17 +1574,18 @@ static int reach_helper_run_pipe_server(HANDLE shell_mutex)
             served = reach_helper_serve_client(shell_mutex, pipe, &overlapped);
             (void)DisconnectNamedPipe(pipe);
         }
-        CloseHandle(pipe);
 
         if (connection == REACH_HELPER_PIPE_WAIT_SHELL_EXITED ||
             served == REACH_HELPER_PIPE_WAIT_SHELL_EXITED)
         {
             CloseHandle(pipe_event);
+            CloseHandle(pipe);
             return 0;
         }
         if (connection == REACH_HELPER_PIPE_WAIT_FAILED)
         {
             CloseHandle(pipe_event);
+            CloseHandle(pipe);
             return 1;
         }
     }
@@ -1503,10 +1632,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     reach_helper_publish_window_state();
     reach_helper_start_window_events();
+    reach_helper_start_move_worker();
     (void)reach_helper_start_hotkeys();
 
     int exit_code = reach_helper_run_pipe_server(shell_mutex);
     reach_helper_stop_hotkeys();
+    reach_helper_stop_move_worker();
     reach_helper_stop_window_events();
     reach_service_shared_writer_stop();
     CloseHandle(instance_mutex);

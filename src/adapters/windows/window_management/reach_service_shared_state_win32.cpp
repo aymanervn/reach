@@ -10,6 +10,8 @@ static const size_t REACH_SHARED_MAX_SUBSCRIBERS = 4;
 
 static_assert(std::is_trivial<reach_service_shared_state>::value);
 static_assert(std::is_standard_layout<reach_service_shared_state>::value);
+static_assert(std::is_trivial<reach_service_move_queue>::value);
+static_assert(std::is_standard_layout<reach_service_move_queue>::value);
 
 struct reach_shared_reader_subscriber
 {
@@ -35,6 +37,10 @@ struct reach_shared_reader
     uint64_t last_manipulation_sequence;
     reach_service_shared_state cache;
     reach_shared_reader_subscriber subscribers[REACH_SHARED_MAX_SUBSCRIBERS];
+    SRWLOCK moves_lock;
+    HANDLE moves_mapping;
+    HANDLE moves_event;
+    reach_service_move_queue *moves_view;
 };
 
 struct reach_shared_writer
@@ -43,10 +49,13 @@ struct reach_shared_writer
     HANDLE mapping;
     HANDLE update_event;
     reach_service_shared_state *view;
+    HANDLE moves_mapping;
+    HANDLE moves_event;
+    reach_service_move_queue *moves_view;
     uint64_t next_hotkey_event;
 };
 
-static reach_shared_reader g_reader;
+static reach_shared_reader g_reader = {};
 static reach_shared_writer g_writer = {SRWLOCK_INIT};
 
 static SECURITY_ATTRIBUTES reach_shared_security(PSECURITY_DESCRIPTOR *sd)
@@ -100,8 +109,30 @@ static void reach_shared_reader_dispatch(reach_service_shared_reader_event event
     }
 }
 
+static void reach_shared_reader_close_moves_mapping(void)
+{
+    AcquireSRWLockExclusive(&g_reader.moves_lock);
+    if (g_reader.moves_view != nullptr)
+    {
+        UnmapViewOfFile(g_reader.moves_view);
+        g_reader.moves_view = nullptr;
+    }
+    if (g_reader.moves_mapping != nullptr)
+    {
+        CloseHandle(g_reader.moves_mapping);
+        g_reader.moves_mapping = nullptr;
+    }
+    if (g_reader.moves_event != nullptr)
+    {
+        CloseHandle(g_reader.moves_event);
+        g_reader.moves_event = nullptr;
+    }
+    ReleaseSRWLockExclusive(&g_reader.moves_lock);
+}
+
 static void reach_shared_reader_close_mapping(void)
 {
+    reach_shared_reader_close_moves_mapping();
     if (g_reader.writer_process != nullptr)
     {
         CloseHandle(g_reader.writer_process);
@@ -468,6 +499,141 @@ int32_t reach_service_shared_reader_connected(void)
     return connected;
 }
 
+uint32_t reach_service_shared_reader_writer_pid(void)
+{
+    reach_shared_reader_lock();
+    uint32_t pid = g_reader.connected ? g_reader.cache.writer_pid : 0;
+    reach_shared_reader_unlock();
+    return pid;
+}
+
+static int32_t reach_shared_reader_open_moves_locked(void)
+{
+    if (g_reader.moves_view != nullptr && g_reader.moves_event != nullptr)
+    {
+        return 1;
+    }
+
+    if (g_reader.moves_view != nullptr)
+    {
+        UnmapViewOfFile(g_reader.moves_view);
+        g_reader.moves_view = nullptr;
+    }
+    if (g_reader.moves_mapping != nullptr)
+    {
+        CloseHandle(g_reader.moves_mapping);
+        g_reader.moves_mapping = nullptr;
+    }
+    if (g_reader.moves_event != nullptr)
+    {
+        CloseHandle(g_reader.moves_event);
+        g_reader.moves_event = nullptr;
+    }
+
+    g_reader.moves_mapping =
+        OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, REACH_SERVICE_MOVES_NAME);
+    if (g_reader.moves_mapping == nullptr)
+    {
+        return 0;
+    }
+
+    g_reader.moves_view = static_cast<reach_service_move_queue *>(
+        MapViewOfFile(g_reader.moves_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
+                      sizeof(reach_service_move_queue)));
+    if (g_reader.moves_view == nullptr)
+    {
+        CloseHandle(g_reader.moves_mapping);
+        g_reader.moves_mapping = nullptr;
+        return 0;
+    }
+
+    g_reader.moves_event = OpenEventW(EVENT_MODIFY_STATE, FALSE, REACH_SERVICE_MOVES_EVENT_NAME);
+    if (g_reader.moves_event == nullptr)
+    {
+        UnmapViewOfFile(g_reader.moves_view);
+        g_reader.moves_view = nullptr;
+        CloseHandle(g_reader.moves_mapping);
+        g_reader.moves_mapping = nullptr;
+        return 0;
+    }
+
+    return 1;
+}
+
+reach_result reach_service_shared_publish_window_moves(const reach_service_window_move *moves,
+                                                       uint32_t count)
+{
+    if (moves == nullptr || count == 0 || count > REACH_SERVICE_MAX_WINDOW_MOVES)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+
+    AcquireSRWLockExclusive(&g_reader.moves_lock);
+    if (!reach_shared_reader_open_moves_locked())
+    {
+        ReleaseSRWLockExclusive(&g_reader.moves_lock);
+        return REACH_ERROR;
+    }
+
+    reach_service_move_queue *queue = g_reader.moves_view;
+    if (queue->version != reach_service_protocol_version() ||
+        queue->layout_size != sizeof(reach_service_move_queue))
+    {
+        ReleaseSRWLockExclusive(&g_reader.moves_lock);
+        return REACH_ERROR;
+    }
+
+    queue->publish_sequence = queue->publish_sequence + 1;
+    MemoryBarrier();
+
+    uint32_t ring_count = queue->ring_count;
+    if (ring_count > REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    {
+        ring_count = REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+    }
+    uint32_t slot = 0;
+    if (ring_count < REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    {
+        slot = (queue->ring_start + ring_count) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        queue->ring_count = ring_count + 1;
+    }
+    else
+    {
+        slot = queue->ring_start % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        queue->ring_start = (slot + 1) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+    }
+
+    uint64_t batch_sequence = queue->next_batch_sequence;
+    if (batch_sequence == 0)
+    {
+        batch_sequence = 1;
+    }
+    queue->next_batch_sequence = batch_sequence + 1;
+
+    reach_service_move_batch *batch = &queue->batches[slot];
+    batch->batch_sequence = batch_sequence;
+    batch->count = count;
+    batch->reserved = 0;
+    for (uint32_t index = 0; index < count; ++index)
+    {
+        batch->moves[index] = moves[index];
+    }
+
+    MemoryBarrier();
+    queue->publish_sequence = queue->publish_sequence + 1;
+    HANDLE event = g_reader.moves_event;
+    if (event != nullptr)
+    {
+        SetEvent(event);
+    }
+    ReleaseSRWLockExclusive(&g_reader.moves_lock);
+    return REACH_OK;
+}
+
 reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *windows,
                                                uint32_t max_windows, uint32_t *out_window_count)
 {
@@ -623,12 +789,73 @@ reach_result reach_service_shared_writer_start(void)
     g_writer.view->layout_size = sizeof(reach_service_shared_state);
     g_writer.view->writer_pid = GetCurrentProcessId();
     g_writer.view->publish_sequence = 2;
+
+    descriptor = nullptr;
+    security = reach_shared_security(&descriptor);
+    g_writer.moves_mapping = CreateFileMappingW(
+        INVALID_HANDLE_VALUE, security.lpSecurityDescriptor != nullptr ? &security : nullptr,
+        PAGE_READWRITE, 0, sizeof(reach_service_move_queue), REACH_SERVICE_MOVES_NAME);
+    if (descriptor != nullptr)
+    {
+        LocalFree(descriptor);
+    }
+    if (g_writer.moves_mapping == nullptr)
+    {
+        reach_service_shared_writer_stop();
+        return REACH_ERROR;
+    }
+
+    g_writer.moves_view = static_cast<reach_service_move_queue *>(
+        MapViewOfFile(g_writer.moves_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
+                      sizeof(reach_service_move_queue)));
+    if (g_writer.moves_view == nullptr)
+    {
+        reach_service_shared_writer_stop();
+        return REACH_ERROR;
+    }
+
+    descriptor = nullptr;
+    security = reach_shared_security(&descriptor);
+    g_writer.moves_event =
+        CreateEventW(security.lpSecurityDescriptor != nullptr ? &security : nullptr, FALSE, FALSE,
+                     REACH_SERVICE_MOVES_EVENT_NAME);
+    if (descriptor != nullptr)
+    {
+        LocalFree(descriptor);
+    }
+    if (g_writer.moves_event == nullptr)
+    {
+        reach_service_shared_writer_stop();
+        return REACH_ERROR;
+    }
+
+    std::memset(g_writer.moves_view, 0, sizeof(*g_writer.moves_view));
+    g_writer.moves_view->version = reach_service_protocol_version();
+    g_writer.moves_view->layout_size = sizeof(reach_service_move_queue);
+    g_writer.moves_view->next_batch_sequence = 1;
+    g_writer.moves_view->publish_sequence = 2;
+
     SetEvent(g_writer.update_event);
     return REACH_OK;
 }
 
 void reach_service_shared_writer_stop(void)
 {
+    if (g_writer.moves_view != nullptr)
+    {
+        UnmapViewOfFile(g_writer.moves_view);
+        g_writer.moves_view = nullptr;
+    }
+    if (g_writer.moves_mapping != nullptr)
+    {
+        CloseHandle(g_writer.moves_mapping);
+        g_writer.moves_mapping = nullptr;
+    }
+    if (g_writer.moves_event != nullptr)
+    {
+        CloseHandle(g_writer.moves_event);
+        g_writer.moves_event = nullptr;
+    }
     if (g_writer.view != nullptr)
     {
         UnmapViewOfFile(g_writer.view);
@@ -869,4 +1096,105 @@ reach_result reach_service_shared_append_gesture(uint32_t ui_event)
 {
     return reach_service_shared_append_record(REACH_SERVICE_HOTKEY_GESTURE,
                                               REACH_SERVICE_HOTKEY_PRESSED, 0, ui_event);
+}
+
+void *reach_service_shared_moves_event(void)
+{
+    return g_writer.moves_event;
+}
+
+reach_result reach_service_shared_drain_window_moves(uint64_t *io_last_sequence,
+                                                     reach_service_window_move *out_moves,
+                                                     uint32_t max_moves, uint32_t *out_count)
+{
+    if (io_last_sequence == nullptr || out_count == nullptr ||
+        (max_moves > 0 && out_moves == nullptr))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    *out_count = 0;
+    if (g_writer.moves_view == nullptr)
+    {
+        return REACH_ERROR;
+    }
+
+    reach_service_move_queue snapshot = {};
+    int32_t copied = 0;
+    for (int attempt = 0; attempt < 6; ++attempt)
+    {
+        uint64_t before = g_writer.moves_view->publish_sequence;
+        if ((before & 1u) != 0)
+        {
+            Sleep(0);
+            continue;
+        }
+        MemoryBarrier();
+        snapshot = *g_writer.moves_view;
+        MemoryBarrier();
+        uint64_t after = g_writer.moves_view->publish_sequence;
+        if (before == after && (after & 1u) == 0 &&
+            snapshot.version == reach_service_protocol_version() &&
+            snapshot.layout_size == sizeof(reach_service_move_queue))
+        {
+            copied = 1;
+            break;
+        }
+    }
+    if (!copied)
+    {
+        return REACH_ERROR;
+    }
+
+    uint32_t ring_count = snapshot.ring_count;
+    if (ring_count > REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    {
+        ring_count = REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+    }
+
+    uint64_t latest = *io_last_sequence;
+    uint32_t count = 0;
+    for (uint32_t offset = 0; offset < ring_count; ++offset)
+    {
+        uint32_t slot = (snapshot.ring_start + offset) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        const reach_service_move_batch &batch = snapshot.batches[slot];
+        if (batch.batch_sequence <= latest)
+        {
+            continue;
+        }
+        uint32_t batch_count = batch.count;
+        if (batch_count > REACH_SERVICE_MAX_WINDOW_MOVES)
+        {
+            batch_count = REACH_SERVICE_MAX_WINDOW_MOVES;
+        }
+        for (uint32_t index = 0; index < batch_count; ++index)
+        {
+            const reach_service_window_move &move = batch.moves[index];
+            if (move.window == 0)
+            {
+                continue;
+            }
+            uint32_t existing = count;
+            for (uint32_t out_index = 0; out_index < count; ++out_index)
+            {
+                if (out_moves[out_index].window == move.window)
+                {
+                    existing = out_index;
+                    break;
+                }
+            }
+            if (existing < count)
+            {
+                out_moves[existing] = move;
+            }
+            else if (count < max_moves)
+            {
+                out_moves[count++] = move;
+            }
+        }
+        latest = batch.batch_sequence;
+    }
+
+    *io_last_sequence = latest;
+    *out_count = count;
+    return REACH_OK;
 }

@@ -1,8 +1,42 @@
 #include "reach_service_client_win32.h"
+#include "reach_service_shared_state_win32.h"
+#include "window_query_win32.h"
 
 #include <windows.h>
+#include <shlwapi.h>
+#include <wchar.h>
 
 static const DWORD REACH_SERVICE_IO_TIMEOUT_MS = 750;
+
+static int32_t reach_service_verify_server_process(ULONG service_process)
+{
+    if (service_process == 0 || service_process == GetCurrentProcessId())
+    {
+        return 0;
+    }
+
+    uint32_t writer_pid = reach_service_shared_reader_writer_pid();
+    if (writer_pid != 0 && writer_pid != static_cast<uint32_t>(service_process))
+    {
+        return 0;
+    }
+
+    wchar_t expected_path[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, expected_path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(expected_path) ||
+        !PathAppendW(expected_path, L"reachService.exe"))
+    {
+        return 0;
+    }
+
+    uint16_t actual_path[MAX_PATH] = {};
+    if (!reach_window_query_process_image_path(service_process, actual_path, MAX_PATH))
+    {
+        return 0;
+    }
+
+    return _wcsicmp(expected_path, reinterpret_cast<const wchar_t *>(actual_path)) == 0;
+}
 
 static BOOL reach_service_wait_for_overlapped(HANDLE pipe, OVERLAPPED *overlapped,
                                               DWORD *out_transferred)
@@ -121,8 +155,14 @@ reach_result reach_service_send_request(const reach_service_request *request,
     (void)SetNamedPipeHandleState(pipe, &mode_bytes, nullptr, nullptr);
 
     ULONG service_process = 0;
-    if (request->command == REACH_SERVICE_COMMAND_ACTIVATE &&
-        GetNamedPipeServerProcessId(pipe, &service_process))
+    if (!GetNamedPipeServerProcessId(pipe, &service_process) ||
+        !reach_service_verify_server_process(service_process))
+    {
+        CloseHandle(pipe);
+        return REACH_ERROR;
+    }
+
+    if (request->command == REACH_SERVICE_COMMAND_ACTIVATE)
     {
         (void)AllowSetForegroundWindow(service_process);
     }

@@ -8,6 +8,8 @@
 static const wchar_t REACH_SERVICE_PIPE_NAME[] = L"\\\\.\\pipe\\ReachService";
 static const wchar_t REACH_SERVICE_STATE_NAME[] = L"Local\\ReachServiceState";
 static const wchar_t REACH_SERVICE_UPDATE_EVENT_NAME[] = L"Local\\ReachServiceUpdated";
+static const wchar_t REACH_SERVICE_MOVES_NAME[] = L"Local\\ReachServiceMoves";
+static const wchar_t REACH_SERVICE_MOVES_EVENT_NAME[] = L"Local\\ReachServiceMovesPending";
 
 static const wchar_t REACH_SHELL_INSTANCE_MUTEX_NAME[] = L"Local\\Reach.Shell.Instance";
 
@@ -45,6 +47,8 @@ enum reach_service_action_result_code : uint32_t
 
 static const uint32_t REACH_SERVICE_MAX_WINDOWS = 192;
 static const uint32_t REACH_SERVICE_HOTKEY_QUEUE_CAPACITY = 256;
+static const uint32_t REACH_SERVICE_MAX_WINDOW_MOVES = 32;
+static const uint32_t REACH_SERVICE_MOVE_QUEUE_CAPACITY = 8;
 
 struct reach_service_request
 {
@@ -184,13 +188,37 @@ struct reach_service_shared_state
     reach_service_hotkey_record hotkeys[REACH_SERVICE_HOTKEY_QUEUE_CAPACITY];
 };
 
+struct reach_service_window_move
+{
+    uint64_t window;
+    int32_t x;
+    int32_t y;
+};
+
+struct reach_service_move_batch
+{
+    uint64_t batch_sequence;
+    uint32_t count;
+    uint32_t reserved;
+    reach_service_window_move moves[REACH_SERVICE_MAX_WINDOW_MOVES];
+};
+
+struct reach_service_move_queue
+{
+    uint32_t version;
+    uint32_t layout_size;
+    volatile uint64_t publish_sequence;
+    uint64_t next_batch_sequence;
+    uint32_t ring_start;
+    uint32_t ring_count;
+    reach_service_move_batch batches[REACH_SERVICE_MOVE_QUEUE_CAPACITY];
+};
+
 struct reach_service_response
 {
     uint32_t version;
     int32_t result;
     uint32_t action_result;
-    uint32_t window_count;
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS];
 };
 
 uint32_t reach_service_protocol_version(void);
