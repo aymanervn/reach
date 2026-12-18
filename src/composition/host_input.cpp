@@ -1034,6 +1034,10 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_DISPLAY_CHANGED)
     {
+        if (host->desktop_host.ops.request_sync != nullptr)
+        {
+            host->desktop_host.ops.request_sync(host->desktop_host.host);
+        }
         reach_host_invalidate_display_geometry(host);
         reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
         return REACH_OK;
@@ -1041,6 +1045,10 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_MONITOR_TOPOLOGY_HINT)
     {
+        if (host->desktop_host.ops.request_sync != nullptr)
+        {
+            host->desktop_host.ops.request_sync(host->desktop_host.host);
+        }
         if (!host->dirty.monitors || host->monitor_topology.hint_active)
         {
             reach_monitor_topology_request(&host->monitor_topology);

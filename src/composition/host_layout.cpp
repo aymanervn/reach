@@ -141,19 +141,7 @@ void reach_host_apply_layout(reach_host *host)
         const reach_layout_entry *entry = &plan.entries[index];
         const reach_host_layout_target *target = &host->layout_targets[entry->participant];
 
-        if (entry->plane == REACH_SURFACE_PLANE_DESKTOP)
-        {
-            if (entry->visible && target->runtime != nullptr)
-            {
-                const auto &window = target->runtime->surface->window;
-                if (window.ops.restack != nullptr)
-                {
-                    (void)window.ops.restack(window.window);
-                }
-            }
-            continue;
-        }
-        if (!entry->visible)
+        if (entry->plane == REACH_SURFACE_PLANE_DESKTOP || !entry->visible)
         {
             continue;
         }
@@ -194,8 +182,7 @@ void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id
     {
         return;
     }
-    if (entry->plane != REACH_SURFACE_PLANE_SHELL &&
-        host->surfaces[id].window.ops.restack == nullptr)
+    if (entry->plane != REACH_SURFACE_PLANE_SHELL)
     {
         return;
     }

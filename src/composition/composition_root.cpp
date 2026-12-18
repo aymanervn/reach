@@ -18,11 +18,12 @@ static void reach_app_on_input(void *user, const reach_ui_event *event)
 }
 
 static reach_result reach_app_create_surface_ports(void *user, uint32_t window_flags,
+                                                   reach_window_id owner,
                                                    reach_platform_window_port *window,
                                                    reach_render_backend_port *renderer)
 {
     auto *app = static_cast<reach_app *>(user);
-    const reach_result result = reach_windows_create_platform_window(window_flags, window);
+    const reach_result result = reach_windows_create_platform_window(window_flags, owner, window);
     return result == REACH_OK ? reach_windows_create_dcomp_render_backend(
                                     app->render_device, window->window, window_flags, renderer)
                               : result;
@@ -66,13 +67,13 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 
     if (result == REACH_OK)
     {
-        result = reach_windows_create_explorer_desktop_compat_host();
+        result = reach_windows_create_desktop_host(&dependencies.desktop_host);
     }
 
     if (result == REACH_OK)
     {
-        result = reach_windows_create_wallpaper_surface(app->render_device,
-                                                        &dependencies.wallpaper_surface);
+        result = reach_windows_create_wallpaper_surface(
+            app->render_device, &dependencies.desktop_host, &dependencies.wallpaper_surface);
     }
 
     if (result == REACH_OK)
@@ -97,7 +98,8 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     }
     if (result == REACH_OK)
     {
-        result = reach_windows_create_wallpaper_luminance(&dependencies.wallpaper_luminance);
+        result = reach_windows_create_wallpaper_luminance(&dependencies.desktop_host,
+                                                          &dependencies.wallpaper_luminance);
     }
     if (result == REACH_OK)
     {
@@ -342,7 +344,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         {
             dependencies.system_stats.ops.destroy(dependencies.system_stats.source);
         }
-        reach_windows_destroy_explorer_desktop_compat_host();
+        if (dependencies.desktop_host.ops.destroy != nullptr)
+        {
+            dependencies.desktop_host.ops.destroy(dependencies.desktop_host.host);
+        }
         reach_windows_destroy_render_device(app->render_device);
         delete app;
         return result;
@@ -526,7 +531,6 @@ void reach_app_destroy(reach_app *app)
         (void)reach_app_stop(app);
     }
     reach_host_destroy(app->host);
-    reach_windows_destroy_explorer_desktop_compat_host();
     reach_windows_destroy_render_device(app->render_device);
     delete app;
 }

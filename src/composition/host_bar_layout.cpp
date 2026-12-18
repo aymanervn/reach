@@ -374,16 +374,28 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
         return REACH_OK;
     }
 
+    reach_rect_i32 desktop_monitors[REACH_DISPLAY_MAX_MONITORS] = {};
+    size_t desktop_monitor_count = 0;
+    size_t primary_desktop_index = 0;
+
     int32_t left = monitor->bounds.left;
     int32_t top = monitor->bounds.top;
     int32_t right = monitor->bounds.right;
     int32_t bottom = monitor->bounds.bottom;
-    for (size_t index = 1; index < monitor_count; ++index)
+    for (size_t index = 0; index < monitor_count; ++index)
     {
         monitor = host->monitors.ops.get(host->monitors.list, index);
         if (monitor == nullptr)
         {
             continue;
+        }
+        if (desktop_monitor_count < REACH_DISPLAY_MAX_MONITORS)
+        {
+            if (monitor->primary)
+            {
+                primary_desktop_index = desktop_monitor_count;
+            }
+            desktop_monitors[desktop_monitor_count++] = monitor->bounds;
         }
         if (monitor->bounds.left < left)
             left = monitor->bounds.left;
@@ -393,6 +405,16 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
             right = monitor->bounds.right;
         if (monitor->bounds.bottom > bottom)
             bottom = monitor->bounds.bottom;
+    }
+
+    if (host->desktop_host.ops.sync_monitors != nullptr && desktop_monitor_count > 0)
+    {
+        (void)host->desktop_host.ops.sync_monitors(host->desktop_host.host, desktop_monitors,
+                                                   desktop_monitor_count, primary_desktop_index);
+    }
+    if (host->desktop_host.ops.request_sync != nullptr)
+    {
+        host->desktop_host.ops.request_sync(host->desktop_host.host);
     }
 
     reach_rect_f32 wallpaper_bounds = {};

@@ -2039,8 +2039,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.cls = REACH_SURFACE_CLASS_PERSISTENT;
             definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
             definition.surface.layer = REACH_HOST_LAYER_WIDGETS;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_STACK_ABOVE_DESKTOP;
+            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED;
             definition.surface.redraw_on = REACH_SURFACE_REDRAW_CLOCK;
             definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
                                                REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |

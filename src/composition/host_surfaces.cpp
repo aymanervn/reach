@@ -16,8 +16,14 @@ reach_result reach_host_create_registered_surface_ports(reach_host *host,
         auto &window = runtime.surface->window;
         auto &renderer = runtime.surface->renderer;
         const auto &spec = runtime.definition->surface;
+        reach_window_id owner = 0;
+        if (spec.plane == REACH_SURFACE_PLANE_DESKTOP &&
+            dependencies->desktop_host.ops.primary_surface != nullptr)
+        {
+            owner = dependencies->desktop_host.ops.primary_surface(dependencies->desktop_host.host);
+        }
         const reach_result result = dependencies->create_surface_ports(
-            dependencies->surface_factory_user, spec.window_flags, &window, &renderer);
+            dependencies->surface_factory_user, spec.window_flags, owner, &window, &renderer);
         if (result != REACH_OK)
         {
             return result;

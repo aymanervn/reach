@@ -35,6 +35,7 @@
 #include "reach/ports/image_loader.h"
 #include "reach/ports/screen_hotspot.h"
 #include "reach/ports/surface_stack.h"
+#include "reach/ports/desktop_host.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/screen_capture.h"
@@ -58,10 +59,12 @@ extern "C"
     {
         void *surface_factory_user;
         reach_result (*create_surface_ports)(void *user, uint32_t window_flags,
+                                             reach_window_id owner,
                                              reach_platform_window_port *window,
                                              reach_render_backend_port *renderer);
         reach_screen_hotspot_factory_port screen_hotspots;
         reach_surface_stack_port surface_stack;
+        reach_desktop_host_port desktop_host;
         reach_image_loader_port image_loader;
         reach_input_source_port input_source;
         reach_clock_port clock;

@@ -657,6 +657,7 @@ struct reach_host
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
     reach_surface_stack_port surface_stack;
+    reach_desktop_host_port desktop_host;
     reach_image_loader_port image_loader;
     reach_render_command_buffer render_commands;
     reach_render_command_buffer popup_render_commands;

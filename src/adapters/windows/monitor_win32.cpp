@@ -260,7 +260,8 @@ static int32_t reach_monitor_is_shell_window(HWND window)
     GetClassNameW(window, class_name, 64);
     return lstrcmpiW(class_name, L"Shell_TrayWnd") == 0 ||
            lstrcmpiW(class_name, L"Shell_SecondaryTrayWnd") == 0 ||
-           lstrcmpiW(class_name, L"Progman") == 0 || lstrcmpiW(class_name, L"WorkerW") == 0;
+           lstrcmpiW(class_name, L"Progman") == 0 || lstrcmpiW(class_name, L"WorkerW") == 0 ||
+           lstrcmpiW(class_name, L"ReachDesktopSurface") == 0;
 }
 
 static void reach_monitor_expand_for_invisible_borders(HWND window, RECT *bounds)

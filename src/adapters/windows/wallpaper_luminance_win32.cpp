@@ -64,6 +64,7 @@ struct reach_workerw_child_info
 
 struct reach_wallpaper_luminance_impl
 {
+    reach_desktop_host_port desktop_host;
     std::mutex mutex;
     HANDLE wake_event;
     HANDLE stop_event;
@@ -89,15 +90,29 @@ struct reach_wallpaper_luminance_impl
 static std::mutex g_hookInstanceMutex;
 static reach_wallpaper_luminance_impl *g_hookInstance = nullptr;
 
+static HWND reach_wallpaper_luminance_workerw(const reach_wallpaper_luminance_impl *impl)
+{
+    if (impl == nullptr || impl->desktop_host.ops.wallpaper_window == nullptr)
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<HWND>(impl->desktop_host.ops.wallpaper_window(impl->desktop_host.host));
+}
+
+struct reach_wallpaper_workerw_enum_context
+{
+    HWND workerw;
+    std::vector<reach_workerw_child_info> *children;
+};
+
 static BOOL CALLBACK reach_wallpaper_collect_workerw_children(HWND child, LPARAM lparam)
 {
-    auto *children = reinterpret_cast<std::vector<reach_workerw_child_info> *>(lparam);
-    if (children == nullptr)
+    auto *context = reinterpret_cast<reach_wallpaper_workerw_enum_context *>(lparam);
+    if (context == nullptr || context->children == nullptr)
     {
         return FALSE;
     }
-    HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
-    if (GetParent(child) != workerw)
+    if (GetParent(child) != context->workerw)
     {
         return TRUE;
     }
@@ -106,18 +121,20 @@ static BOOL CALLBACK reach_wallpaper_collect_workerw_children(HWND child, LPARAM
     {
         return TRUE;
     }
-    children->push_back({child, rect, IsWindowVisible(child) ? 1 : 0});
+    context->children->push_back({child, rect, IsWindowVisible(child) ? 1 : 0});
     return TRUE;
 }
 
-static void reach_wallpaper_snapshot_workerw_children(std::vector<reach_workerw_child_info> *out)
+static void reach_wallpaper_snapshot_workerw_children(const reach_wallpaper_luminance_impl *impl,
+                                                      std::vector<reach_workerw_child_info> *out)
 {
     out->clear();
-    HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
+    HWND workerw = reach_wallpaper_luminance_workerw(impl);
     if (workerw != nullptr && IsWindow(workerw))
     {
+        reach_wallpaper_workerw_enum_context context = {workerw, out};
         EnumChildWindows(workerw, reach_wallpaper_collect_workerw_children,
-                         reinterpret_cast<LPARAM>(out));
+                         reinterpret_cast<LPARAM>(&context));
     }
 }
 
@@ -286,14 +303,14 @@ static void CALLBACK reach_wallpaper_object_visibility_hook(HWINEVENTHOOK hook, 
     {
         return;
     }
-    HWND workerw = static_cast<HWND>(reach_windows_explorer_workerw_hwnd());
-    if (workerw == nullptr || GetParent(hwnd) != workerw)
-    {
-        return;
-    }
     std::lock_guard<std::mutex> guard(g_hookInstanceMutex);
     reach_wallpaper_luminance_impl *impl = g_hookInstance;
     if (impl == nullptr)
+    {
+        return;
+    }
+    HWND workerw = reach_wallpaper_luminance_workerw(impl);
+    if (workerw == nullptr || GetParent(hwnd) != workerw)
     {
         return;
     }
@@ -1536,10 +1553,10 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
             {
                 if (!live_targets.empty())
                 {
-                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
-                    if (progman != nullptr && IsWindow(progman))
+                    HWND workerw = reach_wallpaper_luminance_workerw(impl);
+                    if (workerw != nullptr && IsWindow(workerw))
                     {
-                        capture_ctx.open_session(progman, impl->wake_event);
+                        capture_ctx.open_session(workerw, impl->wake_event);
                     }
                 }
                 continue;
@@ -1599,7 +1616,7 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                 continue;
             }
 
-            reach_wallpaper_snapshot_workerw_children(&workerw_children);
+            reach_wallpaper_snapshot_workerw_children(impl, &workerw_children);
             live_targets.clear();
             covering_hwnds.clear();
             batch.clear();
@@ -1681,8 +1698,8 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                 }
                 if (should_measure)
                 {
-                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
-                    if (capture_ctx.session_active && capture_ctx.session_hwnd == progman &&
+                    HWND workerw = reach_wallpaper_luminance_workerw(impl);
+                    if (capture_ctx.session_active && capture_ctx.session_hwnd == workerw &&
                         !capture_ctx.item_closed.load() && capture_ctx.min_interval_supported)
                     {
                         capture_ctx.set_interval_fast(1);
@@ -1694,14 +1711,14 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                     else
                     {
                         poke_fallback_pending = 0;
-                        capture_ctx.open_session(progman, impl->wake_event);
+                        capture_ctx.open_session(workerw, impl->wake_event);
                     }
                 }
                 else if (!capture_ctx.session_active)
                 {
-                    HWND progman = static_cast<HWND>(reach_windows_explorer_progman_hwnd());
+                    HWND workerw = reach_wallpaper_luminance_workerw(impl);
                     poke_fallback_pending = 0;
-                    capture_ctx.open_session(progman, impl->wake_event);
+                    capture_ctx.open_session(workerw, impl->wake_event);
                 }
             }
 
@@ -1880,7 +1897,7 @@ static void reach_wallpaper_luminance_on_wallpaper_frame(void *raw, reach_rect_i
     }
 
     std::vector<reach_workerw_child_info> workerw_children;
-    reach_wallpaper_snapshot_workerw_children(&workerw_children);
+    reach_wallpaper_snapshot_workerw_children(impl, &workerw_children);
     std::vector<reach_wallpaper_luminance_sample> batch;
     batch.reserve(candidates.size());
     for (const auto &entry : candidates)
@@ -1905,7 +1922,11 @@ static void reach_wallpaper_luminance_destroy(void *raw)
     {
         return;
     }
-    reach_windows_desktop_compat_set_workerw_child_callback(nullptr, nullptr);
+    if (impl->desktop_host.ops.set_wallpaper_child_callback != nullptr)
+    {
+        impl->desktop_host.ops.set_wallpaper_child_callback(impl->desktop_host.host, nullptr,
+                                                            nullptr);
+    }
     {
         std::lock_guard<std::mutex> guard(g_hookInstanceMutex);
         if (g_hookInstance == impl)
@@ -1950,9 +1971,10 @@ static void reach_wallpaper_luminance_destroy(void *raw)
 }
 
 extern "C" reach_result
-reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_port)
+reach_windows_create_wallpaper_luminance(const reach_desktop_host_port *desktop_host,
+                                         reach_wallpaper_luminance_port *out_port)
 {
-    if (out_port == nullptr)
+    if (desktop_host == nullptr || out_port == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -1962,6 +1984,7 @@ reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_por
     {
         return REACH_ERROR;
     }
+    impl->desktop_host = *desktop_host;
     impl->wake_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     impl->stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (impl->wake_event == nullptr || impl->stop_event == nullptr)
@@ -2003,8 +2026,11 @@ reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_por
         CloseHandle(hook_ready);
     }
 
-    reach_windows_desktop_compat_set_workerw_child_callback(
-        reach_wallpaper_luminance_on_workerw_child_event, impl);
+    if (impl->desktop_host.ops.set_wallpaper_child_callback != nullptr)
+    {
+        impl->desktop_host.ops.set_wallpaper_child_callback(
+            impl->desktop_host.host, reach_wallpaper_luminance_on_workerw_child_event, impl);
+    }
 
     out_port->impl = impl;
     out_port->ops.set_callback = reach_wallpaper_luminance_set_callback;

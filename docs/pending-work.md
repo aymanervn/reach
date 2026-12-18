@@ -40,7 +40,6 @@ Open items only.
 - Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 - HEIC, HEIF and AVIF wallpapers need the Microsoft Store codecs; without them the decode fails with only a log line (`reach_wallpaper_prepare_frame`), and the monitor stays black or keeps its previous image.
 - The wallpaper context-menu command is written only by `reachctl --install` (`reachctl_install_context_menus`); updates keep the older command, so earlier installs still break on paths with apostrophes until reinstalled.
-- Desktop widgets hide whenever the lowest visible window above the desktop belongs to an elevated process: stacking below it fails with access denied and `reach_platform_window_show_above_desktop` falls back to hiding (inferred from the measured denial against `ctfmon`'s window, not reproduced).
 
 ## Architecture debt (cleanup phase)
 

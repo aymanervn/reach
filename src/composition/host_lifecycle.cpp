@@ -398,6 +398,10 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->wallpaper_surface.ops.destroy(host->wallpaper_surface.surface);
     }
+    if (host->desktop_host.ops.destroy != nullptr)
+    {
+        host->desktop_host.ops.destroy(host->desktop_host.host);
+    }
     if (host->popup_capture.destroy != nullptr)
     {
         host->popup_capture.destroy(host->popup_capture.userdata);
@@ -433,6 +437,7 @@ static void reach_host_cleanup(reach_host *host)
     host->popup_capture = {};
     host->screen_hotspots = {};
     host->surface_stack = {};
+    host->desktop_host = {};
     host->image_loader = {};
     host->pointer_move = {};
     host->input_source = {};
@@ -511,6 +516,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     const auto *dependencies = &moved_dependencies;
 
     host->surface_stack = dependencies->surface_stack;
+    host->desktop_host = dependencies->desktop_host;
     host->image_loader = dependencies->image_loader;
     host->input_source = dependencies->input_source;
     host->monitors = dependencies->monitors;

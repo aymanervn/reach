@@ -17,6 +17,7 @@
 struct reach_platform_window
 {
     HWND hwnd;
+    HWND owner;
     uint32_t window_flags;
     reach_platform_window_event_callback callback;
     void *callback_user;
@@ -412,7 +413,6 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         return 0;
     case WM_DISPLAYCHANGE:
         reach_windows_render_device_hint(REACH_RENDER_DEVICE_HINT_DISPLAY);
-        reach_windows_request_desktop_environment_sync();
 
         if (window != nullptr)
         {
@@ -427,8 +427,6 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
                      suggested->right - suggested->left, suggested->bottom - suggested->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
-
-        reach_windows_request_desktop_environment_sync();
 
         if (window != nullptr)
         {
@@ -465,7 +463,6 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         {
             reach_windows_render_device_hint(REACH_RENDER_DEVICE_HINT_RESUME);
         }
-        reach_windows_request_desktop_environment_sync();
         if (window != nullptr &&
             (wparam == PBT_APMRESUMEAUTOMATIC || wparam == PBT_APMRESUMESUSPEND ||
              wparam == PBT_APMRESUMECRITICAL))
@@ -476,7 +473,6 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
     case WM_DEVICECHANGE:
-        reach_windows_request_desktop_environment_sync();
         if (window != nullptr && (wparam == DBT_DEVNODES_CHANGED || wparam == DBT_CONFIGCHANGED))
         {
             reach_ui_event event = {};
@@ -485,7 +481,6 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
     case WM_SETTINGCHANGE:
-        reach_windows_request_desktop_environment_sync();
         if (window != nullptr)
         {
             reach_ui_event event = {};
@@ -782,13 +777,13 @@ static reach_result reach_register_platform_class(const wchar_t *class_name, int
                                                                                       : REACH_ERROR;
 }
 
-static DWORD reach_window_ex_style(uint32_t window_flags)
+static DWORD reach_window_ex_style(uint32_t window_flags, HWND owner)
 {
     DWORD style =
         (window_flags & REACH_WINDOW_APPLICATION) != 0 ? WS_EX_APPWINDOW : WS_EX_TOOLWINDOW;
     style |= (window_flags & REACH_WINDOW_COMPOSITION_BACKED) != 0 ? WS_EX_NOREDIRECTIONBITMAP
                                                                    : WS_EX_LAYERED;
-    if ((window_flags & (REACH_WINDOW_APPLICATION | REACH_WINDOW_STACK_ABOVE_DESKTOP)) == 0)
+    if (owner == nullptr && (window_flags & REACH_WINDOW_APPLICATION) == 0)
     {
         style |= WS_EX_TOPMOST;
     }
@@ -799,60 +794,28 @@ static DWORD reach_window_ex_style(uint32_t window_flags)
     return style;
 }
 
-static HWND reach_platform_window_visible_above(HWND desktop, HWND hwnd)
-{
-    HWND previous = GetWindow(desktop, GW_HWNDPREV);
-    while (previous != nullptr && previous != hwnd && !IsWindowVisible(previous))
-    {
-        previous = GetWindow(previous, GW_HWNDPREV);
-    }
-    return previous;
-}
-
-static reach_result reach_platform_window_show_above_desktop(reach_platform_window *window)
-{
-    if (window == nullptr || window->hwnd == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HWND desktop = reinterpret_cast<HWND>(reach_windows_desktop_compat_window());
-    if (desktop == nullptr)
-    {
-        desktop = GetShellWindow();
-    }
-    const auto is_topmost = [](HWND hwnd)
-    { return (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
-    constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-    HWND hwnd = window->hwnd;
-    if (desktop != nullptr && !is_topmost(desktop) &&
-        (!is_topmost(hwnd) || SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)))
-    {
-        HWND previous = reach_platform_window_visible_above(desktop, hwnd);
-        if (previous == hwnd && IsWindowVisible(hwnd))
-        {
-            return REACH_OK;
-        }
-
-        HWND insert_after = previous == nullptr || is_topmost(previous) ? HWND_TOP : previous;
-        const UINT show_flags = flags | SWP_SHOWWINDOW | (previous == hwnd ? SWP_NOZORDER : 0);
-        if (SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, show_flags) &&
-            reach_platform_window_visible_above(desktop, hwnd) == hwnd && !is_topmost(hwnd))
-        {
-            return REACH_OK;
-        }
-    }
-
-    reach_platform_window_release_capture(hwnd);
-    ShowWindow(hwnd, SW_HIDE);
-    return REACH_ERROR;
-}
-
 static reach_result reach_platform_window_show(reach_platform_window *window)
 {
     if (window == nullptr || window->hwnd == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
+    }
+
+    if (window->owner != nullptr)
+    {
+        HWND insert_after =
+            IsWindow(window->owner) ? GetWindow(window->owner, GW_HWNDPREV) : nullptr;
+        if (insert_after == window->hwnd)
+        {
+            if (!IsWindowVisible(window->hwnd))
+            {
+                ShowWindow(window->hwnd, SW_SHOWNOACTIVATE);
+            }
+            return REACH_OK;
+        }
+        SetWindowPos(window->hwnd, insert_after != nullptr ? insert_after : HWND_TOP, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        return REACH_OK;
     }
 
     int32_t no_activate = (window->window_flags & REACH_WINDOW_ACTIVATE) == 0;
@@ -948,11 +911,13 @@ static reach_result reach_platform_window_set_bounds(reach_platform_window *wind
         return REACH_INVALID_ARGUMENT;
     }
 
+    int x = (int)bounds.x;
+    int y = (int)bounds.y;
     int width = (int)bounds.width;
     int height = (int)bounds.height;
 
-    BOOL ok = SetWindowPos(window->hwnd, nullptr, (int)bounds.x, (int)bounds.y, width, height,
-                           SWP_NOACTIVATE | SWP_NOZORDER);
+    BOOL ok =
+        SetWindowPos(window->hwnd, nullptr, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER);
     if (!ok)
     {
         return REACH_ERROR;
@@ -1388,8 +1353,9 @@ static void reach_platform_window_destroy(reach_platform_window *window)
     delete window;
 }
 
-static reach_result reach_windows_create_window(uint32_t window_flags, const wchar_t *class_name,
-                                                const wchar_t *title, int icon_resource,
+static reach_result reach_windows_create_window(uint32_t window_flags, reach_window_id owner_id,
+                                                const wchar_t *class_name, const wchar_t *title,
+                                                int icon_resource,
                                                 reach_platform_window_port *out_port)
 {
     if (out_port == nullptr)
@@ -1398,6 +1364,12 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
     }
 
     *out_port = {};
+    HWND owner = reinterpret_cast<HWND>(owner_id);
+    if (owner != nullptr && !IsWindow(owner))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
     reach_result result = reach_register_platform_class(class_name, icon_resource);
     if (result != REACH_OK)
     {
@@ -1409,27 +1381,33 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
     {
         return REACH_ERROR;
     }
+    window->owner = owner;
     window->window_flags = window_flags;
     window->pointer_move_enabled = 1;
+    DWORD style = owner != nullptr ? (WS_POPUP | WS_CLIPSIBLINGS) : WS_POPUP;
     window->hwnd =
-        CreateWindowExW(reach_window_ex_style(window_flags), class_name, title, WS_POPUP, 0, 0, 1,
-                        1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        CreateWindowExW(reach_window_ex_style(window_flags, owner), class_name, title, style, 0, 0,
+                        1, 1, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (window->hwnd == nullptr)
     {
         delete window;
         return REACH_ERROR;
     }
-    HICON large_icon = reach_load_window_icon(icon_resource, GetSystemMetrics(SM_CXICON),
-                                              GetSystemMetrics(SM_CYICON));
-    HICON small_icon = reach_load_window_icon(icon_resource, GetSystemMetrics(SM_CXSMICON),
-                                              GetSystemMetrics(SM_CYSMICON));
-    if (large_icon != nullptr)
+    if (owner == nullptr)
     {
-        SendMessageW(window->hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(large_icon));
-    }
-    if (small_icon != nullptr)
-    {
-        SendMessageW(window->hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
+        HICON large_icon = reach_load_window_icon(icon_resource, GetSystemMetrics(SM_CXICON),
+                                                  GetSystemMetrics(SM_CYICON));
+        HICON small_icon = reach_load_window_icon(icon_resource, GetSystemMetrics(SM_CXSMICON),
+                                                  GetSystemMetrics(SM_CYSMICON));
+        if (large_icon != nullptr)
+        {
+            SendMessageW(window->hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(large_icon));
+        }
+        if (small_icon != nullptr)
+        {
+            SendMessageW(window->hwnd, WM_SETICON, ICON_SMALL,
+                         reinterpret_cast<LPARAM>(small_icon));
+        }
     }
     SetWindowLongPtrW(window->hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window));
     reach_platform_window_register_session_notification(window);
@@ -1438,15 +1416,7 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
         reach_platform_window_register_taskman(window);
     }
     out_port->window = window;
-    if ((window_flags & REACH_WINDOW_STACK_ABOVE_DESKTOP) != 0)
-    {
-        out_port->ops.show = reach_platform_window_show_above_desktop;
-        out_port->ops.restack = reach_platform_window_show_above_desktop;
-    }
-    else
-    {
-        out_port->ops.show = reach_platform_window_show;
-    }
+    out_port->ops.show = reach_platform_window_show;
     out_port->ops.hide = reach_platform_window_hide;
     out_port->ops.set_bounds = reach_platform_window_set_bounds;
     out_port->ops.get_bounds = reach_platform_window_get_bounds;
@@ -1474,16 +1444,16 @@ static reach_result reach_windows_create_window(uint32_t window_flags, const wch
     return REACH_OK;
 }
 
-reach_result reach_windows_create_platform_window(uint32_t window_flags,
+reach_result reach_windows_create_platform_window(uint32_t window_flags, reach_window_id owner,
                                                   reach_platform_window_port *out_port)
 {
-    return reach_windows_create_window(window_flags, L"ReachPlatformWindow", L"Reach", IDI_ICON1,
-                                       out_port);
+    return reach_windows_create_window(window_flags, owner, L"ReachPlatformWindow", L"Reach",
+                                       IDI_ICON1, out_port);
 }
 
 reach_result reach_windows_create_settings_window(uint32_t window_flags,
                                                   reach_platform_window_port *out_port)
 {
-    return reach_windows_create_window(window_flags, L"ReachSettingsWindow", L"Reach Settings",
+    return reach_windows_create_window(window_flags, 0, L"ReachSettingsWindow", L"Reach Settings",
                                        IDI_SETTINGS_ICON, out_port);
 }

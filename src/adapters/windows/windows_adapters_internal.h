@@ -13,6 +13,7 @@
 #include "reach/ports/wallpaper_luminance.h"
 #include "reach/ports/screen_hotspot.h"
 #include "reach/ports/surface_stack.h"
+#include "reach/ports/desktop_host.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/explorer_service.h"
 #include "reach/ports/icon_provider.h"
@@ -64,13 +65,7 @@ extern "C"
         int32_t reach_is_shell;
     } reach_shell_registration_status;
 
-    void *reach_windows_desktop_compat_background_window(void);
-    void reach_windows_desktop_compat_set_display_callback(void (*callback_on_worker)(void *user),
-                                                           void *user);
-    void reach_windows_desktop_compat_set_workerw_child_callback(
-        void (*callback_on_worker)(void *user, int32_t created), void *user);
-
-    reach_result reach_windows_create_platform_window(uint32_t window_flags,
+    reach_result reach_windows_create_platform_window(uint32_t window_flags, reach_window_id parent,
                                                       reach_platform_window_port *out_port);
     reach_result reach_windows_create_settings_window(uint32_t window_flags,
                                                       reach_platform_window_port *out_port);
@@ -120,6 +115,7 @@ extern "C"
     reach_result reach_windows_create_explorer_service(reach_explorer_service_port *out_port);
     reach_result reach_windows_create_wallpaper_service(reach_wallpaper_service_port *out_port);
     reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
+                                                        const reach_desktop_host_port *desktop_host,
                                                         reach_wallpaper_surface_port *out_port);
     reach_result reach_windows_create_popup_capture(reach_popup_capture_port *out_port);
     reach_result reach_windows_create_power_session(reach_power_session_port *out_port);
@@ -130,18 +126,14 @@ extern "C"
     reach_result reach_windows_create_surface_stack(reach_surface_stack_port *out_port);
     reach_result reach_windows_create_image_loader(reach_image_loader_port *out_port);
     reach_result reach_windows_create_screen_capture(reach_screen_capture_port *out_port);
-    reach_result reach_windows_create_wallpaper_luminance(reach_wallpaper_luminance_port *out_port);
-    void *reach_windows_explorer_progman_hwnd(void);
-    void *reach_windows_explorer_workerw_hwnd(void);
+    reach_result
+    reach_windows_create_wallpaper_luminance(const reach_desktop_host_port *desktop_host,
+                                             reach_wallpaper_luminance_port *out_port);
     reach_result reach_windows_create_input_language(reach_input_language_port *out_port);
     reach_result reach_windows_create_system_stats(reach_system_stats_port *out_port);
     reach_result reach_windows_create_clock(reach_clock_port *out_port);
     reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_port *out_port);
-    reach_result reach_windows_create_explorer_desktop_compat_host(void);
-    reach_window_id reach_windows_desktop_compat_window(void);
-    void reach_windows_destroy_explorer_desktop_compat_host(void);
-    void reach_windows_notify_desktop_environment_changed(void);
-    void reach_windows_request_desktop_environment_sync(void);
+    reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port);
 
     typedef enum reach_render_device_hint
     {

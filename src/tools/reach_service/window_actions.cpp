@@ -328,15 +328,8 @@ static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exa
         return REACH_ERROR;
     }
 
-    if (covered)
-    {
-        SetWindowPos(target, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
-    else
-    {
-        SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        SetWindowPos(target, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    }
+    (void)covered;
+    SetWindowPos(target, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     BringWindowToTop(target);
 
     if (reach_window_take_foreground_any_thread(target, REACH_WINDOW_FOCUS_RAISE |

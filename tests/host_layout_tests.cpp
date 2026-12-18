@@ -445,8 +445,7 @@ static void test_app_band_surface_does_not_invalidate_topmost_order(void)
     reach_host *host = &app_band_host;
     initialize_host(host);
     const auto widgets_id = reach_host_find_surface<reach_widgets>(host);
-    attach_window(host, widgets_id,
-                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_STACK_ABOVE_DESKTOP, 104,
+    attach_window(host, widgets_id, REACH_WINDOW_COMPOSITION_BACKED, 104,
                   REACH_SURFACE_PLANE_DESKTOP, 10);
     reach_host_apply_layout(host);
 
@@ -455,7 +454,7 @@ static void test_app_band_surface_does_not_invalidate_topmost_order(void)
 
     reach_host_invalidate_surface_z_order(host, widgets_id);
     expect_true(!host->dirty.z_order,
-                "a desktop-plane surface without restack leaves native order untouched");
+                "a desktop-plane surface leaves native shell order untouched");
     expect_true(!host->dirty.update_requested, "a desktop-plane press schedules no order repair");
 }
 
@@ -1124,7 +1123,8 @@ static void test_registered_surface_input_passthrough(void)
     reach_host_dependencies dependencies = {};
     uintptr_t next_window = 1;
     dependencies.surface_factory_user = &next_window;
-    dependencies.create_surface_ports = [](void *user, uint32_t, reach_platform_window_port *window,
+    dependencies.create_surface_ports = [](void *user, uint32_t, reach_window_id,
+                                           reach_platform_window_port *window,
                                            reach_render_backend_port *renderer)
     {
         const auto id = (*static_cast<uintptr_t *>(user))++;

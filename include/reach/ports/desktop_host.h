@@ -1,0 +1,50 @@
+#ifndef REACH_PORTS_DESKTOP_HOST_H
+#define REACH_PORTS_DESKTOP_HOST_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "reach/core/geometry.h"
+#include "reach/core/window_id.h"
+#include "reach/support/util.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    typedef struct reach_desktop_host reach_desktop_host;
+
+    typedef void (*reach_desktop_host_display_callback)(void *user);
+    typedef void (*reach_desktop_host_wallpaper_child_callback)(void *user, int32_t created);
+
+    typedef struct reach_desktop_host_ops
+    {
+        reach_window_id (*shell_window)(const reach_desktop_host *host);
+        reach_window_id (*wallpaper_window)(const reach_desktop_host *host);
+        reach_window_id (*primary_surface)(const reach_desktop_host *host);
+        size_t (*surface_count)(const reach_desktop_host *host);
+        reach_window_id (*surface_at)(const reach_desktop_host *host, size_t index);
+        reach_result (*sync_monitors)(reach_desktop_host *host, const reach_rect_i32 *monitors,
+                                      size_t count, size_t primary_index);
+        void (*request_sync)(reach_desktop_host *host);
+        void (*set_display_callback)(reach_desktop_host *host,
+                                     reach_desktop_host_display_callback callback_on_worker,
+                                     void *user);
+        void (*set_wallpaper_child_callback)(
+            reach_desktop_host *host,
+            reach_desktop_host_wallpaper_child_callback callback_on_worker, void *user);
+        void (*destroy)(reach_desktop_host *host);
+    } reach_desktop_host_ops;
+
+    typedef struct reach_desktop_host_port
+    {
+        reach_desktop_host *host;
+        reach_desktop_host_ops ops;
+    } reach_desktop_host_port;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

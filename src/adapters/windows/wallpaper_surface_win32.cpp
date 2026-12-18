@@ -89,6 +89,7 @@ struct reach_wallpaper_render_result
 struct reach_wallpaper_surface
 {
     reach_render_device *render_device;
+    reach_desktop_host_port desktop_host;
     IDCompositionDevice *dcomp_device;
     IDCompositionTarget *dcomp_target;
     IDCompositionVisual *root_visual;
@@ -468,7 +469,10 @@ static reach_result reach_wallpaper_ensure_dcomp(reach_wallpaper_surface *surfac
         return REACH_INVALID_ARGUMENT;
     }
 
-    HWND workerw = static_cast<HWND>(reach_windows_desktop_compat_background_window());
+    HWND workerw = surface->desktop_host.ops.wallpaper_window != nullptr
+                       ? reinterpret_cast<HWND>(
+                             surface->desktop_host.ops.wallpaper_window(surface->desktop_host.host))
+                       : nullptr;
     if (workerw == nullptr || !IsWindow(workerw))
     {
         return REACH_ERROR;
@@ -1679,16 +1683,19 @@ static reach_result reach_wallpaper_apply_monitor_desc(reach_wallpaper_surface *
         if (!same_size)
         {
             reach_wallpaper_unload_surface(surface, monitor);
-            reach_windows_request_desktop_environment_sync();
+            if (surface->desktop_host.ops.request_sync != nullptr)
+            {
+                surface->desktop_host.ops.request_sync(surface->desktop_host.host);
+            }
         }
         if (out_changed != nullptr)
         {
             *out_changed = 1;
         }
     }
-    else
+    else if (surface->desktop_host.ops.request_sync != nullptr)
     {
-        reach_windows_request_desktop_environment_sync();
+        surface->desktop_host.ops.request_sync(surface->desktop_host.host);
     }
 
     return REACH_OK;
@@ -1808,9 +1815,9 @@ static reach_result reach_wallpaper_surface_set_bounds(reach_wallpaper_surface *
     }
 
     reach_result result = reach_wallpaper_sync_monitors(surface, bounds);
-    if (result == REACH_OK)
+    if (result == REACH_OK && surface->desktop_host.ops.request_sync != nullptr)
     {
-        reach_windows_request_desktop_environment_sync();
+        surface->desktop_host.ops.request_sync(surface->desktop_host.host);
     }
     return result;
 }
@@ -1933,7 +1940,11 @@ static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
         return;
     }
 
-    reach_windows_desktop_compat_set_display_callback(nullptr, nullptr);
+    if (surface->desktop_host.ops.set_display_callback != nullptr)
+    {
+        surface->desktop_host.ops.set_display_callback(surface->desktop_host.host, nullptr,
+                                                       nullptr);
+    }
     reach_wallpaper_surface_set_frame_callback(surface, nullptr, nullptr);
     reach_wallpaper_stop_render_worker(surface);
 
@@ -1959,14 +1970,18 @@ static void reach_wallpaper_surface_destroy(reach_wallpaper_surface *surface)
 static reach_window_id
 reach_wallpaper_surface_desktop_window(const reach_wallpaper_surface *surface)
 {
-    (void)surface;
-    return reach_windows_desktop_compat_window();
+    if (surface == nullptr || surface->desktop_host.ops.wallpaper_window == nullptr)
+    {
+        return 0;
+    }
+    return surface->desktop_host.ops.wallpaper_window(surface->desktop_host.host);
 }
 
 reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
+                                                    const reach_desktop_host_port *desktop_host,
                                                     reach_wallpaper_surface_port *out_port)
 {
-    if (device == nullptr || out_port == nullptr)
+    if (device == nullptr || desktop_host == nullptr || out_port == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -1980,6 +1995,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
     }
 
     surface->render_device = device;
+    surface->desktop_host = *desktop_host;
     surface->message_window = reach_wallpaper_create_message_window(surface);
     if (surface->message_window == nullptr)
     {
@@ -1987,8 +2003,12 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
         return REACH_ERROR;
     }
 
-    reach_windows_desktop_compat_set_display_callback(
-        reach_wallpaper_on_compat_display_changed_on_worker, surface->message_window);
+    if (surface->desktop_host.ops.set_display_callback != nullptr)
+    {
+        surface->desktop_host.ops.set_display_callback(
+            surface->desktop_host.host, reach_wallpaper_on_compat_display_changed_on_worker,
+            surface->message_window);
+    }
 
     out_port->surface = surface;
     out_port->ops.show = reach_wallpaper_surface_show;
