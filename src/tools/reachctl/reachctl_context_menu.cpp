@@ -32,52 +32,14 @@ static reach_result reachctl_delete_tree(HKEY root, const wchar_t *key)
     return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND ? REACH_OK : REACH_ERROR;
 }
 
-static void reachctl_escape_powershell_single_quoted(wchar_t *dst, size_t dst_count,
-                                                     const wchar_t *src)
-{
-    if (dst == nullptr || dst_count == 0)
-    {
-        return;
-    }
-
-    dst[0] = 0;
-    if (src == nullptr)
-    {
-        return;
-    }
-
-    size_t write = 0;
-    for (size_t read = 0; src[read] != 0 && write + 1 < dst_count; ++read)
-    {
-        if (src[read] == L'\'')
-        {
-            if (write + 2 >= dst_count)
-            {
-                break;
-            }
-
-            dst[write++] = L'\'';
-            dst[write++] = L'\'';
-        }
-        else
-        {
-            dst[write++] = src[read];
-        }
-    }
-
-    dst[write] = 0;
-}
-
 static reach_result reachctl_install_pin_context_menu_for_class(const wchar_t *class_name,
-                                                                const wchar_t *reachctl_path,
+                                                                const wchar_t *reach_exe_path,
                                                                 const wchar_t *icon_path)
 {
-    if (class_name == nullptr || reachctl_path == nullptr || icon_path == nullptr)
+    if (class_name == nullptr || reach_exe_path == nullptr || icon_path == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    wchar_t escaped_reachctl_path[1024] = {};
-    reachctl_escape_powershell_single_quoted(escaped_reachctl_path, 1024, reachctl_path);
 
     wchar_t verb_key[512] = {};
     swprintf_s(verb_key, L"Software\\Classes\\%ls\\shell\\ReachPin", class_name);
@@ -86,11 +48,7 @@ static reach_result reachctl_install_pin_context_menu_for_class(const wchar_t *c
     swprintf_s(command_key, L"Software\\Classes\\%ls\\shell\\ReachPin\\command", class_name);
 
     wchar_t command[1536] = {};
-    swprintf_s(command,
-               L"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden "
-               L"-Command \"Start-Process -WindowStyle Hidden -FilePath '%ls' "
-               L"-ArgumentList '--pin \\\"%%1\\\"'\"",
-               escaped_reachctl_path);
+    swprintf_s(command, L"\"%ls\" --pin \"%%1\"", reach_exe_path);
 
     reach_result result =
         reachctl_write_string_value(HKEY_CURRENT_USER, verb_key, L"MUIVerb", L"Pin to Reach dock");
@@ -110,14 +68,14 @@ static reach_result reachctl_install_pin_context_menu_for_class(const wchar_t *c
     return reachctl_write_string_value(HKEY_CURRENT_USER, command_key, L"", command);
 }
 
-static reach_result reachctl_install_pin_context_menu(const wchar_t *reachctl_path,
+static reach_result reachctl_install_pin_context_menu(const wchar_t *reach_exe_path,
                                                       const wchar_t *icon_path)
 {
     reach_result exe_result =
-        reachctl_install_pin_context_menu_for_class(L"exefile", reachctl_path, icon_path);
+        reachctl_install_pin_context_menu_for_class(L"exefile", reach_exe_path, icon_path);
 
     reach_result lnk_result =
-        reachctl_install_pin_context_menu_for_class(L"lnkfile", reachctl_path, icon_path);
+        reachctl_install_pin_context_menu_for_class(L"lnkfile", reach_exe_path, icon_path);
 
     return exe_result == REACH_OK && lnk_result == REACH_OK ? REACH_OK : REACH_ERROR;
 }
@@ -134,15 +92,12 @@ static reach_result reachctl_remove_pin_context_menu(void)
 }
 
 static reach_result reachctl_install_wallpaper_monitor_context_menu_at_key(
-    const wchar_t *root_key, const wchar_t *reachctl_path, const wchar_t *icon_path)
+    const wchar_t *root_key, const wchar_t *reach_exe_path, const wchar_t *icon_path)
 {
-    if (root_key == nullptr || reachctl_path == nullptr || icon_path == nullptr)
+    if (root_key == nullptr || reach_exe_path == nullptr || icon_path == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-
-    wchar_t escaped_reachctl_path[1024] = {};
-    reachctl_escape_powershell_single_quoted(escaped_reachctl_path, 1024, reachctl_path);
 
     reach_result result = reachctl_write_string_value(HKEY_CURRENT_USER, root_key, L"MUIVerb",
                                                       L"Set as Reach wallpaper for monitor");
@@ -191,18 +146,8 @@ static reach_result reachctl_install_wallpaper_monitor_context_menu_at_key(
         swprintf_s(command_key, L"%ls\\shell\\Monitor%zu\\command", root_key, monitor_index + 1);
 
         wchar_t command[1536] = {};
-        // WORKAROUND: Explorer pastes the clicked path into %1 without escaping, so a path quoted
-        // inside the PowerShell script breaks on an apostrophe and can inject code. The path goes
-        // after the script as its own argument instead: PowerShell appends it to the script, where
-        // `;#` turns that copy into a comment, and the script reads the real one back from
-        // GetCommandLineArgs.
-        swprintf_s(command,
-                   L"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden "
-                   L"-Command \"$a=[Environment]::GetCommandLineArgs();$q=[char]34;"
-                   L"Start-Process -WindowStyle Hidden -FilePath '%ls' "
-                   L"-ArgumentList ('--wallpaper-monitor %zu '+$q+$a[$a.Length-1]+$q);#\" "
-                   L"\"%%1\"",
-                   escaped_reachctl_path, monitor_index);
+        swprintf_s(command, L"\"%ls\" --wallpaper-monitor %zu \"%%1\"", reach_exe_path,
+                   monitor_index);
 
         result = reachctl_write_string_value(HKEY_CURRENT_USER, command_key, L"", command);
 
@@ -215,12 +160,12 @@ static reach_result reachctl_install_wallpaper_monitor_context_menu_at_key(
     return REACH_OK;
 }
 
-static reach_result reachctl_install_wallpaper_monitor_context_menu(const wchar_t *reachctl_path,
+static reach_result reachctl_install_wallpaper_monitor_context_menu(const wchar_t *reach_exe_path,
                                                                     const wchar_t *icon_path)
 {
     return reachctl_install_wallpaper_monitor_context_menu_at_key(
         L"Software\\Classes\\SystemFileAssociations\\image\\shell\\ReachWallpaperMonitor",
-        reachctl_path, icon_path);
+        reach_exe_path, icon_path);
 }
 
 static reach_result reachctl_remove_wallpaper_monitor_context_menu(void)
@@ -249,26 +194,23 @@ static reach_result reachctl_remove_wallpaper_monitor_context_menu(void)
     return final_result;
 }
 
-reach_result reachctl_install_context_menus(const uint16_t *reachctl_path,
-                                            const uint16_t *reach_icon_path)
+reach_result reachctl_install_context_menus(const uint16_t *reach_exe)
 {
-    if (reachctl_path == nullptr || reachctl_path[0] == 0 || reach_icon_path == nullptr ||
-        reach_icon_path[0] == 0)
+    if (reach_exe == nullptr || reach_exe[0] == 0)
     {
         return REACH_INVALID_ARGUMENT;
     }
 
-    const wchar_t *reachctl_path_w = reinterpret_cast<const wchar_t *>(reachctl_path);
-    const wchar_t *reach_icon_path_w = reinterpret_cast<const wchar_t *>(reach_icon_path);
+    const wchar_t *reach_exe_w = reinterpret_cast<const wchar_t *>(reach_exe);
 
-    reach_result pin_result = reachctl_install_pin_context_menu(reachctl_path_w, reach_icon_path_w);
+    reach_result pin_result = reachctl_install_pin_context_menu(reach_exe_w, reach_exe_w);
 
     if (pin_result != REACH_OK)
     {
         return pin_result;
     }
 
-    return reachctl_install_wallpaper_monitor_context_menu(reachctl_path_w, reach_icon_path_w);
+    return reachctl_install_wallpaper_monitor_context_menu(reach_exe_w, reach_exe_w);
 }
 
 reach_result reachctl_remove_context_menus(void)

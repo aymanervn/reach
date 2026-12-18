@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "config_commands.h"
+
 #include "reach/composition/composition_root.h"
 #include "reach/core/frame_clock.h"
 #include "reach/support/workload.h"
@@ -42,6 +44,22 @@ static int32_t reach_arg_present(int argc, wchar_t **argv, const wchar_t *arg)
     }
 
     return 0;
+}
+
+static int reach_config_command_exit_code(reach_config_command_result result)
+{
+    if (result == REACH_CONFIG_COMMAND_OK || result == REACH_CONFIG_COMMAND_UNCHANGED)
+    {
+        return 0;
+    }
+
+    if (result == REACH_CONFIG_COMMAND_INVALID_ARGUMENT ||
+        result == REACH_CONFIG_COMMAND_INVALID_MONITOR_INDEX)
+    {
+        return 2;
+    }
+
+    return 1;
 }
 
 static DWORD reach_parent_process_id(void)
@@ -94,16 +112,41 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     (void)command_line;
     (void)show_command;
 
-    reach_diagnostics_log_install("reach");
-    reach_crash_dump_install("reach");
-
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv != nullptr)
+    {
+        for (int index = 1; index < argc; ++index)
+        {
+            if (lstrcmpiW(argv[index], L"--pin") == 0)
+            {
+                reach_config_command_result result = index + 1 < argc
+                                                         ? reach_config_command_pin(argv[index + 1])
+                                                         : REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+                LocalFree(argv);
+                return reach_config_command_exit_code(result);
+            }
+
+            if (lstrcmpiW(argv[index], L"--wallpaper-monitor") == 0)
+            {
+                reach_config_command_result result =
+                    index + 2 < argc
+                        ? reach_config_command_wallpaper_monitor(argv[index + 1], argv[index + 2])
+                        : REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+                LocalFree(argv);
+                return reach_config_command_exit_code(result);
+            }
+        }
+    }
+
     int32_t launched_as_shell = argv != nullptr && reach_arg_present(argc, argv, REACH_LAUNCH_ARG);
     if (argv != nullptr)
     {
         LocalFree(argv);
     }
+
+    reach_diagnostics_log_install("reach");
+    reach_crash_dump_install("reach");
 
     if (!reach_windows_reach_is_installed())
     {

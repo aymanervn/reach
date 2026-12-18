@@ -306,14 +306,7 @@ reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)
         return config_result;
     }
 
-    uint16_t reachctl_exe[260] = {};
-    reach_result current_result = reachctl_current_exe(reachctl_exe, 260);
-    if (current_result != REACH_OK)
-    {
-        return current_result;
-    }
-
-    reach_result context_result = reachctl_install_context_menus(reachctl_exe, reach_exe);
+    reach_result context_result = reachctl_install_context_menus(reach_exe);
 
     if (context_result != REACH_OK)
     {

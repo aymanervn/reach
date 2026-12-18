@@ -57,28 +57,6 @@ reach_result reachctl_target_exe(uint16_t *path, DWORD path_count)
     return REACH_OK;
 }
 
-reach_result reachctl_current_exe(uint16_t *path, DWORD path_count)
-{
-    if (path == nullptr || path_count == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    DWORD length = GetModuleFileNameW(nullptr, reinterpret_cast<wchar_t *>(path), path_count);
-    return length > 0 && length < path_count ? REACH_OK : REACH_ERROR;
-}
-
-reach_result reachctl_open_config_store(reach_config_store_port *out_store)
-{
-    uint16_t config_path[260] = {};
-    reach_result result = reach_windows_default_config_path(config_path, 260);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    return reach_windows_create_config_store(config_path, out_store);
-}
-
 static int32_t reachctl_config_path_state(const uint16_t *path)
 {
     DWORD attributes = GetFileAttributesW(reinterpret_cast<const wchar_t *>(path));
@@ -145,28 +123,4 @@ reach_result reachctl_initialize_config(void)
 
     store.ops.destroy(store.store);
     return result;
-}
-
-reach_result reachctl_absolute_path(const uint16_t *path, uint16_t *out_path, DWORD out_path_count)
-{
-    if (path == nullptr || path[0] == 0 || out_path == nullptr || out_path_count == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    wchar_t full_path[260] = {};
-    DWORD length =
-        GetFullPathNameW(reinterpret_cast<const wchar_t *>(path), 260, full_path, nullptr);
-    if (length == 0 || length >= out_path_count)
-    {
-        return REACH_ERROR;
-    }
-
-    return reach_copy_utf16(out_path, out_path_count,
-                            reinterpret_cast<const uint16_t *>(full_path));
-}
-
-reach_result reachctl_notify_config_changed(void)
-{
-    return reach_windows_notify_config_changed();
 }
