@@ -159,7 +159,6 @@ typedef struct reach_surface_bar_reveal_spec
     const reach_bar_reveal_ops *ops;
     int32_t active_layer;
     float span_start_inset_dp;
-    float protected_clearance_dp;
 } reach_surface_bar_reveal_spec;
 
 typedef struct reach_feature_factory

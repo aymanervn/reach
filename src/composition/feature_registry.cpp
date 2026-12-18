@@ -1579,7 +1579,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.shadow = REACH_SURFACE_SHADOW_BAR;
             definition.surface.edge_reveal = {1, REACH_HOST_LAYER_TOP_BAR_EDGE_REVEAL, {}, 0};
             definition.surface.bar_reveal = {reach_top_bar_reveal_ops(),
-                                             REACH_HOST_LAYER_BAR_ACTIVE, 4.0f, 18.0f};
+                                             REACH_HOST_LAYER_BAR_ACTIVE, 4.0f};
             definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
             definition.surface.pointer_priority = 80;
             definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;

@@ -119,10 +119,8 @@ float reach_host_bar_protected_clearance(const reach_host *host,
         return 0.0f;
     }
     float scale = reach_host_layout_dpi_scale(host);
-    float configured = runtime->definition->surface.bar_reveal.protected_clearance_dp;
-    return configured > 0.0f ? configured * scale
-                             : reach_theme_shadow_visible_extent(
-                                   reach_host_surface_shadow(host, runtime->definition->id), scale);
+    return reach_theme_shadow_visible_extent(
+        reach_host_surface_shadow(host, runtime->definition->id), scale);
 }
 
 static void reach_host_sync_pointer_move_enabled(reach_platform_window_port *window,
