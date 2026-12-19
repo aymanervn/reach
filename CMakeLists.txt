@@ -450,6 +450,7 @@ target_link_libraries(reach_composition PUBLIC
 add_executable(reach WIN32
     src/tools/reach_main.cpp
     src/tools/config_commands.cpp
+    src/tools/display_tint_release.cpp
     resources/reach.rc
 )
 
@@ -580,6 +581,7 @@ set(REACH_RELEASE_IMAGE "${CMAKE_CURRENT_SOURCE_DIR}/resources/reach.jpg")
 
 add_executable(reachctl
     src/tools/config_commands.cpp
+    src/tools/display_tint_release.cpp
     src/tools/reachctl/reachctl.cpp
     src/tools/reachctl/reachctl_common.cpp
     src/tools/reachctl/reachctl_session_commands.cpp
@@ -590,6 +592,8 @@ add_executable(reachctl
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/config_ini.cpp
     src/adapters/windows/config_path_win32.cpp
+    src/adapters/windows/display_color_win32.cpp
+    src/adapters/windows/display_tint_win32.cpp
     src/adapters/windows/taskbar_pin_blob.cpp
     src/adapters/windows/taskbar_pins_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp

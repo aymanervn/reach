@@ -4,6 +4,8 @@
 #include "reachctl_context_menu.h"
 #include "reachctl_service.h"
 
+#include "../display_tint_release.h"
+
 #include "reach/platform/shell_registration.h"
 
 #include <windows.h>
@@ -206,6 +208,10 @@ reach_result reachctl_start_reach_session(const uint16_t *reach_exe)
         start_result =
             reach_windows_process_elevated() ? REACH_ERROR : reachctl_launch_reach(reach_exe);
     }
+    if (start_result != REACH_OK && !reachctl_reach_is_running())
+    {
+        reach_tool_release_display_tint();
+    }
     return start_result;
 }
 
@@ -273,6 +279,7 @@ reach_result reachctl_reset_to_windows_shell(void)
     (void)reachctl_terminate_processes_by_name(L"reach.exe");
     (void)reachctl_terminate_processes_by_name(L"reachService.exe");
     (void)reachctl_terminate_processes_by_name(L"explorer.exe");
+    reach_tool_release_display_tint();
 
     reach_result start_result = reachctl_start_userinit();
     if (start_result != REACH_OK)
