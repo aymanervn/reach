@@ -347,9 +347,3 @@ void reach_host_apply_foreground_change(reach_host *host)
     reach_host_close_activating_surfaces_on_focus_loss(host);
     reach_host_request_update(host);
 }
-
-int32_t reach_host_window_is_minimized(const reach_host *host, uintptr_t window_id)
-{
-    return host != nullptr &&
-           reach_window_tracking_window_is_minimized(host->window_tracking, window_id);
-}

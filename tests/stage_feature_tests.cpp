@@ -462,7 +462,7 @@ static void test_close_handoff_holds_only_the_reveal(void)
     reach_stage *restoring = nullptr;
     reach_stage_create(&restoring);
     reach_stage_open_window app = make_window(1, make_rect(100, 120, 1200, 675));
-    app.minimized = 1;
+    app.offscreen = 1;
     reach_stage_open(restoring, make_rect(0, 0, 1920, 1080), 1, &app, 1);
     advance_stage(restoring, 30, 0.016);
     ops->set_close_handoff_pending(restoring, 1, &tick);
@@ -480,7 +480,7 @@ static void test_close_handoff_holds_only_the_reveal(void)
     expect_true(!revealed_while_held &&
                     reach_stage_state_ptr(restoring)->close_phase == REACH_STAGE_CLOSE_ALIGNED,
                 "the reveal stays held until the restore is observed");
-    app.minimized = 0;
+    app.offscreen = 0;
     reach_stage_update_windows(restoring, &app, 1);
     expect_true(reach_stage_state_ptr(restoring)->close_phase == REACH_STAGE_CLOSE_MOVING,
                 "an observed restore retargets while the reveal is still held");
@@ -604,7 +604,7 @@ static void test_tile_clicks_publish_immediate_window_actions(void)
                 "an app tile requests a synchronized close handoff");
 
     reach_stage_force_close(stage);
-    app.minimized = 1;
+    app.offscreen = 1;
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, &app, 1);
     advance_stage(stage, 30, 0.016);
     result = click_tile(stage, 0);
@@ -635,7 +635,7 @@ static void test_closing_stage_retargets_restored_windows(void)
     reach_stage_create(&stage);
     reach_rect_f32 bounds = make_rect(0, 0, 1920, 1080);
     reach_stage_open_window app = make_window(1, make_rect(100, 120, 1200, 675));
-    app.minimized = 1;
+    app.offscreen = 1;
     reach_stage_open(stage, bounds, 1, &app, 1);
     advance_stage(stage, 30, 0.016);
     reach_stage_begin_close(stage);
@@ -644,7 +644,7 @@ static void test_closing_stage_retargets_restored_windows(void)
     reach_stage_capsule_ops()->tick(stage, 0.016, &tick);
     reach_rect_f32 before = reach_stage_state_ptr(stage)->tiles[0].current_rect;
 
-    app.minimized = 0;
+    app.offscreen = 0;
     app.frame = make_rect(300, 220, 900, 700);
     expect_true(reach_stage_update_windows(stage, &app, 1),
                 "a restored window retargets the shared close path");
@@ -672,7 +672,7 @@ static void test_restored_thumbnail_is_committed_before_reveal(void)
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
     reach_stage_open_window app = make_window(1, make_rect(100, 120, 1200, 675));
-    app.minimized = 1;
+    app.offscreen = 1;
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, &app, 1);
     advance_stage(stage, 30, 0.016);
     const reach_feature_capsule_ops *ops = reach_stage_capsule_ops();
@@ -683,7 +683,7 @@ static void test_restored_thumbnail_is_committed_before_reveal(void)
     ops->tick(stage, 1.0, &tick);
     ops->presentation_committed(stage, REACH_OK, &tick);
 
-    app.minimized = 0;
+    app.offscreen = 0;
     expect_true(reach_stage_update_windows(stage, &app, 1),
                 "a restored thumbnail changes the aligned presentation");
     expect_true(!reach_stage_state_ptr(stage)->close_aligned_committed,
@@ -710,7 +710,7 @@ static void test_minimized_close_exits_top_left_without_expanding(void)
     reach_stage_create(&stage);
     reach_rect_f32 bounds = make_rect(0, 0, 1920, 1080);
     reach_stage_open_window app = make_window(1, make_rect(0, 0, 1920, 1040));
-    app.minimized = 1;
+    app.offscreen = 1;
     reach_stage_open(stage, bounds, 1, &app, 1);
     reach_rect_f32 opening = reach_stage_state_ptr(stage)->tiles[0].current_rect;
     expect_true(fabsf(opening.x + opening.width * 0.5f - (bounds.x + bounds.width * 0.5f)) < 0.5f,
@@ -755,7 +755,7 @@ static void test_closing_stage_retargets_newly_minimized_windows(void)
     reach_test_motion_clock_advance(0.016);
     reach_stage_capsule_ops()->tick(stage, 0.016, &tick);
     reach_rect_f32 before = reach_stage_state_ptr(stage)->tiles[0].current_rect;
-    app.minimized = 1;
+    app.offscreen = 1;
     expect_true(reach_stage_update_windows(stage, &app, 1),
                 "a newly minimized window retargets the shared close path");
     reach_test_motion_clock_advance(0.0);
@@ -965,7 +965,7 @@ static reach_stage *open_golden_stage(float dpi)
                                           make_desktop(5, make_rect(0, 0, 1920, 1080))};
     windows[0].label = golden_alpha_label;
     windows[1].label = golden_beta_label;
-    windows[1].minimized = 1;
+    windows[1].offscreen = 1;
     windows[1].icon_id = 9;
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), dpi, windows, 3);
     advance_stage(stage, 80, 0.016);

@@ -462,7 +462,8 @@ reach_result reach_window_management_lower_below(HWND reference_window, const HW
         {
             continue;
         }
-        UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING;
+        UINT flags =
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
         if (IsHungAppWindow(hwnd))
         {
             flags |= SWP_ASYNCWINDOWPOS;
@@ -519,7 +520,8 @@ reach_result reach_window_management_raise_batch(const HWND *windows, size_t cou
     if (activated != nullptr && IsWindow(activated) && activated != anchor_hwnd &&
         (GetWindowLongPtrW(activated, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
     {
-        UINT anchor_flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING;
+        UINT anchor_flags =
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
         int32_t anchor_hung = IsHungAppWindow(anchor_hwnd);
         if (anchor_hung)
         {
@@ -543,7 +545,8 @@ reach_result reach_window_management_raise_batch(const HWND *windows, size_t cou
         {
             continue;
         }
-        UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING;
+        UINT flags =
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
         int32_t hung = IsHungAppWindow(hwnd);
         if (hung)
         {

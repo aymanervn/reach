@@ -111,7 +111,7 @@ reach_result reach_stage_open(reach_stage *stage, reach_rect_f32 monitor_bounds,
         reach_stage_tile *tile = &state->tiles[index];
         tile->window = windows[index].window;
         tile->icon_id = windows[index].icon_id;
-        tile->minimized = windows[index].minimized;
+        tile->offscreen = windows[index].offscreen;
         tile->desktop = windows[index].desktop;
         tile->anchor = windows[index].anchor;
         tile->presence = 1.0f;
@@ -311,10 +311,9 @@ size_t reach_stage_tile_generation(const reach_stage *stage)
 
 static reach_rect_f32 reach_stage_close_destination(const reach_stage_state *state,
                                                     const reach_stage_tile *tile,
-                                                    reach_rect_f32 minimized_rect)
+                                                    reach_rect_f32 offscreen_rect)
 {
-    return tile->minimized ? reach_stage_minimized_offscreen_rect(state, minimized_rect)
-                           : tile->source_rect;
+    return tile->offscreen ? reach_stage_offscreen_rect(state, offscreen_rect) : tile->source_rect;
 }
 
 static void reach_stage_drive_presentation(reach_stage *stage, float target)
@@ -465,24 +464,23 @@ static int32_t reach_stage_update_closing_windows(reach_stage *stage,
         }
 
         int32_t frame_changed = !reach_rect_equal(tile->source_rect, source->frame);
-        int32_t minimized_changed = tile->minimized != source->minimized;
+        int32_t offscreen_changed = tile->offscreen != source->offscreen;
         if (frame_changed)
         {
             tile->source_rect = source->frame;
             changed = 1;
         }
-        if (minimized_changed)
+        if (offscreen_changed)
         {
-            tile->minimized = source->minimized;
+            tile->offscreen = source->offscreen;
             presentation_changed = 1;
             changed = 1;
         }
         reach_rect_f32 destination = tile->source_rect;
-        if (tile->minimized)
+        if (tile->offscreen)
         {
-            destination = minimized_changed
-                              ? reach_stage_minimized_offscreen_rect(state, tile->current_rect)
-                              : tile->close_destination_rect;
+            destination = offscreen_changed ? reach_stage_offscreen_rect(state, tile->current_rect)
+                                            : tile->close_destination_rect;
         }
         if (!reach_rect_equal(tile->close_destination_rect, destination))
         {
@@ -578,9 +576,9 @@ int32_t reach_stage_update_windows(reach_stage *stage, const reach_stage_open_wi
             continue;
         }
 
-        if (source->minimized != tile->minimized)
+        if (source->offscreen != tile->offscreen)
         {
-            tile->minimized = source->minimized;
+            tile->offscreen = source->offscreen;
             changed = 1;
         }
         if (source->icon_id != tile->icon_id)
@@ -605,7 +603,7 @@ int32_t reach_stage_update_windows(reach_stage *stage, const reach_stage_open_wi
         *tile = {};
         tile->window = windows[candidate].window;
         tile->icon_id = windows[candidate].icon_id;
-        tile->minimized = windows[candidate].minimized;
+        tile->offscreen = windows[candidate].offscreen;
         tile->desktop = windows[candidate].desktop;
         tile->anchor = windows[candidate].anchor;
         tile->source_rect = windows[candidate].frame;
@@ -1021,7 +1019,7 @@ static size_t reach_stage_collect_windows(reach_stage *stage, reach_stage_open_w
         *entry = {};
         entry->window = snapshot->id;
         entry->label = snapshot->title;
-        entry->minimized = snapshot->minimized;
+        entry->offscreen = snapshot->minimized || snapshot->behind_desktop ? 1 : 0;
         entry->frame = frame;
         entry->anchor = reach_stage_monitor_anchor(stage, frame);
         entry->icon_id =

@@ -400,8 +400,7 @@ reach_rect_f32 reach_stage_interpolate_rect(reach_rect_f32 from, reach_rect_f32 
     return out;
 }
 
-reach_rect_f32 reach_stage_minimized_offscreen_rect(const reach_stage_state *state,
-                                                    reach_rect_f32 rect)
+reach_rect_f32 reach_stage_offscreen_rect(const reach_stage_state *state, reach_rect_f32 rect)
 {
     rect.x = state->bounds.x + (state->bounds.width - rect.width) * 0.5f;
     rect.y = state->bounds.y + state->bounds.height;

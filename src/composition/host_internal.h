@@ -712,8 +712,6 @@ struct reach_host
     uint16_t config_version_at_start[32];
     reach_wallpaper *wallpaper;
     reach_host_window_manipulation_state window_manipulation;
-    uintptr_t parked_desktop_windows[REACH_MAX_OPEN_WINDOWS];
-    size_t parked_desktop_window_count;
     reach_host_pointer_move_state pointer_move;
     reach_clipboard_port clipboard;
     reach_screen_capture_port screen_capture;
@@ -926,13 +924,13 @@ reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_chan
 void reach_host_note_foreground_window(reach_host *host, uintptr_t foreground_window);
 void reach_host_apply_foreground_change(reach_host *host);
 
-int32_t reach_host_window_is_minimized(const reach_host *host, uintptr_t window_id);
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,
                                                 uintptr_t window_id, uint64_t *out_request_id);
 reach_result reach_host_schedule_covered_activation(reach_host *host, uintptr_t window_id,
                                                     uint64_t *out_request_id);
-reach_result reach_host_schedule_minimize_open_windows(reach_host *host, uint64_t *out_request_id);
+reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_request_id);
+reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_request_id);
 reach_result reach_host_schedule_open_terminal(reach_host *host);
 reach_result reach_host_schedule_terminal_command(reach_host *host, const uint16_t *command);
 reach_result reach_host_schedule_window_controls(reach_host *host,

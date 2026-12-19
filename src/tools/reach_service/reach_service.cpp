@@ -121,7 +121,8 @@ static int32_t reach_helper_is_reach_window_class(const wchar_t *class_name)
     return lstrcmpiW(class_name, L"ReachPlatformWindow") == 0 ||
            lstrcmpiW(class_name, L"ReachInputMessageWindow") == 0 ||
            lstrcmpiW(class_name, L"ReachScreenHotspotWindow") == 0 ||
-           lstrcmpiW(class_name, L"ReachDesktopSurface") == 0;
+           lstrcmpiW(class_name, L"ReachDesktopSurface") == 0 ||
+           lstrcmpiW(class_name, L"ReachDesktopFocusBarrier") == 0;
 }
 
 static int32_t reach_helper_window_cloaked(HWND hwnd)
@@ -643,6 +644,10 @@ static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
     snapshot.maximized = IsZoomed(hwnd) ? 1 : 0;
     snapshot.fullscreen = reach_helper_window_is_fullscreen(hwnd);
     snapshot.fullscreen_game = reach_helper_window_is_game(hwnd, snapshot.fullscreen);
+    snapshot.topmost = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0 ? 1 : 0;
+    HWND root_owner = GetAncestor(hwnd, GA_ROOTOWNER);
+    snapshot.owner_window =
+        root_owner != nullptr && root_owner != hwnd ? reinterpret_cast<uint64_t>(root_owner) : 0;
     reach_helper_classify_window(&snapshot);
     return snapshot;
 }
@@ -729,6 +734,9 @@ struct reach_helper_snapshot_builder
     reach_service_window_snapshot *windows;
     uint32_t capacity;
     uint32_t count;
+    HWND shell_window;
+    DWORD shell_pid;
+    int32_t passed_desktop;
 };
 static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
 {
@@ -739,7 +747,28 @@ static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
         return FALSE;
     }
 
+    if (!builder->passed_desktop)
+    {
+        if (hwnd == builder->shell_window)
+        {
+            builder->passed_desktop = 1;
+        }
+        else if (builder->shell_pid != 0)
+        {
+            DWORD process_id = 0;
+            (void)GetWindowThreadProcessId(hwnd, &process_id);
+            wchar_t class_name[64] = {};
+            if (process_id == builder->shell_pid && GetClassNameW(hwnd, class_name, 64) > 0 &&
+                lstrcmpiW(class_name, L"WorkerW") == 0 &&
+                FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) == nullptr)
+            {
+                builder->passed_desktop = 1;
+            }
+        }
+    }
+
     reach_service_window_snapshot snapshot = reach_helper_inspect_window(hwnd);
+    snapshot.behind_desktop = builder->passed_desktop ? 1 : 0;
     if (!snapshot.include_in_switcher)
     {
         return TRUE;
@@ -765,6 +794,11 @@ static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot 
     reach_helper_snapshot_builder builder = {};
     builder.windows = windows;
     builder.capacity = capacity;
+    builder.shell_window = GetShellWindow();
+    if (builder.shell_window != nullptr)
+    {
+        (void)GetWindowThreadProcessId(builder.shell_window, &builder.shell_pid);
+    }
     ++g_metadata_generation;
     EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&builder));
     reach_helper_prune_window_metadata(g_metadata_generation);
@@ -843,6 +877,10 @@ static int32_t reach_helper_publish_foreground_change(void)
             return 0;
         }
         int32_t focused = reach_helper_window_has_foreground(hwnd);
+        if (focused && state.windows[index].behind_desktop != 0)
+        {
+            return 0;
+        }
         if (state.windows[index].focused != focused)
         {
             state.windows[index].focused = focused;
@@ -888,6 +926,7 @@ static int32_t reach_helper_publish_name_change(HWND hwnd)
         return 0;
     }
 
+    updated.behind_desktop = state.windows[target_index].behind_desktop;
     state.windows[target_index] = updated;
     reach_helper_publish_cached_window_state(&state);
     reach_helper_publish_game_mode();

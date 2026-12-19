@@ -31,7 +31,7 @@ extern "C"
         uintptr_t window;
         uint64_t icon_id;
         uint16_t label[260];
-        int32_t minimized;
+        int32_t offscreen;
         int32_t desktop;
         reach_point_f32 anchor;
         int32_t departing;
@@ -90,7 +90,7 @@ extern "C"
         uintptr_t window;
         uint64_t icon_id;
         const uint16_t *label;
-        int32_t minimized;
+        int32_t offscreen;
         int32_t desktop;
         reach_point_f32 anchor;
         reach_rect_f32 frame;

@@ -448,7 +448,8 @@ static void reach_window_manager_privileged_control_thread(reach_window_manager 
     }
 }
 
-static void reach_window_manager_copy_shared_windows(reach_window_manager *manager)
+static void reach_window_manager_copy_shared_windows(reach_window_manager *manager,
+                                                     int32_t mark_dirty)
 {
     if (manager == nullptr)
     {
@@ -472,7 +473,7 @@ static void reach_window_manager_copy_shared_windows(reach_window_manager *manag
             manager->helper_windows.push_back(windows[index]);
         }
     }
-    manager->dirty = 1;
+    manager->dirty = mark_dirty ? 1 : 0;
     reach_window_manager_unlock(manager);
 }
 
@@ -503,14 +504,14 @@ static void reach_window_manager_shared_callback_on_worker(void *user,
 
     if (event == REACH_SERVICE_SHARED_EVENT_CONNECTED)
     {
-        reach_window_manager_copy_shared_windows(manager);
+        reach_window_manager_copy_shared_windows(manager, 1);
         reach_window_manager_copy_shared_game_mode(manager);
         return;
     }
 
     if (event == REACH_SERVICE_SHARED_EVENT_WINDOWS_CHANGED)
     {
-        reach_window_manager_copy_shared_windows(manager);
+        reach_window_manager_copy_shared_windows(manager, 1);
         return;
     }
 
@@ -541,7 +542,7 @@ static reach_result reach_window_manager_start(reach_window_manager *manager)
     manager->dirty = 1;
     (void)reach_service_shared_reader_subscribe(reach_window_manager_shared_callback_on_worker,
                                                 manager);
-    reach_window_manager_copy_shared_windows(manager);
+    reach_window_manager_copy_shared_windows(manager, 1);
     reach_window_manager_copy_shared_game_mode(manager);
     try
     {
@@ -591,9 +592,16 @@ static reach_result reach_window_manager_refresh(reach_window_manager *manager)
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_window_manager_lock(manager);
-    manager->dirty = 0;
-    reach_window_manager_unlock(manager);
+    if (reach_service_shared_reader_connected())
+    {
+        reach_window_manager_copy_shared_windows(manager, 0);
+    }
+    else
+    {
+        reach_window_manager_lock(manager);
+        manager->dirty = 0;
+        reach_window_manager_unlock(manager);
+    }
     return REACH_OK;
 }
 
@@ -672,6 +680,9 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
     snapshot.fullscreen = helper.fullscreen;
     snapshot.fullscreen_game = helper.fullscreen_game;
     snapshot.system_prompt = helper.kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT;
+    snapshot.owner_window = static_cast<reach_window_id>(helper.owner_window);
+    snapshot.topmost = helper.topmost;
+    snapshot.behind_desktop = helper.behind_desktop;
     (void)reach_copy_utf16(snapshot.identity.app_user_model_id, 260,
                            reinterpret_cast<const uint16_t *>(helper.app_user_model_id));
     *out_window = snapshot;

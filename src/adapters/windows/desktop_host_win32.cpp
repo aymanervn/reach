@@ -22,6 +22,7 @@ struct reach_desktop_host
     std::atomic<HWND> defview_workerw_hwnd{nullptr};
     std::atomic<HWND> defview_hwnd{nullptr};
     std::atomic<HWND> workerw_hwnd{nullptr};
+    std::atomic<HWND> focus_barrier_hwnd{nullptr};
     std::atomic<HWND> primary_surface_hwnd{nullptr};
     std::mutex display_callback_mutex;
     reach_desktop_host_display_callback display_callback = nullptr;
@@ -97,6 +98,11 @@ static const wchar_t *reach_desktop_host_defview_class(void)
 static const wchar_t *reach_desktop_host_surface_class(void)
 {
     return L"ReachDesktopSurface";
+}
+
+static const wchar_t *reach_desktop_host_focus_barrier_class(void)
+{
+    return L"ReachDesktopFocusBarrier";
 }
 
 static void reach_desktop_host_schedule_sync(reach_desktop_host *host, UINT delay_ms)
@@ -337,6 +343,51 @@ static LRESULT CALLBACK reach_desktop_surface_proc(HWND hwnd, UINT message, WPAR
             position->flags |= SWP_NOZORDER;
         }
         return 0;
+
+    default:
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+}
+
+static LRESULT CALLBACK reach_desktop_focus_barrier_proc(HWND hwnd, UINT message, WPARAM wparam,
+                                                         LPARAM lparam)
+{
+    if (message == WM_NCCREATE)
+    {
+        CREATESTRUCTW *create = reinterpret_cast<CREATESTRUCTW *>(lparam);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+
+    reach_desktop_host *host =
+        reinterpret_cast<reach_desktop_host *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+
+    switch (message)
+    {
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+
+    case WM_CLOSE:
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+
+    case WM_WINDOWPOSCHANGING:
+        if (host != nullptr && !host->positioning_surfaces && lparam != 0)
+        {
+            WINDOWPOS *position = reinterpret_cast<WINDOWPOS *>(lparam);
+            position->flags |= SWP_NOZORDER;
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
 
     default:
         return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -639,7 +690,8 @@ static BOOL CALLBACK reach_desktop_host_find_wallpaper_proc(HWND hwnd, LPARAM pa
 
     if (hwnd == context->host->progman_hwnd.load() ||
         hwnd == context->host->defview_workerw_hwnd.load() ||
-        hwnd == context->host->defview_hwnd.load() || hwnd == context->host->workerw_hwnd.load())
+        hwnd == context->host->defview_hwnd.load() || hwnd == context->host->workerw_hwnd.load() ||
+        hwnd == context->host->focus_barrier_hwnd.load())
     {
         return TRUE;
     }
@@ -1002,6 +1054,22 @@ static HWND reach_desktop_host_create_surface_window(reach_desktop_host *host,
                            width, height, nullptr, nullptr, instance, host);
 }
 
+static HWND reach_desktop_host_create_focus_barrier_window(reach_desktop_host *host, int x, int y)
+{
+    HINSTANCE instance = GetModuleHandleW(nullptr);
+    if (instance == nullptr ||
+        reach_desktop_host_register_class(instance, reach_desktop_host_focus_barrier_class(),
+                                          reach_desktop_focus_barrier_proc) != REACH_OK)
+    {
+        return nullptr;
+    }
+
+    return CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT,
+                           reach_desktop_host_focus_barrier_class(), L"",
+                           WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, x, y, 1, 1, nullptr,
+                           nullptr, instance, host);
+}
+
 static void reach_desktop_host_place_surfaces_above_workerw(
     reach_desktop_host *host, const std::vector<reach_rect_i32> &rects, int32_t force_restack)
 {
@@ -1012,13 +1080,16 @@ static void reach_desktop_host_place_surfaces_above_workerw(
 
     HWND workerw = host->workerw_hwnd.load();
     HWND defview_workerw = host->defview_workerw_hwnd.load();
+    HWND barrier = host->focus_barrier_hwnd.load();
     HWND anchor =
         defview_workerw != nullptr && IsWindow(defview_workerw) ? defview_workerw : workerw;
     int32_t needs_restack = force_restack;
     if (!needs_restack && workerw != nullptr && IsWindow(workerw))
     {
         needs_restack =
-            GetWindow(host->surfaces.back(), GW_HWNDNEXT) != anchor ||
+            barrier == nullptr || !IsWindow(barrier) ||
+            GetWindow(host->surfaces.back(), GW_HWNDNEXT) != barrier ||
+            GetWindow(barrier, GW_HWNDNEXT) != anchor ||
             (anchor == defview_workerw && GetWindow(defview_workerw, GW_HWNDNEXT) != workerw);
     }
 
@@ -1045,6 +1116,17 @@ static void reach_desktop_host_place_surfaces_above_workerw(
             {
                 SetWindowPos(surface, nullptr, rect.left, rect.top, width, height,
                              SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+        }
+        if (barrier != nullptr && IsWindow(barrier))
+        {
+            RECT current = {};
+            if (!GetWindowRect(barrier, &current) || current.left != rects[0].left ||
+                current.top != rects[0].top || current.right - current.left != 1 ||
+                current.bottom - current.top != 1 || !IsWindowVisible(barrier))
+            {
+                SetWindowPos(barrier, nullptr, rects[0].left, rects[0].top, 1, 1,
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
             }
         }
         return;
@@ -1076,6 +1158,15 @@ static void reach_desktop_host_place_surfaces_above_workerw(
             reach_log_error("desktop surface positioning failed");
         }
         insert_after = surface;
+    }
+    if (barrier != nullptr && IsWindow(barrier))
+    {
+        if (!SetWindowPos(barrier, insert_after, rects[0].left, rects[0].top, 1, 1,
+                          SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW))
+        {
+            reach_log_error("desktop focus barrier positioning failed");
+        }
+        insert_after = barrier;
     }
     if (anchor == defview_workerw)
     {
@@ -1147,6 +1238,19 @@ static reach_result reach_desktop_host_sync_monitors(reach_desktop_host *host,
             return REACH_ERROR;
         }
         host->surfaces.push_back(surface);
+        created_any = 1;
+    }
+
+    HWND barrier = host->focus_barrier_hwnd.load();
+    if (barrier == nullptr || !IsWindow(barrier))
+    {
+        barrier =
+            reach_desktop_host_create_focus_barrier_window(host, ordered[0].left, ordered[0].top);
+        if (barrier == nullptr)
+        {
+            return REACH_ERROR;
+        }
+        host->focus_barrier_hwnd.store(barrier);
         created_any = 1;
     }
 
@@ -1275,6 +1379,11 @@ static void reach_desktop_host_destroy(reach_desktop_host *host)
         }
     }
     host->surfaces.clear();
+    HWND focus_barrier = host->focus_barrier_hwnd.exchange(nullptr);
+    if (focus_barrier != nullptr && IsWindow(focus_barrier))
+    {
+        DestroyWindow(focus_barrier);
+    }
 
     if (host->host_thread != nullptr)
     {

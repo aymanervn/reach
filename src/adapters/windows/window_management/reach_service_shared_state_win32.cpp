@@ -903,7 +903,9 @@ static int32_t reach_shared_window_snapshot_equal(const reach_service_window_sna
            a->iconic == b->iconic && a->cloaked == b->cloaked && a->focused == b->focused &&
            a->enabled == b->enabled && a->maximized == b->maximized &&
            a->fullscreen == b->fullscreen && a->fullscreen_game == b->fullscreen_game &&
-           lstrcmpW(a->title, b->title) == 0 && lstrcmpW(a->class_name, b->class_name) == 0 &&
+           a->owner_window == b->owner_window && a->topmost == b->topmost &&
+           a->behind_desktop == b->behind_desktop && lstrcmpW(a->title, b->title) == 0 &&
+           lstrcmpW(a->class_name, b->class_name) == 0 &&
            lstrcmpW(a->process_path, b->process_path) == 0 &&
            lstrcmpW(a->app_user_model_id, b->app_user_model_id) == 0 &&
            lstrcmpW(a->integrity, b->integrity) == 0 &&

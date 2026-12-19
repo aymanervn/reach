@@ -213,54 +213,20 @@ reach_result reach_host_schedule_window_controls(reach_host *host,
     return result;
 }
 
-reach_result reach_host_schedule_minimize_open_windows(reach_host *host, uint64_t *out_request_id)
+static void reach_host_reverse_windows(uintptr_t *windows, size_t count)
 {
-    if (out_request_id != nullptr)
-    {
-        *out_request_id = 0;
-    }
-    if (host == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    if (host->parked_desktop_window_count > 0)
-    {
-        uint64_t request_id = 0;
-        reach_result result =
-            reach_app_control_schedule_raise_batch(host->app_control, host->parked_desktop_windows,
-                                                   host->parked_desktop_window_count, &request_id);
-        if (result == REACH_OK)
-        {
-            host->parked_desktop_window_count = 0;
-            if (out_request_id != nullptr)
-            {
-                *out_request_id = request_id;
-            }
-            reach_host_request_update(host);
-        }
-        return result;
-    }
-
-    if (host->window_manager.ops.refresh != nullptr)
-    {
-        (void)host->window_manager.ops.refresh(host->window_manager.manager);
-    }
-    (void)reach_host_refresh_open_windows(host, nullptr);
-
-    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t window_count = reach_window_tracking_collect_unminimized(host->window_tracking, windows,
-                                                                    REACH_MAX_OPEN_WINDOWS);
-    if (window_count == 0)
-    {
-        return REACH_OK;
-    }
-    for (size_t index = 0; index < window_count / 2; ++index)
+    for (size_t index = 0; index < count / 2; ++index)
     {
         uintptr_t temporary = windows[index];
-        windows[index] = windows[window_count - 1 - index];
-        windows[window_count - 1 - index] = temporary;
+        windows[index] = windows[count - 1 - index];
+        windows[count - 1 - index] = temporary;
     }
+}
+
+static reach_result reach_host_schedule_desktop_park(reach_host *host, uintptr_t *windows,
+                                                     size_t window_count, uint64_t *out_request_id)
+{
+    reach_host_reverse_windows(windows, window_count);
 
     uintptr_t reference = host->desktop_host.ops.wallpaper_window != nullptr
                               ? static_cast<uintptr_t>(host->desktop_host.ops.wallpaper_window(
@@ -276,11 +242,71 @@ reach_result reach_host_schedule_minimize_open_windows(reach_host *host, uint64_
         host->app_control, reference, windows, window_count, &request_id);
     if (result == REACH_OK)
     {
-        for (size_t index = 0; index < window_count; ++index)
+        if (out_request_id != nullptr)
         {
-            host->parked_desktop_windows[index] = windows[index];
+            *out_request_id = request_id;
         }
-        host->parked_desktop_window_count = window_count;
+        reach_host_request_update(host);
+    }
+    return result;
+}
+
+reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_request_id)
+{
+    if (out_request_id != nullptr)
+    {
+        *out_request_id = 0;
+    }
+    if (host == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    reach_host_refresh_window_world(host);
+    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+    size_t window_count = reach_window_tracking_collect_parkable(host->window_tracking, windows,
+                                                                 REACH_MAX_OPEN_WINDOWS);
+    if (window_count == 0)
+    {
+        return REACH_OK;
+    }
+    return reach_host_schedule_desktop_park(host, windows, window_count, out_request_id);
+}
+
+reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_request_id)
+{
+    if (out_request_id != nullptr)
+    {
+        *out_request_id = 0;
+    }
+    if (host == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    reach_host_refresh_window_world(host);
+    uintptr_t parkable[REACH_MAX_OPEN_WINDOWS] = {};
+    size_t parkable_count = reach_window_tracking_collect_parkable(host->window_tracking, parkable,
+                                                                   REACH_MAX_OPEN_WINDOWS);
+    if (parkable_count > 0)
+    {
+        return reach_host_schedule_desktop_park(host, parkable, parkable_count, out_request_id);
+    }
+
+    uintptr_t parked[REACH_MAX_OPEN_WINDOWS] = {};
+    size_t parked_count =
+        reach_window_tracking_collect_parked(host->window_tracking, parked, REACH_MAX_OPEN_WINDOWS);
+    if (parked_count == 0)
+    {
+        return REACH_OK;
+    }
+    reach_host_reverse_windows(parked, parked_count);
+
+    uint64_t request_id = 0;
+    reach_result result = reach_app_control_schedule_raise_batch(host->app_control, parked,
+                                                                 parked_count, &request_id);
+    if (result == REACH_OK)
+    {
         if (out_request_id != nullptr)
         {
             *out_request_id = request_id;
@@ -339,11 +365,11 @@ void reach_host_settle_close_handoffs(reach_host *host)
             continue;
         }
         const reach_surface_runtime *surface = runtime->surface;
-        int32_t target_minimized =
-            surface->close_handoff_window != 0 &&
-            reach_host_window_is_minimized(host, surface->close_handoff_window);
+        int32_t target_offscreen = surface->close_handoff_window != 0 &&
+                                   reach_window_tracking_window_is_offscreen(
+                                       host->window_tracking, surface->close_handoff_window);
         if (!reach_close_handoff_ready(surface->close_handoff_completed,
-                                       surface->close_handoff_result, target_minimized))
+                                       surface->close_handoff_result, target_offscreen))
         {
             continue;
         }
@@ -583,18 +609,14 @@ static uintptr_t reach_host_find_open_app_window(reach_host *host, const uint16_
 
 static void reach_host_refresh_window_manager(reach_host *host)
 {
-    if (host->window_manager.ops.refresh != nullptr)
-    {
-        (void)host->window_manager.ops.refresh(host->window_manager.manager);
-        (void)reach_host_refresh_open_windows(host, nullptr);
-    }
+    reach_host_refresh_window_world(host);
 }
 
 int32_t reach_host_window_toggle_minimizes(reach_host *host, uintptr_t window_id)
 {
     reach_host_refresh_window_manager(host);
     return reach_window_tracking_window_is_foreground(host->window_tracking, window_id) &&
-           !reach_host_window_is_minimized(host, window_id);
+           !reach_window_tracking_window_is_offscreen(host->window_tracking, window_id);
 }
 
 reach_result reach_host_focus_window(reach_host *host, uintptr_t window_id,

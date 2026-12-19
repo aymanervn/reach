@@ -72,7 +72,45 @@ static int32_t reach_top_bar_push_window_on_monitor(reach_rect_f32 bounds, reach
 
 static int32_t reach_top_bar_push_window_pushable(const reach_window_snapshot *window)
 {
-    return window->visible && !window->minimized && window->id != 0;
+    return window->visible && !window->minimized && !window->behind_desktop && window->id != 0;
+}
+
+static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
+{
+    if (push == nullptr || !push->captured || push->pushed_count == 0)
+    {
+        return;
+    }
+    reach_window_move moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
+    size_t move_count = 0;
+    size_t write = 0;
+    for (size_t read = 0; read < push->pushed_count; ++read)
+    {
+        const reach_top_bar_pushed_window *pushed = &push->pushed[read];
+        const reach_window_snapshot *window =
+            reach_window_tracking_window_by_id(push->windows, pushed->window);
+        if (window == nullptr || !reach_top_bar_push_window_pushable(window))
+        {
+            if (window != nullptr && window->visible && !window->minimized &&
+                window->behind_desktop && (int)pushed->applied_y != (int)pushed->origin.y)
+            {
+                moves[move_count].window = pushed->window;
+                moves[move_count].position = pushed->origin;
+                ++move_count;
+            }
+            continue;
+        }
+        if (write != read)
+        {
+            push->pushed[write] = push->pushed[read];
+        }
+        ++write;
+    }
+    if (move_count > 0 && push->apps != nullptr)
+    {
+        (void)reach_app_control_move_windows(push->apps, moves, move_count);
+    }
+    push->pushed_count = write;
 }
 
 static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach_rect_f32 monitor)
@@ -168,7 +206,15 @@ int32_t reach_top_bar_window_push_any_trespassing(const reach_top_bar_window_pus
     }
     if (push->captured && push->pushed_count > 0)
     {
-        return 1;
+        for (size_t index = 0; index < push->pushed_count; ++index)
+        {
+            const reach_window_snapshot *window =
+                reach_window_tracking_window_by_id(push->windows, push->pushed[index].window);
+            if (window != nullptr && reach_top_bar_push_window_pushable(window))
+            {
+                return 1;
+            }
+        }
     }
 
     return reach_window_tracking_any_trespassing(push->windows, monitor_bounds, protected_band,
@@ -262,6 +308,7 @@ void reach_top_bar_window_push_apply(reach_top_bar_window_push *push,
         return;
     }
 
+    reach_top_bar_push_prune(push);
     reach_top_bar_window_push_exclude(push, request->excluded_window);
 
     if (request->recover_maximized && !push->recovered && !push->captured &&

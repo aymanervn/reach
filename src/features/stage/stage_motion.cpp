@@ -74,9 +74,9 @@ struct reach_stage_scalar_math
         out.y = source.y + (source.height - out.height) * 0.5f;
         return out;
     }
-    rect minimized_from(rect resolved) const
+    rect offscreen_from(rect resolved) const
     {
-        return reach_stage_minimized_offscreen_rect(state, resolved);
+        return reach_stage_offscreen_rect(state, resolved);
     }
 };
 
@@ -163,7 +163,7 @@ struct reach_stage_motion_math
         return {sum(source.x, 1.0f, sum(source.width, 0.5f, width, -0.5f), 1.0f),
                 sum(source.y, 1.0f, sum(source.height, 0.5f, height, -0.5f), 1.0f), width, height};
     }
-    rect minimized_from(const rect &resolved) const
+    rect offscreen_from(const rect &resolved) const
     {
         const reach_stage_state *state = &stage->state;
         return {reach_motion_affine(&resolved.width, -0.5f,
@@ -226,7 +226,7 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     }
     else
     {
-        rect from = tile->minimized && !tile->desktop ? math.minimized_from(resolved)
+        rect from = tile->offscreen && !tile->desktop ? math.offscreen_from(resolved)
                                                       : math.constant_rect(tile->source_rect);
         current = math.lerp_rect(from, resolved, progress);
     }

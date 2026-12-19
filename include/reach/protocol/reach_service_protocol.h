@@ -86,6 +86,9 @@ struct reach_service_window_snapshot
     int32_t maximized;
     int32_t fullscreen;
     int32_t fullscreen_game;
+    uint64_t owner_window;
+    int32_t topmost;
+    int32_t behind_desktop;
     wchar_t classification_reason[160];
 };
 

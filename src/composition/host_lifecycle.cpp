@@ -950,7 +950,8 @@ static reach_result reach_host_start_runtime(reach_host *host)
     }
 
     uintptr_t startup_foreground = reach_host_foreground_window(host);
-    if (startup_foreground != 0 && !reach_host_window_is_minimized(host, startup_foreground))
+    if (startup_foreground != 0 &&
+        !reach_window_tracking_window_is_offscreen(host->window_tracking, startup_foreground))
     {
         if (host->window_manager.ops.activate != nullptr)
         {

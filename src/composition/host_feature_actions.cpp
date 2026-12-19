@@ -151,8 +151,8 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
     case REACH_FEATURE_ACTION_MINIMIZE_ALL_WINDOWS:
     {
         uint64_t request_id = 0;
-        reach_result minimize_result = reach_host_schedule_minimize_open_windows(host, &request_id);
-        if (minimize_result == REACH_OK)
+        reach_result show_result = reach_host_schedule_show_desktop(host, &request_id);
+        if (show_result == REACH_OK)
         {
             reach_host_arm_close_handoff(host, desc, action, request_id);
         }
@@ -160,7 +160,7 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         {
             reach_host_close_surface(host, desc);
         }
-        return minimize_result;
+        return show_result;
     }
 
     case REACH_FEATURE_ACTION_MEDIA_CONTROL:

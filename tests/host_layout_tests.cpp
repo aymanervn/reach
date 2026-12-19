@@ -3571,7 +3571,7 @@ static void test_stage_compositor_tiles_render_worst_case(void)
                 window->window = 0x1000 + index * 4;
                 window->label = title;
                 window->icon_id = 7000 + index;
-                window->minimized = index % 3 == 0;
+                window->offscreen = index % 3 == 0;
                 window->desktop = index + 1 == count;
                 window->frame = window->desktop
                                     ? monitor

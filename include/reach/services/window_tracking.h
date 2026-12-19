@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "reach/core/pinned_app.h"
+#include "reach/core/workspace_id.h"
 #include "reach/ports/window_manager.h"
 
 #ifdef __cplusplus
@@ -31,6 +32,8 @@ extern "C"
     size_t reach_window_tracking_window_count(const reach_window_tracking *service);
     int32_t reach_window_tracking_window_is_minimized(const reach_window_tracking *service,
                                                       uintptr_t window_id);
+    int32_t reach_window_tracking_window_is_offscreen(const reach_window_tracking *service,
+                                                      uintptr_t window_id);
     const reach_window_snapshot *
     reach_window_tracking_window_by_id(const reach_window_tracking *service, uintptr_t window_id);
     reach_result reach_window_tracking_window_frame_bounds(const reach_window_tracking *service,
@@ -46,9 +49,13 @@ extern "C"
     const uint32_t *reach_window_tracking_window_group_ids(const reach_window_tracking *service);
     uint32_t reach_window_tracking_window_group_id(const reach_window_tracking *service,
                                                    uintptr_t window_id);
-    size_t reach_window_tracking_collect_unminimized(const reach_window_tracking *service,
-                                                     uintptr_t *out_windows,
-                                                     size_t out_window_count);
+    size_t reach_window_tracking_collect_parkable(const reach_window_tracking *service,
+                                                  uintptr_t *out_windows, size_t out_window_count);
+    size_t reach_window_tracking_collect_parked(const reach_window_tracking *service,
+                                                uintptr_t *out_windows, size_t out_window_count);
+    reach_workspace_id reach_window_tracking_active_workspace(const reach_window_tracking *service);
+    reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tracking *service,
+                                                              uintptr_t window_id);
     int32_t reach_window_tracking_any_trespassing(const reach_window_tracking *service,
                                                   reach_rect_f32 monitor_bounds,
                                                   reach_rect_f32 protected_band,
