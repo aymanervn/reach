@@ -13,6 +13,8 @@ static const wchar_t REACH_SERVICE_PLACEMENTS_EVENT_NAME[] =
     L"Local\\ReachServicePlacementsPending";
 
 static const wchar_t REACH_SHELL_INSTANCE_MUTEX_NAME[] = L"Local\\Reach.Shell.Instance";
+static const wchar_t REACH_SHELL_EXIT_EVENT_NAME[] = L"Local\\Reach.Shell.Exit";
+static const wchar_t REACH_SHELL_RESET_MUTEX_NAME[] = L"Local\\Reach.Shell.Reset";
 
 enum reach_service_command : uint32_t
 {
