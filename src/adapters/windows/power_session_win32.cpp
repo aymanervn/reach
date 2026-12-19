@@ -1,3 +1,4 @@
+#include "reach/adapters/windows/shell_registration.h"
 #include "reach/adapters/windows/system_adapters.h"
 #include <windows.h>
 #include <powrprof.h>
@@ -80,6 +81,12 @@ static reach_result reach_power_session_sign_out(reach_power_session *session)
 {
     (void)session;
     return reach_power_session_exit_windows(EWX_LOGOFF);
+}
+
+static reach_result reach_power_session_reset_to_explorer(reach_power_session *session)
+{
+    (void)session;
+    return reach_windows_shell_start_reset();
 }
 
 static reach_result reach_power_session_input_idle_milliseconds(reach_power_session *session,
@@ -214,6 +221,7 @@ reach_result reach_windows_create_power_session(reach_power_session_port *out_po
     out_port->ops.restart = reach_power_session_restart;
     out_port->ops.shutdown = reach_power_session_shutdown;
     out_port->ops.sign_out = reach_power_session_sign_out;
+    out_port->ops.reset_to_explorer = reach_power_session_reset_to_explorer;
     out_port->ops.input_idle_milliseconds = reach_power_session_input_idle_milliseconds;
     out_port->ops.system_awake_required = reach_power_session_system_awake_required;
     out_port->ops.now_milliseconds = reach_power_session_now_milliseconds;
