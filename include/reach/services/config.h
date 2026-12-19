@@ -45,7 +45,6 @@ extern "C"
     {
         reach_config_top_bar_style style;
         reach_config_top_bar_mode mode;
-        int32_t icon_only;
         int32_t overlay;
         reach_config_top_bar_transparent_text transparent_text;
         uint16_t now_playing_target[260];

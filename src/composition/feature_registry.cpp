@@ -374,6 +374,19 @@ static void reach_feature_notify_top_bar(void *capsule,
         }
         return;
     }
+    if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED)
+    {
+        int32_t relayout = 0;
+        int32_t synced =
+            reach_top_bar_sync_windows(static_cast<reach_top_bar *>(capsule), &relayout);
+        if (synced || notification->windows.icon_identity_changed)
+        {
+            out->redraw = 1;
+            out->relayout = relayout;
+            out->request_update = 1;
+        }
+        return;
+    }
 
     if (notification->kind != REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED ||
         notification->config == nullptr)
@@ -396,12 +409,6 @@ static void reach_feature_notify_top_bar(void *capsule,
                                              notification->config->top_bar_transparent_text))
     {
         out->redraw = 1;
-        out->request_update = 1;
-    }
-    if (reach_top_bar_apply_icon_only(top_bar, notification->config->top_bar_icon_only))
-    {
-        out->redraw = 1;
-        out->relayout = 1;
         out->request_update = 1;
     }
     (void)reach_top_bar_apply_now_playing_target(top_bar,

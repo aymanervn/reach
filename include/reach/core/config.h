@@ -107,7 +107,6 @@ extern "C"
         int32_t dock_recycle_bin;
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_mode top_bar_mode;
-        int32_t top_bar_icon_only;
         int32_t top_bar_overlay;
         reach_config_top_bar_transparent_text top_bar_transparent_text;
         uint16_t top_bar_now_playing_target[260];

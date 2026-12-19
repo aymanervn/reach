@@ -897,18 +897,6 @@ static void render_theme_page(const reach_settings_render_input *input,
                               &model->top_bar_push_toggle,
                               REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE};
     render_theme_toggle_card(input, commands, &toggle_style, &push);
-    theme_toggle_card icon_only = {layout->top_bar_icon_only_card,
-                                   {},
-                                   layout->top_bar_icon_only_title,
-                                   layout->top_bar_icon_only_subtitle,
-                                   layout->top_bar_icon_only_toggle,
-                                   REACH_VECTOR_ICON_NONE,
-                                   nullptr,
-                                   L"Show only app icon",
-                                   L"Hide the app name in the center of the top bar",
-                                   &model->top_bar_icon_only_toggle,
-                                   REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &icon_only);
     {
         const float card_radius = reach_settings_scale(input, input->theme->radius_small);
         reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,

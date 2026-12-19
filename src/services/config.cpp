@@ -163,13 +163,11 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
                 : REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO;
         *out_changed = snapshot->top_bar_style != operation->top_bar.style ||
                        snapshot->top_bar_mode != operation->top_bar.mode ||
-                       snapshot->top_bar_icon_only != operation->top_bar.icon_only ||
                        snapshot->top_bar_overlay != operation->top_bar.overlay ||
                        snapshot->top_bar_transparent_text != transparent_text ||
                        !reach_utf16_equal(snapshot->top_bar_now_playing_target, target);
         snapshot->top_bar_style = operation->top_bar.style;
         snapshot->top_bar_mode = operation->top_bar.mode;
-        snapshot->top_bar_icon_only = operation->top_bar.icon_only;
         snapshot->top_bar_overlay = operation->top_bar.overlay;
         snapshot->top_bar_transparent_text = transparent_text;
         reach_copy_utf16(snapshot->top_bar_now_playing_target, 260, target);

@@ -79,7 +79,6 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_top_bar_transparent_text(model,
                                                       REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO);
     reach_settings_model_set_top_bar_mode(model, REACH_CONFIG_TOP_BAR_MODE_STATIC);
-    reach_settings_model_set_top_bar_icon_only(model, 1);
     reach_settings_model_set_top_bar_overlay(model, 0);
     reach_text_edit_init(&model->top_bar_now_playing_target_edit, 259);
     reach_settings_model_set_top_bar_now_playing_target(
@@ -1103,15 +1102,8 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                           layout.top_bar_auto_hide_card.y +
                                               layout.top_bar_auto_hide_card.height + card_spacing,
                                           area_width, card_height, scale);
-        reach_settings_toggle_card_rects icon_only = {
-            &layout.top_bar_icon_only_card, nullptr, &layout.top_bar_icon_only_title,
-            &layout.top_bar_icon_only_subtitle, &layout.top_bar_icon_only_toggle};
-        reach_settings_layout_toggle_card(&icon_only, area_x,
-                                          layout.top_bar_push_card.y +
-                                              layout.top_bar_push_card.height + card_spacing,
-                                          area_width, card_height, scale);
         const float np_y =
-            layout.top_bar_icon_only_card.y + layout.top_bar_icon_only_card.height + card_spacing;
+            layout.top_bar_push_card.y + layout.top_bar_push_card.height + card_spacing;
         const float np_card_height = 112.0f * scale;
         layout.top_bar_now_playing_target_card =
             reach_settings_rect(area_x, np_y, area_width, np_card_height);
@@ -1523,14 +1515,6 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
          reach_settings_rect_contains(layout->top_bar_push_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE;
-        return result;
-    }
-
-    if (theme_pointer && layout->top_bar_icon_only_toggle.width > 0.0f &&
-        (reach_settings_rect_contains(layout->top_bar_icon_only_toggle, x, y) ||
-         reach_settings_rect_contains(layout->top_bar_icon_only_card, x, y)))
-    {
-        result.type = REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE;
         return result;
     }
 

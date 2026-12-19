@@ -61,8 +61,10 @@ extern "C"
         reach_rect_f32 clock_time;
         reach_rect_f32 clock_date;
         reach_rect_f32 now_playing;
-        reach_rect_f32 current_app_icon;
-        reach_rect_f32 current_app_text;
+        reach_rect_f32 workspace_slots[REACH_MAX_WORKSPACES];
+        reach_workspace_id workspace_ids[REACH_MAX_WORKSPACES];
+        size_t workspace_slot_count;
+        size_t active_workspace_slot;
         reach_rect_f32 tray_background;
         reach_rect_f32 tray_icons[REACH_TOP_BAR_MAX_TRAY_ICONS];
         size_t tray_icon_count;
@@ -101,7 +103,8 @@ extern "C"
         REACH_TOP_BAR_POINTER_REGION_TRAY_OVERFLOW = 4,
         REACH_TOP_BAR_POINTER_REGION_QUICK_SETTINGS_BUTTON = 5,
         REACH_TOP_BAR_POINTER_REGION_LANGUAGE_BUTTON = 6,
-        REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON = 7
+        REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON = 7,
+        REACH_TOP_BAR_POINTER_REGION_WORKSPACE = 8
     } reach_top_bar_pointer_region;
 
     typedef enum reach_top_bar_control_slot
@@ -118,7 +121,6 @@ extern "C"
         reach_top_bar_layout layout;
         reach_config_top_bar_style style;
         reach_config_top_bar_mode mode;
-        int32_t icon_only;
         int32_t overlay;
         reach_config_top_bar_transparent_text transparent_text;
         reach_bar_visibility_state visibility;
@@ -128,7 +130,6 @@ extern "C"
         uint16_t clock_date_text[64];
         int32_t clock_initialized;
 
-        uint16_t current_app_name[260];
         uint16_t current_app_icon_ref[260];
 
         uint16_t language_code[8];
@@ -178,12 +179,12 @@ extern "C"
 
     void reach_top_bar_attach_app_control(reach_top_bar *top_bar, reach_app_control *apps);
 
+    int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout);
     int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_style style,
                                        reach_config_top_bar_mode mode);
     int32_t
     reach_top_bar_apply_transparent_text(reach_top_bar *top_bar,
                                          reach_config_top_bar_transparent_text transparent_text);
-    int32_t reach_top_bar_apply_icon_only(reach_top_bar *top_bar, int32_t icon_only);
     int32_t reach_top_bar_apply_now_playing_target(reach_top_bar *top_bar, const uint16_t *target);
     int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay);
     reach_rect_f32 reach_top_bar_background_bounds(const reach_top_bar *top_bar);

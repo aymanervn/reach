@@ -159,6 +159,18 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         return show_result;
     }
 
+    case REACH_FEATURE_ACTION_SWITCH_WORKSPACE:
+    {
+        reach_workspace_id target = static_cast<reach_workspace_id>(action->id);
+        if (host->window_tracking == nullptr ||
+            reach_window_tracking_workspace_index(host->window_tracking, target) == SIZE_MAX ||
+            reach_window_tracking_active_workspace(host->window_tracking) == target)
+        {
+            return REACH_OK;
+        }
+        return reach_host_switch_workspace(host, target, 0, 0, nullptr);
+    }
+
     case REACH_FEATURE_ACTION_MEDIA_CONTROL:
         return reach_host_execute_media_action(host, (reach_now_playing_action)action->id);
 

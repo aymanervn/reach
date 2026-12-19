@@ -10,6 +10,43 @@ static int32_t reach_top_bar_rect_contains(reach_rect_f32 rect, int32_t x, int32
            (float)y <= rect.y + rect.height;
 }
 
+static size_t reach_top_bar_workspace_slot_at(const reach_top_bar_layout *layout, int32_t local_x,
+                                              int32_t local_y)
+{
+    if (layout == nullptr || layout->workspace_slot_count == 0 ||
+        !layout->pill_visible[REACH_TOP_BAR_PILL_CURRENT_APP] || local_y < 0 ||
+        (float)local_y > layout->bounds.height)
+    {
+        return SIZE_MAX;
+    }
+    for (size_t index = 0; index < layout->workspace_slot_count && index < REACH_MAX_WORKSPACES;
+         ++index)
+    {
+        reach_rect_f32 slot = layout->workspace_slots[index];
+        if (slot.width <= 0.0f || slot.height <= 0.0f)
+        {
+            continue;
+        }
+        float left = slot.x;
+        float right = slot.x + slot.width;
+        if (index > 0)
+        {
+            reach_rect_f32 previous = layout->workspace_slots[index - 1];
+            left = (previous.x + previous.width + slot.x) * 0.5f;
+        }
+        if (index + 1 < layout->workspace_slot_count)
+        {
+            reach_rect_f32 next = layout->workspace_slots[index + 1];
+            right = (slot.x + slot.width + next.x) * 0.5f;
+        }
+        if ((float)local_x >= left && (float)local_x <= right)
+        {
+            return index;
+        }
+    }
+    return SIZE_MAX;
+}
+
 reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *layout,
                                                     int32_t local_x, int32_t local_y)
 {
@@ -41,6 +78,10 @@ reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *
     {
         return REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON;
     }
+    if (reach_top_bar_workspace_slot_at(layout, local_x, local_y) < layout->workspace_slot_count)
+    {
+        return REACH_TOP_BAR_POINTER_REGION_WORKSPACE;
+    }
     return REACH_TOP_BAR_POINTER_REGION_NONE;
 }
 
@@ -70,6 +111,38 @@ reach_pressable_feedback_style reach_top_bar_pressable_feedback(reach_top_bar *t
         feedback.pressed_value = 0.50f;
     }
     return feedback;
+}
+
+static int32_t reach_top_bar_set_workspace_scale(reach_top_bar *top_bar, size_t slot, float target)
+{
+    if (top_bar == nullptr || slot >= REACH_MAX_WORKSPACES)
+    {
+        return 0;
+    }
+    reach_motion *motion = &top_bar->workspace_scale[slot];
+    if (motion->generation != 0 && motion->to == target)
+    {
+        return 0;
+    }
+    reach_motion_animate_spec_to_at(motion, target, top_bar->snappy_spec,
+                                    reach_motion_now_seconds());
+    return 1;
+}
+
+static void reach_top_bar_release_workspace_scale(reach_top_bar *top_bar,
+                                                  reach_top_bar_event_result *out)
+{
+    if (top_bar == nullptr)
+    {
+        return;
+    }
+    size_t slot = top_bar->pressed_workspace_slot;
+    top_bar->pressed_workspace_slot = SIZE_MAX;
+    if (slot < REACH_MAX_WORKSPACES && reach_top_bar_set_workspace_scale(top_bar, slot, 1.0f) &&
+        out != nullptr)
+    {
+        out->redraw = 1;
+    }
 }
 
 static uint64_t reach_top_bar_pressable_target(reach_top_bar_pointer_region region, uint32_t detail)
@@ -330,6 +403,19 @@ static uint64_t reach_top_bar_pressable_target_at(reach_top_bar *top_bar, int32_
         }
         detail = state->tray_items[index].id;
     }
+    if (region == REACH_TOP_BAR_POINTER_REGION_WORKSPACE)
+    {
+        if (button != REACH_POINTER_BUTTON_PRIMARY || state == nullptr)
+        {
+            return REACH_PRESSABLE_TARGET_NONE;
+        }
+        size_t slot = reach_top_bar_workspace_slot_at(&state->layout, local_x, local_y);
+        if (slot >= state->layout.workspace_slot_count)
+        {
+            return REACH_PRESSABLE_TARGET_NONE;
+        }
+        detail = state->layout.workspace_ids[slot];
+    }
     return reach_top_bar_pressable_target(region, detail);
 }
 
@@ -364,6 +450,7 @@ static size_t reach_top_bar_pressable_feedback_index(reach_top_bar *top_bar, uin
         return REACH_TOP_BAR_FEEDBACK_LANGUAGE_BUTTON;
     case REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON:
         return REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON;
+    case REACH_TOP_BAR_POINTER_REGION_WORKSPACE:
     case REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING:
     case REACH_TOP_BAR_POINTER_REGION_NONE:
     default:
@@ -410,6 +497,19 @@ void reach_top_bar_pointer_down(reach_top_bar *top_bar, int32_t local_x, int32_t
                           &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);
     out->handled = 1;
+    if (button == REACH_POINTER_BUTTON_PRIMARY && region == REACH_TOP_BAR_POINTER_REGION_WORKSPACE)
+    {
+        size_t slot = reach_top_bar_workspace_slot_at(&state->layout, local_x, local_y);
+        if (slot < state->layout.workspace_slot_count)
+        {
+            top_bar->pressed_workspace_slot = slot;
+            if (reach_top_bar_set_workspace_scale(
+                    top_bar, slot, reach_top_bar_metrics_values.workspace_press_scale))
+            {
+                out->redraw = 1;
+            }
+        }
+    }
     if (button == REACH_POINTER_BUTTON_PRIMARY && region == REACH_TOP_BAR_POINTER_REGION_TRAY_ICON)
     {
         size_t index =
@@ -451,6 +551,7 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
         return;
     }
 
+    reach_top_bar_release_workspace_scale(top_bar, out);
     int32_t dragged =
         button == REACH_POINTER_BUTTON_PRIMARY ? reach_top_bar_tray_drag_end(top_bar) : 0;
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
@@ -613,6 +714,15 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
     case REACH_TOP_BAR_POINTER_REGION_LANGUAGE_BUTTON:
         out->action.kind = REACH_FEATURE_ACTION_CYCLE_INPUT_LANGUAGE;
         return;
+    case REACH_TOP_BAR_POINTER_REGION_WORKSPACE:
+        if (state->layout.workspace_slot_count >= 2 &&
+            state->layout.active_workspace_slot < state->layout.workspace_slot_count &&
+            detail != state->layout.workspace_ids[state->layout.active_workspace_slot])
+        {
+            out->action.kind = REACH_FEATURE_ACTION_SWITCH_WORKSPACE;
+            out->action.id = detail;
+        }
+        return;
     case REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON:
         if (top_bar->routes.battery_activated != nullptr)
         {
@@ -641,6 +751,17 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
                                           reach_pressable_button(&state->pressable)),
         &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);
+
+    if (top_bar->pressed_workspace_slot < REACH_MAX_WORKSPACES)
+    {
+        float target = reach_pressable_armed(&state->pressable)
+                           ? reach_top_bar_metrics_values.workspace_press_scale
+                           : 1.0f;
+        if (reach_top_bar_set_workspace_scale(top_bar, top_bar->pressed_workspace_slot, target))
+        {
+            out->redraw = 1;
+        }
+    }
 
     int32_t over_now_playing =
         state->layout.now_playing.width > 0.0f && (float)local_x >= state->layout.now_playing.x &&
@@ -695,6 +816,7 @@ void reach_top_bar_pointer_cancel(reach_top_bar *top_bar, reach_top_bar_event_re
         return;
     }
 
+    reach_top_bar_release_workspace_scale(top_bar, out);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_result pressable = {};
     reach_pressable_cancel(&state->pressable, &feedback, &pressable);
@@ -710,6 +832,18 @@ void reach_top_bar_pointer_leave(reach_top_bar *top_bar, reach_top_bar_event_res
         return;
     }
 
+    if (reach_pressable_tracking(&state->pressable))
+    {
+        if (top_bar->pressed_workspace_slot < REACH_MAX_WORKSPACES &&
+            reach_top_bar_set_workspace_scale(top_bar, top_bar->pressed_workspace_slot, 1.0f))
+        {
+            out->redraw = 1;
+        }
+    }
+    else
+    {
+        reach_top_bar_release_workspace_scale(top_bar, out);
+    }
     reach_pressable_result pressable = {};
     reach_pressable_update(&state->pressable, REACH_PRESSABLE_TARGET_NONE, &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);

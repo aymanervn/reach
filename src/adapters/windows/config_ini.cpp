@@ -223,8 +223,6 @@ static reach_result reach_config_store_load(reach_config_store *store,
                                          top_bar_mode <= REACH_CONFIG_TOP_BAR_MODE_STATIC
                                      ? (reach_config_top_bar_mode)top_bar_mode
                                      : REACH_CONFIG_TOP_BAR_MODE_STATIC;
-    out_snapshot->top_bar_icon_only =
-        (int32_t)GetPrivateProfileIntW(L"top_bar", L"icon_only", 1, path) != 0;
     out_snapshot->top_bar_overlay =
         GetPrivateProfileIntW(L"top_bar", L"overlay", 0, path) != 0 ? 1 : 0;
     wchar_t transparent_text[32] = {};
@@ -449,8 +447,6 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring((int32_t)snapshot->top_bar_style));
     text.append(L"\r\nmode=");
     text.append(std::to_wstring((int32_t)snapshot->top_bar_mode));
-    text.append(L"\r\nicon_only=");
-    text.append(std::to_wstring(snapshot->top_bar_icon_only ? 1 : 0));
     text.append(L"\r\noverlay=");
     text.append(std::to_wstring(snapshot->top_bar_overlay));
     text.append(L"\r\ntransparent_text=");

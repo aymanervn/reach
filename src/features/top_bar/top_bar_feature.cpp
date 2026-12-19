@@ -106,17 +106,6 @@ int32_t reach_top_bar_apply_transparent_text(reach_top_bar *top_bar,
     return changed;
 }
 
-int32_t reach_top_bar_apply_icon_only(reach_top_bar *top_bar, int32_t icon_only)
-{
-    icon_only = icon_only ? 1 : 0;
-    if (top_bar == nullptr || top_bar->state.icon_only == icon_only)
-    {
-        return 0;
-    }
-    top_bar->state.icon_only = icon_only;
-    return 1;
-}
-
 static void reach_top_bar_normalize_now_playing_target(const uint16_t *target, uint16_t *out,
                                                        size_t capacity)
 {
@@ -234,6 +223,9 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
 
     for (reach_motion &motion : top_bar->motions)
         reach_motion_set(&motion, 0.0f);
+    for (reach_motion &motion : top_bar->workspace_scale)
+        reach_motion_set(&motion, 1.0f);
+    top_bar->pressed_workspace_slot = SIZE_MAX;
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
     reach_top_bar_reset_tray_drag(top_bar);
@@ -587,7 +579,6 @@ reach_icon_service *reach_top_bar_icons(reach_top_bar *top_bar)
 static void reach_top_bar_update_current_app(reach_top_bar *top_bar)
 {
     reach_top_bar_state *state = &top_bar->state;
-    state->current_app_name[0] = 0;
     state->current_app_icon_ref[0] = 0;
 
     uintptr_t foreground =
@@ -597,19 +588,22 @@ static void reach_top_bar_update_current_app(reach_top_bar *top_bar)
                         : nullptr;
     if (window == nullptr)
     {
-        reach_copy_utf16(state->current_app_name, 260, (const uint16_t *)L"Desktop");
+        return;
+    }
+    if (reach_window_tracking_window_workspace(top_bar->windows, foreground) !=
+            reach_window_tracking_active_workspace(top_bar->windows) &&
+        !(window->topmost && !window->fullscreen_game))
+    {
         return;
     }
 
     const uint16_t *runtime_path =
         reach_application_identity_primary_runtime_path(&window->identity);
-    state->current_app_icon_ref[0] = 0;
     const uint16_t *icon_ref = window->icon_ref[0] != 0 ? window->icon_ref : runtime_path;
     if (icon_ref != nullptr)
     {
         reach_copy_utf16(state->current_app_icon_ref, 260, icon_ref);
     }
-    reach_window_tracking_app_display_name(window, state->current_app_name, 260);
 }
 
 reach_top_bar_now_playing *reach_top_bar_now_playing_subfeature(reach_top_bar *top_bar)
@@ -620,6 +614,85 @@ reach_top_bar_now_playing *reach_top_bar_now_playing_subfeature(reach_top_bar *t
 static int32_t reach_top_bar_has_current_app_icon(const reach_top_bar *top_bar)
 {
     return top_bar->state.current_app_icon_ref[0] != 0;
+}
+
+typedef struct reach_top_bar_workspace_layout
+{
+    size_t slot_count;
+    size_t active_slot;
+    reach_workspace_id ids[REACH_MAX_WORKSPACES];
+} reach_top_bar_workspace_layout;
+
+static reach_top_bar_workspace_layout
+reach_top_bar_workspace_layout_for(const reach_top_bar *top_bar, int32_t has_icon)
+{
+    reach_top_bar_workspace_layout result = {};
+    size_t workspace_count =
+        top_bar->windows != nullptr ? reach_window_tracking_workspace_count(top_bar->windows) : 1;
+    if (workspace_count < 1)
+    {
+        workspace_count = 1;
+    }
+    if (workspace_count > REACH_MAX_WORKSPACES)
+    {
+        workspace_count = REACH_MAX_WORKSPACES;
+    }
+    reach_workspace_id active_workspace =
+        top_bar->windows != nullptr ? reach_window_tracking_active_workspace(top_bar->windows)
+                                    : REACH_WORKSPACE_DEFAULT;
+    if (workspace_count <= 1)
+    {
+        if (has_icon)
+        {
+            result.slot_count = 1;
+            result.active_slot = 0;
+            result.ids[0] = active_workspace;
+        }
+        return result;
+    }
+    result.slot_count = workspace_count;
+    for (size_t index = 0; index < result.slot_count; ++index)
+    {
+        result.ids[index] = reach_window_tracking_workspace_at(top_bar->windows, index);
+    }
+    size_t active_index = reach_window_tracking_workspace_index(top_bar->windows, active_workspace);
+    result.active_slot = active_index < result.slot_count ? active_index : 0;
+    return result;
+}
+
+int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout)
+{
+    if (out_relayout != nullptr)
+    {
+        *out_relayout = 0;
+    }
+    if (top_bar == nullptr)
+    {
+        return 0;
+    }
+    reach_top_bar_state *state = &top_bar->state;
+    uint16_t previous_icon_ref[260] = {};
+    reach_copy_utf16(previous_icon_ref, 260, state->current_app_icon_ref);
+    reach_top_bar_update_current_app(top_bar);
+    int32_t icon_changed = !reach_utf16_equal(previous_icon_ref, state->current_app_icon_ref);
+    reach_top_bar_workspace_layout workspace_layout =
+        reach_top_bar_workspace_layout_for(top_bar, reach_top_bar_has_current_app_icon(top_bar));
+    const reach_top_bar_layout *layout = &state->layout;
+    int32_t relayout = layout->workspace_slot_count != workspace_layout.slot_count ||
+                       layout->active_workspace_slot != workspace_layout.active_slot;
+    for (size_t index = 0;
+         !relayout && index < workspace_layout.slot_count && index < REACH_MAX_WORKSPACES; ++index)
+    {
+        if (layout->workspace_ids[index] != workspace_layout.ids[index])
+        {
+            relayout = 1;
+        }
+    }
+    if (out_relayout != nullptr)
+    {
+        *out_relayout = relayout;
+    }
+    return icon_changed || relayout;
 }
 
 static float reach_top_bar_height(reach_config_top_bar_style style, float dpi_scale)
@@ -1116,27 +1189,18 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
 
     reach_top_bar_update_current_app(top_bar);
 
-    const float current_app_gap = metrics.current_app_gap * scale;
-    const float name_size = metrics.current_app_name_text_size * scale;
-    float current_app_icon_size = reach_top_bar_has_current_app_icon(top_bar)
-                                      ? content_height * metrics.current_app_icon_scale
-                                      : 0.0f;
-    int32_t current_app_icon_only = top_bar->state.icon_only && current_app_icon_size > 0.0f;
-    float current_app_icon_gap =
-        current_app_icon_size > 0.0f && !current_app_icon_only ? current_app_gap : 0.0f;
-    float name_advance =
-        current_app_icon_only
-            ? 0.0f
-            : ceilf(reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.current_app_name,
-                                               name_size, metrics.current_app_name_text_weight)) +
-                  1.0f;
-    float current_app_chrome =
-        border_thickness * 2.0f + padding * 2.0f + current_app_icon_size + current_app_icon_gap;
-    float current_app_max_width = layout->bounds.width * metrics.current_app_max_width_ratio;
-    float current_app_target = current_app_chrome + name_advance;
-    if (current_app_target > current_app_max_width)
+    const float slot_size = content_height * metrics.current_app_icon_scale;
+    const float workspace_gap = metrics.workspace_gap * scale;
+    reach_top_bar_workspace_layout workspace_layout =
+        reach_top_bar_workspace_layout_for(top_bar, reach_top_bar_has_current_app_icon(top_bar));
+    size_t slot_count = workspace_layout.slot_count;
+    size_t active_slot = workspace_layout.active_slot;
+
+    float current_app_target = 0.0f;
+    if (slot_count > 0)
     {
-        current_app_target = current_app_max_width;
+        float slots_span = (float)slot_count * slot_size + (float)(slot_count - 1) * workspace_gap;
+        current_app_target = border_thickness * 2.0f + padding * 2.0f + slots_span;
     }
     float current_app_left = layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
                              layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width + pill_gap;
@@ -1150,10 +1214,25 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         current_app_target = current_app_available;
     }
-    float current_app_width = reach_top_bar_resolve_animated_width(
-        top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
-        current_app_target);
-
+    float current_app_width = 0.0f;
+    if (slot_count == 0)
+    {
+        top_bar->current_app_target_width = 0.0f;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH], 0.0f);
+    }
+    else if (top_bar->current_app_target_width <= 0.0f)
+    {
+        top_bar->current_app_target_width = current_app_target;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH],
+                         current_app_target);
+        current_app_width = current_app_target;
+    }
+    else
+    {
+        current_app_width = reach_top_bar_resolve_animated_width(
+            top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
+            current_app_target);
+    }
     if (current_app_width > current_app_available)
     {
         current_app_width = current_app_available;
@@ -1169,24 +1248,21 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP] =
         reach_top_bar_rect(current_app_x, 0.0f, current_app_width, height);
-
-    reach_rect_f32 current_app = layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP];
-    float current_app_text_x = current_app.x + border_thickness + padding;
-    if (current_app_icon_size > 0.0f)
+    layout->workspace_slot_count = slot_count;
+    layout->active_workspace_slot = active_slot;
+    if (slot_count > 0)
     {
-        layout->current_app_icon =
-            reach_top_bar_rect(current_app_text_x, (height - current_app_icon_size) * 0.5f,
-                               current_app_icon_size, current_app_icon_size);
-        current_app_text_x += current_app_icon_size + current_app_icon_gap;
+        float row_span = (float)slot_count * slot_size + (float)(slot_count - 1) * workspace_gap;
+        reach_rect_f32 pill = layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP];
+        float row_x = pill.x + (pill.width - row_span) * 0.5f;
+        float slot_y = (height - slot_size) * 0.5f;
+        for (size_t index = 0; index < slot_count; ++index)
+        {
+            layout->workspace_ids[index] = workspace_layout.ids[index];
+            layout->workspace_slots[index] = reach_top_bar_rect(
+                row_x + (float)index * (slot_size + workspace_gap), slot_y, slot_size, slot_size);
+        }
     }
-    float current_app_text_advance =
-        current_app.x + current_app.width - border_thickness - padding - current_app_text_x;
-    if (current_app_text_advance < 0.0f || current_app_icon_only)
-    {
-        current_app_text_advance = 0.0f;
-    }
-    layout->current_app_text =
-        reach_top_bar_rect(current_app_text_x, 0.0f, current_app_text_advance, height);
 
     for (size_t index = 0; index < REACH_TOP_BAR_PILL_COUNT; ++index)
     {
@@ -1445,6 +1521,18 @@ static void reach_top_bar_bar_position_frame(void *capsule)
         reach_bar_reveal_progress(animated_y, top_bar->push_shown_bounds.y, hidden_y) <= 0.0f);
 }
 
+static int32_t reach_top_bar_workspace_scale_animation_active(const reach_top_bar *top_bar)
+{
+    for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
+    {
+        if (reach_motion_active_at(&top_bar->workspace_scale[index], top_bar->sampled_seconds))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int32_t reach_top_bar_width_animation_active(const reach_top_bar *top_bar)
 {
     return reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH],
@@ -1470,7 +1558,8 @@ static reach_bar_reveal_animation reach_top_bar_bar_animation(const void *capsul
         reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
     animation.animated_y =
         reach_motion_value_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
-    animation.content_animating = reach_top_bar_width_animation_active(top_bar);
+    animation.content_animating = reach_top_bar_width_animation_active(top_bar) ||
+                                  reach_top_bar_workspace_scale_animation_active(top_bar);
     return animation;
 }
 
@@ -1507,6 +1596,11 @@ static void reach_top_bar_capsule_reset(void *capsule)
     {
         reach_motion_set(&top_bar->tray_x[index], 0.0f);
     }
+    for (reach_motion &motion : top_bar->workspace_scale)
+    {
+        reach_motion_set(&motion, 1.0f);
+    }
+    top_bar->pressed_workspace_slot = SIZE_MAX;
     top_bar->state.bluetooth_absence_deadline = 0.0;
 }
 
@@ -1524,6 +1618,11 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
     reach_top_bar_reset_tray_drag(top_bar);
+    for (reach_motion &motion : top_bar->workspace_scale)
+    {
+        reach_motion_set(&motion, 1.0f);
+    }
+    top_bar->pressed_workspace_slot = SIZE_MAX;
 }
 
 static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
@@ -1587,6 +1686,7 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
         }
     }
     int32_t width_was_active = reach_top_bar_width_animation_active(top_bar);
+    int32_t scale_was_active = reach_top_bar_workspace_scale_animation_active(top_bar);
     top_bar->sampled_seconds = now_seconds;
 
     int32_t redraw = 0;
@@ -1598,6 +1698,10 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
         {
             out->relayout = 1;
         }
+    }
+    if (scale_was_active || reach_top_bar_workspace_scale_animation_active(top_bar))
+    {
+        redraw = 1;
     }
 
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
@@ -1624,7 +1728,8 @@ static int32_t reach_top_bar_capsule_needs_frame(const void *capsule)
     }
     return reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y],
                                   top_bar->sampled_seconds) ||
-           reach_top_bar_width_animation_active(top_bar);
+           reach_top_bar_width_animation_active(top_bar) ||
+           reach_top_bar_workspace_scale_animation_active(top_bar);
 }
 
 static int32_t reach_top_bar_capsule_pointer_sequence_active(const void *capsule)

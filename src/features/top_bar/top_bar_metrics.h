@@ -83,10 +83,10 @@ struct reach_top_bar_metrics
     float now_playing_collapsed_glyph_scale;
 
     float current_app_icon_scale;
-    float current_app_gap;
-    float current_app_name_text_size;
-    int32_t current_app_name_text_weight;
-    float current_app_max_width_ratio;
+    float workspace_gap;
+    float workspace_squircle_scale;
+    float workspace_squircle_radius_ratio;
+    float workspace_press_scale;
 
     float tray_icon_scale;
     float tray_icon_gap;
@@ -144,10 +144,10 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.now_playing_collapsed_glyph_scale = 0.46f;
 
     metrics.current_app_icon_scale = 0.55f;
-    metrics.current_app_gap = 8.0f;
-    metrics.current_app_name_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.current_app_name_text_weight = REACH_TEXT_WEIGHT_BOLD;
-    metrics.current_app_max_width_ratio = 0.28f;
+    metrics.workspace_gap = 6.0f;
+    metrics.workspace_squircle_scale = 0.74f;
+    metrics.workspace_squircle_radius_ratio = 0.28f;
+    metrics.workspace_press_scale = 0.85f;
 
     metrics.tray_icon_scale = 0.52f;
     metrics.tray_icon_gap = 7.0f;

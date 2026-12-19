@@ -665,7 +665,6 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_top_bar_transparent_text(&app->model,
                                                       snapshot->top_bar_transparent_text);
     reach_settings_model_set_top_bar_mode(&app->model, snapshot->top_bar_mode);
-    reach_settings_model_set_top_bar_icon_only(&app->model, snapshot->top_bar_icon_only);
     reach_settings_model_set_top_bar_overlay(&app->model, snapshot->top_bar_overlay);
     if (!app->model.top_bar_now_playing_target_focused)
     {
@@ -730,7 +729,6 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_top_bar_transparent_text(model) ==
                snapshot->top_bar_transparent_text &&
            reach_settings_model_top_bar_mode(model) == snapshot->top_bar_mode &&
-           reach_settings_model_top_bar_icon_only(model) == snapshot->top_bar_icon_only &&
            reach_settings_model_top_bar_overlay(model) == snapshot->top_bar_overlay &&
            (model->top_bar_now_playing_target_focused ||
             lstrcmpW(reinterpret_cast<const wchar_t *>(
@@ -775,7 +773,6 @@ static void reach_settings_save_top_bar_config(reach_settings_app *app)
     settings.style = reach_settings_model_top_bar_style(&app->model);
     settings.transparent_text = reach_settings_model_top_bar_transparent_text(&app->model);
     settings.mode = reach_settings_model_top_bar_mode(&app->model);
-    settings.icon_only = reach_settings_model_top_bar_icon_only(&app->model);
     settings.overlay = reach_settings_model_top_bar_overlay(&app->model);
     reach_copy_utf16(settings.now_playing_target, 260,
                      reach_settings_model_top_bar_now_playing_target(&app->model));
@@ -2482,12 +2479,6 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE)
         {
             (void)reach_settings_model_toggle_top_bar_overlay(&app->model);
-            reach_settings_save_top_bar_config(app);
-            app->dirty = 1;
-        }
-        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_ICON_ONLY_TOGGLE)
-        {
-            (void)reach_settings_model_toggle_top_bar_icon_only(&app->model);
             reach_settings_save_top_bar_config(app);
             app->dirty = 1;
         }

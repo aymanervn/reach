@@ -355,6 +355,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
+    case REACH_WM_FOREGROUND_CHANGED:
+        if (window != nullptr)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_FOREGROUND_CHANGED;
+            reach_platform_window_queue_event(window, &event);
+        }
+        return 0;
     case REACH_WM_CONFIG_CHANGED:
         if (window != nullptr)
         {
@@ -1327,6 +1335,9 @@ static reach_result reach_platform_window_post_event(reach_platform_window *wind
         break;
     case REACH_UI_EVENT_WALLPAPER_TONE_CHANGED:
         message = REACH_WM_WALLPAPER_TONE_CHANGED;
+        break;
+    case REACH_UI_EVENT_FOREGROUND_CHANGED:
+        message = REACH_WM_FOREGROUND_CHANGED;
         break;
     default:
         return REACH_INVALID_ARGUMENT;

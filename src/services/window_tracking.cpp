@@ -812,6 +812,20 @@ size_t reach_window_tracking_focus_history_count(const reach_window_tracking *se
     return service != nullptr ? service->focus_history_count : 0;
 }
 
+static int32_t reach_window_tracking_foreground_candidate(const reach_window_tracking *service,
+                                                          const reach_window_snapshot *window)
+{
+    if (window == nullptr || !window->visible || window->minimized || window->behind_desktop)
+    {
+        return 0;
+    }
+    if (window->topmost && !window->fullscreen_game)
+    {
+        return 1;
+    }
+    return reach_window_tracking_window_workspace(service, window->id) == service->active_workspace;
+}
+
 reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                                            reach_window_tracking_refresh_report *out_report)
 {
@@ -1052,6 +1066,29 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         }
     }
 
+    const reach_window_snapshot *current_window =
+        service->current_foreground_window != 0
+            ? reach_window_tracking_window_by_id(service, service->current_foreground_window)
+            : nullptr;
+    uintptr_t reconciled_foreground = 0;
+    if (current_window != nullptr)
+    {
+        reconciled_foreground = reach_window_tracking_foreground_candidate(service, current_window)
+                                    ? current_window->id
+                                    : 0;
+    }
+    else if (service->foreground_window != 0)
+    {
+        const reach_window_snapshot *existing =
+            reach_window_tracking_window_by_id(service, service->foreground_window);
+        reconciled_foreground =
+            reach_window_tracking_foreground_candidate(service, existing) ? existing->id : 0;
+    }
+    if (reconciled_foreground != service->foreground_window)
+    {
+        reach_window_tracking_note_foreground(service, reconciled_foreground);
+        changed = 1;
+    }
     reach_window_tracking_prune_focus_history(service);
 
     if (out_report != nullptr)
