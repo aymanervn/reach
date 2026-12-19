@@ -428,6 +428,10 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->clipboard.ops.destroy(host->clipboard.provider);
     }
+    if (host->file_handlers.ops.destroy != nullptr)
+    {
+        host->file_handlers.ops.destroy(host->file_handlers.provider);
+    }
     if (host->screen_capture.ops.destroy != nullptr)
     {
         host->screen_capture.ops.destroy(host->screen_capture.capture);
@@ -460,6 +464,7 @@ static void reach_host_cleanup(reach_host *host)
     host->media_controls = {};
     host->now_playing_service = nullptr;
     host->clipboard = {};
+    host->file_handlers = {};
     host->screen_capture = {};
     host->system_change_flags.store(0);
     host->audio_volume_changed.store(0);
@@ -692,6 +697,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->media_controls = dependencies->media_controls;
     host->clipboard = dependencies->clipboard;
+    host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
     host->now_playing_service = nullptr;
     if (reach_now_playing_service_create(host->media_controls,
@@ -740,7 +746,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        &host->screen_capture,
                                                        host->config_service,
                                                        host->recycle_bin,
-                                                       host->wallpaper_tone_service};
+                                                       host->wallpaper_tone_service,
+                                                       &host->file_handlers};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

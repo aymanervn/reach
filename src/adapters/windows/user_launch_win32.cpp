@@ -187,6 +187,42 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
     return SUCCEEDED(result) ? REACH_OK : REACH_ERROR;
 }
 
+reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, const wchar_t *path,
+                                                      reach_app_launch_failure *out_failure)
+{
+    if (out_failure != nullptr)
+    {
+        *out_failure = REACH_APP_LAUNCH_FAILURE_NONE;
+    }
+    if (handler == nullptr || !reach_windows_has_text(path))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!AllowSetForegroundWindow(ASFW_ANY))
+    {
+        reach_log_info("app launch: the foreground could not be handed over");
+    }
+
+    IShellItem *item = nullptr;
+    IDataObject *data = nullptr;
+    HRESULT result = SHCreateItemFromParsingName(path, nullptr, IID_PPV_ARGS(&item));
+    if (SUCCEEDED(result))
+    {
+        result = item->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data));
+        item->Release();
+    }
+    if (SUCCEEDED(result))
+    {
+        result = handler->Invoke(data);
+        data->Release();
+    }
+    if (FAILED(result) && out_failure != nullptr)
+    {
+        *out_failure = reach_windows_app_launch_failure(result);
+    }
+    return SUCCEEDED(result) ? REACH_OK : REACH_ERROR;
+}
+
 int32_t reach_diagnostics_open_folder(void)
 {
     wchar_t directory[MAX_PATH] = {};

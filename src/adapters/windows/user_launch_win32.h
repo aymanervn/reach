@@ -4,6 +4,7 @@
 #include "reach/ports/app_launcher.h"
 
 #include <windows.h>
+#include <shobjidl_core.h>
 
 struct reach_windows_user_launch
 {
@@ -19,5 +20,7 @@ struct reach_windows_user_launch
 
 reach_result reach_windows_launch_for_user(const reach_windows_user_launch *launch,
                                            reach_app_launch_failure *out_failure);
+reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, const wchar_t *path,
+                                                      reach_app_launch_failure *out_failure);
 
 #endif

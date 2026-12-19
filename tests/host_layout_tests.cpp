@@ -7,6 +7,7 @@
 #include "reach/features/context_menu.h"
 #include "reach/features/dock.h"
 #include "reach/features/launcher.h"
+#include "reach/features/open_with.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/stage.h"
 #include "reach/features/switcher.h"
@@ -981,6 +982,7 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
         }
         int32_t declares_guard = runtime.links->dismiss_guard_surface < host->surface_count;
         if (definition->key == &reach_surface_key_for<reach_context_menu>() ||
+            definition->key == &reach_surface_key_for<reach_open_with>() ||
             definition->key == &reach_surface_key_for<reach_window_preview>())
         {
             continue;

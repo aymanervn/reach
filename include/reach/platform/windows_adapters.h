@@ -19,6 +19,7 @@
 #include "reach/ports/desktop_host.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/explorer_service.h"
+#include "reach/ports/file_handlers.h"
 #include "reach/ports/icon_provider.h"
 #include "reach/ports/input_source.h"
 #include "reach/ports/media_controls.h"
@@ -77,6 +78,7 @@ extern "C"
     reach_result reach_windows_create_windows_update(reach_windows_update_port *out_port);
     reach_result reach_windows_create_app_update(reach_app_update_port *out_port);
     reach_result reach_windows_create_clipboard_provider(reach_clipboard_port *out_port);
+    reach_result reach_windows_create_file_handlers(reach_file_handlers_port *out_port);
     reach_result reach_windows_create_config_store(const uint16_t *path,
                                                    reach_config_store_port *out_port);
     reach_result reach_windows_create_window_manager(reach_window_manager_port *out_port);
