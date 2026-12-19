@@ -711,6 +711,7 @@ add_executable(reachctl
     src/tools/reachctl/reachctl_config_commands.cpp
     src/tools/reachctl/reachctl_context_menu.cpp
     src/tools/reachctl/reachctl_service.cpp
+    src/tools/reachctl/reachctl_reset.cpp
 )
 
 reach_configure_common(reachctl)
@@ -1110,6 +1111,7 @@ target_link_libraries(reach_shell_registration_tests PRIVATE
     reach_support
     advapi32
     shell32
+    shlwapi
     user32
 )
 
