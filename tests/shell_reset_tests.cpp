@@ -1,0 +1,124 @@
+#include "reach/support/shell_reset.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failed = 0;
+
+static void expect(int condition, const char *message)
+{
+    if (!condition)
+    {
+        fprintf(stderr, "FAIL: %s\n", message);
+        failed += 1;
+    }
+}
+
+struct fake_pc
+{
+    char steps[16];
+    char failing_step;
+    reach_shell_reset_blocker blocker;
+    int32_t explorer_is_shell;
+};
+
+static reach_result step(void *context, char name)
+{
+    fake_pc *pc = static_cast<fake_pc *>(context);
+    pc->steps[strlen(pc->steps)] = name;
+    return pc->failing_step == name ? REACH_ERROR : REACH_OK;
+}
+
+static const reach_shell_reset_ops fake_ops = {
+    [](void *context) { return static_cast<fake_pc *>(context)->blocker; },
+    [](void *context) { return step(context, 'S'); },
+    [](void *context) { return step(context, 'M'); },
+    [](void *context) { return static_cast<fake_pc *>(context)->explorer_is_shell; },
+    [](void *context) { return step(context, 'E'); },
+    [](void *context) { return step(context, 'R'); },
+    [](void *context) { return step(context, 'T'); },
+};
+
+static void expect_run(fake_pc pc, reach_shell_reset_outcome outcome, const char *steps,
+                       const char *message)
+{
+    reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
+    expect(result.outcome == outcome && strcmp(pc.steps, steps) == 0, message);
+}
+
+static void test_shell_is_saved_before_reach_stops(void)
+{
+    expect_run({}, REACH_SHELL_RESET_DONE, "SMERT",
+               "the shell is saved first and Reach stops only before the taskbar");
+}
+
+static void test_a_blocker_leaves_everything_alone(void)
+{
+    const reach_shell_reset_blocker blockers[] = {REACH_SHELL_RESET_BLOCKER_ELEVATED,
+                                                  REACH_SHELL_RESET_BLOCKER_UPDATE,
+                                                  REACH_SHELL_RESET_BLOCKER_FILE_COPY};
+    for (reach_shell_reset_blocker blocker : blockers)
+    {
+        fake_pc pc = {};
+        pc.blocker = blocker;
+        reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
+        expect(result.outcome == REACH_SHELL_RESET_REFUSED && result.blocker == blocker,
+               "the refusal names its blocker");
+        expect(pc.steps[0] == 0, "a refused reset changes nothing");
+    }
+}
+
+static void test_reach_keeps_running_when_an_earlier_step_fails(void)
+{
+    fake_pc pc = {};
+    pc.failing_step = 'S';
+    expect_run(pc, REACH_SHELL_RESET_SHELL_NOT_SAVED, "S",
+               "an unsaved shell value leaves Reach running");
+    pc.failing_step = 'E';
+    expect_run(pc, REACH_SHELL_RESET_EXPLORER_STILL_OPEN, "SME",
+               "an Explorer that stays open leaves Reach running");
+}
+
+static void test_a_reach_that_will_not_stop_gets_no_second_shell(void)
+{
+    fake_pc pc = {};
+    pc.failing_step = 'R';
+    expect_run(pc, REACH_SHELL_RESET_NEEDS_SIGN_OUT, "SMER",
+               "Explorer does not start while Reach still runs");
+}
+
+static void test_missing_taskbar_is_reported(void)
+{
+    fake_pc pc = {};
+    pc.failing_step = 'T';
+    expect_run(pc, REACH_SHELL_RESET_NO_TASKBAR, "SMERT", "a missing taskbar is never a success");
+}
+
+static void test_leftover_context_menus_do_not_stop_the_reset(void)
+{
+    fake_pc pc = {};
+    pc.failing_step = 'M';
+    reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
+    expect(result.outcome == REACH_SHELL_RESET_DONE && result.context_menus_left &&
+               strcmp(pc.steps, "SMERT") == 0,
+           "leftover context menus are only reported");
+}
+
+static void test_a_running_explorer_shell_is_left_alone(void)
+{
+    fake_pc pc = {};
+    pc.explorer_is_shell = 1;
+    expect_run(pc, REACH_SHELL_RESET_DONE, "SM", "an Explorer that is already the shell stays up");
+}
+
+int main(void)
+{
+    test_shell_is_saved_before_reach_stops();
+    test_a_blocker_leaves_everything_alone();
+    test_reach_keeps_running_when_an_earlier_step_fails();
+    test_a_reach_that_will_not_stop_gets_no_second_shell();
+    test_missing_taskbar_is_reported();
+    test_leftover_context_menus_do_not_stop_the_reset();
+    test_a_running_explorer_shell_is_left_alone();
+    return failed == 0 ? 0 : 1;
+}
