@@ -1,6 +1,7 @@
 #include "reach/adapters/windows/shell_session.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/protocol/reach_service_protocol.h"
 #include "reach/support/crash_loop.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
@@ -386,4 +387,50 @@ void reach_windows_shell_session_end_for_restart(void)
 {
     TerminateProcess(GetCurrentProcess(), REACH_SHELL_SESSION_FATAL_EXIT_CODE);
     __assume(0);
+}
+
+void reach_windows_shell_session_leave_to_explorer(void)
+{
+    HANDLE reset = OpenMutexW(SYNCHRONIZE, FALSE, REACH_SHELL_RESET_MUTEX_NAME);
+    if (reset != nullptr)
+    {
+        reach_log_info("launch waiting reason=reset_running");
+        (void)WaitForSingleObject(reset, INFINITE);
+        CloseHandle(reset);
+    }
+
+    if (GetShellWindow() != nullptr)
+    {
+        reach_log_info("launch ended reason=not_registered shell=running exit=0");
+        return;
+    }
+    if (reach_windows_shell_launch_explorer() != REACH_OK)
+    {
+        reach_log_error("launch ended reason=not_registered shell=explorer_failed exit=0");
+        return;
+    }
+    reach_log_info("launch ended reason=not_registered shell=explorer_started exit=0");
+}
+
+static void CALLBACK reach_shell_session_exit_requested(void *ui_thread_id, BOOLEAN)
+{
+    reach_log_info("exit requested by reset");
+    PostThreadMessageW((DWORD) reinterpret_cast<uintptr_t>(ui_thread_id), WM_QUIT, 0, 0);
+}
+
+void reach_windows_shell_session_watch_exit_request(void)
+{
+    HANDLE request = CreateEventW(nullptr, TRUE, FALSE, REACH_SHELL_EXIT_EVENT_NAME);
+    HANDLE wait = nullptr;
+    void *ui_thread_id = reinterpret_cast<void *>((uintptr_t)GetCurrentThreadId());
+    if (request == nullptr ||
+        !RegisterWaitForSingleObject(&wait, request, reach_shell_session_exit_requested,
+                                     ui_thread_id, INFINITE, WT_EXECUTEONLYONCE))
+    {
+        reach_log_error("exit request not watched; a reset will end Reach by force");
+        if (request != nullptr)
+        {
+            CloseHandle(request);
+        }
+    }
 }
