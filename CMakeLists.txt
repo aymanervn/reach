@@ -91,6 +91,7 @@ add_library(reach_support STATIC
     src/support/util.cpp
     src/support/diagnostics_log.cpp
     src/support/crash_loop.cpp
+    src/support/shell_reset.cpp
     src/support/crash_dump_prune.cpp
     src/support/hang_history.cpp
     src/support/lazy_worker.cpp
@@ -1044,6 +1045,18 @@ target_link_libraries(reach_crash_loop_tests PRIVATE
     reach_support
 )
 
+add_executable(reach_shell_reset_tests
+    tests/shell_reset_tests.cpp
+)
+
+reach_configure_common(reach_shell_reset_tests)
+target_compile_features(reach_shell_reset_tests PRIVATE
+    cxx_std_17
+)
+target_link_libraries(reach_shell_reset_tests PRIVATE
+    reach_support
+)
+
 add_executable(reach_crash_dump_prune_tests
     tests/crash_dump_prune_tests.cpp
 )
@@ -1522,6 +1535,7 @@ target_compile_features(reach_system_controls_network_tests PRIVATE
     add_test(NAME reach_util_tests COMMAND reach_util_tests)
     add_test(NAME reach_diagnostics_log_tests COMMAND reach_diagnostics_log_tests)
     add_test(NAME reach_crash_loop_tests COMMAND reach_crash_loop_tests)
+    add_test(NAME reach_shell_reset_tests COMMAND reach_shell_reset_tests)
     add_test(NAME reach_crash_dump_prune_tests COMMAND reach_crash_dump_prune_tests)
     add_test(NAME reach_render_device_loss_tests COMMAND reach_render_device_loss_tests)
     add_test(NAME reach_render_recovery_tests COMMAND reach_render_recovery_tests)
