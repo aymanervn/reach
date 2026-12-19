@@ -601,6 +601,8 @@ add_executable(reachctl
     src/tools/reachctl/reachctl_config_commands.cpp
     src/tools/reachctl/reachctl_context_menu.cpp
     src/tools/reachctl/reachctl_service.cpp
+    src/tools/reachctl/reachctl_reset.cpp
+    src/adapters/windows/diagnostics_log_win32.cpp
     src/adapters/windows/window_management/reach_service_task_win32.cpp
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/config_ini.cpp
@@ -1011,6 +1013,7 @@ target_link_libraries(reach_shell_registration_tests PRIVATE
     reach_support
     advapi32
     shell32
+    shlwapi
     user32
 )
 

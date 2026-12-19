@@ -51,8 +51,3 @@ reach_result reachctl_install_service(const wchar_t *user_id)
 
     return reach_service_task_register(helper_path, user_id);
 }
-
-reach_result reachctl_unregister_service(void)
-{
-    return reach_service_task_unregister();
-}
