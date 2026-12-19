@@ -1886,7 +1886,8 @@ static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
 {
     return type == REACH_SETTINGS_HIT_UPDATE_REFRESH || type == REACH_SETTINGS_HIT_UPDATE_INSTALL ||
            type == REACH_SETTINGS_HIT_UPDATE_RESTART || type == REACH_SETTINGS_HIT_REACH_UPDATE ||
-           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
+           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN ||
+           type == REACH_SETTINGS_HIT_RESET_TO_EXPLORER || type == REACH_SETTINGS_HIT_POWER_APPLY ||
            type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
            type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
            type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
@@ -2267,6 +2268,11 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
     reach_pressable_release(&app->model.button_pressable, REACH_POINTER_BUTTON_PRIMARY,
                             reach_settings_pressable_target(hit), &feedback, &pressable_result);
     reach_settings_apply_pressable_result(app, &pressable_result);
+    if (hit.type != REACH_SETTINGS_HIT_RESET_TO_EXPLORER &&
+        reach_settings_model_disarm_reset(&app->model))
+    {
+        app->dirty = 1;
+    }
     if (!pressable_result.activated)
     {
         if (app->model.selected_page == REACH_SETTINGS_PAGE_ACCOUNT)
@@ -2383,6 +2389,15 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN)
         {
             (void)reach_diagnostics_open_folder();
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_RESET_TO_EXPLORER)
+        {
+            if (reach_settings_model_reset_clicked(&app->model, reach_motion_now_seconds()) &&
+                app->power_session.ops.reset_to_explorer != nullptr)
+            {
+                (void)app->power_session.ops.reset_to_explorer(app->power_session.session);
+            }
+            app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_UPDATE_INSTALL)
         {
@@ -2886,6 +2901,10 @@ static void reach_settings_handle_pointer_down(reach_settings_app *app, const re
         }
         reach_settings_drag_slider(app, x);
         return;
+    }
+    if (hit.type == REACH_SETTINGS_HIT_RESET_TO_EXPLORER)
+    {
+        reach_settings_model_reset_pressed(&app->model, reach_motion_now_seconds());
     }
     uint64_t target = reach_settings_pressable_target(hit);
     if (target != REACH_PRESSABLE_TARGET_NONE)

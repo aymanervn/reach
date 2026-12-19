@@ -1374,13 +1374,11 @@ static void render_reach_section(const reach_settings_render_input *input,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_REACH_UPDATE));
 }
 
-static void render_diagnostics_row(const reach_settings_render_input *input,
-                                   reach_render_command_buffer *commands)
+static void render_reach_section_row(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, reach_rect_f32 row,
+                                     reach_rect_f32 button, reach_vector_icon_id icon,
+                                     const uint16_t *title, const uint16_t *text)
 {
-    const reach_settings_model *model = input->model;
-    const reach_settings_layout *layout = input->layout;
-
-    const reach_rect_f32 row = layout->diagnostics_row;
     reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
 
@@ -1390,23 +1388,33 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
                                reach_settings_scale(input, 34.0f)};
     reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
-    reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
-                             REACH_VECTOR_ICON_QUESTION, 0.22f);
+    reach_settings_push_icon(commands, icon_box, input->theme->text.secondary, icon, 0.22f);
 
     float left = icon_box.x + icon_box.width + reach_settings_scale(input, 12.0f);
-    float width = layout->diagnostics_button.x - left - reach_settings_scale(input, 12.0f);
-    reach_settings_push_text(
-        commands,
-        {left, row.y + reach_settings_scale(input, 8.0f), width,
-         reach_settings_scale(input, 18.0f)},
-        (const uint16_t *)u"Diagnostics", reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
-        REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, input->theme->text.primary, 1);
-    reach_settings_push_text(
-        commands,
-        {left, row.y + reach_settings_scale(input, 30.0f), width,
-         reach_settings_scale(input, 14.0f)},
-        model->diagnostics_summary, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-        REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, input->theme->text.secondary, 1);
+    float width = button.x - left - reach_settings_scale(input, 12.0f);
+    reach_settings_push_text(commands,
+                             {left, row.y + reach_settings_scale(input, 8.0f), width,
+                              reach_settings_scale(input, 18.0f)},
+                             title, reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                             input->theme->text.primary, 1);
+    reach_settings_push_text(commands,
+                             {left, row.y + reach_settings_scale(input, 30.0f), width,
+                              reach_settings_scale(input, 14.0f)},
+                             text, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             input->theme->text.secondary, 1);
+}
+
+static void render_diagnostics_row(const reach_settings_render_input *input,
+                                   reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+
+    render_reach_section_row(input, commands, layout->diagnostics_row, layout->diagnostics_button,
+                             REACH_VECTOR_ICON_QUESTION, (const uint16_t *)u"Diagnostics",
+                             model->diagnostics_summary);
 
     reach_ui_button_style style = reach_settings_button_style(input, input->theme->surface.card);
     reach_ui_button_render(
@@ -1420,6 +1428,26 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
                                  REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                                  input->theme->text.secondary, 1);
     }
+}
+
+static void render_reset_row(const reach_settings_render_input *input,
+                             reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+
+    render_reach_section_row(input, commands, layout->reset_row, layout->reset_button,
+                             REACH_VECTOR_ICON_RETURN, (const uint16_t *)u"Windows Explorer",
+                             (const uint16_t *)u"Use it as your shell again");
+
+    reach_ui_button_style style =
+        model->reset_armed ? reach_settings_danger_button_style(input)
+                           : reach_settings_button_style(input, input->theme->surface.card);
+    reach_ui_button_render(
+        commands, layout->reset_button,
+        model->reset_armed ? (const uint16_t *)u"Click again" : (const uint16_t *)u"Reset\u2026",
+        &style, 1, 2,
+        reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_RESET_TO_EXPLORER));
 }
 
 static void render_update_page(const reach_settings_render_input *input,
@@ -1454,6 +1482,7 @@ static void render_update_page(const reach_settings_render_input *input,
 
     render_reach_section(input, commands);
     render_diagnostics_row(input, commands);
+    render_reset_row(input, commands);
 
     reach_settings_push_text(
         commands, layout->windows_section_title, (const uint16_t *)u"Windows updates",

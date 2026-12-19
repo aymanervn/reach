@@ -1256,6 +1256,14 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                 content_width - 4.0f * scale, notice_height);
         windows_title_y += notice_height + 6.0f * scale;
     }
+    float reset_row_y = windows_title_y - 8.0f * scale;
+    layout.reset_row = reach_settings_rect(layout.content_title.x, reset_row_y, content_width,
+                                           diagnostics_row_height);
+    layout.reset_button =
+        reach_settings_rect(layout.diagnostics_button.x,
+                            reset_row_y + (diagnostics_row_height - reach_button_height) * 0.5f,
+                            reach_button_width, reach_button_height);
+    windows_title_y = reset_row_y + diagnostics_row_height + 16.0f * scale;
     layout.windows_section_title = reach_settings_rect(layout.content_title.x, windows_title_y,
                                                        content_width, section_header_height);
 
@@ -1437,6 +1445,12 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         reach_settings_rect_contains(layout->diagnostics_button, x, y))
     {
         result.type = REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN;
+        return result;
+    }
+    if (layout->reset_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->reset_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_RESET_TO_EXPLORER;
         return result;
     }
     if (layout->power_apply_button.width > 0.0f &&

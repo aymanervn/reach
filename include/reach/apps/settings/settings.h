@@ -151,6 +151,7 @@ extern "C"
         REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_TRACK,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_THUMB,
+        REACH_SETTINGS_HIT_RESET_TO_EXPLORER,
         REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN
     } reach_settings_hit_type;
 
@@ -237,6 +238,9 @@ extern "C"
         uint64_t reach_download_total;
         uint16_t diagnostics_summary[REACH_SETTINGS_DIAGNOSTICS_TEXT_CAPACITY];
         uint16_t diagnostics_notice[REACH_SETTINGS_DIAGNOSTICS_TEXT_CAPACITY];
+        int32_t reset_armed;
+        int32_t reset_press_confirms;
+        double reset_armed_seconds;
         int32_t power_minutes[REACH_SETTINGS_POWER_TIMER_COUNT];
         int32_t power_applied_minutes[REACH_SETTINGS_POWER_TIMER_COUNT];
         int32_t power_wait_apps[REACH_SETTINGS_POWER_TIMER_COUNT];
@@ -402,6 +406,8 @@ extern "C"
         reach_rect_f32 diagnostics_row;
         reach_rect_f32 diagnostics_button;
         reach_rect_f32 diagnostics_notice;
+        reach_rect_f32 reset_row;
+        reach_rect_f32 reset_button;
         reach_rect_f32 windows_section_title;
         reach_rect_f32 update_viewport;
         reach_rect_f32 update_scrollbar_track;
@@ -683,6 +689,9 @@ extern "C"
     void reach_settings_model_set_diagnostics_summary(reach_settings_model *model,
                                                       const char *text);
     void reach_settings_model_set_diagnostics_notice(reach_settings_model *model, const char *text);
+    void reach_settings_model_reset_pressed(reach_settings_model *model, double now_seconds);
+    int32_t reach_settings_model_reset_clicked(reach_settings_model *model, double now_seconds);
+    int32_t reach_settings_model_disarm_reset(reach_settings_model *model);
 
     int32_t reach_settings_power_option_minutes(size_t timer, size_t option);
     const uint16_t *reach_settings_power_option_label(size_t timer, size_t option);
