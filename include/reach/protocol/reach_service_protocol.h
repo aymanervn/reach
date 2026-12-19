@@ -20,6 +20,8 @@ enum reach_service_command : uint32_t
     REACH_SERVICE_COMMAND_MINIMIZE = 2,
     REACH_SERVICE_COMMAND_SNAP = 3,
     REACH_SERVICE_COMMAND_CLOSE = 4,
+    REACH_SERVICE_COMMAND_LOWER_BELOW = 5,
+    REACH_SERVICE_COMMAND_RAISE_BATCH = 6,
 };
 
 enum reach_service_window_kind : uint32_t
@@ -60,6 +62,8 @@ struct reach_service_request
     int32_t split_mode;
     int32_t covered;
     wchar_t class_name[128];
+    uint32_t target_count;
+    uint64_t targets[REACH_SERVICE_MAX_WINDOWS];
 };
 
 struct reach_service_window_snapshot

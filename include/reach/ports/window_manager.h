@@ -63,6 +63,10 @@ extern "C"
         reach_result (*activate_covered)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*minimize)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*close)(reach_window_manager *manager, reach_window_id window_id);
+        reach_result (*lower_below)(reach_window_manager *manager, uint64_t reference_window,
+                                    const uint64_t *windows, size_t count);
+        reach_result (*raise_batch)(reach_window_manager *manager, const uint64_t *windows,
+                                    size_t count);
         void (*destroy)(reach_window_manager *manager);
         int32_t (*is_foreground)(const reach_window_manager *manager, reach_window_id window);
     } reach_window_manager_ops;

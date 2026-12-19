@@ -162,7 +162,9 @@ reach_result reach_service_send_request(const reach_service_request *request,
         return REACH_ERROR;
     }
 
-    if (request->command == REACH_SERVICE_COMMAND_ACTIVATE)
+    if (request->command == REACH_SERVICE_COMMAND_ACTIVATE ||
+        request->command == REACH_SERVICE_COMMAND_LOWER_BELOW ||
+        request->command == REACH_SERVICE_COMMAND_RAISE_BATCH)
     {
         (void)AllowSetForegroundWindow(service_process);
     }

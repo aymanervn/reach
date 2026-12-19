@@ -1333,6 +1333,39 @@ static reach_result reach_helper_execute(const reach_service_request *request,
         return REACH_OK;
     }
 
+    if (request->command == REACH_SERVICE_COMMAND_LOWER_BELOW ||
+        request->command == REACH_SERVICE_COMMAND_RAISE_BATCH)
+    {
+        HWND reference = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->window));
+        if (request->command == REACH_SERVICE_COMMAND_LOWER_BELOW &&
+            (reference == nullptr || !IsWindow(reference)))
+        {
+            return REACH_INVALID_ARGUMENT;
+        }
+
+        HWND targets[REACH_SERVICE_MAX_WINDOWS] = {};
+        for (uint32_t index = 0; index < request->target_count; ++index)
+        {
+            targets[index] =
+                reinterpret_cast<HWND>(static_cast<uintptr_t>(request->targets[index]));
+        }
+
+        reach_result result =
+            request->command == REACH_SERVICE_COMMAND_LOWER_BELOW
+                ? reach_window_management_lower_below(reference, targets, request->target_count)
+                : reach_window_management_raise_batch(targets, request->target_count);
+        if (response != nullptr)
+        {
+            response->action_result = result == REACH_OK ? REACH_SERVICE_ACTION_SUCCEEDED
+                                                         : REACH_SERVICE_ACTION_TIMED_OUT;
+        }
+        if (result == REACH_OK)
+        {
+            reach_helper_publish_window_state();
+        }
+        return result;
+    }
+
     HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->window));
     if (hwnd == nullptr || !IsWindow(hwnd))
     {

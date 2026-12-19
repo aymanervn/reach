@@ -224,6 +224,24 @@ reach_result reach_host_schedule_minimize_open_windows(reach_host *host, uint64_
         return REACH_INVALID_ARGUMENT;
     }
 
+    if (host->parked_desktop_window_count > 0)
+    {
+        uint64_t request_id = 0;
+        reach_result result =
+            reach_app_control_schedule_raise_batch(host->app_control, host->parked_desktop_windows,
+                                                   host->parked_desktop_window_count, &request_id);
+        if (result == REACH_OK)
+        {
+            host->parked_desktop_window_count = 0;
+            if (out_request_id != nullptr)
+            {
+                *out_request_id = request_id;
+            }
+            reach_host_request_update(host);
+        }
+        return result;
+    }
+
     if (host->window_manager.ops.refresh != nullptr)
     {
         (void)host->window_manager.ops.refresh(host->window_manager.manager);
@@ -233,10 +251,43 @@ reach_result reach_host_schedule_minimize_open_windows(reach_host *host, uint64_
     uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
     size_t window_count = reach_window_tracking_collect_unminimized(host->window_tracking, windows,
                                                                     REACH_MAX_OPEN_WINDOWS);
-    return window_count > 0
-               ? reach_host_schedule_window_controls(host, REACH_WINDOW_CONTROL_MINIMIZE, windows,
-                                                     window_count, out_request_id)
-               : REACH_OK;
+    if (window_count == 0)
+    {
+        return REACH_OK;
+    }
+    for (size_t index = 0; index < window_count / 2; ++index)
+    {
+        uintptr_t temporary = windows[index];
+        windows[index] = windows[window_count - 1 - index];
+        windows[window_count - 1 - index] = temporary;
+    }
+
+    uintptr_t reference = host->desktop_host.ops.wallpaper_window != nullptr
+                              ? static_cast<uintptr_t>(host->desktop_host.ops.wallpaper_window(
+                                    host->desktop_host.host))
+                              : 0;
+    if (reference == 0)
+    {
+        return REACH_ERROR;
+    }
+
+    uint64_t request_id = 0;
+    reach_result result = reach_app_control_schedule_lower_below(
+        host->app_control, reference, windows, window_count, &request_id);
+    if (result == REACH_OK)
+    {
+        for (size_t index = 0; index < window_count; ++index)
+        {
+            host->parked_desktop_windows[index] = windows[index];
+        }
+        host->parked_desktop_window_count = window_count;
+        if (out_request_id != nullptr)
+        {
+            *out_request_id = request_id;
+        }
+        reach_host_request_update(host);
+    }
+    return result;
 }
 
 static void reach_host_complete_close_handoff(reach_host *host, uint64_t request_id,

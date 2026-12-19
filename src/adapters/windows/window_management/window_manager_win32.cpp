@@ -149,6 +149,51 @@ static reach_result reach_window_manager_send_helper(reach_window_manager *manag
     return reach_window_manager_send_helper_request(manager, command, window_id, mode, 0);
 }
 
+static reach_result reach_window_manager_send_batch_request(reach_window_manager *manager,
+                                                            reach_service_command command,
+                                                            uint64_t reference_window,
+                                                            const uint64_t *windows, size_t count)
+{
+    if (manager == nullptr || windows == nullptr || count == 0 || count > REACH_SERVICE_MAX_WINDOWS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+
+    reach_service_request request = {};
+    request.version = reach_service_protocol_version();
+    request.command = command;
+    request.window = reference_window;
+    request.target_count = static_cast<uint32_t>(count);
+    for (size_t index = 0; index < count; ++index)
+    {
+        request.targets[index] = windows[index];
+    }
+    return reach_service_send_request(&request, nullptr);
+}
+
+static reach_result reach_window_manager_lower_below(reach_window_manager *manager,
+                                                     uint64_t reference_window,
+                                                     const uint64_t *windows, size_t count)
+{
+    if (reference_window == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    return reach_window_manager_send_batch_request(manager, REACH_SERVICE_COMMAND_LOWER_BELOW,
+                                                   reference_window, windows, count);
+}
+
+static reach_result reach_window_manager_raise_batch(reach_window_manager *manager,
+                                                     const uint64_t *windows, size_t count)
+{
+    return reach_window_manager_send_batch_request(manager, REACH_SERVICE_COMMAND_RAISE_BATCH, 0,
+                                                   windows, count);
+}
+
 static int32_t
 reach_window_manager_privileged_control_available(const reach_window_manager *manager)
 {
@@ -978,6 +1023,8 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.is_foreground = reach_window_manager_is_foreground;
     out_port->ops.minimize = reach_window_manager_minimize;
     out_port->ops.close = reach_window_manager_close;
+    out_port->ops.lower_below = reach_window_manager_lower_below;
+    out_port->ops.raise_batch = reach_window_manager_raise_batch;
     out_port->ops.destroy = reach_window_manager_destroy;
     return REACH_OK;
 }

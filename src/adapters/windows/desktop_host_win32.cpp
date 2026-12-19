@@ -15,7 +15,6 @@ static const UINT_PTR REACH_DESKTOP_HOST_SYNC_TIMER = 0x381;
 static const UINT REACH_DESKTOP_HOST_SYNC_DELAY_MS = 33;
 static const UINT REACH_DESKTOP_HOST_REQUEST_SYNC = WM_APP + 0x321;
 static const UINT REACH_DESKTOP_HOST_SHUTDOWN = WM_APP + 0x322;
-static const UINT REACH_DESKTOP_SURFACE_WM_TAKE_FOCUS = WM_APP + 0x323;
 
 struct reach_desktop_host
 {
@@ -224,17 +223,6 @@ static LRESULT CALLBACK reach_desktop_host_compat_proc(HWND hwnd, UINT message, 
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
 
-    case WM_ACTIVATE:
-        if (hwnd == progman && LOWORD(wparam) != WA_INACTIVE && host != nullptr)
-        {
-            HWND primary_surface = host->primary_surface_hwnd.load();
-            if (primary_surface != nullptr && IsWindow(primary_surface))
-            {
-                (void)PostMessageW(primary_surface, REACH_DESKTOP_SURFACE_WM_TAKE_FOCUS, 0, 0);
-            }
-        }
-        return DefWindowProcW(hwnd, message, wparam, lparam);
-
     case WM_DISPLAYCHANGE:
         if (hwnd == progman)
         {
@@ -319,6 +307,21 @@ static LRESULT CALLBACK reach_desktop_surface_proc(HWND hwnd, UINT message, WPAR
     case WM_NCHITTEST:
         return HTCLIENT;
 
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        if (host != nullptr)
+        {
+            HWND progman = host->progman_hwnd.load();
+            if (progman != nullptr && IsWindow(progman) && GetForegroundWindow() != progman)
+            {
+                (void)SetForegroundWindow(progman);
+            }
+        }
+        return 0;
+
     case WM_SETCURSOR:
         if (LOWORD(lparam) == HTCLIENT)
         {
@@ -332,14 +335,6 @@ static LRESULT CALLBACK reach_desktop_surface_proc(HWND hwnd, UINT message, WPAR
         {
             WINDOWPOS *position = reinterpret_cast<WINDOWPOS *>(lparam);
             position->flags |= SWP_NOZORDER;
-        }
-        return 0;
-
-    case REACH_DESKTOP_SURFACE_WM_TAKE_FOCUS:
-        if (host != nullptr && IsWindowVisible(hwnd) &&
-            GetForegroundWindow() == host->progman_hwnd.load())
-        {
-            (void)SetForegroundWindow(hwnd);
         }
         return 0;
 
@@ -1001,7 +996,7 @@ static HWND reach_desktop_host_create_surface_window(reach_desktop_host *host,
         height = 1;
     }
 
-    return CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW,
+    return CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                            reach_desktop_host_surface_class(), L"",
                            WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, bounds.left, bounds.top,
                            width, height, nullptr, nullptr, instance, host);

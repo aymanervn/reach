@@ -712,6 +712,8 @@ struct reach_host
     uint16_t config_version_at_start[32];
     reach_wallpaper *wallpaper;
     reach_host_window_manipulation_state window_manipulation;
+    uintptr_t parked_desktop_windows[REACH_MAX_OPEN_WINDOWS];
+    size_t parked_desktop_window_count;
     reach_host_pointer_move_state pointer_move;
     reach_clipboard_port clipboard;
     reach_screen_capture_port screen_capture;
