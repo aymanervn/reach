@@ -183,6 +183,7 @@ typedef struct reach_feature_dependencies
     reach_wifi_service *wifi;
     reach_bluetooth_service *bluetooth;
     reach_profile_service *profile;
+    reach_night_light_service *night_light;
     const reach_power_session_port *power_session;
     const reach_clipboard_port *clipboard;
     void (*request_update)(void *user);
@@ -1055,6 +1056,7 @@ void reach_host_apply_ui_font(reach_host *host, int32_t bundled_font);
 
 void reach_host_apply_display_config(reach_host *host, const reach_config_snapshot *snapshot);
 void reach_host_set_light_theme(reach_host *host, int32_t light_theme);
+void reach_host_set_night_light(reach_host *host, int32_t enabled);
 void reach_host_take_keyboard_focus(reach_host *host, reach_feature_runtime *runtime);
 
 int32_t reach_host_game_mode_enabled(const reach_host *host);

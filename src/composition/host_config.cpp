@@ -255,6 +255,18 @@ void reach_host_set_light_theme(reach_host *host, int32_t light_theme)
     }
 }
 
+void reach_host_set_night_light(reach_host *host, int32_t enabled)
+{
+    if (host == nullptr || host->config_service == nullptr)
+    {
+        return;
+    }
+    if (reach_config_service_set_night_light(host->config_service, enabled) == REACH_OK)
+    {
+        reach_host_request_update(host);
+    }
+}
+
 static void reach_host_apply_theme(reach_host *host, const reach_config_snapshot *snapshot)
 {
     if (host == nullptr)

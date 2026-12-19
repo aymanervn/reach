@@ -170,7 +170,8 @@ extern "C"
         REACH_VECTOR_ICON_DISK = 53,
         REACH_VECTOR_ICON_RETURN = 54,
         REACH_VECTOR_ICON_TAB = 55,
-        REACH_VECTOR_ICON_SHIFT = 56
+        REACH_VECTOR_ICON_SHIFT = 56,
+        REACH_VECTOR_ICON_NIGHT_LIGHT = 57
     } reach_vector_icon_id;
 
     typedef enum reach_text_weight
