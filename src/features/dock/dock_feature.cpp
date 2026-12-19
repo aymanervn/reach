@@ -1063,7 +1063,20 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
             else if (item_action.type == REACH_DOCK_ITEM_ACTION_FOCUS_WINDOW)
             {
                 out->action.kind = REACH_FEATURE_ACTION_TOGGLE_WINDOW_FOCUS;
-                out->action.window = item_action.window;
+                uintptr_t window = item_action.window;
+                const reach_dock_item_model *item = &state->model.items[item_index];
+                reach_workspace_id active = reach_window_tracking_active_workspace(dock->windows);
+                for (size_t index = 0; index < item->instance_count; ++index)
+                {
+                    if (item->instances[index] != 0 &&
+                        reach_window_tracking_window_workspace(dock->windows,
+                                                               item->instances[index]) == active)
+                    {
+                        window = item->instances[index];
+                        break;
+                    }
+                }
+                out->action.window = window;
             }
         }
         return;

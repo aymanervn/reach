@@ -306,6 +306,26 @@ reach_helper_handle_game_mode_key(const reach_helper_key_event *event)
         return REACH_HELPER_KEY_CONTINUE;
     }
 
+    if (event->key == REACH_SERVICE_HOTKEY_SHIFT)
+    {
+        g_hotkeys.windows_tap_armed = 0;
+        reach_helper_update_modifier_state(event->key, event->down ? 1 : 0);
+        return REACH_HELPER_KEY_PASS;
+    }
+
+    if (reach_helper_hotkey_is_windows_key(event->key))
+    {
+        g_hotkeys.windows_tap_armed = 0;
+        reach_helper_update_modifier_state(event->key, event->down ? 1 : 0);
+        return REACH_HELPER_KEY_PASS;
+    }
+
+    if (event->key == REACH_SERVICE_HOTKEY_TAB && event->down && !g_hotkeys.alt_down &&
+        !reach_helper_physical_alt_down() && reach_helper_windows_key_down())
+    {
+        return REACH_HELPER_KEY_CONTINUE;
+    }
+
     return REACH_HELPER_KEY_PASS;
 }
 

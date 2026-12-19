@@ -20,6 +20,7 @@ extern "C"
     typedef struct reach_switcher_state
     {
         int32_t open;
+        int32_t fse_bypass_active;
         reach_rect_f32 bounds;
         size_t selected_index;
         uintptr_t windows[REACH_MAX_OPEN_WINDOWS];

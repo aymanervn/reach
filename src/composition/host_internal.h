@@ -717,6 +717,7 @@ struct reach_host
     reach_screen_capture_port screen_capture;
     reach_search_service *search_service;
     reach_app_control *app_control;
+    uint32_t pending_restack_count;
     reach_host_deferred_launch deferred_launch;
     std::deque<reach_host_app_launch_context> app_launch_contexts;
     std::deque<reach_host_pending_unpin> pending_unpins;
@@ -893,6 +894,12 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
 
 reach_result reach_host_focus_window(reach_host *host, uintptr_t window_id,
                                      int32_t minimize_if_foreground);
+reach_result reach_host_activate_window(reach_host *host, uintptr_t window_id,
+                                        uint64_t *out_request_id);
+reach_result reach_host_switch_workspace(reach_host *host, reach_workspace_id target_workspace,
+                                         uintptr_t focus_window, int32_t restore_focus_window,
+                                         uint64_t *out_request_id);
+reach_result reach_host_step_workspace(reach_host *host, int32_t delta);
 int32_t reach_host_window_toggle_minimizes(reach_host *host, uintptr_t window_id);
 reach_result reach_host_launch_app(reach_host *host, const uint16_t *path,
                                    const uint16_t *arguments, const uint16_t *app_user_model_id,
@@ -927,8 +934,9 @@ void reach_host_apply_foreground_change(reach_host *host);
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,
                                                 uintptr_t window_id, uint64_t *out_request_id);
-reach_result reach_host_schedule_covered_activation(reach_host *host, uintptr_t window_id,
-                                                    uint64_t *out_request_id);
+reach_result reach_host_schedule_restack(reach_host *host,
+                                         const reach_window_restack_request *request,
+                                         uint64_t *out_request_id);
 reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_request_id);
 reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_request_id);
 reach_result reach_host_schedule_open_terminal(reach_host *host);

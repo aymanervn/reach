@@ -616,9 +616,6 @@ static void reach_helper_classify_window(reach_service_window_snapshot *snapshot
     reach_helper_copy_wide(snapshot->classification_reason, 160, L"accepted visible app");
 }
 
-static int32_t reach_helper_window_is_fullscreen(HWND hwnd);
-static int32_t reach_helper_window_is_game(HWND hwnd, int32_t fullscreen);
-
 static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
 {
     reach_service_window_snapshot snapshot = {};
@@ -642,8 +639,8 @@ static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
     snapshot.focused = reach_helper_window_has_foreground(hwnd);
     snapshot.enabled = IsWindowEnabled(hwnd) ? 1 : 0;
     snapshot.maximized = IsZoomed(hwnd) ? 1 : 0;
-    snapshot.fullscreen = reach_helper_window_is_fullscreen(hwnd);
-    snapshot.fullscreen_game = reach_helper_window_is_game(hwnd, snapshot.fullscreen);
+    snapshot.fullscreen = reach_window_management_is_fullscreen(hwnd);
+    snapshot.fullscreen_game = reach_window_management_is_fullscreen_game(hwnd);
     snapshot.topmost = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0 ? 1 : 0;
     HWND root_owner = GetAncestor(hwnd, GA_ROOTOWNER);
     snapshot.owner_window =
@@ -652,79 +649,10 @@ static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
     return snapshot;
 }
 
-static LONG reach_helper_abs_long(LONG value)
-{
-    return value < 0 ? -value : value;
-}
-
-static int32_t reach_helper_rect_has_monitor_extent(RECT window_rect, RECT monitor_rect)
-{
-    const LONG tolerance = 2;
-    LONG window_width = window_rect.right - window_rect.left;
-    LONG window_height = window_rect.bottom - window_rect.top;
-    LONG monitor_width = monitor_rect.right - monitor_rect.left;
-    LONG monitor_height = monitor_rect.bottom - monitor_rect.top;
-    LONG center_x = window_rect.left + window_width / 2;
-    LONG center_y = window_rect.top + window_height / 2;
-    return reach_helper_abs_long(window_width - monitor_width) <= tolerance &&
-           reach_helper_abs_long(window_height - monitor_height) <= tolerance &&
-           center_x >= monitor_rect.left && center_x < monitor_rect.right &&
-           center_y >= monitor_rect.top && center_y < monitor_rect.bottom;
-}
-
-static int32_t reach_helper_window_has_fullscreen_extent(HWND hwnd, RECT window_rect)
-{
-    HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-    if (monitor == nullptr)
-    {
-        return 0;
-    }
-
-    MONITORINFO info = {};
-    info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(monitor, &info))
-    {
-        return 0;
-    }
-
-    return reach_helper_rect_has_monitor_extent(window_rect, info.rcMonitor);
-}
-
-static int32_t reach_helper_window_is_windowed(HWND hwnd)
-{
-    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    int32_t has_caption = (style & WS_CAPTION) == WS_CAPTION;
-    int32_t has_windowed_frame = (style & WS_THICKFRAME) != 0 && (style & WS_POPUP) == 0;
-    return has_caption || has_windowed_frame;
-}
-
-static int32_t reach_helper_window_is_fullscreen(HWND hwnd)
-{
-    if (hwnd == nullptr || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd))
-    {
-        return 0;
-    }
-
-    LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    if ((ex_style & WS_EX_TOOLWINDOW) != 0)
-    {
-        return 0;
-    }
-
-    RECT rect = {};
-    return GetWindowRect(hwnd, &rect) && reach_helper_window_has_fullscreen_extent(hwnd, rect);
-}
-
-static int32_t reach_helper_window_is_game(HWND hwnd, int32_t fullscreen)
-{
-    return fullscreen && !IsZoomed(hwnd) && !reach_helper_window_is_windowed(hwnd);
-}
-
 static void reach_helper_publish_game_mode(void)
 {
     HWND foreground = GetForegroundWindow();
-    int32_t fullscreen = reach_helper_window_is_fullscreen(foreground);
-    int32_t game_mode_active = reach_helper_window_is_game(foreground, fullscreen);
+    int32_t game_mode_active = reach_window_management_is_fullscreen_game(foreground);
     InterlockedExchange(&g_game_mode_active, game_mode_active ? 1 : 0);
     (void)reach_service_shared_publish_game_mode(game_mode_active);
 }
@@ -880,6 +808,18 @@ static int32_t reach_helper_publish_foreground_change(void)
         if (focused && state.windows[index].behind_desktop != 0)
         {
             return 0;
+        }
+        if (focused)
+        {
+            int32_t fullscreen = reach_window_management_is_fullscreen(hwnd);
+            int32_t fullscreen_game = reach_window_management_is_fullscreen_game(hwnd);
+            int32_t topmost = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0 ? 1 : 0;
+            if (state.windows[index].fullscreen != fullscreen ||
+                state.windows[index].fullscreen_game != fullscreen_game ||
+                state.windows[index].topmost != topmost)
+            {
+                return 0;
+            }
         }
         if (state.windows[index].focused != focused)
         {
@@ -1340,23 +1280,13 @@ static int32_t reach_helper_game_mode_active(void)
     return InterlockedCompareExchange(&g_game_mode_active, 0, 0) != 0;
 }
 
-static reach_result reach_helper_activate_window(HWND target, int32_t covered)
+static reach_result reach_helper_activate_window(HWND target)
 {
-    HWND foreground = GetForegroundWindow();
-    if (foreground != nullptr && foreground != target)
-    {
-        int32_t fullscreen = reach_helper_window_is_fullscreen(foreground);
-        if (reach_helper_window_is_game(foreground, fullscreen))
-        {
-            (void)reach_window_management_leave_game_to_desktop(foreground);
-        }
-    }
     if (reach_helper_inspect_window(target).kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT)
     {
         return reach_window_management_activate_system_prompt(target);
     }
-    return covered ? reach_window_management_activate_covered(target)
-                   : reach_window_management_activate(target);
+    return reach_window_management_activate(target);
 }
 
 static reach_result reach_helper_execute(const reach_service_request *request,
@@ -1372,27 +1302,29 @@ static reach_result reach_helper_execute(const reach_service_request *request,
         return REACH_OK;
     }
 
-    if (request->command == REACH_SERVICE_COMMAND_LOWER_BELOW ||
-        request->command == REACH_SERVICE_COMMAND_RAISE_BATCH)
+    if (request->command == REACH_SERVICE_COMMAND_RESTACK)
     {
         HWND reference = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->window));
-        if (request->command == REACH_SERVICE_COMMAND_LOWER_BELOW &&
-            (reference == nullptr || !IsWindow(reference)))
+        if (request->lower_count > 0 && (reference == nullptr || !IsWindow(reference)))
         {
             return REACH_INVALID_ARGUMENT;
         }
 
-        HWND targets[REACH_SERVICE_MAX_WINDOWS] = {};
-        for (uint32_t index = 0; index < request->target_count; ++index)
+        HWND lower[REACH_SERVICE_MAX_WINDOWS] = {};
+        HWND raise[REACH_SERVICE_MAX_WINDOWS] = {};
+        for (uint32_t index = 0; index < request->lower_count; ++index)
         {
-            targets[index] =
-                reinterpret_cast<HWND>(static_cast<uintptr_t>(request->targets[index]));
+            lower[index] = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->targets[index]));
+        }
+        for (uint32_t index = 0; index < request->raise_count; ++index)
+        {
+            raise[index] = reinterpret_cast<HWND>(
+                static_cast<uintptr_t>(request->targets[request->lower_count + index]));
         }
 
         reach_result result =
-            request->command == REACH_SERVICE_COMMAND_LOWER_BELOW
-                ? reach_window_management_lower_below(reference, targets, request->target_count)
-                : reach_window_management_raise_batch(targets, request->target_count);
+            reach_window_management_restack(reference, lower, request->lower_count, raise,
+                                            request->raise_count, request->restack_flags);
         if (response != nullptr)
         {
             response->action_result = result == REACH_OK ? REACH_SERVICE_ACTION_SUCCEEDED
@@ -1423,7 +1355,7 @@ static reach_result reach_helper_execute(const reach_service_request *request,
     switch (request->command)
     {
     case REACH_SERVICE_COMMAND_ACTIVATE:
-        result = reach_helper_activate_window(hwnd, request->covered);
+        result = reach_helper_activate_window(hwnd);
         break;
     case REACH_SERVICE_COMMAND_MINIMIZE:
         result = reach_window_management_minimize(hwnd);

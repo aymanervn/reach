@@ -80,7 +80,9 @@ extern "C"
         REACH_UI_EVENT_TAB = 66,
         REACH_UI_EVENT_WALLPAPER_TONE_CHANGED = 67,
         REACH_UI_EVENT_SESSION_UNLOCKED = 68,
-        REACH_UI_EVENT_SESSION_LOCKED = 69
+        REACH_UI_EVENT_SESSION_LOCKED = 69,
+        REACH_UI_EVENT_WORKSPACE_NEXT = 70,
+        REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key

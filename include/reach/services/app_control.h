@@ -22,8 +22,7 @@ extern "C"
         REACH_WINDOW_CONTROL_MINIMIZE = 1,
         REACH_WINDOW_CONTROL_CLOSE = 2,
         REACH_WINDOW_CONTROL_SNAP = 3,
-        REACH_WINDOW_CONTROL_LOWER_BELOW = 4,
-        REACH_WINDOW_CONTROL_RAISE_BATCH = 5
+        REACH_WINDOW_CONTROL_RESTACK = 4
     } reach_window_control_action;
 
     typedef struct reach_window_control_completion
@@ -82,20 +81,11 @@ extern "C"
                                                     reach_window_control_action action,
                                                     const uintptr_t *window_ids,
                                                     size_t window_count, uint64_t *out_request_id);
-    reach_result reach_app_control_schedule_covered_activation(reach_app_control *service,
-                                                               uintptr_t window_id,
-                                                               uint64_t *out_request_id);
     reach_result reach_app_control_schedule_snap(reach_app_control *service, uintptr_t window_id,
                                                  reach_split_mode mode, uint64_t *out_request_id);
-    reach_result reach_app_control_schedule_lower_below(reach_app_control *service,
-                                                        uintptr_t reference_window,
-                                                        const uintptr_t *window_ids,
-                                                        size_t window_count,
-                                                        uint64_t *out_request_id);
-    reach_result reach_app_control_schedule_raise_batch(reach_app_control *service,
-                                                        const uintptr_t *window_ids,
-                                                        size_t window_count,
-                                                        uint64_t *out_request_id);
+    reach_result reach_app_control_schedule_restack(reach_app_control *service,
+                                                    const reach_window_restack_request *request,
+                                                    uint64_t *out_request_id);
 
     reach_result reach_app_control_window_bounds(const reach_app_control *service,
                                                  uintptr_t window_id, reach_rect_f32 *out_bounds);

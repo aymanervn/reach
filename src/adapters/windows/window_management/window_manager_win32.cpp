@@ -122,10 +122,9 @@ static void reach_window_manager_fill_request_identity(const reach_window_manage
     reach_window_manager_unlock(manager);
 }
 
-static reach_result reach_window_manager_send_helper_request(reach_window_manager *manager,
-                                                             reach_service_command command,
-                                                             uintptr_t window_id,
-                                                             reach_split_mode mode, int32_t covered)
+static reach_result reach_window_manager_send_helper(reach_window_manager *manager,
+                                                     reach_service_command command,
+                                                     uintptr_t window_id, reach_split_mode mode)
 {
     if (!reach_service_shared_reader_connected())
     {
@@ -136,25 +135,28 @@ static reach_result reach_window_manager_send_helper_request(reach_window_manage
     request.version = reach_service_protocol_version();
     request.command = command;
     request.split_mode = static_cast<int32_t>(mode);
-    request.covered = covered;
     reach_window_manager_fill_request_identity(manager, window_id, &request);
 
     return reach_service_send_request(&request, nullptr);
 }
 
-static reach_result reach_window_manager_send_helper(reach_window_manager *manager,
-                                                     reach_service_command command,
-                                                     uintptr_t window_id, reach_split_mode mode)
+static reach_result reach_window_manager_restack(reach_window_manager *manager,
+                                                 const reach_window_restack_request *request)
 {
-    return reach_window_manager_send_helper_request(manager, command, window_id, mode, 0);
-}
-
-static reach_result reach_window_manager_send_batch_request(reach_window_manager *manager,
-                                                            reach_service_command command,
-                                                            uint64_t reference_window,
-                                                            const uint64_t *windows, size_t count)
-{
-    if (manager == nullptr || windows == nullptr || count == 0 || count > REACH_SERVICE_MAX_WINDOWS)
+    if (manager == nullptr || request == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (request->lower_count > REACH_SERVICE_MAX_WINDOWS ||
+        request->raise_count > REACH_SERVICE_MAX_WINDOWS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    size_t total = request->lower_count + request->raise_count;
+    if (total == 0 || total > REACH_SERVICE_MAX_WINDOWS ||
+        (request->lower_count > 0 &&
+         (request->lower_reference == 0 || request->lower_windows == nullptr)) ||
+        (request->raise_count > 0 && request->raise_windows == nullptr))
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -163,35 +165,25 @@ static reach_result reach_window_manager_send_batch_request(reach_window_manager
         return REACH_ERROR;
     }
 
-    reach_service_request request = {};
-    request.version = reach_service_protocol_version();
-    request.command = command;
-    request.window = reference_window;
-    request.target_count = static_cast<uint32_t>(count);
-    for (size_t index = 0; index < count; ++index)
+    reach_service_request service_request = {};
+    service_request.version = reach_service_protocol_version();
+    service_request.command = REACH_SERVICE_COMMAND_RESTACK;
+    service_request.window = request->lower_reference;
+    service_request.lower_count = static_cast<uint32_t>(request->lower_count);
+    service_request.raise_count = static_cast<uint32_t>(request->raise_count);
+    if ((request->flags & REACH_WINDOW_RESTACK_RESTORE_TOP) != 0)
     {
-        request.targets[index] = windows[index];
+        service_request.restack_flags |= REACH_SERVICE_RESTACK_RESTORE_TOP;
     }
-    return reach_service_send_request(&request, nullptr);
-}
-
-static reach_result reach_window_manager_lower_below(reach_window_manager *manager,
-                                                     uint64_t reference_window,
-                                                     const uint64_t *windows, size_t count)
-{
-    if (reference_window == 0)
+    for (size_t index = 0; index < request->lower_count; ++index)
     {
-        return REACH_INVALID_ARGUMENT;
+        service_request.targets[index] = request->lower_windows[index];
     }
-    return reach_window_manager_send_batch_request(manager, REACH_SERVICE_COMMAND_LOWER_BELOW,
-                                                   reference_window, windows, count);
-}
-
-static reach_result reach_window_manager_raise_batch(reach_window_manager *manager,
-                                                     const uint64_t *windows, size_t count)
-{
-    return reach_window_manager_send_batch_request(manager, REACH_SERVICE_COMMAND_RAISE_BATCH, 0,
-                                                   windows, count);
+    for (size_t index = 0; index < request->raise_count; ++index)
+    {
+        service_request.targets[request->lower_count + index] = request->raise_windows[index];
+    }
+    return reach_service_send_request(&service_request, nullptr);
 }
 
 static int32_t
@@ -873,13 +865,6 @@ static reach_result reach_window_manager_activate(reach_window_manager *manager,
     return result;
 }
 
-static reach_result reach_window_manager_activate_covered(reach_window_manager *manager,
-                                                          uintptr_t window_id)
-{
-    return reach_window_manager_send_helper_request(manager, REACH_SERVICE_COMMAND_ACTIVATE,
-                                                    window_id, REACH_SPLIT_LEFT, 1);
-}
-
 static int32_t reach_window_manager_window_cloaked(HWND hwnd)
 {
     DWORD cloaked = 0;
@@ -1030,12 +1015,10 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.privileged_control_available = reach_window_manager_privileged_control_available;
     out_port->ops.start_privileged_control = reach_window_manager_start_privileged_control;
     out_port->ops.activate = reach_window_manager_activate;
-    out_port->ops.activate_covered = reach_window_manager_activate_covered;
     out_port->ops.is_foreground = reach_window_manager_is_foreground;
     out_port->ops.minimize = reach_window_manager_minimize;
     out_port->ops.close = reach_window_manager_close;
-    out_port->ops.lower_below = reach_window_manager_lower_below;
-    out_port->ops.raise_batch = reach_window_manager_raise_batch;
+    out_port->ops.restack = reach_window_manager_restack;
     out_port->ops.destroy = reach_window_manager_destroy;
     return REACH_OK;
 }

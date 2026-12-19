@@ -20,8 +20,12 @@ enum reach_service_command : uint32_t
     REACH_SERVICE_COMMAND_MINIMIZE = 2,
     REACH_SERVICE_COMMAND_SNAP = 3,
     REACH_SERVICE_COMMAND_CLOSE = 4,
-    REACH_SERVICE_COMMAND_LOWER_BELOW = 5,
-    REACH_SERVICE_COMMAND_RAISE_BATCH = 6,
+    REACH_SERVICE_COMMAND_RESTACK = 5,
+};
+
+enum reach_service_restack_flag : uint32_t
+{
+    REACH_SERVICE_RESTACK_RESTORE_TOP = 1u << 0,
 };
 
 enum reach_service_window_kind : uint32_t
@@ -60,9 +64,10 @@ struct reach_service_request
     uint32_t process_id;
     uint32_t thread_id;
     int32_t split_mode;
-    int32_t covered;
     wchar_t class_name[128];
-    uint32_t target_count;
+    uint32_t lower_count;
+    uint32_t raise_count;
+    uint32_t restack_flags;
     uint64_t targets[REACH_SERVICE_MAX_WINDOWS];
 };
 
@@ -135,6 +140,9 @@ typedef struct reach_service_win_chord
 } reach_service_win_chord;
 
 static const reach_service_win_chord REACH_SERVICE_WIN_CHORDS[] = {
+    {0x09, REACH_SERVICE_HOTKEY_TAB, REACH_UI_EVENT_WORKSPACE_PREVIOUS,
+     REACH_SERVICE_MODIFIER_SHIFT},
+    {0x09, REACH_SERVICE_HOTKEY_TAB, REACH_UI_EVENT_WORKSPACE_NEXT, 0},
     {0x44, REACH_SERVICE_HOTKEY_D, REACH_UI_EVENT_MINIMIZE_ALL, 0},
     {0x54, REACH_SERVICE_HOTKEY_T, REACH_UI_EVENT_OPEN_TERMINAL, 0},
     {0x25, REACH_SERVICE_HOTKEY_ARROW_LEFT, REACH_UI_EVENT_SNAP_LEFT, 0},

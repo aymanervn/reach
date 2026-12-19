@@ -70,9 +70,13 @@ static int32_t reach_top_bar_push_window_on_monitor(reach_rect_f32 bounds, reach
            center_y < monitor.y + monitor.height;
 }
 
-static int32_t reach_top_bar_push_window_pushable(const reach_window_snapshot *window)
+static int32_t reach_top_bar_push_window_pushable(const reach_top_bar_window_push *push,
+                                                  const reach_window_snapshot *window)
 {
-    return window->visible && !window->minimized && !window->behind_desktop && window->id != 0;
+    return push != nullptr && push->windows != nullptr && window != nullptr && window->visible &&
+           !window->minimized && !window->behind_desktop && window->id != 0 &&
+           reach_window_tracking_window_workspace(push->windows, window->id) ==
+               reach_window_tracking_active_workspace(push->windows);
 }
 
 static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
@@ -89,7 +93,7 @@ static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
         const reach_top_bar_pushed_window *pushed = &push->pushed[read];
         const reach_window_snapshot *window =
             reach_window_tracking_window_by_id(push->windows, pushed->window);
-        if (window == nullptr || !reach_top_bar_push_window_pushable(window))
+        if (window == nullptr || !reach_top_bar_push_window_pushable(push, window))
         {
             if (window != nullptr && window->visible && !window->minimized &&
                 window->behind_desktop && (int)pushed->applied_y != (int)pushed->origin.y)
@@ -129,7 +133,7 @@ static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach
          ++index)
     {
         const reach_window_snapshot *window = &windows[index];
-        if (!reach_top_bar_push_window_pushable(window) || !window->maximized)
+        if (!reach_top_bar_push_window_pushable(push, window) || !window->maximized)
         {
             continue;
         }
@@ -175,7 +179,7 @@ static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_re
          index < window_count && push->pushed_count < REACH_TOP_BAR_PUSH_MAX_WINDOWS; ++index)
     {
         const reach_window_snapshot *window = &windows[index];
-        if (!reach_top_bar_push_window_pushable(window))
+        if (!reach_top_bar_push_window_pushable(push, window))
         {
             continue;
         }
@@ -210,7 +214,7 @@ int32_t reach_top_bar_window_push_any_trespassing(const reach_top_bar_window_pus
         {
             const reach_window_snapshot *window =
                 reach_window_tracking_window_by_id(push->windows, push->pushed[index].window);
-            if (window != nullptr && reach_top_bar_push_window_pushable(window))
+            if (window != nullptr && reach_top_bar_push_window_pushable(push, window))
             {
                 return 1;
             }

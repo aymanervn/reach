@@ -163,8 +163,7 @@ reach_result reach_service_send_request(const reach_service_request *request,
     }
 
     if (request->command == REACH_SERVICE_COMMAND_ACTIVATE ||
-        request->command == REACH_SERVICE_COMMAND_LOWER_BELOW ||
-        request->command == REACH_SERVICE_COMMAND_RAISE_BATCH)
+        request->command == REACH_SERVICE_COMMAND_RESTACK)
     {
         (void)AllowSetForegroundWindow(service_process);
     }

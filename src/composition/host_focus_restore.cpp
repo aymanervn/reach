@@ -66,7 +66,9 @@ void reach_host_flush_focus_restore(reach_host *host, reach_surface_id id)
     host->focus_restore_window[id] = 0;
     host->keyboard_focus_taken[id] = 0;
     if (window == 0 || host->window_manager.ops.activate == nullptr ||
-        reach_window_tracking_window_is_offscreen(host->window_tracking, window))
+        reach_window_tracking_window_is_offscreen(host->window_tracking, window) ||
+        reach_window_tracking_window_workspace(host->window_tracking, window) !=
+            reach_window_tracking_active_workspace(host->window_tracking))
     {
         return;
     }

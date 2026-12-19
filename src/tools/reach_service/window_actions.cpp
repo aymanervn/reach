@@ -1,4 +1,5 @@
 #include "window_actions.h"
+#include "reach/protocol/reach_service_protocol.h"
 #include "../../adapters/windows/window_management/window_focus_win32.h"
 
 #include <stdio.h>
@@ -13,6 +14,76 @@ struct reach_window_action_state
     RECT rect;
     POINT min_position;
 };
+
+static LONG reach_window_management_abs_long(LONG value)
+{
+    return value < 0 ? -value : value;
+}
+
+static int32_t reach_window_management_rect_has_monitor_extent(RECT window_rect, RECT monitor_rect)
+{
+    const LONG tolerance = 2;
+    LONG window_width = window_rect.right - window_rect.left;
+    LONG window_height = window_rect.bottom - window_rect.top;
+    LONG monitor_width = monitor_rect.right - monitor_rect.left;
+    LONG monitor_height = monitor_rect.bottom - monitor_rect.top;
+    LONG center_x = window_rect.left + window_width / 2;
+    LONG center_y = window_rect.top + window_height / 2;
+    return reach_window_management_abs_long(window_width - monitor_width) <= tolerance &&
+           reach_window_management_abs_long(window_height - monitor_height) <= tolerance &&
+           center_x >= monitor_rect.left && center_x < monitor_rect.right &&
+           center_y >= monitor_rect.top && center_y < monitor_rect.bottom;
+}
+
+static int32_t reach_window_management_window_has_fullscreen_extent(HWND hwnd, RECT window_rect)
+{
+    HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    if (monitor == nullptr)
+    {
+        return 0;
+    }
+
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(monitor, &info))
+    {
+        return 0;
+    }
+
+    return reach_window_management_rect_has_monitor_extent(window_rect, info.rcMonitor);
+}
+
+static int32_t reach_window_management_is_windowed(HWND hwnd)
+{
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    int32_t has_caption = (style & WS_CAPTION) == WS_CAPTION;
+    int32_t has_windowed_frame = (style & WS_THICKFRAME) != 0 && (style & WS_POPUP) == 0;
+    return has_caption || has_windowed_frame;
+}
+
+int32_t reach_window_management_is_fullscreen(HWND hwnd)
+{
+    if (hwnd == nullptr || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+    {
+        return 0;
+    }
+
+    LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((ex_style & WS_EX_TOOLWINDOW) != 0)
+    {
+        return 0;
+    }
+
+    RECT rect = {};
+    return GetWindowRect(hwnd, &rect) &&
+           reach_window_management_window_has_fullscreen_extent(hwnd, rect);
+}
+
+int32_t reach_window_management_is_fullscreen_game(HWND hwnd)
+{
+    return reach_window_management_is_fullscreen(hwnd) && !IsZoomed(hwnd) &&
+           !reach_window_management_is_windowed(hwnd);
+}
 
 static HWND reach_window_management_activation_target(HWND hwnd)
 {
@@ -299,7 +370,7 @@ static void reach_window_management_log_position_failure(const char *action, HWN
     reach_log_error(line);
 }
 
-static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exact, int32_t covered)
+static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exact)
 {
     if (hwnd == nullptr || !IsWindow(hwnd))
     {
@@ -336,7 +407,6 @@ static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exa
         return REACH_ERROR;
     }
 
-    (void)covered;
     SetWindowPos(target, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     BringWindowToTop(target);
 
@@ -353,17 +423,12 @@ static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exa
 
 reach_result reach_window_management_activate(HWND hwnd)
 {
-    return reach_window_management_activate_impl(hwnd, 0, 0);
-}
-
-reach_result reach_window_management_activate_covered(HWND hwnd)
-{
-    return reach_window_management_activate_impl(hwnd, 0, 1);
+    return reach_window_management_activate_impl(hwnd, 0);
 }
 
 reach_result reach_window_management_activate_exact(HWND hwnd)
 {
-    return reach_window_management_activate_impl(hwnd, 1, 0);
+    return reach_window_management_activate_impl(hwnd, 1);
 }
 
 reach_result reach_window_management_activate_system_prompt(HWND hwnd)
@@ -407,163 +472,175 @@ reach_result reach_window_management_minimize(HWND hwnd)
     return REACH_ERROR;
 }
 
-reach_result reach_window_management_leave_game_to_desktop(HWND game)
+reach_result reach_window_management_restack(HWND lower_reference, const HWND *lower_windows,
+                                             size_t lower_count, const HWND *raise_windows,
+                                             size_t raise_count, uint32_t flags)
 {
-    if (game == nullptr || !IsWindow(game))
+    if (raise_count > 0 && raise_windows == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-
-    HWND desktop = GetShellWindow();
-    if (desktop == nullptr || !IsWindow(desktop) || desktop == game)
-    {
-        return REACH_ERROR;
-    }
-
-    if (!reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
-    {
-        reach_window_action_state state = reach_window_management_capture_state(game);
-        reach_window_management_log_failure("leave_game.foreground", game, &state, &state);
-        return REACH_ERROR;
-    }
-
-    reach_result result = reach_window_management_minimize(game);
-    (void)ClipCursor(nullptr);
-    return result;
-}
-
-reach_result reach_window_management_lower_below(HWND reference_window, const HWND *windows,
-                                                 size_t count)
-{
-    if (reference_window == nullptr || !IsWindow(reference_window) || windows == nullptr ||
-        count == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HWND desktop = GetShellWindow();
-    if (desktop == nullptr || !IsWindow(desktop))
-    {
-        return REACH_ERROR;
-    }
-    if (!reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
-    {
-        return REACH_ERROR;
-    }
-
-    for (size_t index = 0; index < count; ++index)
-    {
-        HWND hwnd = windows[index];
-        if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
-        {
-            continue;
-        }
-        if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
-        {
-            continue;
-        }
-        UINT flags =
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
-        if (IsHungAppWindow(hwnd))
-        {
-            flags |= SWP_ASYNCWINDOWPOS;
-        }
-        if (!SetWindowPos(hwnd, reference_window, 0, 0, 0, 0, flags))
-        {
-            DWORD error = GetLastError();
-            reach_window_management_log_position_failure("lower_below", hwnd, error);
-        }
-    }
-    return REACH_OK;
-}
-
-reach_result reach_window_management_raise_batch(const HWND *windows, size_t count)
-{
-    if (windows == nullptr || count == 0)
+    if (lower_count > 0 &&
+        (lower_windows == nullptr || lower_reference == nullptr || !IsWindow(lower_reference)))
     {
         return REACH_INVALID_ARGUMENT;
     }
 
     size_t anchor_index = 0;
     HWND anchor_hwnd = nullptr;
-    int32_t had_eligible = 0;
-    reach_result last_failure = REACH_OK;
-    for (size_t index = count; index > 0; --index)
+    int32_t raised_any = 0;
+    reach_result raise_failure = REACH_OK;
+    if (raise_count > 0)
     {
-        HWND hwnd = windows[index - 1];
-        if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+        int32_t had_eligible = 0;
+        reach_result last_failure = REACH_OK;
+        int32_t restore_top = (flags & REACH_SERVICE_RESTACK_RESTORE_TOP) != 0;
+        for (size_t index = raise_count; index > 0; --index)
         {
-            continue;
+            size_t window_index = index - 1;
+            HWND hwnd = raise_windows[window_index];
+            if (hwnd == nullptr || !IsWindow(hwnd))
+            {
+                continue;
+            }
+            int32_t topmost = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+            int32_t top_restored = restore_top && window_index == raise_count - 1;
+            if (topmost && !top_restored)
+            {
+                continue;
+            }
+            if (IsIconic(hwnd) && !top_restored)
+            {
+                continue;
+            }
+            had_eligible = 1;
+            reach_result result = reach_window_management_activate(hwnd);
+            if (result == REACH_OK)
+            {
+                raised_any = 1;
+                if (!topmost)
+                {
+                    anchor_index = window_index;
+                    anchor_hwnd = hwnd;
+                }
+                break;
+            }
+            last_failure = result;
         }
-        if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+        if (anchor_hwnd == nullptr)
         {
-            continue;
-        }
-        had_eligible = 1;
-        reach_result result = reach_window_management_activate(hwnd);
-        if (result == REACH_OK)
-        {
-            anchor_index = index - 1;
-            anchor_hwnd = hwnd;
-            break;
-        }
-        last_failure = result;
-    }
-
-    if (anchor_hwnd == nullptr)
-    {
-        return had_eligible ? last_failure : REACH_OK;
-    }
-
-    HWND insert_after = anchor_hwnd;
-    HWND activated = reach_window_management_activation_target(anchor_hwnd);
-    if (activated != nullptr && IsWindow(activated) && activated != anchor_hwnd &&
-        (GetWindowLongPtrW(activated, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
-    {
-        UINT anchor_flags =
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
-        int32_t anchor_hung = IsHungAppWindow(anchor_hwnd);
-        if (anchor_hung)
-        {
-            anchor_flags |= SWP_ASYNCWINDOWPOS;
-        }
-        BOOL anchor_ok = SetWindowPos(anchor_hwnd, activated, 0, 0, 0, 0, anchor_flags);
-        if (!anchor_ok || anchor_hung)
-        {
-            insert_after = activated;
+            raise_failure = had_eligible ? last_failure : REACH_OK;
         }
     }
 
-    for (size_t index = anchor_index; index > 0; --index)
+    if (anchor_hwnd != nullptr)
     {
-        HWND hwnd = windows[index - 1];
-        if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+        HWND insert_after = anchor_hwnd;
+        HWND activated = reach_window_management_activation_target(anchor_hwnd);
+        if (activated != nullptr && IsWindow(activated) && activated != anchor_hwnd &&
+            (GetWindowLongPtrW(activated, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
         {
-            continue;
+            UINT anchor_flags =
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
+            int32_t anchor_hung = IsHungAppWindow(anchor_hwnd);
+            if (anchor_hung)
+            {
+                anchor_flags |= SWP_ASYNCWINDOWPOS;
+            }
+            BOOL anchor_ok = SetWindowPos(anchor_hwnd, activated, 0, 0, 0, 0, anchor_flags);
+            if (!anchor_ok || anchor_hung)
+            {
+                insert_after = activated;
+            }
         }
-        if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+
+        for (size_t index = anchor_index; index > 0; --index)
         {
-            continue;
-        }
-        UINT flags =
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
-        int32_t hung = IsHungAppWindow(hwnd);
-        if (hung)
-        {
-            flags |= SWP_ASYNCWINDOWPOS;
-        }
-        if (!SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, flags))
-        {
-            DWORD error = GetLastError();
-            reach_window_management_log_position_failure("raise_batch", hwnd, error);
-            continue;
-        }
-        if (!hung)
-        {
-            insert_after = hwnd;
+            HWND hwnd = raise_windows[index - 1];
+            if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+            {
+                continue;
+            }
+            if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+            {
+                continue;
+            }
+            UINT position_flags =
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
+            int32_t hung = IsHungAppWindow(hwnd);
+            if (hung)
+            {
+                position_flags |= SWP_ASYNCWINDOWPOS;
+            }
+            if (!SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, position_flags))
+            {
+                DWORD error = GetLastError();
+                reach_window_management_log_position_failure("restack", hwnd, error);
+                continue;
+            }
+            if (!hung)
+            {
+                insert_after = hwnd;
+            }
         }
     }
 
+    int32_t lowered_any = 0;
+    if (lower_count > 0)
+    {
+        if (!raised_any)
+        {
+            HWND desktop = GetShellWindow();
+            if (desktop == nullptr || !IsWindow(desktop))
+            {
+                return REACH_ERROR;
+            }
+            if (!reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
+            {
+                return REACH_ERROR;
+            }
+        }
+        (void)ClipCursor(nullptr);
+        for (size_t index = 0; index < lower_count; ++index)
+        {
+            HWND hwnd = lower_windows[index];
+            if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+            {
+                continue;
+            }
+            if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+            {
+                if (reach_window_management_is_fullscreen_game(hwnd))
+                {
+                    reach_result minimize_result = reach_window_management_minimize(hwnd);
+                    (void)ClipCursor(nullptr);
+                    if (minimize_result == REACH_OK)
+                    {
+                        lowered_any = 1;
+                    }
+                }
+                continue;
+            }
+            UINT position_flags =
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
+            if (IsHungAppWindow(hwnd))
+            {
+                position_flags |= SWP_ASYNCWINDOWPOS;
+            }
+            if (!SetWindowPos(hwnd, lower_reference, 0, 0, 0, 0, position_flags))
+            {
+                DWORD error = GetLastError();
+                reach_window_management_log_position_failure("restack", hwnd, error);
+                continue;
+            }
+            lowered_any = 1;
+        }
+    }
+
+    if (raise_failure != REACH_OK && !lowered_any)
+    {
+        return raise_failure;
+    }
     return REACH_OK;
 }
 

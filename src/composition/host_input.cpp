@@ -23,7 +23,8 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_WINDOW_MANIPULATION_CHANGED ||
            type == REACH_UI_EVENT_APP_SWITCH_BEGIN || type == REACH_UI_EVENT_APP_SWITCH_NEXT ||
            type == REACH_UI_EVENT_APP_SWITCH_PREVIOUS || type == REACH_UI_EVENT_APP_SWITCH_COMMIT ||
-           type == REACH_UI_EVENT_APP_SWITCH_CANCEL;
+           type == REACH_UI_EVENT_APP_SWITCH_CANCEL || type == REACH_UI_EVENT_WORKSPACE_NEXT ||
+           type == REACH_UI_EVENT_WORKSPACE_PREVIOUS;
 }
 
 static int32_t reach_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
@@ -1102,6 +1103,16 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
     {
         (void)reach_host_schedule_toggle_desktop(host, nullptr);
         return REACH_OK;
+    }
+
+    if (event->type == REACH_UI_EVENT_WORKSPACE_NEXT)
+    {
+        return reach_host_step_workspace(host, 1);
+    }
+
+    if (event->type == REACH_UI_EVENT_WORKSPACE_PREVIOUS)
+    {
+        return reach_host_step_workspace(host, -1);
     }
 
     if (event->type == REACH_UI_EVENT_SNAP_LEFT)

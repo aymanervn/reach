@@ -30,10 +30,13 @@ struct reach_window_tracking
     uintptr_t focus_history[REACH_MAX_OPEN_WINDOWS];
     size_t focus_history_count;
 
+    reach_workspace_id workspaces[REACH_MAX_WORKSPACES];
+    size_t workspace_list_count;
+    reach_workspace_id next_workspace_id;
     reach_workspace_id active_workspace;
     uintptr_t workspace_windows[REACH_MAX_OPEN_WINDOWS];
     reach_workspace_id workspace_ids[REACH_MAX_OPEN_WINDOWS];
-    size_t workspace_count;
+    size_t workspace_window_count;
 };
 
 static const uint16_t *reach_window_tracking_icon_ref(const reach_window_snapshot *window)
@@ -62,8 +65,11 @@ reach_result reach_window_tracking_create(reach_window_manager_port window_manag
     service->group_ids = service->group_id_sets[0];
     service->previous_windows = service->window_sets[1];
     service->previous_group_ids = service->group_id_sets[1];
+    service->workspaces[0] = REACH_WORKSPACE_DEFAULT;
+    service->workspace_list_count = 1;
+    service->next_workspace_id = 1u;
     service->active_workspace = REACH_WORKSPACE_DEFAULT;
-    service->workspace_count = 0;
+    service->workspace_window_count = 0;
     *out_service = service;
     return REACH_OK;
 }
@@ -121,7 +127,7 @@ size_t reach_window_tracking_collect_parkable(const reach_window_tracking *servi
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized || window->behind_desktop ||
-            window->topmost)
+            (window->topmost && !window->fullscreen_game))
         {
             continue;
         }
@@ -149,12 +155,66 @@ size_t reach_window_tracking_collect_parked(const reach_window_tracking *service
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized || !window->behind_desktop ||
-            window->topmost)
+            (window->topmost && !window->fullscreen_game))
         {
             continue;
         }
         if (reach_window_tracking_window_workspace(service, window->id) !=
             service->active_workspace)
+        {
+            continue;
+        }
+        out_windows[window_count++] = window->id;
+    }
+    return window_count;
+}
+
+size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *service,
+                                                   reach_workspace_id workspace,
+                                                   uintptr_t *out_windows, size_t cap)
+{
+    if (service == nullptr || out_windows == nullptr || cap == 0)
+    {
+        return 0;
+    }
+
+    size_t window_count = 0;
+    for (size_t index = 0; index < service->open_window_count && window_count < cap; ++index)
+    {
+        const reach_window_snapshot *window = &service->open_windows[index];
+        if (window->id == 0 || !window->visible || window->minimized ||
+            (window->topmost && !window->fullscreen_game))
+        {
+            continue;
+        }
+        if (reach_window_tracking_window_workspace(service, window->id) != workspace)
+        {
+            continue;
+        }
+        out_windows[window_count++] = window->id;
+    }
+    return window_count;
+}
+
+size_t reach_window_tracking_collect_parkable_outside(const reach_window_tracking *service,
+                                                      reach_workspace_id workspace,
+                                                      uintptr_t *out_windows, size_t cap)
+{
+    if (service == nullptr || out_windows == nullptr || cap == 0)
+    {
+        return 0;
+    }
+
+    size_t window_count = 0;
+    for (size_t index = 0; index < service->open_window_count && window_count < cap; ++index)
+    {
+        const reach_window_snapshot *window = &service->open_windows[index];
+        if (window->id == 0 || !window->visible || window->minimized || window->behind_desktop ||
+            (window->topmost && !window->fullscreen_game))
+        {
+            continue;
+        }
+        if (reach_window_tracking_window_workspace(service, window->id) == workspace)
         {
             continue;
         }
@@ -417,10 +477,10 @@ static int32_t reach_window_tracking_open_window_index(const reach_window_tracki
     return 0;
 }
 
-static size_t reach_window_tracking_workspace_index(const reach_window_tracking *service,
-                                                    uintptr_t window_id)
+static size_t reach_window_tracking_window_entry_index(const reach_window_tracking *service,
+                                                       uintptr_t window_id)
 {
-    for (size_t index = 0; index < service->workspace_count; ++index)
+    for (size_t index = 0; index < service->workspace_window_count; ++index)
     {
         if (service->workspace_windows[index] == window_id)
         {
@@ -429,6 +489,9 @@ static size_t reach_window_tracking_workspace_index(const reach_window_tracking 
     }
     return REACH_MAX_OPEN_WINDOWS;
 }
+
+static void reach_window_tracking_push_focus_history_front(reach_window_tracking *service,
+                                                           uintptr_t window_id);
 
 reach_workspace_id reach_window_tracking_active_workspace(const reach_window_tracking *service)
 {
@@ -442,12 +505,170 @@ reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tra
     {
         return REACH_WORKSPACE_DEFAULT;
     }
-    size_t index = reach_window_tracking_workspace_index(service, window_id);
-    if (index < service->workspace_count)
+    size_t index = reach_window_tracking_window_entry_index(service, window_id);
+    if (index < service->workspace_window_count)
     {
         return service->workspace_ids[index];
     }
     return service->active_workspace;
+}
+
+size_t reach_window_tracking_workspace_count(const reach_window_tracking *service)
+{
+    return service != nullptr ? service->workspace_list_count : 0;
+}
+
+reach_workspace_id reach_window_tracking_workspace_at(const reach_window_tracking *service,
+                                                      size_t index)
+{
+    if (service == nullptr || index >= service->workspace_list_count)
+    {
+        return REACH_WORKSPACE_INVALID;
+    }
+    return service->workspaces[index];
+}
+
+size_t reach_window_tracking_workspace_index(const reach_window_tracking *service,
+                                             reach_workspace_id workspace)
+{
+    if (service == nullptr)
+    {
+        return SIZE_MAX;
+    }
+    for (size_t index = 0; index < service->workspace_list_count; ++index)
+    {
+        if (service->workspaces[index] == workspace)
+        {
+            return index;
+        }
+    }
+    return SIZE_MAX;
+}
+
+reach_result reach_window_tracking_create_workspace(reach_window_tracking *service,
+                                                    reach_workspace_id *out_workspace)
+{
+    if (out_workspace != nullptr)
+    {
+        *out_workspace = REACH_WORKSPACE_INVALID;
+    }
+    if (service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->workspace_list_count >= REACH_MAX_WORKSPACES)
+    {
+        return REACH_ERROR;
+    }
+    reach_workspace_id workspace = service->next_workspace_id++;
+    service->workspaces[service->workspace_list_count++] = workspace;
+    if (out_workspace != nullptr)
+    {
+        *out_workspace = workspace;
+    }
+    return REACH_OK;
+}
+
+reach_result reach_window_tracking_close_workspace(reach_window_tracking *service,
+                                                   reach_workspace_id workspace,
+                                                   reach_workspace_id *out_target_workspace)
+{
+    if (out_target_workspace != nullptr)
+    {
+        *out_target_workspace = REACH_WORKSPACE_INVALID;
+    }
+    if (service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->workspace_list_count <= 1)
+    {
+        return REACH_ERROR;
+    }
+    size_t index = reach_window_tracking_workspace_index(service, workspace);
+    if (index == SIZE_MAX)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_workspace_id neighbor =
+        index > 0 ? service->workspaces[index - 1] : service->workspaces[1];
+    for (size_t entry = 0; entry < service->workspace_window_count; ++entry)
+    {
+        if (service->workspace_ids[entry] == workspace)
+        {
+            service->workspace_ids[entry] = neighbor;
+        }
+    }
+    for (size_t shift = index; shift + 1 < service->workspace_list_count; ++shift)
+    {
+        service->workspaces[shift] = service->workspaces[shift + 1];
+    }
+    service->workspace_list_count--;
+    if (service->active_workspace == workspace)
+    {
+        service->active_workspace = neighbor;
+    }
+    if (out_target_workspace != nullptr)
+    {
+        *out_target_workspace = neighbor;
+    }
+    return REACH_OK;
+}
+
+reach_result reach_window_tracking_set_active_workspace(reach_window_tracking *service,
+                                                        reach_workspace_id workspace)
+{
+    if (service == nullptr || reach_window_tracking_workspace_index(service, workspace) == SIZE_MAX)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->active_workspace == workspace)
+    {
+        return REACH_OK;
+    }
+    reach_window_tracking_push_focus_history_front(service, service->foreground_window);
+    service->foreground_window = 0;
+    service->active_workspace = workspace;
+    return REACH_OK;
+}
+
+reach_result reach_window_tracking_move_window_to_workspace(reach_window_tracking *service,
+                                                            uintptr_t window_id,
+                                                            reach_workspace_id target_workspace)
+{
+    if (service == nullptr || window_id == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (reach_window_tracking_workspace_index(service, target_workspace) == SIZE_MAX)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    int32_t found = 0;
+    for (size_t entry = 0; entry < service->workspace_window_count; ++entry)
+    {
+        uintptr_t tracked = service->workspace_windows[entry];
+        if (tracked == window_id)
+        {
+            service->workspace_ids[entry] = target_workspace;
+            found = 1;
+            continue;
+        }
+        const reach_window_snapshot *snapshot =
+            reach_window_tracking_window_by_id(service, tracked);
+        if (snapshot != nullptr && snapshot->owner_window == window_id)
+        {
+            service->workspace_ids[entry] = target_workspace;
+        }
+    }
+    if (!found && reach_window_tracking_open_window_index(service, window_id, nullptr) &&
+        service->workspace_window_count < REACH_MAX_OPEN_WINDOWS)
+    {
+        service->workspace_windows[service->workspace_window_count] = window_id;
+        service->workspace_ids[service->workspace_window_count] = target_workspace;
+        service->workspace_window_count++;
+    }
+    return REACH_OK;
 }
 
 static void reach_window_tracking_remove_focus_history_window(reach_window_tracking *service,
@@ -651,7 +872,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
     if (connected)
     {
         size_t write = 0;
-        for (size_t index = 0; index < service->workspace_count; ++index)
+        for (size_t index = 0; index < service->workspace_window_count; ++index)
         {
             if (reach_window_tracking_open_window_index(service, service->workspace_windows[index],
                                                         nullptr))
@@ -661,32 +882,53 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                 ++write;
             }
         }
-        service->workspace_count = write;
+        service->workspace_window_count = write;
         for (size_t index = 0; index < service->open_window_count; ++index)
         {
             const reach_window_snapshot *window = &service->open_windows[index];
-            if (reach_window_tracking_workspace_index(service, window->id) <
-                service->workspace_count)
+            if (window->owner_window != 0)
             {
                 continue;
             }
-            if (service->workspace_count >= REACH_MAX_OPEN_WINDOWS)
+            if (reach_window_tracking_window_entry_index(service, window->id) <
+                service->workspace_window_count)
+            {
+                continue;
+            }
+            if (service->workspace_window_count >= REACH_MAX_OPEN_WINDOWS)
+            {
+                continue;
+            }
+            service->workspace_windows[service->workspace_window_count] = window->id;
+            service->workspace_ids[service->workspace_window_count] = service->active_workspace;
+            service->workspace_window_count++;
+        }
+        for (size_t index = 0; index < service->open_window_count; ++index)
+        {
+            const reach_window_snapshot *window = &service->open_windows[index];
+            if (window->owner_window == 0)
+            {
+                continue;
+            }
+            if (reach_window_tracking_window_entry_index(service, window->id) <
+                service->workspace_window_count)
+            {
+                continue;
+            }
+            if (service->workspace_window_count >= REACH_MAX_OPEN_WINDOWS)
             {
                 continue;
             }
             reach_workspace_id workspace = service->active_workspace;
-            if (window->owner_window != 0)
+            size_t owner_index =
+                reach_window_tracking_window_entry_index(service, window->owner_window);
+            if (owner_index < service->workspace_window_count)
             {
-                size_t owner_index =
-                    reach_window_tracking_workspace_index(service, window->owner_window);
-                if (owner_index < service->workspace_count)
-                {
-                    workspace = service->workspace_ids[owner_index];
-                }
+                workspace = service->workspace_ids[owner_index];
             }
-            service->workspace_windows[service->workspace_count] = window->id;
-            service->workspace_ids[service->workspace_count] = workspace;
-            service->workspace_count++;
+            service->workspace_windows[service->workspace_window_count] = window->id;
+            service->workspace_ids[service->workspace_window_count] = workspace;
+            service->workspace_window_count++;
         }
     }
 

@@ -41,6 +41,18 @@ extern "C"
         reach_point_f32 position;
     } reach_window_move;
 
+#define REACH_WINDOW_RESTACK_RESTORE_TOP (1u << 0)
+
+    typedef struct reach_window_restack_request
+    {
+        reach_window_id lower_reference;
+        const reach_window_id *lower_windows;
+        size_t lower_count;
+        const reach_window_id *raise_windows;
+        size_t raise_count;
+        uint32_t flags;
+    } reach_window_restack_request;
+
     typedef struct reach_window_manager_ops
     {
         reach_result (*start)(reach_window_manager *manager);
@@ -63,13 +75,10 @@ extern "C"
         int32_t (*privileged_control_available)(const reach_window_manager *manager);
         reach_result (*start_privileged_control)(reach_window_manager *manager);
         reach_result (*activate)(reach_window_manager *manager, reach_window_id window_id);
-        reach_result (*activate_covered)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*minimize)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*close)(reach_window_manager *manager, reach_window_id window_id);
-        reach_result (*lower_below)(reach_window_manager *manager, uint64_t reference_window,
-                                    const uint64_t *windows, size_t count);
-        reach_result (*raise_batch)(reach_window_manager *manager, const uint64_t *windows,
-                                    size_t count);
+        reach_result (*restack)(reach_window_manager *manager,
+                                const reach_window_restack_request *request);
         void (*destroy)(reach_window_manager *manager);
         int32_t (*is_foreground)(const reach_window_manager *manager, reach_window_id window);
     } reach_window_manager_ops;

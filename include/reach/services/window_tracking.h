@@ -56,6 +56,26 @@ extern "C"
     reach_workspace_id reach_window_tracking_active_workspace(const reach_window_tracking *service);
     reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tracking *service,
                                                               uintptr_t window_id);
+    size_t reach_window_tracking_workspace_count(const reach_window_tracking *service);
+    reach_workspace_id reach_window_tracking_workspace_at(const reach_window_tracking *service,
+                                                          size_t index);
+    size_t reach_window_tracking_workspace_index(const reach_window_tracking *service,
+                                                 reach_workspace_id workspace);
+    reach_result reach_window_tracking_create_workspace(reach_window_tracking *service,
+                                                        reach_workspace_id *out_workspace);
+    reach_result reach_window_tracking_close_workspace(reach_window_tracking *service,
+                                                       reach_workspace_id workspace,
+                                                       reach_workspace_id *out_target_workspace);
+    reach_result reach_window_tracking_set_active_workspace(reach_window_tracking *service,
+                                                            reach_workspace_id workspace);
+    reach_result reach_window_tracking_move_window_to_workspace(
+        reach_window_tracking *service, uintptr_t window_id, reach_workspace_id target_workspace);
+    size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *service,
+                                                       reach_workspace_id workspace,
+                                                       uintptr_t *out_windows, size_t cap);
+    size_t reach_window_tracking_collect_parkable_outside(const reach_window_tracking *service,
+                                                          reach_workspace_id workspace,
+                                                          uintptr_t *out_windows, size_t cap);
     int32_t reach_window_tracking_any_trespassing(const reach_window_tracking *service,
                                                   reach_rect_f32 monitor_bounds,
                                                   reach_rect_f32 protected_band,

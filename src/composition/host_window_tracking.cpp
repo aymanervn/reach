@@ -323,6 +323,23 @@ void reach_host_apply_foreground_change(reach_host *host)
     {
         return;
     }
+    const reach_window_snapshot *tracked =
+        reach_window_tracking_window_by_id(host->window_tracking, foreground);
+    if (tracked != nullptr && (!tracked->topmost || tracked->fullscreen_game))
+    {
+        reach_workspace_id active = reach_window_tracking_active_workspace(host->window_tracking);
+        reach_workspace_id workspace =
+            reach_window_tracking_window_workspace(host->window_tracking, foreground);
+        if (workspace != active)
+        {
+            if (host->pending_restack_count > 0)
+            {
+                return;
+            }
+            (void)reach_host_switch_workspace(host, workspace, foreground, 0, nullptr);
+            return;
+        }
+    }
     if (foreground != reach_window_tracking_current_foreground(host->window_tracking))
     {
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);

@@ -15,7 +15,8 @@ typedef enum reach_switcher_action_type
     REACH_SWITCHER_ACTION_OPENED,
     REACH_SWITCHER_ACTION_CHANGED,
     REACH_SWITCHER_ACTION_CLOSED,
-    REACH_SWITCHER_ACTION_COMMITTED
+    REACH_SWITCHER_ACTION_COMMITTED,
+    REACH_SWITCHER_ACTION_SHOW_DESKTOP
 } reach_switcher_action_type;
 
 typedef struct reach_switcher_action
@@ -26,6 +27,7 @@ typedef struct reach_switcher_action
 
 typedef struct reach_switcher_window_context
 {
+    const reach_window_tracking *windows;
     const reach_window_snapshot *open_windows;
     size_t open_window_count;
     uintptr_t foreground_window;
@@ -74,6 +76,7 @@ static reach_switcher_window_context reach_switcher_service_context(reach_switch
 {
     reach_switcher_window_context ctx = {};
     reach_window_tracking *windows = switcher != nullptr ? switcher->windows : nullptr;
+    ctx.windows = windows;
     ctx.open_windows = reach_window_tracking_windows(windows);
     ctx.open_window_count = reach_window_tracking_window_count(windows);
     ctx.foreground_window = reach_window_tracking_foreground(windows);
@@ -206,7 +209,8 @@ static void reach_switcher_apply_action(reach_switcher *switcher, reach_switcher
         ++switcher->preview_generation;
     }
     else if (switcher != nullptr && (action.type == REACH_SWITCHER_ACTION_CLOSED ||
-                                     action.type == REACH_SWITCHER_ACTION_COMMITTED))
+                                     action.type == REACH_SWITCHER_ACTION_COMMITTED ||
+                                     action.type == REACH_SWITCHER_ACTION_SHOW_DESKTOP))
     {
         (void)reach_feature_transition_set_open(&switcher->surface_transition, 0);
         ++switcher->preview_generation;
@@ -226,6 +230,12 @@ static void reach_switcher_apply_action(reach_switcher *switcher, reach_switcher
         out->request_update = 1;
         out->action.kind = REACH_FEATURE_ACTION_ACTIVATE_WINDOW;
         out->action.window = action.window;
+        break;
+    case REACH_SWITCHER_ACTION_SHOW_DESKTOP:
+        out->handled = 1;
+        out->redraw = 1;
+        out->request_update = 1;
+        out->action.kind = REACH_FEATURE_ACTION_MINIMIZE_ALL_WINDOWS;
         break;
     case REACH_SWITCHER_ACTION_NONE:
     default:
@@ -253,6 +263,7 @@ int32_t reach_switcher_set_open(reach_switcher *switcher, int32_t open)
         return 0;
     }
     switcher->state.open = 0;
+    switcher->state.fse_bypass_active = 0;
     (void)reach_feature_transition_set_open(&switcher->surface_transition, 0);
     ++switcher->preview_generation;
     return 1;
@@ -306,6 +317,7 @@ reach_result reach_switcher_create(reach_switcher **out_switcher)
     }
     reach_feature_transition_init(&switcher->surface_transition,
                                   REACH_FEATURE_TRANSITION_FROM_BELOW);
+    switcher->state.fse_bypass_active = 0;
     *out_switcher = switcher;
     return REACH_OK;
 }
@@ -383,6 +395,17 @@ static void reach_switcher_append_ring_window(reach_switcher_state *state,
     {
         return;
     }
+    if (ctx->windows != nullptr &&
+        reach_window_tracking_window_workspace(ctx->windows, window_id) !=
+            reach_window_tracking_active_workspace(ctx->windows))
+    {
+        const reach_window_snapshot *window =
+            reach_window_tracking_window_by_id(ctx->windows, window_id);
+        if (window == nullptr || !window->topmost || window->fullscreen_game)
+        {
+            return;
+        }
+    }
     state->windows[state->window_count++] = window_id;
 }
 
@@ -424,10 +447,68 @@ reach_switcher_handle_event_with_context(reach_switcher *switcher, const reach_u
     if (event->type == REACH_UI_EVENT_APP_SWITCH_BEGIN)
     {
         reach_switcher_rebuild_ring(state, ctx);
+        size_t foreground_index = 0;
+        int32_t dxgi_fullscreen =
+            ctx->foreground_window != 0 &&
+            reach_switcher_ctx_open_index(ctx, ctx->foreground_window, &foreground_index) &&
+            ctx->open_windows[foreground_index].fullscreen_game != 0 &&
+            ctx->open_windows[foreground_index].topmost != 0;
+        if (dxgi_fullscreen)
+        {
+            state->open = 0;
+            state->fse_bypass_active = 1;
+            if (state->window_count > 1)
+            {
+                state->selected_index = 1;
+                action.type = REACH_SWITCHER_ACTION_COMMITTED;
+                action.window = state->windows[1];
+                return action;
+            }
+            state->selected_index = 0;
+            action.type = REACH_SWITCHER_ACTION_SHOW_DESKTOP;
+            return action;
+        }
+        state->fse_bypass_active = 0;
         state->open = state->window_count > 0 ? 1 : 0;
         state->selected_index = state->window_count > 1 ? 1 : 0;
         reach_switcher_reset_width_animation(switcher);
         action.type = state->open ? REACH_SWITCHER_ACTION_OPENED : REACH_SWITCHER_ACTION_CLOSED;
+        return action;
+    }
+
+    if (!state->open && state->fse_bypass_active &&
+        (event->type == REACH_UI_EVENT_APP_SWITCH_NEXT ||
+         event->type == REACH_UI_EVENT_APP_SWITCH_PREVIOUS))
+    {
+        state->fse_bypass_active = 0;
+        if (state->window_count == 0)
+        {
+            action.type = REACH_SWITCHER_ACTION_NONE;
+            return action;
+        }
+        state->open = 1;
+        if (event->type == REACH_UI_EVENT_APP_SWITCH_NEXT)
+        {
+            state->selected_index = (state->selected_index + 1) % state->window_count;
+        }
+        else
+        {
+            state->selected_index =
+                state->selected_index == 0 ? state->window_count - 1 : state->selected_index - 1;
+        }
+        reach_switcher_reset_width_animation(switcher);
+        action.type = REACH_SWITCHER_ACTION_OPENED;
+        return action;
+    }
+
+    if (!state->open && state->fse_bypass_active &&
+        (event->type == REACH_UI_EVENT_APP_SWITCH_COMMIT ||
+         event->type == REACH_UI_EVENT_APP_SWITCH_CANCEL))
+    {
+        state->fse_bypass_active = 0;
+        state->window_count = 0;
+        state->selected_index = 0;
+        action.type = REACH_SWITCHER_ACTION_NONE;
         return action;
     }
 
@@ -454,6 +535,7 @@ reach_switcher_handle_event_with_context(reach_switcher *switcher, const reach_u
     if (event->type == REACH_UI_EVENT_APP_SWITCH_CANCEL)
     {
         state->open = 0;
+        state->fse_bypass_active = 0;
         action.type = REACH_SWITCHER_ACTION_CLOSED;
         return action;
     }
@@ -466,6 +548,7 @@ reach_switcher_handle_event_with_context(reach_switcher *switcher, const reach_u
             window = state->windows[state->selected_index];
         }
         state->open = 0;
+        state->fse_bypass_active = 0;
         action.type = REACH_SWITCHER_ACTION_COMMITTED;
         action.window = window;
         return action;
@@ -500,6 +583,7 @@ reach_switcher_sync_windows_with_context(reach_switcher *switcher,
     if (state->window_count == 0)
     {
         state->open = 0;
+        state->fse_bypass_active = 0;
         state->selected_index = 0;
         reach_switcher_reset_width_animation(switcher);
         action.type = REACH_SWITCHER_ACTION_CLOSED;
@@ -765,6 +849,7 @@ void reach_switcher_force_close(reach_switcher *switcher)
 
     reach_switcher_state *state = &switcher->state;
     state->open = 0;
+    state->fse_bypass_active = 0;
     state->selected_index = 0;
     reach_feature_transition_reset(&switcher->surface_transition);
     reach_switcher_reset_width_animation(switcher);

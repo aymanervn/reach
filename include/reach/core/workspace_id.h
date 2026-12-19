@@ -11,6 +11,7 @@ extern "C"
     typedef uint32_t reach_workspace_id;
 
 #define REACH_WORKSPACE_DEFAULT 0u
+#define REACH_WORKSPACE_INVALID UINT32_MAX
 
 #ifdef __cplusplus
 }

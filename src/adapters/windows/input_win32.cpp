@@ -415,6 +415,12 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
                 shift_down ? REACH_UI_EVENT_APP_SWITCH_PREVIOUS : REACH_UI_EVENT_APP_SWITCH_NEXT;
             reach_input_post_ui_event(source, direction, 0);
         }
+        else if ((record->modifiers &
+                  (REACH_SERVICE_MODIFIER_LEFT_WIN | REACH_SERVICE_MODIFIER_RIGHT_WIN)) != 0 &&
+                 source->switch_owner == REACH_INPUT_SWITCH_OWNER_NONE)
+        {
+            reach_input_post_win_chord_event(source, record);
+        }
         break;
     case REACH_SERVICE_HOTKEY_ESCAPE:
         if (pressed && source->switch_owner != REACH_INPUT_SWITCH_OWNER_NONE)
