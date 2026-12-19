@@ -962,6 +962,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
         reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
                                                    REACH_WALLPAPER_TONE_SUSPEND_SESSION_LOCKED, 0);
         reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
+        reach_night_light_service_reapply(host->night_light_service);
         return REACH_OK;
     }
 
@@ -1043,6 +1044,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
         }
         reach_host_invalidate_display_geometry(host);
         reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
+        reach_night_light_service_reapply(host->night_light_service);
         return REACH_OK;
     }
 

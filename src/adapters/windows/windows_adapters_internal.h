@@ -8,6 +8,7 @@
 #include "reach/ports/bluetooth.h"
 #include "reach/ports/clock.h"
 #include "reach/ports/config_store.h"
+#include "reach/ports/display_tint.h"
 #include "reach/ports/image_loader.h"
 #include "reach/ports/screen_capture.h"
 #include "reach/ports/wallpaper_luminance.h"
@@ -150,6 +151,7 @@ extern "C"
     void reach_windows_render_device_hint(reach_render_device_hint hint);
     reach_result reach_windows_create_monitor_list(reach_monitor_port *out_port);
     reach_result reach_windows_create_user_account(reach_user_account_port *out_port);
+    reach_result reach_windows_create_display_tint(reach_display_tint_port *out_port);
     reach_result reach_windows_default_config_path(uint16_t *path, uint32_t path_count);
     reach_result reach_windows_create_startup_apps(reach_startup_apps_port *out_port);
     reach_result reach_windows_create_installed_apps(reach_installed_apps_port *out_port);

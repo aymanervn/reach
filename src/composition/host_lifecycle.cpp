@@ -321,6 +321,7 @@ static void reach_host_cleanup(reach_host *host)
     reach_wifi_service_stop(host->wifi_service);
     reach_bluetooth_service_stop(host->bluetooth_service);
     reach_profile_service_stop(host->profile_service);
+    reach_night_light_service_stop(host->night_light_service);
     reach_recycle_bin_stop(host->recycle_bin);
     reach_system_stats_stop(host->system_stats);
     reach_host_clear_interfeature_routes(host);
@@ -337,6 +338,8 @@ static void reach_host_cleanup(reach_host *host)
     }
     reach_profile_service_destroy(host->profile_service);
     host->profile_service = nullptr;
+    reach_night_light_service_destroy(host->night_light_service);
+    host->night_light_service = nullptr;
     reach_recycle_bin_destroy(host->recycle_bin);
     host->recycle_bin = nullptr;
     if (host->image_loader.ops.destroy != nullptr)
@@ -695,6 +698,13 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         {
             dependencies->user_account.ops.destroy(dependencies->user_account.account);
         }
+        result = REACH_ERROR;
+    }
+    host->night_light_service = nullptr;
+    if (reach_night_light_service_create(dependencies->display_tint,
+                                         reach_host_on_system_status_ready_any_thread, host,
+                                         &host->night_light_service) != REACH_OK)
+    {
         result = REACH_ERROR;
     }
     host->system_stats = nullptr;

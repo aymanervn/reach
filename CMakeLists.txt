@@ -126,6 +126,7 @@ add_library(reach_services STATIC
     src/services/config.cpp
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
+    src/services/night_light.cpp
     src/services/now_playing.cpp
     src/services/file_open.cpp
     src/services/wallpaper_tone.cpp
@@ -341,6 +342,8 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/wifi_wlanapi.cpp
     src/adapters/windows/bluetooth_winrt.cpp
     src/adapters/windows/clock_win32.cpp
+    src/adapters/windows/display_color_win32.cpp
+    src/adapters/windows/display_tint_win32.cpp
     src/adapters/windows/system_stats_win32.cpp
     src/adapters/windows/image_loader_win32.cpp
     src/adapters/windows/screen_capture_win32.cpp

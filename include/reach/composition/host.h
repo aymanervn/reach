@@ -10,6 +10,7 @@
 #include "reach/ports/explorer_service.h"
 #include "reach/ports/icon_provider.h"
 #include "reach/ports/clock.h"
+#include "reach/ports/display_tint.h"
 #include "reach/ports/input_language.h"
 #include "reach/ports/system_stats.h"
 #include "reach/ports/terminal_launcher.h"
@@ -95,6 +96,7 @@ extern "C"
         reach_wifi_port wifi;
         reach_bluetooth_port bluetooth;
         reach_user_account_port user_account;
+        reach_display_tint_port display_tint;
         reach_media_controls_port media_controls;
         reach_clipboard_port clipboard;
         reach_file_handlers_port file_handlers;

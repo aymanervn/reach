@@ -22,6 +22,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/file_open.h"
+#include "reach/services/night_light.h"
 #include "reach/services/now_playing.h"
 #include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
@@ -782,6 +783,7 @@ struct reach_host
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
     reach_profile_service *profile_service;
+    reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
     reach_system_stats *system_stats;
     reach_popup_capture_port popup_capture;
