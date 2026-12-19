@@ -33,6 +33,7 @@ Open items only.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
 - Game mode skips releasing retired resources (`reach_host_update` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
+- The documented Ninja build fails to link the programs that embed a manifest (`mt.exe` c10100a7) with CMake 3.31.6 and MSVC 19.44, because Debug links incrementally; `-DCMAKE_EXE_LINKER_FLAGS_DEBUG="/debug /INCREMENTAL:NO"` avoids it (measured 2026-12-19).
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
 - Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
