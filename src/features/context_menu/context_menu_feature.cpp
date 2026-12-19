@@ -3,6 +3,8 @@
 #include <math.h>
 #include <new>
 
+static const double reach_context_menu_reset_confirm_delay_seconds = 0.5;
+
 void reach_context_menu_build_power_commands(uint32_t *out_commands, uint32_t *out_icon_ids,
                                              size_t *out_count)
 {
@@ -24,12 +26,14 @@ void reach_context_menu_build_power_commands(uint32_t *out_commands, uint32_t *o
         REACH_CONTEXT_MENU_COMMAND_POWER_SHUTDOWN,
         REACH_CONTEXT_MENU_COMMAND_POWER_LOCK,
         REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT,
+        REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER,
     };
     static const uint32_t icons[] = {
         REACH_VECTOR_ICON_INFO,     REACH_VECTOR_ICON_ACTIVITY, REACH_VECTOR_ICON_CHIP,
         REACH_VECTOR_ICON_SETTINGS, REACH_VECTOR_ICON_SLIDERS,  REACH_VECTOR_ICON_BRACES,
         REACH_VECTOR_ICON_LAYERS,   REACH_VECTOR_ICON_SLEEP,    REACH_VECTOR_ICON_RESTART,
         REACH_VECTOR_ICON_SHUTDOWN, REACH_VECTOR_ICON_LOCK,     REACH_VECTOR_ICON_SIGN_OUT,
+        REACH_VECTOR_ICON_RETURN,
     };
     size_t count = sizeof(commands) / sizeof(commands[0]);
     for (size_t index = 0; index < count; ++index)
@@ -88,6 +92,10 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT)
     {
         return (const uint16_t *)L"Sign out";
+    }
+    if (command == REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER)
+    {
+        return (const uint16_t *)L"Reset to Explorer\x2026";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SYSTEM_INFORMATION)
     {
@@ -319,6 +327,8 @@ static void reach_context_menu_present(reach_context_menu *menu,
     reach_context_menu_load_motion_specs(menu, ctx->theme);
     reach_context_menu_anchor_presentation(menu);
     menu->state.open = 1;
+    menu->reset_armed = 0;
+    menu->reset_press_confirms = 0;
     (void)reach_feature_transition_set_open(&menu->popup_transition, 1);
 }
 
@@ -845,6 +855,20 @@ static void reach_context_menu_apply_pressable_result(const reach_pressable_resu
     out->sync_pointer_subscriptions = result->sync_pointer_subscriptions;
 }
 
+static int32_t reach_context_menu_confirm_reset(reach_context_menu *menu)
+{
+    if (menu->reset_press_confirms)
+    {
+        return 1;
+    }
+    if (!menu->reset_armed)
+    {
+        menu->reset_armed = 1;
+        menu->reset_armed_seconds = reach_motion_now_seconds();
+    }
+    return 0;
+}
+
 static void reach_context_menu_capsule_handle_pointer(void *capsule,
                                                       const reach_pointer_event *event,
                                                       reach_capsule_pointer_result *out)
@@ -903,6 +927,9 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
         reach_pressable_press(&menu->pressable, event->button, target,
                               REACH_PRESSABLE_FEEDBACK_NONE, nullptr, &result);
         reach_context_menu_apply_pressable_result(&result, out);
+        menu->reset_press_confirms =
+            menu->reset_armed && reach_motion_now_seconds() - menu->reset_armed_seconds >=
+                                     reach_context_menu_reset_confirm_delay_seconds;
         if (result.capture == 1)
         {
             menu->pressable_identity = event->button == REACH_POINTER_BUTTON_PRIMARY
@@ -993,6 +1020,11 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
             {
                 out->action.kind = REACH_FEATURE_ACTION_FOCUS_WINDOW;
             }
+        }
+        else if (menu->state.item_commands[index] == REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER &&
+                 !reach_context_menu_confirm_reset(menu))
+        {
+            out->redraw = 1;
         }
         else
         {

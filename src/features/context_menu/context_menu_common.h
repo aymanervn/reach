@@ -15,6 +15,7 @@ typedef struct reach_context_menu_render_input
     const uint32_t *item_icon_ids;
     size_t item_count;
     size_t hovered_index;
+    int32_t reset_armed;
     float notch_center_x;
     int32_t notch_side;
     int32_t top_bar_dropdown;
@@ -126,6 +127,9 @@ struct reach_context_menu
     reach_feature_transition popup_transition;
     reach_pressable pressable;
     uint64_t pressable_identity;
+    int32_t reset_armed;
+    int32_t reset_press_confirms;
+    double reset_armed_seconds;
     reach_menu_request request;
     uintptr_t request_windows[REACH_MENU_MAX_WINDOWS];
     float hover_margin;
@@ -173,6 +177,8 @@ static inline int32_t reach_context_menu_command_group(uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_POWER_LOCK:
     case REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT:
         return 4;
+    case REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER:
+        return 5;
     default:
         return 0;
     }

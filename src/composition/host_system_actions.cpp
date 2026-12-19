@@ -230,6 +230,10 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
         return host->power_session.ops.sign_out != nullptr
                    ? host->power_session.ops.sign_out(host->power_session.session)
                    : REACH_ERROR;
+    case REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER:
+        return host->power_session.ops.reset_to_explorer != nullptr
+                   ? host->power_session.ops.reset_to_explorer(host->power_session.session)
+                   : REACH_ERROR;
     default:
     {
         reach_feature_notification notification = {};

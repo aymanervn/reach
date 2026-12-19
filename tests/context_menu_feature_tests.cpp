@@ -116,13 +116,15 @@ static void test_power_commands_and_text(void)
     size_t count = 0;
     reach_context_menu_build_power_commands(commands, icons, &count);
 
-    expect_true(count == 12, "power menu exposes twelve commands");
+    expect_true(count == 13, "power menu exposes thirteen commands");
     expect_true(commands[0] == REACH_CONTEXT_MENU_COMMAND_SYSTEM_INFORMATION,
                 "system information is first command");
     expect_true(commands[9] == REACH_CONTEXT_MENU_COMMAND_POWER_SHUTDOWN,
                 "shutdown command is tenth");
     expect_true(commands[11] == REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT,
-                "sign out is the last command");
+                "sign out command is twelfth");
+    expect_true(commands[12] == REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER,
+                "reset to Explorer is the last command");
     expect_true(icons[0] == REACH_VECTOR_ICON_INFO, "system information has info icon");
     expect_true(icons[11] == REACH_VECTOR_ICON_SIGN_OUT, "sign out command has sign out icon");
     expect_true(reach_test_utf16_equals_ascii(reach_context_menu_command_text(commands[0]),
@@ -133,6 +135,97 @@ static void test_power_commands_and_text(void)
         "sign out command text is stable");
     expect_true(reach_test_utf16_equals_ascii(reach_context_menu_command_text(0), ""),
                 "unknown command text is empty");
+}
+
+static reach_capsule_pointer_result click_command(reach_context_menu *menu, uint32_t command,
+                                                  double hold_seconds = 0.0)
+{
+    const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
+    size_t index = 0;
+    while (index < state->item_count && state->item_commands[index] != command)
+        ++index;
+    expect_true(index < state->item_count, "the clicked command is in the menu");
+
+    reach_pointer_event pointer = {};
+    pointer.coordinate_space = REACH_POINTER_COORDINATE_SURFACE_LOCAL;
+    pointer.surface_relation = REACH_POINTER_SURFACE_INSIDE;
+    pointer.button = REACH_POINTER_BUTTON_PRIMARY;
+    pointer.x = (int32_t)(state->item_slots[index].x + state->item_slots[index].width * 0.5f);
+    pointer.y = (int32_t)(state->item_slots[index].y + state->item_slots[index].height * 0.5f);
+    reach_capsule_pointer_result result = {};
+    pointer.kind = REACH_POINTER_EVENT_DOWN;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    reach_test_motion_clock_advance(hold_seconds);
+    pointer.kind = REACH_POINTER_EVENT_UP;
+    reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
+    return result;
+}
+
+static int32_t menu_shows_text(reach_context_menu *menu, const char *text)
+{
+    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_context_menu_render_context ctx = {};
+    ctx.theme = reach_theme_default();
+    ctx.dpi_scale = 1.0f;
+    (void)reach_context_menu_append_render_commands(menu, &ctx, buffer.get());
+    for (size_t index = 0; index < buffer->count; ++index)
+        if (buffer->commands[index].type == REACH_RENDER_COMMAND_TEXT &&
+            reach_test_utf16_equals_ascii(buffer->commands[index].text, text))
+            return 1;
+    return 0;
+}
+
+static void test_reset_to_explorer_needs_two_separate_clicks(void)
+{
+    const uint32_t reset = REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER;
+    reach_context_menu *menu = nullptr;
+    expect_true(reach_context_menu_create(&menu) == REACH_OK, "context menu is created for reset");
+    reach_context_menu_open_context ctx = {};
+    ctx.theme = reach_theme_default();
+    ctx.dpi_scale = 1.0f;
+    ctx.anchored = 1;
+    ctx.anchor_button = {8.0f, 8.0f, 32.0f, 24.0f};
+    ctx.bar_edge_y = 40.0f;
+    ctx.drop_direction = REACH_POPUP_DROP_DOWN;
+    ctx.monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};
+    reach_context_menu_open_power(menu, &ctx);
+
+    reach_capsule_pointer_result result = click_command(menu, reset);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_NONE && result.action.flags == 0,
+                "one click never runs the reset or closes the menu");
+    expect_true(result.redraw && menu_shows_text(menu, "Click again to reset"),
+                "the first click asks for a second one");
+
+    result = click_command(menu, reset);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_NONE,
+                "a fast double click never runs the reset");
+
+    reach_test_motion_clock_advance(0.4);
+    result = click_command(menu, reset, 0.2);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_NONE,
+                "a second press that starts too early never runs the reset");
+
+    reach_test_motion_clock_advance(0.6);
+    result = click_command(menu, reset);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_EXECUTE_MENU_COMMAND &&
+                    result.action.id == reset,
+                "a separate second click runs the reset");
+
+    (void)reach_context_menu_set_open(menu, 0);
+    reach_context_menu_open_power(menu, &ctx);
+    reach_test_motion_clock_advance(0.6);
+    expect_true(!menu_shows_text(menu, "Click again to reset"),
+                "reopening the menu shows the unarmed row");
+    result = click_command(menu, reset);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_NONE,
+                "reopening the menu disarms the reset");
+
+    reach_test_motion_clock_advance(0.6);
+    result = click_command(menu, REACH_CONTEXT_MENU_COMMAND_POWER_LOCK);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_EXECUTE_MENU_COMMAND &&
+                    result.action.id == REACH_CONTEXT_MENU_COMMAND_POWER_LOCK,
+                "an armed reset leaves the other rows alone");
+    reach_context_menu_destroy(menu);
 }
 
 static void test_window_list_remove(void)
@@ -1269,6 +1362,7 @@ int main(void)
     test_window_list_holds_the_pointer_across_the_gap();
     test_menu_commands_execute_only_from_the_published_snapshot();
     test_power_commands_and_text();
+    test_reset_to_explorer_needs_two_separate_clicks();
     test_window_list_remove();
     test_preview_row_fits_every_window_across_dpi();
     test_preview_membership_refresh_and_reanchor();

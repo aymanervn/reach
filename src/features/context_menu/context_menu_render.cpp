@@ -61,14 +61,16 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
             (void)reach_ui_separator_render(out_commands, reach_render_pixel_aligned_rect(line),
                                             separator);
         }
-        reach_color foreground = input->theme->text.primary;
+        int32_t armed = input->reset_armed &&
+                        input->item_commands[index] == REACH_CONTEXT_MENU_COMMAND_RESET_TO_EXPLORER;
+        reach_color foreground = armed ? input->theme->on_color : input->theme->text.primary;
 
-        if (input->hovered_index == index)
+        if (armed || input->hovered_index == index)
         {
             command = {};
             command.type = REACH_RENDER_COMMAND_RECT;
             command.rect = item;
-            command.color = input->theme->accent.selection;
+            command.color = armed ? input->theme->danger : input->theme->accent.selection;
             command.radius = hover_radius;
             reach_render_command_buffer_push(out_commands, &command);
         }
@@ -104,7 +106,8 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         command.text_alignment = input->text_alignment_leading;
         command.text_ellipsis = 1;
         reach_copy_utf16(command.text, 260,
-                         reach_context_menu_command_text(input->item_commands[index]));
+                         armed ? (const uint16_t *)L"Click again to reset"
+                               : reach_context_menu_command_text(input->item_commands[index]));
         reach_render_command_buffer_push(out_commands, &command);
 
         reach_context_menu_shortcut shortcut = {};
@@ -214,6 +217,7 @@ reach_result reach_context_menu_append_render_commands(reach_context_menu *menu,
     input.item_icon_ids = state->item_icon_ids;
     input.item_count = state->item_count;
     input.hovered_index = state->hovered_index;
+    input.reset_armed = menu->reset_armed;
     input.notch_center_x = state->notch_anchor_x - state->bounds.x;
     input.notch_side = reach_popup_notch_side(state->drop_direction);
     input.top_bar_dropdown = state->power_open;

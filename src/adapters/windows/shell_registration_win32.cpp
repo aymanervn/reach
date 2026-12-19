@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 
 #include <cwchar>
 
@@ -265,6 +266,32 @@ reach_result reach_windows_shell_launch_explorer(void)
     info.nShow = SW_SHOWNORMAL;
 
     return ShellExecuteExW(&info) ? REACH_OK : REACH_ERROR;
+}
+
+reach_result reach_windows_shell_start_reset(void)
+{
+    wchar_t reachctl[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, reachctl, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(reachctl) ||
+        !PathAppendW(reachctl, L"reachctl.exe"))
+    {
+        return REACH_ERROR;
+    }
+
+    wchar_t command_line[MAX_PATH + 32] = {};
+    swprintf_s(command_line, L"\"%ls\" --reset --dialog", reachctl);
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(reachctl, command_line, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &startup, &process))
+    {
+        reach_log_error("reset could not start reachctl");
+        return REACH_ERROR;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return REACH_OK;
 }
 
 int32_t reach_windows_other_shell_running(void)
