@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "open_with_dialog_win32.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/adapters/windows/shell_session.h"
@@ -43,6 +44,8 @@ struct reach_desktop_host
 };
 
 static std::atomic<DWORD> g_desktop_host_compat_thread_id{0};
+static HWINEVENTHOOK g_open_with_location_hook = nullptr;
+static HWND g_open_with_dialog = nullptr;
 
 // WORKAROUND: DWM draws host backdrop brushes black until WNF_IMSN_TRANSPARENCYPOLICY is 1, and
 // only Explorer's immersive shell publishes it.
@@ -457,8 +460,7 @@ static void reach_desktop_host_virtual_screen(int *out_x, int *out_y, int *out_w
     }
 }
 
-static int32_t reach_desktop_host_process_basename_matches(HWND hwnd, const wchar_t *name_a,
-                                                           const wchar_t *name_b)
+static int32_t reach_desktop_host_process_path(HWND hwnd, wchar_t *path, DWORD path_count)
 {
     DWORD process_id = 0;
     GetWindowThreadProcessId(hwnd, &process_id);
@@ -473,11 +475,16 @@ static int32_t reach_desktop_host_process_basename_matches(HWND hwnd, const wcha
         return 0;
     }
 
-    wchar_t path[512] = {};
-    DWORD path_count = 512;
     BOOL ok = QueryFullProcessImageNameW(process, 0, path, &path_count);
     CloseHandle(process);
-    if (!ok || path[0] == 0)
+    return ok && path[0] != 0;
+}
+
+static int32_t reach_desktop_host_process_basename_matches(HWND hwnd, const wchar_t *name_a,
+                                                           const wchar_t *name_b)
+{
+    wchar_t path[512] = {};
+    if (!reach_desktop_host_process_path(hwnd, path, 512))
     {
         return 0;
     }
@@ -512,28 +519,50 @@ static int32_t reach_desktop_host_is_wallpaper_engine_child(HWND hwnd)
                                                        L"wallpaper64.exe");
 }
 
-static void CALLBACK reach_desktop_host_winevent_proc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
-                                                      LONG object_id, LONG child_id,
-                                                      DWORD event_thread, DWORD event_time)
+static int32_t reach_desktop_host_is_open_with_dialog(HWND hwnd)
 {
-    (void)hook;
-    (void)hwnd;
-    (void)child_id;
-    (void)event_thread;
-    (void)event_time;
+    wchar_t class_name[32] = {};
+    if (GetClassNameW(hwnd, class_name, 32) == 0 ||
+        !reach_open_with_dialog_class_matches(class_name))
+    {
+        return 0;
+    }
 
-    if (object_id != OBJID_WINDOW)
+    wchar_t path[512] = {};
+    return reach_desktop_host_process_path(hwnd, path, 512) &&
+           reach_open_with_dialog_identity_matches(class_name, path);
+}
+
+static void reach_desktop_host_recentre_open_with(HWND hwnd)
+{
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
     {
         return;
     }
 
-    if (event == EVENT_OBJECT_CREATE || event == EVENT_OBJECT_DESTROY)
+    RECT window_rect = {};
+    if (!GetWindowRect(hwnd, &window_rect))
     {
-        DWORD host_thread_id = g_desktop_host_compat_thread_id.load();
-        if (host_thread_id != 0)
-        {
-            PostThreadMessageW(host_thread_id, REACH_DESKTOP_HOST_REQUEST_SYNC, 0, 0);
-        }
+        return;
+    }
+
+    MONITORINFO visible = {};
+    visible.cbSize = sizeof(visible);
+    MONITORINFO target = {};
+    target.cbSize = sizeof(target);
+    POINT cursor = {};
+    if (!GetMonitorInfoW(MonitorFromRect(&window_rect, MONITOR_DEFAULTTONEAREST), &visible) ||
+        !GetCursorPos(&cursor) ||
+        !GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), &target))
+    {
+        return;
+    }
+
+    RECT placed = {};
+    if (reach_open_with_dialog_placement(&window_rect, &visible.rcWork, &target.rcWork, &placed))
+    {
+        SetWindowPos(hwnd, nullptr, placed.left, placed.top, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     }
 }
 
@@ -543,6 +572,84 @@ static void reach_desktop_host_unhook_winevent(HWINEVENTHOOK *hook)
     {
         UnhookWinEvent(*hook);
         *hook = nullptr;
+    }
+}
+
+static void reach_desktop_host_untrack_open_with(void)
+{
+    reach_desktop_host_unhook_winevent(&g_open_with_location_hook);
+    g_open_with_dialog = nullptr;
+}
+
+static void CALLBACK reach_desktop_host_winevent_proc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
+                                                      LONG object_id, LONG child_id,
+                                                      DWORD event_thread, DWORD event_time);
+
+static void reach_desktop_host_track_open_with(HWND hwnd)
+{
+    if (!reach_desktop_host_is_open_with_dialog(hwnd))
+    {
+        return;
+    }
+
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(hwnd, &process_id);
+    if (process_id == 0)
+    {
+        return;
+    }
+
+    reach_desktop_host_untrack_open_with();
+    g_open_with_location_hook =
+        SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
+                        reach_desktop_host_winevent_proc, process_id, 0, WINEVENT_OUTOFCONTEXT);
+    if (g_open_with_location_hook != nullptr)
+    {
+        g_open_with_dialog = hwnd;
+    }
+}
+
+static void CALLBACK reach_desktop_host_winevent_proc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
+                                                      LONG object_id, LONG child_id,
+                                                      DWORD event_thread, DWORD event_time)
+{
+    (void)hook;
+    (void)event_thread;
+    (void)event_time;
+
+    if (object_id != OBJID_WINDOW)
+    {
+        return;
+    }
+
+    if (event == EVENT_OBJECT_LOCATIONCHANGE)
+    {
+        if (child_id == CHILDID_SELF && hwnd != nullptr && hwnd == g_open_with_dialog)
+        {
+            reach_desktop_host_recentre_open_with(hwnd);
+        }
+        return;
+    }
+
+    if (child_id == CHILDID_SELF && hwnd != nullptr)
+    {
+        if (event == EVENT_OBJECT_CREATE)
+        {
+            reach_desktop_host_track_open_with(hwnd);
+        }
+        else if (event == EVENT_OBJECT_DESTROY && hwnd == g_open_with_dialog)
+        {
+            reach_desktop_host_untrack_open_with();
+        }
+    }
+
+    if (event == EVENT_OBJECT_CREATE || event == EVENT_OBJECT_DESTROY)
+    {
+        DWORD host_thread_id = g_desktop_host_compat_thread_id.load();
+        if (host_thread_id != 0)
+        {
+            PostThreadMessageW(host_thread_id, REACH_DESKTOP_HOST_REQUEST_SYNC, 0, 0);
+        }
     }
 }
 
@@ -568,6 +675,7 @@ static void reach_desktop_host_stop_winevent_hooks(reach_desktop_host *host)
 {
     reach_desktop_host_unhook_winevent(&host->wpe_create_hook);
     reach_desktop_host_unhook_winevent(&host->wpe_destroy_hook);
+    reach_desktop_host_untrack_open_with();
 }
 
 static int32_t reach_desktop_host_attach_wallpaper_engine_child(reach_desktop_host *host, HWND hwnd)

@@ -318,6 +318,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/window_management/window_manager_win32.cpp
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/explorer_service_win32.cpp
+    src/adapters/windows/open_with_dialog_win32.cpp
     src/adapters/windows/wallpaper_win32.cpp
     src/adapters/windows/wallpaper_surface_win32.cpp
     src/adapters/windows/mouse_hook_thread_win32.cpp
