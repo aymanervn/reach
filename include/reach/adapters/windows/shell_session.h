@@ -22,6 +22,10 @@ extern "C"
 
     [[noreturn]] void reach_windows_shell_session_end_for_restart(void);
 
+    void reach_windows_shell_session_leave_to_explorer(void);
+
+    void reach_windows_shell_session_watch_exit_request(void);
+
 #ifdef __cplusplus
 }
 #endif

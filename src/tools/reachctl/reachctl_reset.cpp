@@ -337,7 +337,7 @@ static const wchar_t *reachctl_reset_message(const reach_shell_reset_result *res
 
 int reachctl_reset_command(int32_t show_dialog)
 {
-    HANDLE running = CreateMutexW(nullptr, FALSE, REACH_SHELL_RESET_MUTEX_NAME);
+    HANDLE running = CreateMutexW(nullptr, TRUE, REACH_SHELL_RESET_MUTEX_NAME);
     if (running == nullptr || GetLastError() == ERROR_ALREADY_EXISTS)
     {
         reachctl_print(L"A reset is already running.");
@@ -368,6 +368,7 @@ int reachctl_reset_command(int32_t show_dialog)
     snprintf(line, sizeof(line), "reset end outcome=%d blocker=%d", (int)result.outcome,
              (int)result.blocker);
     reach_log_info(line);
+    ReleaseMutex(running);
     CloseHandle(running);
 
     const wchar_t *message = reachctl_reset_message(&result);
