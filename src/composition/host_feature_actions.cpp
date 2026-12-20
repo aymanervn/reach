@@ -321,6 +321,19 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         return REACH_OK;
     }
 
+    case REACH_FEATURE_ACTION_MOVE_WORKSPACE:
+    {
+        reach_workspace_id target = static_cast<reach_workspace_id>(action->id);
+        if (host->window_tracking != nullptr &&
+            reach_window_tracking_workspace_index(host->window_tracking, target) != action->index &&
+            reach_window_tracking_move_workspace(host->window_tracking, target, action->index) ==
+                REACH_OK)
+        {
+            reach_host_feature_workspace_changed(host);
+        }
+        return REACH_OK;
+    }
+
     case REACH_FEATURE_ACTION_MOVE_WINDOW_TO_WORKSPACE:
     {
         if (host->window_tracking == nullptr || action->window == 0)

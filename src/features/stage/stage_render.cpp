@@ -745,8 +745,14 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
 
     if (reach_stage_motion_visible(&expand))
     {
-        for (size_t index = 0; index < stage->workspace_count && result == REACH_OK; ++index)
+        const size_t dragged = reach_stage_dragged_workspace_index(stage);
+        for (size_t order = 0; order < stage->workspace_count && result == REACH_OK; ++order)
         {
+            size_t index = order;
+            if (dragged < stage->workspace_count && order >= dragged)
+            {
+                index = order + 1 < stage->workspace_count ? order + 1 : dragged;
+            }
             reach_rect_f32 card = stage->workspace_cards[index];
             if (card.width <= 0.0f || card.height <= 0.0f)
             {
@@ -773,7 +779,9 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
 
             uint64_t key = stage->workspace_ids[index];
             reach_motion center =
-                reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
+                index == dragged
+                    ? reach_reorder_drag_offset(&stage->workspace_drag, card.x + card.width * 0.5f)
+                    : reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
             center = reach_stage_presented_motion(stage, &center, now);
             reach_motion width =
                 reach_reorder_slide_offset(&stage->workspace_card_widths[index], key);

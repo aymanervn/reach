@@ -24,6 +24,7 @@ static void reach_stage_reset_workspace_bar(reach_stage *stage)
     }
     reach_reorder_slides_reset(stage->workspace_card_centers, REACH_MAX_WORKSPACES);
     reach_reorder_slides_reset(stage->workspace_card_widths, REACH_MAX_WORKSPACES);
+    reach_reorder_drag_reset(&stage->workspace_drag);
     stage->workspace_count = 0;
     stage->active_workspace_index = 0;
     reach_stage_reset_tile_drag(stage);
@@ -35,6 +36,7 @@ static void reach_stage_reset_workspace_interaction(reach_stage *stage)
     stage->workspace_hover_index = SIZE_MAX;
     stage->workspace_add_hovered = 0;
     stage->workspace_close_hover_index = SIZE_MAX;
+    reach_reorder_drag_reset(&stage->workspace_drag);
     reach_stage_reset_tile_drag(stage);
 }
 
@@ -961,7 +963,8 @@ static int32_t reach_stage_capsule_pointer_sequence_active(const void *capsule)
 {
     const reach_stage *stage = static_cast<const reach_stage *>(capsule);
     return stage != nullptr && (reach_pressable_tracking(&stage->pressable) ||
-                                reach_draggable_tracking(&stage->tile_drag));
+                                reach_draggable_tracking(&stage->tile_drag) ||
+                                reach_draggable_tracking(&stage->workspace_drag.gesture));
 }
 
 static void reach_stage_capsule_surface_geometry(const void *capsule,

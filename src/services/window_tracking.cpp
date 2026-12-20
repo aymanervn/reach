@@ -651,6 +651,26 @@ reach_result reach_window_tracking_close_workspace(reach_window_tracking *servic
     return REACH_OK;
 }
 
+reach_result reach_window_tracking_move_workspace(reach_window_tracking *service,
+                                                  reach_workspace_id workspace, size_t target_index)
+{
+    size_t index = reach_window_tracking_workspace_index(service, workspace);
+    if (index == SIZE_MAX || target_index >= service->workspace_list_count)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    for (; index < target_index; ++index)
+    {
+        service->workspaces[index] = service->workspaces[index + 1];
+    }
+    for (; index > target_index; --index)
+    {
+        service->workspaces[index] = service->workspaces[index - 1];
+    }
+    service->workspaces[target_index] = workspace;
+    return REACH_OK;
+}
+
 reach_result reach_window_tracking_set_active_workspace(reach_window_tracking *service,
                                                         reach_workspace_id workspace)
 {

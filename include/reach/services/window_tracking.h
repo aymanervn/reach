@@ -66,6 +66,9 @@ extern "C"
     reach_result reach_window_tracking_close_workspace(reach_window_tracking *service,
                                                        reach_workspace_id workspace,
                                                        reach_workspace_id *out_target_workspace);
+    reach_result reach_window_tracking_move_workspace(reach_window_tracking *service,
+                                                      reach_workspace_id workspace,
+                                                      size_t target_index);
     reach_result reach_window_tracking_set_active_workspace(reach_window_tracking *service,
                                                             reach_workspace_id workspace);
     reach_result reach_window_tracking_move_window_to_workspace(

@@ -342,6 +342,80 @@ int32_t reach_stage_close_button_at_point(const reach_stage *stage, reach_point_
     return 0;
 }
 
+static const float REACH_STAGE_WORKSPACE_REORDER_THRESHOLD = 0.25f;
+
+static float reach_stage_workspace_card_center(const reach_stage *stage, size_t index)
+{
+    reach_rect_f32 card = stage->workspace_cards[index];
+    return card.x + card.width * 0.5f;
+}
+
+static void reach_stage_begin_workspace_drag(reach_stage *stage, size_t index,
+                                             const reach_pointer_event *event)
+{
+    if (index >= stage->workspace_count || stage->workspace_count <= 1 ||
+        !reach_stage_rect_contains(stage->workspace_cards[index],
+                                   {(float)event->x, (float)event->y}))
+    {
+        return;
+    }
+    const uint64_t key = stage->workspace_ids[index];
+    float center = reach_stage_workspace_card_center(stage, index);
+    if (reach_reorder_drag_holds(&stage->workspace_drag, key))
+    {
+        center = reach_reorder_drag_position(&stage->workspace_drag);
+    }
+    else
+    {
+        reach_motion offset =
+            reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
+        center += reach_motion_value(&offset);
+    }
+    reach_reorder_drag_begin(&stage->workspace_drag, key, event->x, event->y, (float)event->x,
+                             center, reach_motion_now_seconds());
+}
+
+static void reach_stage_update_workspace_drag(reach_stage *stage, const reach_pointer_event *event,
+                                              double now, reach_capsule_pointer_result *out)
+{
+    reach_draggable_result gesture = {};
+    reach_draggable_update(&stage->workspace_drag.gesture, event->x, event->y, 36, &gesture);
+    if (gesture.started)
+    {
+        reach_pressable_result disarm = {};
+        reach_pressable_disarm(&stage->pressable, nullptr, &disarm);
+        reach_stage_apply_pressable_result(&disarm, out);
+    }
+    const size_t current = reach_stage_dragged_workspace_index(stage);
+    if (!gesture.moved || current >= stage->workspace_count)
+    {
+        return;
+    }
+    (void)reach_reorder_drag_move(
+        &stage->workspace_drag, (float)event->x, reach_stage_workspace_card_center(stage, 0),
+        reach_stage_workspace_card_center(stage, stage->workspace_count - 1), now);
+    out->redraw = 1;
+    const size_t target = reach_horizontal_reorder_target(
+        stage->workspace_cards, stage->workspace_count, current,
+        stage->workspace_drag.position - stage->workspace_cards[current].width * 0.5f,
+        REACH_STAGE_WORKSPACE_REORDER_THRESHOLD);
+    if (target < stage->workspace_count && target != current)
+    {
+        out->action.kind = REACH_FEATURE_ACTION_MOVE_WORKSPACE;
+        out->action.id = stage->workspace_ids[current];
+        out->action.index = target;
+    }
+}
+
+static int32_t reach_stage_release_workspace_drag(reach_stage *stage)
+{
+    const size_t index = reach_stage_dragged_workspace_index(stage);
+    const int32_t has_slot = index < stage->workspace_count;
+    const float rest = has_slot ? reach_stage_workspace_card_center(stage, index) : 0.0f;
+    return reach_reorder_drag_release(&stage->workspace_drag, has_slot ? &rest : nullptr,
+                                      reach_theme_default(), reach_motion_now_seconds());
+}
+
 void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
                                 reach_capsule_pointer_result *out)
 {
@@ -407,11 +481,23 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
             }
         }
 
-        int32_t drag_active =
-            stage->dragged_tile_index != SIZE_MAX || reach_draggable_moved(&stage->tile_drag);
+        if (reach_draggable_tracking(&stage->workspace_drag.gesture))
+        {
+            reach_stage_update_workspace_drag(stage, event, now, out);
+        }
+
+        int32_t workspace_dragged = reach_draggable_moved(&stage->workspace_drag.gesture);
+        int32_t drag_active = stage->dragged_tile_index != SIZE_MAX ||
+                              reach_draggable_moved(&stage->tile_drag) || workspace_dragged;
         if (reach_stage_update_workspace_hover(stage, point, now, drag_active))
         {
             out->redraw = 1;
+        }
+        if (workspace_dragged)
+        {
+            stage->workspace_hover_index = reach_stage_dragged_workspace_index(stage);
+            stage->workspace_close_hover_index = SIZE_MAX;
+            stage->workspace_add_hovered = 0;
         }
 
         if (!drag_active)
@@ -472,6 +558,10 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         out->handled = target != REACH_PRESSABLE_TARGET_NONE;
         uint64_t kind = target >> 32;
         size_t index = (size_t)(target & UINT32_MAX);
+        if (kind == REACH_STAGE_PRESSABLE_WORKSPACE && stage->workspace_bar_expand.to > 0.0f)
+        {
+            reach_stage_begin_workspace_drag(stage, index, event);
+        }
         if (kind == REACH_STAGE_PRESSABLE_TILE && index < state->tile_count)
         {
             reach_stage_tile *tile = &state->tiles[index];
@@ -500,6 +590,13 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         reach_stage_apply_pressable_result(&result, out);
         stage->pressable_generation = 0;
         out->handled = was_tracking;
+
+        if (reach_stage_release_workspace_drag(stage))
+        {
+            (void)reach_stage_update_workspace_hover(stage, point, reach_motion_now_seconds(), 0);
+            out->redraw = 1;
+            return;
+        }
 
         if (reach_draggable_tracking(&stage->tile_drag))
         {
@@ -647,6 +744,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         if (event->kind == REACH_POINTER_EVENT_CANCEL)
         {
             reach_stage_reset_tile_drag(stage);
+            (void)reach_stage_release_workspace_drag(stage);
         }
         stage->workspace_bar_hovered = 0;
         stage->workspace_hover_index = SIZE_MAX;

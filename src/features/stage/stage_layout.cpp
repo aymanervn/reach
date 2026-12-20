@@ -145,7 +145,7 @@ static void reach_stage_move_workspace_cards(reach_stage *stage,
     }
     reach_reorder_slides_rebind(stage->workspace_card_centers, REACH_MAX_WORKSPACES,
                                 previous->centers, origin_count, centers, stage->workspace_count,
-                                nullptr, theme, now);
+                                &stage->workspace_drag, theme, now);
     reach_reorder_slides_rebind(stage->workspace_card_widths, REACH_MAX_WORKSPACES,
                                 previous->widths, previous->count, widths, stage->workspace_count,
                                 nullptr, theme, now);

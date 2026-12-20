@@ -84,6 +84,7 @@ struct reach_stage
     reach_rect_f32 workspace_cards[REACH_MAX_WORKSPACES];
     reach_reorder_slide workspace_card_centers[REACH_MAX_WORKSPACES];
     reach_reorder_slide workspace_card_widths[REACH_MAX_WORKSPACES];
+    reach_reorder_drag workspace_drag;
     reach_rect_f32 workspace_close_buttons[REACH_MAX_WORKSPACES];
     reach_workspace_id workspace_ids[REACH_MAX_WORKSPACES];
     size_t workspace_count;
@@ -193,7 +194,8 @@ static inline float reach_stage_workspace_bar_line_y(const reach_stage *stage, f
 
 static inline double reach_stage_workspace_bar_deadline(const reach_stage *stage)
 {
-    double deadline = reach_motion_deadline(&stage->workspace_bar_expand);
+    double deadline = fmax(reach_motion_deadline(&stage->workspace_bar_expand),
+                           reach_motion_deadline(&stage->workspace_drag.snap));
     for (size_t index = 0; index < stage->workspace_count; ++index)
     {
         deadline =
@@ -202,6 +204,18 @@ static inline double reach_stage_workspace_bar_deadline(const reach_stage *stage
             fmax(deadline, reach_motion_deadline(&stage->workspace_card_widths[index].offset));
     }
     return deadline;
+}
+
+static inline size_t reach_stage_dragged_workspace_index(const reach_stage *stage)
+{
+    for (size_t index = 0; index < stage->workspace_count; ++index)
+    {
+        if (reach_reorder_drag_holds(&stage->workspace_drag, stage->workspace_ids[index]))
+        {
+            return index;
+        }
+    }
+    return SIZE_MAX;
 }
 
 static inline void reach_stage_reset_tile_drag(reach_stage *stage)
