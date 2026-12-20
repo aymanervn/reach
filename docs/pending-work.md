@@ -14,7 +14,6 @@ Open items only.
 
 ## Bugs
 
-- Settings toggle-animation test fails intermittently when tests run at Idle priority. Drive it from explicit timestamps.
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
