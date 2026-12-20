@@ -3,6 +3,7 @@
 #include "reachctl_reset.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
+#include "reach/adapters/windows/reach_service_task.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 
@@ -84,6 +85,20 @@ int wmain(int argc, wchar_t **argv)
             }
             int ok = reachctl_install_service(user_id) == REACH_OK;
             reachctl_print(ok ? L"Reach service repaired." : L"Reach service repair failed.");
+            return ok ? 0 : 1;
+        }
+
+        if (lstrcmpiW(argv[index], L"--remove-service") == 0)
+        {
+            if (!reach_windows_process_elevated())
+            {
+                reachctl_print(L"Removing the reach service task requires Administrator "
+                               L"privileges.");
+                return 1;
+            }
+            int ok = reach_service_task_unregister() == REACH_OK;
+            reachctl_print(ok ? L"Reach service task removed."
+                              : L"Could not remove the reach service task.");
             return ok ? 0 : 1;
         }
 

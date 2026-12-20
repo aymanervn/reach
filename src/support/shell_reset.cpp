@@ -19,6 +19,7 @@ reach_shell_reset_result reach_shell_reset_run(const reach_shell_reset_ops *ops,
     result.context_menus_left = ops->remove_context_menus(context) != REACH_OK;
     if (ops->explorer_is_shell(context))
     {
+        result.service_task_left = ops->remove_service_task(context) != REACH_OK;
         return result;
     }
 
@@ -35,6 +36,8 @@ reach_shell_reset_result reach_shell_reset_run(const reach_shell_reset_ops *ops,
     if (ops->bring_up_taskbar(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_NO_TASKBAR;
+        return result;
     }
+    result.service_task_left = ops->remove_service_task(context) != REACH_OK;
     return result;
 }
