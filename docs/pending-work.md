@@ -44,6 +44,9 @@ Open items only.
 
 - `reach_feature_capsule_ops` is bound positionally with five identical signatures.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
+- `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography`, `ui_layout`, `ui_state` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
+- `host_feature_actions.cpp` duplicates the window-reverse, WorkerW and workspace-restack logic of `host_app_control.cpp` (`reach_host_feature_restack_active_workspace`, `reach_host_switch_workspace`).
+- Workspaces and window parking have no rules in `features.md`, and its touchpad section still says any contact beyond three abandons the gesture, while four fingers now switch workspaces (`touchpad_swipe.cpp`).
 - Move feature-owned notification, control, resource and rendering adapters out of `feature_registry.cpp` during capsule cleanup. Keep the definitions and service wiring in composition.
 - `reach_helper_touchpad_start` and `_stop` must run on the reachService keyboard-hook thread (`hotkeys.cpp`); nothing asserts it.
 - Contracts that lived only in now-stripped comments and need names or asserts: ports returned by `create_surface_ports` belong to the host even on failure; `reach_host_create_with_dependencies` takes the dependencies and clears its input only on success; `reach_crash_dump_register_local_dumps` and `reach_windows_delete_watchdog_task` need an elevated caller.
@@ -69,7 +72,7 @@ Open items only.
 - Separate bar visuals from HWND movement and window push on one physical timeline.
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Switcher, Clipboard, Settings controls, caret, loaders, marquee.
 - Remove obsolete APIs, tracks, timers and sampled render state as each consumer completes.
-- Stage samples on the CPU while two tracks with different start times drive one tile (`stage_render.cpp:916`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
+- Won't do (maintainer decision 2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
 
 ## Not important
 
