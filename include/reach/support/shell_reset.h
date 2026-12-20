@@ -38,6 +38,7 @@ extern "C"
         reach_result (*stop_reach)(void *context);
         reach_result (*bring_up_taskbar)(void *context);
         reach_result (*remove_service_task)(void *context);
+        int32_t (*service_task_exists)(void *context);
     } reach_shell_reset_ops;
 
     typedef struct reach_shell_reset_result

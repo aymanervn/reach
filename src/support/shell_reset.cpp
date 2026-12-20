@@ -26,16 +26,19 @@ reach_shell_reset_result reach_shell_reset_run(const reach_shell_reset_ops *ops,
     if (ops->close_explorer(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_EXPLORER_STILL_OPEN;
+        result.service_task_left = ops->service_task_exists(context);
         return result;
     }
     if (ops->stop_reach(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_NEEDS_SIGN_OUT;
+        result.service_task_left = ops->service_task_exists(context);
         return result;
     }
     if (ops->bring_up_taskbar(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_NO_TASKBAR;
+        result.service_task_left = ops->service_task_exists(context);
         return result;
     }
     result.service_task_left = ops->remove_service_task(context) != REACH_OK;
