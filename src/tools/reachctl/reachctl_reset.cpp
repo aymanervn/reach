@@ -280,15 +280,15 @@ static reach_result reachctl_reset_bring_up_taskbar(void *context)
     HWND listener = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0, nullptr,
                                     nullptr, GetModuleHandleW(nullptr), nullptr);
     int32_t shown = reachctl_wait_for_taskbar(REACHCTL_RESET_SHELL_RESTART_MS);
-    if (!shown)
+    if (!shown && reachctl_process_exists(L"explorer.exe"))
     {
-        if (GetShellWindow() == nullptr)
-        {
-            reachctl_reset_log(context, "close_stray_explorer",
-                               reachctl_close_explorer_processes());
-            reachctl_reset_log(context, "start_explorer",
-                               reach_windows_shell_launch_explorer() == REACH_OK);
-        }
+        shown = reachctl_wait_for_taskbar(REACHCTL_RESET_TASKBAR_MS);
+    }
+    if (!shown && GetShellWindow() == nullptr)
+    {
+        reachctl_reset_log(context, "close_stray_explorer", reachctl_close_explorer_processes());
+        reachctl_reset_log(context, "start_explorer",
+                           reach_windows_shell_launch_explorer() == REACH_OK);
         shown = reachctl_wait_for_taskbar(REACHCTL_RESET_TASKBAR_MS);
     }
     if (listener != nullptr)
