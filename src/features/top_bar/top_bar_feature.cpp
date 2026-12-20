@@ -857,7 +857,8 @@ static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar, const reach
         for (size_t index = 0; index < previous_count; ++index)
         {
             reach_motion offset =
-                reach_reorder_slide_offset(&top_bar->workspace_slides[index], positions[index].key);
+                reach_reorder_offset(&top_bar->workspace_slides[index], nullptr,
+                                     positions[index].key, positions[index].value);
             positions[index].value += reach_motion_value_at(&offset, now);
         }
         reach_reorder_slides_rebind(top_bar->workspace_slides, REACH_MAX_WORKSPACES, positions,

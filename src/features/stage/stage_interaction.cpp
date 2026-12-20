@@ -342,8 +342,6 @@ int32_t reach_stage_close_button_at_point(const reach_stage *stage, reach_point_
     return 0;
 }
 
-static const float REACH_STAGE_WORKSPACE_REORDER_THRESHOLD = 0.25f;
-
 static float reach_stage_workspace_card_center(const reach_stage *stage, size_t index)
 {
     reach_rect_f32 card = stage->workspace_cards[index];
@@ -360,26 +358,18 @@ static void reach_stage_begin_workspace_drag(reach_stage *stage, size_t index,
         return;
     }
     const uint64_t key = stage->workspace_ids[index];
-    float center = reach_stage_workspace_card_center(stage, index);
-    if (reach_reorder_drag_holds(&stage->workspace_drag, key))
-    {
-        center = reach_reorder_drag_position(&stage->workspace_drag);
-    }
-    else
-    {
-        reach_motion offset =
-            reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
-        center += reach_motion_value(&offset);
-    }
+    const float rest = reach_stage_workspace_card_center(stage, index);
+    reach_motion offset = reach_reorder_offset(&stage->workspace_card_centers[index],
+                                               &stage->workspace_drag, key, rest);
     reach_reorder_drag_begin(&stage->workspace_drag, key, event->x, event->y, (float)event->x,
-                             center, reach_motion_now_seconds());
+                             rest + reach_motion_value(&offset), reach_motion_now_seconds());
 }
 
 static void reach_stage_update_workspace_drag(reach_stage *stage, const reach_pointer_event *event,
                                               double now, reach_capsule_pointer_result *out)
 {
     reach_draggable_result gesture = {};
-    reach_draggable_update(&stage->workspace_drag.gesture, event->x, event->y, 36, &gesture);
+    reach_draggable_update(&stage->workspace_drag.gesture, event->x, event->y, &gesture);
     if (gesture.started)
     {
         reach_pressable_result disarm = {};
@@ -397,8 +387,7 @@ static void reach_stage_update_workspace_drag(reach_stage *stage, const reach_po
     out->redraw = 1;
     const size_t target = reach_horizontal_reorder_target(
         stage->workspace_cards, stage->workspace_count, current,
-        stage->workspace_drag.position - stage->workspace_cards[current].width * 0.5f,
-        REACH_STAGE_WORKSPACE_REORDER_THRESHOLD);
+        stage->workspace_drag.position - stage->workspace_cards[current].width * 0.5f);
     if (target < stage->workspace_count && target != current)
     {
         out->action.kind = REACH_FEATURE_ACTION_MOVE_WORKSPACE;
@@ -449,7 +438,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         if (reach_draggable_tracking(&stage->tile_drag))
         {
             reach_draggable_result gesture = {};
-            reach_draggable_update(&stage->tile_drag, event->x, event->y, 36, &gesture);
+            reach_draggable_update(&stage->tile_drag, event->x, event->y, &gesture);
             if (gesture.started)
             {
                 reach_pressable_result disarm = {};

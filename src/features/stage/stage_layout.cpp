@@ -87,11 +87,12 @@ reach_stage_workspace_card_positions_at(const reach_stage *stage, double now)
     {
         uint64_t key = stage->workspace_ids[index];
         reach_rect_f32 card = stage->workspace_cards[index];
-        reach_motion center =
-            reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
-        reach_motion width = reach_reorder_slide_offset(&stage->workspace_card_widths[index], key);
-        positions.centers[index] = {key, card.x + card.width * 0.5f +
-                                             reach_motion_value_at(&center, now)};
+        const float rest = card.x + card.width * 0.5f;
+        reach_motion center = reach_reorder_offset(&stage->workspace_card_centers[index],
+                                                   &stage->workspace_drag, key, rest);
+        reach_motion width =
+            reach_reorder_offset(&stage->workspace_card_widths[index], nullptr, key, card.width);
+        positions.centers[index] = {key, rest + reach_motion_value_at(&center, now)};
         positions.widths[index] = {key, card.width + reach_motion_value_at(&width, now)};
     }
     return positions;

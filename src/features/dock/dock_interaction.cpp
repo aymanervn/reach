@@ -209,9 +209,8 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
         }
 
         const size_t visual_current = current_pinned ? current_index : current_index + 1;
-        const size_t visual_target = reach_horizontal_reorder_target(
-            slots, count + 1, visual_current, dragged_box_x,
-            reach_dock_metrics_values.reorder_neighbor_threshold_ratio);
+        const size_t visual_target =
+            reach_horizontal_reorder_target(slots, count + 1, visual_current, dragged_box_x);
         if (visual_target == SIZE_MAX)
         {
             return REACH_MAX_DOCK_ITEMS;
@@ -281,7 +280,7 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
     }
 
     reach_draggable_result gesture = {};
-    reach_draggable_update(&state->drag.item.gesture, x, y, 36, &gesture);
+    reach_draggable_update(&state->drag.item.gesture, x, y, &gesture);
     if (!gesture.moved || ctx->layout->app_slot_count == 0)
     {
         return;
@@ -463,8 +462,7 @@ size_t reach_dock_reorder_target(const reach_dock_feature_model *model,
         return current_index;
     }
 
-    size_t local_target = reach_horizontal_reorder_target(
-        layout->app_slots + begin, range_count, current_index - begin, dragged_box_x,
-        reach_dock_metrics_values.reorder_neighbor_threshold_ratio);
+    size_t local_target = reach_horizontal_reorder_target(layout->app_slots + begin, range_count,
+                                                          current_index - begin, dragged_box_x);
     return local_target == SIZE_MAX ? REACH_MAX_DOCK_ITEMS : begin + local_target;
 }

@@ -359,12 +359,10 @@ float reach_dock_item_current_x(reach_dock *dock, const reach_theme *theme,
     }
 
     uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
-    if (reach_reorder_drag_holds(&state->drag.item, key))
-    {
-        return reach_reorder_drag_position(&state->drag.item);
-    }
-    reach_motion offset = reach_reorder_slide_offset(&state->item_slides[index], key);
-    return reach_dock_slot_box_x(theme, layout, index) + reach_motion_value(&offset);
+    const float rest = reach_dock_slot_box_x(theme, layout, index);
+    reach_motion offset =
+        reach_reorder_offset(&state->item_slides[index], &state->drag.item, key, rest);
+    return rest + reach_motion_value(&offset);
 }
 
 reach_result reach_dock_append_render_commands(reach_dock *dock,
@@ -386,10 +384,8 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     {
         uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
         item_motion[index] =
-            reach_reorder_drag_holds(&state->drag.item, key)
-                ? reach_reorder_drag_offset(&state->drag.item,
-                                            reach_dock_slot_box_x(ctx->theme, ctx->layout, index))
-                : reach_reorder_slide_offset(&state->item_slides[index], key);
+            reach_reorder_offset(&state->item_slides[index], &state->drag.item, key,
+                                 reach_dock_slot_box_x(ctx->theme, ctx->layout, index));
         item_reveal[index] = reach_dock_item_reveal(dock, index);
     }
 

@@ -33,7 +33,7 @@ extern "C"
     void reach_draggable_init(reach_draggable *draggable);
     void reach_draggable_begin(reach_draggable *draggable, uint64_t target, int32_t x, int32_t y);
     void reach_draggable_update(reach_draggable *draggable, int32_t x, int32_t y,
-                                int32_t threshold_squared, reach_draggable_result *out);
+                                reach_draggable_result *out);
     void reach_draggable_end(reach_draggable *draggable, reach_draggable_result *out);
     int32_t reach_draggable_tracking(const reach_draggable *draggable);
     int32_t reach_draggable_moved(const reach_draggable *draggable);
@@ -51,8 +51,7 @@ extern "C"
     float reach_drag_velocity_release(const reach_drag_velocity *tracker, double now_seconds);
 
     size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count,
-                                           size_t current_index, float dragged_x,
-                                           float neighbor_threshold_ratio);
+                                           size_t current_index, float dragged_x);
 
 #ifdef __cplusplus
 }

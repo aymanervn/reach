@@ -203,12 +203,10 @@ float reach_top_bar_tray_item_current_x(const reach_top_bar *top_bar, size_t ind
         return 0.0f;
     }
     uint64_t key = top_bar->state.tray_items[index].id;
-    if (reach_reorder_drag_holds(&top_bar->tray_drag, key))
-    {
-        return reach_reorder_drag_position(&top_bar->tray_drag);
-    }
-    reach_motion offset = reach_reorder_slide_offset(&top_bar->tray_slides[index], key);
-    return top_bar->state.layout.tray_icons[index].x + reach_motion_value(&offset);
+    const float rest = top_bar->state.layout.tray_icons[index].x;
+    reach_motion offset =
+        reach_reorder_offset(&top_bar->tray_slides[index], &top_bar->tray_drag, key, rest);
+    return rest + reach_motion_value(&offset);
 }
 
 size_t reach_top_bar_tray_dragged_index(const reach_top_bar *top_bar)
@@ -729,7 +727,7 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
     {
         int32_t was_moved = reach_draggable_moved(&top_bar->tray_drag.gesture);
         reach_draggable_result gesture = {};
-        reach_draggable_update(&top_bar->tray_drag.gesture, local_x, local_y, 36, &gesture);
+        reach_draggable_update(&top_bar->tray_drag.gesture, local_x, local_y, &gesture);
         if (!was_moved && gesture.started)
         {
             reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
@@ -746,7 +744,7 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
                 reach_top_bar_inline_tray_index(top_bar, (uint32_t)top_bar->tray_drag.key);
             size_t target = reach_horizontal_reorder_target(state->layout.tray_icons,
                                                             state->layout.tray_icon_count, current,
-                                                            top_bar->tray_drag.position, 0.25f);
+                                                            top_bar->tray_drag.position);
             if (target < state->layout.tray_icon_count && target != current)
             {
                 reach_top_bar_move_tray_item(top_bar, current, target);

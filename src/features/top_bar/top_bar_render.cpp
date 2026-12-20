@@ -693,9 +693,8 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     {
         uint64_t key = state->tray_items[index].id;
         input.tray_motion[index] =
-            reach_reorder_drag_holds(&top_bar->tray_drag, key)
-                ? reach_reorder_drag_offset(&top_bar->tray_drag, state->layout.tray_icons[index].x)
-                : reach_reorder_slide_offset(&top_bar->tray_slides[index], key);
+            reach_reorder_offset(&top_bar->tray_slides[index], &top_bar->tray_drag, key,
+                                 state->layout.tray_icons[index].x);
     }
     size_t workspace_motion_count = layout->workspace_slot_count < REACH_MAX_WORKSPACES
                                         ? layout->workspace_slot_count
@@ -703,8 +702,9 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     for (size_t index = 0; index < workspace_motion_count; ++index)
     {
         input.workspace_motion[index] = top_bar->workspace_scale[index];
-        input.workspace_offset[index] = reach_reorder_slide_offset(
-            &top_bar->workspace_slides[index], layout->workspace_ids[index]);
+        input.workspace_offset[index] =
+            reach_reorder_offset(&top_bar->workspace_slides[index], nullptr,
+                                 layout->workspace_ids[index], layout->workspace_slots[index].x);
         input.workspace_reveal[index] =
             reach_reorder_open_reveal(&top_bar->workspace_openings[index]);
     }

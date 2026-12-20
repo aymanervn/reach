@@ -11,7 +11,6 @@ struct reach_dock_metrics
     float running_indicator_alpha;
     float trigger_glyph_scale;
 
-    float reorder_neighbor_threshold_ratio;
     float resize_edge_height_ratio;
     float separator_height_ratio;
 
@@ -29,7 +28,6 @@ static constexpr reach_dock_metrics reach_dock_make_metrics()
     metrics.running_indicator_alpha = 1.0f;
     metrics.trigger_glyph_scale = 0.9f;
 
-    metrics.reorder_neighbor_threshold_ratio = 0.25f;
     metrics.resize_edge_height_ratio = 6.0f / 64.0f;
     metrics.separator_height_ratio = 1.15f;
 

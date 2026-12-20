@@ -4,6 +4,9 @@
 
 #include <math.h>
 
+static const int32_t REACH_DRAGGABLE_START_DISTANCE_SQUARED = 36;
+static const float REACH_REORDER_NEIGHBOR_THRESHOLD = 0.25f;
+
 static void reach_draggable_result_init(reach_draggable_result *out)
 {
     if (out != nullptr)
@@ -37,7 +40,7 @@ void reach_draggable_begin(reach_draggable *draggable, uint64_t target, int32_t 
 }
 
 void reach_draggable_update(reach_draggable *draggable, int32_t x, int32_t y,
-                            int32_t threshold_squared, reach_draggable_result *out)
+                            reach_draggable_result *out)
 {
     reach_draggable_result_init(out);
     if (draggable == nullptr || !draggable->tracking)
@@ -47,7 +50,8 @@ void reach_draggable_update(reach_draggable *draggable, int32_t x, int32_t y,
 
     int32_t dx = x - draggable->start_x;
     int32_t dy = y - draggable->start_y;
-    int32_t started = !draggable->moved && dx * dx + dy * dy >= threshold_squared;
+    int32_t started =
+        !draggable->moved && dx * dx + dy * dy >= REACH_DRAGGABLE_START_DISTANCE_SQUARED;
     if (started)
     {
         draggable->moved = 1;
@@ -133,8 +137,7 @@ float reach_drag_velocity_release(const reach_drag_velocity *tracker, double now
 }
 
 size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count,
-                                       size_t current_index, float dragged_x,
-                                       float neighbor_threshold_ratio)
+                                       size_t current_index, float dragged_x)
 {
     if (slots == nullptr || count == 0 || current_index >= count)
     {
@@ -144,7 +147,8 @@ size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count
     size_t target = current_index;
     while (target > 0)
     {
-        float threshold = slots[target - 1].x + slots[target - 1].width * neighbor_threshold_ratio;
+        float threshold =
+            slots[target - 1].x + slots[target - 1].width * REACH_REORDER_NEIGHBOR_THRESHOLD;
         if (dragged_x > threshold)
         {
             break;
@@ -153,7 +157,8 @@ size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count
     }
     while (target + 1 < count)
     {
-        float threshold = slots[target + 1].x - slots[target + 1].width * neighbor_threshold_ratio;
+        float threshold =
+            slots[target + 1].x - slots[target + 1].width * REACH_REORDER_NEIGHBOR_THRESHOLD;
         if (dragged_x < threshold)
         {
             break;

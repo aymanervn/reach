@@ -96,28 +96,6 @@ int32_t reach_reorder_drag_holds(const reach_reorder_drag *drag, uint64_t key)
     return reach_reorder_drag_active(drag) && drag->key == key;
 }
 
-float reach_reorder_drag_position(const reach_reorder_drag *drag)
-{
-    if (drag == nullptr)
-    {
-        return 0.0f;
-    }
-    return reach_motion_active(&drag->snap) ? reach_motion_value(&drag->snap) : drag->position;
-}
-
-reach_motion reach_reorder_drag_offset(const reach_reorder_drag *drag, float rest)
-{
-    if (drag == nullptr)
-    {
-        return reach_reorder_still(0.0f);
-    }
-    if (reach_draggable_tracking(&drag->gesture))
-    {
-        return reach_reorder_still(drag->position - rest);
-    }
-    return reach_motion_affine(&drag->snap, 1.0f, -rest);
-}
-
 void reach_reorder_slides_reset(reach_reorder_slide *slides, size_t capacity)
 {
     for (size_t index = 0; slides != nullptr && index < capacity; ++index)
@@ -186,8 +164,15 @@ void reach_reorder_slides_rebind(reach_reorder_slide *slides, size_t capacity,
     reach_reorder_slides_reset(slides + count, capacity - count);
 }
 
-reach_motion reach_reorder_slide_offset(const reach_reorder_slide *slide, uint64_t key)
+reach_motion reach_reorder_offset(const reach_reorder_slide *slide, const reach_reorder_drag *drag,
+                                  uint64_t key, float rest)
 {
+    if (reach_reorder_drag_holds(drag, key))
+    {
+        return reach_draggable_tracking(&drag->gesture)
+                   ? reach_reorder_still(drag->position - rest)
+                   : reach_motion_affine(&drag->snap, 1.0f, -rest);
+    }
     return slide != nullptr && key != REACH_REORDER_KEY_NONE && slide->key == key
                ? slide->offset
                : reach_reorder_still(0.0f);

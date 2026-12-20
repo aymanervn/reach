@@ -779,12 +779,11 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
 
             uint64_t key = stage->workspace_ids[index];
             reach_motion center =
-                index == dragged
-                    ? reach_reorder_drag_offset(&stage->workspace_drag, card.x + card.width * 0.5f)
-                    : reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
+                reach_reorder_offset(&stage->workspace_card_centers[index], &stage->workspace_drag,
+                                     key, card.x + card.width * 0.5f);
             center = reach_stage_presented_motion(stage, &center, now);
-            reach_motion width =
-                reach_reorder_slide_offset(&stage->workspace_card_widths[index], key);
+            reach_motion width = reach_reorder_offset(&stage->workspace_card_widths[index], nullptr,
+                                                      key, card.width);
             width = reach_stage_presented_motion(stage, &width, now);
 
             reach_render_group slot_group = {};

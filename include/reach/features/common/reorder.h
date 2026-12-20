@@ -46,8 +46,6 @@ extern "C"
                                        const reach_theme *theme, double now_seconds);
     int32_t reach_reorder_drag_active(const reach_reorder_drag *drag);
     int32_t reach_reorder_drag_holds(const reach_reorder_drag *drag, uint64_t key);
-    float reach_reorder_drag_position(const reach_reorder_drag *drag);
-    reach_motion reach_reorder_drag_offset(const reach_reorder_drag *drag, float rest);
 
     void reach_reorder_slides_reset(reach_reorder_slide *slides, size_t capacity);
     void reach_reorder_slides_rebind(reach_reorder_slide *slides, size_t capacity,
@@ -57,7 +55,8 @@ extern "C"
                                      double now_seconds);
     void reach_reorder_slide_start(reach_motion *offset, float distance, const reach_theme *theme,
                                    double now_seconds);
-    reach_motion reach_reorder_slide_offset(const reach_reorder_slide *slide, uint64_t key);
+    reach_motion reach_reorder_offset(const reach_reorder_slide *slide,
+                                      const reach_reorder_drag *drag, uint64_t key, float rest);
 
     void reach_reorder_open_start(reach_motion *opening, const reach_theme *theme,
                                   double now_seconds);
