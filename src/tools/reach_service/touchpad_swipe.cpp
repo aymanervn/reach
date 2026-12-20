@@ -5,6 +5,7 @@
 #include <math.h>
 
 static const uint32_t REACH_TOUCHPAD_SWIPE_FINGERS = 3;
+static const uint32_t REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS = 4;
 static const double REACH_TOUCHPAD_SWIPE_SPEED_SMOOTHING_SECONDS = 0.05;
 static const double REACH_TOUCHPAD_SWIPE_MAX_FRAME_GAP_SECONDS = 0.25;
 
@@ -50,6 +51,18 @@ static void reach_touchpad_swipe_track(reach_touchpad_swipe *swipe,
     if (fabsf(dx) < REACH_TOUCHPAD_SWIPE_LOCK_FRACTION &&
         fabsf(dy) < REACH_TOUCHPAD_SWIPE_LOCK_FRACTION)
     {
+        return;
+    }
+
+    if (swipe->finger_count == REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS)
+    {
+        if (fabsf(dx) >= fabsf(dy))
+        {
+            reach_touchpad_swipe_emit(dx > 0.0f ? REACH_UI_EVENT_WORKSPACE_NEXT
+                                                : REACH_UI_EVENT_WORKSPACE_PREVIOUS,
+                                      out_events, capacity, count);
+        }
+        swipe->phase = REACH_TOUCHPAD_SWIPE_SETTLED;
         return;
     }
 
@@ -110,8 +123,12 @@ size_t reach_touchpad_swipe_update(reach_touchpad_swipe *swipe, const reach_touc
     switch (swipe->phase)
     {
     case REACH_TOUCHPAD_SWIPE_IDLE:
-        if (contacts == REACH_TOUCHPAD_SWIPE_FINGERS && touching == REACH_TOUCHPAD_SWIPE_FINGERS)
+        if ((contacts == REACH_TOUCHPAD_SWIPE_FINGERS &&
+             touching == REACH_TOUCHPAD_SWIPE_FINGERS) ||
+            (contacts == REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS &&
+             touching == REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS))
         {
+            swipe->finger_count = contacts;
             swipe->origin_x = frame->centroid_x;
             swipe->origin_y = frame->centroid_y;
             swipe->speed = 0.0f;
@@ -119,14 +136,29 @@ size_t reach_touchpad_swipe_update(reach_touchpad_swipe *swipe, const reach_touc
             swipe->last_time_seconds = frame->time_seconds;
             swipe->phase = REACH_TOUCHPAD_SWIPE_TRACKING;
         }
+        else
+        {
+            swipe->finger_count = 0;
+        }
         break;
     case REACH_TOUCHPAD_SWIPE_TRACKING:
-        if (touching > REACH_TOUCHPAD_SWIPE_FINGERS)
+        if (swipe->finger_count == REACH_TOUCHPAD_SWIPE_FINGERS &&
+            contacts == REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS &&
+            touching == REACH_TOUCHPAD_SWIPE_WORKSPACE_FINGERS)
+        {
+            swipe->finger_count = contacts;
+            swipe->origin_x = frame->centroid_x;
+            swipe->origin_y = frame->centroid_y;
+            swipe->last_x = frame->centroid_x;
+            swipe->last_time_seconds = frame->time_seconds;
+        }
+        if (touching > swipe->finger_count)
         {
             swipe->phase = REACH_TOUCHPAD_SWIPE_SETTLED;
         }
-        else if (contacts < REACH_TOUCHPAD_SWIPE_FINGERS)
+        else if (contacts < swipe->finger_count)
         {
+            swipe->finger_count = 0;
             swipe->phase = REACH_TOUCHPAD_SWIPE_IDLE;
         }
         else
@@ -146,7 +178,15 @@ size_t reach_touchpad_swipe_update(reach_touchpad_swipe *swipe, const reach_touc
         {
             reach_touchpad_swipe_emit(REACH_UI_EVENT_APP_SWITCH_COMMIT, out_events, capacity,
                                       &count);
-            swipe->phase = touching == 0 ? REACH_TOUCHPAD_SWIPE_IDLE : REACH_TOUCHPAD_SWIPE_SETTLED;
+            if (touching == 0)
+            {
+                swipe->finger_count = 0;
+                swipe->phase = REACH_TOUCHPAD_SWIPE_IDLE;
+            }
+            else
+            {
+                swipe->phase = REACH_TOUCHPAD_SWIPE_SETTLED;
+            }
         }
         else
         {
@@ -157,6 +197,7 @@ size_t reach_touchpad_swipe_update(reach_touchpad_swipe *swipe, const reach_touc
     case REACH_TOUCHPAD_SWIPE_SETTLED:
         if (touching == 0)
         {
+            swipe->finger_count = 0;
             swipe->phase = REACH_TOUCHPAD_SWIPE_IDLE;
         }
         break;

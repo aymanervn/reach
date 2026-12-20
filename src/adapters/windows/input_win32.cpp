@@ -372,7 +372,8 @@ static void reach_input_handle_gesture(reach_input_source *source, uint32_t type
             source->switch_owner = REACH_INPUT_SWITCH_OWNER_NONE;
         }
     }
-    else if (type != REACH_UI_EVENT_SWIPE_UP && type != REACH_UI_EVENT_SWIPE_DOWN)
+    else if (type != REACH_UI_EVENT_SWIPE_UP && type != REACH_UI_EVENT_SWIPE_DOWN &&
+             type != REACH_UI_EVENT_WORKSPACE_NEXT && type != REACH_UI_EVENT_WORKSPACE_PREVIOUS)
     {
         return;
     }

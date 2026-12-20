@@ -25,6 +25,7 @@ typedef enum reach_touchpad_swipe_phase
 typedef struct reach_touchpad_swipe
 {
     reach_touchpad_swipe_phase phase;
+    uint32_t finger_count;
     float origin_x;
     float origin_y;
     float step_anchor_x;

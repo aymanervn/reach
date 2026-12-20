@@ -1708,6 +1708,32 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     (void)reach_helper_start_hotkeys();
 
     int exit_code = reach_helper_run_pipe_server(shell_mutex);
+    reach_helper_window_state state = reach_helper_current_window_state();
+    HWND raise[REACH_SERVICE_MAX_WINDOWS] = {};
+    size_t raise_count = 0;
+    for (uint32_t index = 0; index < state.window_count; ++index)
+    {
+        if (state.windows[index].behind_desktop == 0)
+        {
+            continue;
+        }
+        HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(state.windows[index].window));
+        if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
+        {
+            continue;
+        }
+        raise[raise_count++] = hwnd;
+    }
+    for (size_t index = 0; index < raise_count / 2; ++index)
+    {
+        HWND temporary = raise[index];
+        raise[index] = raise[raise_count - 1 - index];
+        raise[raise_count - 1 - index] = temporary;
+    }
+    if (raise_count > 0)
+    {
+        (void)reach_window_management_restack(nullptr, nullptr, 0, raise, raise_count, 0);
+    }
     reach_helper_stop_hotkeys();
     reach_helper_stop_move_worker();
     reach_helper_stop_window_events();
