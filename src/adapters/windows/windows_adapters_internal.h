@@ -176,6 +176,7 @@ extern "C"
     int32_t reach_windows_shell_value_is_reach(const uint16_t *shell, const uint16_t *exe_path);
     reach_result reach_windows_shell_launch_explorer(void);
     reach_result reach_windows_shell_start_reset(void);
+    reach_result reach_windows_shell_remove_service_elevated(void);
     int32_t reach_windows_other_shell_running(void);
     int32_t reach_windows_process_elevated(void);
 
