@@ -138,7 +138,7 @@ enum
 
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 5
 #define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 8
-#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (4 + REACH_MAX_WORKSPACES * 2)
+#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (12 + REACH_MAX_WORKSPACES)
 #define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_COMMANDS (64 + REACH_MAX_WORKSPACES * 12)
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS +
                       REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS + 12 <=
@@ -529,11 +529,6 @@ int32_t reach_stage_hover_pill_moving(const reach_stage *stage)
            reach_motion_active(&rect->height);
 }
 
-static float reach_stage_clamp_unit(float value)
-{
-    return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
-}
-
 static reach_rect_f32 reach_stage_local_rect_f32(reach_rect_f32 rect, reach_rect_f32 bounds)
 {
     rect.x -= bounds.x;
@@ -541,9 +536,17 @@ static reach_rect_f32 reach_stage_local_rect_f32(reach_rect_f32 rect, reach_rect
     return rect;
 }
 
-static float reach_stage_workspace_bar_expand_value(const reach_stage *stage, double now)
+static reach_motion reach_stage_workspace_bar_expand_motion(const reach_stage *stage, double now)
 {
-    return reach_stage_clamp_unit(reach_motion_value_at(&stage->workspace_bar_expand, now));
+    reach_motion expand = stage->workspace_bar_expand;
+    if (stage->compositor_sampled || !reach_motion_active_at(&expand, now))
+        reach_motion_set(&expand, reach_motion_value_at(&stage->workspace_bar_expand, now));
+    return reach_motion_clamp(&expand, 0.0f, 1.0f);
+}
+
+static reach_motion reach_stage_motion_between(const reach_motion *progress, float from, float to)
+{
+    return reach_motion_affine(progress, to - from, from);
 }
 
 static size_t reach_stage_collect_workspace_icons(const reach_stage *stage,
@@ -654,14 +657,17 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     {
         return REACH_OK;
     }
-    float expand = reach_stage_workspace_bar_expand_value(stage, now);
-    float collapsed_alpha = reach_stage_clamp_unit(1.0f - expand * 2.0f);
-    float card_alpha = reach_stage_clamp_unit(expand);
+    reach_motion expand = reach_stage_workspace_bar_expand_motion(stage, now);
+    float rest = reach_motion_value_at(&expand, reach_motion_deadline(&expand));
+    reach_motion collapsed_alpha = reach_motion_affine(&expand, -2.0f, 1.0f);
+    collapsed_alpha = reach_motion_clamp(&collapsed_alpha, 0.0f, 1.0f);
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     reach_shadow_pad shadow_pad = theme->shadow.blur > 0.0f && theme->shadow.color.a > 0.0f
                                       ? reach_theme_shadow_pad(&theme->shadow, ctx->dpi_scale)
                                       : reach_shadow_pad{};
-    float line_y = reach_stage_workspace_bar_line_y(stage, expand);
+    float line_travel = reach_stage_workspace_bar_line_y(stage, 1.0f) -
+                        reach_stage_workspace_bar_line_y(stage, 0.0f);
+    float line_y = reach_stage_workspace_bar_line_y(stage, rest);
     float line_height = fmaxf(1.0f, REACH_STAGE_WORKSPACE_SEPARATOR_HEIGHT * scale);
     reach_rect_f32 line_rect = {collapsed.x, line_y - line_height, collapsed.width, line_height};
     reach_rect_f32 line_local = reach_stage_local_rect_f32(line_rect, ctx->bounds);
@@ -688,6 +694,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     line_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BAR, 2);
     line_group.parent_id = bar_group.id;
     line_group.bounds = line_local;
+    line_group.y = reach_motion_affine(&expand, line_travel, -line_travel * rest);
     reach_motion_set(&line_group.opacity, 1.0f);
     result = reach_render_command_buffer_begin_group(commands, &line_group);
     if (result == REACH_OK)
@@ -700,13 +707,13 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
         return result;
     }
 
-    if (collapsed_alpha > 0.001f)
+    if (reach_stage_motion_visible(&collapsed_alpha))
     {
         reach_render_group collapsed_group = {};
         collapsed_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BAR, 1);
         collapsed_group.parent_id = bar_group.id;
         collapsed_group.bounds = full_bounds;
-        reach_motion_set(&collapsed_group.opacity, collapsed_alpha);
+        collapsed_group.opacity = collapsed_alpha;
         result = reach_render_command_buffer_begin_group(commands, &collapsed_group);
         if (result != REACH_OK)
         {
@@ -733,7 +740,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
         }
     }
 
-    if (expand > 0.001f)
+    if (reach_stage_motion_visible(&expand))
     {
         for (size_t index = 0; index < stage->workspace_count && result == REACH_OK; ++index)
         {
@@ -754,25 +761,24 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             reach_rect_f32 collapsed_local =
                 reach_stage_local_rect_f32(collapsed_button, ctx->bounds);
             float start_scale = fmaxf(0.25f, collapsed_local.height / card_local.height);
-            float group_scale = start_scale + (1.0f - start_scale) * expand;
             float start_center_x = collapsed_local.x + collapsed_local.width * 0.5f;
             float start_center_y = collapsed_local.y + collapsed_local.height * 0.5f;
             float end_center_x = card_local.x + card_local.width * 0.5f;
             float end_center_y = card_local.y + card_local.height * 0.5f;
-            float center_x = start_center_x + (end_center_x - start_center_x) * expand;
-            float center_y = start_center_y + (end_center_y - start_center_y) * expand;
-            float group_x = center_x - (shadow_pad.left + card_local.width * 0.5f) * group_scale;
-            float group_y = center_y - (shadow_pad.top + card_local.height * 0.5f) * group_scale;
+            float offset_x = shadow_pad.left + card_local.width * 0.5f;
+            float offset_y = shadow_pad.top + card_local.height * 0.5f;
 
             reach_render_group card_group = {};
             card_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CARD, index);
             card_group.parent_id = bar_group.id;
             card_group.bounds = {0.0f, 0.0f, bounds_width, bounds_height};
-            reach_motion_set(&card_group.x, group_x);
-            reach_motion_set(&card_group.y, group_y);
-            reach_motion_set(&card_group.scale, group_scale);
-            reach_motion_set(&card_group.scale_y, group_scale);
-            reach_motion_set(&card_group.opacity, card_alpha);
+            card_group.x = reach_stage_motion_between(
+                &expand, start_center_x - offset_x * start_scale, end_center_x - offset_x);
+            card_group.y = reach_stage_motion_between(
+                &expand, start_center_y - offset_y * start_scale, end_center_y - offset_y);
+            card_group.scale = reach_stage_motion_between(&expand, start_scale, 1.0f);
+            card_group.scale_y = card_group.scale;
+            card_group.opacity = expand;
             result = reach_render_command_buffer_begin_group(commands, &card_group);
             if (result != REACH_OK)
             {
@@ -885,44 +891,44 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             reach_rect_f32 collapsed_local =
                 reach_stage_local_rect_f32(collapsed_plus, ctx->bounds);
             reach_rect_f32 expanded_local = reach_stage_local_rect_f32(expanded_plus, ctx->bounds);
-            reach_rect_f32 add =
-                reach_stage_interpolate_rect(collapsed_local, expanded_local, expand);
-            float collapsed_radius = collapsed_local.width * 0.5f;
-            float expanded_radius =
-                fminf(collapsed_local.width * 0.5f, theme->radius_small * scale);
-            float radius = collapsed_radius + (expanded_radius - collapsed_radius) * expand;
-            reach_render_group add_group = {};
-            add_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 0);
-            add_group.parent_id = bar_group.id;
-            float add_left = floorf(add.x - shadow_pad.left);
-            float add_top = floorf(add.y - shadow_pad.top);
-            float add_right = ceilf(add.x + add.width + shadow_pad.right);
-            float add_bottom = ceilf(add.y + add.height + shadow_pad.bottom);
-            add_group.bounds = {add_left, add_top, add_right - add_left, add_bottom - add_top};
-            reach_motion_set(&add_group.opacity, 1.0f);
-            result = reach_render_command_buffer_begin_group(commands, &add_group);
+            reach_rect_motion add = {};
+            add.x = reach_stage_motion_between(&expand, collapsed_local.x, expanded_local.x);
+            add.y = reach_stage_motion_between(&expand, collapsed_local.y, expanded_local.y);
+            add.width =
+                reach_stage_motion_between(&expand, collapsed_local.width, expanded_local.width);
+            add.height =
+                reach_stage_motion_between(&expand, collapsed_local.height, expanded_local.height);
+            int32_t hovered = stage->workspace_add_hovered != 0 ||
+                              (stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_add != 0);
+            result = reach_ui_motion_background_render(
+                commands, &add, fminf(collapsed_local.width * 0.5f, theme->radius_small * scale),
+                reach_line_thickness(reach_theme_border_thickness(theme, scale)),
+                hovered ? theme->accent.fill : theme->surface.base,
+                hovered ? theme->accent.fill : theme->border, &theme->shadow, scale,
+                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 0), bar_group.id,
+                theme->glass);
             if (result != REACH_OK)
             {
                 return result;
             }
-            int32_t hovered = stage->workspace_add_hovered != 0 ||
-                              (stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_add != 0);
-            reach_render_command shape = {};
-            shape.type = REACH_RENDER_COMMAND_RECT;
-            shape.rect = add;
-            shape.radius = radius;
-            shape.glass = theme->glass;
-            result = reach_render_push_bordered_background(
-                commands, &shape, hovered ? theme->accent.fill : theme->surface.base,
-                hovered ? theme->accent.fill : theme->border,
-                reach_line_thickness(reach_theme_border_thickness(theme, scale)), &theme->shadow,
-                scale);
+            reach_rect_f32 add_rest =
+                reach_rect_motion_value_at(&add, reach_motion_deadline(&expand));
+            float glyph_size = fminf(add_rest.width, add_rest.height) * 0.5f;
+            reach_rect_f32 glyph = {add_rest.x + (add_rest.width - glyph_size) * 0.5f,
+                                    add_rest.y + (add_rest.height - glyph_size) * 0.5f, glyph_size,
+                                    glyph_size};
+            float glyph_travel = expanded_local.y + expanded_local.height * 0.5f -
+                                 collapsed_local.y - collapsed_local.height * 0.5f;
+            reach_render_group glyph_group = {};
+            glyph_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 8);
+            glyph_group.parent_id = bar_group.id;
+            glyph_group.bounds = {floorf(glyph.x), floorf(glyph.y), 0.0f, 0.0f};
+            glyph_group.bounds.width = ceilf(glyph.x + glyph.width) - glyph_group.bounds.x;
+            glyph_group.bounds.height = ceilf(glyph.y + glyph.height) - glyph_group.bounds.y;
+            glyph_group.y = reach_motion_affine(&expand, glyph_travel, -glyph_travel * rest);
+            result = reach_render_command_buffer_begin_group(commands, &glyph_group);
             if (result == REACH_OK)
             {
-                float glyph_size = fminf(add.width, add.height) * 0.5f;
-                reach_rect_f32 glyph = {add.x + (add.width - glyph_size) * 0.5f,
-                                        add.y + (add.height - glyph_size) * 0.5f, glyph_size,
-                                        glyph_size};
                 result =
                     reach_stage_push_plus_glyph(commands, glyph, fmaxf(1.0f, 2.0f * scale),
                                                 hovered ? theme->on_color : theme->text.primary);

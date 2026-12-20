@@ -852,8 +852,7 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
     }
     int32_t was_active =
         reach_stage_tracks_active(stage) ||
-        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds) ||
-        reach_motion_active_at(&stage->workspace_bar_expand, reach_motion_now_seconds());
+        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds);
     if (!was_active && !state->closing)
     {
         return;
@@ -926,13 +925,10 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
     {
         return 0;
     }
-    if (reach_motion_active(&stage->workspace_bar_expand) ||
-        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds))
-    {
-        return 1;
-    }
     int32_t compositor = !stage->compositor_sampled;
-    if (!compositor && reach_stage_animation_active(stage))
+    if (!compositor &&
+        (reach_stage_animation_active(stage) ||
+         reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds)))
     {
         return 1;
     }
