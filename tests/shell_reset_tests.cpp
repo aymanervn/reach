@@ -20,6 +20,7 @@ struct fake_pc
     char failing_step;
     reach_shell_reset_blocker blocker;
     int32_t explorer_is_shell;
+    int32_t service_task_missing;
 };
 
 static reach_result step(void *context, char name)
@@ -38,6 +39,7 @@ static const reach_shell_reset_ops fake_ops = {
     [](void *context) { return step(context, 'R'); },
     [](void *context) { return step(context, 'T'); },
     [](void *context) { return step(context, 'K'); },
+    [](void *context) -> int32_t { return !static_cast<fake_pc *>(context)->service_task_missing; },
 };
 
 static void expect_run(fake_pc pc, reach_shell_reset_outcome outcome, const char *steps,
@@ -121,6 +123,23 @@ static void test_a_declined_task_removal_is_only_reported(void)
            "a declined prompt does not undo the reset");
 }
 
+static void test_an_unfinished_reset_reports_the_service_task(void)
+{
+    const char failing_steps[] = {'E', 'R', 'T'};
+    for (char failing_step : failing_steps)
+    {
+        fake_pc pc = {};
+        pc.failing_step = failing_step;
+        expect(reach_shell_reset_run(&fake_ops, &pc).service_task_left,
+               "an unfinished reset reports the service task it left behind");
+        pc = {};
+        pc.failing_step = failing_step;
+        pc.service_task_missing = 1;
+        expect(!reach_shell_reset_run(&fake_ops, &pc).service_task_left,
+               "a missing service task is not reported");
+    }
+}
+
 int main(void)
 {
     test_shell_is_saved_before_reach_stops();
@@ -131,5 +150,6 @@ int main(void)
     test_leftover_context_menus_do_not_stop_the_reset();
     test_a_running_explorer_shell_is_left_alone();
     test_a_declined_task_removal_is_only_reported();
+    test_an_unfinished_reset_reports_the_service_task();
     return failed == 0 ? 0 : 1;
 }
