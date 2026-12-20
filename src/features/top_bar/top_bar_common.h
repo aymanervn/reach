@@ -28,6 +28,10 @@ struct reach_top_bar
     reach_top_bar_state state;
     reach_motion press_feedback;
     reach_motion workspace_scale[REACH_MAX_WORKSPACES];
+    reach_motion workspace_openings[REACH_MAX_WORKSPACES];
+    reach_reorder_slide workspace_slides[REACH_MAX_WORKSPACES];
+    reach_reorder_position workspace_positions[REACH_MAX_WORKSPACES];
+    size_t workspace_position_count;
     size_t pressed_workspace_slot;
     reach_motion_spec snappy_spec;
     reach_top_bar_now_playing *now_playing_subfeature;

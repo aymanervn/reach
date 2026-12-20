@@ -5,6 +5,7 @@
 #include <math.h>
 
 static const float REACH_REORDER_MINIMUM_TRAVEL = 0.5f;
+static const float REACH_REORDER_REVEAL_THRESHOLD = 0.7f;
 
 static reach_motion_spec reach_reorder_spec(const reach_theme *theme, reach_motion_preset preset)
 {
@@ -190,4 +191,26 @@ reach_motion reach_reorder_slide_offset(const reach_reorder_slide *slide, uint64
     return slide != nullptr && key != REACH_REORDER_KEY_NONE && slide->key == key
                ? slide->offset
                : reach_reorder_still(0.0f);
+}
+
+void reach_reorder_open_start(reach_motion *opening, const reach_theme *theme, double now_seconds)
+{
+    if (opening != nullptr)
+    {
+        reach_motion_start_spec_at(opening, 0.0f, 1.0f, 0.0f,
+                                   reach_reorder_spec(theme, REACH_MOTION_PRESET_SMOOTH),
+                                   now_seconds);
+    }
+}
+
+reach_motion reach_reorder_open_reveal(const reach_motion *opening)
+{
+    if (opening == nullptr)
+    {
+        return reach_reorder_still(1.0f);
+    }
+    const float slope = 1.0f / (1.0f - REACH_REORDER_REVEAL_THRESHOLD);
+    reach_motion reveal =
+        reach_motion_affine(opening, slope, -REACH_REORDER_REVEAL_THRESHOLD * slope);
+    return reach_motion_clamp(&reveal, 0.0f, 1.0f);
 }

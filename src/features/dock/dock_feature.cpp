@@ -36,7 +36,6 @@ struct reach_dock_slot
 };
 
 static const uint32_t REACH_DOCK_RUNNING_SEPARATOR_KEY = UINT32_MAX - 1;
-static const float REACH_DOCK_SLOT_REVEAL_THRESHOLD = 0.7f;
 static const float REACH_DOCK_OUTER_PADDING_SCALE = 1.15f;
 
 struct reach_dock;
@@ -2253,14 +2252,8 @@ static float reach_dock_slot_visual_reveal(const reach_dock *dock, size_t pool)
     {
         return 0.0f;
     }
-    const float progress = reach_dock_slot_reveal(dock, pool);
-    if (progress <= REACH_DOCK_SLOT_REVEAL_THRESHOLD)
-    {
-        return 0.0f;
-    }
-    float reveal =
-        (progress - REACH_DOCK_SLOT_REVEAL_THRESHOLD) / (1.0f - REACH_DOCK_SLOT_REVEAL_THRESHOLD);
-    return reveal > 1.0f ? 1.0f : reveal;
+    reach_motion reveal = reach_reorder_open_reveal(&dock->slot_motions[pool]);
+    return reach_motion_value_at(&reveal, dock->sampled_seconds);
 }
 
 float reach_dock_item_reveal(reach_dock *dock, size_t item_index)

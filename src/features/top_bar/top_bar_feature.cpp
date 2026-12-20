@@ -190,6 +190,8 @@ int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay)
     return 1;
 }
 
+static void reach_top_bar_reset_workspace_motion(reach_top_bar *top_bar);
+
 static void reach_top_bar_load_motion_specs(reach_top_bar *top_bar, const reach_theme *theme)
 {
     top_bar->snappy_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SNAPPY);
@@ -225,6 +227,7 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
         reach_motion_set(&motion, 0.0f);
     for (reach_motion &motion : top_bar->workspace_scale)
         reach_motion_set(&motion, 1.0f);
+    reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
@@ -777,12 +780,13 @@ int32_t reach_top_bar_apply_stats(reach_top_bar *top_bar,
 }
 
 static float reach_top_bar_resolve_animated_width(reach_top_bar *top_bar, size_t track,
-                                                  float *target_store, float target)
+                                                  float *target_store, float target,
+                                                  reach_motion_spec spec)
 {
     if (*target_store != target)
     {
         *target_store = target;
-        reach_motion_animate_spec_to_at(&top_bar->motions[track], target, top_bar->snappy_spec,
+        reach_motion_animate_spec_to_at(&top_bar->motions[track], target, spec,
                                         reach_motion_now_seconds());
     }
 
@@ -793,6 +797,75 @@ static float reach_top_bar_resolve_animated_width(reach_top_bar *top_bar, size_t
         reach_motion_set(&top_bar->motions[track], target);
     }
     return width;
+}
+
+static size_t reach_top_bar_find_position(const reach_reorder_position *positions, size_t count,
+                                          uint64_t key)
+{
+    size_t index = 0;
+    while (index < count && positions[index].key != key)
+    {
+        ++index;
+    }
+    return index;
+}
+
+static void reach_top_bar_reset_workspace_motion(reach_top_bar *top_bar)
+{
+    reach_reorder_slides_reset(top_bar->workspace_slides, REACH_MAX_WORKSPACES);
+    for (reach_motion &opening : top_bar->workspace_openings)
+    {
+        reach_motion_set(&opening, 1.0f);
+    }
+    top_bar->workspace_position_count = 0;
+}
+
+static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar, const reach_theme *theme)
+{
+    const reach_top_bar_layout *layout = &top_bar->state.layout;
+    const size_t count = layout->workspace_slot_count;
+    const size_t previous_count = top_bar->workspace_position_count;
+    reach_reorder_position *positions = top_bar->workspace_positions;
+    reach_reorder_position rest[REACH_MAX_WORKSPACES] = {};
+    int32_t changed = count != previous_count;
+    for (size_t index = 0; index < count; ++index)
+    {
+        rest[index] = {layout->workspace_ids[index], layout->workspace_slots[index].x};
+        changed |= index < previous_count && positions[index].key != rest[index].key;
+    }
+    if (changed && (previous_count == 0 || count == 0))
+    {
+        reach_top_bar_reset_workspace_motion(top_bar);
+    }
+    else if (changed)
+    {
+        double now = reach_motion_now_seconds();
+        reach_motion openings[REACH_MAX_WORKSPACES] = {};
+        for (size_t index = 0; index < count; ++index)
+        {
+            size_t previous =
+                reach_top_bar_find_position(positions, previous_count, rest[index].key);
+            if (previous < previous_count)
+            {
+                openings[index] = top_bar->workspace_openings[previous];
+            }
+            else
+            {
+                reach_reorder_open_start(&openings[index], theme, now);
+            }
+        }
+        for (size_t index = 0; index < previous_count; ++index)
+        {
+            reach_motion offset =
+                reach_reorder_slide_offset(&top_bar->workspace_slides[index], positions[index].key);
+            positions[index].value += reach_motion_value_at(&offset, now);
+        }
+        reach_reorder_slides_rebind(top_bar->workspace_slides, REACH_MAX_WORKSPACES, positions,
+                                    previous_count, rest, count, nullptr, theme, now);
+        memcpy(top_bar->workspace_openings, openings, sizeof(openings));
+    }
+    memcpy(top_bar->workspace_positions, rest, sizeof(rest));
+    top_bar->workspace_position_count = count;
 }
 
 void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_build_context *ctx)
@@ -883,7 +956,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         now_playing_width = reach_top_bar_resolve_animated_width(
             top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH, &top_bar->now_playing_target_width,
-            desired_now_playing_width);
+            desired_now_playing_width, top_bar->snappy_spec);
     }
 
     float now_playing_height = content_height * metrics.tray_background_scale;
@@ -985,7 +1058,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     float quick_settings_button_width = reach_top_bar_resolve_animated_width(
         top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
-        quick_settings_padding * 2.0f + quick_settings_content);
+        quick_settings_padding * 2.0f + quick_settings_content, top_bar->snappy_spec);
 
     float responsive_budget =
         layout->bounds.width - edge_inset * 2.0f - button_size - pill_gap * 3.0f;
@@ -1156,7 +1229,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
                             tray_cells_span + section_gap * 0.5f;
     }
     float tray_width = reach_top_bar_resolve_animated_width(
-        top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width);
+        top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width,
+        top_bar->snappy_spec);
     if (compact_tray)
     {
         tray_width = tray_target_width;
@@ -1232,7 +1306,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         current_app_width = reach_top_bar_resolve_animated_width(
             top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
-            current_app_target);
+            current_app_target, reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_SMOOTH));
     }
     if (current_app_width > current_app_available)
     {
@@ -1264,6 +1338,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
                 row_x + (float)index * (slot_size + workspace_gap), slot_y, slot_size, slot_size);
         }
     }
+
+    reach_top_bar_arrange_workspaces(top_bar, ctx->theme);
 
     for (size_t index = 0; index < REACH_TOP_BAR_PILL_COUNT; ++index)
     {
@@ -1598,6 +1674,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
     {
         reach_motion_set(&motion, 1.0f);
     }
+    reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
     top_bar->state.bluetooth_absence_deadline = 0.0;
 }
@@ -1620,6 +1697,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     {
         reach_motion_set(&motion, 1.0f);
     }
+    reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
 }
 

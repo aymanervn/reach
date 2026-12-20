@@ -59,6 +59,10 @@ extern "C"
                                    double now_seconds);
     reach_motion reach_reorder_slide_offset(const reach_reorder_slide *slide, uint64_t key);
 
+    void reach_reorder_open_start(reach_motion *opening, const reach_theme *theme,
+                                  double now_seconds);
+    reach_motion reach_reorder_open_reveal(const reach_motion *opening);
+
 #ifdef __cplusplus
 }
 #endif
