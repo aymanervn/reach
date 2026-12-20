@@ -71,11 +71,78 @@ static reach_rect_f32 reach_stage_content_area(reach_rect_f32 monitor_bounds, fl
     return area;
 }
 
+static void reach_stage_move_workspace_cards(reach_stage *stage,
+                                             const reach_workspace_id *previous_ids,
+                                             size_t previous_count)
+{
+    int32_t set_changed = previous_count != stage->workspace_count;
+    for (size_t index = 0; index < stage->workspace_count && !set_changed; ++index)
+    {
+        set_changed = previous_ids[index] != stage->workspace_ids[index];
+    }
+    int32_t animate = set_changed && previous_count > 0 && !stage->state.closing &&
+                      stage->workspace_bar_expand.to > 0.0f;
+    reach_motion centers[REACH_MAX_WORKSPACES] = {};
+    reach_motion widths[REACH_MAX_WORKSPACES] = {};
+    for (size_t index = 0; index < previous_count; ++index)
+    {
+        centers[index] = stage->workspace_card_centers[index];
+        widths[index] = stage->workspace_card_widths[index];
+    }
+    double now = reach_motion_now_seconds();
+    reach_motion_spec spec = reach_stage_presentation_spec(stage->state.animation_seconds, 1.0f);
+    reach_shadow_pad pad =
+        reach_theme_shadow_pad(&reach_theme_default()->shadow, reach_stage_dpi_scale(stage));
+    float right_edge = stage->state.bounds.x + stage->state.bounds.width;
+    for (size_t index = 0; index < stage->workspace_count; ++index)
+    {
+        reach_rect_f32 card = stage->workspace_cards[index];
+        reach_motion *center = &stage->workspace_card_centers[index];
+        reach_motion *width = &stage->workspace_card_widths[index];
+        float target = card.x + card.width * 0.5f;
+        size_t previous = 0;
+        while (previous < previous_count && previous_ids[previous] != stage->workspace_ids[index])
+        {
+            ++previous;
+        }
+        if (previous < previous_count)
+        {
+            *center = centers[previous];
+            *width = widths[previous];
+        }
+        else
+        {
+            reach_motion_set(center, right_edge + pad.left + card.width * 0.5f);
+            reach_motion_set(width, card.width);
+        }
+        if (center->to != target)
+        {
+            if (animate)
+                reach_motion_animate_spec_to_at(center, target, spec, now);
+            else
+                reach_motion_set(center, target);
+        }
+        if (width->to != card.width)
+        {
+            if (animate)
+                reach_motion_animate_spec_to_at(width, card.width, spec, now);
+            else
+                reach_motion_set(width, card.width);
+        }
+    }
+}
+
 void reach_stage_layout_workspace_bar(reach_stage *stage)
 {
     if (stage == nullptr)
     {
         return;
+    }
+    reach_workspace_id previous_ids[REACH_MAX_WORKSPACES] = {};
+    size_t previous_count = stage->workspace_count;
+    for (size_t index = 0; index < previous_count; ++index)
+    {
+        previous_ids[index] = stage->workspace_ids[index];
     }
     const reach_stage_state *state = &stage->state;
     float scale = reach_stage_dpi_scale(stage);
@@ -225,6 +292,7 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
             stage->workspace_close_buttons[index] = close;
         }
     }
+    reach_stage_move_workspace_cards(stage, previous_ids, previous_count);
     if (can_add)
     {
         reach_rect_f32 add = {};

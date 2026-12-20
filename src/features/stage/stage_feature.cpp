@@ -19,6 +19,8 @@ static void reach_stage_reset_workspace_bar(reach_stage *stage)
     for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
     {
         stage->workspace_cards[index] = {};
+        reach_motion_set(&stage->workspace_card_centers[index], 0.0f);
+        reach_motion_set(&stage->workspace_card_widths[index], 0.0f);
         stage->workspace_close_buttons[index] = {};
         stage->workspace_ids[index] = REACH_WORKSPACE_DEFAULT;
     }
@@ -850,9 +852,8 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
         out->redraw = 1;
         out->request_update = 1;
     }
-    int32_t was_active =
-        reach_stage_tracks_active(stage) ||
-        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds);
+    int32_t was_active = reach_stage_tracks_active(stage) ||
+                         stage->sampled_seconds < reach_stage_workspace_bar_deadline(stage);
     if (!was_active && !state->closing)
     {
         return;
@@ -926,9 +927,8 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
         return 0;
     }
     int32_t compositor = !stage->compositor_sampled;
-    if (!compositor &&
-        (reach_stage_animation_active(stage) ||
-         reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds)))
+    if (!compositor && (reach_stage_animation_active(stage) ||
+                        stage->sampled_seconds < reach_stage_workspace_bar_deadline(stage)))
     {
         return 1;
     }

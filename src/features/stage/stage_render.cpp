@@ -129,6 +129,7 @@ enum
     REACH_STAGE_GROUP_NOTICE_SHADOW,
     REACH_STAGE_GROUP_NOTICE_TEXT,
     REACH_STAGE_GROUP_WORKSPACE_BAR,
+    REACH_STAGE_GROUP_WORKSPACE_SLOT,
     REACH_STAGE_GROUP_WORKSPACE_CARD,
     REACH_STAGE_GROUP_WORKSPACE_ADD,
     REACH_STAGE_GROUP_DRAGGED_TILE,
@@ -138,7 +139,7 @@ enum
 
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 5
 #define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 8
-#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (12 + REACH_MAX_WORKSPACES)
+#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (12 + REACH_MAX_WORKSPACES * 2)
 #define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_COMMANDS (64 + REACH_MAX_WORKSPACES * 12)
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS +
                       REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS + 12 <=
@@ -536,12 +537,13 @@ static reach_rect_f32 reach_stage_local_rect_f32(reach_rect_f32 rect, reach_rect
     return rect;
 }
 
-static reach_motion reach_stage_workspace_bar_expand_motion(const reach_stage *stage, double now)
+static reach_motion reach_stage_presented_motion(const reach_stage *stage,
+                                                 const reach_motion *motion, double now)
 {
-    reach_motion expand = stage->workspace_bar_expand;
-    if (stage->compositor_sampled || !reach_motion_active_at(&expand, now))
-        reach_motion_set(&expand, reach_motion_value_at(&stage->workspace_bar_expand, now));
-    return reach_motion_clamp(&expand, 0.0f, 1.0f);
+    reach_motion presented = *motion;
+    if (stage->compositor_sampled || !reach_motion_active_at(motion, now))
+        reach_motion_set(&presented, reach_motion_value_at(motion, now));
+    return presented;
 }
 
 static reach_motion reach_stage_motion_between(const reach_motion *progress, float from, float to)
@@ -657,7 +659,8 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     {
         return REACH_OK;
     }
-    reach_motion expand = reach_stage_workspace_bar_expand_motion(stage, now);
+    reach_motion expand = reach_stage_presented_motion(stage, &stage->workspace_bar_expand, now);
+    expand = reach_motion_clamp(&expand, 0.0f, 1.0f);
     float rest = reach_motion_value_at(&expand, reach_motion_deadline(&expand));
     reach_motion collapsed_alpha = reach_motion_affine(&expand, -2.0f, 1.0f);
     collapsed_alpha = reach_motion_clamp(&collapsed_alpha, 0.0f, 1.0f);
@@ -768,14 +771,36 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             float offset_x = shadow_pad.left + card_local.width * 0.5f;
             float offset_y = shadow_pad.top + card_local.height * 0.5f;
 
+            reach_motion center =
+                reach_stage_presented_motion(stage, &stage->workspace_card_centers[index], now);
+            reach_motion width =
+                reach_stage_presented_motion(stage, &stage->workspace_card_widths[index], now);
+
+            reach_render_group slot_group = {};
+            slot_group.id =
+                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_SLOT, stage->workspace_ids[index]);
+            slot_group.parent_id = bar_group.id;
+            slot_group.bounds = {0.0f, 0.0f, bounds_width, bounds_height};
+            slot_group.x = reach_motion_affine(&center, 1.0f, -ctx->bounds.x);
+            reach_motion_set(&slot_group.y, end_center_y);
+            slot_group.scale = reach_motion_affine(&width, 1.0f / card_local.width, 0.0f);
+            slot_group.scale_y = slot_group.scale;
+            result = reach_render_command_buffer_begin_group(commands, &slot_group);
+            reach_render_command_buffer_end_group(commands);
+            if (result != REACH_OK)
+            {
+                return result;
+            }
+
             reach_render_group card_group = {};
-            card_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CARD, index);
-            card_group.parent_id = bar_group.id;
+            card_group.id =
+                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CARD, stage->workspace_ids[index]);
+            card_group.parent_id = slot_group.id;
             card_group.bounds = {0.0f, 0.0f, bounds_width, bounds_height};
             card_group.x = reach_stage_motion_between(
-                &expand, start_center_x - offset_x * start_scale, end_center_x - offset_x);
+                &expand, start_center_x - end_center_x - offset_x * start_scale, -offset_x);
             card_group.y = reach_stage_motion_between(
-                &expand, start_center_y - offset_y * start_scale, end_center_y - offset_y);
+                &expand, start_center_y - end_center_y - offset_y * start_scale, -offset_y);
             card_group.scale = reach_stage_motion_between(&expand, start_scale, 1.0f);
             card_group.scale_y = card_group.scale;
             card_group.opacity = expand;

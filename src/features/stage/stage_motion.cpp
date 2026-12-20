@@ -291,9 +291,8 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
             spring_end = fmax(spring_end, reach_motion_deadline(&stage->motions[track]));
         }
 
-    double next = reach_motion_active_at(&stage->workspace_bar_expand, now)
-                      ? reach_motion_deadline(&stage->workspace_bar_expand)
-                      : 0.0;
+    double bar_deadline = reach_stage_workspace_bar_deadline(stage);
+    double next = now < bar_deadline ? bar_deadline : 0.0;
     for (size_t track = 0; track < REACH_STAGE_ANIMATION_COUNT; ++track)
         if ((spring_mask & (1u << track)) == 0 &&
             reach_motion_active_at(&stage->motions[track], now))
