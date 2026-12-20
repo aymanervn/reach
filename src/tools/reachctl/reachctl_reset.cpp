@@ -309,6 +309,11 @@ static reach_result reachctl_reset_remove_service_task(void *context)
                                           !reach_service_task_exists());
 }
 
+static int32_t reachctl_reset_service_task_exists(void *)
+{
+    return reach_service_task_exists();
+}
+
 static const wchar_t *reachctl_reset_done_message(const reach_shell_reset_result *result)
 {
     static wchar_t message[512];
@@ -320,6 +325,18 @@ static const wchar_t *reachctl_reset_done_message(const reach_shell_reset_result
                result->service_task_left
                    ? L"\n\nReach's service task was left behind. To remove it, run reachctl "
                      L"--remove-service from an administrator terminal."
+                   : L"");
+    return message;
+}
+
+static const wchar_t *reachctl_reset_unfinished_message(const reach_shell_reset_result *result,
+                                                        const wchar_t *text)
+{
+    static wchar_t message[512];
+    swprintf_s(message, L"%ls%ls", text,
+               result->service_task_left
+                   ? L"\n\nReach's service task is still installed. Once Explorer is back, run "
+                     L"reachctl --remove-service from an administrator terminal to remove it."
                    : L"");
     return message;
 }
@@ -346,16 +363,19 @@ static const wchar_t *reachctl_reset_message(const reach_shell_reset_result *res
     case REACH_SHELL_RESET_SHELL_NOT_SAVED:
         return L"Windows did not allow the shell to be changed. Nothing was changed.";
     case REACH_SHELL_RESET_EXPLORER_STILL_OPEN:
-        return L"Reach is still running because File Explorer could not be closed. Windows "
-               L"Explorer is set as your shell for the next sign-in. Wait for any file copies to "
-               L"finish, then sign out and back in.";
+        return reachctl_reset_unfinished_message(
+            result, L"Reach is still running because File Explorer could not be closed. Windows "
+                    L"Explorer is set as your shell for the next sign-in. Wait for any file "
+                    L"copies to finish, then sign out and back in.");
     case REACH_SHELL_RESET_NEEDS_SIGN_OUT:
-        return L"Windows Explorer is set as your shell, but Reach did not stop. Sign out and back "
-               L"in to finish.";
+        return reachctl_reset_unfinished_message(
+            result, L"Windows Explorer is set as your shell, but Reach did not stop. Sign out and "
+                    L"back in to finish.");
     case REACH_SHELL_RESET_NO_TASKBAR:
-        return L"Windows Explorer is set as your shell, but its taskbar did not appear. Press "
-               L"Ctrl+Shift+Esc, choose Run new task and enter explorer.exe, or sign out and back "
-               L"in.";
+        return reachctl_reset_unfinished_message(
+            result, L"Windows Explorer is set as your shell, but its taskbar did not appear. "
+                    L"Press Ctrl+Shift+Esc, choose Run new task and enter explorer.exe, or sign "
+                    L"out and back in.");
     }
     return L"";
 }
@@ -385,6 +405,7 @@ int reachctl_reset_command(int32_t show_dialog)
         reachctl_reset_remove_context_menus, reachctl_reset_explorer_is_shell,
         reachctl_reset_close_explorer,       reachctl_reset_stop_reach,
         reachctl_reset_bring_up_taskbar,     reachctl_reset_remove_service_task,
+        reachctl_reset_service_task_exists,
     };
     reachctl_reset_context context = {GetTickCount64()};
     reach_shell_reset_result result = reach_shell_reset_run(&ops, &context);
