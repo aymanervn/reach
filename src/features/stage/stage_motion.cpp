@@ -33,6 +33,8 @@ struct reach_stage_scalar_math
             return state->reflow;
         case REACH_STAGE_ANIMATION_DEPARTURE:
             return state->departure_progress;
+        case REACH_STAGE_ANIMATION_PAGE:
+            return state->page_slide;
         default:
             return state->retarget_progress;
         }
@@ -60,6 +62,11 @@ struct reach_stage_scalar_math
     rect lerp_rect(rect from, rect to, value factor) const
     {
         return reach_stage_interpolate_rect(from, to, factor);
+    }
+    rect shift(rect source, value distance) const
+    {
+        source.x += distance;
+        return source;
     }
     rect shrink(rect source, value presence) const
     {
@@ -153,6 +160,10 @@ struct reach_stage_motion_math
         return {lerp(from.x, to.x, clamped), lerp(from.y, to.y, clamped),
                 lerp(from.width, to.width, clamped), lerp(from.height, to.height, clamped)};
     }
+    rect shift(const rect &source, const value &distance)
+    {
+        return {sum(source.x, 1.0f, distance, 1.0f), source.y, source.width, source.height};
+    }
     rect shrink(const rect &source, const value &presence)
     {
         reach_motion bounded = reach_motion_clamp(&presence, -reach_stage_unbounded, 1.0f);
@@ -185,22 +196,31 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     using value = typename Math::value;
     using rect = typename Math::rect;
 
-    value presence_driver = math.track(tile->departing ? REACH_STAGE_ANIMATION_DEPARTURE
-                                                       : REACH_STAGE_ANIMATION_REFLOW);
-    float presence_target = tile->departing ? 0.0f : 1.0f;
-    value presence =
-        math.affine(presence_driver, presence_target - tile->presence_from, tile->presence_from);
+    value presence = math.constant(tile->presence_from);
+    if (reach_stage_tile_fading(tile))
+        presence = math.affine(math.track(REACH_STAGE_ANIMATION_DEPARTURE), -tile->presence_from,
+                               tile->presence_from);
+    else if (!tile->departing && tile->presence_from != 1.0f)
+        presence = math.affine(math.track(REACH_STAGE_ANIMATION_REFLOW), 1.0f - tile->presence_from,
+                               tile->presence_from);
     if (tile->desktop)
         return {math.constant_rect(tile->source_rect), presence};
 
     value progress = math.track(REACH_STAGE_ANIMATION_PROGRESS);
 
-    value reflow = reach_rect_equal(tile->reflow_from, tile->target_rect)
-                       ? math.constant(1.0f)
-                       : math.track(REACH_STAGE_ANIMATION_REFLOW);
-    rect resolved = math.shrink(math.lerp_rect(math.constant_rect(tile->reflow_from),
-                                               math.constant_rect(tile->target_rect), reflow),
-                                presence);
+    auto resolve = [&]()
+    {
+        value reflow = reach_rect_equal(tile->reflow_from, tile->target_rect)
+                           ? math.constant(1.0f)
+                           : math.track(REACH_STAGE_ANIMATION_REFLOW);
+        rect resolved = math.shrink(math.lerp_rect(math.constant_rect(tile->reflow_from),
+                                                   math.constant_rect(tile->target_rect), reflow),
+                                    presence);
+        if (!reach_stage_tile_paged(tile))
+            return resolved;
+        return math.shift(
+            resolved, math.affine(math.track(REACH_STAGE_ANIMATION_PAGE), 1.0f, tile->page_offset));
+    };
 
     rect current;
     if (state->closing && tile->close_retargeting)
@@ -222,10 +242,11 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
         float span = 1.0f - tile->open_from_progress;
         value open = span > 0.0001f ? math.normalize(progress, tile->open_from_progress, span)
                                     : math.constant(1.0f);
-        current = math.lerp_rect(math.constant_rect(tile->open_from_rect), resolved, open);
+        current = math.lerp_rect(math.constant_rect(tile->open_from_rect), resolve(), open);
     }
     else
     {
+        rect resolved = resolve();
         rect from = tile->offscreen && !tile->desktop ? math.offscreen_from(resolved)
                                                       : math.constant_rect(tile->source_rect);
         current = math.lerp_rect(from, resolved, progress);
@@ -278,10 +299,18 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
     return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) ? 1 : 0;
 }
 
+int32_t reach_stage_page_settled_at(const reach_stage *stage, double at)
+{
+    const reach_motion *page = &stage->motions[REACH_STAGE_ANIMATION_PAGE];
+    return fabsf(reach_motion_value_at(page, at) - page->to) < 1.999f &&
+           fabsf(reach_motion_velocity_at(page, at)) < 1.999f * 60.0f;
+}
+
 double reach_stage_motion_event_seconds(const reach_stage *stage,
                                         const reach_stage_tile_motion *motions, double now)
 {
-    static const size_t springs[] = {REACH_STAGE_ANIMATION_PROGRESS, REACH_STAGE_ANIMATION_REFLOW};
+    static const size_t springs[] = {REACH_STAGE_ANIMATION_PROGRESS, REACH_STAGE_ANIMATION_REFLOW,
+                                     REACH_STAGE_ANIMATION_PAGE};
     uint32_t spring_mask = 0;
     double spring_end = 0.0;
     for (size_t track : springs)
@@ -305,6 +334,8 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
 
     auto settled = [&](double at)
     {
+        if (!reach_stage_page_settled_at(stage, at))
+            return false;
         for (size_t index = 0; index < stage->state.tile_count; ++index)
         {
             const reach_stage_tile_motion &motion = motions[index];

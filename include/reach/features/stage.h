@@ -35,6 +35,8 @@ extern "C"
         int32_t desktop;
         reach_point_f32 anchor;
         int32_t departing;
+        int32_t every_workspace;
+        float page_offset;
         float presence;
         float presence_from;
         float pill_width;
@@ -70,6 +72,7 @@ extern "C"
         float progress;
         float reflow;
         float departure_progress;
+        float page_slide;
         float retarget_progress;
         float animation_seconds;
         reach_rect_f32 bounds;
@@ -92,6 +95,7 @@ extern "C"
         const uint16_t *label;
         int32_t offscreen;
         int32_t desktop;
+        int32_t every_workspace;
         reach_point_f32 anchor;
         reach_rect_f32 frame;
     } reach_stage_open_window;
@@ -116,6 +120,7 @@ extern "C"
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
     int32_t reach_stage_set_open(reach_stage *stage, int32_t open);
     int32_t reach_stage_sync_windows(reach_stage *stage);
+    int32_t reach_stage_bounce_page(reach_stage *stage, int32_t direction);
     int32_t reach_stage_animation_active(const reach_stage *stage);
 
     void reach_stage_set_animation_seconds(reach_stage *stage, float seconds);

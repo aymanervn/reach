@@ -60,6 +60,17 @@ void reach_feature_transition_reset(reach_feature_transition *transition)
     reach_motion_set(&transition->rise, 0.0f);
 }
 
+void reach_feature_transition_show(reach_feature_transition *transition)
+{
+    if (transition == nullptr)
+        return;
+    transition->visible = 1;
+    transition->target_open = 1;
+    transition->completion_seconds = 0.0;
+    reach_motion_set(&transition->opacity, 1.0f);
+    reach_motion_set(&transition->rise, 1.0f);
+}
+
 void reach_feature_transition_configure(reach_feature_transition *transition,
                                         const reach_theme *theme, float dpi_scale,
                                         int32_t direction)

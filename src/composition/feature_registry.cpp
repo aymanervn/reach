@@ -283,6 +283,12 @@ static void reach_feature_notify_stage(void *capsule,
         out->redraw = 1;
         out->request_update = 1;
     }
+    else if (notification->kind == REACH_FEATURE_NOTIFICATION_WORKSPACE_EDGE &&
+             reach_stage_bounce_page(stage, notification->workspace_direction))
+    {
+        out->redraw = 1;
+        out->request_update = 1;
+    }
 }
 
 static int32_t reach_feature_control_context_menu_open(void *capsule, int32_t open,

@@ -420,10 +420,6 @@ reach_result reach_host_step_workspace(reach_host *host, int32_t delta)
         return REACH_INVALID_ARGUMENT;
     }
     size_t count = reach_window_tracking_workspace_count(host->window_tracking);
-    if (count <= 1)
-    {
-        return REACH_OK;
-    }
     reach_workspace_id active = reach_window_tracking_active_workspace(host->window_tracking);
     size_t index = reach_window_tracking_workspace_index(host->window_tracking, active);
     if (index == SIZE_MAX)
@@ -441,6 +437,11 @@ reach_result reach_host_step_workspace(reach_host *host, int32_t delta)
     }
     if ((size_t)target == index)
     {
+        reach_feature_notification notification = {};
+        notification.kind = REACH_FEATURE_NOTIFICATION_WORKSPACE_EDGE;
+        notification.workspace_direction = delta;
+        reach_host_notify_registered_features(host, &notification);
+        reach_host_request_update(host);
         return REACH_OK;
     }
     return reach_host_switch_workspace(

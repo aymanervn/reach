@@ -213,7 +213,8 @@ typedef enum reach_feature_notification_kind
     REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED = 9,
     REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED = 10,
     REACH_FEATURE_NOTIFICATION_POPUPS_CLOSED = 11,
-    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12
+    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12,
+    REACH_FEATURE_NOTIFICATION_WORKSPACE_EDGE = 13
 } reach_feature_notification_kind;
 
 typedef struct reach_feature_notification
@@ -233,6 +234,7 @@ typedef struct reach_feature_notification
     const reach_config_snapshot *config;
     reach_app_launch_failure app_launch_failure;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
+    int32_t workspace_direction;
 } reach_feature_notification;
 
 typedef struct reach_feature_render_resource

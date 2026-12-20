@@ -16,7 +16,7 @@ static float reach_stage_scaled(const reach_stage_render_context *ctx, float val
 float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,
                                   const reach_text_measure_port *measure)
 {
-    if (tile == nullptr || tile->desktop || tile->departing || tile_width <= 0.0f)
+    if (tile == nullptr || tile->desktop || reach_stage_tile_fading(tile) || tile_width <= 0.0f)
     {
         return 0.0f;
     }
@@ -231,7 +231,8 @@ static reach_result reach_stage_push_name_pill(reach_stage *stage,
 {
     reach_stage_state *state = &stage->state;
     reach_stage_tile *tile = &state->tiles[index];
-    if (tile->desktop || tile->departing || !reach_stage_motion_visible(&motion->alpha))
+    if (tile->desktop || reach_stage_tile_fading(tile) ||
+        !reach_stage_motion_visible(&motion->alpha))
     {
         return REACH_OK;
     }
@@ -415,7 +416,7 @@ reach_stage_push_compositor_chrome(reach_stage *stage, const reach_stage_render_
     if (result != REACH_OK)
         return result;
 
-    if (!tile->departing)
+    if (!reach_stage_tile_fading(tile))
         return REACH_OK;
     return reach_stage_push_compositor_placeholder(ctx, tile, &rect, motion, now, commands);
 }
@@ -457,7 +458,8 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
         return 0;
     }
 
-    int32_t resting = !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS);
+    int32_t resting = !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
+                      !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PAGE);
     const reach_stage_tile *tile =
         resting && state->has_hover && state->hover_index < state->tile_count
             ? &state->tiles[state->hover_index]
@@ -964,9 +966,8 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             result = reach_render_command_buffer_begin_group(commands, &glyph_group);
             if (result == REACH_OK)
             {
-                result =
-                    reach_stage_push_plus_glyph(commands, glyph, fmaxf(1.0f, 2.0f * scale),
-                                                hovered ? theme->on_color : theme->text.primary);
+                result = reach_stage_push_plus_glyph(commands, glyph, fmaxf(1.0f, 2.0f * scale),
+                                                     {1.0f, 1.0f, 1.0f, 1.0f});
             }
             reach_render_command_buffer_end_group(commands);
         }
@@ -1138,16 +1139,18 @@ static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
 
 static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
                                                        const reach_stage_render_context *ctx,
-                                                       double now,
+                                                       const reach_feature_transition *notice,
+                                                       size_t page, float page_offset, double now,
                                                        reach_render_command_buffer *commands)
 {
-    if (!reach_feature_transition_visible(&stage->notice))
-        return REACH_OK;
     const reach_theme *theme = ctx->theme;
     reach_render_group container = {};
-    container.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE, 0);
+    container.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE, page);
     container.bounds = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
     container.opacity = reach_stage_progress_motion(stage, now);
+    const reach_motion slide =
+        reach_stage_presented_motion(stage, &stage->motions[REACH_STAGE_ANIMATION_PAGE], now);
+    container.x = reach_motion_affine(&slide, 1.0f, page_offset);
     reach_result result = reach_render_command_buffer_begin_group(commands, &container);
     reach_render_command_buffer_end_group(commands);
     if (result != REACH_OK)
@@ -1158,9 +1161,8 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
     int32_t casts = shadow->blur > 0.0f && shadow->color.a > 0.0f;
     reach_shadow_pad pad =
         casts ? reach_theme_shadow_pad(shadow, ctx->dpi_scale) : reach_shadow_pad{};
-    const reach_feature_transition *notice = &stage->notice;
     reach_render_group body = {};
-    body.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_BODY, 0);
+    body.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_BODY, page);
     body.parent_id = container.id;
     body.bounds = {layout.block.x - pad.left, layout.block.y - pad.top,
                    layout.block.width + pad.left + pad.right,
@@ -1180,7 +1182,7 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
     if (casts)
     {
         reach_render_group shadow_group = {};
-        shadow_group.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_SHADOW, 0);
+        shadow_group.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_SHADOW, page);
         shadow_group.parent_id = body.id;
         shadow_group.bounds = body.bounds;
         reach_motion_set(&shadow_group.blur, shadow->blur * ctx->dpi_scale * 0.5f);
@@ -1196,7 +1198,7 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
     }
 
     reach_render_group text = {};
-    text.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_TEXT, 0);
+    text.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE_TEXT, page);
     text.parent_id = body.id;
     text.bounds = layout.block;
     result = reach_render_command_buffer_begin_group(commands, &text);
@@ -1204,6 +1206,23 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
         result = reach_stage_push_notice_lines(ctx, &layout, 1.0f, {}, {}, commands);
     reach_render_command_buffer_end_group(commands);
     return result;
+}
+
+static reach_result reach_stage_push_compositor_notices(const reach_stage *stage,
+                                                        const reach_stage_render_context *ctx,
+                                                        double now,
+                                                        reach_render_command_buffer *commands)
+{
+    reach_result result = REACH_OK;
+    if (reach_feature_transition_visible(&stage->notice))
+        result =
+            reach_stage_push_compositor_notice(stage, ctx, &stage->notice, 0, 0.0f, now, commands);
+    if (result != REACH_OK || !stage->has_departed_notice)
+        return result;
+    reach_feature_transition departed = stage->notice;
+    reach_feature_transition_show(&departed);
+    return reach_stage_push_compositor_notice(stage, ctx, &departed, 1,
+                                              stage->departed_notice_offset, now, commands);
 }
 
 static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
@@ -1236,7 +1255,7 @@ static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
     if (result == REACH_OK)
         result = reach_stage_push_compositor_scrim(stage, ctx, now, commands);
     if (result == REACH_OK)
-        result = reach_stage_push_compositor_notice(stage, ctx, now, commands);
+        result = reach_stage_push_compositor_notices(stage, ctx, now, commands);
     if (result == REACH_OK)
         result = reach_stage_push_compositor_hover_pill(stage, ctx, now, commands);
     int32_t drag_moved = reach_draggable_moved(&stage->tile_drag);

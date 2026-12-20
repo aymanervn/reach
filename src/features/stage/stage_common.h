@@ -14,6 +14,7 @@
 
 #define REACH_STAGE_PRESENCE_MIN_SCALE 0.88f
 #define REACH_STAGE_TILE_MARGIN 4.0f
+#define REACH_STAGE_PAGE_BOUNCE_DISTANCE 48.0f
 #define REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT 36.0f
 #define REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT 112.0f
 #define REACH_STAGE_WORKSPACE_BAR_PADDING 12.0f
@@ -58,6 +59,7 @@ enum
     REACH_STAGE_ANIMATION_REFLOW,
     REACH_STAGE_ANIMATION_DEPARTURE,
     REACH_STAGE_ANIMATION_RETARGET,
+    REACH_STAGE_ANIMATION_PAGE,
     REACH_STAGE_ANIMATION_COUNT
 };
 
@@ -70,6 +72,8 @@ struct reach_stage
     reach_selection_pill hover_pill;
     reach_motion hover_pill_opacity;
     reach_feature_transition notice;
+    int32_t has_departed_notice;
+    float departed_notice_offset;
     reach_pressable pressable;
     size_t pressable_generation;
 
@@ -125,6 +129,17 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
 void reach_stage_sample_at(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
+int32_t reach_stage_page_settled_at(const reach_stage *stage, double at);
+
+static inline int32_t reach_stage_tile_paged(const reach_stage_tile *tile)
+{
+    return !tile->desktop && !tile->every_workspace;
+}
+
+static inline int32_t reach_stage_tile_fading(const reach_stage_tile *tile)
+{
+    return tile->departing && tile->page_offset == 0.0f;
+}
 
 static inline int32_t reach_stage_rect_within(reach_rect_f32 a, reach_rect_f32 b, float tolerance)
 {
