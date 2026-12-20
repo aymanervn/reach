@@ -4,7 +4,7 @@
 #include "reach/features/stage.h"
 
 #include "reach/core/theme.h"
-#include "reach/features/common/draggable.h"
+#include "reach/features/common/reorder.h"
 #include "reach/features/common/presentation.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/common/selection_pill.h"
@@ -82,8 +82,8 @@ struct reach_stage
     reach_rect_f32 workspace_bar_rect;
     reach_rect_f32 workspace_bar_expanded_rect;
     reach_rect_f32 workspace_cards[REACH_MAX_WORKSPACES];
-    reach_motion workspace_card_centers[REACH_MAX_WORKSPACES];
-    reach_motion workspace_card_widths[REACH_MAX_WORKSPACES];
+    reach_reorder_slide workspace_card_centers[REACH_MAX_WORKSPACES];
+    reach_reorder_slide workspace_card_widths[REACH_MAX_WORKSPACES];
     reach_rect_f32 workspace_close_buttons[REACH_MAX_WORKSPACES];
     reach_workspace_id workspace_ids[REACH_MAX_WORKSPACES];
     size_t workspace_count;
@@ -196,8 +196,10 @@ static inline double reach_stage_workspace_bar_deadline(const reach_stage *stage
     double deadline = reach_motion_deadline(&stage->workspace_bar_expand);
     for (size_t index = 0; index < stage->workspace_count; ++index)
     {
-        deadline = fmax(deadline, reach_motion_deadline(&stage->workspace_card_centers[index]));
-        deadline = fmax(deadline, reach_motion_deadline(&stage->workspace_card_widths[index]));
+        deadline =
+            fmax(deadline, reach_motion_deadline(&stage->workspace_card_centers[index].offset));
+        deadline =
+            fmax(deadline, reach_motion_deadline(&stage->workspace_card_widths[index].offset));
     }
     return deadline;
 }

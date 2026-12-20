@@ -228,7 +228,8 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
     top_bar->pressed_workspace_slot = SIZE_MAX;
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
-    reach_top_bar_reset_tray_drag(top_bar);
+    reach_reorder_slides_reset(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS);
+    reach_reorder_drag_reset(&top_bar->tray_drag);
     *out_top_bar = top_bar;
     return REACH_OK;
 }
@@ -1591,11 +1592,8 @@ static void reach_top_bar_capsule_reset(void *capsule)
     reach_top_bar_now_playing_reset(top_bar->now_playing_subfeature);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
-    reach_top_bar_reset_tray_drag(top_bar);
-    for (size_t index = 0; index < REACH_TOP_BAR_MAX_TRAY_ICONS; ++index)
-    {
-        reach_motion_set(&top_bar->tray_x[index], 0.0f);
-    }
+    reach_reorder_drag_reset(&top_bar->tray_drag);
+    reach_reorder_slides_reset(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS);
     for (reach_motion &motion : top_bar->workspace_scale)
     {
         reach_motion_set(&motion, 1.0f);
@@ -1617,7 +1615,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     reach_top_bar_invalidate_trespass(top_bar);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
-    reach_top_bar_reset_tray_drag(top_bar);
+    reach_reorder_drag_reset(&top_bar->tray_drag);
     for (reach_motion &motion : top_bar->workspace_scale)
     {
         reach_motion_set(&motion, 1.0f);

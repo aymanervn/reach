@@ -86,17 +86,6 @@ static int32_t reach_top_bar_tray_order_contains(const uint32_t *order, size_t c
     return 0;
 }
 
-void reach_top_bar_reset_tray_drag(reach_top_bar *top_bar)
-{
-    if (top_bar == nullptr)
-    {
-        return;
-    }
-    reach_draggable_init(&top_bar->tray_drag.gesture);
-    top_bar->tray_drag.item_id = 0;
-    reach_motion_set(&top_bar->tray_drag.snap, 0.0f);
-}
-
 void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar)
 {
     if (top_bar == nullptr)
@@ -132,9 +121,9 @@ void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar)
     top_bar->tray_order_count = next_count;
 
     if (reach_draggable_tracking(&top_bar->tray_drag.gesture) &&
-        !reach_top_bar_tray_order_contains(next, next_count, top_bar->tray_drag.item_id))
+        !reach_top_bar_tray_order_contains(next, next_count, (uint32_t)top_bar->tray_drag.key))
     {
-        reach_top_bar_reset_tray_drag(top_bar);
+        reach_reorder_drag_reset(&top_bar->tray_drag);
     }
 }
 

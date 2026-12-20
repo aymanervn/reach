@@ -251,7 +251,8 @@ reach_result reach_dock_create(reach_dock **out_animations)
     animations->auto_hide = 1;
     for (reach_motion &motion : animations->slot_motions)
         reach_motion_set(&motion, 0.0f);
-    reach_draggable_init(&animations->state.drag.gesture);
+    reach_reorder_drag_reset(&animations->state.drag.item);
+    reach_reorder_slides_reset(animations->state.item_slides, REACH_MAX_DOCK_ITEMS);
     animations->state.drag.target_index = REACH_MAX_DOCK_ITEMS;
     animations->state.hovered_item = REACH_MAX_DOCK_ITEMS;
     reach_pressable_init(&animations->state.pressable);
@@ -378,9 +379,9 @@ static void reach_dock_build_items(reach_dock *dock, const reach_pinned_app_mode
     }
     uint32_t override_key = 0;
     int32_t override_pinned = 0;
-    if (dock->state.drag.preview_active && dock->state.drag.key != 0)
+    if (dock->state.drag.preview_active && reach_dock_drag_item_key(&dock->state.drag) != 0)
     {
-        override_key = dock->state.drag.key;
+        override_key = reach_dock_drag_item_key(&dock->state.drag);
         override_pinned = dock->state.drag.preview_pinned;
     }
     else if (dock->state.drag.pending_active && dock->state.drag.pending_key != 0)
@@ -522,9 +523,8 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;
         dock->hover_warm = 0;
-        reach_draggable_init(&dock->state.drag.gesture);
+        reach_reorder_drag_reset(&dock->state.drag.item);
         dock->state.drag.target_index = REACH_MAX_DOCK_ITEMS;
-        dock->state.drag.key = {};
         dock->state.drag.preview_active = 0;
         dock->state.drag.preview_pinned = 0;
         dock->state.drag.started_pinned = 0;
@@ -757,7 +757,7 @@ static void reach_dock_reveal_due_hover(reach_dock *dock, double now_seconds)
         return;
     }
     dock->hover_deadline = 0.0;
-    if (!reach_draggable_tracking(&dock->state.drag.gesture) &&
+    if (!reach_draggable_tracking(&dock->state.drag.item.gesture) &&
         dock->state.hovered_item != REACH_MAX_DOCK_ITEMS)
     {
         reach_dock_notify_item_hovered(dock, dock->state.hovered_item);
@@ -987,10 +987,10 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
     if (event->kind == REACH_POINTER_EVENT_UP)
     {
         int32_t moved = event->button == REACH_POINTER_BUTTON_PRIMARY &&
-                        reach_draggable_tracking(&state->drag.gesture) &&
-                        reach_draggable_moved(&state->drag.gesture);
+                        reach_draggable_tracking(&state->drag.item.gesture) &&
+                        reach_draggable_moved(&state->drag.item.gesture);
         if (event->button == REACH_POINTER_BUTTON_PRIMARY &&
-            reach_draggable_tracking(&state->drag.gesture))
+            reach_draggable_tracking(&state->drag.item.gesture))
         {
             reach_dock_interaction_result interaction = {};
             reach_dock_drag_end(dock, &interaction_ctx, &interaction);
@@ -1091,7 +1091,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
             reach_dock_pressable_target(dock, hit, reach_pressable_button(&state->pressable)),
             &pressable);
         reach_dock_capsule_apply_pressable_result(&pressable, out);
-        if (!reach_draggable_tracking(&state->drag.gesture))
+        if (!reach_draggable_tracking(&state->drag.item.gesture))
         {
             size_t hovered_item =
                 hit.type == REACH_DOCK_HIT_RECYCLE_BIN ||
@@ -1103,15 +1103,15 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
                 reach_dock_hover_item(dock, hovered_item);
             }
         }
-        if (reach_draggable_tracking(&state->drag.gesture))
+        if (reach_draggable_tracking(&state->drag.item.gesture))
         {
-            int32_t was_moved = reach_draggable_moved(&state->drag.gesture);
+            int32_t was_moved = reach_draggable_moved(&state->drag.item.gesture);
             reach_dock_interaction_result interaction = {};
             reach_dock_drag_update(dock, reach_dock_capsule_screen_x(dock, event->x),
                                    reach_dock_capsule_screen_y(dock, event->y), &interaction_ctx,
                                    &interaction);
             reach_dock_capsule_apply_interaction_result(dock, &interaction, out);
-            if (!was_moved && reach_draggable_moved(&state->drag.gesture))
+            if (!was_moved && reach_draggable_moved(&state->drag.item.gesture))
             {
                 reach_pressable_disarm(&state->pressable, &feedback, &pressable);
                 reach_dock_capsule_apply_pressable_result(&pressable, out);
@@ -1122,7 +1122,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
     }
     if (event->kind == REACH_POINTER_EVENT_CANCEL)
     {
-        if (reach_draggable_tracking(&state->drag.gesture))
+        if (reach_draggable_tracking(&state->drag.item.gesture))
         {
             reach_dock_interaction_result interaction = {};
             reach_dock_drag_cancel(dock, &interaction_ctx, &interaction);
@@ -2566,25 +2566,6 @@ void reach_dock_rebuild_items(reach_dock *dock, const reach_dock_build_context *
     reach_dock_item_x_rebind(dock, ctx->theme, out_layout, &snapshot);
 }
 
-static void reach_dock_start_item_x_animation(reach_dock *dock, size_t index, float from, float to)
-{
-    if (dock == nullptr || index >= REACH_MAX_DOCK_ITEMS)
-    {
-        return;
-    }
-    const float offset = from - to;
-    if (fabsf(offset) < 0.5f)
-    {
-        reach_motion_set(&dock->state.item_x[index], 0.0f);
-        dock->state.item_x_valid[index] = 1;
-        return;
-    }
-    reach_motion_start_spec_at(&dock->state.item_x[index], offset, 0.0f, 0.0f,
-                               reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SMOOTH),
-                               reach_motion_now_seconds());
-    dock->state.item_x_valid[index] = 1;
-}
-
 void reach_dock_clear_item_x_animations(reach_dock *dock)
 {
     if (dock == nullptr)
@@ -2592,12 +2573,7 @@ void reach_dock_clear_item_x_animations(reach_dock *dock)
         return;
     }
     reach_dock_snap_slots(dock);
-    for (size_t index = 0; index < REACH_MAX_DOCK_ITEMS; ++index)
-    {
-        reach_motion_set(&dock->state.item_x[index], 0.0f);
-        dock->state.item_x_valid[index] = 0;
-        dock->state.item_x_keys[index] = {};
-    }
+    reach_reorder_slides_reset(dock->state.item_slides, REACH_MAX_DOCK_ITEMS);
     reach_motion_set(&dock->state.running_separator_x, 0.0f);
 }
 
@@ -2622,8 +2598,9 @@ void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
     out_snapshot->count = count;
     for (size_t index = 0; index < count; ++index)
     {
-        out_snapshot->keys[index] = reach_dock_item_key_at(&state->model, index);
-        out_snapshot->x[index] = reach_dock_item_current_x(dock, theme, old_layout, index);
+        out_snapshot->items[index] = {
+            reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index)),
+            reach_dock_item_current_x(dock, theme, old_layout, index)};
     }
     if (old_layout != nullptr && old_layout->running_separator.width > 0.0f)
     {
@@ -2643,57 +2620,20 @@ void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
     }
     reach_dock_state *state = &dock->state;
 
-    for (size_t index = 0; index < state->model.item_count; ++index)
+    reach_reorder_position rest[REACH_MAX_DOCK_ITEMS] = {};
+    size_t count = state->model.item_count < REACH_MAX_DOCK_ITEMS ? state->model.item_count
+                                                                  : REACH_MAX_DOCK_ITEMS;
+    for (size_t index = 0; index < count; ++index)
     {
-        float target_x = reach_dock_slot_box_x(theme, layout, index);
-        float from_x = target_x;
-        uint32_t item_key = reach_dock_item_key_at(&state->model, index);
-        for (size_t old_index = 0; old_index < snapshot->count; ++old_index)
-        {
-            if (item_key != 0 && snapshot->keys[old_index] == item_key)
-            {
-                from_x = snapshot->x[old_index];
-                break;
-            }
-        }
-        state->item_x_keys[index] = item_key;
-        if (item_key != 0 && state->drag.key == item_key &&
-            (reach_draggable_tracking(&state->drag.gesture) ||
-             reach_motion_active(&state->drag.snap)))
-        {
-            if (reach_motion_active(&state->drag.snap) &&
-                fabsf(state->drag.snap.to - target_x) >= 0.5f)
-            {
-                reach_motion_animate_spec_to_at(
-                    &state->drag.snap, target_x,
-                    reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SNAPPY),
-                    reach_motion_now_seconds());
-            }
-            reach_dock_start_item_x_animation(dock, index, target_x, target_x);
-        }
-        else
-        {
-            reach_dock_start_item_x_animation(dock, index, from_x, target_x);
-        }
+        rest[index] = {reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index)),
+                       reach_dock_slot_box_x(theme, layout, index)};
     }
-    for (size_t index = state->model.item_count; index < REACH_MAX_DOCK_ITEMS; ++index)
-    {
-        state->item_x_valid[index] = 0;
-        reach_motion_set(&dock->state.item_x[index], 0.0f);
-        state->item_x_keys[index] = {};
-    }
+    double now = reach_motion_now_seconds();
+    reach_reorder_slides_rebind(state->item_slides, REACH_MAX_DOCK_ITEMS, snapshot->items,
+                                snapshot->count, rest, count, &state->drag.item, theme, now);
     const float separator_offset =
         snapshot->running_separator_present && layout->running_separator.width > 0.0f
             ? snapshot->running_separator_x - layout->running_separator.x
             : 0.0f;
-    if (fabsf(separator_offset) < 0.5f)
-    {
-        reach_motion_set(&state->running_separator_x, 0.0f);
-    }
-    else
-    {
-        reach_motion_start_spec_at(&state->running_separator_x, separator_offset, 0.0f, 0.0f,
-                                   reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SMOOTH),
-                                   reach_motion_now_seconds());
-    }
+    reach_reorder_slide_start(&state->running_separator_x, separator_offset, theme, now);
 }

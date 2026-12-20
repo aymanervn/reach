@@ -13,7 +13,7 @@
 #include "reach/ports/window_manager.h"
 #include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/common/draggable.h"
+#include "reach/features/common/reorder.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/services/icon_service.h"
@@ -271,13 +271,8 @@ extern "C"
 
     typedef struct reach_dock_drag_state
     {
-        reach_draggable gesture;
+        reach_reorder_drag item;
         size_t target_index;
-        uint32_t key;
-        float grab_offset_x;
-        float x;
-        reach_motion snap;
-        reach_drag_velocity velocity;
         int32_t preview_active;
         int32_t preview_pinned;
         int32_t started_pinned;
@@ -297,9 +292,7 @@ extern "C"
         reach_dock_drag_state drag;
         size_t hovered_item;
 
-        reach_motion item_x[REACH_MAX_DOCK_ITEMS];
-        int32_t item_x_valid[REACH_MAX_DOCK_ITEMS];
-        uint32_t item_x_keys[REACH_MAX_DOCK_ITEMS];
+        reach_reorder_slide item_slides[REACH_MAX_DOCK_ITEMS];
         reach_motion running_separator_x;
         int32_t items_changed;
     } reach_dock_state;

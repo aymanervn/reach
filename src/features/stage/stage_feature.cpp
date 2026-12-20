@@ -19,11 +19,11 @@ static void reach_stage_reset_workspace_bar(reach_stage *stage)
     for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
     {
         stage->workspace_cards[index] = {};
-        reach_motion_set(&stage->workspace_card_centers[index], 0.0f);
-        reach_motion_set(&stage->workspace_card_widths[index], 0.0f);
         stage->workspace_close_buttons[index] = {};
         stage->workspace_ids[index] = REACH_WORKSPACE_DEFAULT;
     }
+    reach_reorder_slides_reset(stage->workspace_card_centers, REACH_MAX_WORKSPACES);
+    reach_reorder_slides_reset(stage->workspace_card_widths, REACH_MAX_WORKSPACES);
     stage->workspace_count = 0;
     stage->active_workspace_index = 0;
     reach_stage_reset_tile_drag(stage);

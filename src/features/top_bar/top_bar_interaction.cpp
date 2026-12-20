@@ -202,60 +202,33 @@ float reach_top_bar_tray_item_current_x(const reach_top_bar *top_bar, size_t ind
     {
         return 0.0f;
     }
-    if (top_bar->state.tray_items[index].id == top_bar->tray_drag.item_id &&
-        reach_motion_active(&top_bar->tray_drag.snap))
-        return reach_motion_value(&top_bar->tray_drag.snap);
-    return reach_motion_active(&top_bar->tray_x[index])
-               ? reach_motion_value(&top_bar->tray_x[index])
-               : top_bar->state.layout.tray_icons[index].x;
+    uint64_t key = top_bar->state.tray_items[index].id;
+    if (reach_reorder_drag_holds(&top_bar->tray_drag, key))
+    {
+        return reach_reorder_drag_position(&top_bar->tray_drag);
+    }
+    reach_motion offset = reach_reorder_slide_offset(&top_bar->tray_slides[index], key);
+    return top_bar->state.layout.tray_icons[index].x + reach_motion_value(&offset);
 }
 
 size_t reach_top_bar_tray_dragged_index(const reach_top_bar *top_bar)
 {
-    return top_bar != nullptr && (reach_draggable_tracking(&top_bar->tray_drag.gesture) ||
-                                  reach_motion_active(&top_bar->tray_drag.snap))
-               ? reach_top_bar_inline_tray_index(top_bar, top_bar->tray_drag.item_id)
+    return top_bar != nullptr && reach_reorder_drag_active(&top_bar->tray_drag)
+               ? reach_top_bar_inline_tray_index(top_bar, (uint32_t)top_bar->tray_drag.key)
                : REACH_TOP_BAR_MAX_TRAY_ICONS;
 }
 
-typedef struct reach_top_bar_tray_x_snapshot
+static size_t reach_top_bar_tray_positions(const reach_top_bar *top_bar, int32_t resting,
+                                           reach_reorder_position *out)
 {
-    uint32_t ids[REACH_TOP_BAR_MAX_TRAY_ICONS];
-    float x[REACH_TOP_BAR_MAX_TRAY_ICONS];
-    size_t count;
-} reach_top_bar_tray_x_snapshot;
-
-static reach_top_bar_tray_x_snapshot reach_top_bar_tray_x_snapshot_take(reach_top_bar *top_bar)
-{
-    reach_top_bar_tray_x_snapshot snapshot = {};
-    if (top_bar == nullptr)
+    size_t count = top_bar->state.tray_item_count;
+    for (size_t index = 0; index < count; ++index)
     {
-        return snapshot;
+        out[index] = {top_bar->state.tray_items[index].id,
+                      resting ? top_bar->state.layout.tray_icons[index].x
+                              : reach_top_bar_tray_item_current_x(top_bar, index)};
     }
-    snapshot.count = top_bar->state.tray_item_count;
-    for (size_t index = 0; index < snapshot.count; ++index)
-    {
-        snapshot.ids[index] = top_bar->state.tray_items[index].id;
-        snapshot.x[index] = reach_top_bar_tray_item_current_x(top_bar, index);
-    }
-    return snapshot;
-}
-
-static float reach_top_bar_tray_x_snapshot_find(const reach_top_bar_tray_x_snapshot *snapshot,
-                                                uint32_t id, float fallback)
-{
-    if (snapshot == nullptr)
-    {
-        return fallback;
-    }
-    for (size_t index = 0; index < snapshot->count; ++index)
-    {
-        if (snapshot->ids[index] == id)
-        {
-            return snapshot->x[index];
-        }
-    }
-    return fallback;
+    return count;
 }
 
 static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, size_t target)
@@ -266,7 +239,8 @@ static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, 
         return;
     }
 
-    reach_top_bar_tray_x_snapshot snapshot = reach_top_bar_tray_x_snapshot_take(top_bar);
+    reach_reorder_position previous[REACH_TOP_BAR_MAX_TRAY_ICONS] = {};
+    size_t previous_count = reach_top_bar_tray_positions(top_bar, 0, previous);
     reach_top_bar_tray_item moved = top_bar->state.tray_items[source];
     if (source < target)
     {
@@ -305,37 +279,24 @@ static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, 
         top_bar->tray_order[target] = ordered_id;
     }
 
-    for (size_t index = 0; index < top_bar->state.tray_item_count; ++index)
-    {
-        float target_x = top_bar->state.layout.tray_icons[index].x;
-        if (top_bar->state.tray_items[index].id == top_bar->tray_drag.item_id)
-        {
-            reach_motion_set(&top_bar->tray_x[index], target_x);
-            continue;
-        }
-        float start_x = reach_top_bar_tray_x_snapshot_find(
-            &snapshot, top_bar->state.tray_items[index].id, target_x);
-        reach_motion_start_spec_at(&top_bar->tray_x[index], start_x, target_x, 0,
-                                   top_bar->snappy_spec, reach_motion_now_seconds());
-    }
+    reach_reorder_position rest[REACH_TOP_BAR_MAX_TRAY_ICONS] = {};
+    size_t count = reach_top_bar_tray_positions(top_bar, 1, rest);
+    reach_reorder_slides_rebind(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS, previous,
+                                previous_count, rest, count, &top_bar->tray_drag,
+                                reach_theme_default(), reach_motion_now_seconds());
 }
 
 static void reach_top_bar_tray_drag_begin(reach_top_bar *top_bar, size_t index, int32_t x,
-                                          int32_t y, uint64_t target)
+                                          int32_t y)
 {
     if (top_bar == nullptr || index >= top_bar->state.tray_item_count ||
         reach_draggable_tracking(&top_bar->tray_drag.gesture))
     {
         return;
     }
-    float item_x = reach_top_bar_tray_item_current_x(top_bar, index);
-    reach_draggable_begin(&top_bar->tray_drag.gesture, target, x, y);
-    top_bar->tray_drag.item_id = top_bar->state.tray_items[index].id;
-    top_bar->tray_drag.x = item_x;
-    top_bar->tray_drag.grab_offset_x = (float)x - top_bar->tray_drag.x;
-    reach_drag_velocity_reset(&top_bar->tray_drag.velocity, top_bar->tray_drag.x,
-                              reach_motion_now_seconds());
-    reach_motion_set(&top_bar->tray_drag.snap, top_bar->tray_drag.x);
+    reach_reorder_drag_begin(&top_bar->tray_drag, top_bar->state.tray_items[index].id, x, y,
+                             (float)x, reach_top_bar_tray_item_current_x(top_bar, index),
+                             reach_motion_now_seconds());
 }
 
 static int32_t reach_top_bar_tray_drag_end(reach_top_bar *top_bar)
@@ -344,22 +305,11 @@ static int32_t reach_top_bar_tray_drag_end(reach_top_bar *top_bar)
     {
         return 0;
     }
-    int32_t moved = reach_draggable_moved(&top_bar->tray_drag.gesture);
-    reach_draggable_end(&top_bar->tray_drag.gesture, nullptr);
-    size_t index = reach_top_bar_inline_tray_index(top_bar, top_bar->tray_drag.item_id);
-    if (moved && index < top_bar->state.layout.tray_icon_count)
-    {
-        double now = reach_motion_now_seconds();
-        reach_motion_start_spec_at(&top_bar->tray_drag.snap, top_bar->tray_drag.x,
-                                   top_bar->state.layout.tray_icons[index].x,
-                                   reach_drag_velocity_release(&top_bar->tray_drag.velocity, now),
-                                   top_bar->snappy_spec, now);
-    }
-    else
-    {
-        top_bar->tray_drag.item_id = 0;
-    }
-    return moved;
+    size_t index = reach_top_bar_inline_tray_index(top_bar, (uint32_t)top_bar->tray_drag.key);
+    int32_t has_slot = index < top_bar->state.layout.tray_icon_count;
+    float rest = has_slot ? top_bar->state.layout.tray_icons[index].x : 0.0f;
+    return reach_reorder_drag_release(&top_bar->tray_drag, has_slot ? &rest : nullptr,
+                                      reach_theme_default(), reach_motion_now_seconds());
 }
 
 static uint64_t reach_top_bar_pressable_target_at(reach_top_bar *top_bar, int32_t local_x,
@@ -514,7 +464,7 @@ void reach_top_bar_pointer_down(reach_top_bar *top_bar, int32_t local_x, int32_t
     {
         size_t index =
             reach_top_bar_inline_tray_index(top_bar, reach_top_bar_pressable_detail(target));
-        reach_top_bar_tray_drag_begin(top_bar, index, local_x, local_y, target);
+        reach_top_bar_tray_drag_begin(top_bar, index, local_x, local_y);
     }
     if (button == REACH_POINTER_BUTTON_SECONDARY)
     {
@@ -788,16 +738,15 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
         }
         if (gesture.moved && state->layout.tray_icon_count > 0)
         {
-            float wanted_x = (float)local_x - top_bar->tray_drag.grab_offset_x;
-            float min_x = state->layout.tray_icons[0].x;
-            float max_x = state->layout.tray_icons[state->layout.tray_icon_count - 1].x;
-            top_bar->tray_drag.x = wanted_x < min_x ? min_x : wanted_x > max_x ? max_x : wanted_x;
-            reach_drag_velocity_sample(&top_bar->tray_drag.velocity, top_bar->tray_drag.x,
-                                       reach_motion_now_seconds());
-            size_t current = reach_top_bar_inline_tray_index(top_bar, top_bar->tray_drag.item_id);
+            (void)reach_reorder_drag_move(
+                &top_bar->tray_drag, (float)local_x, state->layout.tray_icons[0].x,
+                state->layout.tray_icons[state->layout.tray_icon_count - 1].x,
+                reach_motion_now_seconds());
+            size_t current =
+                reach_top_bar_inline_tray_index(top_bar, (uint32_t)top_bar->tray_drag.key);
             size_t target = reach_horizontal_reorder_target(state->layout.tray_icons,
                                                             state->layout.tray_icon_count, current,
-                                                            top_bar->tray_drag.x, 0.25f);
+                                                            top_bar->tray_drag.position, 0.25f);
             if (target < state->layout.tray_icon_count && target != current)
             {
                 reach_top_bar_move_tray_item(top_bar, current, target);

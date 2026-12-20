@@ -4,6 +4,17 @@
 #include "reach/features/dock.h"
 
 reach_dock_state *reach_dock_state_mut(reach_dock *dock);
+
+static inline uint64_t reach_dock_reorder_key(uint32_t item_key)
+{
+    return item_key != 0 ? (uint64_t)item_key : REACH_REORDER_KEY_NONE;
+}
+
+static inline uint32_t reach_dock_drag_item_key(const reach_dock_drag_state *drag)
+{
+    return drag->item.key != REACH_REORDER_KEY_NONE ? (uint32_t)drag->item.key : 0;
+}
+
 reach_icon_service *reach_dock_icons(reach_dock *dock);
 reach_window_tracking *reach_dock_windows(reach_dock *dock);
 
@@ -20,8 +31,7 @@ float reach_dock_item_current_x(reach_dock *dock, const reach_theme *theme,
 
 typedef struct reach_dock_item_x_snapshot
 {
-    uint32_t keys[REACH_MAX_DOCK_ITEMS];
-    float x[REACH_MAX_DOCK_ITEMS];
+    reach_reorder_position items[REACH_MAX_DOCK_ITEMS];
     size_t count;
     float running_separator_x;
     int32_t running_separator_present;

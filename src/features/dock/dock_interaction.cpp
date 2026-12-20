@@ -132,51 +132,22 @@ float reach_dock_slot_box_x(const reach_theme *theme, const reach_dock_layout *l
     return reach_dock_icon_box_for_slot(layout->app_slots[index], icon_box_size).x;
 }
 
-float reach_dock_drag_clamped_x(const reach_theme *theme, const reach_dock_layout *layout,
-                                int32_t local_cursor_x, float grab_offset_x)
-{
-    if (theme == nullptr || layout == nullptr || layout->app_slot_count == 0)
-    {
-        return 0.0f;
-    }
-
-    float min_x = reach_dock_slot_box_x(theme, layout, 0);
-    float max_x = reach_dock_slot_box_x(theme, layout, layout->app_slot_count - 1);
-    float wanted_local_x = (float)local_cursor_x - grab_offset_x;
-
-    if (wanted_local_x < min_x)
-    {
-        return min_x;
-    }
-    if (wanted_local_x > max_x)
-    {
-        return max_x;
-    }
-
-    return wanted_local_x;
-}
-
 static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int32_t y,
                                   const reach_dock_interaction_context *ctx,
                                   reach_dock_interaction_result *out)
 {
     reach_dock_state *state = reach_dock_state_mut(dock);
 
-    if (index >= state->model.item_count || reach_draggable_tracking(&state->drag.gesture))
+    if (index >= state->model.item_count || reach_draggable_tracking(&state->drag.item.gesture))
     {
         return;
     }
 
     float box_x = reach_dock_item_current_x(dock, ctx->theme, ctx->layout, index);
     uint32_t key = reach_dock_item_key_at(&state->model, index);
-    uint64_t target = (uint64_t)key;
-    reach_draggable_begin(&state->drag.gesture, target, x, y);
+    reach_reorder_drag_begin(&state->drag.item, reach_dock_reorder_key(key), x, y,
+                             (float)x - ctx->layout->bounds.x, box_x, reach_motion_now_seconds());
     state->drag.target_index = index;
-    state->drag.key = key;
-
-    state->drag.grab_offset_x = (float)x - (ctx->layout->bounds.x + box_x);
-
-    state->drag.x = box_x;
     state->drag.preview_active = 1;
     state->drag.preview_pinned = state->model.items[index].pinned;
     state->drag.started_pinned = state->model.items[index].pinned;
@@ -185,8 +156,6 @@ static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int
     state->drag.pending_active = 0;
     state->drag.pending_key = 0;
     state->drag.pending_pinned = 0;
-    reach_drag_velocity_reset(&state->drag.velocity, box_x, reach_motion_now_seconds());
-    reach_motion_set(&state->drag.snap, state->drag.x);
 }
 
 static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *model,
@@ -306,32 +275,28 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
 
     reach_dock_state *state = reach_dock_state_mut(dock);
 
-    if (!reach_draggable_tracking(&state->drag.gesture))
+    if (!reach_draggable_tracking(&state->drag.item.gesture))
     {
         return;
     }
 
     reach_draggable_result gesture = {};
-    reach_draggable_update(&state->drag.gesture, x, y, 36, &gesture);
-    if (!gesture.moved)
+    reach_draggable_update(&state->drag.item.gesture, x, y, 36, &gesture);
+    if (!gesture.moved || ctx->layout->app_slot_count == 0)
     {
         return;
     }
 
     int32_t local_cursor_x = static_cast<int32_t>((float)x - ctx->layout->bounds.x);
-    float next_drag_x = reach_dock_drag_clamped_x(ctx->theme, ctx->layout, local_cursor_x,
-                                                  state->drag.grab_offset_x);
+    out->redraw |= reach_reorder_drag_move(
+        &state->drag.item, (float)local_cursor_x, reach_dock_slot_box_x(ctx->theme, ctx->layout, 0),
+        reach_dock_slot_box_x(ctx->theme, ctx->layout, ctx->layout->app_slot_count - 1),
+        reach_motion_now_seconds());
 
-    if (fabsf(next_drag_x - state->drag.x) >= 0.5f)
-    {
-        state->drag.x = next_drag_x;
-        out->redraw = 1;
-    }
-    reach_drag_velocity_sample(&state->drag.velocity, state->drag.x, reach_motion_now_seconds());
+    float dragged_box_x = state->drag.item.position;
+    uint32_t drag_key = reach_dock_drag_item_key(&state->drag);
 
-    float dragged_box_x = state->drag.x;
-
-    size_t current = reach_dock_feature_model_find_item_key(&state->model, state->drag.key);
+    size_t current = reach_dock_feature_model_find_item_key(&state->model, drag_key);
     if (current >= state->model.item_count)
     {
         return;
@@ -346,8 +311,7 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
     if (target != REACH_MAX_DOCK_ITEMS &&
         (target != current || target_pinned != state->drag.preview_pinned))
     {
-        size_t order_current =
-            reach_dock_feature_model_find_order_key(&state->model, state->drag.key);
+        size_t order_current = reach_dock_feature_model_find_order_key(&state->model, drag_key);
         state->drag.preview_pinned = target_pinned;
         if (order_current != REACH_MAX_DOCK_ITEMS && target != order_current)
         {
@@ -358,6 +322,21 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
         out->redraw = 1;
         return;
     }
+}
+
+static int32_t reach_dock_drag_release(reach_dock_state *state,
+                                       const reach_dock_interaction_context *ctx,
+                                       size_t target_index)
+{
+    int32_t has_slot = target_index < ctx->layout->app_slot_count;
+    float rest = has_slot ? reach_dock_slot_box_x(ctx->theme, ctx->layout, target_index) : 0.0f;
+    int32_t moved = reach_reorder_drag_release(&state->drag.item, has_slot ? &rest : nullptr,
+                                               ctx->theme, reach_motion_now_seconds());
+    if (!moved || !has_slot)
+    {
+        state->drag.target_index = REACH_MAX_DOCK_ITEMS;
+    }
+    return moved;
 }
 
 void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context *ctx,
@@ -371,40 +350,19 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
 
     reach_dock_state *state = reach_dock_state_mut(dock);
 
-    if (!reach_draggable_tracking(&state->drag.gesture))
+    if (!reach_draggable_tracking(&state->drag.item.gesture))
     {
         return;
     }
 
-    uint32_t drag_key = state->drag.key;
+    uint32_t drag_key = reach_dock_drag_item_key(&state->drag);
     size_t target_index = reach_dock_feature_model_find_item_key(&state->model, drag_key);
     int32_t started_pinned = state->drag.started_pinned;
     uint32_t pin_id = state->drag.started_pin_id;
     int32_t final_pinned = state->drag.preview_active ? state->drag.preview_pinned : started_pinned;
-    int32_t moved = reach_draggable_moved(&state->drag.gesture);
-
-    reach_draggable_end(&state->drag.gesture, nullptr);
+    int32_t moved = reach_dock_drag_release(state, ctx, target_index);
     state->drag.preview_active = 0;
     out->redraw = 1;
-
-    if (moved && target_index < ctx->layout->app_slot_count)
-    {
-        float target_x = reach_dock_slot_box_x(ctx->theme, ctx->layout, target_index);
-
-        double now = reach_motion_now_seconds();
-        reach_motion_start_spec_at(
-            &state->drag.snap, state->drag.x, target_x,
-            reach_drag_velocity_release(&state->drag.velocity, now),
-            reach_theme_motion_preset(ctx->theme != nullptr ? ctx->theme : reach_theme_default(),
-                                      REACH_MOTION_PRESET_SNAPPY),
-            now);
-    }
-    else
-    {
-        state->drag.target_index = REACH_MAX_DOCK_ITEMS;
-        state->drag.key = {};
-        reach_motion_set(&state->drag.snap, state->drag.x);
-    }
 
     if (moved && started_pinned)
     {
@@ -450,17 +408,16 @@ void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_conte
 
     reach_dock_state *state = reach_dock_state_mut(dock);
 
-    if (!reach_draggable_tracking(&state->drag.gesture))
+    if (!reach_draggable_tracking(&state->drag.item.gesture))
     {
         return;
     }
 
     int32_t compartment_changed =
         state->drag.preview_active && state->drag.preview_pinned != state->drag.started_pinned;
-    size_t target_index = reach_dock_feature_model_find_item_key(&state->model, state->drag.key);
-    int32_t moved = reach_draggable_moved(&state->drag.gesture);
-
-    reach_draggable_end(&state->drag.gesture, nullptr);
+    size_t target_index = reach_dock_feature_model_find_item_key(
+        &state->model, reach_dock_drag_item_key(&state->drag));
+    int32_t moved = reach_dock_drag_release(state, ctx, target_index);
     state->drag.preview_active = 0;
     state->drag.pending_active = 0;
     state->drag.pending_key = 0;
@@ -469,24 +426,6 @@ void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_conte
     if (compartment_changed)
     {
         out->rebuild_items = 1;
-    }
-
-    if (moved && target_index < ctx->layout->app_slot_count)
-    {
-        float target_x = reach_dock_slot_box_x(ctx->theme, ctx->layout, target_index);
-        double now = reach_motion_now_seconds();
-        reach_motion_start_spec_at(
-            &state->drag.snap, state->drag.x, target_x,
-            reach_drag_velocity_release(&state->drag.velocity, now),
-            reach_theme_motion_preset(ctx->theme != nullptr ? ctx->theme : reach_theme_default(),
-                                      REACH_MOTION_PRESET_SNAPPY),
-            now);
-    }
-    else
-    {
-        state->drag.target_index = REACH_MAX_DOCK_ITEMS;
-        state->drag.key = {};
-        reach_motion_set(&state->drag.snap, state->drag.x);
     }
 }
 

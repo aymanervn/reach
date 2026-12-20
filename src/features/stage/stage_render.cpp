@@ -771,19 +771,22 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             float offset_x = shadow_pad.left + card_local.width * 0.5f;
             float offset_y = shadow_pad.top + card_local.height * 0.5f;
 
+            uint64_t key = stage->workspace_ids[index];
             reach_motion center =
-                reach_stage_presented_motion(stage, &stage->workspace_card_centers[index], now);
+                reach_reorder_slide_offset(&stage->workspace_card_centers[index], key);
+            center = reach_stage_presented_motion(stage, &center, now);
             reach_motion width =
-                reach_stage_presented_motion(stage, &stage->workspace_card_widths[index], now);
+                reach_reorder_slide_offset(&stage->workspace_card_widths[index], key);
+            width = reach_stage_presented_motion(stage, &width, now);
 
             reach_render_group slot_group = {};
             slot_group.id =
                 reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_SLOT, stage->workspace_ids[index]);
             slot_group.parent_id = bar_group.id;
             slot_group.bounds = {0.0f, 0.0f, bounds_width, bounds_height};
-            slot_group.x = reach_motion_affine(&center, 1.0f, -ctx->bounds.x);
+            slot_group.x = reach_motion_affine(&center, 1.0f, end_center_x);
             reach_motion_set(&slot_group.y, end_center_y);
-            slot_group.scale = reach_motion_affine(&width, 1.0f / card_local.width, 0.0f);
+            slot_group.scale = reach_motion_affine(&width, 1.0f / card_local.width, 1.0f);
             slot_group.scale_y = slot_group.scale;
             result = reach_render_command_buffer_begin_group(commands, &slot_group);
             reach_render_command_buffer_end_group(commands);

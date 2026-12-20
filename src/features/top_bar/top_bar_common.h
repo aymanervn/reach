@@ -1,22 +1,13 @@
 #ifndef REACH_FEATURES_TOP_BAR_COMMON_H
 #define REACH_FEATURES_TOP_BAR_COMMON_H
 
+#include "reach/features/common/reorder.h"
 #include "reach/features/top_bar.h"
 
 #include "top_bar_metrics.h"
 #include "top_bar_now_playing.h"
 #include "top_bar_tray.h"
 #include "top_bar_window_push.h"
-
-typedef struct reach_top_bar_tray_drag_state
-{
-    reach_draggable gesture;
-    uint32_t item_id;
-    float grab_offset_x;
-    float x;
-    reach_motion snap;
-    reach_drag_velocity velocity;
-} reach_top_bar_tray_drag_state;
 
 #define REACH_TOP_BAR_STATS_SLOT_COUNT 4
 
@@ -55,8 +46,8 @@ struct reach_top_bar
     reach_top_bar_routes routes;
     uint32_t tray_order[REACH_MAX_TRAY_ITEMS];
     size_t tray_order_count;
-    reach_top_bar_tray_drag_state tray_drag;
-    reach_motion tray_x[REACH_TOP_BAR_MAX_TRAY_ICONS];
+    reach_reorder_drag tray_drag;
+    reach_reorder_slide tray_slides[REACH_TOP_BAR_MAX_TRAY_ICONS];
     float now_playing_target_width;
     int32_t now_playing_snap_width;
     float current_app_target_width;
@@ -80,7 +71,6 @@ reach_icon_service *reach_top_bar_icons(reach_top_bar *top_bar);
 reach_pressable_feedback_style reach_top_bar_pressable_feedback(reach_top_bar *top_bar);
 void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar);
 void reach_top_bar_sync_tray_items(reach_top_bar *top_bar);
-void reach_top_bar_reset_tray_drag(reach_top_bar *top_bar);
 size_t reach_top_bar_ordered_tray_item_count(const reach_top_bar *top_bar);
 const reach_tray_item *reach_top_bar_ordered_tray_item_at(const reach_top_bar *top_bar,
                                                           size_t index);

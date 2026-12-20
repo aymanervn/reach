@@ -349,7 +349,7 @@ static void reach_top_bar_push_tray_item(const reach_top_bar_render_input *input
     reach_render_group group = {};
     group.id = input->tray_items[index].id;
     group.bounds = slot;
-    group.x = reach_motion_affine(&input->tray_motion[index], 1.0f, -slot.x);
+    group.x = input->tray_motion[index];
     reach_render_command_buffer_begin_group(commands, &group);
     if (input->tray_items[index].icon_id != 0)
     {
@@ -661,22 +661,11 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     input.click_feedback = &top_bar->press_feedback;
     for (size_t index = 0; index < state->layout.tray_icon_count; ++index)
     {
-        input.tray_motion[index] = top_bar->tray_x[index];
-        if (!reach_motion_active(&input.tray_motion[index]))
-        {
-            input.tray_motion[index].from = input.tray_motion[index].to =
-                state->layout.tray_icons[index].x;
-            input.tray_motion[index].duration_seconds = 0.0;
-        }
-        if (reach_top_bar_tray_dragged_index(top_bar) == index)
-        {
-            input.tray_motion[index] = top_bar->tray_drag.snap;
-            if (reach_draggable_tracking(&top_bar->tray_drag.gesture))
-            {
-                input.tray_motion[index].from = input.tray_motion[index].to = top_bar->tray_drag.x;
-                input.tray_motion[index].duration_seconds = 0.0;
-            }
-        }
+        uint64_t key = state->tray_items[index].id;
+        input.tray_motion[index] =
+            reach_reorder_drag_holds(&top_bar->tray_drag, key)
+                ? reach_reorder_drag_offset(&top_bar->tray_drag, state->layout.tray_icons[index].x)
+                : reach_reorder_slide_offset(&top_bar->tray_slides[index], key);
     }
     size_t workspace_motion_count = layout->workspace_slot_count < REACH_MAX_WORKSPACES
                                         ? layout->workspace_slot_count
