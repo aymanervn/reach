@@ -5,6 +5,37 @@
 #include <math.h>
 #include <new>
 
+static void reach_stage_reset_workspace_bar(reach_stage *stage)
+{
+    reach_motion_set(&stage->workspace_bar_expand, 0.0f);
+    stage->workspace_bar_expanded = 0;
+    stage->workspace_bar_hovered = 0;
+    stage->workspace_hover_index = SIZE_MAX;
+    stage->workspace_add_hovered = 0;
+    stage->workspace_close_hover_index = SIZE_MAX;
+    stage->workspace_bar_rect = {};
+    stage->workspace_bar_expanded_rect = {};
+    stage->workspace_add_button = {};
+    for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
+    {
+        stage->workspace_cards[index] = {};
+        stage->workspace_close_buttons[index] = {};
+        stage->workspace_ids[index] = REACH_WORKSPACE_DEFAULT;
+    }
+    stage->workspace_count = 0;
+    stage->active_workspace_index = 0;
+    reach_stage_reset_tile_drag(stage);
+}
+
+static void reach_stage_reset_workspace_interaction(reach_stage *stage)
+{
+    stage->workspace_bar_hovered = 0;
+    stage->workspace_hover_index = SIZE_MAX;
+    stage->workspace_add_hovered = 0;
+    stage->workspace_close_hover_index = SIZE_MAX;
+    reach_stage_reset_tile_drag(stage);
+}
+
 reach_result reach_stage_create(reach_stage **out_stage)
 {
     REACH_ASSERT(out_stage != nullptr);
@@ -26,6 +57,7 @@ reach_result reach_stage_create(reach_stage **out_stage)
     reach_pressable_init(&stage->pressable);
     reach_motion_set(&stage->close_hover, 0.0f);
     reach_motion_set(&stage->hover_pill_opacity, 0.0f);
+    reach_stage_reset_workspace_bar(stage);
     reach_feature_transition_init(&stage->notice, REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_feature_transition_enable_rise(&stage->notice);
     *out_stage = stage;
@@ -100,6 +132,7 @@ reach_result reach_stage_open(reach_stage *stage, reach_rect_f32 monitor_bounds,
     *state = {};
     reach_pressable_reset(&stage->pressable, nullptr);
     stage->pressable_generation = 0;
+    reach_stage_reset_workspace_bar(stage);
     state->animation_seconds = animation_seconds;
     state->bounds = monitor_bounds;
     state->available_bounds = monitor_bounds;
@@ -283,6 +316,23 @@ void reach_stage_settle_reflow(reach_stage *stage)
         state->close_hover_index = 0;
         reach_motion_set(&stage->close_hover, 0.0f);
     }
+    if (stage->dragged_tile_index != SIZE_MAX)
+    {
+        int32_t found = 0;
+        for (size_t index = 0; index < state->tile_count; ++index)
+        {
+            if (state->tiles[index].window == stage->dragged_window)
+            {
+                stage->dragged_tile_index = index;
+                found = 1;
+                break;
+            }
+        }
+        if (!found)
+        {
+            reach_stage_reset_tile_drag(stage);
+        }
+    }
 }
 
 void reach_stage_depart_tile(reach_stage *stage, size_t index)
@@ -362,6 +412,7 @@ void reach_stage_begin_close(reach_stage *stage)
     reach_pressable_reset(&stage->pressable, nullptr);
     stage->pressable_generation = 0;
     stage->state.has_hover = 0;
+    reach_stage_reset_workspace_interaction(stage);
     reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
                                     reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT),
                                     reach_motion_now_seconds());
@@ -415,6 +466,7 @@ void reach_stage_force_close(reach_stage *stage)
     *state = {};
     reach_pressable_reset(&stage->pressable, nullptr);
     stage->pressable_generation = 0;
+    reach_stage_reset_workspace_bar(stage);
     state->animation_seconds = animation_seconds;
     reach_motion_set(&stage->motions[REACH_STAGE_ANIMATION_PROGRESS], 0.0f);
     reach_motion_set(&stage->motions[REACH_STAGE_ANIMATION_REFLOW], 0.0f);
@@ -798,7 +850,10 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
         out->redraw = 1;
         out->request_update = 1;
     }
-    int32_t was_active = reach_stage_tracks_active(stage);
+    int32_t was_active =
+        reach_stage_tracks_active(stage) ||
+        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds) ||
+        reach_motion_active_at(&stage->workspace_bar_expand, reach_motion_now_seconds());
     if (!was_active && !state->closing)
     {
         return;
@@ -871,6 +926,11 @@ static int32_t reach_stage_capsule_needs_frame(const void *capsule)
     {
         return 0;
     }
+    if (reach_motion_active(&stage->workspace_bar_expand) ||
+        reach_motion_active_at(&stage->workspace_bar_expand, stage->sampled_seconds))
+    {
+        return 1;
+    }
     int32_t compositor = !stage->compositor_sampled;
     if (!compositor && reach_stage_animation_active(stage))
     {
@@ -904,7 +964,8 @@ static int32_t reach_stage_capsule_wants_pointer_move(const void *capsule)
 static int32_t reach_stage_capsule_pointer_sequence_active(const void *capsule)
 {
     const reach_stage *stage = static_cast<const reach_stage *>(capsule);
-    return stage != nullptr && reach_pressable_tracking(&stage->pressable);
+    return stage != nullptr && (reach_pressable_tracking(&stage->pressable) ||
+                                reach_draggable_tracking(&stage->tile_drag));
 }
 
 static void reach_stage_capsule_surface_geometry(const void *capsule,
@@ -1006,6 +1067,12 @@ static size_t reach_stage_collect_windows(reach_stage *stage, reach_stage_open_w
         {
             continue;
         }
+        reach_workspace_id active = reach_window_tracking_active_workspace(stage->windows);
+        if (reach_window_tracking_window_workspace(stage->windows, snapshot->id) != active &&
+            !(snapshot->topmost && !snapshot->fullscreen_game))
+        {
+            continue;
+        }
 
         reach_rect_f32 frame = {};
         if (reach_window_tracking_window_frame_bounds(stage->windows, snapshot->id, &frame) !=
@@ -1084,9 +1151,24 @@ int32_t reach_stage_sync_windows(reach_stage *stage)
         return 0;
     }
     reach_stage_sync_compositor(stage);
+    size_t previous_count = stage->workspace_count;
+    size_t previous_active = stage->active_workspace_index;
+    reach_workspace_id previous_ids[REACH_MAX_WORKSPACES] = {};
+    for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
+    {
+        previous_ids[index] = stage->workspace_ids[index];
+    }
+    reach_stage_layout_workspace_bar(stage);
+    int32_t workspace_changed = previous_count != stage->workspace_count ||
+                                previous_active != stage->active_workspace_index;
+    for (size_t index = 0; index < REACH_MAX_WORKSPACES && !workspace_changed; ++index)
+    {
+        workspace_changed = previous_ids[index] != stage->workspace_ids[index];
+    }
     reach_stage_open_window windows[REACH_STAGE_MAX_TILES] = {};
     size_t count = reach_stage_collect_windows(stage, windows, REACH_STAGE_MAX_TILES);
-    return reach_stage_update_windows(stage, windows, count);
+    int32_t windows_changed = reach_stage_update_windows(stage, windows, count);
+    return windows_changed || workspace_changed;
 }
 
 const reach_ui_event_type *reach_stage_open_events(size_t *out_count)

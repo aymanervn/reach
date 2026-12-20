@@ -4,6 +4,7 @@
 #include "reach/features/stage.h"
 
 #include "reach/core/theme.h"
+#include "reach/features/common/draggable.h"
 #include "reach/features/common/presentation.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/common/selection_pill.h"
@@ -13,6 +14,21 @@
 
 #define REACH_STAGE_PRESENCE_MIN_SCALE 0.88f
 #define REACH_STAGE_TILE_MARGIN 4.0f
+#define REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT 36.0f
+#define REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT 112.0f
+#define REACH_STAGE_WORKSPACE_BAR_PADDING 12.0f
+#define REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING 12.0f
+#define REACH_STAGE_WORKSPACE_CARD_WIDTH 120.0f
+#define REACH_STAGE_WORKSPACE_CARD_ASPECT (9.0f / 16.0f)
+#define REACH_STAGE_WORKSPACE_BAR_GAP 12.0f
+#define REACH_STAGE_WORKSPACE_COLLAPSED_BUTTON_WIDTH 32.0f
+#define REACH_STAGE_WORKSPACE_COLLAPSED_BUTTON_HEIGHT 28.0f
+#define REACH_STAGE_WORKSPACE_COLLAPSED_GAP 6.0f
+#define REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE 24.0f
+#define REACH_STAGE_WORKSPACE_CLOSE_SIZE 20.0f
+#define REACH_STAGE_WORKSPACE_CLOSE_INSET 4.0f
+#define REACH_STAGE_WORKSPACE_SEPARATOR_HEIGHT 1.0f
+#define REACH_STAGE_WORKSPACE_HOVER_TOLERANCE 6.0f
 
 static inline float reach_stage_animation_seconds_default(void)
 {
@@ -54,6 +70,29 @@ struct reach_stage
     reach_pressable pressable;
     size_t pressable_generation;
 
+    reach_motion workspace_bar_expand;
+    int32_t workspace_bar_expanded;
+    int32_t workspace_bar_hovered;
+    size_t workspace_hover_index;
+    int32_t workspace_add_hovered;
+    size_t workspace_close_hover_index;
+    reach_rect_f32 workspace_bar_rect;
+    reach_rect_f32 workspace_bar_expanded_rect;
+    reach_rect_f32 workspace_cards[REACH_MAX_WORKSPACES];
+    reach_rect_f32 workspace_close_buttons[REACH_MAX_WORKSPACES];
+    reach_workspace_id workspace_ids[REACH_MAX_WORKSPACES];
+    size_t workspace_count;
+    size_t active_workspace_index;
+    reach_rect_f32 workspace_add_button;
+
+    reach_draggable tile_drag;
+    size_t dragged_tile_index;
+    uintptr_t dragged_window;
+    reach_point_f32 drag_cursor;
+    reach_point_f32 drag_offset;
+    size_t drag_drop_workspace_index;
+    int32_t drag_drop_add;
+
     reach_window_tracking *windows;
     reach_icon_service *icons;
     reach_app_control *apps;
@@ -90,6 +129,75 @@ static inline int32_t reach_stage_rect_within(reach_rect_f32 a, reach_rect_f32 b
 reach_rect_f32 reach_stage_interpolate_rect(reach_rect_f32 from, reach_rect_f32 to, float factor);
 reach_rect_f32 reach_stage_offscreen_rect(const reach_stage_state *state, reach_rect_f32 rect);
 void reach_stage_rebuild_layout(reach_stage *stage);
+void reach_stage_layout_workspace_bar(reach_stage *stage);
+
+static inline float reach_stage_dpi_scale(const reach_stage *stage)
+{
+    return stage != nullptr && stage->state.dpi_scale > 0.0f ? stage->state.dpi_scale : 1.0f;
+}
+
+static inline int32_t reach_stage_can_add_workspace(const reach_stage *stage)
+{
+    return stage != nullptr && stage->workspace_count < REACH_MAX_WORKSPACES;
+}
+
+static inline reach_rect_f32
+reach_stage_workspace_collapsed_indicator_rect(const reach_stage *stage, size_t index, float scale)
+{
+    reach_rect_f32 empty = {};
+    if (stage == nullptr || index >= stage->workspace_count)
+        return empty;
+    float width = REACH_STAGE_WORKSPACE_COLLAPSED_BUTTON_WIDTH * scale;
+    float height = REACH_STAGE_WORKSPACE_COLLAPSED_BUTTON_HEIGHT * scale;
+    float gap = REACH_STAGE_WORKSPACE_COLLAPSED_GAP * scale;
+    float total = (float)stage->workspace_count * width +
+                  (float)(stage->workspace_count > 1 ? stage->workspace_count - 1 : 0) * gap;
+    float start_x = stage->workspace_bar_rect.x + (stage->workspace_bar_rect.width - total) * 0.5f;
+    reach_rect_f32 rect = {};
+    rect.x = start_x + (float)index * (width + gap);
+    rect.y = stage->workspace_bar_rect.y + (stage->workspace_bar_rect.height - height) * 0.5f;
+    rect.width = width;
+    rect.height = height;
+    return rect;
+}
+
+static inline reach_rect_f32 reach_stage_workspace_collapsed_plus_rect(const reach_stage *stage,
+                                                                       float scale)
+{
+    reach_rect_f32 empty = {};
+    if (!reach_stage_can_add_workspace(stage))
+        return empty;
+    float plus = REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE * scale;
+    float padding = REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING * scale;
+    reach_rect_f32 bar = stage->workspace_bar_rect;
+    reach_rect_f32 rect = {};
+    rect.x = bar.x + bar.width - padding - plus;
+    rect.y = bar.y + (bar.height - plus) * 0.5f;
+    rect.width = plus;
+    rect.height = plus;
+    return rect;
+}
+
+static inline float reach_stage_workspace_bar_line_y(const reach_stage *stage, float expand)
+{
+    float collapsed_bottom = stage->workspace_bar_rect.y + stage->workspace_bar_rect.height;
+    float expanded_bottom =
+        stage->workspace_bar_expanded_rect.y + stage->workspace_bar_expanded_rect.height;
+    return collapsed_bottom + (expanded_bottom - collapsed_bottom) * expand;
+}
+
+static inline void reach_stage_reset_tile_drag(reach_stage *stage)
+{
+    if (stage == nullptr)
+        return;
+    reach_draggable_init(&stage->tile_drag);
+    stage->dragged_tile_index = SIZE_MAX;
+    stage->dragged_window = 0;
+    stage->drag_cursor = {};
+    stage->drag_offset = {};
+    stage->drag_drop_workspace_index = SIZE_MAX;
+    stage->drag_drop_add = 0;
+}
 
 static inline void reach_stage_track_to(reach_stage *stage, size_t track, float target,
                                         reach_motion_spec spec)

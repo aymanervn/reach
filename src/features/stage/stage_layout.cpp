@@ -55,16 +55,185 @@ static float reach_stage_tile_aspect(const reach_stage_tile *tile)
                : REACH_STAGE_FALLBACK_ASPECT;
 }
 
-static reach_rect_f32 reach_stage_content_area(reach_rect_f32 monitor_bounds, float dpi_scale)
+static reach_rect_f32 reach_stage_content_area(reach_rect_f32 monitor_bounds, float dpi_scale,
+                                               int32_t workspace_bar_expanded)
 {
     float inset = REACH_STAGE_CONTENT_INSET * dpi_scale;
+    float strip = (workspace_bar_expanded ? REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT
+                                          : REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT) *
+                  dpi_scale;
 
     reach_rect_f32 area = {};
     area.x = monitor_bounds.x + inset;
-    area.y = monitor_bounds.y + inset;
+    area.y = monitor_bounds.y + strip + inset;
     area.width = monitor_bounds.width - inset * 2.0f;
-    area.height = monitor_bounds.height - inset * 2.0f;
+    area.height = monitor_bounds.height - strip - inset * 2.0f;
     return area;
+}
+
+void reach_stage_layout_workspace_bar(reach_stage *stage)
+{
+    if (stage == nullptr)
+    {
+        return;
+    }
+    const reach_stage_state *state = &stage->state;
+    float scale = reach_stage_dpi_scale(stage);
+    size_t count = 1;
+    reach_workspace_id active = REACH_WORKSPACE_DEFAULT;
+    if (stage->windows != nullptr)
+    {
+        count = reach_window_tracking_workspace_count(stage->windows);
+        if (count < 1)
+        {
+            count = 1;
+        }
+        if (count > REACH_MAX_WORKSPACES)
+        {
+            count = REACH_MAX_WORKSPACES;
+        }
+        active = reach_window_tracking_active_workspace(stage->windows);
+    }
+    stage->workspace_count = count;
+    size_t active_index = 0;
+    for (size_t index = 0; index < count; ++index)
+    {
+        reach_workspace_id id = REACH_WORKSPACE_DEFAULT;
+        if (stage->windows != nullptr)
+        {
+            id = reach_window_tracking_workspace_at(stage->windows, index);
+            if (id == REACH_WORKSPACE_INVALID)
+            {
+                id = active;
+            }
+        }
+        stage->workspace_ids[index] = id;
+        if (id == active)
+        {
+            active_index = index;
+        }
+    }
+    for (size_t index = count; index < REACH_MAX_WORKSPACES; ++index)
+    {
+        stage->workspace_ids[index] = REACH_WORKSPACE_INVALID;
+    }
+    stage->active_workspace_index = active_index;
+    for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
+    {
+        stage->workspace_cards[index] = {};
+        stage->workspace_close_buttons[index] = {};
+    }
+    stage->workspace_bar_rect = {};
+    stage->workspace_bar_expanded_rect = {};
+    stage->workspace_add_button = {};
+    if (stage->workspace_hover_index >= count)
+    {
+        stage->workspace_hover_index = SIZE_MAX;
+    }
+    if (stage->workspace_close_hover_index >= count)
+    {
+        stage->workspace_close_hover_index = SIZE_MAX;
+    }
+    if (stage->drag_drop_workspace_index >= count)
+    {
+        stage->drag_drop_workspace_index = SIZE_MAX;
+    }
+    if (!reach_stage_can_add_workspace(stage))
+    {
+        stage->workspace_add_hovered = 0;
+        stage->drag_drop_add = 0;
+    }
+
+    reach_rect_f32 available = state->available_bounds;
+    if (available.width <= 0.0f || available.height <= 0.0f)
+    {
+        return;
+    }
+    int32_t can_add = reach_stage_can_add_workspace(stage);
+    reach_rect_f32 collapsed = {};
+    collapsed.x = available.x;
+    collapsed.y = available.y;
+    collapsed.width = available.width;
+    collapsed.height = REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT * scale;
+    stage->workspace_bar_rect = collapsed;
+
+    float expanded_height = REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT * scale;
+    reach_rect_f32 expanded = {};
+    expanded.x = available.x;
+    expanded.y = available.y;
+    expanded.width = available.width;
+    expanded.height = expanded_height;
+    stage->workspace_bar_expanded_rect = expanded;
+
+    float expanded_padding = REACH_STAGE_WORKSPACE_BAR_PADDING * scale;
+    float plus_width = REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE * scale;
+    float plus_padding = REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING * scale;
+    float card_width = REACH_STAGE_WORKSPACE_CARD_WIDTH * scale;
+    float card_height = card_width * REACH_STAGE_WORKSPACE_CARD_ASPECT;
+    float gap = REACH_STAGE_WORKSPACE_BAR_GAP * scale;
+    float inner = (float)count * card_width + (float)(count > 1 ? count - 1 : 0) * gap;
+    float right_reserved = can_add ? plus_width + expanded_padding + gap : expanded_padding;
+    float available_inner = available.width - expanded_padding - right_reserved;
+    if (available_inner < 0.0f)
+    {
+        available_inner = 0.0f;
+    }
+    if (inner > available_inner && inner > 0.0f)
+    {
+        float factor = available_inner / inner;
+        factor = factor > 1.0f ? 1.0f : (factor < 0.0f ? 0.0f : factor);
+        card_width *= factor;
+        card_height *= factor;
+        gap *= factor;
+        inner = (float)count * card_width + (float)(count > 1 ? count - 1 : 0) * gap;
+    }
+    float content_scale = REACH_STAGE_WORKSPACE_CARD_WIDTH * scale > 0.0f
+                              ? card_width / (REACH_STAGE_WORKSPACE_CARD_WIDTH * scale)
+                              : 1.0f;
+    float close_size = REACH_STAGE_WORKSPACE_CLOSE_SIZE * scale * content_scale;
+    float close_inset = REACH_STAGE_WORKSPACE_CLOSE_INSET * scale * content_scale;
+    float start_x = expanded.x + (expanded.width - inner) * 0.5f;
+    if (can_add)
+    {
+        float max_start_x = expanded.x + expanded.width - right_reserved - inner;
+        if (start_x > max_start_x)
+        {
+            start_x = max_start_x;
+        }
+        float min_start_x = expanded.x + expanded_padding;
+        if (start_x < min_start_x)
+        {
+            start_x = min_start_x;
+        }
+    }
+    float card_y = expanded.y + (expanded.height - card_height) * 0.5f;
+    for (size_t index = 0; index < count; ++index)
+    {
+        reach_rect_f32 card = {};
+        card.x = start_x + (float)index * (card_width + gap);
+        card.y = card_y;
+        card.width = card_width;
+        card.height = card_height;
+        stage->workspace_cards[index] = card;
+        if (count > 1)
+        {
+            reach_rect_f32 close = {};
+            close.x = card.x + card.width - close_inset - close_size;
+            close.y = card.y + close_inset;
+            close.width = close_size;
+            close.height = close_size;
+            stage->workspace_close_buttons[index] = close;
+        }
+    }
+    if (can_add)
+    {
+        reach_rect_f32 add = {};
+        add.x = available.x + available.width - plus_padding - plus_width;
+        add.y = card_y;
+        add.width = plus_width;
+        add.height = card_height;
+        stage->workspace_add_button = add;
+    }
 }
 
 static reach_stage_tile *reach_stage_desktop_tile(reach_stage_state *state)
@@ -416,6 +585,7 @@ void reach_stage_rebuild_layout(reach_stage *stage)
     }
 
     reach_stage_state *state = &stage->state;
+    reach_stage_layout_workspace_bar(stage);
     if (state->tile_count == 0)
     {
         return;
@@ -428,7 +598,8 @@ void reach_stage_rebuild_layout(reach_stage *stage)
     {
         desktop->target_rect = desktop->source_rect;
     }
-    reach_rect_f32 area = reach_stage_content_area(state->available_bounds, dpi_scale);
+    reach_rect_f32 area = reach_stage_content_area(state->available_bounds, dpi_scale,
+                                                   stage->workspace_bar_expanded != 0);
     if (area.width <= 0.0f || area.height <= 0.0f)
     {
         return;
