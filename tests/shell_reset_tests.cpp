@@ -111,7 +111,11 @@ static void test_a_running_explorer_shell_is_left_alone(void)
 {
     fake_pc pc = {};
     pc.explorer_is_shell = 1;
-    expect_run(pc, REACH_SHELL_RESET_DONE, "SMK", "an Explorer that is already the shell stays up");
+    expect_run(pc, REACH_SHELL_RESET_DONE, "SMRK",
+               "an Explorer that is already the shell stays up and Reach still stops");
+    pc.failing_step = 'R';
+    expect_run(pc, REACH_SHELL_RESET_NEEDS_SIGN_OUT, "SMR",
+               "a Reach that will not stop beside Explorer keeps its service task");
 }
 
 static void test_a_declined_task_removal_is_only_reported(void)
