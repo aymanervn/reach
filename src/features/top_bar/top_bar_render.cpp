@@ -226,6 +226,32 @@ static float reach_top_bar_workspace_squircle_radius(const reach_top_bar_metrics
     return side * metrics.workspace_squircle_radius_ratio;
 }
 
+static reach_result reach_top_bar_begin_shadow_source(reach_render_command_buffer *commands,
+                                                      uint64_t first_id, reach_rect_f32 bounds,
+                                                      reach_rect_f32 source_bounds,
+                                                      const reach_shadow *shadow, float dpi_scale)
+{
+    reach_render_group caster = {};
+    caster.id = first_id;
+    caster.bounds = bounds;
+    caster.has_shadow = 1;
+    caster.shadow = *shadow;
+    caster.shadow.offset_x *= dpi_scale;
+    caster.shadow.offset_y *= dpi_scale;
+    caster.shadow.blur *= dpi_scale;
+    reach_result result = reach_render_command_buffer_begin_group(commands, &caster);
+    reach_render_command_buffer_end_group(commands);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+    reach_render_group source = {};
+    source.id = first_id + 1;
+    source.parent_id = caster.id;
+    source.bounds = source_bounds;
+    return reach_render_command_buffer_begin_group(commands, &source);
+}
+
 static void reach_top_bar_push_workspace_squircles(const reach_top_bar_render_input *input,
                                                    reach_render_command_buffer *commands,
                                                    int32_t skip_active_icon)
@@ -716,25 +742,9 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     {
         bare_input.theme = &adapted_theme;
         reach_rect_f32 bar_bounds = reach_top_bar_background_bounds(top_bar);
-        reach_render_group caster = {};
-        caster.id = UINT64_C(0x10000000000) + 9;
-        caster.bounds = bar_bounds;
-        caster.has_shadow = 1;
-        caster.shadow = adapted_theme.top_bar_text_shadow;
-        caster.shadow.offset_x *= input.dpi_scale;
-        caster.shadow.offset_y *= input.dpi_scale;
-        caster.shadow.blur *= input.dpi_scale;
-        result = reach_render_command_buffer_begin_group(out_commands, &caster);
-        reach_render_command_buffer_end_group(out_commands);
-        if (result != REACH_OK)
-        {
-            return result;
-        }
-        reach_render_group source = {};
-        source.id = UINT64_C(0x10000000000) + 10;
-        source.parent_id = caster.id;
-        source.bounds = bar_bounds;
-        result = reach_render_command_buffer_begin_group(out_commands, &source);
+        result = reach_top_bar_begin_shadow_source(
+            out_commands, UINT64_C(0x10000000000) + 9, bar_bounds, bar_bounds,
+            &adapted_theme.top_bar_text_shadow, input.dpi_scale);
         if (result == REACH_OK)
         {
             reach_top_bar_render_input shadow_input = bare_input;
@@ -742,7 +752,6 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             reach_top_bar_push_power_button(&shadow_input, out_commands);
             reach_top_bar_push_clock(&shadow_input, out_commands);
             reach_top_bar_push_stats(&shadow_input, out_commands);
-            reach_top_bar_push_workspace_squircles(&shadow_input, out_commands, 1);
             if (shadow_input.tray_overflow && layout->tray_overflow_button.width > 0.0f)
             {
                 const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
@@ -771,6 +780,19 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         {
             return result;
         }
+        size_t icon_slots = input.current_app_icon_id != 0 ? 1 : 0;
+        if (layout->workspace_slot_count > icon_slots)
+        {
+            result = reach_top_bar_begin_shadow_source(out_commands, UINT64_C(0x10000000000) + 13,
+                                                       bar_bounds, bar_bounds, &ctx->theme->shadow,
+                                                       input.dpi_scale);
+            if (result != REACH_OK)
+            {
+                return result;
+            }
+            reach_top_bar_push_workspace_squircles(&bare_input, out_commands, 1);
+            reach_render_command_buffer_end_group(out_commands);
+        }
         if (input.current_app_icon_id != 0 && layout->workspace_slot_count > 0 &&
             layout->active_workspace_slot < layout->workspace_slot_count &&
             layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP].width > 0.0f)
@@ -778,27 +800,12 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             reach_rect_f32 icon_rect = layout->workspace_slots[layout->active_workspace_slot];
             reach_shadow_pad icon_pad =
                 reach_theme_shadow_pad(&ctx->theme->shadow, input.dpi_scale);
-            reach_render_group icon_caster = {};
-            icon_caster.id = UINT64_C(0x10000000000) + 11;
-            icon_caster.bounds = {icon_rect.x - icon_pad.left, icon_rect.y - icon_pad.top,
-                                  ceilf(icon_rect.width + icon_pad.left + icon_pad.right),
-                                  ceilf(icon_rect.height + icon_pad.top + icon_pad.bottom)};
-            icon_caster.has_shadow = 1;
-            icon_caster.shadow = ctx->theme->shadow;
-            icon_caster.shadow.offset_x *= input.dpi_scale;
-            icon_caster.shadow.offset_y *= input.dpi_scale;
-            icon_caster.shadow.blur *= input.dpi_scale;
-            result = reach_render_command_buffer_begin_group(out_commands, &icon_caster);
-            reach_render_command_buffer_end_group(out_commands);
-            if (result != REACH_OK)
-            {
-                return result;
-            }
-            reach_render_group icon_source = {};
-            icon_source.id = UINT64_C(0x10000000000) + 12;
-            icon_source.parent_id = icon_caster.id;
-            icon_source.bounds = icon_rect;
-            result = reach_render_command_buffer_begin_group(out_commands, &icon_source);
+            reach_rect_f32 icon_bounds = {icon_rect.x - icon_pad.left, icon_rect.y - icon_pad.top,
+                                          ceilf(icon_rect.width + icon_pad.left + icon_pad.right),
+                                          ceilf(icon_rect.height + icon_pad.top + icon_pad.bottom)};
+            result = reach_top_bar_begin_shadow_source(out_commands, UINT64_C(0x10000000000) + 11,
+                                                       icon_bounds, icon_rect, &ctx->theme->shadow,
+                                                       input.dpi_scale);
             if (result == REACH_OK)
             {
                 reach_render_command icon = {};

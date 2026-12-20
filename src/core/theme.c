@@ -8,14 +8,22 @@
 #define REACH_THEME_GLASS_PRIMARY_CONTRAST 4.5f
 #define REACH_THEME_GLASS_SECONDARY_CONTRAST 3.0f
 
-#define REACH_SHADOW_AMBIENT(blur_px)                                                              \
-    {.offset_x = 0.0f, .offset_y = 0.0f, .blur = (blur_px), .color = REACH_PURE_BLACK(0.3f)}
+#define REACH_SHADOW_AMBIENT                                                                       \
+    {.offset_x = 0.0f, .offset_y = 0.0f, .blur = 5.0f, .color = REACH_PURE_BLACK(0.30f)}
 
-#define REACH_SHADOW_MEDIUM(shadow_color)                                                          \
-    {.offset_x = 0.0f, .offset_y = 0.25f, .blur = 5.5f, .color = shadow_color}
+#define REACH_DARK_SHADOW_MEDIUM                                                                   \
+    {.offset_x = 0.0f, .offset_y = 0.17f, .blur = 5.33f, .color = REACH_PURE_BLACK(0.48f)}
+#define REACH_DARK_SHADOW_SEMI_STRONG                                                              \
+    {.offset_x = 0.0f, .offset_y = 0.33f, .blur = 5.67f, .color = REACH_PURE_BLACK(0.67f)}
+#define REACH_DARK_SHADOW_STRONG                                                                   \
+    {.offset_x = 0.0f, .offset_y = 0.5f, .blur = 6.0f, .color = REACH_PURE_BLACK(0.85f)}
 
-#define REACH_SHADOW_STRONG(shadow_color)                                                          \
-    {.offset_x = 0.0f, .offset_y = 0.5f, .blur = 6.0f, .color = shadow_color}
+#define REACH_LIGHT_SHADOW_MEDIUM                                                                  \
+    {.offset_x = 0.0f, .offset_y = 0.17f, .blur = 5.33f, .color = REACH_PURE_WHITE(0.50f)}
+#define REACH_LIGHT_SHADOW_SEMI_STRONG                                                             \
+    {.offset_x = 0.0f, .offset_y = 0.33f, .blur = 5.67f, .color = REACH_PURE_WHITE(0.70f)}
+#define REACH_LIGHT_SHADOW_STRONG                                                                  \
+    {.offset_x = 0.0f, .offset_y = 0.5f, .blur = 6.0f, .color = REACH_PURE_WHITE(0.90f)}
 
 #define REACH_THEME_METRICS                                                                        \
     .radius_min = 6.0f, .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,      \
@@ -83,9 +91,9 @@ static const reach_theme reach_theme_dark = {
     .danger = REACH_RED_DEEP(1.0f),
     .pressed_overlay = REACH_PURE_BLACK(0.12f),
     .artwork_scrim = REACH_DARK_SURFACE_BASE(0.35f),
-    .shadow = REACH_SHADOW_AMBIENT(5.0f),
+    .shadow = REACH_SHADOW_AMBIENT,
 
-    .top_bar_text_shadow = REACH_SHADOW_MEDIUM(REACH_PURE_BLACK(0.85f)),
+    .top_bar_text_shadow = REACH_DARK_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_DARK_TEXT_TOP_BAR_SECONDARY,
     .top_bar_battery_fill = REACH_GREEN_DEEP(1.0f),
     .top_bar_battery_low_fill = REACH_RED_DEEP(1.0f),
@@ -139,9 +147,9 @@ static const reach_theme reach_theme_light = {
     .danger = REACH_RED_DEEP(1.0f),
     .pressed_overlay = REACH_PURE_BLACK(0.12f),
     .artwork_scrim = REACH_LIGHT_SURFACE_RAISED(0.35f),
-    .shadow = REACH_SHADOW_AMBIENT(5.0f),
+    .shadow = REACH_SHADOW_AMBIENT,
 
-    .top_bar_text_shadow = REACH_SHADOW_MEDIUM(REACH_PURE_WHITE(0.90f)),
+    .top_bar_text_shadow = REACH_LIGHT_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_LIGHT_TEXT_TOP_BAR_SECONDARY,
     .top_bar_battery_fill = REACH_GREEN_BRIGHT(1.0f),
     .top_bar_battery_low_fill = REACH_RED_BRIGHT(1.0f),
