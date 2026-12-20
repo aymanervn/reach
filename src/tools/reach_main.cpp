@@ -24,8 +24,6 @@
 #include "reach/support/util.h"
 
 static const wchar_t *REACH_LAUNCH_ARG = L"--launch";
-static const int REACH_EXIT_FAILURE = 1;
-static const int REACH_EXIT_DEVICE_LOST = 3;
 static const DWORD REACH_INSTANCE_WAIT_MS = 2000;
 
 static int32_t reach_arg_present(int argc, wchar_t **argv, const wchar_t *arg)
@@ -102,6 +100,14 @@ static HANDLE reach_acquire_instance_mutex(void)
     }
 
     return mutex;
+}
+
+[[noreturn]] static void reach_end_after_fatal_error(const char *step, int result)
+{
+    char line[96] = {};
+    snprintf(line, sizeof(line), "%s failed result=%d action=restart", step, result);
+    reach_log_error(line);
+    reach_windows_shell_session_end_for_restart();
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR command_line,
@@ -207,8 +213,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr))
     {
-        CloseHandle(instance_mutex);
-        return REACH_EXIT_FAILURE;
+        reach_end_after_fatal_error("com initialization", (int)hr);
     }
 
     int exit_code = 0;
@@ -228,13 +233,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
 
     if (result != REACH_OK)
     {
-        if (app != nullptr)
-        {
-            reach_app_destroy(app);
-        }
-        CoUninitialize();
-        CloseHandle(instance_mutex);
-        return result == REACH_DEVICE_LOST ? REACH_EXIT_DEVICE_LOST : REACH_EXIT_FAILURE;
+        reach_end_after_fatal_error("start", (int)result);
     }
 
     MSG message = {};
@@ -306,10 +305,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
             {
                 if (reach_app_recover_render_device(app) == REACH_ERROR)
                 {
-                    running = 0;
-                    exit_code = REACH_EXIT_DEVICE_LOST;
-                    reach_log_error("render device recovery failed exit=3");
-                    break;
+                    reach_end_after_fatal_error("render device recovery", (int)REACH_ERROR);
                 }
                 device_lost =
                     device_port->ops.status(device_port->device).state != REACH_RENDER_DEVICE_READY;
@@ -336,13 +332,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
                 reach_frame_clock_presented(&frame_clock, current_seconds);
                 if (update_result != REACH_OK && update_result != REACH_DEVICE_LOST)
                 {
-                    char line[64];
-                    snprintf(line, sizeof(line), "update failed result=%d exit=%d",
-                             (int)update_result, REACH_EXIT_FAILURE);
-                    reach_log_error(line);
-                    running = 0;
-                    exit_code = REACH_EXIT_FAILURE;
-                    break;
+                    reach_end_after_fatal_error("update", (int)update_result);
                 }
             }
             else if (!needs_frame_after_messages)
