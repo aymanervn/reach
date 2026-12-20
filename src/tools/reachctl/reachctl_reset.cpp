@@ -185,7 +185,15 @@ static int32_t reachctl_wait_for_taskbar(DWORD timeout_ms)
 
 static int32_t reachctl_file_copy_running(void)
 {
-    return FindWindowW(L"OperationStatusWindow", nullptr) != nullptr;
+    HWND window = nullptr;
+    while ((window = FindWindowExW(nullptr, window, L"OperationStatusWindow", nullptr)) != nullptr)
+    {
+        if (IsWindowVisible(window))
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int32_t reachctl_elevated_by_choice(void)
