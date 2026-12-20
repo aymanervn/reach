@@ -513,6 +513,42 @@ reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tra
     return service->active_workspace;
 }
 
+size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
+                                                       reach_workspace_id workspace,
+                                                       uintptr_t *out_windows, size_t cap)
+{
+    if (service == nullptr || out_windows == nullptr || cap == 0)
+    {
+        return 0;
+    }
+
+    size_t window_count = 0;
+    for (size_t entry = 0; entry < service->workspace_window_count && window_count < cap; ++entry)
+    {
+        const reach_window_snapshot *window =
+            reach_window_tracking_window_by_id(service, service->workspace_windows[entry]);
+        if (service->workspace_ids[entry] == workspace && window != nullptr && window->visible)
+        {
+            out_windows[window_count++] = window->id;
+        }
+    }
+    if (workspace != service->active_workspace)
+    {
+        return window_count;
+    }
+    for (size_t index = 0; index < service->open_window_count && window_count < cap; ++index)
+    {
+        const reach_window_snapshot *window = &service->open_windows[index];
+        if (window->id != 0 && window->visible &&
+            reach_window_tracking_window_entry_index(service, window->id) >=
+                service->workspace_window_count)
+        {
+            out_windows[window_count++] = window->id;
+        }
+    }
+    return window_count;
+}
+
 size_t reach_window_tracking_workspace_count(const reach_window_tracking *service)
 {
     return service != nullptr ? service->workspace_list_count : 0;

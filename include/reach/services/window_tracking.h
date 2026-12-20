@@ -70,6 +70,9 @@ extern "C"
                                                             reach_workspace_id workspace);
     reach_result reach_window_tracking_move_window_to_workspace(
         reach_window_tracking *service, uintptr_t window_id, reach_workspace_id target_workspace);
+    size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
+                                                           reach_workspace_id workspace,
+                                                           uintptr_t *out_windows, size_t cap);
     size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *service,
                                                        reach_workspace_id workspace,
                                                        uintptr_t *out_windows, size_t cap);

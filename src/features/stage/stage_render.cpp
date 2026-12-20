@@ -555,22 +555,15 @@ static size_t reach_stage_collect_workspace_icons(const reach_stage *stage,
     {
         return 0;
     }
-    const reach_window_snapshot *windows = reach_window_tracking_windows(stage->windows);
-    size_t count = reach_window_tracking_window_count(stage->windows);
-    if (windows == nullptr)
-    {
-        return 0;
-    }
+    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+    size_t count = reach_window_tracking_collect_workspace_windows(stage->windows, workspace,
+                                                                   windows, REACH_MAX_OPEN_WINDOWS);
     size_t found = 0;
     for (size_t index = 0; index < count && found < capacity; ++index)
     {
-        const reach_window_snapshot *snapshot = &windows[index];
-        if (snapshot->id == 0 || snapshot->id == stage->display.desktop_window ||
-            !snapshot->visible)
-        {
-            continue;
-        }
-        if (reach_window_tracking_window_workspace(stage->windows, snapshot->id) != workspace)
+        const reach_window_snapshot *snapshot =
+            reach_window_tracking_window_by_id(stage->windows, windows[index]);
+        if (snapshot == nullptr || snapshot->id == stage->display.desktop_window)
         {
             continue;
         }
@@ -803,23 +796,30 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                 highlighted ? theme->accent.fill : theme->border,
                 reach_line_thickness(reach_theme_border_thickness(theme, scale) * content_scale),
                 &theme->shadow, scale);
-            uint64_t icons[4] = {};
-            size_t icon_count =
-                reach_stage_collect_workspace_icons(stage, stage->workspace_ids[index], icons, 4);
+            uint64_t icons[REACH_STAGE_WORKSPACE_MAX_ICONS] = {};
+            size_t icon_count = reach_stage_collect_workspace_icons(
+                stage, stage->workspace_ids[index], icons, REACH_STAGE_WORKSPACE_MAX_ICONS);
             if (result == REACH_OK && icon_count > 0)
             {
-                float icon_size = fminf(18.0f * scale * content_scale, card_local.width * 0.18f);
-                icon_size = fminf(icon_size, card_local.height * 0.34f);
+                size_t columns = icon_count < REACH_STAGE_WORKSPACE_ICON_COLUMNS
+                                     ? icon_count
+                                     : REACH_STAGE_WORKSPACE_ICON_COLUMNS;
+                size_t rows = (icon_count + REACH_STAGE_WORKSPACE_ICON_COLUMNS - 1) /
+                              REACH_STAGE_WORKSPACE_ICON_COLUMNS;
+                float icon_size = REACH_STAGE_WORKSPACE_ICON_SIZE * scale * content_scale;
                 float gap = icon_size * 0.25f;
-                float total = (float)icon_count * icon_size + (float)(icon_count - 1) * gap;
-                float start_x = shadow_pad.left + (card_local.width - total) * 0.5f;
-                float icon_y = shadow_pad.top + card_local.height * 0.55f - icon_size * 0.5f;
+                float step = icon_size + gap;
+                float start_x =
+                    shadow_pad.left + (card_local.width - ((float)columns * step - gap)) * 0.5f;
+                float start_y =
+                    shadow_pad.top + card_local.height * 0.55f - ((float)rows * step - gap) * 0.5f;
                 for (size_t at = 0; at < icon_count && result == REACH_OK; ++at)
                 {
                     reach_render_command icon = {};
                     icon.type = REACH_RENDER_COMMAND_ICON;
-                    icon.rect = {start_x + (float)at * (icon_size + gap), icon_y, icon_size,
-                                 icon_size};
+                    icon.rect = {start_x + (float)(at % REACH_STAGE_WORKSPACE_ICON_COLUMNS) * step,
+                                 start_y + (float)(at / REACH_STAGE_WORKSPACE_ICON_COLUMNS) * step,
+                                 icon_size, icon_size};
                     icon.icon_id = icons[at];
                     icon.color = theme->text.primary;
                     result = reach_render_command_buffer_push(commands, &icon);
