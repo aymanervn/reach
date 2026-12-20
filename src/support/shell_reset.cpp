@@ -17,13 +17,8 @@ reach_shell_reset_result reach_shell_reset_run(const reach_shell_reset_ops *ops,
     }
 
     result.context_menus_left = ops->remove_context_menus(context) != REACH_OK;
-    if (ops->explorer_is_shell(context))
-    {
-        result.service_task_left = ops->remove_service_task(context) != REACH_OK;
-        return result;
-    }
-
-    if (ops->close_explorer(context) != REACH_OK)
+    int32_t explorer_is_shell = ops->explorer_is_shell(context);
+    if (!explorer_is_shell && ops->close_explorer(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_EXPLORER_STILL_OPEN;
         result.service_task_left = ops->service_task_exists(context);
@@ -35,7 +30,7 @@ reach_shell_reset_result reach_shell_reset_run(const reach_shell_reset_ops *ops,
         result.service_task_left = ops->service_task_exists(context);
         return result;
     }
-    if (ops->bring_up_taskbar(context) != REACH_OK)
+    if (!explorer_is_shell && ops->bring_up_taskbar(context) != REACH_OK)
     {
         result.outcome = REACH_SHELL_RESET_NO_TASKBAR;
         result.service_task_left = ops->service_task_exists(context);
