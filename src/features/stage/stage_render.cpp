@@ -132,6 +132,13 @@ enum
     REACH_STAGE_GROUP_WORKSPACE_SLOT,
     REACH_STAGE_GROUP_WORKSPACE_CARD,
     REACH_STAGE_GROUP_WORKSPACE_ADD,
+    REACH_STAGE_GROUP_WORKSPACE_ADD_HIGHLIGHT,
+    REACH_STAGE_GROUP_WORKSPACE_BORDER,
+    REACH_STAGE_GROUP_WORKSPACE_CONTENT,
+    REACH_STAGE_GROUP_WORKSPACE_LABEL,
+    REACH_STAGE_GROUP_WORKSPACE_INDICATOR,
+    REACH_STAGE_GROUP_WORKSPACE_CLOSE_BACKING,
+    REACH_STAGE_GROUP_WORKSPACE_CLOSE_GLYPH,
     REACH_STAGE_GROUP_DRAGGED_TILE,
     REACH_STAGE_GROUP_DRAGGED_TILE_BACKGROUND,
     REACH_STAGE_GROUP_DRAGGED_TILE_THUMBNAIL
@@ -610,6 +617,98 @@ static reach_result reach_stage_push_plus_glyph(reach_render_command_buffer *com
     return reach_render_command_buffer_push(commands, &vertical);
 }
 
+static void reach_stage_fade_highlight(reach_motion *motion, int32_t on, double now)
+{
+    const float target = on ? 1.0f : 0.0f;
+    if (motion->to == target)
+        return;
+    reach_motion_animate_spec_to_at(
+        motion, target,
+        reach_stage_motion_preset(on ? REACH_MOTION_PRESET_FADE_IN : REACH_MOTION_PRESET_FADE_OUT),
+        now);
+}
+
+static void reach_stage_update_workspace_highlights(reach_stage *stage, double now)
+{
+    reach_motion highlight[REACH_MAX_WORKSPACES] = {};
+    reach_motion close[REACH_MAX_WORKSPACES] = {};
+    for (size_t index = 0; index < stage->workspace_count; ++index)
+    {
+        reach_motion_set(&highlight[index], 0.0f);
+        reach_motion_set(&close[index], 0.0f);
+        for (size_t previous = 0; previous < stage->workspace_feedback_count; ++previous)
+        {
+            if (stage->workspace_feedback_ids[previous] == stage->workspace_ids[index])
+            {
+                highlight[index] = stage->workspace_highlight[previous];
+                close[index] = stage->workspace_close_highlight[previous];
+            }
+        }
+        const int32_t dropping =
+            stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_workspace_index == index;
+        reach_stage_fade_highlight(&highlight[index],
+                                   index == stage->active_workspace_index ||
+                                       index == stage->workspace_hover_index || dropping,
+                                   now);
+        reach_stage_fade_highlight(&close[index], index == stage->workspace_close_hover_index, now);
+        stage->workspace_feedback_ids[index] = stage->workspace_ids[index];
+    }
+    for (size_t index = 0; index < stage->workspace_count; ++index)
+    {
+        stage->workspace_highlight[index] = highlight[index];
+        stage->workspace_close_highlight[index] = close[index];
+    }
+    stage->workspace_feedback_count = stage->workspace_count;
+    reach_stage_fade_highlight(
+        &stage->workspace_add_highlight,
+        stage->workspace_add_hovered != 0 ||
+            (stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_add != 0),
+        now);
+}
+
+static reach_result reach_stage_push_child(reach_render_command_buffer *commands,
+                                           reach_render_group group,
+                                           const reach_render_command *content, size_t count)
+{
+    const uint64_t parent_id = commands->current_group_id;
+    group.parent_id = parent_id;
+    commands->current_group_id = 0;
+    reach_result result = reach_render_command_buffer_begin_group(commands, &group);
+    for (size_t index = 0; index < count && result == REACH_OK; ++index)
+        result = reach_render_command_buffer_push(commands, &content[index]);
+    reach_render_command_buffer_end_group(commands);
+    commands->current_group_id = parent_id;
+    return result;
+}
+
+static reach_render_group reach_stage_tint_group(uint64_t id, reach_rect_f32 bounds,
+                                                 reach_color from, reach_color to,
+                                                 const reach_motion *progress)
+{
+    reach_render_group group = {};
+    group.id = id;
+    group.bounds = {floorf(bounds.x), floorf(bounds.y), 0.0f, 0.0f};
+    group.bounds.width = ceilf(bounds.x + bounds.width) - group.bounds.x;
+    group.bounds.height = ceilf(bounds.y + bounds.height) - group.bounds.y;
+    reach_motion_set(&group.opacity, 1.0f);
+    reach_motion_set(&group.scale, 1.0f);
+    from.a = to.a = 1.0f;
+    reach_motion clamped = reach_motion_clamp(progress, 0.0f, 1.0f);
+    reach_ui_color_feedback_apply(&group, from, to, &clamped);
+    return group;
+}
+
+static reach_result reach_stage_push_tinted(reach_render_command_buffer *commands, uint64_t id,
+                                            reach_color from, reach_color to,
+                                            const reach_motion *progress,
+                                            reach_render_command content)
+{
+    content.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    content.text_color = content.color;
+    return reach_stage_push_child(
+        commands, reach_stage_tint_group(id, content.rect, from, to, progress), &content, 1);
+}
+
 static reach_render_command reach_stage_workspace_index_label(const reach_stage_render_context *ctx,
                                                               reach_rect_f32 rect, size_t index,
                                                               reach_color color, float text_size,
@@ -684,6 +783,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     }
     reach_rect_f32 full_bounds = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
 
+    reach_stage_update_workspace_highlights(stage, now);
     reach_render_group bar_group = {};
     bar_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BAR, 0);
     bar_group.bounds = full_bounds;
@@ -730,13 +830,17 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                 reach_stage_workspace_collapsed_indicator_rect(stage, index, scale);
             button = reach_stage_local_rect_f32(button, ctx->bounds);
             int32_t active = index == stage->active_workspace_index;
-            int32_t hovered = index == stage->workspace_hover_index;
-            reach_color color = active || hovered ? theme->text.primary : theme->text.secondary;
             int32_t weight = active ? REACH_TEXT_WEIGHT_BOLD : REACH_TEXT_WEIGHT_SEMIBOLD;
-            reach_render_command label =
-                reach_stage_workspace_index_label(ctx, button, index, color, REACH_TEXT_SIZE_MEDIUM,
-                                                  weight, REACH_TEXT_ALIGNMENT_CENTER);
-            result = reach_render_command_buffer_push(commands, &label);
+            reach_render_command label = reach_stage_workspace_index_label(
+                ctx, button, index, theme->text.secondary, REACH_TEXT_SIZE_MEDIUM, weight,
+                REACH_TEXT_ALIGNMENT_CENTER);
+            reach_motion highlight =
+                reach_stage_presented_motion(stage, &stage->workspace_highlight[index], now);
+            result = reach_stage_push_tinted(
+                commands,
+                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_INDICATOR,
+                                     stage->workspace_ids[index]),
+                theme->text.secondary, theme->text.primary, &highlight, label);
         }
         reach_render_command_buffer_end_group(commands);
         if (result != REACH_OK)
@@ -821,10 +925,8 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             {
                 return result;
             }
-            int32_t highlighted = index == stage->active_workspace_index ||
-                                  index == stage->workspace_hover_index ||
-                                  (stage->dragged_tile_index != SIZE_MAX &&
-                                   stage->drag_drop_workspace_index == index);
+            reach_motion highlight =
+                reach_stage_presented_motion(stage, &stage->workspace_highlight[index], now);
             float content_scale =
                 REACH_STAGE_WORKSPACE_CARD_WIDTH * scale > 0.0f
                     ? card_local.width / (REACH_STAGE_WORKSPACE_CARD_WIDTH * scale)
@@ -834,11 +936,25 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             shape.rect = {shadow_pad.left, shadow_pad.top, card_local.width, card_local.height};
             shape.radius = fminf(theme->radius_small * scale, card_local.height * 0.5f);
             shape.glass = theme->glass;
-            result = reach_render_push_bordered_background(
-                commands, &shape, theme->surface.base,
-                highlighted ? theme->accent.fill : theme->border,
+            result = reach_ui_border_feedback_render(
+                commands,
+                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER,
+                                     (uintptr_t)stage->workspace_ids[index] * 2),
+                &shape, theme->surface.base,
                 reach_line_thickness(reach_theme_border_thickness(theme, scale) * content_scale),
-                &theme->shadow, scale);
+                theme->border, theme->accent.fill, &theme->shadow, scale, &highlight);
+            if (result == REACH_OK)
+            {
+                reach_render_group content = {};
+                content.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CONTENT,
+                                                  stage->workspace_ids[index]);
+                content.parent_id = card_group.id;
+                content.bounds = card_group.bounds;
+                reach_motion_set(&content.opacity, 1.0f);
+                reach_motion_set(&content.scale, 1.0f);
+                commands->current_group_id = 0;
+                result = reach_render_command_buffer_begin_group(commands, &content);
+            }
             uint64_t icons[REACH_STAGE_WORKSPACE_MAX_ICONS] = {};
             size_t icon_count = reach_stage_collect_workspace_icons(
                 stage, stage->workspace_ids[index], icons, REACH_STAGE_WORKSPACE_MAX_ICONS);
@@ -876,13 +992,15 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             if (result == REACH_OK)
             {
                 reach_render_command label = reach_stage_workspace_index_label(
-                    ctx, label_rect, index,
-                    highlighted ? theme->text.primary : theme->text.secondary,
-                    REACH_TEXT_SIZE_SMALL,
+                    ctx, label_rect, index, theme->text.secondary, REACH_TEXT_SIZE_SMALL,
                     index == stage->active_workspace_index ? REACH_TEXT_WEIGHT_BOLD
                                                            : REACH_TEXT_WEIGHT_SEMIBOLD,
                     REACH_TEXT_ALIGNMENT_LEADING);
-                result = reach_render_command_buffer_push(commands, &label);
+                result = reach_stage_push_tinted(
+                    commands,
+                    reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_LABEL,
+                                         stage->workspace_ids[index]),
+                    theme->text.secondary, theme->text.primary, &highlight, label);
             }
             if (result == REACH_OK && stage->workspace_count > 1 &&
                 stage->workspace_close_buttons[index].width > 0.0f)
@@ -891,15 +1009,22 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                 reach_rect_f32 close = {shadow_pad.left + close_absolute.x - card.x,
                                         shadow_pad.top + close_absolute.y - card.y,
                                         close_absolute.width, close_absolute.height};
-                int32_t close_hovered = stage->workspace_close_hover_index == index;
-                if (close_hovered)
+                reach_motion close_highlight = reach_stage_presented_motion(
+                    stage, &stage->workspace_close_highlight[index], now);
+                if (reach_stage_motion_visible(&close_highlight))
                 {
                     reach_render_command backing = {};
                     backing.type = REACH_RENDER_COMMAND_RECT;
                     backing.rect = close;
                     backing.radius = close.height * 0.5f;
                     backing.color = theme->fill.secondary;
-                    result = reach_render_command_buffer_push(commands, &backing);
+                    reach_render_group fade = {};
+                    fade.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CLOSE_BACKING,
+                                                   stage->workspace_ids[index]);
+                    fade.bounds = close;
+                    reach_motion_set(&fade.scale, 1.0f);
+                    fade.opacity = reach_motion_clamp(&close_highlight, 0.0f, 1.0f);
+                    result = reach_stage_push_child(commands, fade, &backing, 1);
                 }
                 if (result == REACH_OK)
                 {
@@ -910,8 +1035,11 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                     glyph.rect = {close.x + (close.width - glyph_size) * 0.5f,
                                   close.y + (close.height - glyph_size) * 0.5f, glyph_size,
                                   glyph_size};
-                    glyph.color = close_hovered ? theme->text.primary : theme->text.secondary;
-                    result = reach_render_command_buffer_push(commands, &glyph);
+                    result = reach_stage_push_tinted(
+                        commands,
+                        reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CLOSE_GLYPH,
+                                             stage->workspace_ids[index]),
+                        theme->text.secondary, theme->text.primary, &close_highlight, glyph);
                 }
             }
             reach_render_command_buffer_end_group(commands);
@@ -935,15 +1063,32 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                 reach_stage_motion_between(&expand, collapsed_local.width, expanded_local.width);
             add.height =
                 reach_stage_motion_between(&expand, collapsed_local.height, expanded_local.height);
-            int32_t hovered = stage->workspace_add_hovered != 0 ||
-                              (stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_add != 0);
+            reach_motion highlight =
+                reach_stage_presented_motion(stage, &stage->workspace_add_highlight, now);
+            const float add_radius =
+                fminf(collapsed_local.width * 0.5f, theme->radius_small * scale);
+            const float add_border =
+                reach_line_thickness(reach_theme_border_thickness(theme, scale));
             result = reach_ui_motion_background_render(
-                commands, &add, fminf(collapsed_local.width * 0.5f, theme->radius_small * scale),
-                reach_line_thickness(reach_theme_border_thickness(theme, scale)),
-                hovered ? theme->accent.fill : theme->surface.base,
-                hovered ? theme->accent.fill : theme->border, &theme->shadow, scale,
-                reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 0), bar_group.id,
-                theme->glass);
+                commands, &add, add_radius, add_border, theme->surface.base, theme->border,
+                &theme->shadow, scale, reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 0),
+                bar_group.id, theme->glass);
+            if (result == REACH_OK && reach_stage_motion_visible(&highlight))
+            {
+                reach_render_group fade = {};
+                fade.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD_HIGHLIGHT, 0);
+                fade.parent_id = bar_group.id;
+                fade.bounds = full_bounds;
+                fade.opacity = reach_motion_clamp(&highlight, 0.0f, 1.0f);
+                result = reach_render_command_buffer_begin_group(commands, &fade);
+                reach_render_command_buffer_end_group(commands);
+                if (result == REACH_OK)
+                    result = reach_ui_motion_background_render(
+                        commands, &add, add_radius, add_border, theme->accent.fill,
+                        theme->accent.fill, nullptr, scale,
+                        reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD_HIGHLIGHT, 8), fade.id,
+                        {});
+            }
             if (result != REACH_OK)
             {
                 return result;
@@ -963,6 +1108,8 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             glyph_group.bounds.width = ceilf(glyph.x + glyph.width) - glyph_group.bounds.x;
             glyph_group.bounds.height = ceilf(glyph.y + glyph.height) - glyph_group.bounds.y;
             glyph_group.y = reach_motion_affine(&expand, glyph_travel, -glyph_travel * rest);
+            reach_ui_color_feedback_apply(&glyph_group, theme->text.primary, theme->on_color,
+                                          &highlight);
             result = reach_render_command_buffer_begin_group(commands, &glyph_group);
             if (result == REACH_OK)
             {

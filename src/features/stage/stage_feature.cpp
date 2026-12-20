@@ -25,6 +25,8 @@ static void reach_stage_reset_workspace_bar(reach_stage *stage)
     reach_reorder_slides_reset(stage->workspace_card_centers, REACH_MAX_WORKSPACES);
     reach_reorder_slides_reset(stage->workspace_card_widths, REACH_MAX_WORKSPACES);
     reach_reorder_drag_reset(&stage->workspace_drag);
+    stage->workspace_feedback_count = 0;
+    reach_motion_set(&stage->workspace_add_highlight, 0.0f);
     stage->workspace_count = 0;
     stage->active_workspace_index = 0;
     reach_stage_reset_tile_drag(stage);

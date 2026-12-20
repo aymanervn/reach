@@ -144,6 +144,12 @@ extern "C"
         reach_render_command_buffer *commands, uint64_t first_id, const reach_rect_motion *bounds,
         float radius, float border, reach_color from, reach_color to, reach_color outline,
         const reach_motion *progress);
+    reach_result reach_ui_border_feedback_render(reach_render_command_buffer *commands, uint64_t id,
+                                                 const reach_render_command *shape,
+                                                 reach_color background, float border,
+                                                 reach_color from, reach_color to,
+                                                 const reach_shadow *shadow, float dpi_scale,
+                                                 const reach_motion *progress);
     reach_result reach_ui_bordered_color_feedback_render(reach_render_command_buffer *commands,
                                                          uint64_t first_id, reach_rect_f32 bounds,
                                                          float radius, float border,
