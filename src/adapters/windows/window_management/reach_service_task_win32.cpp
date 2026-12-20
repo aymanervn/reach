@@ -466,3 +466,38 @@ int32_t reach_service_task_valid(const wchar_t *helper_path)
     reach_task_scheduler_close(&session);
     return valid;
 }
+
+reach_result reach_service_task_unregister(void)
+{
+    reach_task_scheduler_session session = {};
+    if (reach_task_scheduler_open(&session) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+
+    BSTR task_name = SysAllocString(REACH_SERVICE_TASK_NAME);
+    HRESULT hr = task_name != nullptr ? session.root->DeleteTask(task_name, 0) : E_OUTOFMEMORY;
+    SysFreeString(task_name);
+    reach_task_scheduler_close(&session);
+    return SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ? REACH_OK : REACH_ERROR;
+}
+
+int32_t reach_service_task_exists(void)
+{
+    reach_task_scheduler_session session = {};
+    if (reach_task_scheduler_open(&session) != REACH_OK)
+    {
+        return 1;
+    }
+
+    BSTR task_name = SysAllocString(REACH_SERVICE_TASK_NAME);
+    IRegisteredTask *task = nullptr;
+    HRESULT hr = task_name != nullptr ? session.root->GetTask(task_name, &task) : E_OUTOFMEMORY;
+    SysFreeString(task_name);
+    if (task != nullptr)
+    {
+        task->Release();
+    }
+    reach_task_scheduler_close(&session);
+    return hr != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+}

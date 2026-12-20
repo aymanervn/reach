@@ -97,7 +97,7 @@ For notifications, Reach signs its identity package locally, deletes the private
 
 You also need the retriever service installed and running to use the launcher feature.
 
-To go back to Windows Explorer, open Reach Settings > Updates and click "Reset…" next to Windows Explorer, then "Click again". If Reach does not respond, run this from a terminal without admin rights:
+To go back to Windows Explorer, open Reach Settings > Updates and click "Reset…" next to Windows Explorer, then "Click again". Windows then asks for administrator approval to remove Reach's service task; if you decline, the reset still works and the task stays. If Reach does not respond, run this from a terminal without admin rights:
 
 ```powershell
 ./reachctl --reset

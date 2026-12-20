@@ -329,12 +329,43 @@ reach_result reach_windows_shell_launch_explorer(void)
     return ShellExecuteExW(&info) ? REACH_OK : REACH_ERROR;
 }
 
+static int32_t reach_windows_sibling_reachctl(wchar_t (&path)[MAX_PATH])
+{
+    DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    return length > 0 && length < MAX_PATH && PathRemoveFileSpecW(path) &&
+           PathAppendW(path, L"reachctl.exe");
+}
+
+reach_result reach_windows_shell_remove_service_elevated(void)
+{
+    wchar_t reachctl[MAX_PATH] = {};
+    if (!reach_windows_sibling_reachctl(reachctl))
+    {
+        return REACH_ERROR;
+    }
+
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = reachctl;
+    info.lpParameters = L"--remove-service";
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info) || info.hProcess == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    DWORD code = 1;
+    int32_t removed = WaitForSingleObject(info.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+                      GetExitCodeProcess(info.hProcess, &code) && code == 0;
+    CloseHandle(info.hProcess);
+    return removed ? REACH_OK : REACH_ERROR;
+}
+
 reach_result reach_windows_shell_start_reset(void)
 {
     wchar_t reachctl[MAX_PATH] = {};
-    DWORD length = GetModuleFileNameW(nullptr, reachctl, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(reachctl) ||
-        !PathAppendW(reachctl, L"reachctl.exe"))
+    if (!reach_windows_sibling_reachctl(reachctl))
     {
         return REACH_ERROR;
     }

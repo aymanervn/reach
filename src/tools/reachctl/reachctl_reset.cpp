@@ -3,6 +3,8 @@
 #include "reachctl_common.h"
 #include "reachctl_context_menu.h"
 
+#include "../display_tint_release.h"
+
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/adapters/windows/reach_service_task.h"
 #include "reach/adapters/windows/shell_registration.h"
@@ -297,15 +299,38 @@ static reach_result reachctl_reset_bring_up_taskbar(void *context)
     return reachctl_reset_finish_step(context, "bring_up_taskbar", shown);
 }
 
+static reach_result reachctl_reset_remove_service_task(void *context)
+{
+    if (!reach_service_task_exists())
+    {
+        return REACH_OK;
+    }
+    return reachctl_reset_finish_step(context, "remove_service_task",
+                                      reach_windows_shell_remove_service_elevated() == REACH_OK &&
+                                          !reach_service_task_exists());
+}
+
+static const wchar_t *reachctl_reset_done_message(const reach_shell_reset_result *result)
+{
+    static wchar_t message[512];
+    swprintf_s(message,
+               L"Windows Explorer is your shell again, now and every time you sign in.%ls%ls",
+               result->context_menus_left
+                   ? L"\n\nSome Reach entries could not be removed from the right-click menus."
+                   : L"",
+               result->service_task_left
+                   ? L"\n\nReach's service task was left behind. To remove it, run reachctl "
+                     L"--remove-service from an administrator terminal."
+                   : L"");
+    return message;
+}
+
 static const wchar_t *reachctl_reset_message(const reach_shell_reset_result *result)
 {
     switch (result->outcome)
     {
     case REACH_SHELL_RESET_DONE:
-        return result->context_menus_left
-                   ? L"Windows Explorer is your shell again, now and every time you sign in.\n\n"
-                     L"Some Reach entries could not be removed from the right-click menus."
-                   : L"Windows Explorer is your shell again, now and every time you sign in.";
+        return reachctl_reset_done_message(result);
     case REACH_SHELL_RESET_REFUSED:
         switch (result->blocker)
         {
@@ -360,7 +385,7 @@ int reachctl_reset_command(int32_t show_dialog)
         reachctl_reset_find_blocker,         reachctl_reset_save_explorer_shell,
         reachctl_reset_remove_context_menus, reachctl_reset_explorer_is_shell,
         reachctl_reset_close_explorer,       reachctl_reset_stop_reach,
-        reachctl_reset_bring_up_taskbar,
+        reachctl_reset_bring_up_taskbar,     reachctl_reset_remove_service_task,
     };
     reachctl_reset_context context = {GetTickCount64()};
     reach_shell_reset_result result = reach_shell_reset_run(&ops, &context);

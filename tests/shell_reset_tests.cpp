@@ -37,6 +37,7 @@ static const reach_shell_reset_ops fake_ops = {
     [](void *context) { return step(context, 'E'); },
     [](void *context) { return step(context, 'R'); },
     [](void *context) { return step(context, 'T'); },
+    [](void *context) { return step(context, 'K'); },
 };
 
 static void expect_run(fake_pc pc, reach_shell_reset_outcome outcome, const char *steps,
@@ -48,8 +49,8 @@ static void expect_run(fake_pc pc, reach_shell_reset_outcome outcome, const char
 
 static void test_shell_is_saved_before_reach_stops(void)
 {
-    expect_run({}, REACH_SHELL_RESET_DONE, "SMERT",
-               "the shell is saved first and Reach stops only before the taskbar");
+    expect_run({}, REACH_SHELL_RESET_DONE, "SMERTK",
+               "the shell is saved first and the service task goes only after the taskbar");
 }
 
 static void test_a_blocker_leaves_everything_alone(void)
@@ -100,7 +101,7 @@ static void test_leftover_context_menus_do_not_stop_the_reset(void)
     pc.failing_step = 'M';
     reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
     expect(result.outcome == REACH_SHELL_RESET_DONE && result.context_menus_left &&
-               strcmp(pc.steps, "SMERT") == 0,
+               strcmp(pc.steps, "SMERTK") == 0,
            "leftover context menus are only reported");
 }
 
@@ -108,7 +109,16 @@ static void test_a_running_explorer_shell_is_left_alone(void)
 {
     fake_pc pc = {};
     pc.explorer_is_shell = 1;
-    expect_run(pc, REACH_SHELL_RESET_DONE, "SM", "an Explorer that is already the shell stays up");
+    expect_run(pc, REACH_SHELL_RESET_DONE, "SMK", "an Explorer that is already the shell stays up");
+}
+
+static void test_a_declined_task_removal_is_only_reported(void)
+{
+    fake_pc pc = {};
+    pc.failing_step = 'K';
+    reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
+    expect(result.outcome == REACH_SHELL_RESET_DONE && result.service_task_left,
+           "a declined prompt does not undo the reset");
 }
 
 int main(void)
@@ -120,5 +130,6 @@ int main(void)
     test_missing_taskbar_is_reported();
     test_leftover_context_menus_do_not_stop_the_reset();
     test_a_running_explorer_shell_is_left_alone();
+    test_a_declined_task_removal_is_only_reported();
     return failed == 0 ? 0 : 1;
 }
