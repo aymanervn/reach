@@ -1,11 +1,10 @@
+#include "motion_clock_test_support.h"
 #include "reach/support/util.h"
 #include "reach/apps/settings/settings.h"
 #include "reach/features/common/ui_controls.h"
 
-#include <chrono>
 #include <memory>
 #include <stdio.h>
-#include <thread>
 
 static int failures = 0;
 static void expect_true(int value, const char *message)
@@ -594,6 +593,7 @@ static void test_button_press_feedback(void)
     expect_true(reach_settings_model_button_press_motion(
                     model.get(), REACH_SETTINGS_HIT_ACCOUNT_PASSWORD) == nullptr,
                 "other buttons have no feedback descriptor");
+    reach_test_motion_clock_advance(0.05);
     reach_pressable_release(&model->button_pressable, REACH_POINTER_BUTTON_PRIMARY,
                             REACH_SETTINGS_HIT_POWER_APPLY, &feedback, &result);
     expect_true(reach_motion_active(motion), "release starts the retained fade");
@@ -627,6 +627,7 @@ static void test_top_bar_preferences(void)
     expect_true(reach_settings_model_top_bar_style(model.get()) ==
                     REACH_CONFIG_TOP_BAR_STYLE_UNIFIED,
                 "top bar style stores unified");
+    reach_test_motion_clock_advance(0.05);
     expect_true(reach_settings_model_select_top_bar_style(model.get(),
                                                           REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT),
                 "top bar style can select transparent");
@@ -853,7 +854,7 @@ static void render_settings_press(reach_settings_model *model, reach_rect_f32 bo
     {
         render_settings_page(model, bounds, dpi, message);
         if (timed)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            reach_test_motion_clock_advance(0.01);
     }
     reach_pressable_press(&model->button_pressable, REACH_POINTER_BUTTON_PRIMARY, target,
                           feedback_index, &feedback, &result);

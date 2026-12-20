@@ -1134,6 +1134,7 @@ target_link_libraries(reach_idle_watch_tests PRIVATE
 
 add_executable(reach_settings_feature_tests
     tests/settings_feature_tests.cpp
+    tests/motion_clock_test_support.cpp
 )
 
 reach_configure_common(reach_settings_feature_tests)
