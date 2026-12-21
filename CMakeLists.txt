@@ -127,6 +127,7 @@ add_library(reach_services STATIC
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
     src/services/now_playing.cpp
+    src/services/file_open.cpp
     src/services/wallpaper_tone.cpp
     src/services/pin_config.cpp
     src/services/profile.cpp
@@ -228,6 +229,8 @@ add_library(reach_features STATIC
     src/features/launcher/launcher_state.cpp
     src/features/common/presentation/presentation_animation.cpp
     src/features/common/popup/popup_render.cpp
+    src/features/open_with/open_with_feature.cpp
+    src/features/open_with/open_with_render.cpp
     src/features/quick_settings/quick_settings_feature.cpp
     src/features/quick_settings/quick_settings_interaction.cpp
     src/features/quick_settings/quick_settings_render.cpp
@@ -322,6 +325,8 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/window_management/window_manager_win32.cpp
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/explorer_service_win32.cpp
+    src/adapters/windows/open_with_dialog_win32.cpp
+    src/adapters/windows/file_handlers_win32.cpp
     src/adapters/windows/wallpaper_win32.cpp
     src/adapters/windows/wallpaper_surface_win32.cpp
     src/adapters/windows/mouse_hook_thread_win32.cpp

@@ -48,6 +48,8 @@
 - A process Reach cannot open (UAC's `consent.exe`) still yields its executable path through the undocumented `NtQuerySystemInformation(SystemProcessIdInformation)`, so its windows keep an identity (`reach_window_query_process_image_path`).
 - Focusing Reach surfaces and app windows attaches to the real input threads of the target and the foreground window to bypass the foreground lock, through one function (`reach_window_take_foreground_any_thread`). A console window's input thread is its conhost.exe thread, and hung threads are never attached: attaching to one blocked the caller (measured 2026-11-25).
 - Wallpaper apps attach a new child window to Reach's `WorkerW` on every wallpaper change; the adaptive Top Bar measures the wallpaper on that creation (measured 2026-12-16).
+- Windows has no API to replace the prompt for files without a default app; Reach registers the class object of OpenWith.exe's Execute Unknown CLSID with its undocumented launcher interface (`REACH_OPEN_WITH_CLSID` in `file_handlers_win32.cpp`).
+- OpenWith.exe can place its dialog outside its monitor's work area; the desktop host moves it onto the cursor's monitor (`reach_desktop_host_recentre_open_with`).
 
 ## Polling
 

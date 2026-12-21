@@ -6,6 +6,7 @@
 #include "reach/features/context_menu.h"
 #include "reach/features/dock.h"
 #include "reach/features/launcher.h"
+#include "reach/features/open_with.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/screenshot.h"
 #include "reach/features/stage.h"
@@ -162,6 +163,15 @@ static reach_result reach_feature_attach_clipboard(void *capsule,
         dependencies != nullptr ? dependencies->clipboard : nullptr,
         dependencies != nullptr ? dependencies->request_update : nullptr,
         dependencies != nullptr ? dependencies->request_update_user : nullptr);
+    return REACH_OK;
+}
+
+static reach_result reach_feature_attach_open_with(void *capsule,
+                                                   const reach_feature_dependencies *dependencies)
+{
+    reach_open_with_attach(static_cast<reach_open_with *>(capsule),
+                           dependencies != nullptr ? dependencies->file_open : nullptr,
+                           dependencies != nullptr ? dependencies->icons : nullptr);
     return REACH_OK;
 }
 
@@ -492,6 +502,19 @@ static int32_t reach_feature_control_clipboard_open(void *capsule, int32_t open,
 {
     int32_t changed =
         reach_clipboard_set_open(static_cast<reach_clipboard_feature *>(capsule), open);
+    if (changed && out != nullptr)
+    {
+        out->redraw = 1;
+        out->relayout = 1;
+        out->request_update = 1;
+    }
+    return changed;
+}
+
+static int32_t reach_feature_control_open_with_open(void *capsule, int32_t open,
+                                                    reach_feature_tick_result *out)
+{
+    int32_t changed = reach_open_with_set_open(static_cast<reach_open_with *>(capsule), open);
     if (changed && out != nullptr)
     {
         out->redraw = 1;
@@ -1012,6 +1035,8 @@ static const reach_feature_control_ops reach_quick_settings_control_ops = {
     nullptr, &reach_quick_settings_resource_ops};
 static const reach_feature_control_ops reach_battery_control_ops = {
     reach_feature_control_battery_open, nullptr, nullptr, nullptr, nullptr};
+static const reach_feature_control_ops reach_open_with_control_ops = {
+    reach_feature_control_open_with_open, nullptr, nullptr, nullptr, nullptr};
 static const reach_feature_control_ops reach_screenshot_control_ops = {
     reach_feature_control_screenshot_open, nullptr, reach_feature_notify_screenshot, nullptr,
     &reach_screenshot_resource_ops};
@@ -1023,6 +1048,7 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_SYSTEM_HUD = 220,
     REACH_HOST_LAYER_SCREENSHOT = 210,
     REACH_HOST_LAYER_SWITCHER = 200,
+    REACH_HOST_LAYER_OPEN_WITH = 195,
     REACH_HOST_LAYER_CLIPBOARD = 190,
     REACH_HOST_LAYER_TRAY_POPUP = 180,
     REACH_HOST_LAYER_BATTERY = 175,
@@ -1043,6 +1069,7 @@ enum reach_host_surface_layer : int32_t
 enum reach_host_layout_priority : int32_t
 {
     REACH_HOST_LAYOUT_PRIORITY_LAUNCHER = 10,
+    REACH_HOST_LAYOUT_PRIORITY_OPEN_WITH = 15,
     REACH_HOST_LAYOUT_PRIORITY_CLIPBOARD = 20,
     REACH_HOST_LAYOUT_PRIORITY_DOCK = 30,
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR = 35,
@@ -1338,6 +1365,26 @@ static reach_result reach_clipboard_surface_render(void *capsule,
     return reach_clipboard_append_render_commands(static_cast<reach_clipboard_feature *>(capsule),
                                                   ctx->theme, ctx->dpi_scale, out_commands);
 }
+
+static int32_t reach_open_with_surface_arrange(void *capsule,
+                                               const reach_feature_surface_context *ctx)
+{
+    return reach_open_with_arrange(static_cast<reach_open_with *>(capsule), ctx->theme,
+                                   ctx->monitor_bounds, ctx->dpi_scale);
+}
+
+static reach_result reach_open_with_surface_render(void *capsule,
+                                                   const reach_feature_surface_context *ctx,
+                                                   reach_render_command_buffer *out_commands)
+{
+    return reach_open_with_append_render_commands(static_cast<reach_open_with *>(capsule),
+                                                  ctx->theme, ctx->dpi_scale, out_commands);
+}
+
+static const reach_feature_surface_ops reach_open_with_surface_ops = {
+    reach_open_with_surface_arrange,
+    reach_open_with_surface_render,
+};
 
 static int32_t reach_screenshot_surface_arrange(void *capsule,
                                                 const reach_feature_surface_context *ctx)
@@ -1902,6 +1949,37 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.layout.anchor = &reach_surface_key_for<reach_launcher>();
             definition.toggle_events =
                 reach_clipboard_activation_events(&definition.toggle_event_count);
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_open_with>();
+            definition.factory = {reach_feature_create<reach_open_with, reach_open_with_create>,
+                                  reach_feature_destroy<reach_open_with, reach_open_with_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_open_with;
+            definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_open_with>;
+            definition.capsule_ops = reach_open_with_capsule_ops();
+            definition.surface_ops = &reach_open_with_surface_ops;
+            definition.control_ops = &reach_open_with_control_ops;
+            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_OPEN_WITH;
+            definition.surface.restores_focus_on_close = 1;
+            definition.surface.close_on_persistent_press = 1;
+            definition.surface.behavior_flags =
+                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
+            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_RELAYOUT_REDRAWS |
+                                               REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
+            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
+                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_FOCUS_LOST_EVENT;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_OPEN_WITH;
+            definition.window_events =
+                reach_open_with_window_events(&definition.window_event_count);
+            definition.routed_events =
+                reach_open_with_request_events(&definition.routed_event_count);
+            definition.open_events = reach_open_with_request_events(&definition.open_event_count);
             return definition;
         }(),
         []

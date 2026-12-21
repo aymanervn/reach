@@ -201,6 +201,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         result = reach_windows_create_clipboard_provider(&dependencies.clipboard);
     }
+    if (result == REACH_OK &&
+        reach_windows_create_file_handlers(&dependencies.file_handlers) != REACH_OK)
+    {
+        dependencies.file_handlers = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_windows_create_foreground_watcher(&dependencies.foreground_watcher);
@@ -222,6 +227,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.surface_stack.ops.destroy != nullptr)
         {
             dependencies.surface_stack.ops.destroy(dependencies.surface_stack.stack);
+        }
+        if (dependencies.file_handlers.ops.destroy != nullptr)
+        {
+            dependencies.file_handlers.ops.destroy(dependencies.file_handlers.provider);
         }
         if (dependencies.screen_capture.ops.destroy != nullptr)
         {
