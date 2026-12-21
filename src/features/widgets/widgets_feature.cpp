@@ -308,17 +308,37 @@ static constexpr reach_widget_controls reach_widgets_controls[REACH_MAX_DESKTOP_
     {REACH_WIDGET_CONTROL_POMODORO_START, 3, reach_widget_control_slot::footer_buttons},
 };
 
-static bool reach_widgets_has_footer(int32_t widget)
+static reach_widget_size reach_widgets_card_size(reach_rect_f32 card, float scale)
 {
-    const auto slot = reach_widgets_controls[widget].slot;
+    const auto small = reach_widget_size_dimensions(REACH_WIDGET_SIZE_SMALL);
+    if (card.width <= small.width * scale + 1.0f)
+    {
+        return REACH_WIDGET_SIZE_SMALL;
+    }
+    return card.height <= small.height * scale + 1.0f ? REACH_WIDGET_SIZE_MEDIUM
+                                                      : REACH_WIDGET_SIZE_LARGE;
+}
+
+static reach_widget_controls reach_widgets_controls_for(int32_t widget, reach_widget_size size)
+{
+    if (widget == REACH_WIDGET_CALENDAR && size == REACH_WIDGET_SIZE_SMALL)
+    {
+        return {};
+    }
+    return reach_widgets_controls[widget];
+}
+
+static bool reach_widgets_has_footer(int32_t widget, reach_widget_size size)
+{
+    const auto slot = reach_widgets_controls_for(widget, size).slot;
     return slot == reach_widget_control_slot::footer_buttons ||
            slot == reach_widget_control_slot::footer_icons;
 }
 
 static reach_rect_f32 reach_widgets_control_bounds(const reach_widget_chrome &chrome,
-                                                   int32_t widget, int32_t button, float scale)
+                                                   const reach_widget_controls &controls,
+                                                   int32_t button, float scale)
 {
-    const auto &controls = reach_widgets_controls[widget];
     if (controls.slot == reach_widget_control_slot::header_edges)
     {
         const float edge_width = 20.0f * scale;
@@ -356,9 +376,10 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
         return REACH_PRESSABLE_TARGET_NONE;
     }
 
-    const auto &controls = reach_widgets_controls[index];
+    const auto size = reach_widgets_card_size(widgets->cards[index], widgets->dpi_scale);
+    const auto controls = reach_widgets_controls_for(index, size);
     const auto chrome = reach_widgets_chrome(widgets->cards[index], widgets->dpi_scale,
-                                             reach_widgets_has_footer(index));
+                                             reach_widgets_has_footer(index, size));
     for (int32_t button = 0; button < controls.count; ++button)
     {
         if (index == REACH_WIDGET_NOW_PLAYING)
@@ -372,7 +393,7 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
             }
         }
         if (reach_rect_contains(
-                reach_widgets_control_bounds(chrome, index, button, widgets->dpi_scale), x, y))
+                reach_widgets_control_bounds(chrome, controls, button, widgets->dpi_scale), x, y))
         {
             return controls.first + button;
         }
@@ -484,8 +505,9 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
             out->redraw = reach_motion_active_at(&widgets->snaps[index].x, now) ||
                           reach_motion_active_at(&widgets->snaps[index].y, now);
             widgets->snaps[index] = {};
-            const auto chrome =
-                reach_widgets_chrome(widgets->cards[index], scale, reach_widgets_has_footer(index));
+            const auto size = reach_widgets_card_size(widgets->cards[index], scale);
+            const auto chrome = reach_widgets_chrome(widgets->cards[index], scale,
+                                                     reach_widgets_has_footer(index, size));
             widgets->resizing = reach_rect_contains(chrome.resize, x, y);
             widgets->moved = 0;
             widgets->drag_has_destination = false;
@@ -1161,7 +1183,8 @@ static void reach_widgets_section_header(reach_render_command_buffer *commands,
 
 static void reach_widgets_system_render(reach_render_command_buffer *commands,
                                         const reach_theme *theme, const reach_widget_chrome &chrome,
-                                        float scale, const reach_system_stats_snapshot &stats,
+                                        reach_widget_size size, float scale,
+                                        const reach_system_stats_snapshot &stats,
                                         const reach_text_measure_port *text_measure)
 {
     reach_widgets_title(commands, theme, chrome.header,
@@ -1183,6 +1206,18 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
     clock_width = std::ceil(clock_width) + scale;
 
     const float row_height = 22.0f * scale;
+    if (size == REACH_WIDGET_SIZE_MEDIUM)
+    {
+        const float row_step = (chrome.body.height - row_height) / 2.0f;
+        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y, L"CPU", stats.cpu_percent,
+                            scale, stats.valid != 0, speeds[0], clock_width);
+        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y + row_step, L"RAM",
+                            stats.memory_percent, scale, stats.valid != 0, speeds[1], clock_width);
+        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y + 2.0f * row_step, L"GPU",
+                            stats.gpu_percent, scale, stats.gpu_available != 0, nullptr,
+                            clock_width);
+        return;
+    }
     const float before_section = 5.0f * scale;
     const float after_section = 4.0f * scale;
     const float row_gap = (chrome.body.height - row_height - before_section - after_section) / 5.0f;
@@ -1227,6 +1262,10 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
     reach_widgets_meter(commands, theme, chrome.body, clock_row + row_gap, L"VRAM",
                         stats.vram_percent, scale, stats.vram_available != 0, nullptr, clock_width);
 }
+
+static const wchar_t *const reach_widgets_months[12] = {
+    L"January", L"February", L"March",     L"April",   L"May",      L"June",
+    L"July",    L"August",   L"September", L"October", L"November", L"December"};
 
 static int32_t reach_widgets_days_in_month(int32_t year, int32_t month)
 {
@@ -1288,17 +1327,16 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
     const wchar_t *session = L"Session %d";
     if (widgets->pomodoro.phase != 0)
     {
-        session = L"Next focus session %d";
+        session = L"Next: session %d";
     }
     else if (widgets->pomodoro_completed)
     {
-        session = L"Break complete · session %d ready";
+        session = L"Session %d ready";
     }
     swprintf_s(buffer, session, widgets->pomodoro.completed + 1);
-    reach_widgets_text(
-        commands, {chrome.body.x, chrome.body.y + 50.0f * scale, chrome.body.width, 18.0f * scale},
-        reinterpret_cast<const uint16_t *>(buffer), REACH_TEXT_SIZE_XSMALL * scale,
-        REACH_TEXT_WEIGHT_NORMAL, theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+    reach_widgets_text(commands, chrome.header, reinterpret_cast<const uint16_t *>(buffer),
+                       REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
+                       theme->text.primary, REACH_TEXT_ALIGNMENT_TRAILING);
     float duration = widgets->pomodoro.phase == 0   ? 1500.0f
                      : widgets->pomodoro.phase == 1 ? 300.0f
                                                     : 900.0f;
@@ -1311,15 +1349,108 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
     reach_widgets_segments(commands, theme, track, progress, scale, true);
     const wchar_t *const labels[] = {widgets->pomodoro.running ? L"Pause" : L"Start", L"Skip",
                                      L"Reset"};
-    for (int button = 0; button < reach_widgets_controls[REACH_WIDGET_POMODORO].count; ++button)
+    const auto &controls = reach_widgets_controls[REACH_WIDGET_POMODORO];
+    for (int32_t button = 0; button < controls.count; ++button)
     {
-        const auto bounds =
-            reach_widgets_control_bounds(chrome, REACH_WIDGET_POMODORO, button, scale);
+        const auto bounds = reach_widgets_control_bounds(chrome, controls, button, scale);
         reach_widgets_footer_button(commands, theme, bounds, labels[button], scale);
     }
 }
 
+static void reach_widgets_calendar_day_render(const reach_widgets *widgets,
+                                              const reach_theme *theme, reach_rect_f32 card,
+                                              float scale, reach_render_command_buffer *commands)
+{
+    const auto &clock = widgets->clock_snapshot;
+    if (!clock.valid || clock.weekday < 0 || clock.weekday >= 7)
+    {
+        reach_widgets_text(commands, card, (const uint16_t *)u"Date unavailable",
+                           REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
+                           theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    static const wchar_t *weekdays[7] = {L"Sunday",   L"Monday", L"Tuesday", L"Wednesday",
+                                         L"Thursday", L"Friday", L"Saturday"};
+    const float inset = 16.0f * scale;
+    const float width = card.width - 2.0f * inset;
+    wchar_t day[4] = {};
+    swprintf_s(day, L"%d", clock.day);
+    reach_widgets_text(commands, {inset, 16.0f * scale, width, 20.0f * scale},
+                       reinterpret_cast<const uint16_t *>(weekdays[clock.weekday]),
+                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
+                       theme->accent.text);
+    reach_widgets_text(commands, {inset, 58.0f * scale, width, 36.0f * scale},
+                       reinterpret_cast<const uint16_t *>(day), REACH_TEXT_SIZE_HEADING * scale,
+                       REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
+    reach_widgets_text(commands, {inset, 118.0f * scale, width, 20.0f * scale},
+                       reinterpret_cast<const uint16_t *>(reach_widgets_months[clock.month - 1]),
+                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
+                       theme->text.secondary);
+}
+
+static void reach_widgets_now_playing_render(const reach_widgets *widgets, const reach_theme *theme,
+                                             const reach_widget_chrome &chrome, reach_rect_f32 card,
+                                             reach_widget_size size, float scale,
+                                             reach_render_command_buffer *commands)
+{
+    const auto &media = widgets->media_snapshot;
+    const bool small = size == REACH_WIDGET_SIZE_SMALL;
+    if (!small && media.cover_image_id != 0)
+    {
+        reach_render_command cover = {};
+        cover.type = REACH_RENDER_COMMAND_ICON;
+        cover.rect = {chrome.header.x, 16.0f * scale, 72.0f * scale, 72.0f * scale};
+        cover.icon_id = media.cover_image_id;
+        cover.icon_crop_to_fill = 1;
+        cover.radius = theme->radius_small * scale;
+        cover.corner_mask = REACH_RENDER_CORNER_ALL;
+        cover.color.a = 1.0f;
+        (void)reach_render_command_buffer_push(commands, &cover);
+    }
+    if (!media.has_session)
+    {
+        reach_widgets_text(commands, card, (const uint16_t *)u"Nothing playing",
+                           (small ? REACH_TEXT_SIZE_SMALL : REACH_TEXT_SIZE_LARGE) * scale,
+                           REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary,
+                           REACH_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    const float cover_space = !small && media.cover_image_id != 0 ? 84.0f * scale : 0.0f;
+    const float text_x = chrome.header.x + cover_space;
+    const float text_width = chrome.header.width - cover_space;
+    reach_widgets_text(
+        commands, {text_x, (small ? 16.0f : 26.0f) * scale, text_width, 22.0f * scale}, media.title,
+        REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
+    reach_widgets_text(
+        commands, {text_x, (small ? 38.0f : 54.0f) * scale, text_width, 20.0f * scale},
+        media.artist, REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
+    const reach_vector_icon_id icons[3] = {
+        REACH_VECTOR_ICON_PREVIOUS,
+        media.playback == REACH_MEDIA_PLAYBACK_PLAYING ? REACH_VECTOR_ICON_PAUSE
+                                                       : REACH_VECTOR_ICON_PLAY,
+        REACH_VECTOR_ICON_NEXT};
+    const int32_t enabled[3] = {media.previous_enabled, media.play_pause_enabled,
+                                media.next_enabled};
+    const auto &controls = reach_widgets_controls[REACH_WIDGET_NOW_PLAYING];
+    for (int32_t control = 0; control < controls.count; ++control)
+    {
+        const auto button = reach_widgets_control_bounds(chrome, controls, control, scale);
+        reach_widgets_rect(commands, button, button.height * 0.5f,
+                           !enabled[control]
+                               ? theme->fill.tertiary
+                               : (control == 1 ? theme->accent.tint : theme->accent.faint));
+        reach_render_command icon = {};
+        icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+        icon.icon_id = icons[control];
+        icon.rect = {button.x + 8.0f * scale, button.y + 5.0f * scale, 20.0f * scale,
+                     20.0f * scale};
+        icon.color = enabled[control] ? theme->text.primary : theme->text.tertiary;
+        (void)reach_render_command_buffer_push(commands, &icon);
+    }
+}
+
 static void reach_widgets_render_body(const reach_widgets *widgets, size_t index,
+                                      reach_rect_f32 card, reach_widget_size size,
                                       const reach_widget_chrome &chrome, const reach_theme *actual,
                                       float scale, const reach_text_measure_port *text_measure,
                                       reach_render_command_buffer *commands)
@@ -1327,6 +1458,16 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     if (index == REACH_WIDGET_POMODORO)
     {
         reach_widgets_pomodoro_render(widgets, actual, chrome, scale, commands);
+        return;
+    }
+    if (index == REACH_WIDGET_NOW_PLAYING)
+    {
+        reach_widgets_now_playing_render(widgets, actual, chrome, card, size, scale, commands);
+        return;
+    }
+    if (index == REACH_WIDGET_CALENDAR && size == REACH_WIDGET_SIZE_SMALL)
+    {
+        reach_widgets_calendar_day_render(widgets, actual, card, scale, commands);
         return;
     }
     const auto &title = chrome.header;
@@ -1349,8 +1490,8 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     }
     else if (index == REACH_WIDGET_SYSTEM)
     {
-        reach_widgets_system_render(commands, actual, chrome, scale, widgets->stats_snapshot,
-                                    text_measure);
+        reach_widgets_system_render(commands, actual, chrome, size, scale,
+                                    widgets->stats_snapshot, text_measure);
         return;
     }
     else if (index == REACH_WIDGET_STOPWATCH)
@@ -1366,9 +1507,10 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         reach_widgets_text(commands, value, reinterpret_cast<const uint16_t *>(buffer),
                            REACH_TEXT_SIZE_XLARGE * scale, REACH_TEXT_WEIGHT_DEMIBOLD,
                            actual->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
-        for (int32_t button = 0; button < reach_widgets_controls[index].count; ++button)
+        const auto &controls = reach_widgets_controls[index];
+        for (int32_t button = 0; button < controls.count; ++button)
         {
-            const auto bounds = reach_widgets_control_bounds(chrome, (int32_t)index, button, scale);
+            const auto bounds = reach_widgets_control_bounds(chrome, controls, button, scale);
             const wchar_t *label =
                 button == 1 ? L"Reset" : (widgets->stopwatch_running ? L"Pause" : L"Start");
             reach_widgets_footer_button(commands, actual, bounds, label, scale);
@@ -1377,9 +1519,6 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     }
     else if (index == REACH_WIDGET_CALENDAR)
     {
-        static const wchar_t *months[12] = {L"January",   L"February", L"March",    L"April",
-                                            L"May",       L"June",     L"July",     L"August",
-                                            L"September", L"October",  L"November", L"December"};
         if (!widgets->clock_snapshot.valid)
         {
             reach_widgets_title(commands, actual, title, reach_widget_definition_at(index)->label,
@@ -1394,7 +1533,7 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         int32_t shifted = (year * 12 + month - 1) + widgets->calendar_month_offset;
         year = shifted / 12;
         month = shifted % 12 + 1;
-        const uint16_t *month_label = reinterpret_cast<const uint16_t *>(months[month - 1]);
+        const uint16_t *month_label = reinterpret_cast<const uint16_t *>(reach_widgets_months[month - 1]);
         const float month_size = REACH_TEXT_SIZE_HEADING * scale;
         const float arrows_span = 48.0f * scale;
         const float header_avail = std::max(0.0f, title.width - arrows_span);
@@ -1415,11 +1554,11 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                                REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_NORMAL,
                                actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
         }
-        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, (int32_t)index, 0, scale),
+        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
                            reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_LARGE * scale,
                            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
                            REACH_TEXT_ALIGNMENT_CENTER);
-        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, (int32_t)index, 1, scale),
+        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
                            reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_LARGE * scale,
                            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
                            REACH_TEXT_ALIGNMENT_CENTER);
@@ -1478,68 +1617,12 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         }
         return;
     }
-    else
-    {
-        const bool has_cover = widgets->media_snapshot.cover_image_id != 0;
-        if (has_cover)
-        {
-            reach_render_command cover = {};
-            cover.type = REACH_RENDER_COMMAND_ICON;
-            cover.rect = {body.x, body.y + 4.0f * scale, 62.0f * scale, 62.0f * scale};
-            cover.icon_id = widgets->media_snapshot.cover_image_id;
-            cover.icon_crop_to_fill = 1;
-            cover.radius = actual->radius_small * scale;
-            cover.corner_mask = REACH_RENDER_CORNER_ALL;
-            cover.color.a = 1.0f;
-            (void)reach_render_command_buffer_push(commands, &cover);
-        }
-        reach_widgets_title(commands, actual, title, reach_widget_definition_at(index)->label,
-                            scale);
-        if (widgets->media_snapshot.has_session)
-        {
-            const float cover_space = has_cover ? 74.0f * scale : 0.0f;
-            reach_rect_f32 track = {body.x + cover_space, body.y + 7.0f * scale,
-                                    body.width - cover_space, 27.0f * scale};
-            reach_widgets_text(commands, track, widgets->media_snapshot.title,
-                               REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_DEMIBOLD,
-                               actual->text.primary);
-            track.y += 28.0f * scale;
-            reach_widgets_text(commands, track, widgets->media_snapshot.artist,
-                               REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                               actual->text.primary);
-            const reach_vector_icon_id controls[3] = {REACH_VECTOR_ICON_PREVIOUS,
-                                                      widgets->media_snapshot.playback ==
-                                                              REACH_MEDIA_PLAYBACK_PLAYING
-                                                          ? REACH_VECTOR_ICON_PAUSE
-                                                          : REACH_VECTOR_ICON_PLAY,
-                                                      REACH_VECTOR_ICON_NEXT};
-            const int32_t enabled[3] = {widgets->media_snapshot.previous_enabled,
-                                        widgets->media_snapshot.play_pause_enabled,
-                                        widgets->media_snapshot.next_enabled};
-            for (int32_t control = 0; control < reach_widgets_controls[index].count; ++control)
-            {
-                const int32_t control_enabled = control < 3 ? enabled[control] : 1;
-                const auto button =
-                    reach_widgets_control_bounds(chrome, (int32_t)index, control, scale);
-                reach_widgets_rect(
-                    commands, button, button.height * 0.5f,
-                    !control_enabled ? actual->fill.tertiary
-                                     : (control == 1 ? actual->accent.tint : actual->accent.faint));
-                reach_render_command icon = {};
-                icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
-                icon.icon_id = controls[control];
-                icon.rect = {button.x + 8.0f * scale, button.y + 5.0f * scale, 20.0f * scale,
-                             20.0f * scale};
-                icon.color = control_enabled ? actual->text.primary : actual->text.tertiary;
-                (void)reach_render_command_buffer_push(commands, &icon);
-            }
-            return;
-        }
-        wcscpy_s(buffer, L"Nothing playing");
-    }
     reach_widgets_text(
         commands, value, reinterpret_cast<const uint16_t *>(buffer),
-        (index == REACH_WIDGET_CLOCK ? REACH_TEXT_SIZE_XLARGE : REACH_TEXT_SIZE_LARGE) * scale,
+        (size == REACH_WIDGET_SIZE_SMALL && !widgets->clock_snapshot.valid
+             ? REACH_TEXT_SIZE_SMALL
+             : REACH_TEXT_SIZE_XLARGE) *
+            scale,
         REACH_TEXT_WEIGHT_DEMIBOLD, actual->text.primary);
     if (index == REACH_WIDGET_CLOCK && widgets->clock_snapshot.valid)
     {
@@ -1822,13 +1905,14 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
                                    actual->accent.faint, reach_glass{});
         }
         reach_render_command_buffer_clear_scissor(commands);
+        const auto size = reach_widgets_card_size(rect, scale);
         const auto chrome =
-            reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index));
+            reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index, size));
         const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
         if (analog)
             reach_widgets_analog_face(widgets, actual, index, rect, card_radius, commands);
         else
-            reach_widgets_render_body(widgets, index, chrome, actual, scale, text_measure,
+            reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale, text_measure,
                                       commands);
         reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
         reach_render_command_buffer_end_group(commands);
