@@ -12,6 +12,7 @@ extern "C"
 #endif
 
 #define REACH_FILE_HANDLER_CAPACITY 64
+#define REACH_FILE_HANDLER_LIST_CAPACITY 256
 #define REACH_FILE_HANDLER_NAME_CAPACITY 128
 #define REACH_FILE_HANDLER_PATH_CAPACITY 260
 
@@ -24,27 +25,38 @@ extern "C"
         int32_t recommended;
     } reach_file_handler;
 
-    typedef struct reach_file_open_request
+    typedef struct reach_file_handler_list
     {
-        uint64_t id;
-        uint16_t file_name[REACH_FILE_HANDLER_PATH_CAPACITY];
-        int32_t previous_open_failed;
-        size_t handler_count;
-        reach_file_handler handlers[REACH_FILE_HANDLER_CAPACITY];
-    } reach_file_open_request;
+        size_t count;
+        reach_file_handler handlers[REACH_FILE_HANDLER_LIST_CAPACITY];
+    } reach_file_handler_list;
+
+    typedef enum reach_file_open_outcome
+    {
+        REACH_FILE_OPEN_OPENED = 0,
+        REACH_FILE_OPEN_CANCELLED = 1,
+        REACH_FILE_OPEN_FAILED = 2
+    } reach_file_open_outcome;
+
+    typedef void (*reach_file_open_request_callback_any_thread)(void *user, const uint16_t *target,
+                                                                int32_t is_file_path);
 
     typedef struct reach_file_handlers_ops
     {
-        reach_result (*start)(reach_file_handler_provider *provider,
-                              void (*request_ready_on_ui_thread)(void *user), void *user);
-        void (*stop)(reach_file_handler_provider *provider);
-        int32_t (*take_request)(reach_file_handler_provider *provider,
-                                reach_file_open_request *out_request);
-        reach_result (*open)(reach_file_handler_provider *provider, uint64_t request_id,
-                             size_t handler_index);
-        reach_result (*choose_program)(reach_file_handler_provider *provider, uint64_t request_id);
+        reach_result (*start_watching)(reach_file_handler_provider *provider,
+                                       reach_file_open_request_callback_any_thread callback,
+                                       void *user);
+        void (*stop_watching)(reach_file_handler_provider *provider);
+        reach_result (*list_handlers)(reach_file_handler_provider *provider, const uint16_t *path,
+                                      reach_file_handler_list *out_list);
+        reach_file_open_outcome (*open_with_handler)(reach_file_handler_provider *provider,
+                                                     const uint16_t *path, size_t handler_index);
+        int32_t (*pick_program)(reach_file_handler_provider *provider, uint16_t *out_program,
+                                size_t capacity);
+        reach_file_open_outcome (*open_with_program)(reach_file_handler_provider *provider,
+                                                     const uint16_t *path, const uint16_t *program);
         reach_result (*show_system_chooser)(reach_file_handler_provider *provider,
-                                            uint64_t request_id);
+                                            const uint16_t *target);
         void (*destroy)(reach_file_handler_provider *provider);
     } reach_file_handlers_ops;
 

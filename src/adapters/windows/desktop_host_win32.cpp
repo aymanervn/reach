@@ -533,6 +533,8 @@ static int32_t reach_desktop_host_is_open_with_dialog(HWND hwnd)
            reach_open_with_dialog_identity_matches(class_name, path);
 }
 
+// WORKAROUND: OpenWith.exe can place its dialog outside its monitor's work area; Reach moves it
+// onto the work area of the monitor under the cursor.
 static void reach_desktop_host_recentre_open_with(HWND hwnd)
 {
     if (!IsWindowVisible(hwnd) || IsIconic(hwnd))

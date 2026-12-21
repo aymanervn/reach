@@ -21,6 +21,7 @@
 #include "reach/services/config.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
+#include "reach/services/file_open.h"
 #include "reach/services/now_playing.h"
 #include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
@@ -190,7 +191,7 @@ typedef struct reach_feature_dependencies
     reach_config_service *config;
     reach_recycle_bin *recycle_bin;
     reach_wallpaper_tone_service *wallpaper_tone;
-    const reach_file_handlers_port *file_handlers;
+    reach_file_open_service *file_open;
 } reach_feature_dependencies;
 
 typedef struct reach_feature_lifecycle_ops
@@ -458,6 +459,7 @@ struct reach_host_started_ports
     bool audio_volume;
     bool input_language;
     bool now_playing;
+    bool file_open;
     bool wallpaper;
 };
 
@@ -730,6 +732,7 @@ struct reach_host
     reach_system_controls_port system_controls;
     reach_media_controls_port media_controls;
     reach_now_playing_service *now_playing_service;
+    reach_file_open_service *file_open_service;
     reach_wallpaper_tone_service *wallpaper_tone_service;
 
     double popup_hook_reassert_seconds;

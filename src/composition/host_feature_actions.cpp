@@ -364,6 +364,14 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
     case REACH_FEATURE_ACTION_EXECUTE_MENU_COMMAND:
         return reach_host_execute_menu_command(host, (uint32_t)action->id);
 
+    case REACH_FEATURE_ACTION_OPEN_FILE_WITH:
+        (void)reach_file_open_service_try_open(host->file_open_service, action->id, action->index);
+        return REACH_OK;
+
+    case REACH_FEATURE_ACTION_CHOOSE_FILE_PROGRAM:
+        (void)reach_file_open_service_try_choose_program(host->file_open_service, action->id);
+        return REACH_OK;
+
     case REACH_FEATURE_ACTION_OPEN_TARGET:
     {
         reach_result open_result = reach_host_open_feature_target(

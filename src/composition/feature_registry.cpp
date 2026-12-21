@@ -169,10 +169,8 @@ static reach_result reach_feature_attach_open_with(void *capsule,
                                                    const reach_feature_dependencies *dependencies)
 {
     reach_open_with_attach(static_cast<reach_open_with *>(capsule),
-                           dependencies != nullptr ? dependencies->file_handlers : nullptr,
-                           dependencies != nullptr ? dependencies->icons : nullptr,
-                           dependencies != nullptr ? dependencies->request_update : nullptr,
-                           dependencies != nullptr ? dependencies->request_update_user : nullptr);
+                           dependencies != nullptr ? dependencies->file_open : nullptr,
+                           dependencies != nullptr ? dependencies->icons : nullptr);
     return REACH_OK;
 }
 
@@ -199,17 +197,6 @@ static reach_result reach_feature_start_clipboard(void *capsule)
 static void reach_feature_stop_clipboard(void *capsule)
 {
     reach_clipboard_feature_stop(static_cast<reach_clipboard_feature *>(capsule));
-}
-
-static reach_result reach_feature_start_open_with(void *capsule)
-{
-    reach_open_with_start(static_cast<reach_open_with *>(capsule));
-    return REACH_OK;
-}
-
-static void reach_feature_stop_open_with(void *capsule)
-{
-    reach_open_with_stop(static_cast<reach_open_with *>(capsule));
 }
 
 static reach_result reach_feature_start_context_menu(void *capsule)
@@ -1865,8 +1852,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                                   reach_feature_destroy<reach_open_with, reach_open_with_destroy>};
             definition.lifecycle.attach = reach_feature_attach_open_with;
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_open_with>;
-            definition.lifecycle.start = reach_feature_start_open_with;
-            definition.lifecycle.stop = reach_feature_stop_open_with;
             definition.capsule_ops = reach_open_with_capsule_ops();
             definition.surface_ops = &reach_open_with_surface_ops;
             definition.control_ops = &reach_open_with_control_ops;
@@ -1885,6 +1870,9 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_OPEN_WITH;
             definition.window_events =
                 reach_open_with_window_events(&definition.window_event_count);
+            definition.routed_events =
+                reach_open_with_request_events(&definition.routed_event_count);
+            definition.open_events = reach_open_with_request_events(&definition.open_event_count);
             return definition;
         }(),
         []

@@ -17,7 +17,9 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 enum fake_window_call_kind
 {
@@ -3387,6 +3389,135 @@ static void test_clipboard_card_motion_renders_worst_case(void)
     reach_host_destroy_registered_features(host);
 }
 
+static reach_file_open_request_callback_any_thread open_with_request_callback;
+static void *open_with_request_user;
+
+static reach_result fake_open_with_start(reach_file_handler_provider *provider,
+                                         reach_file_open_request_callback_any_thread callback,
+                                         void *user)
+{
+    (void)provider;
+    open_with_request_callback = callback;
+    open_with_request_user = user;
+    return REACH_OK;
+}
+
+static void fake_open_with_stop(reach_file_handler_provider *provider)
+{
+    (void)provider;
+    open_with_request_callback = nullptr;
+    open_with_request_user = nullptr;
+}
+
+static reach_result fake_open_with_list(reach_file_handler_provider *provider, const uint16_t *path,
+                                        reach_file_handler_list *out_list)
+{
+    (void)provider;
+    (void)path;
+    out_list->count = REACH_FILE_HANDLER_LIST_CAPACITY;
+    for (size_t index = 0; index < out_list->count; ++index)
+    {
+        reach_file_handler &handler = out_list->handlers[index];
+        handler = {};
+        for (size_t at = 0; at + 1 < REACH_FILE_HANDLER_NAME_CAPACITY; ++at)
+            handler.name[at] = (uint16_t)('A' + (index + at) % 26);
+        handler.recommended = index % 2 == 0;
+    }
+    return REACH_OK;
+}
+
+static void test_open_with_renders_worst_case(void)
+{
+    reach_host *host = &presentation_render_host;
+    presentation_render_count = 0;
+    presentation_render_failures = 0;
+    presentation_max_groups = 0;
+    reach_host_init_feature_registry(host);
+    expect_true(reach_host_create_registered_features(host) == REACH_OK,
+                "registered features are available for Open With");
+    reach_host_init_layout(host);
+
+    reach_file_handlers_port port = {};
+    port.ops.start_watching = fake_open_with_start;
+    port.ops.stop_watching = fake_open_with_stop;
+    port.ops.list_handlers = fake_open_with_list;
+    reach_file_open_service *service = nullptr;
+    expect_true(reach_file_open_service_create(port, nullptr, nullptr, &service) == REACH_OK &&
+                    reach_file_open_service_start(service) == REACH_OK &&
+                    open_with_request_callback != nullptr,
+                "the file open service starts over a fake port");
+    static const wchar_t path[] =
+        L"C:\\Users\\reach\\Documents\\a file without a default app.unknown";
+    open_with_request_callback(open_with_request_user, reinterpret_cast<const uint16_t *>(path), 1);
+    reach_file_open_snapshot snapshot = {};
+    for (int attempt = 0; attempt < 5000 && snapshot.generation == 0; ++attempt)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        reach_file_open_service_snapshot(service, &snapshot);
+    }
+    expect_true(snapshot.handler_count == REACH_FILE_HANDLER_CAPACITY,
+                "the service publishes a full handler list");
+
+    const reach_surface_id id = reach_host_find_surface<reach_open_with>(host);
+    reach_open_with *open_with = reach_host_feature_capsule<reach_open_with>(host, id);
+    const reach_feature_capsule_ops *ops = host->feature_runtimes[id].definition->capsule_ops;
+    void *capsule = host->feature_runtimes[id].capsule;
+    reach_open_with_attach(open_with, service, nullptr);
+    reach_ui_event request = {};
+    request.type = REACH_UI_EVENT_FILE_OPEN_REQUESTED;
+    reach_capsule_event_result handled = {};
+    ops->handle_event(capsule, &request, &handled);
+    expect_true(handled.handled, "Open With takes the published request");
+
+    const float dpis[] = {1.0f, 1.25f, 1.5f, 2.0f};
+    const reach_rect_f32 monitors[] = {{0.0f, 0.0f, 3840.0f, 2160.0f},
+                                       {-1920.0f, 0.0f, 1920.0f, 1080.0f},
+                                       {0.0f, 0.0f, 360.0f, 280.0f}};
+    const char *label = "Open With renders a full handler list within budget";
+    for (float dpi : dpis)
+    {
+        for (reach_rect_f32 monitor : monitors)
+        {
+            host->layout_dpi_scale = dpi;
+            presentation_contexts contexts = make_presentation_contexts(dpi, monitor);
+            auto render = [&] { render_presented_surface(host, id, contexts.base, label); };
+            auto step = [&](double seconds)
+            {
+                tick_presented_surface(host, id, seconds);
+                render();
+            };
+            (void)reach_open_with_set_open(open_with, 1);
+            render();
+            step(0.05);
+            reach_feature_surface_geometry geometry = {};
+            ops->surface_geometry(capsule, &geometry);
+            const float x = geometry.visible_bounds.x + geometry.visible_bounds.width * 0.5f;
+            const float y = geometry.visible_bounds.y + geometry.visible_bounds.height * 0.5f;
+            send_pointer(ops, capsule,
+                         make_pointer_event(REACH_POINTER_EVENT_MOVE,
+                                            REACH_POINTER_COORDINATE_SCREEN, x, y));
+            for (size_t round = 0; round < 12; ++round)
+            {
+                reach_pointer_event wheel = make_pointer_event(
+                    REACH_POINTER_EVENT_WHEEL, REACH_POINTER_COORDINATE_SCREEN, x, y);
+                wheel.wheel_delta = -120;
+                send_pointer(ops, capsule, wheel);
+                step(0.01);
+            }
+            step(0.6);
+            (void)reach_open_with_set_open(open_with, 0);
+            render();
+            tick_presented_surface(host, id, 0.6);
+        }
+    }
+    expect_true(presentation_render_failures == 0, "every Open With render stays valid");
+    expect_true(presentation_max_groups >= REACH_FILE_HANDLER_CAPACITY,
+                "Open With rendered every handler row");
+    reach_open_with_attach(open_with, nullptr, nullptr);
+    reach_file_open_service_destroy(service);
+    reach_host_destroy_registered_features(host);
+}
+
 static reach_result fake_widgets_clock_sample(reach_clock_source *source,
                                               reach_clock_sample *out_sample)
 {
@@ -3673,6 +3804,7 @@ int main(void)
     test_quick_settings_section_motion_renders_worst_case();
     test_launcher_result_motion_renders_worst_case();
     test_clipboard_card_motion_renders_worst_case();
+    test_open_with_renders_worst_case();
     test_desktop_widgets_render_worst_case();
     test_stage_compositor_tiles_render_worst_case();
 

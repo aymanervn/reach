@@ -3,7 +3,6 @@
 #include "reach/features/battery.h"
 #include "reach/features/context_menu.h"
 #include "reach/features/dock.h"
-#include "reach/features/open_with.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/stage.h"
 #include "reach/features/screenshot.h"
@@ -362,19 +361,6 @@ static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
     reach_host_apply_feature_tick_result(host, runtime, &result);
 }
 
-static int32_t reach_host_route_open_with_present(void *user)
-{
-    reach_host *host = static_cast<reach_host *>(user);
-    const auto id = reach_host_find_surface<reach_open_with>(host);
-    auto *runtime = reach_host_surface_runtime(host, id);
-    if (runtime == nullptr || !host->has_layout || reach_host_game_mode_enabled(host))
-    {
-        return 0;
-    }
-    reach_host_set_registered_surface_open(host, id, 1);
-    return reach_host_surface_is_open(runtime);
-}
-
 void reach_host_bind_interfeature_routes(reach_host *host)
 {
     if (host == nullptr)
@@ -426,13 +412,6 @@ void reach_host_bind_interfeature_routes(reach_host *host)
                                     host, reach_host_find_surface<reach_screenshot>(host)),
                                 &screenshot);
 
-    reach_open_with_routes open_with = {};
-    open_with.user = host;
-    open_with.present = reach_host_route_open_with_present;
-    reach_open_with_set_routes(reach_host_feature_capsule<reach_open_with>(
-                                   host, reach_host_find_surface<reach_open_with>(host)),
-                               &open_with);
-
     reach_stage_routes stage = {};
     stage.user = host;
     stage.desktop_hidden = reach_host_route_stage_desktop_hidden;
@@ -463,9 +442,6 @@ void reach_host_clear_interfeature_routes(reach_host *host)
         reach_screenshot_set_routes(reach_host_feature_capsule<reach_screenshot>(
                                         host, reach_host_find_surface<reach_screenshot>(host)),
                                     nullptr);
-        reach_open_with_set_routes(reach_host_feature_capsule<reach_open_with>(
-                                       host, reach_host_find_surface<reach_open_with>(host)),
-                                   nullptr);
         reach_stage_set_routes(reach_host_feature_capsule<reach_stage>(
                                    host, reach_host_find_surface<reach_stage>(host)),
                                nullptr);

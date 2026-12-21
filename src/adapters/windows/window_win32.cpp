@@ -395,6 +395,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
+    case REACH_WM_FILE_OPEN_REQUESTED:
+        if (window != nullptr)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_FILE_OPEN_REQUESTED;
+            reach_platform_window_queue_event(window, &event);
+        }
+        return 0;
     case REACH_WM_SYSTEM_STATS_CHANGED:
         if (window != nullptr)
         {
@@ -1326,6 +1334,9 @@ static reach_result reach_platform_window_post_event(reach_platform_window *wind
         break;
     case REACH_UI_EVENT_NOW_PLAYING_CHANGED:
         message = REACH_WM_NOW_PLAYING_CHANGED;
+        break;
+    case REACH_UI_EVENT_FILE_OPEN_REQUESTED:
+        message = REACH_WM_FILE_OPEN_REQUESTED;
         break;
     case REACH_UI_EVENT_SYSTEM_STATS_CHANGED:
         message = REACH_WM_SYSTEM_STATS_CHANGED;

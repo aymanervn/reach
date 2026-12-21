@@ -75,6 +75,11 @@ static void reach_host_on_now_playing_ready_any_thread(void *user)
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_NOW_PLAYING_CHANGED);
 }
 
+static void reach_host_on_file_open_requested_any_thread(void *user)
+{
+    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_FILE_OPEN_REQUESTED);
+}
+
 static void reach_host_on_wallpaper_tone_changed_any_thread(void *user)
 {
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_WALLPAPER_TONE_CHANGED);
@@ -245,6 +250,10 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     {
         reach_now_playing_service_stop(host->now_playing_service);
     }
+    if (started.file_open)
+    {
+        reach_file_open_service_stop(host->file_open_service);
+    }
     if (started.system_controls && host->system_controls.stop_watching != nullptr)
     {
         host->system_controls.stop_watching(host->system_controls.userdata);
@@ -360,6 +369,8 @@ static void reach_host_cleanup(reach_host *host)
     host->input_language = nullptr;
     reach_now_playing_service_destroy(host->now_playing_service);
     host->now_playing_service = nullptr;
+    reach_file_open_service_destroy(host->file_open_service);
+    host->file_open_service = nullptr;
     if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
     {
         host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface, nullptr,
@@ -706,6 +717,13 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     {
         result = REACH_ERROR;
     }
+    host->file_open_service = nullptr;
+    if (reach_file_open_service_create(host->file_handlers,
+                                       reach_host_on_file_open_requested_any_thread, host,
+                                       &host->file_open_service) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->wallpaper_tone_service = nullptr;
     if (reach_wallpaper_tone_service_create(dependencies->wallpaper_luminance,
                                             reach_host_on_wallpaper_tone_changed_any_thread, host,
@@ -747,7 +765,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        host->config_service,
                                                        host->recycle_bin,
                                                        host->wallpaper_tone_service,
-                                                       &host->file_handlers};
+                                                       host->file_open_service};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);
@@ -945,6 +963,8 @@ static reach_result reach_host_start_runtime(reach_host *host)
         return result;
     }
     host->started_ports.now_playing = true;
+    host->started_ports.file_open =
+        reach_file_open_service_start(host->file_open_service) == REACH_OK;
 
     if (host->wallpaper_surface.ops.show != nullptr)
     {

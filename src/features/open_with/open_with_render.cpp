@@ -1,5 +1,6 @@
 #include "open_with_common.h"
 
+#include "reach/core/geometry.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/ui_controls.h"
 
@@ -131,7 +132,10 @@ static reach_result reach_open_with_push_highlights(const reach_open_with_painte
                                                     size_t target, reach_rect_f32 row,
                                                     uint64_t parent_id, uint64_t id)
 {
-    const float radius = painter.theme->radius_small * painter.scale;
+    const reach_open_with_layout &layout = painter.open_with->layout;
+    const float radius = reach_nested_radius(painter.theme->radius_large * painter.scale,
+                                             layout.viewport.x - layout.bounds.x,
+                                             painter.theme->radius_min * painter.scale);
     reach_render_group placement = {};
     placement.bounds = row;
     placement.parent_id = parent_id;
@@ -243,7 +247,7 @@ reach_result reach_open_with_append_render_commands(reach_open_with *open_with,
     }
     reach_render_command_buffer_clear(out_commands);
     const reach_rect_f32 &bounds = open_with->layout.bounds;
-    if (open_with->request.id == 0 || bounds.width <= 0.0f || bounds.height <= 0.0f)
+    if (open_with->request.generation == 0 || bounds.width <= 0.0f || bounds.height <= 0.0f)
     {
         return REACH_OK;
     }

@@ -24,12 +24,10 @@ struct reach_open_with_layout
 struct reach_open_with
 {
     int32_t open;
-    int32_t game_mode;
-    int32_t started;
     int32_t content_changed;
     size_t selected;
     size_t hovered;
-    reach_file_open_request request;
+    reach_file_open_snapshot request;
     reach_open_with_layout layout;
     float layout_scale;
     reach_scroll_view scroll;
@@ -38,11 +36,8 @@ struct reach_open_with
     reach_motion_spec fade_in;
     reach_motion_spec fade_out;
     reach_feature_transition transition;
-    reach_file_handlers_port port;
+    reach_file_open_service *file_open;
     reach_icon_service *icons;
-    reach_open_with_routes routes;
-    void (*request_update)(void *user);
-    void *request_update_user;
 };
 
 reach_rect_f32 reach_open_with_target_bounds(const reach_open_with *open_with, size_t target);

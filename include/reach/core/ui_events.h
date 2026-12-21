@@ -82,7 +82,8 @@ extern "C"
         REACH_UI_EVENT_SESSION_UNLOCKED = 68,
         REACH_UI_EVENT_SESSION_LOCKED = 69,
         REACH_UI_EVENT_WORKSPACE_NEXT = 70,
-        REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71
+        REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71,
+        REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key

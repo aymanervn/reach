@@ -35,7 +35,7 @@ static int32_t reach_open_with_contains(reach_rect_f32 rect, int32_t x, int32_t 
 
 static size_t reach_open_with_target_count(const reach_open_with *open_with)
 {
-    return open_with->request.id != 0 ? open_with->request.handler_count + 1 : 0;
+    return open_with->request.generation != 0 ? open_with->request.handler_count + 1 : 0;
 }
 
 reach_rect_f32 reach_open_with_target_bounds(const reach_open_with *open_with, size_t target)
@@ -52,7 +52,7 @@ reach_rect_f32 reach_open_with_target_bounds(const reach_open_with *open_with, s
 static size_t reach_open_with_target_at(const reach_open_with *open_with, int32_t x, int32_t y)
 {
     const reach_open_with_layout &layout = open_with->layout;
-    if (!open_with->open || open_with->request.id == 0)
+    if (!open_with->open || open_with->request.generation == 0)
     {
         return REACH_OPEN_WITH_NO_TARGET;
     }
@@ -101,13 +101,13 @@ static void reach_open_with_clear_interaction(reach_open_with *open_with)
     (void)reach_scroll_view_pointer_up(&open_with->scroll);
 }
 
-static void reach_open_with_on_request_ready(void *user)
+static int32_t reach_open_with_take_request(reach_open_with *open_with)
 {
     REACH_ASSERT_UI_THREAD();
-    reach_open_with *open_with = static_cast<reach_open_with *>(user);
-    if (!open_with->port.ops.take_request(open_with->port.provider, &open_with->request))
+    reach_file_open_service_snapshot(open_with->file_open, &open_with->request);
+    if (open_with->request.generation == 0)
     {
-        return;
+        return 0;
     }
     open_with->selected = 0;
     open_with->content_changed = 1;
@@ -115,18 +115,7 @@ static void reach_open_with_on_request_ready(void *user)
     (void)reach_scroll_view_set_position(&open_with->scroll, 0.0f);
     (void)reach_scroll_view_sync(&open_with->scroll, nullptr, REACH_SCROLL_VIEW_SET,
                                  reach_motion_now_seconds());
-
-    if (open_with->game_mode || open_with->routes.present == nullptr ||
-        !open_with->routes.present(open_with->routes.user))
-    {
-        (void)open_with->port.ops.show_system_chooser(open_with->port.provider,
-                                                      open_with->request.id);
-        return;
-    }
-    if (open_with->request_update != nullptr)
-    {
-        open_with->request_update(open_with->request_update_user);
-    }
+    return 1;
 }
 
 static void reach_open_with_activate(reach_open_with *open_with, size_t target,
@@ -136,14 +125,12 @@ static void reach_open_with_activate(reach_open_with *open_with, size_t target,
     {
         return;
     }
-    const reach_file_handlers_port &port = open_with->port;
-    reach_result result = target < open_with->request.handler_count
-                              ? port.ops.open(port.provider, open_with->request.id, target)
-                              : port.ops.choose_program(port.provider, open_with->request.id);
-    if (result == REACH_OK)
-    {
-        action->kind = REACH_FEATURE_ACTION_CLOSE_SELF;
-    }
+    action->kind = target < open_with->request.handler_count
+                       ? REACH_FEATURE_ACTION_OPEN_FILE_WITH
+                       : REACH_FEATURE_ACTION_CHOOSE_FILE_PROGRAM;
+    action->flags = REACH_FEATURE_ACTION_FLAG_CLOSE_SELF_FIRST;
+    action->id = open_with->request.generation;
+    action->index = target;
 }
 
 static void reach_open_with_scroll_to_selected(reach_open_with *open_with)
@@ -180,7 +167,19 @@ static void reach_open_with_capsule_handle_event(void *capsule, const reach_ui_e
         return;
     }
     *out = {};
-    if (open_with == nullptr || event == nullptr || !open_with->open)
+    if (open_with == nullptr || event == nullptr)
+    {
+        return;
+    }
+    if (event->type == REACH_UI_EVENT_FILE_OPEN_REQUESTED)
+    {
+        out->handled = reach_open_with_take_request(open_with);
+        out->redraw = out->handled;
+        out->relayout = out->handled;
+        out->request_update = out->handled;
+        return;
+    }
+    if (!open_with->open)
     {
         return;
     }
@@ -382,7 +381,8 @@ static void reach_open_with_capsule_handle_pointer(void *capsule, const reach_po
 int32_t reach_open_with_set_open(reach_open_with *open_with, int32_t open)
 {
     int32_t next = open ? 1 : 0;
-    if (open_with == nullptr || open_with->open == next || (next && open_with->request.id == 0))
+    if (open_with == nullptr || open_with->open == next ||
+        (next && open_with->request.generation == 0))
     {
         return 0;
     }
@@ -541,7 +541,6 @@ static void reach_open_with_capsule_on_game_mode(void *capsule, int32_t enabled)
     {
         return;
     }
-    open_with->game_mode = enabled;
     if (enabled)
     {
         (void)reach_open_with_set_open(open_with, 0);
@@ -621,46 +620,25 @@ const reach_ui_event_type *reach_open_with_window_events(size_t *out_count)
     return events;
 }
 
-void reach_open_with_attach(reach_open_with *open_with, const reach_file_handlers_port *port,
-                            reach_icon_service *icons, void (*request_update)(void *user),
-                            void *user)
+const reach_ui_event_type *reach_open_with_request_events(size_t *out_count)
+{
+    static const reach_ui_event_type events[] = {REACH_UI_EVENT_FILE_OPEN_REQUESTED};
+    if (out_count != nullptr)
+    {
+        *out_count = sizeof(events) / sizeof(events[0]);
+    }
+    return events;
+}
+
+void reach_open_with_attach(reach_open_with *open_with, reach_file_open_service *file_open,
+                            reach_icon_service *icons)
 {
     if (open_with == nullptr)
     {
         return;
     }
-    open_with->port = port != nullptr ? *port : reach_file_handlers_port{};
+    open_with->file_open = file_open;
     open_with->icons = icons;
-    open_with->request_update = request_update;
-    open_with->request_update_user = user;
-}
-
-void reach_open_with_set_routes(reach_open_with *open_with, const reach_open_with_routes *routes)
-{
-    if (open_with != nullptr)
-    {
-        open_with->routes = routes != nullptr ? *routes : reach_open_with_routes{};
-    }
-}
-
-void reach_open_with_start(reach_open_with *open_with)
-{
-    if (open_with == nullptr || open_with->started || open_with->port.provider == nullptr)
-    {
-        return;
-    }
-    open_with->started =
-        open_with->port.ops.start(open_with->port.provider, reach_open_with_on_request_ready,
-                                  open_with) == REACH_OK;
-}
-
-void reach_open_with_stop(reach_open_with *open_with)
-{
-    if (open_with != nullptr && open_with->started)
-    {
-        open_with->port.ops.stop(open_with->port.provider);
-        open_with->started = 0;
-    }
 }
 
 reach_result reach_open_with_create(reach_open_with **out_open_with)
