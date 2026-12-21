@@ -5,6 +5,7 @@
 #include "reach/core/typography.h"
 #include "reach/features/common/selection_pill.h"
 #include "reach/features/common/ui_controls.h"
+#include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
 
@@ -131,26 +132,15 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
                 reach_motion_combine(&card.preview_motion.y, 1.0f, &layout.fit,
                                      card.preview.height * margin, 0.0f, &thumb.y) != REACH_OK)
                 return REACH_INVALID_ARGUMENT;
-            thumb.has_clip = 1;
-            thumb.clip = body.bounds;
-            thumb.clip_radius = thumb_radius_dp * card_scale;
-            thumb.clip_insets[REACH_RENDER_CLIP_LEFT] = thumb.x;
-            thumb.clip_insets[REACH_RENDER_CLIP_TOP] = thumb.y;
-            if (reach_motion_combine(&thumb.x, -1.0f, &layout.fit, -thumb_w, body.bounds.width,
-                                     &thumb.clip_insets[REACH_RENDER_CLIP_RIGHT]) != REACH_OK ||
-                reach_motion_combine(&thumb.y, -1.0f, &layout.fit, -thumb_h, body.bounds.height,
-                                     &thumb.clip_insets[REACH_RENDER_CLIP_BOTTOM]) != REACH_OK)
+            if (reach_render_group_round_clip(&thumb, body.bounds, thumb_w, thumb_h,
+                                              thumb_radius_dp * card_scale) != REACH_OK)
                 return REACH_INVALID_ARGUMENT;
-            result = reach_render_command_buffer_begin_group(out_commands, &thumb);
-            reach_render_command thumbnail = {};
-            thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
-            thumbnail.rect = {0.0f, 0.0f, thumb_w, thumb_h};
-            thumbnail.window_id = card.window;
+            reach_window_thumbnail thumbnail = {};
+            thumbnail.window = card.window;
             thumbnail.icon_id = app_icon;
-            thumbnail.color = theme->surface.item;
-            if (result == REACH_OK)
-                result = reach_render_command_buffer_push(out_commands, &thumbnail);
-            reach_render_command_buffer_end_group(out_commands);
+            thumbnail.placeholder = theme->surface.item;
+            thumbnail.content = {0.0f, 0.0f, thumb_w, thumb_h};
+            result = reach_window_thumbnail_push(out_commands, &thumb, &thumbnail);
             if (result != REACH_OK)
                 return result;
             if (app_icon != 0)

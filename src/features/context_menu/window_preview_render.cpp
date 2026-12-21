@@ -3,6 +3,7 @@
 #include "reach/core/geometry.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/ui_controls.h"
+#include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
 
@@ -202,13 +203,12 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
             thumb.has_clip = 1;
             thumb.clip = {thumb_x, 0.0f, card.source_width, card.source_height};
             thumb.clip_radius = thumb_radius;
-            reach_render_command thumbnail = {};
-            thumbnail.type = REACH_RENDER_COMMAND_WINDOW_THUMBNAIL;
-            thumbnail.rect = {0.0f, 0.0f, card.source_width, card.source_height};
-            thumbnail.window_id = card.window;
+            reach_window_thumbnail thumbnail = {};
+            thumbnail.window = card.window;
             thumbnail.icon_id = icon;
-            thumbnail.color = theme->surface.item;
-            result = reach_preview_push_grouped(out, &thumb, &thumbnail);
+            thumbnail.placeholder = theme->surface.item;
+            thumbnail.content = {0.0f, 0.0f, card.source_width, card.source_height};
+            result = reach_window_thumbnail_push(out, &thumb, &thumbnail);
             if (result != REACH_OK)
                 return result;
         }

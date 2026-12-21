@@ -197,6 +197,7 @@ add_library(reach_features STATIC
     src/features/common/pressable/pressable.cpp
     src/features/common/reorder/reorder.cpp
     src/features/common/section_reveal/section_reveal.cpp
+    src/features/common/window_thumbnail/window_thumbnail.cpp
     src/features/common/selection_pill/selection_pill.cpp
     src/features/common/scroll_view/scroll_view.cpp
     src/features/common/text_edit/text_edit.cpp
