@@ -14,6 +14,8 @@ Open items only.
 
 ## Bugs
 
+- Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
+- Validate the workspace slide outside Stage on a deployed build (`src/features/workspace_slide/`): no flash when the overlay hands over to the real windows, thumbnail corners and shadows match the real windows, the first-frame delay after the key press, multi-monitor slides, and the icon fallback when ordinal 147 is missing (the slide should then not run).
 - App Control worker test assumes a queued job has not started.
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
