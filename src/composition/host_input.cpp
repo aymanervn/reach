@@ -742,7 +742,9 @@ static reach_result reach_host_handle_pointer_move(reach_host *host, const reach
         const reach_feature_runtime *desc = &host->feature_runtimes[order[index]];
         int32_t wants = desc->definition->capsule_ops->wants_pointer_move != nullptr &&
                         desc->definition->capsule_ops->wants_pointer_move(desc->capsule);
-        if ((desc->definition->id != source && !wants) || !reach_host_surface_presented(desc))
+        if ((desc->definition->id != source && !wants) || !reach_host_surface_presented(desc) ||
+            (reach_host_surface_source_gated(desc) &&
+             !reach_host_surface_owns_pointer(desc, source)))
         {
             continue;
         }
