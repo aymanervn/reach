@@ -320,8 +320,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
 
             int32_t needs_frame_after_messages = !device_lost && reach_app_needs_frame(app);
             double current_seconds = (double)current_counter.QuadPart / (double)frequency.QuadPart;
-            int32_t frame_due = !needed_frame_before_wait || wait_result == WAIT_TIMEOUT ||
-                                current_seconds >= frame_clock.next_frame_seconds;
+            int32_t frame_due =
+                needed_frame_before_wait
+                    ? wait_result == WAIT_TIMEOUT ||
+                          current_seconds >= frame_clock.next_frame_seconds
+                    : reach_frame_clock_input_frame_due(&frame_clock, current_seconds,
+                                                        reach_app_frame_rate_hz(app));
             if (needs_frame_after_messages && frame_due)
             {
                 double delta_seconds =
