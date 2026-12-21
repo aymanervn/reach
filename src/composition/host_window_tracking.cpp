@@ -309,6 +309,30 @@ reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_chan
     return result;
 }
 
+static int32_t reach_host_foreground_fell_back(const reach_host *host)
+{
+    const uintptr_t previous = reach_window_tracking_current_foreground(host->window_tracking);
+    const reach_window_snapshot *window =
+        previous != 0 ? reach_window_tracking_window_by_id(host->window_tracking, previous)
+                      : nullptr;
+    return host->foreground_was_app_window &&
+           (window == nullptr || !window->visible || window->minimized);
+}
+
+static void reach_host_focus_desktop(reach_host *host)
+{
+    const uintptr_t desktop = host->desktop_host.ops.shell_window != nullptr
+                                  ? host->desktop_host.ops.shell_window(host->desktop_host.host)
+                                  : 0;
+    reach_window_tracking_note_current_foreground(host->window_tracking, 0);
+    host->foreground_was_app_window = 0;
+    if (desktop != 0)
+    {
+        (void)reach_host_schedule_window_controls(host, REACH_WINDOW_CONTROL_ACTIVATE, &desktop, 1,
+                                                  nullptr);
+    }
+}
+
 void reach_host_apply_foreground_change(reach_host *host)
 {
     if (host == nullptr || host->foreground_watcher.ops.foreground == nullptr)
@@ -336,6 +360,11 @@ void reach_host_apply_foreground_change(reach_host *host)
             {
                 return;
             }
+            if (reach_host_foreground_fell_back(host))
+            {
+                reach_host_focus_desktop(host);
+                return;
+            }
             (void)reach_host_switch_workspace(host, workspace, foreground, 0, nullptr);
             return;
         }
@@ -343,6 +372,8 @@ void reach_host_apply_foreground_change(reach_host *host)
     if (foreground != reach_window_tracking_current_foreground(host->window_tracking))
     {
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
+        host->foreground_was_app_window =
+            reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
         reach_host_request_update(host);
     }
     if (foreground == reach_host_foreground_window(host) ||

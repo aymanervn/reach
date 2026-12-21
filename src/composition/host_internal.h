@@ -649,6 +649,7 @@ typedef struct reach_host_pointer_move_state
 
 struct reach_host
 {
+    int32_t foreground_was_app_window;
     reach_monitor_port monitors;
     int32_t owns_shell;
 
