@@ -131,8 +131,9 @@ static reach_widget_snap reach_widgets_start_snap(reach_rect_f32 from, reach_rec
     reach_motion_start_spec_at(&progress, 0, 1, 0, spec, reach_motion_now_seconds());
     const auto x = reach_motion_affine(&progress, to.x - from.x, from.x);
     const auto y = reach_motion_affine(&progress, to.y - from.y, from.y);
-    return {reach_motion_clamp(&x, area.x, area.x + area.width - to.width),
-            reach_motion_clamp(&y, area.y, area.y + area.height - to.height)};
+    const float right = std::max(from.x, area.x + area.width - to.width);
+    const float bottom = std::max(from.y, area.y + area.height - to.height);
+    return {reach_motion_clamp(&x, area.x, right), reach_motion_clamp(&y, area.y, bottom)};
 }
 
 static bool reach_widgets_update_drop(reach_widgets *widgets, float scale)
@@ -473,6 +474,23 @@ static bool reach_widgets_resizable(size_t index)
     return (sizes & (sizes - 1u)) != 0;
 }
 
+static int32_t reach_widgets_desktop_wants_pointer_move(const void *capsule)
+{
+    if (reach_widgets_desktop_tracking(capsule))
+    {
+        return 1;
+    }
+    const auto *widgets = static_cast<const reach_widgets *>(capsule);
+    for (size_t index = 0; widgets != nullptr && index < REACH_MAX_DESKTOP_WIDGETS; ++index)
+    {
+        if ((widgets->enabled_mask & (1u << index)) != 0 && reach_widgets_resizable(index))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int32_t reach_widgets_index_at(const reach_widgets *widgets, float x, float y, double now)
 {
     for (int32_t index = REACH_MAX_DESKTOP_WIDGETS - 1; index >= 0; --index)
@@ -719,7 +737,7 @@ const reach_feature_capsule_ops *reach_widgets_desktop_capsule_ops(void)
         ops.reset = reach_widgets_reset;
         ops.tick = reach_widgets_tick;
         ops.is_open = reach_widgets_desktop_open;
-        ops.wants_pointer_move = reach_widgets_desktop_tracking;
+        ops.wants_pointer_move = reach_widgets_desktop_wants_pointer_move;
         ops.handle_pointer = reach_widgets_desktop_pointer;
         ops.pointer_sequence_active = reach_widgets_desktop_tracking;
         ops.input_regions = reach_widgets_desktop_input_regions;
