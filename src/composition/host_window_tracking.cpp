@@ -369,9 +369,14 @@ void reach_host_apply_foreground_change(reach_host *host)
             return;
         }
     }
+    int32_t attention_changed = 0;
     if (foreground != reach_window_tracking_current_foreground(host->window_tracking))
     {
+        const uint32_t attention =
+            reach_window_tracking_attention_generation(host->window_tracking);
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
+        attention_changed =
+            attention != reach_window_tracking_attention_generation(host->window_tracking);
         host->foreground_was_app_window =
             reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
         reach_host_request_update(host);
@@ -379,6 +384,10 @@ void reach_host_apply_foreground_change(reach_host *host)
     if (foreground == reach_host_foreground_window(host) ||
         reach_window_tracking_window_by_id(host->window_tracking, foreground) == nullptr)
     {
+        if (attention_changed)
+        {
+            reach_host_notify_windows_changed(host);
+        }
         return;
     }
 

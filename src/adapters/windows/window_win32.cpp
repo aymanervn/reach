@@ -28,6 +28,7 @@ struct reach_platform_window
     int pointer_move_enabled;
     int suppress_capture_changed;
     int shell_hook_registered;
+    UINT shell_hook_message;
     int session_notification_registered;
     reach_rect_f32 input_regions[REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS];
     size_t input_region_count;
@@ -92,6 +93,7 @@ static void reach_platform_window_register_taskman(reach_platform_window *window
     if (RegisterShellHookWindow(window->hwnd))
     {
         window->shell_hook_registered = 1;
+        window->shell_hook_message = RegisterWindowMessageW(L"SHELLHOOK");
     }
 
     typedef BOOL(WINAPI * reach_set_taskman_window_fn)(HWND);
@@ -112,6 +114,7 @@ static void reach_platform_window_unregister_taskman(reach_platform_window *wind
 
     (void)DeregisterShellHookWindow(window->hwnd);
     window->shell_hook_registered = 0;
+    window->shell_hook_message = 0;
 }
 
 static void reach_platform_window_register_session_notification(reach_platform_window *window)
@@ -251,6 +254,19 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
 {
     reach_platform_window *window =
         reinterpret_cast<reach_platform_window *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+
+    if (window != nullptr && window->shell_hook_message != 0 &&
+        message == window->shell_hook_message)
+    {
+        if (wparam == HSHELL_FLASH && lparam != 0)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_WINDOW_ATTENTION;
+            event.window = static_cast<reach_window_id>(lparam);
+            reach_platform_window_queue_event(window, &event);
+        }
+        return 0;
+    }
 
     switch (message)
     {

@@ -29,6 +29,9 @@ struct reach_window_tracking
     uintptr_t current_foreground_window;
     uintptr_t focus_history[REACH_MAX_OPEN_WINDOWS];
     size_t focus_history_count;
+    uintptr_t attention_windows[REACH_MAX_OPEN_WINDOWS];
+    size_t attention_window_count;
+    uint32_t attention_generation;
 
     reach_workspace_id workspaces[REACH_MAX_WORKSPACES];
     size_t workspace_list_count;
@@ -865,11 +868,75 @@ void reach_window_tracking_note_foreground(reach_window_tracking *service,
     reach_window_tracking_prune_focus_history(service);
 }
 
+static int32_t reach_window_tracking_window_visited(const reach_window_tracking *service,
+                                                    uintptr_t window)
+{
+    return window == service->current_foreground_window ||
+           (reach_window_tracking_window_workspace(service, window) == service->active_workspace &&
+            reach_window_tracking_window_is_foreground(service, window));
+}
+
+static void reach_window_tracking_prune_attention(reach_window_tracking *service)
+{
+    size_t write = 0;
+    for (size_t read = 0; read < service->attention_window_count; ++read)
+    {
+        const uintptr_t window = service->attention_windows[read];
+        if (reach_window_tracking_open_window_index(service, window, nullptr) &&
+            !reach_window_tracking_window_visited(service, window))
+        {
+            service->attention_windows[write++] = window;
+        }
+    }
+    if (write != service->attention_window_count)
+    {
+        service->attention_window_count = write;
+        ++service->attention_generation;
+    }
+}
+
+int32_t reach_window_tracking_note_attention(reach_window_tracking *service, uintptr_t window)
+{
+    if (service == nullptr || !reach_window_tracking_open_window_index(service, window, nullptr) ||
+        reach_window_tracking_window_visited(service, window) ||
+        reach_window_tracking_window_wants_attention(service, window) ||
+        service->attention_window_count >= REACH_MAX_OPEN_WINDOWS)
+    {
+        return 0;
+    }
+    service->attention_windows[service->attention_window_count++] = window;
+    ++service->attention_generation;
+    return 1;
+}
+
+int32_t reach_window_tracking_window_wants_attention(const reach_window_tracking *service,
+                                                     uintptr_t window)
+{
+    if (service == nullptr || window == 0)
+    {
+        return 0;
+    }
+    for (size_t index = 0; index < service->attention_window_count; ++index)
+    {
+        if (service->attention_windows[index] == window)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t reach_window_tracking_attention_generation(const reach_window_tracking *service)
+{
+    return service != nullptr ? service->attention_generation : 0;
+}
+
 void reach_window_tracking_note_current_foreground(reach_window_tracking *service, uintptr_t window)
 {
     if (service != nullptr)
     {
         service->current_foreground_window = window;
+        reach_window_tracking_prune_attention(service);
     }
 }
 
@@ -1179,6 +1246,12 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         changed = 1;
     }
     reach_window_tracking_prune_focus_history(service);
+    const uint32_t attention_generation = service->attention_generation;
+    reach_window_tracking_prune_attention(service);
+    if (attention_generation != service->attention_generation)
+    {
+        changed = 1;
+    }
 
     if (out_report != nullptr)
     {

@@ -96,6 +96,8 @@ extern "C"
         const reach_dock_render_item *render_items;
         size_t render_item_count;
         const reach_motion *item_motion;
+        const reach_motion *item_hop;
+        const int32_t *item_attention;
         const reach_motion *running_separator_motion;
         const float *running_separator_reveal;
 
@@ -219,6 +221,7 @@ extern "C"
                                   const reach_dock_layout *old_layout,
                                   reach_dock_layout *out_layout);
     int32_t reach_dock_take_items_changed(reach_dock *dock);
+    int32_t reach_dock_take_attention_changed(reach_dock *dock);
     int32_t reach_dock_slots_animating(const reach_dock *dock);
 
     void reach_dock_apply_config(reach_dock *dock, float height, int32_t size);

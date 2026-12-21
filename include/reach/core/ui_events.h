@@ -2,6 +2,7 @@
 #define REACH_CORE_UI_EVENTS_H
 
 #include "reach/core/ui_state.h"
+#include "reach/core/window_id.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -83,7 +84,8 @@ extern "C"
         REACH_UI_EVENT_SESSION_LOCKED = 69,
         REACH_UI_EVENT_WORKSPACE_NEXT = 70,
         REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71,
-        REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72
+        REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72,
+        REACH_UI_EVENT_WINDOW_ATTENTION = 73
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key
@@ -113,6 +115,7 @@ extern "C"
         int32_t wheel_delta;
         reach_pointer_button button;
         uint16_t text[REACH_MAX_SEARCH_CHARS + 1];
+        reach_window_id window;
     } reach_ui_event;
 
 #ifdef __cplusplus

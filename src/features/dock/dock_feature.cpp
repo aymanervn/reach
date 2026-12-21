@@ -33,6 +33,11 @@ struct reach_dock_slot
     int32_t lifecycle;
     int32_t kind;
     uint32_t key;
+    size_t attention_count;
+    reach_motion hop;
+    float hop_height;
+    int32_t hop_phase;
+    double hop_phase_end;
 };
 
 static const uint32_t REACH_DOCK_RUNNING_SEPARATOR_KEY = UINT32_MAX - 1;
@@ -96,6 +101,8 @@ struct reach_dock
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
     reach_bar_trespass_cache trespass;
+    uint32_t attention_generation;
+    double attention_peek_deadline;
 };
 
 static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
@@ -314,6 +321,88 @@ void reach_dock_mark_items_changed(reach_dock *dock)
     {
         dock->state.items_changed = 1;
     }
+}
+
+static double reach_dock_slot_hop_end(const reach_dock_slot *slot)
+{
+    return slot->hop_phase > 0 ? slot->hop_phase_end : 0.0;
+}
+
+static void reach_dock_slot_advance_hop(reach_dock_slot *slot, double start)
+{
+    const reach_dock_metrics &metrics = reach_dock_metrics_values;
+    ++slot->hop_phase;
+    const int32_t cycle_steps = metrics.attention_bounce_count * 2 + 1;
+    const int32_t cycle = (slot->hop_phase - 2) / cycle_steps;
+    const int32_t step = (slot->hop_phase - 2) % cycle_steps;
+    const int32_t resting = step == metrics.attention_bounce_count * 2;
+    if (cycle >= metrics.attention_bounce_cycles ||
+        (resting && cycle == metrics.attention_bounce_cycles - 1))
+    {
+        reach_motion_set(&slot->hop, 0.0f);
+        slot->hop_phase = 0;
+        slot->hop_phase_end = 0.0;
+        return;
+    }
+    if (resting)
+    {
+        reach_motion_set(&slot->hop, 0.0f);
+        slot->hop_phase_end = start + metrics.attention_bounce_rest_seconds;
+        return;
+    }
+    const float ratio = metrics.attention_bounce_heights[step / 2];
+    const float height = -slot->hop_height * ratio;
+    const double rise = metrics.attention_bounce_rise_seconds * sqrt((double)ratio);
+    const int32_t rising = step % 2 == 0;
+    const double duration = rising ? rise : rise * metrics.attention_bounce_fall_ratio;
+    reach_motion_start_at(&slot->hop, rising ? 0.0f : height, rising ? height : 0.0f, duration,
+                          rising ? REACH_EASING_EASE_OUT : REACH_EASING_EASE_IN, start);
+    slot->hop_phase_end = start + duration;
+}
+
+static void reach_dock_slot_catch_up_hop(reach_dock_slot *slot, double now)
+{
+    while (slot->hop_phase > 0 && now >= slot->hop_phase_end)
+    {
+        reach_dock_slot_advance_hop(slot, slot->hop_phase_end);
+    }
+}
+
+static void reach_dock_slot_settle_hop(reach_dock_slot *slot, double now)
+{
+    slot->hop_phase = 0;
+    slot->hop_phase_end = 0.0;
+    reach_motion_start_spec_at(&slot->hop, reach_motion_value_at(&slot->hop, now), 0.0f,
+                               reach_motion_velocity_at(&slot->hop, now),
+                               reach_dock_metrics_values.attention_hop_settle, now);
+}
+
+int32_t reach_dock_take_attention_changed(reach_dock *dock)
+{
+    if (dock == nullptr)
+    {
+        return 0;
+    }
+    const uint32_t generation = reach_window_tracking_attention_generation(dock->windows);
+    if (dock->attention_generation == generation)
+    {
+        return 0;
+    }
+    dock->attention_generation = generation;
+    return 1;
+}
+
+static uintptr_t reach_dock_item_attention_window(const reach_dock *dock,
+                                                  const reach_dock_item_model *item)
+{
+    for (size_t index = 0; index < item->instance_count; ++index)
+    {
+        if (reach_window_tracking_window_wants_attention(dock->windows, item->instances[index]))
+        {
+            return item->instances[index];
+        }
+    }
+    return 0;
 }
 
 int32_t reach_dock_take_items_changed(reach_dock *dock)
@@ -563,6 +652,37 @@ static void reach_dock_capsule_tick(void *capsule, double, reach_feature_tick_re
             dock->resize_edge_armed = 1;
             out->relayout = 1;
         }
+        int32_t hopping = 0;
+        for (reach_dock_slot &slot : dock->slots)
+        {
+            if (slot.hop_phase == 1 && reach_motion_active_at(&dock->y_motion, now))
+            {
+                const reach_motion *slide = &dock->y_motion;
+                const double slide_seen = slide->spring_response > 0.0f
+                                              ? slide->started_seconds + slide->spring_response
+                                              : reach_motion_deadline(slide);
+                slot.hop_phase_end = fmax(slot.hop_phase_end, slide_seen);
+            }
+            const double hop_end = reach_dock_slot_hop_end(&slot);
+            if (out != nullptr && hop_end > 0.0 && now >= hop_end)
+            {
+                reach_dock_slot_catch_up_hop(&slot, now);
+                out->redraw = 1;
+            }
+            hopping = hopping || slot.hop_phase > 0;
+        }
+        if (hopping && dock->attention_peek_deadline > 0.0)
+        {
+            dock->attention_peek_deadline =
+                fmax(dock->attention_peek_deadline,
+                     now + reach_dock_metrics_values.attention_peek_linger_seconds);
+        }
+        if (out != nullptr && dock->attention_peek_deadline > 0.0 &&
+            now >= dock->attention_peek_deadline)
+        {
+            dock->attention_peek_deadline = 0.0;
+            out->relayout = 1;
+        }
     }
 }
 
@@ -644,6 +764,15 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     if (dock->resize_edge_dwell_deadline > 0.0 &&
         (out->deadline_seconds <= 0.0 || dock->resize_edge_dwell_deadline < out->deadline_seconds))
         out->deadline_seconds = dock->resize_edge_dwell_deadline;
+    if (dock->attention_peek_deadline > 0.0 &&
+        (out->deadline_seconds <= 0.0 || dock->attention_peek_deadline < out->deadline_seconds))
+        out->deadline_seconds = dock->attention_peek_deadline;
+    for (const reach_dock_slot &slot : dock->slots)
+    {
+        const double hop_end = reach_dock_slot_hop_end(&slot);
+        if (hop_end > 0.0 && (out->deadline_seconds <= 0.0 || hop_end < out->deadline_seconds))
+            out->deadline_seconds = hop_end;
+    }
     out->manage_monitor_work_area = 1;
     out->reserve_monitor_work_area = !dock->auto_hide && dock->settled_bounds_valid;
     out->bar_reveal_policy =
@@ -1065,7 +1194,12 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
                 uintptr_t window = item_action.window;
                 const reach_dock_item_model *item = &state->model.items[item_index];
                 reach_workspace_id active = reach_window_tracking_active_workspace(dock->windows);
-                for (size_t index = 0; index < item->instance_count; ++index)
+                const uintptr_t attention = reach_dock_item_attention_window(dock, item);
+                if (attention != 0)
+                {
+                    window = attention;
+                }
+                for (size_t index = 0; attention == 0 && index < item->instance_count; ++index)
                 {
                     if (item->instances[index] != 0 &&
                         reach_window_tracking_window_workspace(dock->windows,
@@ -1362,15 +1496,23 @@ reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_reque
         return reach_bar_visibility_result{};
     }
 
+    if (animations->attention_peek_deadline > 0.0 &&
+        reach_window_tracking_front_non_game_fullscreen(animations->windows,
+                                                        request->monitor_bounds))
+    {
+        animations->attention_peek_deadline = 0.0;
+    }
+
     reach_bar_visibility_request bar_request = *request;
     bar_request.edge = REACH_DOCK_EDGE;
     bar_request.pointer_sequence_active =
         animations->resize_active || reach_pressable_tracking(&animations->state.pressable);
-    bar_request.can_hide = request->auto_hide_active &&
-                           reach_bar_trespass_cache_query(
-                               &animations->trespass, request->shown_bounds,
-                               request->monitor_bounds, request->protected_clearance,
-                               request->excluded_window, reach_dock_query_trespass, animations);
+    bar_request.can_hide =
+        request->auto_hide_active && animations->attention_peek_deadline <= 0.0 &&
+        reach_bar_trespass_cache_query(&animations->trespass, request->shown_bounds,
+                                       request->monitor_bounds, request->protected_clearance,
+                                       request->excluded_window, reach_dock_query_trespass,
+                                       animations);
 
     reach_bar_visibility_result result = reach_bar_update_visibility(
         &animations->state.visibility, &animations->y_motion, &bar_request);
@@ -2267,6 +2409,100 @@ float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
     return reach_dock_slot_visual_reveal(dock, pool);
 }
 
+int32_t reach_dock_item_attention(const reach_dock *dock, size_t item_index, reach_motion *out_hop)
+{
+    if (dock == nullptr || out_hop == nullptr)
+    {
+        return 0;
+    }
+    const size_t pool = reach_dock_slot_find(
+        dock, REACH_DOCK_SLOT_KIND_APP, reach_dock_item_key_at(&dock->state.model, item_index));
+    if (pool >= REACH_DOCK_SLOT_CAPACITY)
+    {
+        return 0;
+    }
+    const reach_dock_slot *slot = &dock->slots[pool];
+    if (slot->hop_phase > 0 || reach_motion_active_at(&slot->hop, reach_motion_now_seconds()))
+    {
+        *out_hop = slot->hop;
+    }
+    return slot->attention_count > 0;
+}
+
+static size_t reach_dock_item_attention_count(const reach_dock *dock,
+                                              const reach_dock_item_model *item)
+{
+    size_t count = 0;
+    for (size_t index = 0; index < item->instance_count; ++index)
+    {
+        count += reach_window_tracking_window_wants_attention(dock->windows, item->instances[index])
+                     ? 1
+                     : 0;
+    }
+    return count;
+}
+
+static void reach_dock_sync_attention(reach_dock *dock, const reach_dock_build_context *ctx,
+                                      float content_scale, float icon_size, float icon_top)
+{
+    const reach_dock_metrics &metrics = reach_dock_metrics_values;
+    const float overhang = metrics.attention_badge_overhang * content_scale;
+    const float headroom =
+        icon_top + reach_theme_shadow_pad(&ctx->theme->shadow, ctx->dpi_scale).top - overhang;
+    const float hop_height =
+        fmaxf(0.0f, fminf(metrics.attention_hop_height_ratio * icon_size, headroom));
+    const double now = reach_motion_now_seconds();
+    int32_t started = 0;
+    int32_t any = 0;
+    for (size_t index = 0; index < dock->state.model.item_count; ++index)
+    {
+        const reach_dock_item_model *item = &dock->state.model.items[index];
+        const size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, item->key);
+        if (pool >= REACH_DOCK_SLOT_CAPACITY)
+        {
+            continue;
+        }
+        reach_dock_slot *slot = &dock->slots[pool];
+        const size_t attention_count = reach_dock_item_attention_count(dock, item);
+        if (attention_count > slot->attention_count && slot->hop_phase > 0)
+        {
+            started = 1;
+        }
+        else if (attention_count > slot->attention_count)
+        {
+            started = 1;
+            slot->hop_height = hop_height;
+            slot->hop_phase = 1;
+            slot->hop_phase_end = now;
+            reach_motion_set(&slot->hop, 0.0f);
+            if (dock->state.visibility.target_hidden)
+            {
+                slot->hop_phase_end = now + metrics.attention_hidden_hop_delay_seconds;
+            }
+            else
+            {
+                reach_dock_slot_advance_hop(slot, now);
+            }
+        }
+        else if (attention_count == 0 && slot->hop_phase > 0)
+        {
+            reach_dock_slot_settle_hop(slot, now);
+        }
+        slot->attention_count = attention_count;
+        any = any || attention_count > 0;
+    }
+    if (!any)
+    {
+        dock->attention_peek_deadline = 0.0;
+    }
+    else if (started && dock->auto_hide &&
+             !reach_window_tracking_front_non_game_fullscreen(dock->windows,
+                                                              dock->arranged_monitor_bounds))
+    {
+        dock->attention_peek_deadline = now + metrics.attention_peek_linger_seconds;
+    }
+}
+
 float reach_dock_running_separator_reveal(reach_dock *dock)
 {
     if (dock == nullptr)
@@ -2473,6 +2709,8 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
         layout->recycle_bin = {x + gap, top, icon_size, icon_size};
     }
+
+    reach_dock_sync_attention(dock, ctx, layout->content_scale, icon_size, top);
 
     layout->resize_edge = reach_dock_resize_edge_rect(ctx->theme, layout);
     dock->pointer_layout = *layout;

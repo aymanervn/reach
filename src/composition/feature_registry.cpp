@@ -327,6 +327,12 @@ static void reach_feature_notify_dock(void *capsule, const reach_feature_notific
         {
             out->redraw = 1;
         }
+        if (reach_dock_take_attention_changed(dock))
+        {
+            out->redraw = 1;
+            out->relayout = 1;
+            out->request_update = 1;
+        }
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_MEDIA_ACTION)
     {
