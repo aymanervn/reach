@@ -138,7 +138,7 @@ static bool reach_widgets_update_drop(reach_widgets *widgets, float scale)
     reach_rect_f32 destination = {};
     const bool found = reach_widgets_find_drop(
         widgets->placement_bounds, widgets->cards[widgets->drag_index], widgets->drag_occupied,
-        scale, &destination);
+        widgets->resizing != 0, scale, &destination);
     if (!found)
     {
         destination = widgets->drag_restore;
@@ -630,11 +630,7 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
                 card = destination;
                 out->action.kind = REACH_FEATURE_ACTION_COMMIT_CONFIG;
             }
-            if (event->kind == REACH_POINTER_EVENT_UP && !widgets->resizing &&
-                (from.x != card.x || from.y != card.y) &&
-                std::any_of(widgets->drag_occupied.begin(), widgets->drag_occupied.end(),
-                            [&](reach_rect_f32 other)
-                            { return reach_widgets_overlap(from, other, 14.0f * scale); }))
+            if (event->kind == REACH_POINTER_EVENT_UP && (from.x != card.x || from.y != card.y))
             {
                 widgets->snaps[index] =
                     reach_widgets_start_snap(from, card, widgets->placement_bounds);
@@ -935,7 +931,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
                                       std::max(0.0f, available.width - 2 * margin),
                                       std::max(0.0f, available.height - 2 * margin)};
     (void)reach_widgets_pack(placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,
-                             14.0f * scale, arranged);
+                             reach_widgets_gap_dp * scale, arranged);
     bool changed = std::memcmp(arranged, widgets->cards, sizeof(arranged)) != 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {

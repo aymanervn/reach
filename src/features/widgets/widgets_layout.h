@@ -19,9 +19,11 @@ struct reach_widget_layout_item
 
 static inline bool reach_widgets_overlap(reach_rect_f32 a, reach_rect_f32 b, float gap)
 {
+    constexpr float tolerance_px = 0.01f;
+    const float reach = gap - tolerance_px;
     return a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 &&
-           a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap &&
-           b.y < a.y + a.height + gap;
+           a.x < b.x + b.width + reach && b.x < a.x + a.width + reach &&
+           a.y < b.y + b.height + reach && b.y < a.y + a.height + reach;
 }
 
 static inline bool reach_widgets_find_space(reach_rect_f32 area, reach_rect_f32 wanted,
@@ -85,14 +87,59 @@ static inline bool reach_widgets_find_space(reach_rect_f32 area, reach_rect_f32 
     return std::isfinite(best);
 }
 
-static constexpr float reach_widgets_gap_dp = 14.0f;
+static constexpr float reach_widgets_gap_dp = 16.0f;
+static constexpr float reach_widgets_magnet_pull_dp = 16.0f;
+static constexpr float reach_widgets_magnet_range_dp = 48.0f;
+
+static inline reach_rect_f32 reach_widgets_magnetize(reach_rect_f32 area, reach_rect_f32 wanted,
+                                                     const std::vector<reach_rect_f32> &occupied,
+                                                     float gap, float pull, float range)
+{
+    std::vector<float> xs = {area.x, area.x + area.width - wanted.width};
+    std::vector<float> ys = {area.y, area.y + area.height - wanted.height};
+    for (const auto &card : occupied)
+    {
+        if (!reach_widgets_overlap(wanted, card, range))
+        {
+            continue;
+        }
+        xs.insert(xs.end(), {card.x, card.x + card.width - wanted.width,
+                             card.x + card.width + gap, card.x - gap - wanted.width});
+        ys.insert(ys.end(), {card.y, card.y + card.height - wanted.height,
+                             card.y + card.height + gap, card.y - gap - wanted.height});
+    }
+    const auto attract = [pull](float value, const std::vector<float> &points)
+    {
+        float closest = value;
+        float best = pull;
+        for (const float point : points)
+        {
+            const float distance = std::fabs(point - value);
+            if (distance <= best)
+            {
+                best = distance;
+                closest = point;
+            }
+        }
+        return closest;
+    };
+    wanted.x = attract(wanted.x, xs);
+    wanted.y = attract(wanted.y, ys);
+    return wanted;
+}
 
 static inline bool reach_widgets_find_drop(reach_rect_f32 desktop, reach_rect_f32 wanted,
-                                           const std::vector<reach_rect_f32> &occupied, float scale,
-                                           reach_rect_f32 *out)
+                                           const std::vector<reach_rect_f32> &occupied,
+                                           bool resizing, float scale, reach_rect_f32 *out)
 {
-    return reach_widgets_find_space(desktop, wanted, occupied, reach_widgets_gap_dp * scale, out,
-                                    scale);
+    const float gap = reach_widgets_gap_dp * scale;
+    if (!resizing)
+    {
+        wanted = reach_widgets_magnetize(desktop, wanted, occupied, gap,
+                                         reach_widgets_magnet_pull_dp * scale,
+                                         reach_widgets_magnet_range_dp * scale);
+    }
+    return reach_widgets_find_space(desktop, wanted, occupied, gap, out, scale);
 }
 
 static inline bool reach_widgets_pack(reach_rect_f32 desktop, reach_rect_f32 automatic_area,
