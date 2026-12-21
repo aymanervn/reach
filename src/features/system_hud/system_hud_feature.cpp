@@ -7,7 +7,7 @@
 #include <new>
 
 static const double REACH_SYSTEM_HUD_LIFETIME_SECONDS = 1.5;
-static const double REACH_SYSTEM_HUD_APP_REMOVED_LIFETIME_SECONDS =
+static const double REACH_SYSTEM_HUD_APP_MESSAGE_LIFETIME_SECONDS =
     REACH_SYSTEM_HUD_LIFETIME_SECONDS * 2.0;
 static const float REACH_SYSTEM_HUD_MEDIA_COVER_SIZE = 48.0f;
 static const size_t REACH_SYSTEM_HUD_APP_NAME_MAX_CHARACTERS = 8;
@@ -124,6 +124,16 @@ void reach_system_hud_show_app_removed(reach_system_hud *hud, const uint16_t *ap
     reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_APP_REMOVED);
 }
 
+void reach_system_hud_show_app_launch_failed(reach_system_hud *hud, const uint16_t *app_name)
+{
+    if (hud == nullptr)
+    {
+        return;
+    }
+    reach_system_hud_copy_app_name(hud->state.app_name, app_name);
+    reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_APP_LAUNCH_FAILED);
+}
+
 void reach_system_hud_show_screenshot_copied(reach_system_hud *hud)
 {
     if (hud != nullptr)
@@ -134,8 +144,8 @@ void reach_system_hud_show_screenshot_copied(reach_system_hud *hud)
 
 static double reach_system_hud_lifetime(const reach_system_hud *hud)
 {
-    return hud != nullptr && hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED
-               ? REACH_SYSTEM_HUD_APP_REMOVED_LIFETIME_SECONDS
+    return hud != nullptr && reach_system_hud_is_app_message(hud->state.kind)
+               ? REACH_SYSTEM_HUD_APP_MESSAGE_LIFETIME_SECONDS
                : REACH_SYSTEM_HUD_LIFETIME_SECONDS;
 }
 
@@ -286,15 +296,14 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     {
         base_width = 352.0f;
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
-             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
+    else if (reach_system_hud_is_toast(hud->state.kind))
     {
         uint16_t message[REACH_APPLICATION_TEXT_CAPACITY] = {};
         const uint16_t *toast = nullptr;
-        if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED)
+        if (reach_system_hud_is_app_message(hud->state.kind))
         {
-            reach_system_hud_app_removed_message(hud->state.app_name, message,
-                                                 REACH_APPLICATION_TEXT_CAPACITY);
+            reach_system_hud_app_message(hud->state.kind, hud->state.app_name, message,
+                                         REACH_APPLICATION_TEXT_CAPACITY);
             toast = message;
         }
         else
@@ -311,8 +320,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     {
         base_height = 64.0f;
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
-             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
+    else if (reach_system_hud_is_toast(hud->state.kind))
     {
         base_height = REACH_TEXT_SIZE_SMALL + REACH_SYSTEM_HUD_TOAST_PADDING_Y * 2.0f;
     }
@@ -378,8 +386,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         next.subtitle = {content_x, text_top + title_height + 2.0f * scale, content_width,
                          subtitle_height};
     }
-    else if (hud->state.kind == REACH_SYSTEM_HUD_APP_REMOVED ||
-             hud->state.kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
+    else if (reach_system_hud_is_toast(hud->state.kind))
     {
         float padding = REACH_SYSTEM_HUD_TOAST_PADDING_X * scale + border;
         next.title = {padding, border, width - padding * 2.0f, inner_height};

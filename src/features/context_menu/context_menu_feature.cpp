@@ -553,6 +553,8 @@ void reach_context_menu_command_action(const reach_menu_request *request,
         out->target.arguments = request->arguments[0] != 0 ? request->arguments : nullptr;
         out->target.app_user_model_id = request->app_user_model_id;
         out->target.launch_kind = request->launch_kind;
+        out->target.display_name = request->label;
+        out->id = request->pin_id;
         out->flags |= REACH_FEATURE_ACTION_FLAG_NEW_INSTANCE;
         if (command == REACH_CONTEXT_MENU_COMMAND_OPEN_AS_ADMIN)
         {
