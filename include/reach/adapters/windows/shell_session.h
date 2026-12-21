@@ -20,6 +20,8 @@ extern "C"
 
     void reach_windows_shell_session_fall_back(void);
 
+    [[noreturn]] void reach_windows_shell_session_end_for_restart(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -20,6 +20,7 @@ static const UINT REACH_SHELL_SESSION_NOTICE_ICON_ID = 1;
 static const UINT_PTR REACH_SHELL_SESSION_NOTICE_TIMER_ID = 1;
 static const UINT REACH_SHELL_SESSION_NOTICE_BOUND_MS = 120000;
 static const DWORD REACH_SHELL_SESSION_HEALTHY_MS = 10000;
+static const DWORD REACH_SHELL_SESSION_FATAL_EXIT_CODE = 0xE0000005u;
 
 static HANDLE reach_shell_session_claim_thread = nullptr;
 static DWORD reach_shell_session_claim_thread_id = 0;
@@ -380,4 +381,10 @@ void reach_windows_shell_session_fall_back(void)
 
     reach_log_info("fallback done shell=explorer.exe");
     reach_shell_session_run_notice();
+}
+
+void reach_windows_shell_session_end_for_restart(void)
+{
+    TerminateProcess(GetCurrentProcess(), REACH_SHELL_SESSION_FATAL_EXIT_CODE);
+    __assume(0);
 }
