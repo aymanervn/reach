@@ -798,9 +798,9 @@ reach_result reach_config_service_set_widget_placement(reach_config_service *ser
     {
         return REACH_INVALID_ARGUMENT;
     }
-    const auto &limits = definition->limits;
-    if (placement.width < limits.min_width || placement.height < limits.min_height ||
-        placement.width > limits.max_width || placement.height > limits.max_height)
+    const auto offered = reach_widget_size_dimensions(
+        reach_widget_size_from_saved(definition, placement.width, placement.height));
+    if (placement.width != offered.width || placement.height != offered.height)
     {
         return REACH_INVALID_ARGUMENT;
     }

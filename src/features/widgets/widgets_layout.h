@@ -85,44 +85,14 @@ static inline bool reach_widgets_find_space(reach_rect_f32 area, reach_rect_f32 
     return std::isfinite(best);
 }
 
+static constexpr float reach_widgets_gap_dp = 14.0f;
+
 static inline bool reach_widgets_find_drop(reach_rect_f32 desktop, reach_rect_f32 wanted,
-                                           const std::vector<reach_rect_f32> &occupied,
-                                           bool resizing, bool square, float gap, float grid,
+                                           const std::vector<reach_rect_f32> &occupied, float scale,
                                            reach_rect_f32 *out)
 {
-    *out = {};
-    wanted.width = std::round(wanted.width / grid) * grid;
-    wanted.height = std::round(wanted.height / grid) * grid;
-    if (wanted.width <= 0.0f || wanted.height <= 0.0f)
-    {
-        return false;
-    }
-    if (!resizing)
-    {
-        return reach_widgets_find_space(desktop, wanted, occupied, gap, out, grid);
-    }
-    wanted.x = std::max(std::round(wanted.x / grid), std::ceil(desktop.x / grid)) * grid;
-    wanted.y = std::max(std::round(wanted.y / grid), std::ceil(desktop.y / grid)) * grid;
-    const float right = desktop.x + desktop.width;
-    const float bottom = desktop.y + desktop.height;
-    wanted.width = std::min(wanted.width, std::floor((right - wanted.x) / grid) * grid);
-    wanted.height = std::min(wanted.height, std::floor((bottom - wanted.y) / grid) * grid);
-    if (square)
-        wanted.width = wanted.height = std::min(wanted.width, wanted.height);
-    if (wanted.width <= 0.0f || wanted.height <= 0.0f || right < wanted.x + wanted.width ||
-        bottom < wanted.y + wanted.height)
-    {
-        return false;
-    }
-    for (const auto &card : occupied)
-    {
-        if (reach_widgets_overlap(wanted, card, gap))
-        {
-            return false;
-        }
-    }
-    *out = wanted;
-    return true;
+    return reach_widgets_find_space(desktop, wanted, occupied, reach_widgets_gap_dp * scale, out,
+                                    scale);
 }
 
 static inline bool reach_widgets_pack(reach_rect_f32 desktop, reach_rect_f32 automatic_area,

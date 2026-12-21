@@ -138,8 +138,7 @@ static bool reach_widgets_update_drop(reach_widgets *widgets, float scale)
     reach_rect_f32 destination = {};
     const bool found = reach_widgets_find_drop(
         widgets->placement_bounds, widgets->cards[widgets->drag_index], widgets->drag_occupied,
-        widgets->resizing != 0, reach_widget_definition_at(widgets->drag_index)->square != 0,
-        14.0f * scale, scale, &destination);
+        scale, &destination);
     if (!found)
     {
         destination = widgets->drag_restore;
@@ -381,6 +380,31 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
     return REACH_PRESSABLE_TARGET_NONE;
 }
 
+static reach_widget_size reach_widgets_closest_size(size_t index, float width, float height)
+{
+    const auto *definition = reach_widget_definition_at(index);
+    auto closest = definition->default_size;
+    float best = std::numeric_limits<float>::infinity();
+    for (int32_t candidate = 0; candidate < REACH_WIDGET_SIZE_COUNT; ++candidate)
+    {
+        const auto size = static_cast<reach_widget_size>(candidate);
+        if (!reach_widget_offers_size(definition, size))
+        {
+            continue;
+        }
+        const auto dimensions = reach_widget_size_dimensions(size);
+        const float dx = dimensions.width - width;
+        const float dy = dimensions.height - height;
+        const float distance = dx * dx + dy * dy;
+        if (distance < best)
+        {
+            best = distance;
+            closest = size;
+        }
+    }
+    return closest;
+}
+
 static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, float scale)
 {
     const float dx = x - widgets->drag_x;
@@ -404,26 +428,11 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     auto card = widgets->drag_origin;
     if (widgets->resizing)
     {
-        const auto &definition = *reach_widget_definition_at(index);
-        const auto limits = definition.limits;
-        const float maximum_width = std::min(limits.max_width * scale, right - card.x);
-        const float maximum_height = std::min(limits.max_height * scale, bottom - card.y);
-        if (definition.square)
-        {
-            const float maximum = std::min(maximum_width, maximum_height);
-            const float side = std::clamp(std::max(card.width + dx, card.height + dy),
-                                          std::min(limits.min_width * scale, maximum), maximum);
-            card.width = side;
-            card.height = side;
-        }
-        else
-        {
-            card.width = std::clamp(
-                card.width + dx, std::min(limits.min_width * scale, maximum_width), maximum_width);
-            card.height =
-                std::clamp(card.height + dy, std::min(limits.min_height * scale, maximum_height),
-                           maximum_height);
-        }
+        const auto size = reach_widgets_closest_size(index, (card.width + dx) / scale,
+                                                     (card.height + dy) / scale);
+        const auto dimensions = reach_widget_size_dimensions(size);
+        card.width = dimensions.width * scale;
+        card.height = dimensions.height * scale;
     }
     else
     {
@@ -908,21 +917,16 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     {
         const auto &placement = widgets->placements[index];
         const auto &definition = *reach_widget_definition_at(index);
-        const auto &limits = definition.limits;
+        const auto dimensions = reach_widget_size_dimensions(
+            reach_widget_size_from_saved(&definition, placement.width, placement.height));
+        const auto smallest =
+            reach_widget_size_dimensions(reach_widget_size_from_saved(&definition, 1, 1));
         auto &item = items[index];
         item.enabled = (widgets->enabled_mask & (1u << index)) != 0;
         item.custom = placement.width > 0 && placement.x >= 0 && placement.y >= 0;
-        item.preferred = {placement.x * scale, placement.y * scale,
-                          std::clamp(placement.width > 0 ? placement.width * scale
-                                                         : definition.default_width * scale,
-                                     limits.min_width * scale, limits.max_width * scale),
-                          std::clamp(placement.height > 0 ? placement.height * scale
-                                                          : definition.default_height * scale,
-                                     limits.min_height * scale, limits.max_height * scale)};
-        if (definition.square)
-            item.preferred.width = item.preferred.height =
-                std::min(item.preferred.width, item.preferred.height);
-        item.minimum = {limits.min_width * scale, limits.min_height * scale};
+        item.preferred = {placement.x * scale, placement.y * scale, dimensions.width * scale,
+                          dimensions.height * scale};
+        item.minimum = {smallest.width * scale, smallest.height * scale};
     }
     reach_rect_f32 arranged[REACH_MAX_DESKTOP_WIDGETS] = {};
     constexpr float automatic_margin_dp = 24.0f;
