@@ -41,6 +41,7 @@ struct reach_widgets
     reach_config_widget_placement placements[REACH_MAX_DESKTOP_WIDGETS];
     float dpi_scale;
     int32_t drag_index;
+    int32_t hovered_index;
     int32_t resizing;
     int32_t moved;
     int32_t calendar_month_offset;
@@ -81,6 +82,7 @@ static void reach_widgets_reset(void *capsule)
     widgets->placement_pending = false;
     (void)reach_widgets_set_enabled(widgets, 0);
     widgets->drag_index = -1;
+    widgets->hovered_index = -1;
     widgets->drag_preview_deadline = 0;
     for (auto &snap : widgets->snaps)
         snap = {};
@@ -465,6 +467,32 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     return started || changed;
 }
 
+static bool reach_widgets_resizable(size_t index)
+{
+    const uint32_t sizes = reach_widget_definition_at(index)->sizes;
+    return (sizes & (sizes - 1u)) != 0;
+}
+
+static int32_t reach_widgets_index_at(const reach_widgets *widgets, float x, float y, double now)
+{
+    for (int32_t index = REACH_MAX_DESKTOP_WIDGETS - 1; index >= 0; --index)
+    {
+        if ((widgets->enabled_mask & (1u << index)) != 0 &&
+            reach_rect_contains(reach_widgets_card_at(widgets, index, now), x, y))
+        {
+            return index;
+        }
+    }
+    return -1;
+}
+
+static bool reach_widgets_set_hovered(reach_widgets *widgets, int32_t index)
+{
+    const bool changed = widgets->hovered_index != index;
+    widgets->hovered_index = index;
+    return changed;
+}
+
 static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_event *event,
                                           reach_capsule_pointer_result *out)
 {
@@ -489,13 +517,10 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
     if (event->kind == REACH_POINTER_EVENT_DOWN && event->button == REACH_POINTER_BUTTON_PRIMARY)
     {
         const double now = reach_motion_now_seconds();
-        for (int32_t index = REACH_MAX_DESKTOP_WIDGETS - 1; index >= 0; --index)
+        const int32_t index = reach_widgets_index_at(widgets, x, y, now);
+        if (index >= 0)
         {
             const auto card = reach_widgets_card_at(widgets, index, now);
-            if ((widgets->enabled_mask & (1u << index)) == 0 || !reach_rect_contains(card, x, y))
-            {
-                continue;
-            }
             widgets->drag_index = index;
             widgets->drag_x = x;
             widgets->drag_y = y;
@@ -508,7 +533,8 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
             const auto size = reach_widgets_card_size(widgets->cards[index], scale);
             const auto chrome = reach_widgets_chrome(widgets->cards[index], scale,
                                                      reach_widgets_has_footer(index, size));
-            widgets->resizing = reach_rect_contains(chrome.resize, x, y);
+            widgets->resizing =
+                reach_widgets_resizable(index) && reach_rect_contains(chrome.resize, x, y);
             widgets->moved = 0;
             widgets->drag_has_destination = false;
             widgets->drag_preview_ready = false;
@@ -539,6 +565,15 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
     }
     if (widgets->drag_index < 0)
     {
+        if (event->kind == REACH_POINTER_EVENT_MOVE)
+        {
+            out->redraw = reach_widgets_set_hovered(
+                widgets, reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds()));
+        }
+        else if (event->kind == REACH_POINTER_EVENT_LEAVE)
+        {
+            out->redraw = reach_widgets_set_hovered(widgets, -1);
+        }
         return;
     }
     int32_t index = widgets->drag_index;
@@ -664,6 +699,10 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         }
         widgets->drag_index = -1;
         widgets->drag_preview_deadline = 0;
+        reach_widgets_set_hovered(
+            widgets, event->kind == REACH_POINTER_EVENT_UP
+                         ? reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds())
+                         : -1);
         out->relayout = widgets->layout_dirty;
         out->handled = 1;
         out->capture = -1;
@@ -704,6 +743,7 @@ reach_result reach_widgets_create(reach_widgets **out_widgets)
         return REACH_ERROR;
     }
     (*out_widgets)->drag_index = -1;
+    (*out_widgets)->hovered_index = -1;
     reach_pressable_init(&(*out_widgets)->control_pressable);
     return REACH_OK;
 }
@@ -1914,7 +1954,11 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         else
             reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale, text_measure,
                                       commands);
-        reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
+        const auto active = widgets->drag_index >= 0 ? widgets->drag_index : widgets->hovered_index;
+        if ((int32_t)index == active && reach_widgets_resizable(index))
+        {
+            reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
+        }
         reach_render_command_buffer_end_group(commands);
         if (analog)
         {
