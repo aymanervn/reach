@@ -3622,13 +3622,15 @@ static void test_desktop_widgets_render_worst_case(void)
                                                 REACH_POINTER_COORDINATE_SCREEN, x, y));
                 send_pointer(ops, runtime->capsule,
                              make_pointer_event(REACH_POINTER_EVENT_MOVE,
-                                                REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi, y));
+                                                REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi,
+                                                y));
                 reach_test_motion_clock_advance(0.1);
                 definition->capsule_ops->tick(runtime->capsule, 0.1, &tick);
                 render(contexts.base);
                 send_pointer(ops, runtime->capsule,
-                             make_pointer_event(REACH_POINTER_EVENT_UP, REACH_POINTER_COORDINATE_SCREEN,
-                                                x + 460.0f * dpi, y));
+                             make_pointer_event(REACH_POINTER_EVENT_UP,
+                                                REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi,
+                                                y));
                 render(contexts.base);
                 if (const auto commit = definition->commit_config; commit != nullptr)
                 {

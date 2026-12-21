@@ -1482,11 +1482,11 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
     reach_widgets_text(
         commands, {text_x, (small ? 38.0f : 54.0f) * scale, text_width, 20.0f * scale},
         media.artist, REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
-    const reach_vector_icon_id icons[3] = {
-        REACH_VECTOR_ICON_PREVIOUS,
-        media.playback == REACH_MEDIA_PLAYBACK_PLAYING ? REACH_VECTOR_ICON_PAUSE
-                                                       : REACH_VECTOR_ICON_PLAY,
-        REACH_VECTOR_ICON_NEXT};
+    const reach_vector_icon_id icons[3] = {REACH_VECTOR_ICON_PREVIOUS,
+                                           media.playback == REACH_MEDIA_PLAYBACK_PLAYING
+                                               ? REACH_VECTOR_ICON_PAUSE
+                                               : REACH_VECTOR_ICON_PLAY,
+                                           REACH_VECTOR_ICON_NEXT};
     const int32_t enabled[3] = {media.previous_enabled, media.play_pause_enabled,
                                 media.next_enabled};
     const auto &controls = reach_widgets_controls[REACH_WIDGET_NOW_PLAYING];
@@ -1548,8 +1548,8 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     }
     else if (index == REACH_WIDGET_SYSTEM)
     {
-        reach_widgets_system_render(commands, actual, chrome, size, scale,
-                                    widgets->stats_snapshot, text_measure);
+        reach_widgets_system_render(commands, actual, chrome, size, scale, widgets->stats_snapshot,
+                                    text_measure);
         return;
     }
     else if (index == REACH_WIDGET_STOPWATCH)
@@ -1591,7 +1591,8 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         int32_t shifted = (year * 12 + month - 1) + widgets->calendar_month_offset;
         year = shifted / 12;
         month = shifted % 12 + 1;
-        const uint16_t *month_label = reinterpret_cast<const uint16_t *>(reach_widgets_months[month - 1]);
+        const uint16_t *month_label =
+            reinterpret_cast<const uint16_t *>(reach_widgets_months[month - 1]);
         const float month_size = REACH_TEXT_SIZE_HEADING * scale;
         const float arrows_span = 48.0f * scale;
         const float header_avail = std::max(0.0f, title.width - arrows_span);
@@ -1612,14 +1613,14 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                                REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_NORMAL,
                                actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
         }
-        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
-                           reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_LARGE * scale,
-                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
-                           REACH_TEXT_ALIGNMENT_CENTER);
-        reach_widgets_text(commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
-                           reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_LARGE * scale,
-                           REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary,
-                           REACH_TEXT_ALIGNMENT_CENTER);
+        reach_widgets_text(
+            commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
+            reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_LARGE * scale,
+            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
+        reach_widgets_text(
+            commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
+            reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_LARGE * scale,
+            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
         const wchar_t *weekdays[7] = {L"S", L"M", L"T", L"W", L"T", L"F", L"S"};
         float cell_width = body.width / 7.0f;
         float cell_height = (body.height - 29.0f * scale) / 6.0f;
@@ -1675,13 +1676,12 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         }
         return;
     }
-    reach_widgets_text(
-        commands, value, reinterpret_cast<const uint16_t *>(buffer),
-        (size == REACH_WIDGET_SIZE_SMALL && !widgets->clock_snapshot.valid
-             ? REACH_TEXT_SIZE_SMALL
-             : REACH_TEXT_SIZE_XLARGE) *
-            scale,
-        REACH_TEXT_WEIGHT_DEMIBOLD, actual->text.primary);
+    reach_widgets_text(commands, value, reinterpret_cast<const uint16_t *>(buffer),
+                       (size == REACH_WIDGET_SIZE_SMALL && !widgets->clock_snapshot.valid
+                            ? REACH_TEXT_SIZE_SMALL
+                            : REACH_TEXT_SIZE_XLARGE) *
+                           scale,
+                       REACH_TEXT_WEIGHT_DEMIBOLD, actual->text.primary);
     if (index == REACH_WIDGET_CLOCK && widgets->clock_snapshot.valid)
     {
         swprintf_s(buffer, L"%04d / %02d / %02d", widgets->clock_snapshot.year,
@@ -1970,8 +1970,8 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         if (analog)
             reach_widgets_analog_face(widgets, actual, index, rect, card_radius, commands);
         else
-            reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale, text_measure,
-                                      commands);
+            reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale,
+                                      text_measure, commands);
         const auto active = widgets->drag_index >= 0 ? widgets->drag_index : widgets->hovered_index;
         if ((int32_t)index == active && reach_widgets_resizable(index))
         {

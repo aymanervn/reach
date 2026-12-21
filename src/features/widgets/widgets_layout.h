@@ -103,8 +103,8 @@ static inline reach_rect_f32 reach_widgets_magnetize(reach_rect_f32 area, reach_
         {
             continue;
         }
-        xs.insert(xs.end(), {card.x, card.x + card.width - wanted.width,
-                             card.x + card.width + gap, card.x - gap - wanted.width});
+        xs.insert(xs.end(), {card.x, card.x + card.width - wanted.width, card.x + card.width + gap,
+                             card.x - gap - wanted.width});
         ys.insert(ys.end(), {card.y, card.y + card.height - wanted.height,
                              card.y + card.height + gap, card.y - gap - wanted.height});
     }
