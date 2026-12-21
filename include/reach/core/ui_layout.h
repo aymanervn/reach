@@ -67,6 +67,13 @@ extern "C"
     } reach_launcher_layout;
 
 #define REACH_DISPLAY_MAX_MONITORS 32
+#define REACH_DESKTOP_LAYER_MAX 4
+
+    typedef struct reach_desktop_layer
+    {
+        uintptr_t window;
+        reach_rect_f32 bounds;
+    } reach_desktop_layer;
 
     typedef struct reach_display_environment
     {

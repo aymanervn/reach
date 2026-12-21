@@ -238,6 +238,7 @@ add_library(reach_features STATIC
     src/features/stage/stage_motion.cpp
     src/features/system_hud/system_hud_feature.cpp
     src/features/system_hud/system_hud_render.cpp
+    src/features/workspace_slide/workspace_slide_feature.cpp
     src/features/screenshot/screenshot_feature.cpp
     src/features/screenshot/screenshot_render.cpp
     src/features/top_bar/top_bar_feature.cpp

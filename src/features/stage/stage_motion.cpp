@@ -197,7 +197,10 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     using rect = typename Math::rect;
 
     value presence = math.constant(tile->presence_from);
-    if (reach_stage_tile_fading(tile))
+    if (reach_stage_tile_dropping(tile))
+        presence = math.affine(math.track(REACH_STAGE_ANIMATION_REFLOW), -tile->presence_from,
+                               tile->presence_from);
+    else if (reach_stage_tile_fading(tile))
         presence = math.affine(math.track(REACH_STAGE_ANIMATION_DEPARTURE), -tile->presence_from,
                                tile->presence_from);
     else if (!tile->departing && tile->presence_from != 1.0f)
@@ -216,7 +219,7 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
         rect resolved = math.shrink(math.lerp_rect(math.constant_rect(tile->reflow_from),
                                                    math.constant_rect(tile->target_rect), reflow),
                                     presence);
-        if (!reach_stage_tile_paged(tile))
+        if (!reach_stage_tile_paged(tile) || tile->carried)
             return resolved;
         return math.shift(
             resolved, math.affine(math.track(REACH_STAGE_ANIMATION_PAGE), 1.0f, tile->page_offset));
@@ -299,13 +302,6 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
     return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) ? 1 : 0;
 }
 
-int32_t reach_stage_page_settled_at(const reach_stage *stage, double at)
-{
-    const reach_motion *page = &stage->motions[REACH_STAGE_ANIMATION_PAGE];
-    return fabsf(reach_motion_value_at(page, at) - page->to) < 1.999f &&
-           fabsf(reach_motion_velocity_at(page, at)) < 1.999f * 60.0f;
-}
-
 double reach_stage_motion_event_seconds(const reach_stage *stage,
                                         const reach_stage_tile_motion *motions, double now)
 {
@@ -334,7 +330,7 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
 
     auto settled = [&](double at)
     {
-        if (!reach_stage_page_settled_at(stage, at))
+        if (!reach_page_track_settled_at(&stage->motions[REACH_STAGE_ANIMATION_PAGE], at))
             return false;
         for (size_t index = 0; index < stage->state.tile_count; ++index)
         {

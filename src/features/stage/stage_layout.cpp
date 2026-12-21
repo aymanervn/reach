@@ -341,7 +341,7 @@ static void reach_stage_collect_layout_items(const reach_stage_state *state, flo
     for (size_t index = 0; index < state->tile_count; ++index)
     {
         const reach_stage_tile *tile = &state->tiles[index];
-        if (tile->departing || tile->desktop)
+        if (tile->departing || tile->desktop || tile->dragged)
         {
             continue;
         }

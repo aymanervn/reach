@@ -23,6 +23,7 @@ extern "C"
         int32_t redraw;
         int32_t relayout;
         int32_t request_update;
+        int32_t workspace_change_ready;
     } reach_feature_tick_result;
 
     typedef enum reach_pointer_event_kind

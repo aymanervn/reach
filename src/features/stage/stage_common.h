@@ -4,6 +4,7 @@
 #include "reach/features/stage.h"
 
 #include "reach/core/theme.h"
+#include "reach/features/common/page_track.h"
 #include "reach/features/common/reorder.h"
 #include "reach/features/common/presentation.h"
 #include "reach/features/common/pressable.h"
@@ -14,7 +15,6 @@
 
 #define REACH_STAGE_PRESENCE_MIN_SCALE 0.88f
 #define REACH_STAGE_TILE_MARGIN 4.0f
-#define REACH_STAGE_PAGE_BOUNCE_DISTANCE 48.0f
 #define REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT 36.0f
 #define REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT 112.0f
 #define REACH_STAGE_WORKSPACE_BAR_PADDING 12.0f
@@ -33,6 +33,10 @@
 #define REACH_STAGE_WORKSPACE_ICON_COLUMNS 3
 #define REACH_STAGE_WORKSPACE_MAX_ICONS 6
 #define REACH_STAGE_WORKSPACE_HOVER_TOLERANCE 6.0f
+#define REACH_STAGE_WORKSPACE_TRIGGER_PADDING 24.0f
+#define REACH_STAGE_DRAG_SIZE_RATIO 0.55f
+#define REACH_STAGE_DRAG_MAX_WIDTH 260.0f
+#define REACH_STAGE_DROP_DURATION_FACTOR 0.6f
 
 static inline float reach_stage_animation_seconds_default(void)
 {
@@ -105,6 +109,8 @@ struct reach_stage
     uintptr_t dragged_window;
     reach_point_f32 drag_cursor;
     reach_point_f32 drag_offset;
+    reach_point_f32 drag_size;
+    reach_motion drag_lift;
     size_t drag_drop_workspace_index;
     int32_t drag_drop_add;
 
@@ -134,7 +140,6 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
 void reach_stage_sample_at(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
-int32_t reach_stage_page_settled_at(const reach_stage *stage, double at);
 
 static inline int32_t reach_stage_tile_paged(const reach_stage_tile *tile)
 {
@@ -244,11 +249,25 @@ static inline size_t reach_stage_dragged_workspace_index(const reach_stage *stag
     return SIZE_MAX;
 }
 
+static inline int32_t reach_stage_tile_dropping(const reach_stage_tile *tile)
+{
+    return tile->departing && tile->dropping && !tile->desktop;
+}
+
+static inline reach_point_f32 reach_stage_drag_grip(const reach_stage *stage)
+{
+    return {-stage->drag_size.x * 0.5f, stage->drag_size.y * 0.5f};
+}
+
 static inline void reach_stage_reset_tile_drag(reach_stage *stage)
 {
     if (stage == nullptr)
         return;
     reach_draggable_init(&stage->tile_drag);
+    for (size_t index = 0; index < stage->state.tile_count; ++index)
+        stage->state.tiles[index].dragged = 0;
+    stage->drag_size = {};
+    reach_motion_set(&stage->drag_lift, 0.0f);
     stage->dragged_tile_index = SIZE_MAX;
     stage->dragged_window = 0;
     stage->drag_cursor = {};
@@ -290,6 +309,9 @@ static inline int32_t reach_stage_tracks_active(const reach_stage *stage)
 }
 void reach_stage_apply_progress(reach_stage *stage);
 void reach_stage_start_reflow(reach_stage *stage);
+void reach_stage_begin_tile_drag(reach_stage *stage, size_t index, reach_point_f32 point);
+void reach_stage_end_tile_drag(reach_stage *stage);
+reach_rect_f32 reach_stage_drag_rect_at(const reach_stage *stage, double now);
 void reach_stage_settle_reflow(reach_stage *stage);
 void reach_stage_depart_tile(reach_stage *stage, size_t index);
 float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,

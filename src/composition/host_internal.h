@@ -213,8 +213,7 @@ typedef enum reach_feature_notification_kind
     REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED = 9,
     REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED = 10,
     REACH_FEATURE_NOTIFICATION_POPUPS_CLOSED = 11,
-    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12,
-    REACH_FEATURE_NOTIFICATION_WORKSPACE_EDGE = 13
+    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12
 } reach_feature_notification_kind;
 
 typedef struct reach_feature_notification
@@ -234,7 +233,6 @@ typedef struct reach_feature_notification
     const reach_config_snapshot *config;
     reach_app_launch_failure app_launch_failure;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
-    int32_t workspace_direction;
 } reach_feature_notification;
 
 typedef struct reach_feature_render_resource
@@ -253,6 +251,24 @@ typedef struct reach_feature_render_resource_ops
     void (*clear_active)(void *capsule);
 } reach_feature_render_resource_ops;
 
+typedef struct reach_feature_workspace_change
+{
+    reach_workspace_id target;
+    int32_t direction;
+    int32_t edge;
+    uintptr_t focus_window;
+    int32_t restore_focus_window;
+    reach_desktop_layer desktop_layers[REACH_DESKTOP_LAYER_MAX];
+    size_t desktop_layer_count;
+} reach_feature_workspace_change;
+
+typedef enum reach_feature_workspace_cover
+{
+    REACH_FEATURE_WORKSPACE_UNCOVERED = 0,
+    REACH_FEATURE_WORKSPACE_COVERED = 1,
+    REACH_FEATURE_WORKSPACE_COVER_PENDING = 2
+} reach_feature_workspace_cover;
+
 typedef struct reach_feature_control_ops
 {
     int32_t (*set_open)(void *capsule, int32_t open, reach_feature_tick_result *out);
@@ -261,6 +277,9 @@ typedef struct reach_feature_control_ops
                    reach_feature_tick_result *out);
     int32_t (*blocks_position_only_frame)(const void *capsule);
     const reach_feature_render_resource_ops *render_resources;
+    reach_feature_workspace_cover (*cover_workspace_change)(
+        void *capsule, const reach_feature_workspace_change *change,
+        reach_feature_tick_result *out);
 } reach_feature_control_ops;
 
 typedef struct reach_feature_surface_context
@@ -636,6 +655,8 @@ typedef struct reach_host_dirty_state
     int32_t z_order;
     int32_t render;
     int32_t update_requested;
+    int32_t updating;
+    int32_t update_requested_while_updating;
     int32_t bar_visibility;
     int32_t events_dispatched_this_cycle;
     int32_t monitors;
@@ -647,8 +668,19 @@ typedef struct reach_host_pointer_move_state
     int32_t move_enabled[REACH_HOST_SURFACE_CAPACITY];
 } reach_host_pointer_move_state;
 
+typedef struct reach_host_pending_workspace_change
+{
+    int32_t active;
+    int32_t ready;
+    reach_workspace_id target;
+    const reach_feature_runtime *cover;
+    uintptr_t focus_window;
+    int32_t restore_focus_window;
+} reach_host_pending_workspace_change;
+
 struct reach_host
 {
+    reach_host_pending_workspace_change pending_workspace_change;
     int32_t foreground_was_app_window;
     reach_monitor_port monitors;
     int32_t owns_shell;
@@ -656,8 +688,6 @@ struct reach_host
     size_t surface_count;
     reach_surface_runtime surfaces[REACH_HOST_SURFACE_CAPACITY];
 
-    int32_t updating;
-    int32_t update_requested_while_updating;
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
@@ -905,6 +935,7 @@ reach_result reach_host_switch_workspace(reach_host *host, reach_workspace_id ta
                                          uintptr_t focus_window, int32_t restore_focus_window,
                                          uint64_t *out_request_id);
 reach_result reach_host_step_workspace(reach_host *host, int32_t delta);
+void reach_host_apply_pending_workspace_change(reach_host *host);
 int32_t reach_host_window_toggle_minimizes(reach_host *host, uintptr_t window_id);
 reach_result reach_host_launch_app(reach_host *host, const uint16_t *path,
                                    const uint16_t *arguments, const uint16_t *app_user_model_id,
@@ -951,6 +982,8 @@ reach_result reach_host_schedule_window_controls(reach_host *host,
                                                  const uintptr_t *window_ids, size_t window_count,
                                                  uint64_t *out_request_id);
 void reach_host_apply_window_control_result(reach_host *host);
+void reach_host_arm_close_handoff_request(reach_host *host, reach_feature_runtime *runtime,
+                                          uint64_t request_id, reach_window_id window);
 void reach_host_settle_close_handoffs(reach_host *host);
 void reach_host_cancel_close_handoff(reach_host *host, reach_feature_runtime *runtime);
 

@@ -135,6 +135,43 @@ static int32_t reach_stage_set_workspace_bar_expand(reach_stage *stage, float ta
     return 0;
 }
 
+static reach_rect_f32 reach_stage_rect_span(reach_rect_f32 a, reach_rect_f32 b)
+{
+    if (a.width <= 0.0f)
+        return b;
+    if (b.width <= 0.0f)
+        return a;
+    const float right = fmaxf(a.x + a.width, b.x + b.width);
+    const float bottom = fmaxf(a.y + a.height, b.y + b.height);
+    reach_rect_f32 span = {fminf(a.x, b.x), fminf(a.y, b.y), 0.0f, 0.0f};
+    span.width = right - span.x;
+    span.height = bottom - span.y;
+    return span;
+}
+
+static int32_t reach_stage_in_workspace_controls(const reach_stage *stage, reach_point_f32 point,
+                                                 int32_t expanded, float scale, float top,
+                                                 float bottom)
+{
+    const float padding = REACH_STAGE_WORKSPACE_TRIGGER_PADDING * scale;
+    reach_rect_f32 numbers = {};
+    for (size_t index = 0; index < stage->workspace_count; ++index)
+        numbers = reach_stage_rect_span(
+            numbers, expanded
+                         ? stage->workspace_cards[index]
+                         : reach_stage_workspace_collapsed_indicator_rect(stage, index, scale));
+    reach_rect_f32 add = expanded
+                             ? (reach_stage_can_add_workspace(stage) ? stage->workspace_add_button
+                                                                     : reach_rect_f32{})
+                             : reach_stage_workspace_collapsed_plus_rect(stage, scale);
+    const reach_rect_f32 zones[2] = {numbers, add};
+    for (const reach_rect_f32 &zone : zones)
+        if (zone.width > 0.0f && point.x >= zone.x - padding &&
+            point.x < zone.x + zone.width + padding && point.y >= top && point.y <= bottom)
+            return 1;
+    return 0;
+}
+
 static int32_t reach_stage_update_workspace_hover(reach_stage *stage, reach_point_f32 point,
                                                   double now, int32_t drag_active)
 {
@@ -144,10 +181,8 @@ static int32_t reach_stage_update_workspace_hover(reach_stage *stage, reach_poin
     reach_rect_f32 bar = stage->workspace_bar_rect;
     float line_y = reach_stage_workspace_bar_line_y(stage, expand);
     float tolerance = REACH_STAGE_WORKSPACE_HOVER_TOLERANCE * scale;
-    int32_t horizontally_inside =
-        bar.width > 0.0f && point.x >= bar.x && point.x < bar.x + bar.width;
-    int32_t inside =
-        horizontally_inside && point.y >= bar.y - tolerance && point.y <= line_y + tolerance;
+    int32_t inside = reach_stage_in_workspace_controls(stage, point, stage->workspace_bar_expanded,
+                                                       scale, bar.y - tolerance, line_y);
     int32_t changed = 0;
     if (stage->workspace_bar_hovered != inside)
     {
@@ -283,8 +318,17 @@ reach_rect_f32 reach_stage_tile_close_button_rect(const reach_stage *stage, size
     return rect;
 }
 
+static int32_t reach_stage_tile_in_rects(const reach_stage *stage, reach_point_f32 point,
+                                         int32_t resting, size_t *out_index);
+
 int32_t reach_stage_tile_at_point(const reach_stage *stage, reach_point_f32 point,
                                   size_t *out_index)
+{
+    return reach_stage_tile_in_rects(stage, point, 0, out_index);
+}
+
+static int32_t reach_stage_tile_in_rects(const reach_stage *stage, reach_point_f32 point,
+                                         int32_t resting, size_t *out_index)
 {
     if (stage == nullptr || !stage->state.open)
     {
@@ -300,7 +344,8 @@ int32_t reach_stage_tile_at_point(const reach_stage *stage, reach_point_f32 poin
             {
                 continue;
             }
-            if (reach_stage_rect_contains(tile->current_rect, point) ||
+            if (reach_stage_rect_contains(resting ? tile->target_rect : tile->current_rect,
+                                          point) ||
                 reach_stage_rect_contains(reach_stage_tile_close_button_rect(stage, index), point))
             {
                 if (out_index != nullptr)
@@ -445,16 +490,8 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
                 reach_pressable_disarm(&stage->pressable, nullptr, &disarm);
                 reach_stage_apply_pressable_result(&disarm, out);
                 state->has_hover = 0;
-                size_t index = (size_t)(stage->tile_drag.target & UINT32_MAX);
-                if (index < state->tile_count)
-                {
-                    reach_stage_tile *tile = &state->tiles[index];
-                    stage->dragged_tile_index = index;
-                    stage->dragged_window = tile->window;
-                    stage->drag_offset = {
-                        point.x - (tile->current_rect.x + tile->current_rect.width * 0.5f),
-                        point.y - (tile->current_rect.y + tile->current_rect.height * 0.5f)};
-                }
+                reach_stage_begin_tile_drag(stage, (size_t)(stage->tile_drag.target & UINT32_MAX),
+                                            point);
                 stage->drag_drop_workspace_index = SIZE_MAX;
                 stage->drag_drop_add = 0;
                 out->redraw = 1;
@@ -493,7 +530,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         {
             int32_t bar_hovered = stage->workspace_bar_hovered != 0;
             size_t index = 0;
-            int32_t hit = bar_hovered ? 0 : reach_stage_tile_at_point(stage, point, &index);
+            int32_t hit = bar_hovered ? 0 : reach_stage_tile_in_rects(stage, point, 1, &index);
             int32_t changed = hit != state->has_hover || (hit && index != state->hover_index);
             state->has_hover = hit;
             if (hit)
@@ -622,13 +659,13 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
                         reach_stage_depart_tile(stage, dragged_index);
                     }
                 }
-                reach_stage_reset_tile_drag(stage);
+                reach_stage_end_tile_drag(stage);
                 (void)reach_stage_update_workspace_hover(stage, point, reach_motion_now_seconds(),
                                                          0);
                 out->redraw = 1;
                 return;
             }
-            reach_stage_reset_tile_drag(stage);
+            reach_stage_end_tile_drag(stage);
         }
 
         if (!result.activated)
@@ -732,7 +769,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
                                         reach_motion_now_seconds());
         if (event->kind == REACH_POINTER_EVENT_CANCEL)
         {
-            reach_stage_reset_tile_drag(stage);
+            reach_stage_end_tile_drag(stage);
             (void)reach_stage_release_workspace_drag(stage);
         }
         stage->workspace_bar_hovered = 0;

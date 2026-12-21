@@ -13,23 +13,13 @@ static void reach_host_arm_close_handoff(reach_host *host, reach_feature_runtime
     {
         return;
     }
-    desc->surface->close_handoff_request_id = request_id;
-    desc->surface->close_handoff_pending = 1;
-    desc->surface->close_handoff_completed = 0;
-    desc->surface->close_handoff_result = REACH_OK;
-    desc->surface->close_handoff_window = 0;
-    if (action->kind == REACH_FEATURE_ACTION_ACTIVATE_WINDOW && action->window != 0)
+    const reach_window_id window =
+        action->kind == REACH_FEATURE_ACTION_ACTIVATE_WINDOW ? action->window : 0;
+    if (window != 0)
     {
-        desc->surface->close_handoff_window = action->window;
-        desc->preferred_front_source = action->window;
+        desc->preferred_front_source = window;
     }
-    if (desc->definition != nullptr && desc->definition->capsule_ops != nullptr &&
-        desc->definition->capsule_ops->set_close_handoff_pending != nullptr)
-    {
-        reach_feature_tick_result tick = {};
-        desc->definition->capsule_ops->set_close_handoff_pending(desc->capsule, 1, &tick);
-        reach_host_apply_feature_tick_result(host, desc, &tick);
-    }
+    reach_host_arm_close_handoff_request(host, desc, request_id, window);
 }
 
 static reach_window_id reach_host_feature_workerw(reach_host *host)

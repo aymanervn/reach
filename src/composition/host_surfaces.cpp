@@ -364,6 +364,12 @@ void reach_host_apply_feature_tick_result(reach_host *host, reach_feature_runtim
     {
         reach_host_request_update(host);
     }
+    if (result->workspace_change_ready && host->pending_workspace_change.active &&
+        host->pending_workspace_change.cover == runtime)
+    {
+        host->pending_workspace_change.ready = 1;
+        reach_host_request_update(host);
+    }
 }
 
 void reach_host_apply_surface_open_change(reach_host *host, reach_feature_runtime *runtime,

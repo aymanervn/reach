@@ -317,9 +317,74 @@ reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_
     return reach_host_schedule_restack(host, &request, out_request_id);
 }
 
-reach_result reach_host_switch_workspace(reach_host *host, reach_workspace_id target_workspace,
-                                         uintptr_t focus_window, int32_t restore_focus_window,
-                                         uint64_t *out_request_id)
+static void reach_host_collect_desktop_layers(reach_host *host,
+                                              reach_feature_workspace_change *change)
+{
+    change->desktop_layer_count = 0;
+    for (size_t index = 0;
+         index < host->surface_count && change->desktop_layer_count < REACH_DESKTOP_LAYER_MAX;
+         ++index)
+    {
+        const reach_feature_runtime *runtime = &host->feature_runtimes[index];
+        const reach_surface_runtime *surface = runtime->surface;
+        if (runtime->definition->surface.plane != REACH_SURFACE_PLANE_DESKTOP ||
+            surface == nullptr || !surface->bounds_valid ||
+            surface->window.ops.native_id == nullptr || !reach_host_surface_presented(runtime))
+        {
+            continue;
+        }
+        const reach_window_id window = surface->window.ops.native_id(surface->window.window);
+        if (window == 0)
+        {
+            continue;
+        }
+        change->desktop_layers[change->desktop_layer_count++] = {(uintptr_t)window,
+                                                                 surface->last_bounds};
+    }
+}
+
+static reach_feature_workspace_cover
+reach_host_cover_workspace_change(reach_host *host, const reach_feature_workspace_change *request)
+{
+    if (reach_host_game_mode_enabled(host))
+    {
+        return REACH_FEATURE_WORKSPACE_UNCOVERED;
+    }
+    reach_feature_workspace_change layered = *request;
+    reach_host_collect_desktop_layers(host, &layered);
+    const reach_feature_workspace_change *change = &layered;
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        reach_feature_runtime *runtime = &host->feature_runtimes[index];
+        const reach_feature_control_ops *control =
+            runtime->definition != nullptr ? runtime->definition->control_ops : nullptr;
+        if (control == nullptr || control->cover_workspace_change == nullptr ||
+            runtime->capsule == nullptr)
+        {
+            continue;
+        }
+        reach_feature_tick_result tick = {};
+        reach_feature_workspace_cover cover =
+            control->cover_workspace_change(runtime->capsule, change, &tick);
+        reach_host_apply_feature_tick_result(host, runtime, &tick);
+        if (cover == REACH_FEATURE_WORKSPACE_COVER_PENDING)
+        {
+            host->pending_workspace_change = {
+                1, 0, change->target, runtime, change->focus_window, change->restore_focus_window};
+        }
+        if (cover != REACH_FEATURE_WORKSPACE_UNCOVERED)
+        {
+            return cover;
+        }
+    }
+    return REACH_FEATURE_WORKSPACE_UNCOVERED;
+}
+
+static reach_result reach_host_apply_workspace_switch(reach_host *host,
+                                                      reach_workspace_id target_workspace,
+                                                      uintptr_t focus_window,
+                                                      int32_t restore_focus_window,
+                                                      uint64_t *out_request_id)
 {
     if (out_request_id != nullptr)
     {
@@ -413,6 +478,65 @@ reach_result reach_host_switch_workspace(reach_host *host, reach_workspace_id ta
     return result;
 }
 
+reach_result reach_host_switch_workspace(reach_host *host, reach_workspace_id target_workspace,
+                                         uintptr_t focus_window, int32_t restore_focus_window,
+                                         uint64_t *out_request_id)
+{
+    if (out_request_id != nullptr)
+    {
+        *out_request_id = 0;
+    }
+    if (host == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    const size_t active = reach_window_tracking_workspace_index(
+        host->window_tracking, reach_window_tracking_active_workspace(host->window_tracking));
+    const size_t target =
+        reach_window_tracking_workspace_index(host->window_tracking, target_workspace);
+    if (active != SIZE_MAX && target != SIZE_MAX && active != target)
+    {
+        reach_feature_workspace_change change = {};
+        change.target = target_workspace;
+        change.direction = target > active ? 1 : -1;
+        change.focus_window = focus_window;
+        change.restore_focus_window = restore_focus_window;
+        if (reach_host_cover_workspace_change(host, &change) ==
+            REACH_FEATURE_WORKSPACE_COVER_PENDING)
+        {
+            reach_host_request_update(host);
+            return REACH_OK;
+        }
+    }
+    host->pending_workspace_change = {};
+    return reach_host_apply_workspace_switch(host, target_workspace, focus_window,
+                                             restore_focus_window, out_request_id);
+}
+
+void reach_host_apply_pending_workspace_change(reach_host *host)
+{
+    if (host == nullptr || !host->pending_workspace_change.active ||
+        (!host->pending_workspace_change.ready && !reach_host_game_mode_enabled(host) &&
+         reach_host_surface_presented(host->pending_workspace_change.cover)))
+    {
+        return;
+    }
+    const reach_workspace_id target = host->pending_workspace_change.target;
+    const uintptr_t focus_window = host->pending_workspace_change.focus_window;
+    const int32_t restore_focus_window = host->pending_workspace_change.restore_focus_window;
+    const int32_t ready = host->pending_workspace_change.ready;
+    reach_feature_runtime *cover =
+        const_cast<reach_feature_runtime *>(host->pending_workspace_change.cover);
+    host->pending_workspace_change = {};
+    uint64_t request_id = 0;
+    if (reach_host_apply_workspace_switch(host, target, focus_window, restore_focus_window,
+                                          &request_id) == REACH_OK &&
+        ready && reach_host_surface_presented(cover))
+    {
+        reach_host_arm_close_handoff_request(host, cover, request_id, 0);
+    }
+}
+
 reach_result reach_host_step_workspace(reach_host *host, int32_t delta)
 {
     if (host == nullptr)
@@ -437,10 +561,11 @@ reach_result reach_host_step_workspace(reach_host *host, int32_t delta)
     }
     if ((size_t)target == index)
     {
-        reach_feature_notification notification = {};
-        notification.kind = REACH_FEATURE_NOTIFICATION_WORKSPACE_EDGE;
-        notification.workspace_direction = delta;
-        reach_host_notify_registered_features(host, &notification);
+        reach_feature_workspace_change change = {};
+        change.target = reach_window_tracking_workspace_at(host->window_tracking, index);
+        change.direction = delta > 0 ? 1 : -1;
+        change.edge = 1;
+        (void)reach_host_cover_workspace_change(host, &change);
         reach_host_request_update(host);
         return REACH_OK;
     }
@@ -538,6 +663,27 @@ static void reach_host_clear_close_handoff(reach_host *host, reach_feature_runti
     {
         reach_feature_tick_result tick = {};
         runtime->definition->capsule_ops->set_close_handoff_pending(runtime->capsule, 0, &tick);
+        reach_host_apply_feature_tick_result(host, runtime, &tick);
+    }
+}
+
+void reach_host_arm_close_handoff_request(reach_host *host, reach_feature_runtime *runtime,
+                                          uint64_t request_id, reach_window_id window)
+{
+    if (host == nullptr || runtime == nullptr || runtime->surface == nullptr || request_id == 0)
+    {
+        return;
+    }
+    runtime->surface->close_handoff_request_id = request_id;
+    runtime->surface->close_handoff_pending = 1;
+    runtime->surface->close_handoff_completed = 0;
+    runtime->surface->close_handoff_result = REACH_OK;
+    runtime->surface->close_handoff_window = window;
+    if (runtime->definition != nullptr && runtime->definition->capsule_ops != nullptr &&
+        runtime->definition->capsule_ops->set_close_handoff_pending != nullptr)
+    {
+        reach_feature_tick_result tick = {};
+        runtime->definition->capsule_ops->set_close_handoff_pending(runtime->capsule, 1, &tick);
         reach_host_apply_feature_tick_result(host, runtime, &tick);
     }
 }

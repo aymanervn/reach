@@ -35,6 +35,9 @@ extern "C"
         int32_t desktop;
         reach_point_f32 anchor;
         int32_t departing;
+        int32_t dragged;
+        int32_t dropping;
+        int32_t carried;
         int32_t every_workspace;
         float page_offset;
         float presence;
@@ -120,7 +123,7 @@ extern "C"
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
     int32_t reach_stage_set_open(reach_stage *stage, int32_t open);
     int32_t reach_stage_sync_windows(reach_stage *stage);
-    int32_t reach_stage_bounce_page(reach_stage *stage, int32_t direction);
+    int32_t reach_stage_cover_workspace_change(reach_stage *stage, int32_t direction, int32_t edge);
     int32_t reach_stage_animation_active(const reach_stage *stage);
 
     void reach_stage_set_animation_seconds(reach_stage *stage, float seconds);

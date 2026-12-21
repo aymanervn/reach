@@ -319,6 +319,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     reach_host_tick_pending_unpins(host);
     reach_host_apply_app_launch_results(host);
     reach_host_apply_window_control_result(host);
+    reach_host_apply_pending_workspace_change(host);
 
     int32_t window_manager_dirty =
         host->window_manager.ops.needs_refresh != nullptr &&

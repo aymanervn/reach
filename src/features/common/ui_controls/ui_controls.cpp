@@ -312,54 +312,6 @@ int32_t reach_ui_color_feedback_begin(reach_render_command_buffer *commands, uin
     return reach_render_command_buffer_begin_group(commands, &group) == REACH_OK;
 }
 
-reach_result reach_ui_border_feedback_render(reach_render_command_buffer *commands, uint64_t id,
-                                             const reach_render_command *shape,
-                                             reach_color background, float border, reach_color from,
-                                             reach_color to, const reach_shadow *shadow,
-                                             float dpi_scale, const reach_motion *progress)
-{
-    if (commands == nullptr || shape == nullptr || progress == nullptr)
-        return REACH_INVALID_ARGUMENT;
-    reach_render_command shapes[2];
-    size_t count =
-        reach_render_bordered_background_shapes(shape, background, {1, 1, 1, 1}, border, shapes);
-    if (count == 0)
-        return REACH_OK;
-    reach_result result = REACH_OK;
-    if (shadow != nullptr)
-        result = reach_render_push_shadow(commands, &shapes[0], shadow, dpi_scale);
-    if (result != REACH_OK)
-        return result;
-    if (count == 1)
-        return reach_render_command_buffer_push(commands, &shapes[0]);
-    reach_rect_f32 bounds = {};
-    if (!reach_render_retained_command_bounds(&shapes[0], &bounds))
-        return REACH_INVALID_ARGUMENT;
-    from.a = to.a = 1;
-    reach_motion clamped = reach_motion_clamp(progress, 0, 1);
-    reach_render_group group = reach_ui_color_group(id, bounds, from, to, &clamped);
-    const uint64_t parent_id = commands->current_group_id;
-    group.parent_id = parent_id;
-    commands->current_group_id = 0;
-    result = reach_render_command_buffer_begin_group(commands, &group);
-    if (result == REACH_OK)
-        result = reach_render_command_buffer_push(commands, &shapes[0]);
-    reach_render_command_buffer_end_group(commands);
-    reach_render_group fill = {};
-    fill.id = id + 1;
-    fill.parent_id = parent_id;
-    fill.bounds = bounds;
-    reach_motion_set(&fill.opacity, 1.0f);
-    reach_motion_set(&fill.scale, 1.0f);
-    if (result == REACH_OK)
-        result = reach_render_command_buffer_begin_group(commands, &fill);
-    if (result == REACH_OK)
-        result = reach_render_command_buffer_push(commands, &shapes[1]);
-    reach_render_command_buffer_end_group(commands);
-    commands->current_group_id = parent_id;
-    return result;
-}
-
 reach_result reach_ui_bordered_color_feedback_render(reach_render_command_buffer *commands,
                                                      uint64_t first_id, reach_rect_f32 bounds,
                                                      float radius, float border, reach_color from,
