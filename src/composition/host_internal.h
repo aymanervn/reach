@@ -655,6 +655,8 @@ struct reach_host
     size_t surface_count;
     reach_surface_runtime surfaces[REACH_HOST_SURFACE_CAPACITY];
 
+    int32_t updating;
+    int32_t update_requested_while_updating;
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;

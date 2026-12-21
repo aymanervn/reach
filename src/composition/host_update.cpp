@@ -35,6 +35,7 @@ void reach_host_request_update(reach_host *host)
     if (host != nullptr)
     {
         host->dirty.update_requested = 1;
+        host->dirty.update_requested_while_updating |= host->dirty.updating;
     }
 }
 
@@ -285,6 +286,8 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
     return reach_host_finish_update(host);
 }
 
+static reach_result reach_host_update_pass(reach_host *host, double delta_seconds);
+
 reach_result reach_host_update(reach_host *host, double delta_seconds)
 {
     REACH_ASSERT_UI_THREAD();
@@ -303,6 +306,16 @@ reach_result reach_host_update(reach_host *host, double delta_seconds)
         host->dirty.events_dispatched_this_cycle = 0;
     }
 
+    host->dirty.updating = 1;
+    host->dirty.update_requested_while_updating = 0;
+    const reach_result result = reach_host_update_pass(host, delta_seconds);
+    host->dirty.updating = 0;
+    host->dirty.update_requested |= host->dirty.update_requested_while_updating;
+    return result;
+}
+
+static reach_result reach_host_update_pass(reach_host *host, double delta_seconds)
+{
     reach_host_tick_pending_unpins(host);
     reach_host_apply_app_launch_results(host);
     reach_host_apply_window_control_result(host);
