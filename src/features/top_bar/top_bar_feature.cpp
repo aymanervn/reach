@@ -594,9 +594,7 @@ static void reach_top_bar_update_current_app(reach_top_bar *top_bar)
     {
         return;
     }
-    if (reach_window_tracking_window_workspace(top_bar->windows, foreground) !=
-            reach_window_tracking_active_workspace(top_bar->windows) &&
-        !(window->topmost && !window->fullscreen_game))
+    if (!reach_window_tracking_window_in_active_workspace(top_bar->windows, window))
     {
         return;
     }

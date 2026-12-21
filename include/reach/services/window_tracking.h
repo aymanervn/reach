@@ -56,6 +56,9 @@ extern "C"
     reach_workspace_id reach_window_tracking_active_workspace(const reach_window_tracking *service);
     reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tracking *service,
                                                               uintptr_t window_id);
+    int32_t reach_window_tracking_window_on_every_workspace(const reach_window_snapshot *window);
+    int32_t reach_window_tracking_window_in_active_workspace(const reach_window_tracking *service,
+                                                             const reach_window_snapshot *window);
     size_t reach_window_tracking_workspace_count(const reach_window_tracking *service);
     reach_workspace_id reach_window_tracking_workspace_at(const reach_window_tracking *service,
                                                           size_t index);
@@ -76,6 +79,8 @@ extern "C"
     size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
                                                            reach_workspace_id workspace,
                                                            uintptr_t *out_windows, size_t cap);
+    size_t reach_window_tracking_collect_presented_every_workspace(
+        const reach_window_tracking *service, uintptr_t *out_windows, size_t out_window_count);
     size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *service,
                                                        reach_workspace_id workspace,
                                                        uintptr_t *out_windows, size_t cap);

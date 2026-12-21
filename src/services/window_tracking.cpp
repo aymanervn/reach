@@ -127,7 +127,7 @@ size_t reach_window_tracking_collect_parkable(const reach_window_tracking *servi
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized || window->behind_desktop ||
-            (window->topmost && !window->fullscreen_game))
+            reach_window_tracking_window_on_every_workspace(window))
         {
             continue;
         }
@@ -137,6 +137,29 @@ size_t reach_window_tracking_collect_parkable(const reach_window_tracking *servi
             continue;
         }
         out_windows[window_count++] = window->id;
+    }
+    return window_count;
+}
+
+size_t reach_window_tracking_collect_presented_every_workspace(const reach_window_tracking *service,
+                                                               uintptr_t *out_windows,
+                                                               size_t out_window_count)
+{
+    if (service == nullptr || out_windows == nullptr || out_window_count == 0)
+    {
+        return 0;
+    }
+
+    size_t window_count = 0;
+    for (size_t index = 0; index < service->open_window_count && window_count < out_window_count;
+         ++index)
+    {
+        const reach_window_snapshot *window = &service->open_windows[index];
+        if (window->id != 0 && window->visible && !window->minimized && !window->behind_desktop &&
+            reach_window_tracking_window_on_every_workspace(window))
+        {
+            out_windows[window_count++] = window->id;
+        }
     }
     return window_count;
 }
@@ -155,7 +178,7 @@ size_t reach_window_tracking_collect_parked(const reach_window_tracking *service
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized || !window->behind_desktop ||
-            (window->topmost && !window->fullscreen_game))
+            reach_window_tracking_window_on_every_workspace(window))
         {
             continue;
         }
@@ -183,7 +206,7 @@ size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized ||
-            (window->topmost && !window->fullscreen_game))
+            reach_window_tracking_window_on_every_workspace(window))
         {
             continue;
         }
@@ -210,7 +233,7 @@ size_t reach_window_tracking_collect_parkable_outside(const reach_window_trackin
     {
         const reach_window_snapshot *window = &service->open_windows[index];
         if (window->id == 0 || !window->visible || window->minimized || window->behind_desktop ||
-            (window->topmost && !window->fullscreen_game))
+            reach_window_tracking_window_on_every_workspace(window))
         {
             continue;
         }
@@ -511,6 +534,20 @@ reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tra
         return service->workspace_ids[index];
     }
     return service->active_workspace;
+}
+
+int32_t reach_window_tracking_window_on_every_workspace(const reach_window_snapshot *window)
+{
+    return window != nullptr && window->topmost && !window->fullscreen_game;
+}
+
+int32_t reach_window_tracking_window_in_active_workspace(const reach_window_tracking *service,
+                                                         const reach_window_snapshot *window)
+{
+    return window != nullptr && service != nullptr &&
+           (reach_window_tracking_window_on_every_workspace(window) ||
+            reach_window_tracking_window_workspace(service, window->id) ==
+                service->active_workspace);
 }
 
 size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
@@ -875,11 +912,7 @@ static int32_t reach_window_tracking_foreground_candidate(const reach_window_tra
     {
         return 0;
     }
-    if (window->topmost && !window->fullscreen_game)
-    {
-        return 1;
-    }
-    return reach_window_tracking_window_workspace(service, window->id) == service->active_workspace;
+    return reach_window_tracking_window_in_active_workspace(service, window);
 }
 
 reach_result reach_window_tracking_refresh(reach_window_tracking *service,
