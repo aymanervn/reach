@@ -491,12 +491,14 @@ static int32_t reach_widgets_desktop_wants_pointer_move(const void *capsule)
     return 0;
 }
 
-static int32_t reach_widgets_index_at(const reach_widgets *widgets, float x, float y, double now)
+static int32_t reach_widgets_index_at(const reach_widgets *widgets, float x, float y, double now,
+                                      bool settled = false)
 {
     for (int32_t index = REACH_MAX_DESKTOP_WIDGETS - 1; index >= 0; --index)
     {
-        if ((widgets->enabled_mask & (1u << index)) != 0 &&
-            reach_rect_contains(reach_widgets_card_at(widgets, index, now), x, y))
+        const auto card =
+            settled ? widgets->cards[index] : reach_widgets_card_at(widgets, index, now);
+        if ((widgets->enabled_mask & (1u << index)) != 0 && reach_rect_contains(card, x, y))
         {
             return index;
         }
@@ -719,7 +721,7 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         widgets->drag_preview_deadline = 0;
         reach_widgets_set_hovered(
             widgets, event->kind == REACH_POINTER_EVENT_UP
-                         ? reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds())
+                         ? reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds(), true)
                          : -1);
         out->relayout = widgets->layout_dirty;
         out->handled = 1;
