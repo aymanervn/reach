@@ -2133,7 +2133,7 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
             REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
     const reach_rect_f32 window = {center.x + (square ? 4.0f : 12.0f) * unit,
                                    center.y - 9.0f * unit, 30.0f * unit, 18.0f * unit};
-    reach_widgets_rect(commands, window, 6.0f * unit, theme->surface.base);
+    reach_widgets_rect(commands, window, 6.0f * unit, theme->accent.tint);
     wchar_t day[4] = {};
     swprintf_s(day, L"%d", widgets->clock_snapshot.day);
     reach_widgets_text(commands, window, reinterpret_cast<const uint16_t *>(day),
