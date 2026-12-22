@@ -61,7 +61,7 @@ Open items only.
 - Idle Watch wakes every 30 s to sample input idle time (`REACH_IDLE_WATCH_POLL_MILLISECONDS` in `idle_watch.cpp`): polling without an approved exception.
 - On the UI thread: power commands and the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
-- Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1120-1238`).
+- Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1330-1456`).
 - Consumers that read `.to` on composed motions need review.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
 

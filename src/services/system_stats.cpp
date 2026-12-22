@@ -50,6 +50,8 @@ static int32_t reach_system_stats_snapshot_differs(const reach_system_stats_snap
                                                    const reach_system_stats_snapshot *b)
 {
     return a->gpu_available != b->gpu_available ||
+           a->dedicated_gpu_present != b->dedicated_gpu_present ||
+           a->gpu_integrated != b->gpu_integrated ||
            (int32_t)a->gpu_percent != (int32_t)b->gpu_percent ||
            a->gpu_temperature_available != b->gpu_temperature_available ||
            a->gpu_temperature_c != b->gpu_temperature_c || a->cpu_clock_mhz != b->cpu_clock_mhz ||
@@ -153,6 +155,8 @@ static void reach_system_stats_thread_main(reach_system_stats *service)
             reach_system_stats_percent(sample.vram_used_bytes, sample.vram_total_bytes);
         next.gpu_temperature_c = sample.gpu_temperature_c;
         next.gpu_available = sample.gpu_available;
+        next.dedicated_gpu_present = sample.dedicated_gpu_present;
+        next.gpu_integrated = sample.gpu_integrated;
         next.gpu_temperature_available = sample.gpu_temperature_available;
         int32_t differs = reach_system_stats_snapshot_differs(&next, &published);
         published = next;

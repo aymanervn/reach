@@ -8,6 +8,8 @@
 #include <winternl.h>
 #include <d3dkmthk.h>
 #include <dxgi1_4.h>
+#include <initguid.h>
+#include <dxcore.h>
 #include <wrl/client.h>
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -21,6 +23,7 @@
 #include <vector>
 
 #pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "dxcore.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "iphlpapi.lib")
@@ -32,6 +35,9 @@ struct reach_system_stats_source
     PDH_HCOUNTER gpu_engine;
     PDH_HCOUNTER gpu_memory;
     Microsoft::WRL::ComPtr<IDXGIFactory4> dxgi_factory;
+    Microsoft::WRL::ComPtr<IDXCoreAdapterFactory> adapter_factory;
+    Microsoft::WRL::ComPtr<IDXCoreAdapterList> adapters;
+    bool dedicated_gpu_present;
     PDH_HCOUNTER cpu_frequency;
     bool monitor_probe_attempted;
     uint32_t memory_speed_mt_s;
@@ -289,6 +295,46 @@ static void reach_system_stats_sample_vram(reach_system_stats_source *source, LU
     }
 }
 
+static bool reach_system_stats_adapter_flag(IDXCoreAdapter *adapter, DXCoreAdapterProperty property)
+{
+    bool value = false;
+    return adapter->IsPropertySupported(property) &&
+           SUCCEEDED(adapter->GetProperty(property, &value)) && value;
+}
+
+static void reach_system_stats_sample_gpu_kind(reach_system_stats_source *source,
+                                               reach_system_stats_sample *sample)
+{
+    if (source->adapter_factory == nullptr &&
+        FAILED(DXCoreCreateAdapterFactory(
+            IID_PPV_ARGS(source->adapter_factory.ReleaseAndGetAddressOf()))))
+    {
+        return;
+    }
+    if (source->adapters == nullptr || source->adapters->IsStale())
+    {
+        source->dedicated_gpu_present = false;
+        const GUID graphics[] = {DXCORE_ADAPTER_ATTRIBUTE_D3D11_GRAPHICS};
+        if (FAILED(source->adapter_factory->CreateAdapterList(
+                1, graphics, IID_PPV_ARGS(source->adapters.ReleaseAndGetAddressOf()))))
+        {
+            return;
+        }
+        for (uint32_t index = 0; index < source->adapters->GetAdapterCount(); ++index)
+        {
+            Microsoft::WRL::ComPtr<IDXCoreAdapter> adapter;
+            if (SUCCEEDED(source->adapters->GetAdapter(index, IID_PPV_ARGS(&adapter))) &&
+                reach_system_stats_adapter_flag(adapter.Get(), DXCoreAdapterProperty::IsHardware) &&
+                !reach_system_stats_adapter_flag(adapter.Get(),
+                                                 DXCoreAdapterProperty::IsIntegrated))
+            {
+                source->dedicated_gpu_present = true;
+            }
+        }
+    }
+    sample->dedicated_gpu_present = source->dedicated_gpu_present ? 1 : 0;
+}
+
 static void reach_system_stats_sample_gpu_temperature(LUID luid, UINT physical,
                                                       reach_system_stats_sample *sample);
 
@@ -330,6 +376,15 @@ static void reach_system_stats_sample_gpu_engines(reach_system_stats_source *sou
         {
             const LUID luid = {low, (LONG)high};
             reach_system_stats_sample_vram(source, luid, out_sample);
+            Microsoft::WRL::ComPtr<IDXCoreAdapter> adapter;
+            if (source->adapter_factory != nullptr &&
+                SUCCEEDED(source->adapter_factory->GetAdapterByLuid(luid, IID_PPV_ARGS(&adapter))))
+            {
+                out_sample->gpu_integrated = reach_system_stats_adapter_flag(
+                                                 adapter.Get(), DXCoreAdapterProperty::IsIntegrated)
+                                                 ? 1
+                                                 : 0;
+            }
             reach_system_stats_sample_gpu_temperature(luid, physical, out_sample);
         }
         const size_t engine_offset = identity.find(L"_eng_");
@@ -463,6 +518,7 @@ static void reach_system_stats_sample_monitor(reach_system_stats_source *source,
     }
 
     out_sample->memory_speed_mt_s = source->memory_speed_mt_s;
+    reach_system_stats_sample_gpu_kind(source, out_sample);
     if (source->monitor_query != nullptr &&
         PdhCollectQueryData(source->monitor_query) == ERROR_SUCCESS)
     {

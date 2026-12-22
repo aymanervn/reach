@@ -1029,19 +1029,23 @@ int32_t reach_widgets_set_stats(reach_widgets *widgets, const reach_system_stats
         return 0;
     }
     const auto &previous = widgets->stats_snapshot;
-    const bool changed = previous.valid != stats->valid ||
-                         previous.cpu_percent != stats->cpu_percent ||
-                         previous.memory_percent != stats->memory_percent ||
-                         previous.cpu_clock_mhz != stats->cpu_clock_mhz ||
-                         previous.memory_speed_mt_s != stats->memory_speed_mt_s ||
-                         previous.gpu_available != stats->gpu_available ||
-                         previous.gpu_percent != stats->gpu_percent ||
-                         previous.gpu_clock_mhz != stats->gpu_clock_mhz ||
-                         previous.gpu_clock_max_mhz != stats->gpu_clock_max_mhz ||
-                         previous.gpu_temperature_available != stats->gpu_temperature_available ||
-                         previous.gpu_temperature_c != stats->gpu_temperature_c ||
-                         previous.vram_available != stats->vram_available ||
-                         previous.vram_percent != stats->vram_percent;
+    const bool changed =
+        previous.valid != stats->valid || previous.cpu_percent != stats->cpu_percent ||
+        previous.memory_percent != stats->memory_percent ||
+        previous.cpu_clock_mhz != stats->cpu_clock_mhz ||
+        previous.memory_speed_mt_s != stats->memory_speed_mt_s ||
+        previous.gpu_available != stats->gpu_available ||
+        previous.gpu_percent != stats->gpu_percent ||
+        previous.gpu_clock_mhz != stats->gpu_clock_mhz ||
+        previous.gpu_clock_max_mhz != stats->gpu_clock_max_mhz ||
+        previous.gpu_temperature_available != stats->gpu_temperature_available ||
+        previous.gpu_temperature_c != stats->gpu_temperature_c ||
+        previous.vram_available != stats->vram_available ||
+        previous.vram_percent != stats->vram_percent ||
+        previous.dedicated_gpu_present != stats->dedicated_gpu_present ||
+        previous.gpu_integrated != stats->gpu_integrated ||
+        previous.network_received_bytes_per_second != stats->network_received_bytes_per_second ||
+        previous.network_sent_bytes_per_second != stats->network_sent_bytes_per_second;
     if (changed)
     {
         widgets->stats_snapshot = *stats;
@@ -1451,10 +1455,136 @@ static void reach_widgets_section_header(reach_render_command_buffer *commands,
     }
 }
 
+static void reach_widgets_format_rate(wchar_t (&text)[24], const wchar_t *arrow,
+                                      uint64_t bytes_per_second, bool available)
+{
+    static const wchar_t *const units[] = {L"KB/s", L"MB/s", L"GB/s"};
+    if (!available)
+    {
+        swprintf_s(text, L"%ls —", arrow);
+        return;
+    }
+    double value = (double)bytes_per_second / 1024.0;
+    size_t unit = 0;
+    while (value >= 999.5 && unit + 1 < std::size(units))
+    {
+        value /= 1024.0;
+        ++unit;
+    }
+    swprintf_s(text, unit == 0 ? L"%ls %.0f %ls" : L"%ls %.1f %ls", arrow, value, units[unit]);
+}
+
+static void reach_widgets_system_compact_render(reach_render_command_buffer *commands,
+                                                const reach_theme *theme, reach_rect_f32 card,
+                                                float scale,
+                                                const reach_system_stats_snapshot &stats,
+                                                const reach_text_measure_port *text_measure)
+{
+    struct meter_row
+    {
+        const wchar_t *label;
+        float percent;
+        bool available;
+        wchar_t detail[24];
+    };
+    const bool dedicated = stats.dedicated_gpu_present != 0;
+    const bool has_temperature =
+        stats.gpu_temperature_available && std::isfinite(stats.gpu_temperature_c);
+    meter_row rows[4] = {
+        {L"CPU", stats.cpu_percent, stats.valid != 0, {}},
+        {L"RAM", stats.memory_percent, stats.valid != 0, {}},
+        {L"GPU", stats.gpu_percent, stats.gpu_available != 0, {}},
+        {L"VRAM", stats.vram_percent, stats.vram_available != 0 && stats.gpu_integrated == 0, {}},
+    };
+    const size_t row_count = dedicated ? 4 : 3;
+    reach_widgets_format_speed(rows[0].detail, stats.cpu_clock_mhz, false);
+    reach_widgets_format_speed(rows[1].detail, stats.memory_speed_mt_s, true);
+    const bool show_temperature = has_temperature && (dedicated || stats.gpu_clock_mhz == 0);
+    if (show_temperature)
+    {
+        swprintf_s(rows[2].detail, L"%.0f°C", stats.gpu_temperature_c);
+        reach_widgets_format_speed(rows[3].detail, stats.gpu_clock_mhz, false);
+    }
+    else
+    {
+        reach_widgets_format_speed(rows[2].detail, stats.gpu_clock_mhz, false);
+    }
+
+    const float text_size = REACH_TEXT_SIZE_SMALL * scale;
+    const auto text_width = [&](const wchar_t *text, int32_t weight)
+    {
+        return std::ceil(reach_text_width_or_estimate(text_measure,
+                                                      reinterpret_cast<const uint16_t *>(text),
+                                                      text_size, weight, 0.65f)) +
+               scale;
+    };
+    const float inset = 16.0f * scale;
+    const float gap = 10.0f * scale;
+    const float left = card.x + inset;
+    const float right = card.x + card.width - inset;
+    const float label_width = text_width(L"VRAM", REACH_TEXT_WEIGHT_SEMIBOLD);
+    const float percent_width = text_width(L"100%", REACH_TEXT_WEIGHT_SEMIBOLD);
+    float detail_width = 0.0f;
+    for (size_t index = 0; index < row_count; ++index)
+    {
+        detail_width =
+            std::max(detail_width, text_width(rows[index].detail, REACH_TEXT_WEIGHT_NORMAL));
+    }
+
+    const float row_height = 22.0f * scale;
+    const float margin = 14.0f * scale;
+    const float row_step = (card.height - 2.0f * margin - row_height) / (float)row_count;
+    float y = card.y + margin;
+    for (size_t index = 0; index < row_count; ++index)
+    {
+        const auto &row = rows[index];
+        wchar_t percent[16] = L"—";
+        if (row.available)
+        {
+            swprintf_s(percent, L"%.0f%%", row.percent);
+        }
+        const float percent_x = left + label_width + gap;
+        const float track_x = percent_x + percent_width + gap;
+        const float detail_x = right - detail_width;
+        reach_widgets_text(commands, {left, y, label_width, row_height},
+                           reinterpret_cast<const uint16_t *>(row.label), text_size,
+                           REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary);
+        reach_widgets_text(commands, {percent_x, y, percent_width, row_height},
+                           reinterpret_cast<const uint16_t *>(percent), text_size,
+                           REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
+                           REACH_TEXT_ALIGNMENT_TRAILING);
+        reach_widgets_segments(commands, theme,
+                               {track_x, y, std::max(0.0f, detail_x - gap - track_x), row_height},
+                               row.percent, scale, row.available);
+        reach_widgets_text(commands, {detail_x, y, detail_width, row_height},
+                           reinterpret_cast<const uint16_t *>(row.detail), text_size,
+                           REACH_TEXT_WEIGHT_NORMAL, theme->text.secondary,
+                           REACH_TEXT_ALIGNMENT_TRAILING);
+        y += row_step;
+    }
+
+    wchar_t download[24] = {};
+    wchar_t upload[24] = {};
+    reach_widgets_format_rate(download, L"↓", stats.network_received_bytes_per_second,
+                              stats.valid != 0);
+    reach_widgets_format_rate(upload, L"↑", stats.network_sent_bytes_per_second, stats.valid != 0);
+    const float rate_width = text_width(L"↓ 999.9 MB/s", REACH_TEXT_WEIGHT_SEMIBOLD);
+    reach_widgets_text(
+        commands, {left, y, text_width(L"Network", REACH_TEXT_WEIGHT_SEMIBOLD), row_height},
+        (const uint16_t *)u"Network", text_size, REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary);
+    reach_widgets_text(commands, {right - 2.0f * rate_width - gap, y, rate_width, row_height},
+                       reinterpret_cast<const uint16_t *>(download), text_size,
+                       REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
+                       REACH_TEXT_ALIGNMENT_TRAILING);
+    reach_widgets_text(commands, {right - rate_width, y, rate_width, row_height},
+                       reinterpret_cast<const uint16_t *>(upload), text_size,
+                       REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
+                       REACH_TEXT_ALIGNMENT_TRAILING);
+}
+
 static void reach_widgets_system_render(reach_render_command_buffer *commands,
                                         const reach_theme *theme, const reach_widget_chrome &chrome,
-                                        reach_widget_size size, float scale,
-                                        const reach_system_stats_snapshot &stats,
+                                        float scale, const reach_system_stats_snapshot &stats,
                                         const reach_text_measure_port *text_measure)
 {
     reach_widgets_title(commands, theme, chrome.header,
@@ -1476,18 +1606,6 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
     clock_width = std::ceil(clock_width) + scale;
 
     const float row_height = 22.0f * scale;
-    if (size == REACH_WIDGET_SIZE_MEDIUM)
-    {
-        const float row_step = (chrome.body.height - row_height) / 2.0f;
-        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y, L"CPU", stats.cpu_percent,
-                            scale, stats.valid != 0, speeds[0], clock_width);
-        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y + row_step, L"RAM",
-                            stats.memory_percent, scale, stats.valid != 0, speeds[1], clock_width);
-        reach_widgets_meter(commands, theme, chrome.body, chrome.body.y + 2.0f * row_step, L"GPU",
-                            stats.gpu_percent, scale, stats.gpu_available != 0, nullptr,
-                            clock_width);
-        return;
-    }
     const float before_section = 5.0f * scale;
     const float after_section = 4.0f * scale;
     const float row_gap = (chrome.body.height - row_height - before_section - after_section) / 5.0f;
@@ -1754,7 +1872,13 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     }
     else if (index == REACH_WIDGET_SYSTEM)
     {
-        reach_widgets_system_render(commands, actual, chrome, size, scale, widgets->stats_snapshot,
+        if (size == REACH_WIDGET_SIZE_MEDIUM)
+        {
+            reach_widgets_system_compact_render(commands, actual, card, scale,
+                                                widgets->stats_snapshot, text_measure);
+            return;
+        }
+        reach_widgets_system_render(commands, actual, chrome, scale, widgets->stats_snapshot,
                                     text_measure);
         return;
     }
