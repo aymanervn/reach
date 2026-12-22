@@ -14,6 +14,7 @@
 
 - Reach replaces the desktop with a simpler model; keep Explorer behavior only where it serves that model.
 - Dock, Switcher and Stage share app activation. Dock keeps its foreground-minimize toggle using the actual foreground, including owned dialogs; remembered focus serves Switcher and returning from Reach surfaces.
+- Clicking a Dock app with a window asking for attention activates that window, even on another workspace, before any other window choice or the minimize toggle (`reach_dock_attention_window`).
 - The latest pending app selection wins. Close, minimize and snap requests are not selections.
 - Preserve verified native activation workarounds until evidence supports removing them.
 - Surfaces take pointer input while presented (`reach_host_surface_presented`); capture and outside-press dismissal apply only while open.

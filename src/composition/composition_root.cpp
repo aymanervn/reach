@@ -210,6 +210,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         result = reach_windows_create_foreground_watcher(&dependencies.foreground_watcher);
     }
+    if (result == REACH_OK &&
+        reach_windows_create_attention_watcher(&dependencies.attention_watcher) != REACH_OK)
+    {
+        dependencies.attention_watcher = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_host_create_with_dependencies(desc, &dependencies, &app->host);
@@ -251,6 +256,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.window_manager.ops.destroy != nullptr)
         {
             dependencies.window_manager.ops.destroy(dependencies.window_manager.manager);
+        }
+        if (dependencies.attention_watcher.ops.destroy != nullptr)
+        {
+            dependencies.attention_watcher.ops.destroy(dependencies.attention_watcher.watcher);
         }
         if (dependencies.foreground_watcher.ops.destroy != nullptr)
         {

@@ -2,6 +2,7 @@
 
 #include "dock_common_state.h"
 
+#include "dock_attention.h"
 #include "dock_common.h"
 #include "dock_metrics.h"
 #include "reach/features/common/icon_feedback.h"
@@ -163,8 +164,12 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
             group.bounds.height += overhang;
         }
         group.x = input->item_motion[index];
-        if (input->item_hop != nullptr)
-            group.y = input->item_hop[index];
+        if (input->item_hop != nullptr && input->item_hop[index].generation != 0)
+        {
+            const float hop_height = reach_dock_attention_hop_height(
+                theme, layout, input->dpi_scale, layout->app_slots[index]);
+            group.y = reach_motion_affine(&input->item_hop[index], -hop_height, 0.0f);
+        }
         reach_render_command_buffer_begin_group(commands, &group);
     }
     if (reveal < 1.0f)

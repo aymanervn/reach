@@ -22,10 +22,9 @@ struct reach_dock_metrics
 
     double hover_reveal_delay_seconds;
     double resize_edge_dwell_seconds;
-    double attention_peek_linger_seconds;
+    double attention_hold_linger_seconds;
     double attention_hidden_hop_delay_seconds;
-    double attention_bounce_rise_seconds;
-    double attention_bounce_fall_ratio;
+    double attention_bounce_seconds;
     double attention_bounce_rest_seconds;
     reach_motion_spec attention_hop_settle;
 };
@@ -53,10 +52,9 @@ static constexpr reach_dock_metrics reach_dock_make_metrics()
 
     metrics.hover_reveal_delay_seconds = 0.2;
     metrics.resize_edge_dwell_seconds = 0.2;
-    metrics.attention_peek_linger_seconds = 1.0;
+    metrics.attention_hold_linger_seconds = 1.0;
     metrics.attention_hidden_hop_delay_seconds = 0.1;
-    metrics.attention_bounce_rise_seconds = 0.26;
-    metrics.attention_bounce_fall_ratio = 0.72;
+    metrics.attention_bounce_seconds = 0.45;
     metrics.attention_bounce_rest_seconds = 0.2;
     metrics.attention_hop_settle.easing = REACH_EASING_SPRING;
     metrics.attention_hop_settle.response_seconds = 0.25f;

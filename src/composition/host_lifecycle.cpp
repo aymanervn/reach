@@ -29,6 +29,18 @@ static void reach_host_on_foreground_changed(void *user)
     reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_FOREGROUND_CHANGED);
 }
 
+static void reach_host_on_window_attention(void *user, reach_window_id window,
+                                           reach_window_id root_owner)
+{
+    REACH_ASSERT_UI_THREAD();
+    reach_host *host = static_cast<reach_host *>(user);
+    if (reach_window_tracking_note_attention(host->window_tracking, window, root_owner) &&
+        !reach_host_game_mode_enabled(host))
+    {
+        reach_host_request_update(host);
+    }
+}
+
 static void reach_host_on_system_status_ready_any_thread(void *user)
 {
     reach_host_post_feature_work_ready(static_cast<reach_host *>(user));
@@ -276,6 +288,10 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
             (void)window.ops.set_event_callback(window.window, nullptr, nullptr);
         }
     }
+    if (started.attention_watcher && host->attention_watcher.ops.stop != nullptr)
+    {
+        (void)host->attention_watcher.ops.stop(host->attention_watcher.watcher);
+    }
     if (started.foreground_watcher && host->foreground_watcher.ops.stop != nullptr)
     {
         (void)host->foreground_watcher.ops.stop(host->foreground_watcher.watcher);
@@ -333,6 +349,10 @@ static void reach_host_cleanup(reach_host *host)
     }
     reach_window_tracking_destroy(host->window_tracking);
     host->window_tracking = nullptr;
+    if (host->attention_watcher.ops.destroy != nullptr)
+    {
+        host->attention_watcher.ops.destroy(host->attention_watcher.watcher);
+    }
     if (host->foreground_watcher.ops.destroy != nullptr)
     {
         host->foreground_watcher.ops.destroy(host->foreground_watcher.watcher);
@@ -459,6 +479,7 @@ static void reach_host_cleanup(reach_host *host)
     host->window_manager = {};
     host->application_resolver = {};
     host->foreground_watcher = {};
+    host->attention_watcher = {};
     host->config_store = {};
     host->tray_service = nullptr;
     host->search_provider = {};
@@ -540,6 +561,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->window_manager = dependencies->window_manager;
     host->application_resolver = dependencies->application_resolver;
     host->foreground_watcher = dependencies->foreground_watcher;
+    host->attention_watcher = dependencies->attention_watcher;
     host->window_tracking = nullptr;
     if (reach_window_tracking_create(host->window_manager, &host->window_tracking) != REACH_OK)
     {
@@ -906,6 +928,12 @@ static reach_result reach_host_start_runtime(reach_host *host)
         host->started_ports.foreground_watcher =
             host->foreground_watcher.ops.start(host->foreground_watcher.watcher,
                                                reach_host_on_foreground_changed, host) == REACH_OK;
+    }
+    if (host->attention_watcher.ops.start != nullptr)
+    {
+        host->started_ports.attention_watcher =
+            host->attention_watcher.ops.start(host->attention_watcher.watcher,
+                                              reach_host_on_window_attention, host) == REACH_OK;
     }
 
     for (size_t index = 0; index < host->surface_count; ++index)

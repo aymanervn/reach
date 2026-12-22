@@ -221,7 +221,6 @@ extern "C"
                                   const reach_dock_layout *old_layout,
                                   reach_dock_layout *out_layout);
     int32_t reach_dock_take_items_changed(reach_dock *dock);
-    int32_t reach_dock_take_attention_changed(reach_dock *dock);
     int32_t reach_dock_slots_animating(const reach_dock *dock);
 
     void reach_dock_apply_config(reach_dock *dock, float height, int32_t size);

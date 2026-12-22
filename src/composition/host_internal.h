@@ -476,6 +476,7 @@ struct reach_host_started_ports
 {
     bool window_manager;
     bool foreground_watcher;
+    bool attention_watcher;
     bool system_controls;
     bool audio_volume;
     bool input_language;
@@ -722,6 +723,7 @@ struct reach_host
     reach_input_language_service *input_language;
     reach_window_manager_port window_manager;
     reach_foreground_watcher_port foreground_watcher;
+    reach_attention_watcher_port attention_watcher;
     reach_config_store_port config_store;
     reach_tray_service *tray_service;
     reach_search_provider_port search_provider;

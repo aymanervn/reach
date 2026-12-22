@@ -38,6 +38,7 @@ extern "C"
         int32_t force_shown;
         int32_t force_hidden;
         int32_t hold_open;
+        int32_t hold_shown;
         uintptr_t excluded_window;
         float reveal_span_inset;
         reach_motion_spec reveal;

@@ -219,6 +219,7 @@ add_library(reach_features STATIC
     src/features/context_menu/window_preview_animation.cpp
     src/features/context_menu/window_preview_render.cpp
     src/features/common/window_preview/window_preview_layout.cpp
+    src/features/dock/dock_attention.cpp
     src/features/dock/dock_feature.cpp
     src/features/dock/dock_interaction.cpp
     src/features/dock/dock_model.cpp
@@ -345,6 +346,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/wallpaper_luminance_win32.cpp
     src/adapters/windows/screen_hotspot_win32.cpp
     src/adapters/windows/surface_stack_win32.cpp
+    src/adapters/windows/attention_watcher_win32.cpp
     src/adapters/windows/foreground_watcher_win32.cpp
     src/adapters/windows/monitor_win32.cpp
     src/adapters/windows/startup_apps_win32.cpp

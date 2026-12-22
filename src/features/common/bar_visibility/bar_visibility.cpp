@@ -209,7 +209,7 @@ reach_bar_visibility_result reach_bar_update_visibility(reach_bar_visibility_sta
         state->reveal_session_active = 0;
         target_hidden = 1;
     }
-    else if (!request->can_hide)
+    else if (!request->can_hide || request->hold_shown)
     {
         state->reveal_session_active = 0;
         target_hidden = 0;
@@ -276,11 +276,12 @@ reach_bar_visibility_result reach_bar_update_visibility(reach_bar_visibility_sta
     result.hover_revealed =
         state->reveal_session_active && (pointer_in_bridge || pointer_over_bar) ? 1 : 0;
     result.reveal_edge_shown = reveal_edge_shown;
-    result.pointer_observation_active =
-        request->can_hide && !request->force_shown && !request->force_hidden &&
-                !request->pointer_sequence_active && !request->hold_open && !target_hidden
-            ? 1
-            : 0;
+    result.pointer_observation_active = request->can_hide && !request->force_shown &&
+                                                !request->force_hidden && !request->hold_shown &&
+                                                !request->pointer_sequence_active &&
+                                                !request->hold_open && !target_hidden
+                                            ? 1
+                                            : 0;
     if (result.pointer_observation_active)
     {
         float left = current_bounds.x < bridge_bounds.x ? current_bounds.x : bridge_bounds.x;

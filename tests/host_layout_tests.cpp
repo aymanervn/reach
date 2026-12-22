@@ -2583,7 +2583,7 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
     (void)reach_window_tracking_refresh(dock_windows, nullptr);
     size_t dock_attention_count = 0;
     for (size_t index = 0; index < REACH_MAX_DOCK_RUNNING_APPS; ++index)
-        dock_attention_count += reach_window_tracking_note_attention(dock_windows, 9000 + index);
+        dock_attention_count += reach_window_tracking_note_attention(dock_windows, 9000 + index, 0);
     expect_true(dock_attention_count == REACH_MAX_DOCK_RUNNING_APPS,
                 "every running Dock window asks for attention");
     reach_dock_attach_services(dock, nullptr, dock_windows);

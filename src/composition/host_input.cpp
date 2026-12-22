@@ -24,8 +24,7 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_APP_SWITCH_BEGIN || type == REACH_UI_EVENT_APP_SWITCH_NEXT ||
            type == REACH_UI_EVENT_APP_SWITCH_PREVIOUS || type == REACH_UI_EVENT_APP_SWITCH_COMMIT ||
            type == REACH_UI_EVENT_APP_SWITCH_CANCEL || type == REACH_UI_EVENT_WORKSPACE_NEXT ||
-           type == REACH_UI_EVENT_WORKSPACE_PREVIOUS ||
-           type == REACH_UI_EVENT_FILE_OPEN_REQUESTED || type == REACH_UI_EVENT_WINDOW_ATTENTION;
+           type == REACH_UI_EVENT_WORKSPACE_PREVIOUS || type == REACH_UI_EVENT_FILE_OPEN_REQUESTED;
 }
 
 static int32_t reach_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
@@ -1084,15 +1083,6 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
             host->pointer_region_route(host, event->id, &pointer);
         }
         reach_host_request_bar_visibility_update(host);
-        return REACH_OK;
-    }
-
-    if (event->type == REACH_UI_EVENT_WINDOW_ATTENTION)
-    {
-        if (reach_window_tracking_note_attention(host->window_tracking, event->window))
-        {
-            reach_host_notify_windows_changed(host);
-        }
         return REACH_OK;
     }
 
