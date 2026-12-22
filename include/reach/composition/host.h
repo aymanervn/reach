@@ -36,6 +36,7 @@
 #include "reach/ports/screen_hotspot.h"
 #include "reach/ports/surface_stack.h"
 #include "reach/ports/desktop_host.h"
+#include "reach/ports/attention_watcher.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/file_handlers.h"
@@ -74,6 +75,7 @@ extern "C"
         reach_monitor_port monitors;
         reach_window_manager_port window_manager;
         reach_foreground_watcher_port foreground_watcher;
+        reach_attention_watcher_port attention_watcher;
         reach_config_store_port config_store;
         reach_tray_provider_port tray_provider;
         reach_recycle_bin_port recycle_bin;

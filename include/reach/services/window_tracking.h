@@ -102,6 +102,11 @@ extern "C"
     int32_t reach_window_tracking_window_is_foreground(const reach_window_tracking *service,
                                                        uintptr_t window);
     uintptr_t reach_window_tracking_foreground(const reach_window_tracking *service);
+    int32_t reach_window_tracking_note_attention(reach_window_tracking *service, uintptr_t window,
+                                                 uintptr_t root_owner);
+    uint32_t reach_window_tracking_attention_request(const reach_window_tracking *service,
+                                                     uintptr_t window);
+    uint32_t reach_window_tracking_attention_generation(const reach_window_tracking *service);
     const uintptr_t *reach_window_tracking_focus_history(const reach_window_tracking *service);
     size_t reach_window_tracking_focus_history_count(const reach_window_tracking *service);
 

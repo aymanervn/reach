@@ -2581,6 +2581,11 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
     expect_true(reach_window_tracking_create(dock_port, &dock_windows) == REACH_OK,
                 "the Dock has the maximum running window count");
     (void)reach_window_tracking_refresh(dock_windows, nullptr);
+    size_t dock_attention_count = 0;
+    for (size_t index = 0; index < REACH_MAX_DOCK_RUNNING_APPS; ++index)
+        dock_attention_count += reach_window_tracking_note_attention(dock_windows, 9000 + index, 0);
+    expect_true(dock_attention_count == REACH_MAX_DOCK_RUNNING_APPS,
+                "every running Dock window asks for attention");
     reach_dock_attach_services(dock, nullptr, dock_windows);
     reach_dock_apply_pinned_apps(dock, pins, REACH_MAX_PINNED_APPS);
     reach_dock_set_recycle_bin_shown(dock, 1);

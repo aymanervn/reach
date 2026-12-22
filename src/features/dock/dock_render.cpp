@@ -2,17 +2,20 @@
 
 #include "dock_common_state.h"
 
+#include "dock_attention.h"
 #include "dock_common.h"
 #include "dock_metrics.h"
 #include "reach/features/common/icon_feedback.h"
 #include "reach/features/common/ui_controls.h"
 
 static const uint64_t REACH_DOCK_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
+static const uint64_t REACH_DOCK_INDICATOR_GROUP_ID = UINT64_C(0x2000000000000000);
 static const uint64_t REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID = UINT64_C(0x4000000000000001);
 #include "reach/core/typography.h"
 
-static_assert(REACH_MAX_DOCK_ITEMS + 128 <= REACH_MAX_RENDER_GROUPS,
-              "the render group budget covers every dock item with room for its chrome");
+static_assert(
+    REACH_MAX_DOCK_ITEMS * 2 + 128 <= REACH_MAX_RENDER_GROUPS,
+    "the render group budget covers every dock item and its indicator with room for its chrome");
 
 static uint16_t reach_dock_item_fallback_initial(const reach_dock_item_model *item)
 {
@@ -106,6 +109,21 @@ static void reach_dock_push_running_indicator(const reach_dock_render_input *inp
                          color, indicator_size * 0.5f);
 }
 
+static void reach_dock_push_attention_badge(const reach_dock_render_input *input,
+                                            reach_render_command_buffer *commands,
+                                            reach_rect_f32 icon_box)
+{
+    const reach_dock_metrics &metrics = reach_dock_metrics_values;
+    const float content_scale =
+        input->layout->content_scale > 0.0f ? input->layout->content_scale : 1.0f;
+    const float size = metrics.attention_badge_size * content_scale;
+    const float overhang = metrics.attention_badge_overhang * content_scale;
+    reach_dock_push_rect(commands,
+                         reach_dock_rect(icon_box.x + icon_box.width - size + overhang,
+                                         icon_box.y - overhang, size, size),
+                         input->theme->danger, size * 0.5f);
+}
+
 static void reach_dock_push_item(const reach_dock_render_input *input,
                                  reach_render_command_buffer *commands, size_t index,
                                  float icon_box_size, float icon_box_radius)
@@ -137,7 +155,21 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         group.id = input->model->items[index].key;
         group.bounds = icon_box;
         group.bounds.height = layout->bounds.height - icon_box.y;
+        if (input->item_attention != nullptr && input->item_attention[index])
+        {
+            const float overhang =
+                reach_dock_metrics_values.attention_badge_overhang * layout->content_scale;
+            group.bounds.y -= overhang;
+            group.bounds.width += overhang;
+            group.bounds.height += overhang;
+        }
         group.x = input->item_motion[index];
+        if (input->item_hop != nullptr && input->item_hop[index].generation != 0)
+        {
+            const float hop_height = reach_dock_attention_hop_height(
+                theme, layout, input->dpi_scale, layout->app_slots[index]);
+            group.y = reach_motion_affine(&input->item_hop[index], -hop_height, 0.0f);
+        }
         reach_render_command_buffer_begin_group(commands, &group);
     }
     if (reveal < 1.0f)
@@ -177,6 +209,16 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
 
     if (reveal >= 1.0f)
     {
+        if (input->item_attention != nullptr && input->item_attention[index])
+            reach_dock_push_attention_badge(input, commands, icon_box);
+        if (group.y.generation != 0)
+        {
+            reach_render_group indicator = group;
+            indicator.id |= REACH_DOCK_INDICATOR_GROUP_ID;
+            indicator.y = {};
+            reach_render_command_buffer_end_group(commands);
+            reach_render_command_buffer_begin_group(commands, &indicator);
+        }
         reach_dock_push_running_indicator(input, commands, index, icon_box);
     }
 
@@ -378,6 +420,8 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     reach_dock_state *state = reach_dock_state_mut(dock);
 
     reach_motion item_motion[REACH_MAX_DOCK_ITEMS] = {};
+    reach_motion item_hop[REACH_MAX_DOCK_ITEMS] = {};
+    int32_t item_attention[REACH_MAX_DOCK_ITEMS] = {};
     float item_reveal[REACH_MAX_DOCK_ITEMS] = {};
     for (size_t index = 0; index < ctx->layout->app_slot_count && index < REACH_MAX_DOCK_ITEMS;
          ++index)
@@ -387,6 +431,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
             reach_reorder_offset(&state->item_slides[index], &state->drag.item, key,
                                  reach_dock_slot_box_x(ctx->theme, ctx->layout, index));
         item_reveal[index] = reach_dock_item_reveal(dock, index);
+        item_attention[index] = reach_dock_item_attention(dock, index, &item_hop[index]);
     }
 
     size_t dragged_render_index = reach_reorder_drag_active(&state->drag.item)
@@ -423,6 +468,8 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.render_items = render_items;
     input.render_item_count = REACH_MAX_DOCK_ITEMS;
     input.item_motion = item_motion;
+    input.item_hop = item_hop;
+    input.item_attention = item_attention;
     input.running_separator_motion = &state->running_separator_x;
     input.running_separator_reveal = &running_separator_reveal;
     input.item_reveal = item_reveal;

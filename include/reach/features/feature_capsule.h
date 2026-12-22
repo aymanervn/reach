@@ -126,6 +126,7 @@ extern "C"
         float work_area_clearance;
         reach_rect_f32 work_area_bounds;
         reach_feature_bar_reveal_policy bar_reveal_policy;
+        int32_t bar_hold_shown;
         float notch_anchor_x;
         int32_t notch_side;
         double deadline_seconds;

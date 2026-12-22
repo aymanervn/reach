@@ -96,6 +96,8 @@ extern "C"
         const reach_dock_render_item *render_items;
         size_t render_item_count;
         const reach_motion *item_motion;
+        const reach_motion *item_hop;
+        const int32_t *item_attention;
         const reach_motion *running_separator_motion;
         const float *running_separator_reveal;
 

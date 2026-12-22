@@ -27,3 +27,4 @@
 - An intentional edge reveal shows the bar above the app. The Top Bar pushes windows from its animated position (`reach_bar_reveal_ops.position_frame`) without a second animation.
 - During an interactive move or resize with the pointer inside Reach's primary monitor: both bars hide, edge reveals are suppressed, bar popups close and the manipulated window is excluded from push. Leaving restores normal policy; the end re-evaluates both bars. Reach, shell and system windows do not trigger this.
 - Reach-owned Win+Arrow snapping uses an explicit async start/completion lifecycle. Stage force-show outranks auto-hide. Game mode's immediate cut is a separate policy.
+- A bar can ask to stay shown for a while (`bar_hold_shown`), as the Dock does while an app asks for attention. The shared policy grants it except over a non-game fullscreen window; Stage force-show and window manipulation outrank it.

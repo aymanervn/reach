@@ -268,6 +268,9 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
     request.force_shown = reach_host_bar_forced_shown(host) || !request.auto_hide_active;
     request.force_hidden = host->window_manipulation.relevant;
     request.hold_open = reach_host_popup_open(host);
+    request.hold_shown =
+        geometry->bar_hold_shown &&
+        !reach_window_tracking_front_non_game_fullscreen(host->window_tracking, monitor_bounds);
     request.excluded_window = host->window_manipulation.active_window;
     request.reveal =
         reach_theme_motion_preset(host->theme != nullptr ? host->theme : reach_theme_default(),

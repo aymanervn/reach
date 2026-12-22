@@ -2,6 +2,7 @@
 
 #include "reach/core/config.h"
 
+#include "dock_attention.h"
 #include "dock_common_state.h"
 #include "dock_interaction.h"
 #include "dock_metrics.h"
@@ -33,6 +34,7 @@ struct reach_dock_slot
     int32_t lifecycle;
     int32_t kind;
     uint32_t key;
+    reach_dock_attention_slot attention;
 };
 
 static const uint32_t REACH_DOCK_RUNNING_SEPARATOR_KEY = UINT32_MAX - 1;
@@ -96,6 +98,7 @@ struct reach_dock
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
     reach_bar_trespass_cache trespass;
+    reach_dock_attention attention;
 };
 
 static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
@@ -563,6 +566,20 @@ static void reach_dock_capsule_tick(void *capsule, double, reach_feature_tick_re
             dock->resize_edge_armed = 1;
             out->relayout = 1;
         }
+        int32_t hopping = 0;
+        int32_t advanced = 0;
+        for (reach_dock_slot &slot : dock->slots)
+        {
+            advanced |= reach_dock_attention_slot_tick(&slot.attention, &dock->y_motion, now);
+            hopping |= slot.attention.hop_phase > 0;
+        }
+        const int32_t hold_ended = reach_dock_attention_tick_hold(&dock->attention, hopping, now);
+        const int32_t changed = reach_dock_attention_take_changed(&dock->attention, dock->windows);
+        if (out != nullptr)
+        {
+            out->redraw |= advanced || changed;
+            out->relayout |= hold_ended || changed;
+        }
     }
 }
 
@@ -644,10 +661,20 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     if (dock->resize_edge_dwell_deadline > 0.0 &&
         (out->deadline_seconds <= 0.0 || dock->resize_edge_dwell_deadline < out->deadline_seconds))
         out->deadline_seconds = dock->resize_edge_dwell_deadline;
+    if (dock->attention.hold_deadline > 0.0 &&
+        (out->deadline_seconds <= 0.0 || dock->attention.hold_deadline < out->deadline_seconds))
+        out->deadline_seconds = dock->attention.hold_deadline;
+    for (const reach_dock_slot &slot : dock->slots)
+    {
+        const double hop_end = reach_dock_attention_slot_deadline(&slot.attention);
+        if (hop_end > 0.0 && (out->deadline_seconds <= 0.0 || hop_end < out->deadline_seconds))
+            out->deadline_seconds = hop_end;
+    }
     out->manage_monitor_work_area = 1;
     out->reserve_monitor_work_area = !dock->auto_hide && dock->settled_bounds_valid;
     out->bar_reveal_policy =
         dock->auto_hide ? REACH_FEATURE_BAR_REVEAL_ALWAYS : REACH_FEATURE_BAR_REVEAL_FULLSCREEN;
+    out->bar_hold_shown = dock->attention.hold_deadline > 0.0;
     if (out->reserve_monitor_work_area)
     {
         float gap_below = dock->arranged_monitor_bounds.y + dock->arranged_monitor_bounds.height -
@@ -1065,7 +1092,12 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
                 uintptr_t window = item_action.window;
                 const reach_dock_item_model *item = &state->model.items[item_index];
                 reach_workspace_id active = reach_window_tracking_active_workspace(dock->windows);
-                for (size_t index = 0; index < item->instance_count; ++index)
+                const uintptr_t attention = reach_dock_attention_window(dock->windows, item);
+                if (attention != 0)
+                {
+                    window = attention;
+                }
+                for (size_t index = 0; attention == 0 && index < item->instance_count; ++index)
                 {
                     if (item->instances[index] != 0 &&
                         reach_window_tracking_window_workspace(dock->windows,
@@ -1223,6 +1255,8 @@ const reach_dock_layout *reach_dock_arranged_layout(const reach_dock *dock)
     return dock != nullptr && dock->pointer_layout_valid ? &dock->pointer_layout : nullptr;
 }
 
+static void reach_dock_observe_attention(reach_dock *dock);
+
 int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *ctx)
 {
     if (dock == nullptr || ctx == nullptr)
@@ -1267,6 +1301,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     {
         reach_dock_build_layout(dock, &build, &layout);
     }
+    reach_dock_observe_attention(dock);
 
     if (items_changed && dock->hover_owner_key != 0 && dock->routes.item_windows_changed != nullptr)
     {
@@ -2265,6 +2300,45 @@ float reach_dock_item_reveal(reach_dock *dock, size_t item_index)
     uint32_t key = reach_dock_item_key_at(&dock->state.model, item_index);
     size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, key);
     return reach_dock_slot_visual_reveal(dock, pool);
+}
+
+int32_t reach_dock_item_attention(const reach_dock *dock, size_t item_index, reach_motion *out_hop)
+{
+    if (dock == nullptr || out_hop == nullptr)
+    {
+        return 0;
+    }
+    const size_t pool = reach_dock_slot_find(
+        dock, REACH_DOCK_SLOT_KIND_APP, reach_dock_item_key_at(&dock->state.model, item_index));
+    if (pool >= REACH_DOCK_SLOT_CAPACITY)
+    {
+        return 0;
+    }
+    const reach_dock_slot *slot = &dock->slots[pool];
+    *out_hop = reach_dock_attention_slot_hop(&slot->attention, reach_motion_now_seconds());
+    return slot->attention.asking;
+}
+
+static void reach_dock_observe_attention(reach_dock *dock)
+{
+    const double now = reach_motion_now_seconds();
+    int32_t asking = 0;
+    int32_t started = 0;
+    for (size_t index = 0; index < dock->state.model.item_count; ++index)
+    {
+        const reach_dock_item_model *item = &dock->state.model.items[index];
+        const size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, item->key);
+        if (pool >= REACH_DOCK_SLOT_CAPACITY)
+        {
+            continue;
+        }
+        reach_dock_attention_slot *slot = &dock->slots[pool].attention;
+        started |= reach_dock_attention_slot_observe(
+            slot, reach_dock_attention_newest_request(dock->windows, item),
+            dock->state.visibility.target_hidden, now);
+        asking |= slot->asking;
+    }
+    reach_dock_attention_update_hold(&dock->attention, asking, started, now);
 }
 
 float reach_dock_running_separator_reveal(reach_dock *dock)
