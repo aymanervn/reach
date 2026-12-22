@@ -1844,6 +1844,7 @@ static reach_feature_target reach_launcher_candidate_target(const reach_search_c
     target.arguments = search->arguments[0] != 0 ? search->arguments : nullptr;
     target.app_user_model_id =
         search->app_user_model_id[0] != 0 ? search->app_user_model_id : nullptr;
+    target.display_name = search->name;
     return target;
 }
 

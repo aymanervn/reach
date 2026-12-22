@@ -26,12 +26,25 @@ static inline size_t reach_system_hud_append_text(uint16_t *destination, size_t 
     return offset;
 }
 
-static inline void reach_system_hud_app_removed_message(const uint16_t *app_name, uint16_t *out,
-                                                        size_t capacity)
+static inline int32_t reach_system_hud_is_app_message(reach_system_hud_kind kind)
+{
+    return kind == REACH_SYSTEM_HUD_APP_REMOVED || kind == REACH_SYSTEM_HUD_APP_LAUNCH_FAILED;
+}
+
+static inline int32_t reach_system_hud_is_toast(reach_system_hud_kind kind)
+{
+    return reach_system_hud_is_app_message(kind) || kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED;
+}
+
+static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
+                                                const uint16_t *app_name, uint16_t *out,
+                                                size_t capacity)
 {
     static const uint16_t app_prefix[] = {'A', 'p', 'p', ' ', 0};
     static const uint16_t fallback[] = {'T', 'h', 'i', 's', ' ', 'a', 'p', 'p', 0};
-    static const uint16_t suffix[] = {
+    static const uint16_t launch_failed[] = {' ', 'c', 'o', 'u', 'l', 'd', ' ', 'n', 'o', 't', ' ',
+                                             'b', 'e', ' ', 'o', 'p', 'e', 'n', 'e', 'd', '.', 0};
+    static const uint16_t removed[] = {
         ' ', 'n', 'o', ' ', 'l', 'o', 'n', 'g', 'e', 'r', ' ', 'e', 'x', 'i', 's', 't', 's',
         ' ', 'a', 'n', 'd', ' ', 'h', 'a', 's', ' ', 'b', 'e', 'e', 'n', ' ', 'r', 'e', 'm',
         'o', 'v', 'e', 'd', ' ', 'f', 'r', 'o', 'm', ' ', 'D', 'o', 'c', 'k', '.', 0};
@@ -50,7 +63,9 @@ static inline void reach_system_hud_app_removed_message(const uint16_t *app_name
     {
         offset = reach_system_hud_append_text(out, capacity, offset, fallback);
     }
-    (void)reach_system_hud_append_text(out, capacity, offset, suffix);
+    (void)reach_system_hud_append_text(out, capacity, offset,
+                                       kind == REACH_SYSTEM_HUD_APP_LAUNCH_FAILED ? launch_failed
+                                                                                  : removed);
 }
 
 static inline const uint16_t *reach_system_hud_screenshot_copied_message(void)

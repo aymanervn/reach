@@ -15,11 +15,12 @@ static reach_result reach_host_schedule_app_launch_from(reach_host *host,
         reach_app_control_schedule_launch(host->app_control, request, &request_id);
     if (result == REACH_OK)
     {
-        if (pin_id != 0)
+        if (pin_id != 0 || request->run_as_admin)
         {
             reach_host_app_launch_context context = {};
             context.request_id = request_id;
             context.pin_id = pin_id;
+            context.run_as_admin = request->run_as_admin;
             reach_copy_utf16(context.app_name, REACH_APPLICATION_TEXT_CAPACITY, app_name);
             host->app_launch_contexts.push_back(context);
         }
@@ -83,16 +84,23 @@ void reach_host_apply_app_launch_results(reach_host *host)
                 break;
             }
         }
+        const int32_t unpins =
+            context.pin_id != 0 && completion.failure == REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
         if (!has_context || completion.result == REACH_OK ||
-            completion.failure != REACH_APP_LAUNCH_FAILURE_NOT_FOUND)
+            completion.failure == REACH_APP_LAUNCH_FAILURE_CANCELLED ||
+            (!unpins && !context.run_as_admin))
         {
             continue;
         }
         reach_feature_notification notification = {};
         notification.kind = REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED;
-        notification.app_launch_failure = completion.failure;
+        notification.app_unpinned = unpins;
         reach_copy_utf16(notification.app_name, REACH_APPLICATION_TEXT_CAPACITY, context.app_name);
         reach_host_notify_registered_features(host, &notification);
+        if (!unpins)
+        {
+            continue;
+        }
         int32_t pending = 0;
         for (const reach_host_pending_unpin &unpin : host->pending_unpins)
         {

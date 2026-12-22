@@ -50,6 +50,8 @@
 - Wallpaper apps attach a new child window to Reach's `WorkerW` on every wallpaper change; the adaptive Top Bar measures the wallpaper on that creation (measured 2026-12-16).
 - Windows has no API to replace the prompt for files without a default app; Reach registers the class object of OpenWith.exe's Execute Unknown CLSID with its undocumented launcher interface (`REACH_OPEN_WITH_CLSID` in `file_handlers_win32.cpp`).
 - OpenWith.exe can place its dialog outside its monitor's work area; the desktop host moves it onto the cursor's monitor (`reach_desktop_host_recentre_open_with`).
+- Without Explorer, `runas` on a packaged app's `shell:AppsFolder` item fails with 0x80040154 and its executable in the package store refuses a direct start; an admin launch falls back to the app's execution alias, found through the undocumented layout of its `IO_REPARSE_TAG_APPEXECLINK` data (`reach_app_execution_alias_find`).
+- Windows Terminal's execution alias starts `wt.exe`, not the `WindowsTerminal.exe` its manifest names; it is the only app whose alias may start a different program (`reach_app_execution_alias_target_is_app`).
 
 ## Polling
 

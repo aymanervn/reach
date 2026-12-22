@@ -300,6 +300,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/recycle_bin_win32.cpp
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
+    src/adapters/windows/app_execution_alias_win32.cpp
     src/adapters/windows/app_launcher_win32.cpp
     src/adapters/windows/user_launch_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp

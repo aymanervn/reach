@@ -168,12 +168,13 @@ static void reach_system_hud_render_level(const reach_system_hud_state *state,
                                REACH_TEXT_ALIGNMENT_TRAILING, theme->text.primary);
 }
 
-static void reach_system_hud_render_app_removed(const reach_system_hud_state *state,
+static void reach_system_hud_render_app_message(const reach_system_hud_state *state,
                                                 const reach_system_hud_render_context *ctx,
                                                 reach_render_command_buffer *commands)
 {
     uint16_t message[REACH_APPLICATION_TEXT_CAPACITY] = {};
-    reach_system_hud_app_removed_message(state->app_name, message, REACH_APPLICATION_TEXT_CAPACITY);
+    reach_system_hud_app_message(state->kind, state->app_name, message,
+                                 REACH_APPLICATION_TEXT_CAPACITY);
     reach_system_hud_push_text(commands, state->layout.title, message,
                                REACH_TEXT_SIZE_SMALL * ctx->dpi_scale, REACH_TEXT_WEIGHT_NORMAL,
                                REACH_TEXT_ALIGNMENT_CENTER, ctx->theme->text.primary);
@@ -250,9 +251,9 @@ reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud
             return result;
         }
     }
-    else if (state->kind == REACH_SYSTEM_HUD_APP_REMOVED)
+    else if (reach_system_hud_is_app_message(state->kind))
     {
-        reach_system_hud_render_app_removed(state, render_ctx, out_commands);
+        reach_system_hud_render_app_message(state, render_ctx, out_commands);
     }
     else if (state->kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
     {

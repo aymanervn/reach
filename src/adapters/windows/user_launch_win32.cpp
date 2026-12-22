@@ -1,5 +1,7 @@
 #include "user_launch_win32.h"
 
+#include "app_execution_alias_win32.h"
+
 #include "reach/adapters/windows/diagnostics_log.h"
 
 #include <objbase.h>
@@ -8,6 +10,7 @@
 #include <shobjidl_core.h>
 #include <shlwapi.h>
 
+#include <cstdio>
 #include <cwchar>
 
 static reach_app_launch_failure reach_windows_app_launch_failure(HRESULT result)
@@ -150,6 +153,30 @@ static HRESULT reach_windows_shell_execute(const reach_windows_user_launch *laun
     return HRESULT_FROM_WIN32(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
 }
 
+static HRESULT reach_windows_launch_alias_as_admin(const reach_windows_user_launch *launch)
+{
+    PWSTR local_app_data = nullptr;
+    wchar_t aliases[MAX_PATH] = {};
+    wchar_t alias[MAX_PATH] = {};
+    HRESULT result =
+        SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &local_app_data);
+    int32_t found =
+        SUCCEEDED(result) &&
+        PathCombineW(aliases, local_app_data, L"Microsoft\\WindowsApps") != nullptr &&
+        reach_app_execution_alias_find(aliases, launch->app_user_model_id, alias, MAX_PATH);
+    CoTaskMemFree(local_app_data);
+    if (!found)
+    {
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    }
+
+    wchar_t directory[MAX_PATH] = {};
+    reach_windows_user_launch direct = *launch;
+    direct.path = alias;
+    direct.directory = reach_windows_launch_directory(launch, directory) ? directory : nullptr;
+    return reach_windows_shell_execute(&direct);
+}
+
 reach_result reach_windows_launch_for_user(const reach_windows_user_launch *launch,
                                            reach_app_launch_failure *out_failure)
 {
@@ -175,11 +202,37 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
     {
         result = reach_windows_shell_execute(launch);
     }
+    const HRESULT cancelled = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+    HRESULT alias_result = E_NOTIMPL;
+    if (FAILED(result) && result != cancelled && launch->run_as_admin)
+    {
+        alias_result = reach_windows_launch_alias_as_admin(launch);
+        if (SUCCEEDED(alias_result) || alias_result == cancelled)
+        {
+            result = alias_result;
+        }
+    }
     if (SUCCEEDED(com_result))
     {
         CoUninitialize();
     }
 
+    if (FAILED(result) && result != cancelled)
+    {
+        char line[128] = {};
+        if (launch->run_as_admin)
+        {
+            (void)_snprintf_s(line, _TRUNCATE,
+                              "app launch: failed hr=0x%08lX admin=1 alias=0x%08lX",
+                              (unsigned long)result, (unsigned long)alias_result);
+        }
+        else
+        {
+            (void)_snprintf_s(line, _TRUNCATE, "app launch: failed hr=0x%08lX admin=0",
+                              (unsigned long)result);
+        }
+        reach_log_error(line);
+    }
     if (FAILED(result) && out_failure != nullptr)
     {
         *out_failure = reach_windows_app_launch_failure(result);
