@@ -38,25 +38,48 @@ extern "C"
         int32_t height;
     } reach_config_widget_placement;
 
-    typedef struct reach_config_widget_limits
+    typedef enum reach_widget_size
     {
-        int32_t min_width;
-        int32_t min_height;
-        int32_t max_width;
-        int32_t max_height;
-    } reach_config_widget_limits;
+        REACH_WIDGET_SIZE_SMALL,
+        REACH_WIDGET_SIZE_MEDIUM,
+        REACH_WIDGET_SIZE_LARGE,
+        REACH_WIDGET_SIZE_COUNT
+    } reach_widget_size;
+
+    typedef struct reach_widget_dimensions
+    {
+        int32_t width;
+        int32_t height;
+    } reach_widget_dimensions;
+
+    typedef struct reach_widget_free_sizing
+    {
+        reach_widget_dimensions initial;
+        reach_widget_dimensions minimum;
+        reach_widget_dimensions maximum;
+        int32_t square;
+    } reach_widget_free_sizing;
 
     typedef struct reach_widget_definition
     {
         const uint16_t *label;
         size_t ini_slot;
-        int32_t default_width;
-        int32_t default_height;
-        reach_config_widget_limits limits;
-        int32_t square;
+        uint32_t sizes;
+        reach_widget_size default_size;
+        reach_widget_free_sizing free;
     } reach_widget_definition;
 
     const reach_widget_definition *reach_widget_definition_at(size_t index);
+    reach_widget_dimensions reach_widget_size_dimensions(reach_widget_size size);
+    int32_t reach_widget_offers_size(const reach_widget_definition *definition,
+                                     reach_widget_size size);
+    reach_widget_size reach_widget_size_from_saved(const reach_widget_definition *definition,
+                                                   int32_t width, int32_t height);
+    reach_widget_dimensions
+    reach_widget_free_dimensions_from_saved(const reach_widget_definition *definition,
+                                            int32_t width, int32_t height);
+    int32_t reach_widget_accepts_dimensions(const reach_widget_definition *definition,
+                                            int32_t width, int32_t height);
 
     typedef enum reach_config_theme_preference
     {
@@ -101,6 +124,7 @@ extern "C"
         float dock_height;
         uint32_t desktop_widgets;
         uint32_t glass_widgets;
+        int32_t widgets_free_size;
         reach_config_widget_placement widget_placements[REACH_MAX_DESKTOP_WIDGETS];
         int32_t dock_size;
         int32_t dock_auto_hide;

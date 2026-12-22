@@ -111,6 +111,7 @@ extern "C"
         REACH_SETTINGS_HIT_WIDGET_CHECKBOX,
         REACH_SETTINGS_HIT_WIDGET_GLASS_TOGGLE,
         REACH_SETTINGS_HIT_WIDGET_RESET,
+        REACH_SETTINGS_HIT_WIDGET_FREE_SIZE_TOGGLE,
         REACH_SETTINGS_HIT_DOCK_SIZE,
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE,
@@ -304,6 +305,8 @@ extern "C"
         reach_motion widget_checks[REACH_MAX_DESKTOP_WIDGETS];
         uint32_t glass_widgets;
         reach_motion widget_glass_toggles[REACH_MAX_DESKTOP_WIDGETS];
+        int32_t widgets_free_size;
+        reach_motion widgets_free_size_toggle;
         int32_t dock_size;
         int32_t dock_auto_hide;
         reach_motion dock_auto_hide_toggle;
@@ -474,6 +477,9 @@ extern "C"
         reach_rect_f32 widget_section_titles[REACH_SETTINGS_WIDGET_SECTION_COUNT];
         reach_rect_f32 widget_section_cards[REACH_SETTINGS_WIDGET_SECTION_COUNT];
         reach_rect_f32 widget_reset;
+        reach_rect_f32 widget_free_size_control;
+        reach_rect_f32 widget_free_size_label;
+        reach_rect_f32 widget_free_size_toggle;
         reach_settings_slider_card_layout dock_size;
         reach_rect_f32 dock_auto_hide_card;
         reach_rect_f32 dock_auto_hide_title;
@@ -613,6 +619,8 @@ extern "C"
                                                   int32_t animate);
     void reach_settings_model_set_glass_widgets(reach_settings_model *model, uint32_t mask,
                                                 int32_t animate);
+    void reach_settings_model_set_widgets_free_size(reach_settings_model *model, int32_t free_size,
+                                                    int32_t animate);
     void reach_settings_model_select_page(reach_settings_model *model, reach_settings_page page);
     double reach_settings_model_caret_deadline(const reach_settings_model *model);
     int32_t reach_settings_model_update_caret(reach_settings_model *model, double now_seconds);

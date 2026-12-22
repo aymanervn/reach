@@ -474,7 +474,7 @@ static int32_t reach_render_fitted_rect_valid(const reach_render_command *comman
            (command->type == REACH_RENDER_COMMAND_RECT ||
             (command->type == REACH_RENDER_COMMAND_ICON &&
              source->clip_radius_motion.generation == 0 && command->icon_id != 0 &&
-             command->icon_fade_start == 0)) &&
+             command->icon_fade_down_start == 0)) &&
            command->radius == 0 && command->stroke_width == 0 && !command->has_clip_rect &&
            !command->has_scissor && source->has_clip && source->clip_uniform_radius &&
            !source->has_shadow && !source->x.generation && !source->y.generation &&
@@ -1200,7 +1200,7 @@ reach_result reach_render_push_image_motion(reach_render_command_buffer *buffer,
     if (buffer == 0 || source == 0 ||
         reach_render_command_buffer_group_shadow(buffer, source->parent_id) != 0 || image == 0 ||
         source->clip_radius_motion.generation != 0 || image->type != REACH_RENDER_COMMAND_ICON ||
-        image->icon_id == 0 || image->radius != 0 || image->icon_fade_start != 0 ||
+        image->icon_id == 0 || image->radius != 0 || image->icon_fade_down_start != 0 ||
         image->has_clip_rect || image->has_scissor || image->rect_fit_to_clip ||
         image->text_fit_to_clip || image->stroke_width != 0 || image->caret_group_id != 0 ||
         image->text_color_group_id != 0 ||

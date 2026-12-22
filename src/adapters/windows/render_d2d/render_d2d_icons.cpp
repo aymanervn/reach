@@ -519,7 +519,7 @@ static HRESULT reach_d2d_push_fade_layer(ID2D1RenderTarget *target, D2D1_RECT_F 
     {
         hr = target->CreateLinearGradientBrush(
             D2D1::LinearGradientBrushProperties(D2D1::Point2F(rect.left, rect.top),
-                                                D2D1::Point2F(rect.right, rect.top)),
+                                                D2D1::Point2F(rect.left, rect.bottom)),
             collection, out_brush);
     }
     if (collection != nullptr)
@@ -642,7 +642,7 @@ reach_result reach_d2d_draw_icon(reach_render_backend *backend, const reach_rend
 
             target->PushLayer(layer, clip_layer);
             reach_d2d_draw_bitmap_with_fade(backend, target, bitmap, rect, command->color.a, source,
-                                            command->icon_fade_start);
+                                            command->icon_fade_down_start);
             target->PopLayer();
         }
 
@@ -666,7 +666,7 @@ reach_result reach_d2d_draw_icon(reach_render_backend *backend, const reach_rend
     }
 
     reach_d2d_draw_bitmap_with_fade(backend, target, bitmap, rect, command->color.a, source,
-                                    command->icon_fade_start);
+                                    command->icon_fade_down_start);
 
     return REACH_OK;
 }

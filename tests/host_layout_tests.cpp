@@ -3565,13 +3565,6 @@ static void test_desktop_widgets_render_worst_case(void)
 
     const int32_t columns[] = {0, 460, 920};
     const int32_t rows[] = {0, 420, 840};
-    for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
-    {
-        const reach_config_widget_limits limits = reach_widget_definition_at(index)->limits;
-        (void)reach_widgets_set_placement(
-            widgets, index,
-            {columns[index % 3], rows[index / 3], limits.max_width, limits.max_height});
-    }
     (void)reach_widgets_set_enabled(widgets, REACH_DESKTOP_WIDGET_MASK);
     reach_feature_tick_result tick = {};
     definition->capsule_ops->tick(runtime->capsule, 0.0, &tick);
@@ -3600,39 +3593,59 @@ static void test_desktop_widgets_render_worst_case(void)
     const reach_rect_f32 monitors[] = {{0.0f, 0.0f, 3840.0f, 2160.0f},
                                        {-1920.0f, 0.0f, 1920.0f, 1080.0f},
                                        {0.0f, 0.0f, 360.0f, 280.0f}};
-    for (float dpi : dpis)
+    for (int32_t pass = 0; pass <= REACH_WIDGET_SIZE_COUNT; ++pass)
     {
-        for (reach_rect_f32 monitor : monitors)
+        const bool free_size = pass == REACH_WIDGET_SIZE_COUNT;
+        (void)reach_widgets_set_free_size(widgets, free_size);
+        for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
         {
-            host->layout_dpi_scale = dpi;
-            presentation_contexts contexts = make_presentation_contexts(dpi, monitor);
-            (void)definition->surface_ops->arrange(runtime->capsule, &contexts.base);
-            render(contexts.base);
-
-            reach_rect_f32 regions[REACH_MAX_DESKTOP_WIDGETS] = {};
-            if (definition->capsule_ops->input_regions(runtime->capsule, regions,
-                                                       REACH_MAX_DESKTOP_WIDGETS) == 0)
-                continue;
-            const reach_rect_f32 card = regions[0];
-            float x = monitor.x + card.x + card.width * 0.5f;
-            float y = monitor.y + card.y + card.height * 0.5f;
-            const reach_feature_capsule_ops *ops = definition->capsule_ops;
-            send_pointer(ops, runtime->capsule,
-                         make_pointer_event(REACH_POINTER_EVENT_DOWN,
-                                            REACH_POINTER_COORDINATE_SCREEN, x, y));
-            send_pointer(ops, runtime->capsule,
-                         make_pointer_event(REACH_POINTER_EVENT_MOVE,
-                                            REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi, y));
-            reach_test_motion_clock_advance(0.1);
-            definition->capsule_ops->tick(runtime->capsule, 0.1, &tick);
-            render(contexts.base);
-            send_pointer(ops, runtime->capsule,
-                         make_pointer_event(REACH_POINTER_EVENT_UP, REACH_POINTER_COORDINATE_SCREEN,
-                                            x + 460.0f * dpi, y));
-            render(contexts.base);
-            if (const auto commit = definition->commit_config; commit != nullptr)
+            const auto *widget = reach_widget_definition_at(index);
+            const auto size = static_cast<reach_widget_size>(pass);
+            const reach_widget_dimensions dimensions =
+                free_size
+                    ? widget->free.maximum
+                    : reach_widget_size_dimensions(
+                          reach_widget_offers_size(widget, size) ? size : widget->default_size);
+            (void)reach_widgets_set_placement(
+                widgets, index,
+                {columns[index % 3], rows[index / 3], dimensions.width, dimensions.height});
+        }
+        for (float dpi : dpis)
+        {
+            for (reach_rect_f32 monitor : monitors)
             {
-                (void)commit(runtime->capsule);
+                host->layout_dpi_scale = dpi;
+                presentation_contexts contexts = make_presentation_contexts(dpi, monitor);
+                (void)definition->surface_ops->arrange(runtime->capsule, &contexts.base);
+                render(contexts.base);
+
+                reach_rect_f32 regions[REACH_MAX_DESKTOP_WIDGETS] = {};
+                if (definition->capsule_ops->input_regions(runtime->capsule, regions,
+                                                           REACH_MAX_DESKTOP_WIDGETS) == 0)
+                    continue;
+                const reach_rect_f32 card = regions[0];
+                float x = monitor.x + card.x + card.width * 0.5f;
+                float y = monitor.y + card.y + card.height * 0.5f;
+                const reach_feature_capsule_ops *ops = definition->capsule_ops;
+                send_pointer(ops, runtime->capsule,
+                             make_pointer_event(REACH_POINTER_EVENT_DOWN,
+                                                REACH_POINTER_COORDINATE_SCREEN, x, y));
+                send_pointer(ops, runtime->capsule,
+                             make_pointer_event(REACH_POINTER_EVENT_MOVE,
+                                                REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi,
+                                                y));
+                reach_test_motion_clock_advance(0.1);
+                definition->capsule_ops->tick(runtime->capsule, 0.1, &tick);
+                render(contexts.base);
+                send_pointer(ops, runtime->capsule,
+                             make_pointer_event(REACH_POINTER_EVENT_UP,
+                                                REACH_POINTER_COORDINATE_SCREEN, x + 460.0f * dpi,
+                                                y));
+                render(contexts.base);
+                if (const auto commit = definition->commit_config; commit != nullptr)
+                {
+                    (void)commit(runtime->capsule);
+                }
             }
         }
     }

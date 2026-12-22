@@ -1220,12 +1220,12 @@ static void test_rect_motion_source_ownership(void)
             reach_motion_value_at(&buffer->groups[0].x, 10) + buffer->groups[1].bounds.x == 13,
         "fractional image capture origin keeps bitmap snapping at the requested placement");
     reach_render_command_buffer_clear(buffer.get());
-    image.icon_fade_start = .5f;
+    image.icon_fade_down_start = .5f;
     expect_true(reach_render_push_image_motion(buffer.get(), &source, &rect, 12, &image) ==
                         REACH_INVALID_ARGUMENT &&
                     buffer->count == 0 && buffer->group_count == 0,
                 "fitted image rejects destination-dependent fade before append");
-    image.icon_fade_start = 0;
+    image.icon_fade_down_start = 0;
     reach_render_group shadow = {};
     shadow.id = 10;
     shadow.bounds = source.bounds;

@@ -7,6 +7,7 @@
 #include "reach/features/feature_capsule.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/clock.h"
+#include "reach/services/icon_service.h"
 #include "reach/services/now_playing.h"
 #include "reach/services/system_stats.h"
 
@@ -38,7 +39,9 @@ extern "C"
     reach_result reach_widgets_create(reach_widgets **out_widgets);
     void reach_widgets_destroy(reach_widgets *widgets);
     void reach_widgets_attach_services(reach_widgets *widgets, reach_system_stats *stats,
-                                       reach_now_playing_service *now_playing, reach_clock *clock);
+                                       reach_now_playing_service *now_playing, reach_clock *clock,
+                                       reach_icon_service *icons);
+    void reach_widgets_touch_icons(reach_widgets *widgets, float dpi_scale);
     int32_t reach_widgets_set_stats(reach_widgets *widgets,
                                     const reach_system_stats_snapshot *stats);
     int32_t reach_widgets_refresh_media(reach_widgets *widgets);
@@ -46,6 +49,7 @@ extern "C"
                                         reach_config_widget_placement placement);
     int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask);
+    int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size);
     int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets,
                                             reach_config_top_bar_style style);
     int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,

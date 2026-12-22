@@ -33,6 +33,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
+    REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE,
     REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS,
     REACH_CONFIG_OPERATION_SET_WIDGET_PLACEMENT,
     REACH_CONFIG_OPERATION_SET_DOCK_SIZE,
@@ -60,6 +61,7 @@ struct reach_config_operation
     size_t target_index;
     reach_config_widget_placement widget_placement;
     int32_t widget_enabled;
+    int32_t widgets_free_size;
     size_t monitor_count;
 };
 
@@ -210,6 +212,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         snapshot->glass_widgets = next;
         return REACH_OK;
     }
+    case REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE:
+        *out_changed = snapshot->widgets_free_size != operation->widgets_free_size;
+        snapshot->widgets_free_size = operation->widgets_free_size;
+        return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_DOCK_SIZE:
         *out_changed = snapshot->dock_size != operation->dock_size;
         snapshot->dock_size = operation->dock_size;
@@ -794,13 +800,8 @@ reach_result reach_config_service_set_widget_placement(reach_config_service *ser
                                                        reach_config_widget_placement placement)
 {
     const auto *definition = reach_widget_definition_at(index);
-    if (definition == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    const auto &limits = definition->limits;
-    if (placement.width < limits.min_width || placement.height < limits.min_height ||
-        placement.width > limits.max_width || placement.height > limits.max_height)
+    if (definition == nullptr ||
+        !reach_widget_accepts_dimensions(definition, placement.width, placement.height))
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -836,6 +837,15 @@ reach_result reach_config_service_set_widget_glass(reach_config_service *service
     operation.type = REACH_CONFIG_OPERATION_SET_WIDGET_GLASS;
     operation.target_index = index;
     operation.widget_enabled = enabled != 0;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_widgets_free_size(reach_config_service *service,
+                                                        int32_t free_size)
+{
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE;
+    operation.widgets_free_size = free_size != 0;
     return reach_config_service_commit(service, &operation);
 }
 

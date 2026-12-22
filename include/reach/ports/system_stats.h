@@ -31,6 +31,8 @@ extern "C"
         uint32_t gpu_clock_max_mhz;
         uint64_t vram_used_bytes;
         uint64_t vram_total_bytes;
+        int32_t dedicated_gpu_present;
+        int32_t gpu_integrated;
     } reach_system_stats_sample;
 
     typedef struct reach_system_stats_ops

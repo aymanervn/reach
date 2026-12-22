@@ -2,6 +2,7 @@
 #include "callback_gate_win32.h"
 
 #include "reach/ports/media_controls.h"
+#include "reach/support/motion.h"
 
 #include "windows_icon_handle_internal.h"
 
@@ -17,6 +18,7 @@
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/base.h>
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <cwctype>
 #include <math.h>
@@ -41,6 +43,7 @@ struct reach_media_session_subscription
     winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession session = nullptr;
     winrt::event_token media_properties_token = {};
     winrt::event_token playback_info_token = {};
+    winrt::event_token timeline_token = {};
 };
 
 struct reach_media_controls_adapter
@@ -707,6 +710,51 @@ static reach_color reach_media_controls_cover_accent_from_pixels(const std::vect
     return accent;
 }
 
+static void reach_media_controls_trim_side_bars(std::vector<BYTE> *pixels, UINT *width, UINT height)
+{
+    constexpr int32_t tolerance = 12;
+    const UINT full_width = *width;
+    if (full_width <= height)
+    {
+        return;
+    }
+    const UINT side = (full_width - height) / 2;
+    const UINT blended_edge = std::max(3u, height / 20);
+    if (side <= blended_edge * 2)
+    {
+        return;
+    }
+
+    const UINT flat = side - blended_edge;
+    const BYTE *bar = pixels->data();
+    for (UINT y = 0; y < height; ++y)
+    {
+        const BYTE *row = pixels->data() + (size_t)y * full_width * 4;
+        for (UINT x = 0; x < flat; ++x)
+        {
+            const BYTE *left = row + (size_t)x * 4;
+            const BYTE *right = row + (size_t)(full_width - 1 - x) * 4;
+            for (int32_t channel = 0; channel < 4; ++channel)
+            {
+                if (abs((int32_t)left[channel] - (int32_t)bar[channel]) > tolerance ||
+                    abs((int32_t)right[channel] - (int32_t)bar[channel]) > tolerance)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    std::vector<BYTE> square((size_t)height * height * 4);
+    for (UINT y = 0; y < height; ++y)
+    {
+        memcpy(square.data() + (size_t)y * height * 4,
+               pixels->data() + ((size_t)y * full_width + side) * 4, (size_t)height * 4);
+    }
+    *pixels = std::move(square);
+    *width = height;
+}
+
 static HBITMAP reach_media_controls_hbitmap_from_stream(IStream *stream, reach_color *out_accent)
 {
     if (stream == nullptr)
@@ -769,6 +817,7 @@ static HBITMAP reach_media_controls_hbitmap_from_stream(IStream *stream, reach_c
     {
         return nullptr;
     }
+    reach_media_controls_trim_side_bars(&pixels, &width, height);
     if (out_accent != nullptr)
     {
         *out_accent = reach_media_controls_cover_accent_from_pixels(pixels, width, height);
@@ -795,7 +844,7 @@ static HBITMAP reach_media_controls_hbitmap_from_stream(IStream *stream, reach_c
 
 static uint64_t reach_media_controls_cover_icon_from_thumbnail(
     winrt::Windows::Storage::Streams::IRandomAccessStreamReference const &thumbnail,
-    reach_color *out_accent)
+    reach_color *out_accent, SIZE *out_size)
 {
     if (thumbnail == nullptr)
     {
@@ -820,12 +869,43 @@ static uint64_t reach_media_controls_cover_icon_from_thumbnail(
         }
 
         HBITMAP bitmap = reach_media_controls_hbitmap_from_stream(com_stream.get(), out_accent);
+        BITMAP info = {};
+        if (bitmap != nullptr && GetObjectW(bitmap, sizeof(info), &info) != 0)
+        {
+            *out_size = {info.bmWidth, info.bmHeight};
+        }
         return bitmap != nullptr ? reach_windows_icon_id_from_hbitmap(bitmap) : 0;
     }
     catch (winrt::hresult_error const &)
     {
         return 0;
     }
+}
+
+static reach_media_timeline reach_media_controls_read_timeline(
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &session,
+    winrt::Windows::Foundation::IReference<double> const &rate)
+{
+    typedef std::chrono::duration<double> seconds;
+    constexpr double longest_track_seconds = 24.0 * 60.0 * 60.0;
+    reach_media_timeline result = {};
+    auto timeline = session.GetTimelineProperties();
+    if (timeline == nullptr || timeline.LastUpdatedTime().time_since_epoch().count() <= 0)
+    {
+        return result;
+    }
+    const double duration = seconds(timeline.EndTime() - timeline.StartTime()).count();
+    if (duration <= 0.0 || duration > longest_track_seconds)
+    {
+        return result;
+    }
+    const double age = seconds(winrt::clock::now() - timeline.LastUpdatedTime()).count();
+    result.duration_seconds = duration;
+    result.position_seconds =
+        std::clamp(seconds(timeline.Position() - timeline.StartTime()).count(), 0.0, duration);
+    result.sampled_seconds = reach_motion_now_seconds() - std::max(0.0, age);
+    result.rate = rate != nullptr && rate.Value() > 0.0 ? rate.Value() : 1.0;
+    return result;
 }
 
 static reach_result reach_media_controls_read_state(reach_media_controls_adapter *adapter,
@@ -864,6 +944,7 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
         reach_media_controls_state state = {};
         reach_media_controls_copy_hstring(state.title, 260, properties.Title());
         reach_media_controls_copy_hstring(state.artist, 260, properties.Artist());
+        reach_media_controls_copy_hstring(state.album, 260, properties.AlbumTitle());
         reach_media_controls_copy_hstring(state.source_app_user_model_id,
                                           REACH_APPLICATION_TEXT_CAPACITY,
                                           session.SourceAppUserModelId());
@@ -884,6 +965,7 @@ static reach_result reach_media_controls_read_state(reach_media_controls_adapter
             state.play_pause_enabled = controls.IsPlayPauseToggleEnabled() ? 1 : 0;
             state.next_enabled = controls.IsNextEnabled() ? 1 : 0;
         }
+        state.timeline = reach_media_controls_read_timeline(session, playback_info.PlaybackRate());
         state.has_media = 1;
         state.media_generation = generation;
         if (reach_media_controls_generation(adapter) != generation)
@@ -947,8 +1029,9 @@ static reach_result reach_media_controls_read_cover(reach_media_controls_adapter
         }
 
         reach_color accent = {};
+        SIZE size = {};
         uint64_t cover_icon_id =
-            reach_media_controls_cover_icon_from_thumbnail(properties.Thumbnail(), &accent);
+            reach_media_controls_cover_icon_from_thumbnail(properties.Thumbnail(), &accent, &size);
         if (reach_media_controls_generation(adapter) != media_generation)
         {
             if (cover_icon_id != 0)
@@ -959,6 +1042,8 @@ static reach_result reach_media_controls_read_cover(reach_media_controls_adapter
         }
 
         out_cover->cover_icon_id = cover_icon_id;
+        out_cover->cover_width = size.cx;
+        out_cover->cover_height = size.cy;
         out_cover->cover_accent = accent;
         out_cover->current = 1;
         return REACH_OK;
@@ -1074,6 +1159,25 @@ static void reach_media_controls_on_media_properties_changed(
     }
 }
 
+static void reach_media_controls_on_timeline_changed(
+    reach_media_controls_adapter *adapter,
+    winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &sender)
+{
+    if (adapter == nullptr || sender == nullptr)
+    {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(adapter->mutex);
+        if (adapter->stop_requested || sender != adapter->selected_session)
+        {
+            return;
+        }
+    }
+    reach_media_controls_notify_changed(adapter);
+}
+
 static void reach_media_controls_on_playback_info_changed(
     reach_media_controls_adapter *adapter,
     winrt::Windows::Media::Control::GlobalSystemMediaTransportControlsSession const &sender)
@@ -1185,6 +1289,7 @@ reach_media_controls_unsubscribe_all(std::vector<reach_media_session_subscriptio
         {
             sub.session.MediaPropertiesChanged(sub.media_properties_token);
             sub.session.PlaybackInfoChanged(sub.playback_info_token);
+            sub.session.TimelinePropertiesChanged(sub.timeline_token);
         }
         catch (winrt::hresult_error const &)
         {
@@ -1250,6 +1355,7 @@ static void reach_media_controls_sync_sessions(
             {
                 sub.session.MediaPropertiesChanged(sub.media_properties_token);
                 sub.session.PlaybackInfoChanged(sub.playback_info_token);
+                sub.session.TimelinePropertiesChanged(sub.timeline_token);
             }
             catch (winrt::hresult_error const &)
             {
@@ -1336,6 +1442,10 @@ static void reach_media_controls_sync_sessions(
                 [adapter](media::GlobalSystemMediaTransportControlsSession const &sender,
                           media::PlaybackInfoChangedEventArgs const &)
                 { reach_media_controls_on_playback_info_changed(adapter, sender); });
+            sub.timeline_token = sub.session.TimelinePropertiesChanged(
+                [adapter](media::GlobalSystemMediaTransportControlsSession const &sender,
+                          media::TimelinePropertiesChangedEventArgs const &)
+                { reach_media_controls_on_timeline_changed(adapter, sender); });
             subscriptions->push_back(sub);
             if (reach_media_controls_read_session_status(sub.session) != item.status)
             {

@@ -1,6 +1,9 @@
 #include "reach/services/now_playing.h"
+#include "reach/support/motion.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <new>
@@ -11,6 +14,7 @@ static const double REACH_NOW_PLAYING_TRANSPORT_SECONDS = 0.3;
 static const double REACH_NOW_PLAYING_ABSENCE_SECONDS = 4.0;
 static const double REACH_NOW_PLAYING_COVER_QUIET_SECONDS = 0.3;
 static const double REACH_NOW_PLAYING_RETRY_SECONDS = 0.25;
+static const double REACH_NOW_PLAYING_TIMELINE_TOLERANCE_SECONDS = 1.0;
 
 static const uint16_t REACH_NOW_PLAYING_UNKNOWN[] = {'U', 'n', 'k', 'n', 'o', 'w', 'n', 0};
 
@@ -60,13 +64,48 @@ static int32_t reach_now_playing_color_equal(reach_color a, reach_color b)
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+static int32_t reach_now_playing_timeline_equal(const reach_media_timeline *a,
+                                                const reach_media_timeline *b)
+{
+    return a->duration_seconds == b->duration_seconds &&
+           a->position_seconds == b->position_seconds && a->sampled_seconds == b->sampled_seconds &&
+           a->rate == b->rate;
+}
+
+static double reach_now_playing_position_at(const reach_now_playing_snapshot *snapshot,
+                                            double now_seconds)
+{
+    const reach_media_timeline *timeline = &snapshot->timeline;
+    double elapsed = snapshot->playback == REACH_MEDIA_PLAYBACK_PLAYING
+                         ? (now_seconds - timeline->sampled_seconds) * timeline->rate
+                         : 0.0;
+    return std::clamp(timeline->position_seconds + elapsed, 0.0, timeline->duration_seconds);
+}
+
+static void reach_now_playing_keep_timeline(const reach_now_playing_snapshot *stable,
+                                            reach_now_playing_snapshot *candidate)
+{
+    const double now_seconds = reach_motion_now_seconds();
+    if (stable->has_session && candidate->has_session && stable->playback == candidate->playback &&
+        stable->timeline.duration_seconds == candidate->timeline.duration_seconds &&
+        stable->timeline.rate == candidate->timeline.rate &&
+        std::fabs(reach_now_playing_position_at(stable, now_seconds) -
+                  reach_now_playing_position_at(candidate, now_seconds)) <
+            REACH_NOW_PLAYING_TIMELINE_TOLERANCE_SECONDS)
+    {
+        candidate->timeline = stable->timeline;
+    }
+}
+
 static int32_t reach_now_playing_snapshot_equal(const reach_now_playing_snapshot *a,
                                                 const reach_now_playing_snapshot *b)
 {
     return a->has_session == b->has_session && reach_utf16_equal(a->title, b->title) &&
-           reach_utf16_equal(a->artist, b->artist) &&
+           reach_utf16_equal(a->artist, b->artist) && reach_utf16_equal(a->album, b->album) &&
+           reach_now_playing_timeline_equal(&a->timeline, &b->timeline) &&
            reach_utf16_equal(a->source_app_user_model_id, b->source_app_user_model_id) &&
            reach_utf16_equal(a->icon_ref, b->icon_ref) && a->cover_image_id == b->cover_image_id &&
+           a->cover_width == b->cover_width && a->cover_height == b->cover_height &&
            reach_now_playing_color_equal(a->cover_accent, b->cover_accent) &&
            a->playback == b->playback && a->previous_enabled == b->previous_enabled &&
            a->play_pause_enabled == b->play_pause_enabled && a->next_enabled == b->next_enabled &&
@@ -90,6 +129,8 @@ reach_now_playing_candidate(const reach_media_controls_state *state)
     result.has_session = 1;
     reach_now_playing_copy_or_unknown(result.title, state->title);
     reach_now_playing_copy_or_unknown(result.artist, state->artist);
+    reach_copy_utf16(result.album, 260, state->album);
+    result.timeline = state->timeline;
     reach_copy_utf16(result.source_app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
                      state->source_app_user_model_id);
     reach_copy_utf16(result.icon_ref, REACH_APPLICATION_TEXT_CAPACITY, state->icon_ref);
@@ -134,9 +175,12 @@ static int32_t reach_now_playing_adopt_core_locked(reach_now_playing_service *se
                                                    reach_now_playing_snapshot *candidate,
                                                    uint64_t media_generation)
 {
+    reach_now_playing_keep_timeline(&service->stable, candidate);
     if (candidate->has_session)
     {
         candidate->cover_image_id = service->stable.cover_image_id;
+        candidate->cover_width = service->stable.cover_width;
+        candidate->cover_height = service->stable.cover_height;
         candidate->cover_accent = service->stable.cover_accent;
         if (!service->stable.has_session || media_generation != service->stable_media_generation)
         {
@@ -272,6 +316,8 @@ static void reach_now_playing_apply_cover(reach_now_playing_service *service,
             if (result == REACH_OK)
             {
                 service->stable.cover_image_id = cover->cover_icon_id;
+                service->stable.cover_width = cover->cover_width;
+                service->stable.cover_height = cover->cover_height;
                 service->stable.cover_accent =
                     cover->cover_icon_id != 0 ? cover->cover_accent : reach_color{};
                 cover->cover_icon_id = 0;
@@ -279,6 +325,8 @@ static void reach_now_playing_apply_cover(reach_now_playing_service *service,
             else
             {
                 service->stable.cover_image_id = 0;
+                service->stable.cover_width = 0;
+                service->stable.cover_height = 0;
                 service->stable.cover_accent = {};
             }
             service->stable.generation += 1;

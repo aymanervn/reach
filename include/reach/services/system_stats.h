@@ -29,6 +29,8 @@ extern "C"
         uint32_t gpu_clock_max_mhz;
         float vram_percent;
         int32_t vram_available;
+        int32_t dedicated_gpu_present;
+        int32_t gpu_integrated;
     } reach_system_stats_snapshot;
 
     reach_result reach_system_stats_create(reach_system_stats_port source,

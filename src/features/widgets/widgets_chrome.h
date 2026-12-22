@@ -32,4 +32,16 @@ static inline reach_widget_chrome reach_widgets_chrome(reach_rect_f32 card, floa
     return chrome;
 }
 
+static inline reach_widget_chrome reach_widgets_compact_chrome(reach_rect_f32 card, float scale)
+{
+    const float inset = 12.0f * scale;
+    reach_widget_chrome chrome = reach_widgets_chrome(card, scale, false);
+    chrome.header = {card.x + inset, card.y + 10.0f * scale, card.width - 2.0f * inset,
+                     20.0f * scale};
+    const float body_y = chrome.header.y + chrome.header.height + 2.0f * scale;
+    chrome.body = {chrome.header.x, body_y, chrome.header.width,
+                   card.y + card.height - 10.0f * scale - body_y};
+    return chrome;
+}
+
 #endif
