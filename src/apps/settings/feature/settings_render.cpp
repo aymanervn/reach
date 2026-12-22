@@ -1577,6 +1577,14 @@ static void render_widgets_page(const reach_settings_render_input *input,
                              reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
                              REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
                              theme->text.primary, 1);
+    reach_settings_push_text(
+        commands, layout->widget_free_size_label, (const uint16_t *)u"Resize freely",
+        reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM), REACH_TEXT_WEIGHT_SEMIBOLD,
+        REACH_TEXT_ALIGNMENT_TRAILING, theme->text.primary, 1);
+    reach_ui_toggle_motion_render(
+        commands, layout->widget_free_size_toggle, &style,
+        reach_settings_control_group_id(REACH_SETTINGS_HIT_WIDGET_FREE_SIZE_TOGGLE, 0),
+        &input->model->widgets_free_size_toggle);
     for (size_t section = 0; section < REACH_SETTINGS_WIDGET_SECTION_COUNT; ++section)
     {
         reach_settings_push_text(

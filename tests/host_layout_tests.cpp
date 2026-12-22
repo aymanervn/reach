@@ -3588,14 +3588,19 @@ static void test_desktop_widgets_render_worst_case(void)
     const reach_rect_f32 monitors[] = {{0.0f, 0.0f, 3840.0f, 2160.0f},
                                        {-1920.0f, 0.0f, 1920.0f, 1080.0f},
                                        {0.0f, 0.0f, 360.0f, 280.0f}};
-    for (int32_t pass = 0; pass < REACH_WIDGET_SIZE_COUNT; ++pass)
+    for (int32_t pass = 0; pass <= REACH_WIDGET_SIZE_COUNT; ++pass)
     {
+        const bool free_size = pass == REACH_WIDGET_SIZE_COUNT;
+        (void)reach_widgets_set_free_size(widgets, free_size);
         for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
         {
             const auto *widget = reach_widget_definition_at(index);
             const auto size = static_cast<reach_widget_size>(pass);
-            const reach_widget_dimensions dimensions = reach_widget_size_dimensions(
-                reach_widget_offers_size(widget, size) ? size : widget->default_size);
+            const reach_widget_dimensions dimensions =
+                free_size
+                    ? widget->free.maximum
+                    : reach_widget_size_dimensions(
+                          reach_widget_offers_size(widget, size) ? size : widget->default_size);
             (void)reach_widgets_set_placement(
                 widgets, index,
                 {columns[index % 3], rows[index / 3], dimensions.width, dimensions.height});

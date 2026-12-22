@@ -646,6 +646,8 @@ static void reach_settings_load_widget_config(reach_settings_app *app, int32_t a
     {
         reach_settings_model_set_desktop_widgets(&app->model, snapshot->desktop_widgets, animate);
         reach_settings_model_set_glass_widgets(&app->model, snapshot->glass_widgets, animate);
+        reach_settings_model_set_widgets_free_size(&app->model, snapshot->widgets_free_size,
+                                                   animate);
     }
 }
 
@@ -725,6 +727,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_windows_app_theme(model) == snapshot->windows_app_theme &&
            model->desktop_widgets == snapshot->desktop_widgets &&
            model->glass_widgets == snapshot->glass_widgets &&
+           model->widgets_free_size == snapshot->widgets_free_size &&
            reach_settings_model_top_bar_style(model) == snapshot->top_bar_style &&
            reach_settings_model_top_bar_transparent_text(model) ==
                snapshot->top_bar_transparent_text &&
@@ -2443,6 +2446,13 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             const int32_t enabled = (app->model.glass_widgets & (1u << hit.widget_index)) == 0;
             (void)reach_config_service_set_widget_glass(app->config_service, hit.widget_index,
                                                         enabled);
+            reach_settings_load_widget_config(app, 1);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_WIDGET_FREE_SIZE_TOGGLE)
+        {
+            (void)reach_config_service_set_widgets_free_size(app->config_service,
+                                                             !app->model.widgets_free_size);
             reach_settings_load_widget_config(app, 1);
             app->dirty = 1;
         }

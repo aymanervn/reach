@@ -58,6 +58,7 @@ struct reach_widgets
     bool layout_dirty;
     uint32_t enabled_mask;
     uint32_t glass_mask;
+    bool free_size;
     reach_config_top_bar_style top_bar_style;
     bool desktop_hidden;
     reach_motion presence;
@@ -139,9 +140,16 @@ static reach_widget_snap reach_widgets_start_snap(reach_rect_f32 from, reach_rec
 static bool reach_widgets_update_drop(reach_widgets *widgets, float scale)
 {
     reach_rect_f32 destination = {};
-    const bool found = reach_widgets_find_drop(
-        widgets->placement_bounds, widgets->cards[widgets->drag_index], widgets->drag_occupied,
-        widgets->resizing != 0, scale, &destination);
+    const auto &card = widgets->cards[widgets->drag_index];
+    const bool resizing = widgets->resizing != 0;
+    const bool found =
+        widgets->free_size
+            ? reach_widgets_find_free_drop(
+                  widgets->placement_bounds, card, widgets->drag_occupied, resizing,
+                  reach_widget_definition_at(widgets->drag_index)->free.square != 0, scale,
+                  &destination)
+            : reach_widgets_find_drop(widgets->placement_bounds, card, widgets->drag_occupied,
+                                      resizing, scale, &destination);
     if (!found)
     {
         destination = widgets->drag_restore;
@@ -311,8 +319,13 @@ static constexpr reach_widget_controls reach_widgets_controls[REACH_MAX_DESKTOP_
     {REACH_WIDGET_CONTROL_POMODORO_START, 3, reach_widget_control_slot::footer_buttons},
 };
 
-static reach_widget_size reach_widgets_card_size(reach_rect_f32 card, float scale)
+static reach_widget_size reach_widgets_layout_size(const reach_widgets *widgets,
+                                                   reach_rect_f32 card, float scale)
 {
+    if (widgets->free_size)
+    {
+        return REACH_WIDGET_SIZE_LARGE;
+    }
     const auto small = reach_widget_size_dimensions(REACH_WIDGET_SIZE_SMALL);
     if (card.width <= small.width * scale + 1.0f)
     {
@@ -379,7 +392,7 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
         return REACH_PRESSABLE_TARGET_NONE;
     }
 
-    const auto size = reach_widgets_card_size(widgets->cards[index], widgets->dpi_scale);
+    const auto size = reach_widgets_layout_size(widgets, widgets->cards[index], widgets->dpi_scale);
     const auto controls = reach_widgets_controls_for(index, size);
     const auto chrome = reach_widgets_chrome(widgets->cards[index], widgets->dpi_scale,
                                              reach_widgets_has_footer(index, size));
@@ -429,6 +442,29 @@ static reach_widget_size reach_widgets_closest_size(size_t index, float width, f
     return closest;
 }
 
+static reach_rect_f32 reach_widgets_free_resize(size_t index, reach_rect_f32 card, float dx,
+                                                float dy, reach_rect_f32 area, float scale)
+{
+    const auto &free = reach_widget_definition_at(index)->free;
+    const float maximum_width = std::min(free.maximum.width * scale, area.x + area.width - card.x);
+    const float maximum_height =
+        std::min(free.maximum.height * scale, area.y + area.height - card.y);
+    const float minimum_width = std::min(free.minimum.width * scale, maximum_width);
+    const float minimum_height = std::min(free.minimum.height * scale, maximum_height);
+    if (free.square)
+    {
+        const float maximum = std::min(maximum_width, maximum_height);
+        const float side = std::clamp(std::max(card.width + dx, card.height + dy),
+                                      std::min(minimum_width, maximum), maximum);
+        card.width = side;
+        card.height = side;
+        return card;
+    }
+    card.width = std::clamp(card.width + dx, minimum_width, maximum_width);
+    card.height = std::clamp(card.height + dy, minimum_height, maximum_height);
+    return card;
+}
+
 static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, float scale)
 {
     const float dx = x - widgets->drag_x;
@@ -450,7 +486,11 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     const float right = area.x + area.width;
     const float bottom = area.y + area.height;
     auto card = widgets->drag_origin;
-    if (widgets->resizing)
+    if (widgets->resizing && widgets->free_size)
+    {
+        card = reach_widgets_free_resize(index, card, dx, dy, area, scale);
+    }
+    else if (widgets->resizing)
     {
         const auto size = reach_widgets_closest_size(index, (card.width + dx) / scale,
                                                      (card.height + dy) / scale);
@@ -468,8 +508,12 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     return started || changed;
 }
 
-static bool reach_widgets_resizable(size_t index)
+static bool reach_widgets_resizable(const reach_widgets *widgets, size_t index)
 {
+    if (widgets->free_size)
+    {
+        return true;
+    }
     const uint32_t sizes = reach_widget_definition_at(index)->sizes;
     return (sizes & (sizes - 1u)) != 0;
 }
@@ -483,7 +527,7 @@ static int32_t reach_widgets_desktop_wants_pointer_move(const void *capsule)
     const auto *widgets = static_cast<const reach_widgets *>(capsule);
     for (size_t index = 0; widgets != nullptr && index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
-        if ((widgets->enabled_mask & (1u << index)) != 0 && reach_widgets_resizable(index))
+        if ((widgets->enabled_mask & (1u << index)) != 0 && reach_widgets_resizable(widgets, index))
         {
             return 1;
         }
@@ -550,11 +594,11 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
             out->redraw = reach_motion_active_at(&widgets->snaps[index].x, now) ||
                           reach_motion_active_at(&widgets->snaps[index].y, now);
             widgets->snaps[index] = {};
-            const auto size = reach_widgets_card_size(widgets->cards[index], scale);
+            const auto size = reach_widgets_layout_size(widgets, widgets->cards[index], scale);
             const auto chrome = reach_widgets_chrome(widgets->cards[index], scale,
                                                      reach_widgets_has_footer(index, size));
             widgets->resizing =
-                reach_widgets_resizable(index) && reach_rect_contains(chrome.resize, x, y);
+                reach_widgets_resizable(widgets, index) && reach_rect_contains(chrome.resize, x, y);
             widgets->moved = 0;
             widgets->drag_has_destination = false;
             widgets->drag_preview_ready = false;
@@ -695,12 +739,20 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
                 !reach_rect_equal(widgets->drag_destination, card))
             {
                 const auto &destination = widgets->drag_destination;
-                const reach_widget_placement_intent intent = {
+                reach_widget_placement_intent intent = {
                     static_cast<size_t>(index),
                     {static_cast<int32_t>(std::lround(destination.x / scale)),
                      static_cast<int32_t>(std::lround(destination.y / scale)),
                      static_cast<int32_t>(std::lround(destination.width / scale)),
                      static_cast<int32_t>(std::lround(destination.height / scale))}};
+                const auto &saved = widgets->placements[index];
+                if (!widgets->resizing &&
+                    reach_widget_accepts_dimensions(reach_widget_definition_at(index), saved.width,
+                                                    saved.height))
+                {
+                    intent.placement.width = saved.width;
+                    intent.placement.height = saved.height;
+                }
                 widgets->pending_placement = intent;
                 widgets->previous_placement_bounds = card;
                 widgets->placement_pending = true;
@@ -929,6 +981,17 @@ int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask)
     return 1;
 }
 
+int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size)
+{
+    if (widgets == nullptr || widgets->free_size == (free_size != 0))
+    {
+        return 0;
+    }
+    widgets->free_size = free_size != 0;
+    widgets->layout_dirty = true;
+    return 1;
+}
+
 int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top_bar_style style)
 {
     if (widgets == nullptr || widgets->top_bar_style == style)
@@ -995,10 +1058,16 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     {
         const auto &placement = widgets->placements[index];
         const auto &definition = *reach_widget_definition_at(index);
-        const auto dimensions = reach_widget_size_dimensions(
-            reach_widget_size_from_saved(&definition, placement.width, placement.height));
+        const auto dimensions =
+            widgets->free_size
+                ? reach_widget_free_dimensions_from_saved(&definition, placement.width,
+                                                          placement.height)
+                : reach_widget_size_dimensions(
+                      reach_widget_size_from_saved(&definition, placement.width, placement.height));
         const auto smallest =
-            reach_widget_size_dimensions(reach_widget_size_from_saved(&definition, 1, 1));
+            widgets->free_size
+                ? definition.free.minimum
+                : reach_widget_size_dimensions(reach_widget_size_from_saved(&definition, 1, 1));
         auto &item = items[index];
         item.enabled = (widgets->enabled_mask & (1u << index)) != 0;
         item.custom = placement.width > 0 && placement.x >= 0 && placement.y >= 0;
@@ -1012,8 +1081,9 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const reach_rect_f32 automatic = {available.x + margin, available.y + margin,
                                       std::max(0.0f, available.width - 2 * margin),
                                       std::max(0.0f, available.height - 2 * margin)};
-    (void)reach_widgets_pack(placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,
-                             reach_widgets_gap_dp * scale, arranged);
+    (void)reach_widgets_pack(
+        placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,
+        (widgets->free_size ? reach_widgets_free_gap_dp : reach_widgets_gap_dp) * scale, arranged);
     bool changed = std::memcmp(arranged, widgets->cards, sizeof(arranged)) != 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
@@ -1366,9 +1436,10 @@ static void reach_widgets_footer_button(reach_render_command_buffer *commands,
 }
 
 static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const reach_theme *theme,
-                                          const reach_widget_chrome &chrome, float scale,
-                                          reach_render_command_buffer *commands)
+                                          const reach_widget_chrome &chrome, reach_widget_size size,
+                                          float scale, reach_render_command_buffer *commands)
 {
+    const bool large = size == REACH_WIDGET_SIZE_LARGE;
     wchar_t buffer[260] = {};
     const wchar_t *phase = widgets->pomodoro.phase == 0   ? L"Focus"
                            : widgets->pomodoro.phase == 1 ? L"Short break"
@@ -1387,16 +1458,21 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
     const wchar_t *session = L"Session %d";
     if (widgets->pomodoro.phase != 0)
     {
-        session = L"Next: session %d";
+        session = large ? L"Next focus session %d" : L"Next: session %d";
     }
     else if (widgets->pomodoro_completed)
     {
-        session = L"Session %d ready";
+        session = large ? L"Break complete · session %d ready" : L"Session %d ready";
     }
     swprintf_s(buffer, session, widgets->pomodoro.completed + 1);
-    reach_widgets_text(commands, chrome.header, reinterpret_cast<const uint16_t *>(buffer),
+    const reach_rect_f32 session_bounds =
+        large ? reach_rect_f32{chrome.body.x, chrome.body.y + 50.0f * scale, chrome.body.width,
+                               18.0f * scale}
+              : chrome.header;
+    reach_widgets_text(commands, session_bounds, reinterpret_cast<const uint16_t *>(buffer),
                        REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                       theme->text.primary, REACH_TEXT_ALIGNMENT_TRAILING);
+                       theme->text.primary,
+                       large ? REACH_TEXT_ALIGNMENT_CENTER : REACH_TEXT_ALIGNMENT_TRAILING);
     float duration = widgets->pomodoro.phase == 0   ? 1500.0f
                      : widgets->pomodoro.phase == 1 ? 300.0f
                                                     : 900.0f;
@@ -1517,7 +1593,7 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
 {
     if (index == REACH_WIDGET_POMODORO)
     {
-        reach_widgets_pomodoro_render(widgets, actual, chrome, scale, commands);
+        reach_widgets_pomodoro_render(widgets, actual, chrome, size, scale, commands);
         return;
     }
     if (index == REACH_WIDGET_NOW_PLAYING)
@@ -1965,7 +2041,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
                                    actual->accent.faint, reach_glass{});
         }
         reach_render_command_buffer_clear_scissor(commands);
-        const auto size = reach_widgets_card_size(rect, scale);
+        const auto size = reach_widgets_layout_size(widgets, rect, scale);
         const auto chrome =
             reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index, size));
         const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
@@ -1975,7 +2051,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale,
                                       text_measure, commands);
         const auto active = widgets->drag_index >= 0 ? widgets->drag_index : widgets->hovered_index;
-        if ((int32_t)index == active && reach_widgets_resizable(index))
+        if ((int32_t)index == active && reach_widgets_resizable(widgets, index))
         {
             reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
         }

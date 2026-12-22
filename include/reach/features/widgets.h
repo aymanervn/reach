@@ -46,6 +46,7 @@ extern "C"
                                         reach_config_widget_placement placement);
     int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask);
+    int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size);
     int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets,
                                             reach_config_top_bar_style style);
     int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,

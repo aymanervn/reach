@@ -88,6 +88,7 @@ static inline bool reach_widgets_find_space(reach_rect_f32 area, reach_rect_f32 
 }
 
 static constexpr float reach_widgets_gap_dp = 16.0f;
+static constexpr float reach_widgets_free_gap_dp = 14.0f;
 static constexpr float reach_widgets_magnet_pull_dp = 16.0f;
 static constexpr float reach_widgets_magnet_range_dp = 48.0f;
 
@@ -140,6 +141,44 @@ static inline bool reach_widgets_find_drop(reach_rect_f32 desktop, reach_rect_f3
                                          reach_widgets_magnet_range_dp * scale);
     }
     return reach_widgets_find_space(desktop, wanted, occupied, gap, out, scale);
+}
+
+static inline bool reach_widgets_find_free_drop(reach_rect_f32 desktop, reach_rect_f32 wanted,
+                                                const std::vector<reach_rect_f32> &occupied,
+                                                bool resizing, bool square, float scale,
+                                                reach_rect_f32 *out)
+{
+    const float gap = reach_widgets_free_gap_dp * scale;
+    *out = {};
+    wanted.width = std::round(wanted.width / scale) * scale;
+    wanted.height = std::round(wanted.height / scale) * scale;
+    if (!resizing)
+    {
+        return reach_widgets_find_space(desktop, wanted, occupied, gap, out, scale);
+    }
+    wanted.x = std::max(std::round(wanted.x / scale), std::ceil(desktop.x / scale)) * scale;
+    wanted.y = std::max(std::round(wanted.y / scale), std::ceil(desktop.y / scale)) * scale;
+    const float right = desktop.x + desktop.width;
+    const float bottom = desktop.y + desktop.height;
+    wanted.width = std::min(wanted.width, std::floor((right - wanted.x) / scale) * scale);
+    wanted.height = std::min(wanted.height, std::floor((bottom - wanted.y) / scale) * scale);
+    if (square)
+    {
+        wanted.width = wanted.height = std::min(wanted.width, wanted.height);
+    }
+    if (wanted.width <= 0.0f || wanted.height <= 0.0f)
+    {
+        return false;
+    }
+    for (const auto &card : occupied)
+    {
+        if (reach_widgets_overlap(wanted, card, gap))
+        {
+            return false;
+        }
+    }
+    *out = wanted;
+    return true;
 }
 
 static inline bool reach_widgets_pack(reach_rect_f32 desktop, reach_rect_f32 automatic_area,

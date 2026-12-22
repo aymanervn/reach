@@ -181,6 +181,8 @@ static reach_result reach_config_store_load(reach_config_store *store,
     out_snapshot->dock_height = (float)GetPrivateProfileIntW(L"dock", L"height", 64, path);
     const uint32_t saved_widgets = (uint32_t)GetPrivateProfileIntW(L"widgets", L"enabled", 0, path);
     const uint32_t saved_glass = (uint32_t)GetPrivateProfileIntW(L"widgets", L"glass", -1, path);
+    out_snapshot->widgets_free_size =
+        (int32_t)GetPrivateProfileIntW(L"widgets", L"free_size", 0, path) != 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const size_t slot = reach_widget_definition_at(index)->ini_slot;
@@ -429,6 +431,8 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(saved_widgets));
     text.append(L"\r\nglass=");
     text.append(std::to_wstring(saved_glass));
+    text.append(L"\r\nfree_size=");
+    text.append(std::to_wstring(snapshot->widgets_free_size ? 1 : 0));
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
         const auto &placement = snapshot->widget_placements[index];

@@ -158,6 +158,27 @@ void reach_settings_model_set_glass_widgets(reach_settings_model *model, uint32_
     }
 }
 
+void reach_settings_model_set_widgets_free_size(reach_settings_model *model, int32_t free_size,
+                                                int32_t animate)
+{
+    if (model == nullptr)
+    {
+        return;
+    }
+    const int32_t next = free_size != 0;
+    const float target = next ? 1.0f : 0.0f;
+    if (!animate)
+    {
+        reach_motion_set(&model->widgets_free_size_toggle, target);
+    }
+    else if (model->widgets_free_size != next)
+    {
+        reach_settings_animate(&model->widgets_free_size_toggle, target,
+                               REACH_MOTION_PRESET_BOUNCY);
+    }
+    model->widgets_free_size = next;
+}
+
 template <typename Model>
 static auto reach_settings_active_caret(Model *model) -> decltype(&model->power_caret)
 {
@@ -566,6 +587,14 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                      REACH_MAX_DESKTOP_WIDGETS);
         const bool describe = row_height >= 48.0f * scale;
         layout.widget_reset = reach_settings_rect(x, top, 144.0f * scale, reset_height);
+        const float free_size_x = x + width - 56.0f * scale;
+        const float free_size_label_x = free_size_x - 128.0f * scale;
+        layout.widget_free_size_toggle = reach_settings_rect(
+            free_size_x, top + (reset_height - 22.0f * scale) * 0.5f, 40.0f * scale, 22.0f * scale);
+        layout.widget_free_size_label =
+            reach_settings_rect(free_size_label_x, top, 120.0f * scale, reset_height);
+        layout.widget_free_size_control = reach_settings_rect(
+            free_size_label_x, top, x + width - free_size_label_x, reset_height);
         float y = rows_top;
         for (size_t section = 0; section < REACH_SETTINGS_WIDGET_SECTION_COUNT; ++section)
         {
@@ -1326,6 +1355,11 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         if (reach_settings_rect_contains(layout->widget_reset, x, y))
         {
             result.type = REACH_SETTINGS_HIT_WIDGET_RESET;
+            return result;
+        }
+        if (reach_settings_rect_contains(layout->widget_free_size_control, x, y))
+        {
+            result.type = REACH_SETTINGS_HIT_WIDGET_FREE_SIZE_TOGGLE;
             return result;
         }
         for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
