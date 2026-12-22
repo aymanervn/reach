@@ -10,10 +10,17 @@
 static const int REACH_DISPLAY_TINT_LEVELS = 256;
 static const int REACH_DISPLAY_TINT_READBACK_TOLERANCE = 256;
 static const double REACH_DISPLAY_TINT_NEUTRAL_KELVIN = 6500.0;
+static const wchar_t REACH_DISPLAY_TINT_SESSION_KEY[] = L"Software\\ReachDisplayTint";
 
 struct reach_display_tint_ramp
 {
     WORD channels[3][REACH_DISPLAY_TINT_LEVELS];
+};
+
+struct reach_display_tint_record
+{
+    reach_display_tint_ramp original;
+    reach_display_tint_ramp applied;
 };
 
 static double reach_display_tint_unit(double value)
@@ -31,7 +38,8 @@ static void reach_display_tint_blackbody(double kelvin, double out_channels[3])
         reach_display_tint_unit((138.5177312231 * log(scaled - 10.0) - 305.0447927307) / 255.0);
 }
 
-static reach_display_tint_ramp reach_display_tint_build_ramp(double kelvin)
+static reach_display_tint_ramp reach_display_tint_warm(const reach_display_tint_ramp *original,
+                                                       double kelvin)
 {
     double tint[3] = {};
     double neutral[3] = {};
@@ -44,7 +52,20 @@ static reach_display_tint_ramp reach_display_tint_build_ramp(double kelvin)
         const double gain = reach_display_tint_unit(tint[channel] / neutral[channel]);
         for (int level = 0; level < REACH_DISPLAY_TINT_LEVELS; ++level)
         {
-            ramp.channels[channel][level] = (WORD)(gain * level * 257.0 + 0.5);
+            ramp.channels[channel][level] = (WORD)(gain * original->channels[channel][level] + 0.5);
+        }
+    }
+    return ramp;
+}
+
+static reach_display_tint_ramp reach_display_tint_linear(void)
+{
+    reach_display_tint_ramp ramp = {};
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        for (int level = 0; level < REACH_DISPLAY_TINT_LEVELS; ++level)
+        {
+            ramp.channels[channel][level] = (WORD)(level * 257);
         }
     }
     return ramp;
@@ -67,45 +88,81 @@ static int32_t reach_display_tint_ramps_match(const reach_display_tint_ramp *lef
     return 1;
 }
 
-static int32_t reach_display_tint_write(const wchar_t *device_name,
-                                        const reach_display_tint_ramp *ramp)
+static int32_t reach_display_tint_load_record(const wchar_t *device_name,
+                                              reach_display_tint_record *out_record)
 {
-    HDC dc = CreateDCW(device_name, nullptr, nullptr, nullptr);
-    if (dc == nullptr)
+    DWORD size = sizeof(*out_record);
+    return RegGetValueW(HKEY_CURRENT_USER, REACH_DISPLAY_TINT_SESSION_KEY, device_name,
+                        RRF_RT_REG_BINARY, nullptr, out_record, &size) == ERROR_SUCCESS &&
+           size == sizeof(*out_record);
+}
+
+static int32_t reach_display_tint_save_record(const wchar_t *device_name,
+                                              const reach_display_tint_record *record)
+{
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, REACH_DISPLAY_TINT_SESSION_KEY, 0, nullptr,
+                        REG_OPTION_VOLATILE, KEY_SET_VALUE, nullptr, &key,
+                        nullptr) != ERROR_SUCCESS)
     {
         return 0;
     }
-    reach_display_tint_ramp wanted = *ramp;
+    const LSTATUS status = RegSetValueExW(key, device_name, 0, REG_BINARY,
+                                          reinterpret_cast<const BYTE *>(record), sizeof(*record));
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+static int32_t reach_display_tint_write(HDC dc, reach_display_tint_ramp wanted,
+                                        reach_display_tint_ramp *out_actual)
+{
+    const BOOL accepted = SetDeviceGammaRamp(dc, &wanted);
     reach_display_tint_ramp actual = {};
-    const int32_t written = SetDeviceGammaRamp(dc, &wanted) && GetDeviceGammaRamp(dc, &actual) &&
-                            reach_display_tint_ramps_match(&wanted, &actual);
-    DeleteDC(dc);
+    if (!GetDeviceGammaRamp(dc, &actual))
+    {
+        return 0;
+    }
+    *out_actual = actual;
+    return accepted && reach_display_tint_ramps_match(&wanted, &actual);
+}
+
+static int32_t reach_display_tint_apply(HDC dc, const wchar_t *device_name, int32_t kelvin)
+{
+    reach_display_tint_ramp current = {};
+    if (!GetDeviceGammaRamp(dc, &current))
+    {
+        return 0;
+    }
+    reach_display_tint_record record = {};
+    if (!reach_display_tint_load_record(device_name, &record) ||
+        !reach_display_tint_ramps_match(&record.applied, &current))
+    {
+        record.original = current;
+    }
+    record.applied = reach_display_tint_warm(&record.original, kelvin);
+    if (!reach_display_tint_save_record(device_name, &record))
+    {
+        return 0;
+    }
+    const int32_t written = reach_display_tint_write(dc, record.applied, &record.applied);
+    (void)reach_display_tint_save_record(device_name, &record);
     return written;
 }
 
-static void reach_display_tint_write_all(const reach_display_tint_ramp *ramp, int32_t include_hdr,
-                                         size_t *out_written, size_t *out_failed)
+static int32_t reach_display_tint_restore(HDC dc, const wchar_t *device_name)
 {
-    *out_written = 0;
-    *out_failed = 0;
-    DISPLAY_DEVICEW device = {};
-    device.cb = sizeof(device);
-    for (DWORD index = 0; EnumDisplayDevicesW(nullptr, index, &device, 0); ++index)
+    reach_display_tint_record record = {};
+    if (!reach_display_tint_load_record(device_name, &record))
     {
-        if ((device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) == 0 ||
-            (!include_hdr && reach_windows_display_hdr_enabled(device.DeviceName)))
-        {
-            continue;
-        }
-        if (reach_display_tint_write(device.DeviceName, ramp))
-        {
-            ++*out_written;
-        }
-        else
-        {
-            ++*out_failed;
-        }
+        return 1;
     }
+    if (!reach_display_tint_write(dc, record.original, &record.applied) &&
+        !reach_display_tint_write(dc, reach_display_tint_linear(), &record.applied))
+    {
+        return 0;
+    }
+    (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_DISPLAY_TINT_SESSION_KEY, device_name);
+    return 1;
 }
 
 static reach_result reach_display_tint_set_temperature(int32_t kelvin)
@@ -115,29 +172,56 @@ static reach_result reach_display_tint_set_temperature(int32_t kelvin)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    const reach_display_tint_ramp ramp = reach_display_tint_build_ramp(kelvin);
-    size_t written = 0;
-    size_t failed = 0;
-    reach_display_tint_write_all(&ramp, 0, &written, &failed);
-    if (failed != 0)
+    reach_result result = REACH_ERROR;
+    DISPLAY_DEVICEW device = {};
+    device.cb = sizeof(device);
+    for (DWORD index = 0; EnumDisplayDevicesW(nullptr, index, &device, 0); ++index)
     {
-        reach_log_error("display tint refused by a display");
+        if ((device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) == 0 ||
+            reach_windows_display_hdr_enabled(device.DeviceName))
+        {
+            continue;
+        }
+        HDC dc = CreateDCW(device.DeviceName, nullptr, nullptr, nullptr);
+        if (dc != nullptr && reach_display_tint_apply(dc, device.DeviceName, kelvin))
+        {
+            result = REACH_OK;
+        }
+        else
+        {
+            reach_log_error("display tint refused by a display");
+        }
+        if (dc != nullptr)
+        {
+            DeleteDC(dc);
+        }
     }
-    return written != 0 ? REACH_OK : REACH_ERROR;
+    return result;
 }
 
 static reach_result reach_display_tint_clear(void)
 {
-    const reach_display_tint_ramp ramp =
-        reach_display_tint_build_ramp(REACH_DISPLAY_TINT_NEUTRAL_KELVIN);
-    size_t written = 0;
-    size_t failed = 0;
-    reach_display_tint_write_all(&ramp, 1, &written, &failed);
-    if (failed != 0)
+    reach_result result = REACH_OK;
+    DISPLAY_DEVICEW device = {};
+    device.cb = sizeof(device);
+    for (DWORD index = 0; EnumDisplayDevicesW(nullptr, index, &device, 0); ++index)
     {
-        reach_log_error("display tint not cleared on every display");
+        if ((device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) == 0)
+        {
+            continue;
+        }
+        HDC dc = CreateDCW(device.DeviceName, nullptr, nullptr, nullptr);
+        if (dc == nullptr || !reach_display_tint_restore(dc, device.DeviceName))
+        {
+            reach_log_error("display tint not cleared on every display");
+            result = REACH_ERROR;
+        }
+        if (dc != nullptr)
+        {
+            DeleteDC(dc);
+        }
     }
-    return failed == 0 ? REACH_OK : REACH_ERROR;
+    return result;
 }
 
 reach_result reach_windows_create_display_tint(reach_display_tint_port *out_port)

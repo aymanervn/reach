@@ -16,6 +16,7 @@ struct reach_night_light_service
     std::condition_variable changed;
     int32_t kelvin = REACH_NIGHT_LIGHT_OFF;
     int32_t available = 1;
+    bool configured = false;
     bool pending = false;
     bool published = false;
     bool stopping = false;
@@ -23,7 +24,7 @@ struct reach_night_light_service
 
 static void reach_night_light_service_main(reach_night_light_service *service)
 {
-    bool tinted = false;
+    bool tinted = true;
     std::unique_lock<std::mutex> lock(service->mutex);
     for (;;)
     {
@@ -130,10 +131,11 @@ void reach_night_light_service_set_temperature(reach_night_light_service *servic
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
-        if (service->kelvin == kelvin)
+        if (service->configured && service->kelvin == kelvin)
         {
             return;
         }
+        service->configured = true;
         service->kelvin = kelvin;
         service->pending = true;
     }
