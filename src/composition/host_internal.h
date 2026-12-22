@@ -233,7 +233,7 @@ typedef struct reach_feature_notification
     int32_t icon_size_px;
     reach_display_environment display;
     const reach_config_snapshot *config;
-    reach_app_launch_failure app_launch_failure;
+    int32_t app_unpinned;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
 } reach_feature_notification;
 

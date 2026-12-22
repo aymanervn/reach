@@ -659,7 +659,7 @@ static void reach_feature_notify_system_hud(void *capsule,
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED)
     {
-        if (notification->app_launch_failure == REACH_APP_LAUNCH_FAILURE_NOT_FOUND)
+        if (notification->app_unpinned)
         {
             reach_system_hud_show_app_removed(hud, notification->app_name);
         }
