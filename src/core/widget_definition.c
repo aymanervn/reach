@@ -24,7 +24,7 @@ const reach_widget_definition *reach_widget_definition_at(size_t index)
         {(const uint16_t *)u"Now playing",
          2,
          SMALL | MEDIUM,
-         REACH_WIDGET_SIZE_MEDIUM,
+         REACH_WIDGET_SIZE_SMALL,
          {{300, 196}, {280, 180}, {440, 280}, 0}},
         {(const uint16_t *)u"Calendar",
          3,

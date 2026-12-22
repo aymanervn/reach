@@ -65,7 +65,6 @@ reach_now_playing_artwork_build_render_commands(const reach_now_playing_artwork_
         cover.icon_crop_to_fill = 1;
         cover.radius = input->cover_radius;
         cover.corner_mask = input->cover_corner_mask;
-        cover.icon_fade_start = input->cover_fade_start;
         cover.color.a = 1.0f;
         result = reach_render_command_buffer_push(out_commands, &cover);
         if (result != REACH_OK)

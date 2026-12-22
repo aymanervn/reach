@@ -20,7 +20,6 @@ extern "C"
         float radius;
         float blur;
         float cover_radius;
-        float cover_fade_start;
         int32_t cover_corner_mask;
         reach_glass glass;
     } reach_now_playing_artwork_render_input;

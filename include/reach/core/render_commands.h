@@ -219,7 +219,7 @@ extern "C"
         float shadow_offset_x;
         float shadow_offset_y;
         float image_contrast;
-        float icon_fade_start;
+        float icon_fade_down_start;
         int32_t has_clip_rect;
         float clip_radius;
         float stroke_width;

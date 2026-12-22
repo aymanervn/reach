@@ -26,14 +26,18 @@ extern "C"
         int32_t has_session;
         uint16_t title[260];
         uint16_t artist[260];
+        uint16_t album[260];
         uint16_t source_app_user_model_id[REACH_APPLICATION_TEXT_CAPACITY];
         uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY];
         uint64_t cover_image_id;
+        int32_t cover_width;
+        int32_t cover_height;
         reach_color cover_accent;
         reach_media_playback_state playback;
         int32_t previous_enabled;
         int32_t play_pause_enabled;
         int32_t next_enabled;
+        reach_media_timeline timeline;
         int32_t transport_pending;
         uint64_t generation;
     } reach_now_playing_snapshot;

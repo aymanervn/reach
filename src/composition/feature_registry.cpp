@@ -125,7 +125,8 @@ static reach_result reach_feature_attach_widgets(void *capsule,
     reach_widgets_attach_services(widgets,
                                   dependencies != nullptr ? dependencies->system_stats : nullptr,
                                   dependencies != nullptr ? dependencies->now_playing : nullptr,
-                                  dependencies != nullptr ? dependencies->clock : nullptr);
+                                  dependencies != nullptr ? dependencies->clock : nullptr,
+                                  dependencies != nullptr ? dependencies->icons : nullptr);
 
     reach_widget_placement_writer writer = {};
     if (dependencies != nullptr && dependencies->config != nullptr)
@@ -899,6 +900,9 @@ static void reach_feature_notify_widgets(void *capsule,
     auto *widgets = static_cast<reach_widgets *>(capsule);
     switch (notification->kind)
     {
+    case REACH_FEATURE_NOTIFICATION_ICONS_RETAIN:
+        reach_widgets_touch_icons(widgets, notification->dpi_scale);
+        break;
     case REACH_FEATURE_NOTIFICATION_SYSTEM_STATS_CHANGED:
         out->redraw = reach_widgets_set_stats(widgets, &notification->system_stats);
         break;
