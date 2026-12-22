@@ -341,19 +341,19 @@ static reach_widget_size reach_widgets_layout_size(const reach_widgets *widgets,
                                                       : REACH_WIDGET_SIZE_LARGE;
 }
 
-static reach_widget_controls reach_widgets_controls_for(int32_t widget, reach_widget_size size)
+static bool reach_widgets_compact_calendar(int32_t widget, reach_widget_size size)
 {
-    if (widget == REACH_WIDGET_CALENDAR && size == REACH_WIDGET_SIZE_SMALL)
-    {
-        return {};
-    }
-    return reach_widgets_controls[widget];
+    return widget == REACH_WIDGET_CALENDAR && size == REACH_WIDGET_SIZE_SMALL;
 }
 
-static bool reach_widgets_has_footer(int32_t widget, reach_widget_size size)
+static reach_widget_chrome reach_widgets_chrome_for(int32_t widget, reach_widget_size size,
+                                                    reach_rect_f32 card, float scale)
 {
-    return reach_widgets_controls_for(widget, size).slot ==
-           reach_widget_control_slot::footer_buttons;
+    return reach_widgets_compact_calendar(widget, size)
+               ? reach_widgets_compact_chrome(card, scale)
+               : reach_widgets_chrome(card, scale,
+                                      reach_widgets_controls[widget].slot ==
+                                          reach_widget_control_slot::footer_buttons);
 }
 
 static reach_rect_f32 reach_widgets_control_bounds(const reach_widget_chrome &chrome,
@@ -511,9 +511,9 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
     }
 
     const auto size = reach_widgets_layout_size(widgets, widgets->cards[index], widgets->dpi_scale);
-    const auto controls = reach_widgets_controls_for(index, size);
-    const auto chrome = reach_widgets_chrome(widgets->cards[index], widgets->dpi_scale,
-                                             reach_widgets_has_footer(index, size));
+    const auto controls = reach_widgets_controls[index];
+    const auto chrome =
+        reach_widgets_chrome_for(index, size, widgets->cards[index], widgets->dpi_scale);
     const auto media = reach_widgets_media_layout(widgets->cards[index], size,
                                                   widgets->media_snapshot, widgets->dpi_scale);
     for (int32_t button = 0; button < controls.count; ++button)
@@ -718,8 +718,7 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
                           reach_motion_active_at(&widgets->snaps[index].y, now);
             widgets->snaps[index] = {};
             const auto size = reach_widgets_layout_size(widgets, widgets->cards[index], scale);
-            const auto chrome = reach_widgets_chrome(widgets->cards[index], scale,
-                                                     reach_widgets_has_footer(index, size));
+            const auto chrome = reach_widgets_chrome_for(index, size, widgets->cards[index], scale);
             widgets->resizing =
                 reach_widgets_resizable(widgets, index) && reach_rect_contains(chrome.resize, x, y);
             widgets->moved = 0;
@@ -1634,37 +1633,6 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
     }
 }
 
-static void reach_widgets_calendar_day_render(const reach_widgets *widgets,
-                                              const reach_theme *theme, reach_rect_f32 card,
-                                              float scale, reach_render_command_buffer *commands)
-{
-    const auto &clock = widgets->clock_snapshot;
-    if (!clock.valid || clock.weekday < 0 || clock.weekday >= 7)
-    {
-        reach_widgets_text(commands, card, (const uint16_t *)u"Date unavailable",
-                           REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                           theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
-        return;
-    }
-    static const wchar_t *weekdays[7] = {L"Sunday",   L"Monday", L"Tuesday", L"Wednesday",
-                                         L"Thursday", L"Friday", L"Saturday"};
-    const float inset = 16.0f * scale;
-    const float width = card.width - 2.0f * inset;
-    wchar_t day[4] = {};
-    swprintf_s(day, L"%d", clock.day);
-    reach_widgets_text(commands, {inset, 16.0f * scale, width, 20.0f * scale},
-                       reinterpret_cast<const uint16_t *>(weekdays[clock.weekday]),
-                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
-                       theme->accent.text);
-    reach_widgets_text(commands, {inset, 58.0f * scale, width, 36.0f * scale},
-                       reinterpret_cast<const uint16_t *>(day), REACH_TEXT_SIZE_HEADING * scale,
-                       REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
-    reach_widgets_text(commands, {inset, 118.0f * scale, width, 20.0f * scale},
-                       reinterpret_cast<const uint16_t *>(reach_widgets_months[clock.month - 1]),
-                       REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                       theme->text.secondary);
-}
-
 static void reach_widgets_now_playing_render(const reach_widgets *widgets, const reach_theme *theme,
                                              reach_rect_f32 card, reach_widget_size size,
                                              float scale, reach_render_command_buffer *commands)
@@ -1766,11 +1734,6 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         reach_widgets_now_playing_render(widgets, actual, card, size, scale, commands);
         return;
     }
-    if (index == REACH_WIDGET_CALENDAR && size == REACH_WIDGET_SIZE_SMALL)
-    {
-        reach_widgets_calendar_day_render(widgets, actual, card, scale, commands);
-        return;
-    }
     const auto &title = chrome.header;
     const auto &body = chrome.body;
     reach_rect_f32 value = {body.x, body.y + 4.0f * scale, body.width, 42.0f * scale};
@@ -1836,8 +1799,13 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         month = shifted % 12 + 1;
         const uint16_t *month_label =
             reinterpret_cast<const uint16_t *>(reach_widgets_months[month - 1]);
-        const float month_size = REACH_TEXT_SIZE_HEADING * scale;
-        const float arrows_span = 48.0f * scale;
+        const bool compact = reach_widgets_compact_calendar((int32_t)index, size);
+        const float month_size =
+            (compact ? REACH_TEXT_SIZE_SMALL : REACH_TEXT_SIZE_HEADING) * scale;
+        const float weekday_top = (compact ? 0.0f : 3.0f) * scale;
+        const float weekday_height = (compact ? 14.0f : 22.0f) * scale;
+        const float grid_top = (compact ? 14.0f : 29.0f) * scale;
+        const float arrows_span = (compact ? 44.0f : 48.0f) * scale;
         const float header_avail = std::max(0.0f, title.width - arrows_span);
         const float month_width =
             std::min(header_avail,
@@ -1846,15 +1814,18 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         reach_widgets_text(commands, {title.x, title.y, month_width, title.height}, month_label,
                            month_size, REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary,
                            REACH_TEXT_ALIGNMENT_LEADING);
-        const float year_x = title.x + month_width + 8.0f * scale;
+        const float year_x = title.x + month_width + (compact ? 4.0f : 8.0f) * scale;
         const float year_width = std::max(0.0f, title.x + header_avail - year_x);
         if (year_width > 0.0f)
         {
             swprintf_s(buffer, L"%d", year);
-            reach_widgets_text(commands, {year_x, title.y + 3.0f * scale, year_width, title.height},
-                               reinterpret_cast<const uint16_t *>(buffer),
-                               REACH_TEXT_SIZE_MEDIUM * scale, REACH_TEXT_WEIGHT_NORMAL,
-                               actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
+            reach_widgets_text(
+                commands,
+                {year_x, title.y + (compact ? 0.0f : 3.0f) * scale, year_width, title.height},
+                reinterpret_cast<const uint16_t *>(buffer),
+                (compact ? REACH_TEXT_SIZE_SMALL : REACH_TEXT_SIZE_MEDIUM) * scale,
+                compact ? REACH_TEXT_WEIGHT_SEMIBOLD : REACH_TEXT_WEIGHT_NORMAL,
+                actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
         }
         reach_widgets_text(
             commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
@@ -1866,13 +1837,13 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
             REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
         const wchar_t *weekdays[7] = {L"S", L"M", L"T", L"W", L"T", L"F", L"S"};
         float cell_width = body.width / 7.0f;
-        float cell_height = (body.height - 29.0f * scale) / 6.0f;
+        float cell_height = (body.height - grid_top) / 6.0f;
         int32_t first_weekday = reach_widgets_month_weekday(year, month);
         for (int32_t column = 0; column < 7; ++column)
         {
             const bool weekend = column == 0 || column == 6;
-            reach_rect_f32 cell = {body.x + column * cell_width, body.y + 3.0f * scale, cell_width,
-                                   22.0f * scale};
+            reach_rect_f32 cell = {body.x + column * cell_width, body.y + weekday_top, cell_width,
+                                   weekday_height};
             reach_widgets_text(commands, cell, reinterpret_cast<const uint16_t *>(weekdays[column]),
                                REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
                                weekend ? actual->text.tertiary : actual->text.secondary,
@@ -1898,8 +1869,7 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                                day_offset == widgets->clock_snapshot.day;
             const bool weekend = column == 0 || column == 6;
             reach_rect_f32 cell = {body.x + column * cell_width,
-                                   body.y + 29.0f * scale + row * cell_height, cell_width,
-                                   cell_height};
+                                   body.y + grid_top + row * cell_height, cell_width, cell_height};
             if (today && today_diameter > 0.0f)
             {
                 reach_rect_f32 circle = {cell.x + (cell.width - today_diameter) * 0.5f,
@@ -1913,7 +1883,7 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                                    : (weekend ? actual->text.secondary : actual->text.primary));
             swprintf_s(buffer, L"%d", display_day);
             reach_widgets_text(commands, cell, reinterpret_cast<const uint16_t *>(buffer),
-                               REACH_TEXT_SIZE_MEDIUM * scale,
+                               (compact ? REACH_TEXT_SIZE_XSMALL : REACH_TEXT_SIZE_MEDIUM) * scale,
                                today ? REACH_TEXT_WEIGHT_BOLD : REACH_TEXT_WEIGHT_NORMAL, day_color,
                                REACH_TEXT_ALIGNMENT_CENTER);
         }
@@ -2321,8 +2291,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         }
         reach_render_command_buffer_clear_scissor(commands);
         const auto size = reach_widgets_layout_size(widgets, rect, scale);
-        const auto chrome =
-            reach_widgets_chrome(rect, scale, reach_widgets_has_footer((int32_t)index, size));
+        const auto chrome = reach_widgets_chrome_for((int32_t)index, size, rect, scale);
         const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
         if (analog)
             reach_widgets_analog_face(widgets, actual, index, rect, card_radius, commands);
