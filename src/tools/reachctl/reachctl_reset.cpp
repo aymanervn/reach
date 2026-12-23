@@ -4,6 +4,7 @@
 #include "reachctl_context_menu.h"
 
 #include "../../adapters/windows/window_management/reach_service_task_win32.h"
+#include "../display_tint_release.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/platform/shell_registration.h"
@@ -280,6 +281,10 @@ static reach_result reachctl_reset_stop_reach(void *context)
     exited = exited || reachctl_terminate_processes(&set);
     int32_t stopped = (exited && set.complete) || GetShellWindow() == nullptr;
     reachctl_close_processes(&set);
+    if (stopped)
+    {
+        reach_tool_release_display_tint();
+    }
     return reachctl_reset_finish_step(context, "stop_reach", stopped);
 }
 

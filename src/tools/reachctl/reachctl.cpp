@@ -6,6 +6,7 @@
 
 #include "../../adapters/windows/window_management/reach_service_task_win32.h"
 
+#include "reach/adapters/windows/crash_dump.h"
 #include "reach/platform/shell_registration.h"
 
 #include <windows.h>
@@ -100,6 +101,10 @@ int wmain(int argc, wchar_t **argv)
                 return 1;
             }
             int ok = reach_service_task_unregister() == REACH_OK;
+            if (reach_crash_dump_unregister_local_dumps() != REACH_OK)
+            {
+                reachctl_print(L"Reach's crash dump settings could not be removed.");
+            }
             reachctl_print(ok ? L"Reach service task removed."
                               : L"Could not remove the reach service task.");
             return ok ? 0 : 1;
