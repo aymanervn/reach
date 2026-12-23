@@ -156,9 +156,16 @@ static int32_t reach_display_tint_restore(HDC dc, const wchar_t *device_name)
     {
         return 1;
     }
-    if (!reach_display_tint_write(dc, record.original, &record.applied) &&
+    reach_display_tint_ramp current = {};
+    if (!GetDeviceGammaRamp(dc, &current))
+    {
+        return 0;
+    }
+    if (reach_display_tint_ramps_match(&record.applied, &current) &&
+        !reach_display_tint_write(dc, record.original, &record.applied) &&
         !reach_display_tint_write(dc, reach_display_tint_linear(), &record.applied))
     {
+        (void)reach_display_tint_save_record(device_name, &record);
         return 0;
     }
     (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_DISPLAY_TINT_SESSION_KEY, device_name);
