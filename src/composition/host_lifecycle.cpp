@@ -262,6 +262,10 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     {
         reach_now_playing_service_stop(host->now_playing_service);
     }
+    if (started.uwp_host)
+    {
+        reach_uwp_host_service_stop(host->uwp_host_service);
+    }
     if (started.file_open)
     {
         reach_file_open_service_stop(host->file_open_service);
@@ -392,6 +396,13 @@ static void reach_host_cleanup(reach_host *host)
     host->input_language = nullptr;
     reach_now_playing_service_destroy(host->now_playing_service);
     host->now_playing_service = nullptr;
+    reach_uwp_host_service_destroy(host->uwp_host_service);
+    host->uwp_host_service = nullptr;
+    if (host->uwp_host.ops.destroy != nullptr)
+    {
+        host->uwp_host.ops.destroy(host->uwp_host.host);
+    }
+    host->uwp_host = {};
     reach_file_open_service_destroy(host->file_open_service);
     host->file_open_service = nullptr;
     if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
@@ -749,6 +760,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     {
         result = REACH_ERROR;
     }
+    host->uwp_host = dependencies->uwp_host;
+    host->uwp_host_service = nullptr;
+    if (reach_uwp_host_service_create(host->uwp_host, &host->uwp_host_service) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->file_open_service = nullptr;
     if (reach_file_open_service_create(host->file_handlers,
                                        reach_host_on_file_open_requested_any_thread, host,
@@ -1004,6 +1021,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     host->started_ports.now_playing = true;
     host->started_ports.file_open =
         reach_file_open_service_start(host->file_open_service) == REACH_OK;
+    host->started_ports.uwp_host = reach_uwp_host_service_start(host->uwp_host_service) == REACH_OK;
 
     if (host->wallpaper_surface.ops.show != nullptr)
     {

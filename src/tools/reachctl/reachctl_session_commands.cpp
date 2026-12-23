@@ -6,6 +6,7 @@
 
 #include "../display_tint_release.h"
 
+#include "reach/adapters/windows/crash_dump.h"
 #include "reach/platform/shell_registration.h"
 
 #include <windows.h>
@@ -280,6 +281,10 @@ reach_result reachctl_reset_to_windows_shell(void)
     (void)reachctl_terminate_processes_by_name(L"reachService.exe");
     (void)reachctl_terminate_processes_by_name(L"explorer.exe");
     reach_tool_release_display_tint();
+    if (reach_crash_dump_unregister_local_dumps() != REACH_OK)
+    {
+        reachctl_print(L"Reach's crash dump settings could not be removed.");
+    }
 
     reach_result start_result = reachctl_start_userinit();
     if (start_result != REACH_OK)

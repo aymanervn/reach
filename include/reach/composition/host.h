@@ -42,6 +42,7 @@
 #include "reach/ports/clipboard.h"
 #include "reach/ports/file_handlers.h"
 #include "reach/ports/screen_capture.h"
+#include "reach/ports/uwp_host.h"
 #include "reach/ports/wallpaper_luminance.h"
 #include "reach/support/util.h"
 
@@ -100,6 +101,7 @@ extern "C"
         reach_media_controls_port media_controls;
         reach_clipboard_port clipboard;
         reach_file_handlers_port file_handlers;
+        reach_uwp_host_port uwp_host;
         reach_screen_capture_port screen_capture;
         reach_wallpaper_luminance_port wallpaper_luminance;
     } reach_host_dependencies;

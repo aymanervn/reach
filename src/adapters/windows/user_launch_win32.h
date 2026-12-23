@@ -22,5 +22,7 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
                                            reach_app_launch_failure *out_failure);
 reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, const wchar_t *path,
                                                       reach_app_launch_failure *out_failure);
+reach_result reach_windows_start_helper_in_job(const wchar_t *path, HANDLE input, HANDLE output,
+                                               HANDLE job, HANDLE *out_process);
 
 #endif

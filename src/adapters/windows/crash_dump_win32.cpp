@@ -31,6 +31,7 @@ static const DWORD REACH_CRASH_DUMP_CODE_INVALID_PARAMETER = 0xC0000417u;
 static const DWORD REACH_CRASH_DUMP_CODE_PURE_CALL = 0xE0000001u;
 static const DWORD REACH_CRASH_DUMP_CODE_TERMINATE = 0xE0000002u;
 static const DWORD REACH_CRASH_DUMP_CODE_ABORT = 0xE0000003u;
+static const DWORD REACH_CRASH_DUMP_CODE_UNKNOWN = 0xE0000006u;
 
 static wchar_t reach_crash_dump_process[32] = L"reach";
 static char reach_crash_dump_build[REACH_CRASH_REPORT_BUILD_ID_CAPACITY] = "unknown";
@@ -41,7 +42,7 @@ static HANDLE reach_crash_dump_thread = nullptr;
 static volatile LONG reach_crash_dump_claimed = 0;
 static EXCEPTION_POINTERS *reach_crash_dump_pointers = nullptr;
 static DWORD reach_crash_dump_thread_id = 0;
-static DWORD reach_crash_dump_exit_code = 1;
+static DWORD reach_crash_dump_exit_code = REACH_CRASH_DUMP_CODE_UNKNOWN;
 
 static EXCEPTION_RECORD reach_crash_dump_record = {};
 static CONTEXT reach_crash_dump_context = {};
@@ -161,7 +162,7 @@ static void reach_crash_dump_signal(EXCEPTION_POINTERS *pointers, DWORD code)
         Sleep(INFINITE);
     }
 
-    reach_crash_dump_exit_code = code != 0 ? code : 1;
+    reach_crash_dump_exit_code = code > 1 ? code : REACH_CRASH_DUMP_CODE_UNKNOWN;
     if (reach_crash_dump_request == nullptr)
     {
         TerminateProcess(GetCurrentProcess(), reach_crash_dump_exit_code);
@@ -187,7 +188,7 @@ static LONG WINAPI reach_crash_dump_filter(EXCEPTION_POINTERS *pointers)
 {
     DWORD code = pointers != nullptr && pointers->ExceptionRecord != nullptr
                      ? pointers->ExceptionRecord->ExceptionCode
-                     : 1;
+                     : REACH_CRASH_DUMP_CODE_UNKNOWN;
     reach_crash_dump_signal(pointers, code);
     return EXCEPTION_EXECUTE_HANDLER;
 }
