@@ -281,6 +281,10 @@ static reach_result reachctl_reset_stop_reach(void *context)
     exited = exited || reachctl_terminate_processes(&set);
     int32_t stopped = (exited && set.complete) || GetShellWindow() == nullptr;
     reachctl_close_processes(&set);
+    if (stopped)
+    {
+        reach_tool_release_display_tint();
+    }
     return reachctl_reset_finish_step(context, "stop_reach", stopped);
 }
 
