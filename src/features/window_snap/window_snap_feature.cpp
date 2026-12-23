@@ -7,7 +7,6 @@ static const float REACH_WINDOW_SNAP_DRAG_START = 4.0f;
 static const float REACH_WINDOW_SNAP_EDGE_SIDE = 6.0f;
 static const float REACH_WINDOW_SNAP_EDGE_BOTTOM = 4.0f;
 static const float REACH_WINDOW_SNAP_SHARED_EDGE = 18.0f;
-static const double REACH_WINDOW_SNAP_DWELL_SECONDS = 0.25;
 static const float REACH_WINDOW_SNAP_NO_OVERSHOOT = 6.0f;
 
 void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value)
@@ -218,8 +217,7 @@ static int32_t reach_window_snap_monitor_beside(const reach_window_snap *snap,
 
 static int32_t reach_window_snap_edge_reached(const reach_window_snap *snap,
                                               const reach_monitor_info *monitor,
-                                              reach_point_i32 pointer, reach_snap_side *out_side,
-                                              int32_t *out_shared)
+                                              reach_point_i32 pointer, reach_snap_side *out_side)
 {
     const float scale = reach_window_snap_scale(monitor);
     const reach_rect_i32 bounds = monitor->bounds;
@@ -246,31 +244,16 @@ static int32_t reach_window_snap_edge_reached(const reach_window_snap *snap,
         if (shared || (float)edge.distance <= edge.reach * scale)
         {
             *out_side = edge.side;
-            *out_shared = shared;
             return 1;
         }
     }
     return 0;
 }
 
-static int32_t reach_window_snap_dwell_elapsed(reach_window_snap *snap,
-                                               reach_window_snap_dwell_kind kind, uint32_t monitor,
-                                               reach_snap_side side, double now)
-{
-    reach_window_snap_dwell *dwell = &snap->drag.dwell;
-    if (dwell->kind != kind || dwell->monitor != monitor || dwell->side != side)
-    {
-        *dwell = {kind, monitor, side, now + REACH_WINDOW_SNAP_DWELL_SECONDS, 0};
-    }
-    dwell->done = dwell->done || now >= dwell->deadline;
-    return dwell->done;
-}
-
 static void reach_window_snap_follow_pointer(reach_window_snap *snap,
                                              reach_feature_tick_result *out)
 {
     reach_window_snap_drag *drag = &snap->drag;
-    const double now = reach_motion_now_seconds();
     const reach_point_i32 pointer = drag->last.pointer;
     const reach_monitor_info *monitor =
         reach_window_layout_monitor_at(snap->layout, pointer.x, pointer.y);
@@ -289,40 +272,22 @@ static void reach_window_snap_follow_pointer(reach_window_snap *snap,
     const int32_t at_stop = (drag->last.flags & REACH_WINDOW_MANIPULATION_AT_STOP) != 0;
     if (!at_stop && reach_window_snap_picker_hit(snap, pointer, &target, &layout))
     {
-        drag->dwell = {};
         reach_window_snap_set_target(snap, &target, layout, out);
         return;
     }
     reach_snap_side side = REACH_SNAP_SIDE_LEFT;
-    int32_t shared = 0;
-    if (reach_window_snap_edge_reached(snap, monitor, pointer, &side, &shared))
+    if (reach_window_snap_edge_reached(snap, monitor, pointer, &side))
     {
-        if (!shared)
-        {
-            drag->dwell = {};
-        }
-        if (!shared || reach_window_snap_dwell_elapsed(snap, REACH_WINDOW_SNAP_DWELL_SIDE,
-                                                       monitor->id, side, now))
-        {
-            target = reach_window_layout_side_target(monitor, side);
-            reach_window_snap_set_target(snap, &target, -1, out);
-            return;
-        }
+        target = reach_window_layout_side_target(monitor, side);
+        reach_window_snap_set_target(snap, &target, -1, out);
+        return;
     }
-    else if (at_stop)
+    if (at_stop)
     {
-        if (reach_window_snap_dwell_elapsed(snap, REACH_WINDOW_SNAP_DWELL_FILL, monitor->id,
-                                            REACH_SNAP_SIDE_TOP, now))
-        {
-            target.monitor = monitor->id;
-            target.fill_screen = 1;
-            reach_window_snap_set_target(snap, &target, -1, out);
-            return;
-        }
-    }
-    else
-    {
-        drag->dwell = {};
+        target.monitor = monitor->id;
+        target.fill_screen = 1;
+        reach_window_snap_set_target(snap, &target, -1, out);
+        return;
     }
     reach_window_snap_set_target(snap, nullptr, -1, out);
 }
@@ -525,12 +490,6 @@ static void reach_window_snap_picker_capsule_tick(void *capsule, double delta_se
     {
         out->redraw = 1;
     }
-    const reach_window_snap_dwell *dwell = &snap->drag.dwell;
-    if (snap->drag.showing && dwell->kind != REACH_WINDOW_SNAP_DWELL_NONE && !dwell->done &&
-        reach_motion_wait_ms(dwell->deadline) == 0)
-    {
-        reach_window_snap_follow_pointer(snap, out);
-    }
 }
 
 static int32_t reach_window_snap_picker_capsule_is_open(const void *capsule)
@@ -558,12 +517,6 @@ static void reach_window_snap_picker_capsule_geometry(const void *capsule,
     out->visible_bounds = snap->picker.bounds;
     out->envelope_bounds = snap->picker.bounds;
     reach_feature_transition_presentation(&snap->picker.transition, out);
-    const reach_window_snap_dwell *dwell = &snap->drag.dwell;
-    if (snap->drag.showing && dwell->kind != REACH_WINDOW_SNAP_DWELL_NONE && !dwell->done &&
-        (out->deadline_seconds <= 0.0 || dwell->deadline < out->deadline_seconds))
-    {
-        out->deadline_seconds = dwell->deadline;
-    }
 }
 
 const reach_feature_capsule_ops *reach_window_snap_picker_capsule_ops(void)

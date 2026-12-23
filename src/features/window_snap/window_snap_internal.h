@@ -18,29 +18,12 @@ enum
 
 static const float REACH_WINDOW_SNAP_PREVIEW_RADIUS = 12.0f;
 
-enum reach_window_snap_dwell_kind
-{
-    REACH_WINDOW_SNAP_DWELL_NONE = 0,
-    REACH_WINDOW_SNAP_DWELL_FILL,
-    REACH_WINDOW_SNAP_DWELL_SIDE
-};
-
-struct reach_window_snap_dwell
-{
-    reach_window_snap_dwell_kind kind;
-    uint32_t monitor;
-    reach_snap_side side;
-    double deadline;
-    int32_t done;
-};
-
 struct reach_window_snap_drag
 {
     int32_t active;
     int32_t showing;
     reach_window_manipulation last;
     reach_point_i32 press;
-    reach_window_snap_dwell dwell;
     int32_t has_target;
     reach_snap_target target;
     int32_t picked_layout;
