@@ -11,29 +11,26 @@ Open items only.
 
 - Show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
 - A renderer-backed scroll container (`rendering.md`, Scrolling).
+- An installer that puts Reach in `Program Files`, because the `reachService` task runs as admin (`reach_service_task_win32.cpp`) from a folder normal programs can write to. Decide with it: manual installs into a writable folder, moving existing installs, and who restarts Reach after an update.
+- The admin part of an update must prove its files are genuine: it unpacks into the temp folder (`reach_updater_temp_dir`), and the zip's hash is checked only at download.
 
 ## Bugs
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
 - Validate the workspace slide outside Stage on a deployed build (`src/features/workspace_slide/`): no flash when the overlay hands over to the real windows, thumbnail corners and shadows match the real windows, the first-frame delay after the key press, multi-monitor slides, and the icon fallback when ordinal 147 is missing (the slide should then not run).
-- Validate the Dock attention bounce on a deployed build: a flashing window bounces its icon in three rounds of three falling bounces, about 3.5 s, with no visible hitch at the top of a bounce, and leaves a corner badge until visited (`src/features/dock/dock_attention.cpp`).
-- Validate that a hidden Dock shows itself for an attention bounce, stays hidden over a fullscreen app and hides about 1 s after the bounce; a window dragged for the whole bounce hides it and only the badge remains.
 - Validate that attention raised during a game bounces the icon after the game ends.
 - Validate that a flashing owned dialog marks its root owner's icon (`reach_window_tracking_note_attention`), and that the separate watcher window receives `HSHELL_FLASH` (`attention_watcher_win32.cpp`).
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
-- App Control worker test assumes a queued job has not started.
-- Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result. The DirectComposition branch of `draw_layer` (`render_d2d_retained.cpp`) also has no surface memory budget.
+- Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
+- The Top Bar's edge-reveal window starts 1 px above the primary and takes the bottom row of a monitor stacked above (`reach_bar_reveal_edge_bounds`).
 - A failed Applications refresh clears its loading state without reporting the failure.
-- Display settings has no overflow policy at short window heights.
 - The Launcher window is seven times taller than what it draws.
 - The Launcher keeps a faint selection highlight on an empty tab.
 - Store app windows show the name and icon of ApplicationFrameHost in the Switcher, the Dock and the window snap fill panel.
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
-- A capsule tick's `request_update` does not keep frames running (`reach_host_apply_feature_tick_result` in `host_update.cpp`). Audit CPU animations that rely on it.
-- `reach_frame_wait_tests` segfaults intermittently under `ctest` (14/20 runs on 2026-11-22 at `a0d362f`), never when run directly.
 - Game mode skips releasing retired resources (`reach_host_update` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
@@ -50,6 +47,8 @@ Open items only.
 - `reachctl --install` approved with another admin account installs the shell value and `reach.ini` for that account, not for the signed-in user (`reachctl_install_reach_shell`).
 - An elevated `reachctl --start` that ends Reach while nobody holds the shell window leaves no shell: Windows does not restart it, and an elevated `reachctl` never starts Reach (`reachctl_start_reach_session`).
 - Closing the window snap fill panel with Escape can bring another window to the front instead of the snapped one: Windows activates the next window while the service activates the right one, and the service loses (`activate.foreground failed` in `events.log`, `reach_host_flush_focus_restore`, measured 2026-12-23).
+- A snapped window that is moved out of its spot by a program instead of a drag does not fill the screen the first time it is dropped on the top edge; the second drop works (measured with a test window, 2026-12-23).
+- Snapping is untested on older integrated graphics, with a real touchscreen or pen, when dragging an admin window by hand, and for Windows Snap staying off after signing out and in.
 - `reach_config_ini_tests` fails under parallel load because it waits a fixed time for file-change notifications (`wait_for_changes`).
 - Each Reach restart moves the restore position of a maximized Chromium window up by the Top Bar height (measured with Claude, 2026-12-23): the work area is briefly unreserved, and the app writes its old position back in the changed coordinates. After several restarts it restores above the Top Bar.
 
@@ -75,6 +74,7 @@ Open items only.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
 - Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1330-1456`).
 - Consumers that read `.to` on composed motions need review.
+- Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the maintainer is sure of the new one.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
 - `reach_helper_enum_windows_proc` decides whether a window is parked inside a Windows callback (`reach_service.cpp`).
 - `reach_hang_guard_report` holds the policy of when to restart Reach inside an adapter (`hang_guard_win32.cpp`).
@@ -94,7 +94,6 @@ Open items only.
 ## Not important
 
 - Compiler warnings found in the 2026-10-11 audit.
-- C4805 mixes `bool` and `int32_t` in `repeating |= ...` (`tests/now_playing_animation_tests.cpp:131`).
 - A copy-pasted "push a text command" helper in five features; shell-thumbnail and string-copy helpers duplicated across adapters.
 - `take` means opposite things on two adjacently named services.
 - Quick Settings copies about 20 KB by value per frame for its render input.
