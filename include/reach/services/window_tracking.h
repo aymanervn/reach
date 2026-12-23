@@ -59,6 +59,8 @@ extern "C"
     int32_t reach_window_tracking_window_on_every_workspace(const reach_window_snapshot *window);
     int32_t reach_window_tracking_window_in_active_workspace(const reach_window_tracking *service,
                                                              const reach_window_snapshot *window);
+    int32_t reach_window_tracking_window_shown(const reach_window_tracking *service,
+                                               uintptr_t window_id);
     size_t reach_window_tracking_workspace_count(const reach_window_tracking *service);
     reach_workspace_id reach_window_tracking_workspace_at(const reach_window_tracking *service,
                                                           size_t index);

@@ -80,8 +80,6 @@ struct reach_window_snap_edge_view
     reach_motion opacity;
     reach_motion grow;
     reach_motion knob;
-    reach_motion wash;
-    reach_motion detail;
 };
 
 struct reach_window_snap_edge_strip_view
@@ -206,6 +204,7 @@ struct reach_window_snap
     reach_window_snap_landing_state landing;
     reach_window_snap_press_hold press_hold;
     reach_window_snap_edges_state edges;
+    reach_window_id edges_window;
     int32_t edge_view_changed;
     reach_window_snap_fill_state fill;
 };

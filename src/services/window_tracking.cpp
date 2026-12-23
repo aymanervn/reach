@@ -559,6 +559,14 @@ int32_t reach_window_tracking_window_in_active_workspace(const reach_window_trac
                 service->active_workspace);
 }
 
+int32_t reach_window_tracking_window_shown(const reach_window_tracking *service,
+                                           uintptr_t window_id)
+{
+    const reach_window_snapshot *window = reach_window_tracking_window_by_id(service, window_id);
+    return window != nullptr && window->visible && !window->minimized &&
+           reach_window_tracking_window_in_active_workspace(service, window);
+}
+
 size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
                                                        reach_workspace_id workspace,
                                                        uintptr_t *out_windows, size_t cap)

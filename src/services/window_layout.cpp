@@ -409,11 +409,8 @@ static void reach_window_layout_place_group(reach_window_layout *service,
 static const reach_window_snapshot *
 reach_window_layout_shown_partner(const reach_window_layout *service, reach_window_id member)
 {
-    const reach_window_snapshot *snapshot =
-        member != 0 ? reach_window_tracking_window_by_id(service->windows, member) : nullptr;
-    return snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
-                   reach_window_tracking_window_in_active_workspace(service->windows, snapshot)
-               ? snapshot
+    return reach_window_tracking_window_shown(service->windows, member)
+               ? reach_window_tracking_window_by_id(service->windows, member)
                : nullptr;
 }
 
