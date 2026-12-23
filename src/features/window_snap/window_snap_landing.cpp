@@ -172,6 +172,7 @@ static void reach_window_snap_landing_capsule_tick(void *capsule, double delta_s
         {
             reach_window_snap_tile_glide(&landing->tiles[index], now);
         }
+        reach_window_snap_fill_release(snap);
         reach_window_snap_request_redraw(out);
     }
     else if (landing->phase == REACH_WINDOW_SNAP_LANDING_GLIDING &&
