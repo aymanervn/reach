@@ -152,16 +152,24 @@ static void reach_drag_set_hook(reach_drag_hook_mode mode)
     }
 }
 
-static int32_t reach_drag_hit_test(HWND hwnd, POINT point, LRESULT *out_hit)
+static int32_t reach_drag_hits_caption(HWND hwnd, POINT point)
 {
     DWORD_PTR hit = 0;
-    if (SendMessageTimeoutW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y), SMTO_ABORTIFHUNG,
-                            REACH_DRAG_ASK_MS, &hit) == 0)
+    return SendMessageTimeoutW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y),
+                               SMTO_ABORTIFHUNG, REACH_DRAG_ASK_MS, &hit) != 0 &&
+           static_cast<LRESULT>(hit) == HTCAPTION;
+}
+
+static int32_t reach_drag_on_caption(HWND hwnd, POINT point)
+{
+    HWND inner = WindowFromPoint(point);
+    if (inner != nullptr && inner != hwnd && GetAncestor(inner, GA_ROOT) == hwnd &&
+        (GetWindowLongPtrW(inner, GWL_STYLE) & WS_CAPTION) != WS_CAPTION &&
+        reach_drag_hits_caption(inner, point))
     {
-        return 0;
+        return 1;
     }
-    *out_hit = static_cast<LRESULT>(hit);
-    return 1;
+    return reach_drag_hits_caption(hwnd, point);
 }
 
 struct reach_drag_above_query
@@ -713,16 +721,15 @@ static void reach_drag_update(void)
 
 static void reach_drag_pull(HWND hwnd, POINT press)
 {
-    LRESULT hit = HTNOWHERE;
     RECT held = {};
     RECT own = {};
     POINT pointer = {};
     WINDOWPLACEMENT placement = {};
     placement.length = sizeof(placement);
     if (!reach_drag_primary_button_down() || !IsZoomed(hwnd) || !g_callbacks.relevant(hwnd) ||
-        !reach_drag_hit_test(hwnd, press, &hit) || hit != HTCAPTION ||
-        !GetWindowRect(hwnd, &held) || !reach_window_placement_own_rect(hwnd, &own) ||
-        !GetWindowPlacement(hwnd, &placement) || !GetCursorPos(&pointer))
+        !reach_drag_on_caption(hwnd, press) || !GetWindowRect(hwnd, &held) ||
+        !reach_window_placement_own_rect(hwnd, &own) || !GetWindowPlacement(hwnd, &placement) ||
+        !GetCursorPos(&pointer))
     {
         return;
     }
