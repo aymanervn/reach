@@ -206,6 +206,12 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         dependencies.file_handlers = {};
     }
+    if (result == REACH_OK && desc != nullptr && desc->owns_shell &&
+        reach_windows_create_uwp_host(&dependencies.uwp_host) != REACH_OK)
+    {
+        reach_log_error("uwp host unavailable");
+        dependencies.uwp_host = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_windows_create_foreground_watcher(&dependencies.foreground_watcher);
@@ -236,6 +242,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (dependencies.file_handlers.ops.destroy != nullptr)
         {
             dependencies.file_handlers.ops.destroy(dependencies.file_handlers.provider);
+        }
+        if (dependencies.uwp_host.ops.destroy != nullptr)
+        {
+            dependencies.uwp_host.ops.destroy(dependencies.uwp_host.host);
         }
         if (dependencies.screen_capture.ops.destroy != nullptr)
         {

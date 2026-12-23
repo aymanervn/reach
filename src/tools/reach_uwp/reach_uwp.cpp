@@ -1,0 +1,1482 @@
+#include "uwp_objects.h"
+
+#include "reach/adapters/windows/crash_dump.h"
+#include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/protocol/uwp_host_protocol.h"
+#include "reach/support/util.h"
+
+#include <windows.h>
+#include <appmodel.h>
+#include <dwmapi.h>
+#include <roapi.h>
+#include <shellscalingapi.h>
+#include <winstring.h>
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <map>
+
+static const IID REACH_UWP_WINDOW_STATICS = {
+    0x5e75aba7, 0xc424, 0x4076, {0x9d, 0x47, 0x40, 0x9a, 0x1e, 0xda, 0x08, 0x7f}};
+static const IID REACH_UWP_MODEL_STATICS = {
+    0xb880ce78, 0x2e50, 0x5a73, {0xbf, 0xaa, 0xa3, 0xf9, 0xa8, 0xb2, 0xf0, 0x42}};
+static const IID REACH_UWP_LIFECYCLE_STATICS = {
+    0x6c691047, 0x8db8, 0x5d6e, {0xa3, 0x82, 0xae, 0x35, 0xac, 0xda, 0x1d, 0xd5}};
+static const IID REACH_UWP_ADDED_HANDLER = {
+    0xeabd8a28, 0x864a, 0x5a9b, {0xb5, 0x2a, 0x13, 0x8d, 0x7e, 0xe7, 0xb4, 0x6d}};
+static const IID REACH_UWP_REMOVED_HANDLER = {
+    0xcd1c6a79, 0x8432, 0x5586, {0xa0, 0xb3, 0xfd, 0x5e, 0x7c, 0xc6, 0x01, 0x1d}};
+static const IID REACH_UWP_ACTIVATION_HANDLER = {
+    0x1b592477, 0x7baa, 0x51d9, {0xa2, 0xd0, 0x04, 0x9a, 0x51, 0x25, 0x3b, 0xfe}};
+static const IID REACH_UWP_SHOW_HANDLER = {
+    0x455be8eb, 0x8c12, 0x581c, {0x99, 0x6d, 0x9f, 0xf7, 0x29, 0xdf, 0x57, 0x8a}};
+static const IID REACH_UWP_MODEL_WATCHER = {
+    0x7008a89d, 0xdce9, 0x46d3, {0x92, 0x3c, 0x03, 0x22, 0x1b, 0xff, 0x49, 0x4c}};
+static const IID REACH_UWP_WINDOW_ARGUMENTS = {
+    0x754cf58a, 0x00db, 0x5c0c, {0x9a, 0x7b, 0x35, 0x3c, 0x82, 0xb5, 0x97, 0x7c}};
+static const IID REACH_UWP_APP_MODEL = {
+    0x43c44496, 0x73a7, 0x4b25, {0xb8, 0x76, 0x1d, 0xf2, 0x70, 0x8e, 0x3e, 0x45}};
+static const CLSID REACH_UWP_BROKER_CLASS = {
+    0x228826af, 0x02e1, 0x4226, {0xa9, 0xe0, 0x99, 0xa8, 0x55, 0xe4, 0x55, 0xa6}};
+static const IID REACH_UWP_BROKER = {
+    0x9767060c, 0x9476, 0x42e2, {0x8f, 0x7b, 0x2f, 0x10, 0xfd, 0x13, 0x76, 0x5c}};
+static const IID REACH_UWP_SIZING_BROKER = {
+    0x93a0eed6, 0xefe7, 0x4b0d, {0x81, 0xd0, 0xaa, 0x5e, 0xe7, 0x71, 0x2f, 0xe2}};
+static const CLSID REACH_UWP_FRAME_MANAGER_CLASS = {
+    0xb9b05098, 0x3e30, 0x483f, {0x87, 0xf7, 0x02, 0x7c, 0xa7, 0x8d, 0xa2, 0x87}};
+static const IID REACH_UWP_FRAME_MANAGER = {
+    0xa914f499, 0x4633, 0x4b26, {0xa9, 0x3e, 0x70, 0x7e, 0xb5, 0xbd, 0xc0, 0xb6}};
+static const IID REACH_UWP_FRAME = {
+    0x143715d9, 0xa015, 0x40ea, {0xb6, 0x95, 0xd5, 0xcc, 0x26, 0x7e, 0x36, 0xee}};
+static const IID REACH_UWP_FRAME_EVENTS = {
+    0xea5d0de4, 0x770d, 0x4da0, {0xa9, 0xf8, 0xd7, 0xf9, 0xa1, 0x40, 0xff, 0x79}};
+
+static const int32_t REACH_UWP_SESSION_RUN = 29;
+static const int32_t REACH_UWP_WINDOW_STATICS_CREATE_WATCHER = 6;
+static const int32_t REACH_UWP_WINDOW_STATICS_GET_WINDOW = 10;
+static const int32_t REACH_UWP_WINDOW_WATCHER_START = 21;
+static const int32_t REACH_UWP_WINDOW_GET_MODEL = 6;
+static const int32_t REACH_UWP_WINDOW_ARGUMENTS_GET_WINDOW = 6;
+static const int32_t REACH_UWP_MODEL_WATCHER_ADD_SHOW = 24;
+static const int32_t REACH_UWP_APP_MODEL_GET_OWN_ACTIVATION = 40;
+static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_SIZE = 49;
+static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_MODE = 50;
+static const int32_t REACH_UWP_LIFECYCLE_GET_MANAGER = 6;
+static const int32_t REACH_UWP_LIFECYCLE_HOST_MANAGER = 7;
+static const int32_t REACH_UWP_MANAGER_GET_CONTEXT = 13;
+static const int32_t REACH_UWP_MANAGER_CREATE_WATCHER = 15;
+static const int32_t REACH_UWP_WATCHER_ADD_ADDED = 10;
+static const int32_t REACH_UWP_WATCHER_ADD_REMOVED = 12;
+static const int32_t REACH_UWP_WATCHER_ADD_ACTIVATION = 18;
+static const int32_t REACH_UWP_WATCHER_ADD_WINDOW_CREATED = 20;
+static const int32_t REACH_UWP_WATCHER_START = 24;
+static const int32_t REACH_UWP_ACTIVATION_GET_CONTEXT = 7;
+static const int32_t REACH_UWP_CONTEXT_GET_ID = 6;
+static const int32_t REACH_UWP_CONTEXT_GET_WINDOW = 7;
+static const int32_t REACH_UWP_CONTEXT_SET_VISIBLE = 14;
+static const int32_t REACH_UWP_MODEL_BEGIN_BOUNDS = 7;
+static const int32_t REACH_UWP_MODEL_SET_BOUNDS = 13;
+static const int32_t REACH_UWP_MODEL_SEND_CONSOLIDATED = 14;
+static const int32_t REACH_UWP_BOUNDS_COMMIT = 7;
+static const int32_t REACH_UWP_FRAMES_CREATE = 3;
+static const int32_t REACH_UWP_FRAMES_DESTROY = 5;
+static const int32_t REACH_UWP_FRAMES_GET_ALL = 6;
+static const int32_t REACH_UWP_FRAMES_ADD_EVENTS = 7;
+static const int32_t REACH_UWP_FRAMES_REMOVE_EVENTS = 8;
+static const int32_t REACH_UWP_LIST_GET_COUNT = 3;
+static const int32_t REACH_UWP_LIST_GET_AT = 4;
+static const int32_t REACH_UWP_FRAME_GET_WINDOW = 3;
+static const int32_t REACH_UWP_FRAME_GET_PRESENTED = 5;
+static const int32_t REACH_UWP_FRAME_SET_PRESENTED = 6;
+static const int32_t REACH_UWP_FRAME_SET_APPLICATION_ID = 9;
+static const int32_t REACH_UWP_FRAME_GET_OFFSETS = 15;
+static const int32_t REACH_UWP_FRAME_GET_DRAWN_BY_APP = 16;
+static const int32_t REACH_UWP_FRAME_GET_TITLE_BAR = 18;
+static const int32_t REACH_UWP_FRAME_SET_OPERATING_MODE = 22;
+static const int32_t REACH_UWP_TITLE_BAR_SET_TEXT = 3;
+static const int32_t REACH_UWP_TITLE_BAR_SET_VISIBLE = 4;
+static const int32_t REACH_UWP_TITLE_BAR_SET_SHOWN = 6;
+static const int32_t REACH_UWP_TITLE_BAR_SET_SYSTEM_MENU = 7;
+static const int32_t REACH_UWP_TITLE_BAR_REFRESH_COLORS = 8;
+static const int32_t REACH_UWP_TITLE_BAR_REFRESH_DRAWN_BY_APP = 9;
+static const int32_t REACH_UWP_TITLE_BAR_REFRESH_DRAG_AREA = 10;
+static const int32_t REACH_UWP_TITLE_BAR_SET_BUTTONS = 11;
+static const int32_t REACH_UWP_TITLE_BAR_SET_DRAG = 13;
+static const int32_t REACH_UWP_TITLE_BAR_SET_HIDDEN = 15;
+static const int32_t REACH_UWP_TITLE_BAR_SET_SUPPRESSED = 17;
+
+static const DWORD REACH_UWP_COMMAND_MINIMIZE = 0x21eb0539;
+static const DWORD REACH_UWP_COMMAND_MAXIMIZE = 0xc974c177;
+static const DWORD REACH_UWP_COMMAND_RESTORE = 0xba7b41f8;
+static const DWORD REACH_UWP_COMMAND_CLOSE = 0x55ba4179;
+
+static const int REACH_UWP_WINDOWING_MODEL_UNIVERSAL = 1;
+static const int REACH_UWP_LAUNCH_MODE_PREFERRED_SIZE = 1;
+static const SIZE REACH_UWP_DEFAULT_SIZES[] = {{1200, 900}, {1024, 768}, {800, 600}, {500, 500}};
+static const LONG REACH_UWP_CASCADE_STEP = 32;
+static const wchar_t REACH_UWP_SIZES_KEY[] = L"Software\\Reach\\AppWindowSizes";
+static const DWORD REACH_UWP_START_TIMEOUT_MS = 10000;
+
+enum reach_uwp_message
+{
+    REACH_UWP_MESSAGE_APP = WM_APP + 1,
+    REACH_UWP_MESSAGE_APP_ACTIVATED,
+    REACH_UWP_MESSAGE_APP_REMOVED,
+    REACH_UWP_MESSAGE_WINDOW_SHOW,
+    REACH_UWP_MESSAGE_WINDOW_RESIZE,
+    REACH_UWP_MESSAGE_FRAME_COMMAND,
+    REACH_UWP_MESSAGE_FRAME_LAYOUT
+};
+
+struct reach_uwp_app
+{
+    UINT32 id;
+    HWND window;
+    HWND frame_window;
+    void *context;
+    void *frame;
+    HWINEVENTHOOK removal_hook;
+    RECT pushed;
+    POINT corner;
+    SIZE size;
+    int32_t visible;
+    int32_t shown;
+};
+
+struct reach_uwp_bounds
+{
+    float x;
+    float y;
+    float width;
+    float height;
+};
+
+struct reach_uwp_size
+{
+    float width;
+    float height;
+};
+
+static DWORD reach_uwp_main_thread = 0;
+static HANDLE reach_uwp_ready = nullptr;
+static void *reach_uwp_session = nullptr;
+static void *reach_uwp_windows = nullptr;
+static void *reach_uwp_window_watcher = nullptr;
+static void *reach_uwp_model = nullptr;
+static void *reach_uwp_manager = nullptr;
+static void *reach_uwp_watcher = nullptr;
+static void *reach_uwp_frames = nullptr;
+static HANDLE reach_uwp_frame_process = nullptr;
+static HWINEVENTHOOK reach_uwp_frame_hook = nullptr;
+static std::map<HWND, reach_uwp_app> reach_uwp_apps;
+static std::map<HWND, SIZE> reach_uwp_wanted_sizes;
+
+static void reach_uwp_log(int32_t error, const char *format, ...)
+{
+    char line[256] = {};
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(line, sizeof(line), format, arguments);
+    va_end(arguments);
+    if (error)
+    {
+        reach_log_error(line);
+    }
+    else
+    {
+        reach_log_info(line);
+    }
+}
+
+static HRESULT reach_uwp_check(const char *step, HRESULT result)
+{
+    if (FAILED(result))
+    {
+        reach_uwp_log(1, "%s failed result=0x%08lX", step, (unsigned long)result);
+    }
+    return result;
+}
+
+[[noreturn]] static void reach_uwp_end(const char *reason)
+{
+    reach_uwp_log(1, "ending reason=%s", reason);
+    TerminateProcess(GetCurrentProcess(), 1);
+    Sleep(INFINITE);
+    abort();
+}
+
+static void reach_uwp_post(UINT message, WPARAM wparam, LPARAM lparam)
+{
+    if (!PostThreadMessageW(reach_uwp_main_thread, message, wparam, lparam))
+    {
+        reach_uwp_log(1, "message %u lost error=%lu", message, GetLastError());
+    }
+}
+
+static HRESULT reach_uwp_ask_reach(uint32_t command, HWND window, int32_t enabled)
+{
+    const reach_uwp_host_request request = {(uint64_t)(uintptr_t)window, command, enabled};
+    reach_uwp_host_response response = {};
+    DWORD transferred = 0;
+    if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), &request, sizeof(request), &transferred,
+                   nullptr) ||
+        !ReadFile(GetStdHandle(STD_INPUT_HANDLE), &response, sizeof(response), &transferred,
+                  nullptr) ||
+        transferred != sizeof(response))
+    {
+        reach_uwp_end("reach stopped answering");
+    }
+    return response.result;
+}
+
+struct reach_uwp_app_handler : reach_uwp_receiver
+{
+    reach_uwp_app_handler(const IID &interface_id, UINT message)
+        : reach_uwp_receiver(interface_id), message(message)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Invoke(void *, void *id)
+    {
+        reach_uwp_post(message, (UINT32)(uintptr_t)id, 0);
+        return S_OK;
+    }
+
+  private:
+    UINT message;
+};
+
+struct reach_uwp_activation_handler : reach_uwp_receiver
+{
+    reach_uwp_activation_handler() : reach_uwp_receiver(REACH_UWP_ACTIVATION_HANDLER)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Invoke(void *, void *request)
+    {
+        void *context = nullptr;
+        UINT32 id = 0;
+        HRESULT result = reach_uwp_call(request, REACH_UWP_ACTIVATION_GET_CONTEXT, &context);
+        if (SUCCEEDED(result) && context != nullptr)
+        {
+            result = reach_uwp_call(context, REACH_UWP_CONTEXT_GET_ID, &id);
+        }
+        reach_uwp_release(&context);
+        if (SUCCEEDED(reach_uwp_check("activation request", result)))
+        {
+            reach_uwp_post(REACH_UWP_MESSAGE_APP_ACTIVATED, id, 0);
+        }
+        return S_OK;
+    }
+};
+
+struct reach_uwp_show_handler : reach_uwp_receiver
+{
+    reach_uwp_show_handler() : reach_uwp_receiver(REACH_UWP_SHOW_HANDLER)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Invoke(void *, void *request)
+    {
+        void *arguments = nullptr;
+        UINT32 window_id = 0;
+        HRESULT result = static_cast<IUnknown *>(request)->QueryInterface(
+            REACH_UWP_WINDOW_ARGUMENTS, &arguments);
+        if (SUCCEEDED(result))
+        {
+            result = reach_uwp_call(arguments, REACH_UWP_WINDOW_ARGUMENTS_GET_WINDOW, &window_id);
+        }
+        reach_uwp_release(&arguments);
+        if (SUCCEEDED(reach_uwp_check("show request", result)))
+        {
+            reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_SHOW, window_id, 0);
+        }
+        return S_OK;
+    }
+};
+
+struct reach_uwp_sizing_broker : reach_uwp_receiver
+{
+    reach_uwp_sizing_broker() : reach_uwp_receiver(REACH_UWP_SIZING_BROKER)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE TryResize(HWND window, SIZE size, int *out_resized)
+    {
+        *out_resized = size.cx > 0 && size.cy > 0 && size.cx <= SHRT_MAX && size.cy <= SHRT_MAX;
+        if (*out_resized)
+        {
+            reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_RESIZE, (WPARAM)window,
+                           MAKELPARAM(size.cx, size.cy));
+        }
+        return S_OK;
+    }
+};
+
+struct reach_uwp_broker : reach_uwp_receiver
+{
+    explicit reach_uwp_broker(reach_uwp_sizing_broker *sizing)
+        : reach_uwp_receiver(REACH_UWP_BROKER), sizing(sizing)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused3()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused4()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused5()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused6()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused7()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused8()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused9()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused10()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused11()
+    {
+        return E_NOTIMPL;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE GetService(REFGUID service, REFIID requested,
+                                                 void **out_object)
+    {
+        *out_object = nullptr;
+        return service == REACH_UWP_SIZING_BROKER ? sizing->QueryInterface(requested, out_object)
+                                                  : E_NOINTERFACE;
+    }
+
+  private:
+    reach_uwp_sizing_broker *sizing;
+};
+
+struct reach_uwp_broker_factory : reach_uwp_receiver
+{
+    explicit reach_uwp_broker_factory(reach_uwp_broker *broker)
+        : reach_uwp_receiver(IID_IClassFactory), broker(broker)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown *outer, REFIID requested,
+                                                     void **out_object)
+    {
+        *out_object = nullptr;
+        return outer != nullptr ? CLASS_E_NOAGGREGATION
+                                : broker->QueryInterface(requested, out_object);
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE LockServer(BOOL)
+    {
+        return S_OK;
+    }
+
+  private:
+    reach_uwp_broker *broker;
+};
+
+struct reach_uwp_frame_handler : reach_uwp_receiver
+{
+    reach_uwp_frame_handler() : reach_uwp_receiver(REACH_UWP_FRAME_EVENTS)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnPositionChanged(void *frame)
+    {
+        post(REACH_UWP_MESSAGE_FRAME_LAYOUT, frame, 0);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnCommand(void *frame, const GUID *command, DWORD)
+    {
+        post(REACH_UWP_MESSAGE_FRAME_COMMAND, frame, (LPARAM)command->Data1);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnChromeOffsetsChanged(void *frame)
+    {
+        post(REACH_UWP_MESSAGE_FRAME_LAYOUT, frame, 0);
+        return S_OK;
+    }
+
+  private:
+    static void post(UINT message, void *frame, LPARAM value)
+    {
+        HWND window = nullptr;
+        if (SUCCEEDED(reach_uwp_call(frame, REACH_UWP_FRAME_GET_WINDOW, &window)))
+        {
+            reach_uwp_post(message, (WPARAM)window, value);
+        }
+    }
+};
+
+static HRESULT reach_uwp_factory(const wchar_t *name, const IID &interface_id, void **out_factory)
+{
+    HSTRING text = nullptr;
+    HRESULT result = WindowsCreateString(name, (UINT32)wcslen(name), &text);
+    if (SUCCEEDED(result))
+    {
+        result = RoGetActivationFactory(text, interface_id, out_factory);
+        WindowsDeleteString(text);
+    }
+    return result;
+}
+
+static HRESULT reach_uwp_create_manager(void)
+{
+    typedef HRESULT(WINAPI * create_session)(void **);
+    const HMODULE core_messaging =
+        LoadLibraryExW(L"CoreMessaging.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto create =
+        core_messaging != nullptr
+            ? reinterpret_cast<create_session>(GetProcAddress(core_messaging, "CoreUICreate"))
+            : nullptr;
+    void *lifecycle = nullptr;
+    HRESULT result =
+        reach_uwp_check("session", create != nullptr ? create(&reach_uwp_session) : E_NOTIMPL);
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check(
+            "window statics",
+            reach_uwp_factory(L"Windows.Internal.ApplicationModel.WindowManagement.WindowInProc",
+                              REACH_UWP_WINDOW_STATICS, &reach_uwp_windows));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("window watcher",
+                                 reach_uwp_call(reach_uwp_windows,
+                                                REACH_UWP_WINDOW_STATICS_CREATE_WATCHER,
+                                                &reach_uwp_window_watcher));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check(
+            "model statics",
+            reach_uwp_factory(
+                L"Windows.Internal.ApplicationModel.WindowManagement.UniversalAppModelInProc",
+                REACH_UWP_MODEL_STATICS, &reach_uwp_model));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check(
+            "lifecycle statics",
+            reach_uwp_factory(L"Windows.Internal.Shell.UwpWindowLifecycleManagement."
+                              L"UwpWindowLifecycleManager",
+                              REACH_UWP_LIFECYCLE_STATICS, &lifecycle));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("lifecycle host",
+                                 reach_uwp_call(lifecycle, REACH_UWP_LIFECYCLE_HOST_MANAGER));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check(
+            "lifecycle manager",
+            reach_uwp_call(lifecycle, REACH_UWP_LIFECYCLE_GET_MANAGER, &reach_uwp_manager));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("lifecycle watcher",
+                                 reach_uwp_call(reach_uwp_manager, REACH_UWP_MANAGER_CREATE_WATCHER,
+                                                &reach_uwp_watcher));
+    }
+    return result;
+}
+
+static DWORD WINAPI reach_uwp_session_thread(void *)
+{
+    HRESULT result =
+        reach_uwp_check("session apartment", CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_create_manager();
+    }
+    if (FAILED(result))
+    {
+        reach_uwp_end("windows app manager unavailable");
+    }
+    SetEvent(reach_uwp_ready);
+    (void)reach_uwp_call(reach_uwp_session, REACH_UWP_SESSION_RUN);
+    reach_uwp_end("session loop ended");
+}
+
+static HRESULT reach_uwp_start_watching(void)
+{
+    INT64 token = 0;
+    void *model_watcher = nullptr;
+    HRESULT result = reach_uwp_check("model watcher",
+                                     static_cast<IUnknown *>(reach_uwp_window_watcher)
+                                         ->QueryInterface(REACH_UWP_MODEL_WATCHER, &model_watcher));
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("show handler",
+                                 reach_uwp_call(model_watcher, REACH_UWP_MODEL_WATCHER_ADD_SHOW,
+                                                static_cast<void *>(new reach_uwp_show_handler()),
+                                                &token));
+    }
+    reach_uwp_release(&model_watcher);
+    if (SUCCEEDED(result))
+    {
+        result =
+            reach_uwp_check("window watcher start", reach_uwp_call(reach_uwp_window_watcher,
+                                                                   REACH_UWP_WINDOW_WATCHER_START));
+    }
+    const struct
+    {
+        int32_t slot;
+        reach_uwp_receiver *handler;
+    } handlers[] = {
+        {REACH_UWP_WATCHER_ADD_ADDED,
+         new reach_uwp_app_handler(REACH_UWP_ADDED_HANDLER, REACH_UWP_MESSAGE_APP)},
+        {REACH_UWP_WATCHER_ADD_REMOVED,
+         new reach_uwp_app_handler(REACH_UWP_REMOVED_HANDLER, REACH_UWP_MESSAGE_APP_REMOVED)},
+        {REACH_UWP_WATCHER_ADD_ACTIVATION, new reach_uwp_activation_handler()},
+        {REACH_UWP_WATCHER_ADD_WINDOW_CREATED,
+         new reach_uwp_app_handler(REACH_UWP_ADDED_HANDLER, REACH_UWP_MESSAGE_APP)}};
+    for (const auto &entry : handlers)
+    {
+        if (SUCCEEDED(result))
+        {
+            result = reach_uwp_check("app watcher handler",
+                                     reach_uwp_call(reach_uwp_watcher, entry.slot,
+                                                    static_cast<void *>(entry.handler), &token));
+        }
+    }
+    return SUCCEEDED(result)
+               ? reach_uwp_check("app watcher start",
+                                 reach_uwp_call(reach_uwp_watcher, REACH_UWP_WATCHER_START))
+               : result;
+}
+
+static HRESULT reach_uwp_offer_broker(void)
+{
+    DWORD cookie = 0;
+    auto *broker = new reach_uwp_broker(new reach_uwp_sizing_broker());
+    return reach_uwp_check(
+        "shell broker",
+        CoRegisterClassObject(REACH_UWP_BROKER_CLASS,
+                              reinterpret_cast<IUnknown *>(new reach_uwp_broker_factory(broker)),
+                              CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &cookie));
+}
+
+static HANDLE reach_uwp_open_process(HWND window)
+{
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    return OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, process_id);
+}
+
+static int32_t reach_uwp_is_app(HWND window)
+{
+    typedef LONG(WINAPI * get_windowing_model)(HANDLE, int *);
+    static const auto windowing_model = reinterpret_cast<get_windowing_model>(
+        GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "AppPolicyGetWindowingModel"));
+    static const wchar_t *const system_surfaces[] = {
+        L"TextInputHost.exe", L"ShellExperienceHost.exe", L"StartMenuExperienceHost.exe",
+        L"SearchHost.exe", L"LockApp.exe"};
+
+    wchar_t class_name[64] = {};
+    GetClassNameW(window, class_name, ARRAYSIZE(class_name));
+    if (wcscmp(class_name, L"Windows.UI.Core.CoreWindow") != 0)
+    {
+        return 0;
+    }
+
+    HANDLE process = reach_uwp_open_process(window);
+    HANDLE token = nullptr;
+    wchar_t path[MAX_PATH] = {};
+    DWORD length = MAX_PATH;
+    int model = -1;
+    LONG error = ERROR_ACCESS_DENIED;
+    if (process != nullptr && QueryFullProcessImageNameW(process, 0, path, &length) &&
+        OpenProcessToken(process, TOKEN_QUERY, &token))
+    {
+        error = windowing_model != nullptr ? windowing_model(token, &model) : ERROR_PROC_NOT_FOUND;
+        CloseHandle(token);
+    }
+    if (process != nullptr)
+    {
+        CloseHandle(process);
+    }
+    if (error != ERROR_SUCCESS || model != REACH_UWP_WINDOWING_MODEL_UNIVERSAL)
+    {
+        return 0;
+    }
+
+    const wchar_t *name = wcsrchr(path, L'\\');
+    name = name != nullptr ? name + 1 : path;
+    for (const wchar_t *surface : system_surfaces)
+    {
+        if (_wcsicmp(name, surface) == 0)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void *reach_uwp_open_model(HWND window)
+{
+    void *item = nullptr;
+    void *base = nullptr;
+    void *model = nullptr;
+    HRESULT result = reach_uwp_call(reach_uwp_windows, REACH_UWP_WINDOW_STATICS_GET_WINDOW,
+                                    (UINT32)(uintptr_t)window, &item);
+    if (SUCCEEDED(result) && item != nullptr)
+    {
+        result = reach_uwp_call(item, REACH_UWP_WINDOW_GET_MODEL, &base);
+    }
+    if (SUCCEEDED(result) && base != nullptr)
+    {
+        result = static_cast<IUnknown *>(base)->QueryInterface(REACH_UWP_APP_MODEL, &model);
+    }
+    (void)reach_uwp_check("app model", result);
+    reach_uwp_release(&base);
+    reach_uwp_release(&item);
+    return model;
+}
+
+static int32_t reach_uwp_opens_own_window(HWND window)
+{
+    void *model = reach_uwp_open_model(window);
+    unsigned char own_activation = 0;
+    if (model != nullptr)
+    {
+        (void)reach_uwp_check(
+            "activation policy",
+            reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_OWN_ACTIVATION, &own_activation));
+        reach_uwp_release(&model);
+    }
+    return own_activation ||
+           GetPropW(window, L"Windows.ImmersiveShell.DisableShowingMainViewOnActivation") !=
+               nullptr;
+}
+
+static int32_t reach_uwp_launch_size(HWND window, SIZE *out_size)
+{
+    void *model = reach_uwp_open_model(window);
+    reach_uwp_size size = {};
+    int mode = 0;
+    if (model != nullptr)
+    {
+        (void)reach_uwp_check("launch mode",
+                              reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_LAUNCH_MODE, &mode));
+        (void)reach_uwp_check("launch size",
+                              reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_LAUNCH_SIZE, &size));
+        reach_uwp_release(&model);
+    }
+    if (mode != REACH_UWP_LAUNCH_MODE_PREFERRED_SIZE || size.width < 1 || size.height < 1)
+    {
+        return 0;
+    }
+    *out_size = {(LONG)size.width, (LONG)size.height};
+    return 1;
+}
+
+static void reach_uwp_set_visible(reach_uwp_app *app, int32_t visible)
+{
+    if (app->visible == visible)
+    {
+        return;
+    }
+    app->visible = visible;
+    if (app->context != nullptr)
+    {
+        (void)reach_uwp_check(
+            "app visibility",
+            reach_uwp_call(app->context, REACH_UWP_CONTEXT_SET_VISIBLE, (int)visible));
+    }
+    (void)reach_uwp_check(
+        "app visibility message",
+        reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_VISIBILITY, app->window, visible));
+}
+
+static void reach_uwp_push_bounds(HWND window, const RECT *wanted)
+{
+    reach_uwp_bounds bounds = {(float)wanted->left, (float)wanted->top,
+                               (float)(wanted->right - wanted->left),
+                               (float)(wanted->bottom - wanted->top)};
+    void *batch = nullptr;
+    const UINT32 window_id = (UINT32)(uintptr_t)window;
+    (void)reach_uwp_check(
+        "bounds batch",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_BEGIN_BOUNDS, window_id, 0, &batch));
+    (void)reach_uwp_check(
+        "bounds", reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_BOUNDS, window_id, &bounds));
+    if (batch != nullptr)
+    {
+        (void)reach_uwp_check("bounds commit", reach_uwp_call(batch, REACH_UWP_BOUNDS_COMMIT));
+        reach_uwp_release(&batch);
+    }
+}
+
+static void reach_uwp_layout(reach_uwp_app *app)
+{
+    if (!app->shown || !IsWindow(app->window))
+    {
+        return;
+    }
+    if (IsIconic(app->frame_window))
+    {
+        reach_uwp_set_visible(app, 0);
+        return;
+    }
+    reach_uwp_set_visible(app, 1);
+    RECT outer = {};
+    if (GetWindowRect(app->frame_window, &outer))
+    {
+        app->corner = {outer.left, outer.top};
+    }
+
+    RECT offsets = {};
+    RECT client = {};
+    RECT current = {};
+    int drawn_by_app = 0;
+    if (FAILED(reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_OFFSETS, &offsets)) ||
+        FAILED(reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_DRAWN_BY_APP, &drawn_by_app)) ||
+        !GetClientRect(app->frame_window, &client) || !GetWindowRect(app->window, &current))
+    {
+        return;
+    }
+    const RECT wanted = {offsets.left, drawn_by_app ? 0 : offsets.top, client.right - offsets.right,
+                         client.bottom - offsets.bottom};
+    if (wanted.right <= wanted.left || wanted.bottom <= wanted.top)
+    {
+        return;
+    }
+    MapWindowPoints(nullptr, app->frame_window, reinterpret_cast<POINT *>(&current), 2);
+    if (EqualRect(&current, &wanted) && EqualRect(&app->pushed, &wanted))
+    {
+        return;
+    }
+    app->pushed = wanted;
+    if (!IsZoomed(app->frame_window))
+    {
+        const int dpi = (int)GetDpiForWindow(app->frame_window);
+        app->size = {MulDiv(wanted.right - wanted.left, USER_DEFAULT_SCREEN_DPI, dpi),
+                     MulDiv(wanted.bottom, USER_DEFAULT_SCREEN_DPI, dpi)};
+    }
+    if (!SetWindowPos(app->window, nullptr, wanted.left, wanted.top, wanted.right - wanted.left,
+                      wanted.bottom - wanted.top, SWP_NOZORDER | SWP_NOACTIVATE))
+    {
+        (void)reach_uwp_check("app placement", HRESULT_FROM_WIN32(GetLastError()));
+    }
+    reach_uwp_push_bounds(app->window, &wanted);
+}
+
+static void reach_uwp_take_foreground(HWND window)
+{
+    (void)reach_uwp_check("foreground permission",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND, nullptr, 1));
+    if (!SetForegroundWindow(window))
+    {
+        reach_uwp_log(1, "foreground refused");
+    }
+}
+
+static void reach_uwp_present(reach_uwp_app *app)
+{
+    app->shown = 1;
+    app->pushed = {};
+    reach_uwp_layout(app);
+    (void)reach_uwp_check("app uncloak",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->window, 0));
+    (void)reach_uwp_check("frame uncloak",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 0));
+    reach_uwp_take_foreground(app->frame_window);
+}
+
+static int32_t reach_uwp_application_id(HWND window, wchar_t *out_id)
+{
+    UINT32 length = APPLICATION_USER_MODEL_ID_MAX_LENGTH;
+    HANDLE process = reach_uwp_open_process(window);
+    const int32_t found =
+        process != nullptr && GetApplicationUserModelId(process, &length, out_id) == ERROR_SUCCESS;
+    if (process != nullptr)
+    {
+        CloseHandle(process);
+    }
+    return found;
+}
+
+static int32_t reach_uwp_remembered_size(HWND window, SIZE *out_size)
+{
+    wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    SIZE size = {};
+    DWORD bytes = sizeof(size);
+    if (!reach_uwp_application_id(window, id) ||
+        RegGetValueW(HKEY_CURRENT_USER, REACH_UWP_SIZES_KEY, id, RRF_RT_REG_BINARY, nullptr, &size,
+                     &bytes) != ERROR_SUCCESS ||
+        bytes != sizeof(size) || size.cx <= 0 || size.cy <= 0 || size.cx > SHRT_MAX ||
+        size.cy > SHRT_MAX)
+    {
+        return 0;
+    }
+    *out_size = size;
+    return 1;
+}
+
+static SIZE reach_uwp_add_title_bar(const reach_uwp_app *app, SIZE content)
+{
+    RECT offsets = {};
+    int drawn_by_app = 0;
+    (void)reach_uwp_check("frame offsets",
+                          reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_OFFSETS, &offsets));
+    (void)reach_uwp_check(
+        "frame drawn by app",
+        reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_DRAWN_BY_APP, &drawn_by_app));
+    const int dpi = (int)GetDpiForWindow(app->frame_window);
+    return {content.cx,
+            content.cy + (drawn_by_app ? 0 : MulDiv(offsets.top, USER_DEFAULT_SCREEN_DPI, dpi))};
+}
+
+static void reach_uwp_remember_size(const reach_uwp_app *app)
+{
+    wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    SIZE size = app->size;
+    SIZE content = {};
+    if (reach_uwp_launch_size(app->window, &content))
+    {
+        size = reach_uwp_add_title_bar(app, content);
+    }
+    if (size.cx > 0 && size.cy > 0 && reach_uwp_application_id(app->window, id))
+    {
+        (void)reach_uwp_check("window size saving", HRESULT_FROM_WIN32(RegSetKeyValueW(
+                                                        HKEY_CURRENT_USER, REACH_UWP_SIZES_KEY, id,
+                                                        REG_BINARY, &size, sizeof(size))));
+    }
+}
+
+static void reach_uwp_remember_open_sizes(HWND window)
+{
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    for (const auto &entry : reach_uwp_apps)
+    {
+        DWORD other_id = 0;
+        GetWindowThreadProcessId(entry.first, &other_id);
+        if (entry.second.shown && other_id == process_id)
+        {
+            reach_uwp_remember_size(&entry.second);
+        }
+    }
+}
+
+static SIZE reach_uwp_frame_size(const reach_uwp_app *app, SIZE size)
+{
+    const int dpi = (int)GetDpiForWindow(app->frame_window);
+    RECT offsets = {};
+    RECT outer = {};
+    RECT client = {};
+    (void)reach_uwp_check("frame offsets",
+                          reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_OFFSETS, &offsets));
+    GetWindowRect(app->frame_window, &outer);
+    GetClientRect(app->frame_window, &client);
+    return {MulDiv(size.cx, dpi, USER_DEFAULT_SCREEN_DPI) + offsets.left + offsets.right +
+                (outer.right - outer.left) - client.right,
+            MulDiv(size.cy, dpi, USER_DEFAULT_SCREEN_DPI) + offsets.bottom +
+                (outer.bottom - outer.top) - client.bottom};
+}
+
+static RECT reach_uwp_work_area(HMONITOR monitor)
+{
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    GetMonitorInfoW(monitor, &info);
+    return info.rcWork;
+}
+
+static SIZE reach_uwp_first_size(const reach_uwp_app *app, const RECT *work)
+{
+    const LONG room_x = work->right - work->left;
+    const LONG room_y = work->bottom - work->top;
+    SIZE content = {};
+    SIZE size = {};
+    const auto wanted = reach_uwp_wanted_sizes.find(app->window);
+    reach_uwp_remember_open_sizes(app->window);
+    if (wanted != reach_uwp_wanted_sizes.end())
+    {
+        size = reach_uwp_frame_size(app, reach_uwp_add_title_bar(app, wanted->second));
+        reach_uwp_wanted_sizes.erase(wanted);
+    }
+    else if (reach_uwp_launch_size(app->window, &content))
+    {
+        size = reach_uwp_frame_size(app, reach_uwp_add_title_bar(app, content));
+    }
+    else if (reach_uwp_remembered_size(app->window, &content))
+    {
+        size = reach_uwp_frame_size(app, content);
+    }
+    else
+    {
+        for (const SIZE &standard : REACH_UWP_DEFAULT_SIZES)
+        {
+            size = reach_uwp_frame_size(app, reach_uwp_add_title_bar(app, standard));
+            if (size.cx <= room_x && size.cy <= room_y)
+            {
+                break;
+            }
+        }
+    }
+    return {std::min(size.cx, room_x), std::min(size.cy, room_y)};
+}
+
+static int32_t reach_uwp_corner_taken(const reach_uwp_app *placed, POINT corner, LONG step)
+{
+    for (const auto &entry : reach_uwp_apps)
+    {
+        const reach_uwp_app *app = &entry.second;
+        if (app->shown && app->window != placed->window && labs(app->corner.x - corner.x) < step &&
+            labs(app->corner.y - corner.y) < step)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_uwp_place_frame(const reach_uwp_app *app)
+{
+    POINT cursor = {};
+    GetCursorPos(&cursor);
+    const RECT work = reach_uwp_work_area(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY));
+    (void)SetWindowPos(app->frame_window, nullptr, work.left, work.top, 0, 0,
+                       SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    const SIZE size = reach_uwp_first_size(app, &work);
+    const LONG step = MulDiv(REACH_UWP_CASCADE_STEP, (int)GetDpiForWindow(app->frame_window),
+                             USER_DEFAULT_SCREEN_DPI);
+    POINT corner = {work.left + (work.right - work.left - size.cx) / 2,
+                    work.top + (work.bottom - work.top - size.cy) / 2};
+    for (size_t tried = 0;
+         tried < reach_uwp_apps.size() && reach_uwp_corner_taken(app, corner, step); ++tried)
+    {
+        corner.x += step;
+        corner.y += step;
+        if (corner.x + size.cx > work.right)
+        {
+            corner.x = work.left;
+        }
+        if (corner.y + size.cy > work.bottom)
+        {
+            corner.y = work.top;
+        }
+    }
+    if (!SetWindowPos(app->frame_window, nullptr, corner.x, corner.y, size.cx, size.cy,
+                      SWP_NOZORDER | SWP_NOACTIVATE))
+    {
+        (void)reach_uwp_check("frame placement", HRESULT_FROM_WIN32(GetLastError()));
+    }
+}
+
+static void reach_uwp_on_window_resize(HWND window, SIZE content)
+{
+    const auto entry = reach_uwp_apps.find(window);
+    if (entry == reach_uwp_apps.end())
+    {
+        if (IsWindow(window))
+        {
+            reach_uwp_wanted_sizes[window] = content;
+        }
+        return;
+    }
+    const HWND frame_window = entry->second.frame_window;
+    if (IsIconic(frame_window) || IsZoomed(frame_window))
+    {
+        return;
+    }
+    const RECT work =
+        reach_uwp_work_area(MonitorFromWindow(frame_window, MONITOR_DEFAULTTONEAREST));
+    const SIZE wanted =
+        reach_uwp_frame_size(&entry->second, reach_uwp_add_title_bar(&entry->second, content));
+    const SIZE size = {std::min(wanted.cx, work.right - work.left),
+                       std::min(wanted.cy, work.bottom - work.top)};
+    RECT place = {};
+    GetWindowRect(frame_window, &place);
+    const LONG x = std::max(work.left, std::min(place.left, work.right - size.cx));
+    const LONG y = std::max(work.top, std::min(place.top, work.bottom - size.cy));
+    if (!SetWindowPos(frame_window, nullptr, x, y, size.cx, size.cy, SWP_NOZORDER | SWP_NOACTIVATE))
+    {
+        (void)reach_uwp_check("frame resize", HRESULT_FROM_WIN32(GetLastError()));
+    }
+}
+
+static void reach_uwp_set_application_id(const reach_uwp_app *app)
+{
+    wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    if (reach_uwp_application_id(app->window, id))
+    {
+        reach_uwp_log(0, "app shown id=%ls", id);
+        (void)reach_uwp_check("frame app id",
+                              reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_APPLICATION_ID,
+                                             static_cast<const wchar_t *>(id), 0));
+    }
+}
+
+static void reach_uwp_set_up_title_bar(const reach_uwp_app *app)
+{
+    void *bar = nullptr;
+    if (FAILED(reach_uwp_check("title bar",
+                               reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_TITLE_BAR, &bar))))
+    {
+        return;
+    }
+    wchar_t title[256] = {};
+    InternalGetWindowText(app->window, title, ARRAYSIZE(title));
+    const HRESULT results[] = {
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_TEXT, static_cast<const wchar_t *>(title)),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_BUTTONS, 0x37, 0x17),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_VISIBLE, 1),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SHOWN, 1, 0),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SYSTEM_MENU, 1),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_DRAG, 0xff),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_HIDDEN, 0),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SUPPRESSED, 0xff, 0),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_REFRESH_DRAWN_BY_APP),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_REFRESH_DRAG_AREA),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_REFRESH_COLORS)};
+    for (const HRESULT result : results)
+    {
+        (void)reach_uwp_check("title bar setup", result);
+    }
+    reach_uwp_release(&bar);
+}
+
+static void reach_uwp_destroy_frame(void **frame)
+{
+    if (*frame != nullptr)
+    {
+        (void)reach_uwp_check("frame removal",
+                              reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_DESTROY, *frame));
+        reach_uwp_release(frame);
+    }
+}
+
+static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
+{
+    reach_uwp_app *app = &entry->second;
+    if (app->removal_hook != nullptr)
+    {
+        UnhookWinEvent(app->removal_hook);
+    }
+    reach_uwp_destroy_frame(&app->frame);
+    reach_uwp_release(&app->context);
+    reach_uwp_apps.erase(entry);
+}
+
+static reach_uwp_app *reach_uwp_find_frame(HWND frame_window)
+{
+    for (auto &entry : reach_uwp_apps)
+    {
+        if (entry.second.frame_window == frame_window)
+        {
+            return &entry.second;
+        }
+    }
+    return nullptr;
+}
+
+static void CALLBACK reach_uwp_on_frame_moved(HWINEVENTHOOK, DWORD, HWND window, LONG object,
+                                              LONG child, DWORD, DWORD)
+{
+    reach_uwp_app *app =
+        object == OBJID_WINDOW && child == CHILDID_SELF ? reach_uwp_find_frame(window) : nullptr;
+    if (app != nullptr)
+    {
+        reach_uwp_layout(app);
+    }
+}
+
+static void CALLBACK reach_uwp_on_app_destroyed(HWINEVENTHOOK, DWORD, HWND window, LONG object,
+                                                LONG child, DWORD, DWORD)
+{
+    const auto entry = object == OBJID_WINDOW && child == CHILDID_SELF ? reach_uwp_apps.find(window)
+                                                                       : reach_uwp_apps.end();
+    if (entry != reach_uwp_apps.end())
+    {
+        reach_uwp_drop(entry);
+    }
+}
+
+static void reach_uwp_watch_frame_process(HWND frame_window)
+{
+    if (reach_uwp_frame_hook != nullptr)
+    {
+        return;
+    }
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(frame_window, &process_id);
+    reach_uwp_frame_process = OpenProcess(SYNCHRONIZE, FALSE, process_id);
+    reach_uwp_frame_hook =
+        SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
+                        reach_uwp_on_frame_moved, process_id, 0, WINEVENT_OUTOFCONTEXT);
+    if (reach_uwp_frame_process == nullptr || reach_uwp_frame_hook == nullptr)
+    {
+        reach_uwp_end("frame process not watched");
+    }
+}
+
+static int32_t reach_uwp_adopt_frame(void *frame)
+{
+    reach_uwp_app app = {};
+    app.frame = frame;
+    app.visible = -1;
+    if (FAILED(reach_uwp_call(frame, REACH_UWP_FRAME_GET_WINDOW, &app.frame_window)) ||
+        FAILED(reach_uwp_call(frame, REACH_UWP_FRAME_GET_PRESENTED, &app.window)) ||
+        !IsWindow(app.window) || !reach_uwp_is_app(app.window))
+    {
+        return 0;
+    }
+
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(app.window, &process_id);
+    app.removal_hook =
+        SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, nullptr,
+                        reach_uwp_on_app_destroyed, process_id, 0, WINEVENT_OUTOFCONTEXT);
+    if (app.removal_hook == nullptr)
+    {
+        return 0;
+    }
+    app.shown = IsWindowVisible(app.frame_window) != 0;
+    reach_uwp_watch_frame_process(app.frame_window);
+    reach_uwp_layout(&(reach_uwp_apps[app.window] = app));
+    reach_uwp_log(0, "app taken over open=%d", app.shown);
+    return 1;
+}
+
+static void reach_uwp_take_over_frames(void)
+{
+    void *list = nullptr;
+    UINT count = 0;
+    HRESULT result = reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_GET_ALL, &list);
+    if (SUCCEEDED(result) && list != nullptr)
+    {
+        result = reach_uwp_call(list, REACH_UWP_LIST_GET_COUNT, &count);
+    }
+    (void)reach_uwp_check("frame list", result);
+    for (UINT index = 0; index < count; ++index)
+    {
+        void *frame = nullptr;
+        if (SUCCEEDED(reach_uwp_check("frame", reach_uwp_call(list, REACH_UWP_LIST_GET_AT, index,
+                                                              &REACH_UWP_FRAME, &frame))) &&
+            !reach_uwp_adopt_frame(frame))
+        {
+            reach_uwp_destroy_frame(&frame);
+        }
+    }
+    reach_uwp_release(&list);
+}
+
+static HRESULT reach_uwp_connect_frames(void)
+{
+    HRESULT result = reach_uwp_check("frame manager",
+                                     CoCreateInstance(REACH_UWP_FRAME_MANAGER_CLASS, nullptr,
+                                                      CLSCTX_LOCAL_SERVER, REACH_UWP_FRAME_MANAGER,
+                                                      &reach_uwp_frames));
+    DWORD cookie = 0;
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("frame events",
+                                 reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_ADD_EVENTS,
+                                                static_cast<void *>(new reach_uwp_frame_handler()),
+                                                &cookie));
+    }
+    if (SUCCEEDED(result))
+    {
+        for (DWORD ended = 1; ended < cookie; ++ended)
+        {
+            (void)reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_REMOVE_EVENTS, ended);
+        }
+        reach_uwp_take_over_frames();
+    }
+    return result;
+}
+
+static HRESULT reach_uwp_create_frame(reach_uwp_app *app)
+{
+    HRESULT result = reach_uwp_check(
+        "frame creation", reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_CREATE, &app->frame));
+    if (SUCCEEDED(result))
+    {
+        result =
+            reach_uwp_check("frame window", reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_WINDOW,
+                                                           &app->frame_window));
+    }
+    if (SUCCEEDED(result))
+    {
+        reach_uwp_watch_frame_process(app->frame_window);
+        reach_uwp_set_application_id(app);
+        result =
+            reach_uwp_check("frame content",
+                            reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_PRESENTED, app->window));
+    }
+    if (SUCCEEDED(result))
+    {
+        result = reach_uwp_check("frame mode",
+                                 reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_OPERATING_MODE, 1));
+    }
+    if (FAILED(result))
+    {
+        reach_uwp_destroy_frame(&app->frame);
+        return result;
+    }
+    reach_uwp_set_up_title_bar(app);
+    reach_uwp_place_frame(app);
+    return S_OK;
+}
+
+static void reach_uwp_show_again(reach_uwp_app *app)
+{
+    if (!IsWindowVisible(app->frame_window))
+    {
+        ShowWindow(app->frame_window, SW_SHOWNA);
+    }
+    if (IsIconic(app->frame_window))
+    {
+        ShowWindow(app->frame_window, SW_RESTORE);
+    }
+    reach_uwp_present(app);
+}
+
+static void reach_uwp_on_window_show(HWND window)
+{
+    const auto entry = reach_uwp_apps.find(window);
+    if (entry != reach_uwp_apps.end())
+    {
+        reach_uwp_show_again(&entry->second);
+    }
+}
+
+static void reach_uwp_on_app(UINT32 id, int32_t activated)
+{
+    void *context = nullptr;
+    INT64 value = 0;
+    HRESULT result = reach_uwp_call(reach_uwp_manager, REACH_UWP_MANAGER_GET_CONTEXT, id, &context);
+    if (SUCCEEDED(result) && context != nullptr)
+    {
+        result = reach_uwp_call(context, REACH_UWP_CONTEXT_GET_WINDOW, &value);
+    }
+    const HWND window = reinterpret_cast<HWND>((intptr_t)value);
+    if (FAILED(reach_uwp_check("app window", result)) || window == nullptr || !IsWindow(window))
+    {
+        reach_uwp_release(&context);
+        return;
+    }
+
+    const auto known = reach_uwp_apps.find(window);
+    if (known != reach_uwp_apps.end())
+    {
+        reach_uwp_app *app = &known->second;
+        reach_uwp_release(&app->context);
+        app->id = id;
+        app->context = context;
+        if (!activated || !reach_uwp_opens_own_window(window))
+        {
+            reach_uwp_show_again(app);
+        }
+        return;
+    }
+
+    if (!reach_uwp_is_app(window))
+    {
+        reach_uwp_release(&context);
+        return;
+    }
+    reach_uwp_app app = {};
+    app.id = id;
+    app.window = window;
+    app.context = context;
+    app.visible = -1;
+    reach_uwp_set_visible(&app, 1);
+    if (FAILED(reach_uwp_create_frame(&app)))
+    {
+        reach_uwp_release(&app.context);
+        return;
+    }
+    reach_uwp_present(&(reach_uwp_apps[window] = app));
+}
+
+static void reach_uwp_on_app_removed(UINT32 id)
+{
+    for (auto entry = reach_uwp_apps.begin(); entry != reach_uwp_apps.end(); ++entry)
+    {
+        if (entry->second.context != nullptr && entry->second.id == id)
+        {
+            reach_uwp_drop(entry);
+            return;
+        }
+    }
+}
+
+static void reach_uwp_activate_next(HWND closed)
+{
+    if (GetForegroundWindow() != closed)
+    {
+        return;
+    }
+    HWND next = closed;
+    while ((next = GetWindow(next, GW_HWNDNEXT)) != nullptr)
+    {
+        DWORD cloaked = 0;
+        (void)DwmGetWindowAttribute(next, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+        if (IsWindowVisible(next) && !IsIconic(next) && !cloaked &&
+            (GetWindowLongW(next, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) == 0)
+        {
+            break;
+        }
+    }
+    reach_uwp_take_foreground(next != nullptr ? next : GetShellWindow());
+}
+
+static void reach_uwp_close(reach_uwp_app *app)
+{
+    app->shown = 0;
+    reach_uwp_remember_size(app);
+    (void)reach_uwp_check("frame cloak",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 1));
+    (void)reach_uwp_check("app close",
+                          reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SEND_CONSOLIDATED,
+                                         (UINT32)(uintptr_t)app->window, 1));
+    reach_uwp_set_visible(app, 0);
+    reach_uwp_activate_next(app->frame_window);
+    ShowWindow(app->frame_window, SW_HIDE);
+}
+
+static void reach_uwp_on_frame_command(HWND frame_window, DWORD command)
+{
+    reach_uwp_app *app = reach_uwp_find_frame(frame_window);
+    if (app == nullptr || !app->shown)
+    {
+        return;
+    }
+    if (command == REACH_UWP_COMMAND_MINIMIZE)
+    {
+        ShowWindowAsync(frame_window, SW_MINIMIZE);
+    }
+    else if (command == REACH_UWP_COMMAND_MAXIMIZE)
+    {
+        ShowWindowAsync(frame_window, SW_MAXIMIZE);
+    }
+    else if (command == REACH_UWP_COMMAND_RESTORE &&
+             (IsIconic(frame_window) || IsZoomed(frame_window)))
+    {
+        ShowWindowAsync(frame_window, SW_RESTORE);
+    }
+    else if (command == REACH_UWP_COMMAND_CLOSE)
+    {
+        reach_uwp_close(app);
+    }
+}
+
+static void reach_uwp_dispatch(const MSG *message)
+{
+    if (message->hwnd != nullptr)
+    {
+        DispatchMessageW(message);
+        return;
+    }
+    if (message->message == REACH_UWP_MESSAGE_APP ||
+        message->message == REACH_UWP_MESSAGE_APP_ACTIVATED)
+    {
+        reach_uwp_on_app((UINT32)message->wParam,
+                         message->message == REACH_UWP_MESSAGE_APP_ACTIVATED);
+    }
+    else if (message->message == REACH_UWP_MESSAGE_WINDOW_SHOW)
+    {
+        reach_uwp_on_window_show(reinterpret_cast<HWND>(message->wParam));
+    }
+    else if (message->message == REACH_UWP_MESSAGE_WINDOW_RESIZE)
+    {
+        reach_uwp_on_window_resize(reinterpret_cast<HWND>(message->wParam),
+                                   {LOWORD(message->lParam), HIWORD(message->lParam)});
+    }
+    else if (message->message == REACH_UWP_MESSAGE_APP_REMOVED)
+    {
+        reach_uwp_on_app_removed((UINT32)message->wParam);
+    }
+    else if (message->message == REACH_UWP_MESSAGE_FRAME_COMMAND)
+    {
+        reach_uwp_on_frame_command(reinterpret_cast<HWND>(message->wParam), (DWORD)message->lParam);
+    }
+    else if (message->message == REACH_UWP_MESSAGE_FRAME_LAYOUT)
+    {
+        reach_uwp_app *app = reach_uwp_find_frame(reinterpret_cast<HWND>(message->wParam));
+        if (app != nullptr)
+        {
+            reach_uwp_layout(app);
+        }
+    }
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+    reach_diagnostics_log_install("reachUwp");
+    reach_crash_dump_install("reachUwp");
+    if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
+        GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) != FILE_TYPE_PIPE)
+    {
+        reach_log_info("launch refused reason=not_started_by_reach exit=0");
+        return 0;
+    }
+
+    reach_uwp_main_thread = GetCurrentThreadId();
+    MSG message = {};
+    PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
+    if (FAILED(reach_uwp_check("apartment", RoInitialize(RO_INIT_MULTITHREADED))))
+    {
+        reach_uwp_end("com initialization");
+    }
+
+    reach_uwp_ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE session = CreateThread(nullptr, 0, reach_uwp_session_thread, nullptr, 0, nullptr);
+    if (reach_uwp_ready == nullptr || session == nullptr ||
+        WaitForSingleObject(reach_uwp_ready, REACH_UWP_START_TIMEOUT_MS) != WAIT_OBJECT_0)
+    {
+        reach_uwp_end("windows app manager not ready");
+    }
+    if (FAILED(reach_uwp_start_watching()) || FAILED(reach_uwp_connect_frames()) ||
+        FAILED(reach_uwp_offer_broker()))
+    {
+        reach_uwp_end("start failed");
+    }
+    reach_log_info("ready");
+
+    for (;;)
+    {
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+        {
+            reach_uwp_dispatch(&message);
+        }
+        const DWORD count = reach_uwp_frame_process != nullptr ? 1 : 0;
+        const DWORD wait = MsgWaitForMultipleObjectsEx(count, &reach_uwp_frame_process, INFINITE,
+                                                       QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (count == 1 && wait == WAIT_OBJECT_0)
+        {
+            reach_uwp_end("application frame host ended");
+        }
+        if (wait == WAIT_FAILED)
+        {
+            reach_uwp_end("wait failed");
+        }
+    }
+}
