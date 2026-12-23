@@ -53,6 +53,7 @@ struct reach_drag_state
     HMONITOR clip_monitor;
     RECT clip;
     LONG grab_top;
+    LONG clip_offset;
 };
 
 static reach_window_drag_callbacks g_callbacks;
@@ -203,6 +204,11 @@ static void reach_drag_release_clip(void)
     g_drag.clip_monitor = nullptr;
 }
 
+static int32_t reach_drag_pointer_ignores_clip(POINT pointer)
+{
+    return g_drag.clipped && pointer.y < g_drag.clip.top;
+}
+
 static void reach_drag_hold_below_limit(const RECT *frame, POINT pointer)
 {
     HMONITOR monitor = nullptr;
@@ -231,19 +237,24 @@ static void reach_drag_hold_below_limit(const RECT *frame, POINT pointer)
     {
         return;
     }
+    if (reach_drag_pointer_ignores_clip(pointer) && monitor == g_drag.clip_monitor)
+    {
+        return;
+    }
     if (!g_drag.clipped)
     {
         g_drag.grab_top = pointer.y - frame->top;
+        g_drag.clip_offset = 0;
     }
     else if (frame->top < limit && monitor == g_drag.clip_monitor)
     {
-        g_drag.grab_top += limit - frame->top;
+        g_drag.clip_offset += limit - frame->top;
     }
     RECT clip = {};
     clip.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
     clip.right = clip.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
     clip.bottom = GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN);
-    clip.top = limit + g_drag.grab_top;
+    clip.top = limit + g_drag.grab_top + g_drag.clip_offset;
     if (ClipCursor(&clip))
     {
         g_drag.clipped = 1;
@@ -324,6 +335,26 @@ static void reach_drag_begin(HWND hwnd)
     reach_drag_publish();
 }
 
+static void reach_drag_settle_resized_top(void)
+{
+    RECT frame = {};
+    RECT window = {};
+    if ((g_drag.record.flags & REACH_SERVICE_MANIPULATION_RESIZE) == 0 || !g_drag.clipped ||
+        !reach_window_placement_frame(g_drag.window, &frame) ||
+        !GetWindowRect(g_drag.window, &window))
+    {
+        return;
+    }
+    const LONG limit = g_drag.clip.top - g_drag.grab_top - g_drag.clip_offset;
+    const LONG shift = limit - frame.top;
+    if (shift > 0)
+    {
+        (void)SetWindowPos(g_drag.window, nullptr, window.left, window.top + shift,
+                           window.right - window.left, window.bottom - window.top - shift,
+                           SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
 static void reach_drag_finish(int32_t cancelled)
 {
     if (g_drag.window == nullptr)
@@ -334,6 +365,10 @@ static void reach_drag_finish(int32_t cancelled)
     {
         (void)KillTimer(nullptr, g_restart_timer);
         g_restart_timer = 0;
+    }
+    if (!cancelled)
+    {
+        reach_drag_settle_resized_top();
     }
     reach_drag_release_clip();
     POINT pointer = {};
@@ -381,22 +416,46 @@ static void CALLBACK reach_drag_restart_missed(HWND hwnd, UINT message, UINT_PTR
     }
 }
 
-static void reach_drag_carry(HWND hwnd, POINT pointer)
+static void reach_drag_carry_from(HWND hwnd, POINT pointer, POINT grab)
 {
-    RECT window = {};
-    if (!GetWindowRect(hwnd, &window))
-    {
-        return;
-    }
     HMONITOR monitor = nullptr;
     LONG limit = 0;
     g_drag.carried = 1;
     g_hook_state.carried = hwnd;
-    g_hook_state.grab_x = pointer.x - window.left;
-    g_hook_state.grab_y = pointer.y - window.top;
+    g_hook_state.grab_x = grab.x;
+    g_hook_state.grab_y = grab.y;
     g_hook_state.limit = reach_drag_top_limit(pointer, &monitor, &limit) ? limit : LONG_MIN;
     InterlockedExchange(&g_hook_state.carry_pending, 0);
     reach_drag_set_hook(REACH_DRAG_HOOK_CARRY);
+}
+
+static void reach_drag_carry(HWND hwnd, POINT pointer)
+{
+    RECT window = {};
+    if (GetWindowRect(hwnd, &window))
+    {
+        reach_drag_carry_from(hwnd, pointer, {pointer.x - window.left, pointer.y - window.top});
+    }
+}
+
+static int32_t reach_drag_take_over(HWND hwnd, const RECT *window, const RECT *frame, POINT pointer)
+{
+    const POINT grab = {pointer.x - window->left, g_drag.grab_top + frame->top - window->top};
+    HMONITOR monitor = nullptr;
+    LONG limit = 0;
+    DWORD_PTR ignored = 0;
+    if (!reach_drag_top_limit(pointer, &monitor, &limit) ||
+        SendMessageTimeoutW(hwnd, WM_CANCELMODE, 0, 0, SMTO_ABORTIFHUNG, REACH_DRAG_ASK_MS,
+                            &ignored) == 0)
+    {
+        return 0;
+    }
+    reach_drag_release_clip();
+    reach_drag_carry_from(hwnd, pointer, grab);
+    const LONG top = pointer.y - grab.y;
+    (void)SetWindowPos(hwnd, nullptr, pointer.x - grab.x, top < limit ? limit : top, 0, 0,
+                       SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    return 1;
 }
 
 static void reach_drag_restart(HWND hwnd, POINT pointer)
@@ -488,6 +547,11 @@ static void reach_drag_update(void)
         }
     }
     int32_t moving = (g_drag.record.flags & REACH_SERVICE_MANIPULATION_MOVE) != 0;
+    if (moving && reach_drag_pointer_ignores_clip(pointer) &&
+        reach_drag_take_over(hwnd, &window, &frame, pointer))
+    {
+        return;
+    }
     if (moving || window.top != g_drag.start_window.top)
     {
         reach_drag_hold_below_limit(&frame, pointer);
