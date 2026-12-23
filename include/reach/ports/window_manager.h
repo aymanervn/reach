@@ -107,6 +107,8 @@ extern "C"
         reach_result (*measure_windows)(reach_window_manager *manager,
                                         const reach_window_id *windows, size_t count,
                                         reach_window_placement_result *out_results);
+        reach_result (*set_window_hidden)(reach_window_manager *manager, reach_window_id window,
+                                          int32_t hidden);
         int32_t (*privileged_control_available)(const reach_window_manager *manager);
         reach_result (*start_privileged_control)(reach_window_manager *manager);
         reach_result (*activate)(reach_window_manager *manager, reach_window_id window_id);

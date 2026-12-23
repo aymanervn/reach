@@ -2363,11 +2363,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface_ops = &reach_window_snap_landing_surface_ops;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_LANDING;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
             definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
             definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
                                               REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
-                                              REACH_WINDOW_CLICK_THROUGH;
+                                              REACH_WINDOW_SHAPED_BY_INPUT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING;
             return definition;
         }(),

@@ -156,6 +156,7 @@ struct reach_d2d_window_thumbnail
     UINT width = 0;
     UINT height = 0;
     RECT source = {};
+    bool frozen = false;
     bool has_source = false;
     ~reach_d2d_window_thumbnail();
 };

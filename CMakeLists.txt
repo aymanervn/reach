@@ -361,6 +361,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/screen_hotspot_win32.cpp
     src/adapters/windows/surface_stack_win32.cpp
     src/adapters/windows/attention_watcher_win32.cpp
+    src/adapters/windows/shell_access_win32.cpp
     src/adapters/windows/uwp_host_win32.cpp
     src/adapters/windows/foreground_watcher_win32.cpp
     src/adapters/windows/monitor_win32.cpp

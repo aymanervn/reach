@@ -98,6 +98,8 @@ extern "C"
     reach_result reach_app_control_window_frame_bounds(const reach_app_control *service,
                                                        uintptr_t window_id,
                                                        reach_rect_f32 *out_bounds);
+    reach_result reach_app_control_set_window_hidden(reach_app_control *service,
+                                                     uintptr_t window_id, int32_t hidden);
     reach_result reach_app_control_stream_windows(reach_app_control *service,
                                                   const reach_window_placement *placements,
                                                   size_t count);

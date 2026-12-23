@@ -30,6 +30,7 @@ reach_result reach_service_shared_publish_game_mode(int32_t active);
 reach_result reach_service_shared_append_hotkey(uint32_t key, uint32_t action, uint32_t modifiers);
 reach_result reach_service_shared_append_gesture(uint32_t ui_event);
 void *reach_service_shared_placements_event(void);
+int32_t reach_service_shared_window_hidden(uint64_t window);
 reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
                                                    reach_service_window_placement *out_placements,
                                                    uint32_t max_placements, uint32_t *out_count);
@@ -43,6 +44,7 @@ uint32_t reach_service_shared_reader_writer_pid(void);
 reach_result
 reach_service_shared_publish_placements(const reach_service_window_placement *placements,
                                         uint32_t count);
+reach_result reach_service_shared_set_window_hidden(uint64_t window, int32_t hidden);
 reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *windows,
                                                uint32_t max_windows, uint32_t *out_window_count);
 reach_result reach_service_shared_copy_hotkeys_since(

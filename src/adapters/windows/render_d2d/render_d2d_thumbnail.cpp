@@ -12,6 +12,8 @@ typedef HRESULT(WINAPI *reach_d2d_shared_thumbnail_fn)(HWND destination, HWND so
                                                        void *dcomp_device, void **out_visual,
                                                        PHTHUMBNAIL out_handle);
 
+static const DWORD REACH_D2D_THUMBNAIL_FREEZE = 0x100000;
+
 static reach_d2d_shared_thumbnail_fn reach_d2d_shared_thumbnail(void)
 {
     static reach_d2d_shared_thumbnail_fn function = []
@@ -100,12 +102,13 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
     UINT width = (UINT)std::max(1.0f, ceilf(command.rect.width));
     UINT height = (UINT)std::max(1.0f, ceilf(command.rect.height));
     RECT crop = {};
-    bool has_crop = IsWindow(source) && reach_d2d_thumbnail_source(source, command, &crop);
+    bool has_crop = !command.source_whole && IsWindow(source) &&
+                    reach_d2d_thumbnail_source(source, command, &crop);
     auto *current = layer.thumbnail.get();
-    bool reusable = current != nullptr && current->window == command.window_id &&
-                    current->width == width && current->height == height &&
-                    current->has_source == has_crop &&
-                    (!has_crop || EqualRect(&current->source, &crop));
+    bool reusable =
+        current != nullptr && current->window == command.window_id && current->width == width &&
+        current->height == height && current->frozen == (command.source_frozen != 0) &&
+        current->has_source == has_crop && (!has_crop || EqualRect(&current->source, &crop));
     if (!reusable)
     {
         layer.thumbnail.reset();
@@ -122,6 +125,10 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
         {
             properties.dwFlags |= DWM_TNP_RECTSOURCE;
             properties.rcSource = crop;
+        }
+        if (command.source_frozen)
+        {
+            properties.dwFlags |= REACH_D2D_THUMBNAIL_FREEZE;
         }
         auto thumbnail = std::make_shared<reach_d2d_window_thumbnail>();
         IUnknown *visual = nullptr;
@@ -149,6 +156,7 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
         thumbnail->height = height;
         thumbnail->source = crop;
         thumbnail->has_source = has_crop;
+        thumbnail->frozen = command.source_frozen != 0;
         layer.thumbnail = std::move(thumbnail);
     }
     hr = layer.thumbnail->visual->SetOffsetX(command.rect.x);

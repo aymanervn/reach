@@ -636,6 +636,39 @@ reach_service_shared_publish_placements(const reach_service_window_placement *pl
     return REACH_OK;
 }
 
+reach_result reach_service_shared_set_window_hidden(uint64_t window, int32_t hidden)
+{
+    if (window == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+    AcquireSRWLockExclusive(&g_reader.placements_lock);
+    reach_service_placement_queue *queue =
+        reach_shared_reader_open_placements_locked() ? g_reader.placements_view : nullptr;
+    reach_result result = REACH_ERROR;
+    if (queue != nullptr && queue->version == reach_service_protocol_version() &&
+        queue->layout_size == sizeof(reach_service_placement_queue))
+    {
+        const uint64_t wanted = hidden ? 0 : window;
+        for (volatile uint64_t &entry : queue->hidden_windows)
+        {
+            if (entry == wanted)
+            {
+                entry = hidden ? window : 0;
+                result = REACH_OK;
+                break;
+            }
+        }
+        MemoryBarrier();
+    }
+    ReleaseSRWLockExclusive(&g_reader.placements_lock);
+    return result;
+}
+
 reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *windows,
                                                uint32_t max_windows, uint32_t *out_window_count)
 {
@@ -738,6 +771,22 @@ reach_service_shared_copy_window_manipulation(reach_service_window_manipulation 
     *out_manipulation = g_reader.cache.manipulation;
     reach_shared_reader_unlock();
     return REACH_OK;
+}
+
+int32_t reach_service_shared_window_hidden(uint64_t window)
+{
+    if (g_writer.placements_view == nullptr || window == 0)
+    {
+        return 0;
+    }
+    for (const volatile uint64_t &entry : g_writer.placements_view->hidden_windows)
+    {
+        if (entry == window)
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 reach_result reach_service_shared_writer_start(void)

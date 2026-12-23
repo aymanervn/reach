@@ -977,6 +977,21 @@ reach_result reach_app_control_window_frame_bounds(const reach_app_control *serv
                                                     out_bounds);
 }
 
+reach_result reach_app_control_set_window_hidden(reach_app_control *service, uintptr_t window_id,
+                                                 int32_t hidden)
+{
+    if (service == nullptr || window_id == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->window_manager.ops.set_window_hidden == nullptr)
+    {
+        return REACH_NOT_IMPLEMENTED;
+    }
+    return service->window_manager.ops.set_window_hidden(service->window_manager.manager, window_id,
+                                                         hidden);
+}
+
 reach_result reach_app_control_stream_windows(reach_app_control *service,
                                               const reach_window_placement *placements,
                                               size_t count)

@@ -1,9 +1,11 @@
+#include "../shell_access_win32.h"
 #include "../windows_adapters_internal.h"
 
 #include "reach_service_client_win32.h"
 #include "reach_service_shared_state_win32.h"
 #include "reach_service_task_win32.h"
 #include "window_focus_win32.h"
+#include "window_query_win32.h"
 
 #include <windows.h>
 #include <dwmapi.h>
@@ -11,7 +13,9 @@
 #include <shlwapi.h>
 #include <wchar.h>
 
+#include <algorithm>
 #include <condition_variable>
+#include <cstdio>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -24,6 +28,8 @@ struct reach_window_manager
     CRITICAL_SECTION lock;
     int32_t lock_initialized;
     int32_t game_mode_active;
+    int32_t has_shell_access;
+    std::vector<HWND> hidden_windows;
     LONG helper_prompt_active;
     LONG helper_start_active;
     LONG helper_retry_suppressed_until;
@@ -527,6 +533,88 @@ static void reach_window_manager_shared_callback_on_worker(void *user,
     }
 }
 
+struct reach_window_manager_cloak_call
+{
+    HWND window;
+    BOOL cloaked;
+};
+
+static HRESULT reach_window_manager_cloak(const reach_shell_access *access, void *context)
+{
+    (void)access;
+    const reach_window_manager_cloak_call *call =
+        static_cast<const reach_window_manager_cloak_call *>(context);
+    return reach_shell_access_cloak(call->window, call->cloaked);
+}
+
+static reach_result reach_window_manager_show_hidden(HWND window)
+{
+    reach_window_manager_cloak_call call = {window, FALSE};
+    const HRESULT result = reach_shell_access_run_any_thread(reach_window_manager_cloak, &call);
+    if (FAILED(result) && IsWindow(window))
+    {
+        char line[96] = {};
+        snprintf(line, sizeof(line), "hidden window not shown window=0x%llx hr=0x%08lx",
+                 (unsigned long long)reinterpret_cast<uintptr_t>(window), (unsigned long)result);
+        reach_log_error(line);
+        return REACH_ERROR;
+    }
+    return REACH_OK;
+}
+
+static BOOL CALLBACK reach_window_manager_show_leftover(HWND window, LPARAM parameter)
+{
+    (void)parameter;
+    DWORD cloaked = 0;
+    if (IsWindowVisible(window) && !reach_window_is_store_frame(window) &&
+        SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+        cloaked == DWM_CLOAKED_SHELL)
+    {
+        (void)reach_window_manager_show_hidden(window);
+    }
+    return TRUE;
+}
+
+static reach_result reach_window_manager_set_window_hidden(reach_window_manager *manager,
+                                                           reach_window_id window_id,
+                                                           int32_t hidden)
+{
+    const HWND window = reinterpret_cast<HWND>(window_id);
+    if (manager == nullptr || window == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    const uint64_t shared_id = static_cast<uint64_t>(window_id);
+    const auto entry =
+        std::find(manager->hidden_windows.begin(), manager->hidden_windows.end(), window);
+    const int32_t is_hidden = entry != manager->hidden_windows.end();
+    if (is_hidden == (hidden != 0))
+    {
+        return REACH_OK;
+    }
+    if (!hidden)
+    {
+        manager->hidden_windows.erase(entry);
+        const reach_result result = reach_window_manager_show_hidden(window);
+        (void)reach_service_shared_set_window_hidden(shared_id, 0);
+        return result;
+    }
+    if (!manager->has_shell_access ||
+        reach_service_shared_set_window_hidden(shared_id, 1) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+    reach_window_manager_cloak_call call = {window, TRUE};
+    const HRESULT result = reach_shell_access_run_any_thread(reach_window_manager_cloak, &call);
+    if (FAILED(result))
+    {
+        (void)reach_service_shared_set_window_hidden(shared_id, 0);
+        return REACH_ERROR;
+    }
+    manager->hidden_windows.push_back(window);
+    return REACH_OK;
+}
+
 static reach_result reach_window_manager_start(reach_window_manager *manager)
 {
     if (manager == nullptr)
@@ -535,6 +623,22 @@ static reach_result reach_window_manager_start(reach_window_manager *manager)
     }
 
     manager->dirty = 1;
+    if (!manager->has_shell_access)
+    {
+        const HRESULT access = reach_shell_access_acquire_any_thread();
+        manager->has_shell_access = SUCCEEDED(access);
+        if (manager->has_shell_access)
+        {
+            EnumWindows(reach_window_manager_show_leftover, 0);
+        }
+        else
+        {
+            char line[80] = {};
+            snprintf(line, sizeof(line), "windows cannot be hidden hr=0x%08lx",
+                     (unsigned long)access);
+            reach_log_error(line);
+        }
+    }
     (void)reach_service_shared_reader_subscribe(reach_window_manager_shared_callback_on_worker,
                                                 manager);
     reach_window_manager_copy_shared_windows(manager, 1);
@@ -558,6 +662,17 @@ static reach_result reach_window_manager_stop(reach_window_manager *manager)
     if (manager == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
+    }
+
+    while (!manager->hidden_windows.empty())
+    {
+        (void)reach_window_manager_set_window_hidden(
+            manager, reinterpret_cast<reach_window_id>(manager->hidden_windows.back()), 0);
+    }
+    if (manager->has_shell_access)
+    {
+        reach_shell_access_release_any_thread();
+        manager->has_shell_access = 0;
     }
 
     {
@@ -1115,6 +1230,7 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.stream_windows = reach_window_manager_stream_windows;
     out_port->ops.place_windows = reach_window_manager_place_windows;
     out_port->ops.measure_windows = reach_window_manager_measure_windows;
+    out_port->ops.set_window_hidden = reach_window_manager_set_window_hidden;
     out_port->ops.privileged_control_available = reach_window_manager_privileged_control_available;
     out_port->ops.start_privileged_control = reach_window_manager_start_privileged_control;
     out_port->ops.activate = reach_window_manager_activate;

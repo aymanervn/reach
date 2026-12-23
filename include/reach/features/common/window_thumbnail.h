@@ -18,6 +18,8 @@ extern "C"
         reach_color placeholder;
         reach_rect_f32 content;
         reach_rect_f32 source_screen;
+        int32_t source_whole;
+        int32_t frozen;
     } reach_window_thumbnail;
 
     reach_result reach_render_group_round_clip(reach_render_group *group, reach_rect_f32 container,

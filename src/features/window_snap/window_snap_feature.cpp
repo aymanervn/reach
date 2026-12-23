@@ -367,8 +367,8 @@ static void reach_window_snap_drag_finish(reach_window_snap *snap, reach_feature
                                              window, goal, 0, {}))
         {
             reach_window_layout_cancel(snap->layout);
-            reach_window_snap_glass_hide(snap);
         }
+        reach_window_snap_glass_hide(snap);
     }
     else if (drag.has_target &&
              reach_window_layout_preview_drop(snap->layout, &drag.target, &preview) == REACH_OK)

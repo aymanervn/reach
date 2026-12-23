@@ -335,14 +335,11 @@ static void reach_window_snap_fill_pick(reach_window_snap *snap, size_t index,
     from.x += fill->bounds.x;
     from.y +=
         fill->bounds.y - reach_scroll_view_value_at(&fill->scroll, reach_motion_now_seconds());
-    if (reach_window_layout_fill_pick(snap->layout, window) != REACH_OK)
-    {
-        return;
-    }
     fill->held = 1;
     if (!reach_window_snap_landing_begin_fill(
             snap, window, from, REACH_WINDOW_SNAP_FILL_THUMB_RADIUS * fill->scale, fill->goal))
     {
+        (void)reach_window_layout_fill_pick(snap->layout, window);
         reach_window_snap_fill_release(snap);
     }
     action->kind = REACH_FEATURE_ACTION_FOCUS_WINDOW;

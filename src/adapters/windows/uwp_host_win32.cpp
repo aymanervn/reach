@@ -1,11 +1,11 @@
 #include "windows_adapters_internal.h"
 
+#include "shell_access_win32.h"
 #include "user_launch_win32.h"
 
 #include "reach/protocol/uwp_host_protocol.h"
 
 #include <windows.h>
-#include <dwmapi.h>
 #include <shlwapi.h>
 
 #include <cstdio>
@@ -13,20 +13,8 @@
 #include <new>
 
 static const wchar_t *REACH_UWP_HOST_EXECUTABLE = L"reachUwp.exe";
-static const DWORD REACH_UWP_HOST_CLOAK_ATTRIBUTE = 13;
 static const UINT REACH_UWP_HOST_VISIBILITY_EVENT = 0x270;
 static const LPARAM REACH_UWP_HOST_VISIBILITY_EVENT_FLAGS = 0x10;
-static const WORD REACH_UWP_HOST_ACQUIRE_KEY_ORDINAL = 2509;
-static const WORD REACH_UWP_HOST_ENABLE_ACCESS_ORDINAL = 2510;
-static const WORD REACH_UWP_HOST_SEND_EVENT_ORDINAL = 2537;
-
-struct reach_uwp_host_access
-{
-    BOOL(WINAPI *acquire_key)(ULONGLONG *);
-    BOOL(WINAPI *enable)(ULONGLONG, BOOL);
-    BOOL(WINAPI *send_event)(HWND, UINT, WPARAM, LPARAM);
-    ULONGLONG key;
-};
 
 struct reach_uwp_host_process
 {
@@ -39,10 +27,7 @@ struct reach_uwp_host
 {
     std::mutex mutex;
     HANDLE thread = nullptr;
-    HANDLE access_thread = nullptr;
-    DWORD access_thread_id = 0;
-    HRESULT access_result = E_FAIL;
-    reach_uwp_host_access access = {};
+    int32_t has_access = 0;
     HANDLE job = nullptr;
     int32_t stopping = 0;
     reach_uwp_host_restart_callback_on_worker should_restart_on_worker = nullptr;
@@ -62,111 +47,33 @@ static HRESULT reach_uwp_host_last_error(BOOL succeeded)
     return succeeded ? S_OK : error != 0 ? HRESULT_FROM_WIN32(error) : E_FAIL;
 }
 
-static HRESULT reach_uwp_host_acquire_access(reach_uwp_host_access *access)
+struct reach_uwp_host_call
 {
-    const HMODULE user32 = GetModuleHandleW(L"user32.dll");
-    access->acquire_key = reinterpret_cast<BOOL(WINAPI *)(ULONGLONG *)>(
-        GetProcAddress(user32, MAKEINTRESOURCEA(REACH_UWP_HOST_ACQUIRE_KEY_ORDINAL)));
-    access->enable = reinterpret_cast<BOOL(WINAPI *)(ULONGLONG, BOOL)>(
-        GetProcAddress(user32, MAKEINTRESOURCEA(REACH_UWP_HOST_ENABLE_ACCESS_ORDINAL)));
-    access->send_event = reinterpret_cast<BOOL(WINAPI *)(HWND, UINT, WPARAM, LPARAM)>(
-        GetProcAddress(user32, MAKEINTRESOURCEA(REACH_UWP_HOST_SEND_EVENT_ORDINAL)));
-    if (access->acquire_key == nullptr || access->enable == nullptr ||
-        access->send_event == nullptr)
-    {
-        return E_NOTIMPL;
-    }
-    SetLastError(0);
-    return reach_uwp_host_last_error(access->acquire_key(&access->key));
-}
-
-struct reach_uwp_host_access_start
-{
-    reach_uwp_host *host;
-    HANDLE ready;
+    DWORD process_id;
+    const reach_uwp_host_request *request;
 };
 
-static DWORD WINAPI reach_uwp_host_access_thread(void *context)
+static HRESULT reach_uwp_host_run(const reach_shell_access *access, void *context)
 {
-    const auto *start = static_cast<const reach_uwp_host_access_start *>(context);
-    MSG message = {};
-    PeekMessageW(&message, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
-    const HRESULT result = reach_uwp_host_acquire_access(&start->host->access);
-    start->host->access_result = result;
-    SetEvent(start->ready);
-    if (FAILED(result))
-    {
-        return 1;
-    }
-
-    while (GetMessageW(&message, nullptr, 0, 0) > 0)
-    {
-        DispatchMessageW(&message);
-    }
-    return 0;
-}
-
-static HRESULT reach_uwp_host_start_access(reach_uwp_host *host)
-{
-    if (host->access_thread != nullptr)
-    {
-        return host->access_result;
-    }
-
-    reach_uwp_host_access_start start = {host, CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    if (start.ready == nullptr)
-    {
-        return reach_uwp_host_last_error(FALSE);
-    }
-    host->access_thread =
-        CreateThread(nullptr, 0, reach_uwp_host_access_thread, &start, 0, &host->access_thread_id);
-    HRESULT result = reach_uwp_host_last_error(host->access_thread != nullptr);
-    if (SUCCEEDED(result))
-    {
-        WaitForSingleObject(start.ready, INFINITE);
-        result = host->access_result;
-    }
-    CloseHandle(start.ready);
-    return result;
-}
-
-static HRESULT reach_uwp_host_run(const reach_uwp_host_access *access, DWORD process_id,
-                                  const reach_uwp_host_request *request)
-{
-    SetLastError(0);
-    HRESULT result = reach_uwp_host_last_error(access->enable(access->key, TRUE));
-    if (FAILED(result))
-    {
-        return result;
-    }
-
-    const HWND window = reinterpret_cast<HWND>((uintptr_t)request->window);
-    const BOOL enabled = request->enabled != 0;
-    SetLastError(0);
-    switch (request->command)
+    const reach_uwp_host_call *call = static_cast<const reach_uwp_host_call *>(context);
+    const HWND window = reinterpret_cast<HWND>((uintptr_t)call->request->window);
+    const BOOL enabled = call->request->enabled != 0;
+    switch (call->request->command)
     {
     case REACH_UWP_HOST_COMMAND_CLOAK:
-        result = DwmSetWindowAttribute(window, REACH_UWP_HOST_CLOAK_ATTRIBUTE, &enabled,
-                                       sizeof(enabled));
-        break;
+        return reach_shell_access_cloak(window, enabled);
     case REACH_UWP_HOST_COMMAND_VISIBILITY:
-        result = reach_uwp_host_last_error(
+        return reach_uwp_host_last_error(
             access->send_event(window, REACH_UWP_HOST_VISIBILITY_EVENT, 0,
                                enabled | REACH_UWP_HOST_VISIBILITY_EVENT_FLAGS));
-        break;
     case REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND:
-        result = reach_uwp_host_last_error(AllowSetForegroundWindow(process_id));
-        break;
+        return reach_uwp_host_last_error(AllowSetForegroundWindow(call->process_id));
     default:
-        result = E_INVALIDARG;
-        break;
+        return E_INVALIDARG;
     }
-    (void)access->enable(access->key, FALSE);
-    return result;
 }
 
-static void reach_uwp_host_serve(const reach_uwp_host_access *access,
-                                 const reach_uwp_host_process *process)
+static void reach_uwp_host_serve(const reach_uwp_host_process *process)
 {
     const DWORD process_id = GetProcessId(process->process);
     for (;;)
@@ -178,8 +85,9 @@ static void reach_uwp_host_serve(const reach_uwp_host_access *access,
         {
             return;
         }
+        reach_uwp_host_call call = {process_id, &request};
         const reach_uwp_host_response response = {
-            (int32_t)reach_uwp_host_run(access, process_id, &request)};
+            (int32_t)reach_shell_access_run_any_thread(reach_uwp_host_run, &call)};
         if (!WriteFile(process->responses, &response, sizeof(response), &transferred, nullptr) ||
             transferred != sizeof(response))
         {
@@ -229,11 +137,15 @@ static reach_result reach_uwp_host_launch(reach_uwp_host *host, reach_uwp_host_p
 static DWORD WINAPI reach_uwp_host_thread(void *context)
 {
     reach_uwp_host *host = static_cast<reach_uwp_host *>(context);
-    const HRESULT access_result = reach_uwp_host_start_access(host);
-    if (FAILED(access_result))
+    if (!host->has_access)
     {
-        reach_uwp_host_log_error("window access refused", (unsigned long)access_result);
-        return 1;
+        const HRESULT access_result = reach_shell_access_acquire_any_thread();
+        if (FAILED(access_result))
+        {
+            reach_uwp_host_log_error("window access refused", (unsigned long)access_result);
+            return 1;
+        }
+        host->has_access = 1;
     }
 
     for (;;)
@@ -242,7 +154,7 @@ static DWORD WINAPI reach_uwp_host_thread(void *context)
         DWORD exit_code = 0;
         if (reach_uwp_host_launch(host, &process) == REACH_OK)
         {
-            reach_uwp_host_serve(&host->access, &process);
+            reach_uwp_host_serve(&process);
             (void)TerminateProcess(process.process, 1);
             WaitForSingleObject(process.process, INFINITE);
             (void)GetExitCodeProcess(process.process, &exit_code);
@@ -302,11 +214,9 @@ static void reach_uwp_host_destroy(reach_uwp_host *host)
     if (host != nullptr)
     {
         reach_uwp_host_stop(host);
-        if (host->access_thread != nullptr)
+        if (host->has_access)
         {
-            (void)PostThreadMessageW(host->access_thread_id, WM_QUIT, 0, 0);
-            WaitForSingleObject(host->access_thread, INFINITE);
-            reach_uwp_host_close(&host->access_thread);
+            reach_shell_access_release_any_thread();
         }
         reach_uwp_host_close(&host->job);
         delete host;

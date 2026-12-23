@@ -37,6 +37,8 @@ reach_result reach_window_thumbnail_push(reach_render_command_buffer *commands,
     command.icon_id = thumbnail->icon_id;
     command.color = thumbnail->placeholder;
     command.source_screen = thumbnail->source_screen;
+    command.source_whole = thumbnail->source_whole;
+    command.source_frozen = thumbnail->frozen;
     result = reach_render_command_buffer_push(commands, &command);
     reach_render_command_buffer_end_group(commands);
     return result;

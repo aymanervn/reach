@@ -89,6 +89,7 @@ static const uint32_t REACH_SERVICE_MAX_WINDOWS = 192;
 static const uint32_t REACH_SERVICE_HOTKEY_QUEUE_CAPACITY = 256;
 static const uint32_t REACH_SERVICE_MAX_PLACEMENTS = 32;
 static const uint32_t REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY = 8;
+static const uint32_t REACH_SERVICE_MAX_HIDDEN_WINDOWS = 8;
 
 struct reach_service_window_placement
 {
@@ -301,6 +302,7 @@ struct reach_service_placement_queue
     uint32_t ring_start;
     uint32_t ring_count;
     reach_service_placement_batch batches[REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY];
+    volatile uint64_t hidden_windows[REACH_SERVICE_MAX_HIDDEN_WINDOWS];
 };
 
 struct reach_service_response

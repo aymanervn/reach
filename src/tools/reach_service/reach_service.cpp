@@ -644,7 +644,8 @@ static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
     reach_helper_load_window_metadata(hwnd, process_id, g_metadata_generation, &snapshot);
     snapshot.visible = IsWindowVisible(hwnd) ? 1 : 0;
     snapshot.iconic = IsIconic(hwnd) ? 1 : 0;
-    snapshot.cloaked = reach_helper_window_cloaked(hwnd);
+    snapshot.cloaked =
+        reach_helper_window_cloaked(hwnd) && !reach_service_shared_window_hidden(snapshot.window);
     snapshot.focused = reach_helper_window_has_foreground(hwnd);
     snapshot.enabled = IsWindowEnabled(hwnd) ? 1 : 0;
     snapshot.maximized = IsZoomed(hwnd) ? 1 : 0;
