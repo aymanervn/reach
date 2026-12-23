@@ -667,6 +667,49 @@ static void reach_window_layout_prune_fill(reach_window_layout *service)
     reach_window_layout_changed(service);
 }
 
+static int32_t reach_window_layout_partner_behind_desktop(const reach_window_layout *service,
+                                                          const reach_window_layout_group *group,
+                                                          reach_window_id window)
+{
+    for (reach_window_id member : group->members)
+    {
+        const reach_window_snapshot *snapshot =
+            member != window ? reach_window_layout_shown_partner(service, member) : nullptr;
+        if (snapshot != nullptr && snapshot->behind_desktop)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_window_layout_follow_workspace(reach_window_layout *service,
+                                                 reach_window_layout_group *group)
+{
+    reach_workspace_id workspace = group->workspace;
+    int32_t found = 0;
+    for (reach_window_id member : group->members)
+    {
+        if (member == 0 || reach_window_tracking_window_by_id(service->windows, member) == nullptr)
+        {
+            continue;
+        }
+        const reach_workspace_id current =
+            reach_window_tracking_window_workspace(service->windows, member);
+        if (current == group->workspace || (found && current != workspace))
+        {
+            return;
+        }
+        workspace = current;
+        found = 1;
+    }
+    if (found)
+    {
+        group->workspace = workspace;
+        reach_window_layout_changed(service);
+    }
+}
+
 void reach_window_layout_refresh(reach_window_layout *service)
 {
     if (service == nullptr)
@@ -676,6 +719,7 @@ void reach_window_layout_refresh(reach_window_layout *service)
     reach_window_layout_note_windows(service);
     for (reach_window_layout_entry &entry : service->groups)
     {
+        reach_window_layout_follow_workspace(service, &entry.group);
         for (reach_window_id member : entry.group.members)
         {
             if (member == 0 || member == service->lifted.window ||
@@ -694,6 +738,13 @@ void reach_window_layout_refresh(reach_window_layout *service)
         }
     }
     reach_window_layout_drop_empty(service);
+    const reach_window_layout_entry *brought =
+        reach_window_layout_find_member(service, service->brought, nullptr);
+    if (brought == nullptr ||
+        !reach_window_layout_partner_behind_desktop(service, &brought->group, service->brought))
+    {
+        service->brought = 0;
+    }
     reach_window_layout_prune_fill(service);
     for (size_t index = 0; index < service->limits.size();)
     {
@@ -710,22 +761,6 @@ void reach_window_layout_refresh(reach_window_layout *service)
     }
 }
 
-static int32_t reach_window_layout_partner_behind_desktop(const reach_window_layout *service,
-                                                          const reach_window_layout_group *group,
-                                                          reach_window_id window)
-{
-    for (reach_window_id member : group->members)
-    {
-        const reach_window_snapshot *snapshot =
-            member != window ? reach_window_layout_shown_partner(service, member) : nullptr;
-        if (snapshot != nullptr && snapshot->behind_desktop)
-        {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 void reach_window_layout_note_foreground(reach_window_layout *service, reach_window_id window)
 {
     if (service == nullptr)
@@ -733,8 +768,9 @@ void reach_window_layout_note_foreground(reach_window_layout *service, reach_win
         return;
     }
     reach_window_layout_entry *entry = reach_window_layout_find_member(service, window, nullptr);
-    const int32_t partner_hidden = entry != nullptr && reach_window_layout_partner_behind_desktop(
-                                                           service, &entry->group, window);
+    const int32_t partner_hidden =
+        entry != nullptr && service->brought != window &&
+        reach_window_layout_partner_behind_desktop(service, &entry->group, window);
     if (window == service->foreground && !partner_hidden)
     {
         return;
@@ -743,6 +779,7 @@ void reach_window_layout_note_foreground(reach_window_layout *service, reach_win
         reach_window_layout_find_member(service, service->foreground, nullptr);
     uint32_t previous_group = previous != nullptr ? previous->group.id : 0;
     service->foreground = window;
+    service->brought = service->brought == window ? window : 0;
     reach_window_layout_changed(service);
     if (entry == nullptr || (entry->group.id == previous_group && !partner_hidden))
     {
@@ -752,6 +789,7 @@ void reach_window_layout_note_foreground(reach_window_layout *service, reach_win
     reach_window_layout_raise(service, group.id);
     if (service->lifted.window != window)
     {
+        service->brought = window;
         reach_window_layout_bring_partners(service, &group, window);
     }
 }

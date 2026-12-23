@@ -99,6 +99,7 @@ struct reach_window_layout
     reach_window_layout_fill fill = {};
     int32_t fill_open = 0;
     reach_window_id foreground = 0;
+    reach_window_id brought = 0;
     reach_config_service *config = nullptr;
     reach_application_resolver_port resolver = {};
     std::vector<reach_saved_layout> saved;
