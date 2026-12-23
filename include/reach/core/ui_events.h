@@ -85,7 +85,8 @@ extern "C"
         REACH_UI_EVENT_WORKSPACE_NEXT = 70,
         REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71,
         REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72,
-        REACH_UI_EVENT_DRAG_CANCEL = 73
+        REACH_UI_EVENT_DRAG_CANCEL = 73,
+        REACH_UI_EVENT_PRESS_HELD = 74
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key

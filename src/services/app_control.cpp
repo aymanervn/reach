@@ -992,6 +992,20 @@ reach_result reach_app_control_set_window_hidden(reach_app_control *service, uin
                                                          hidden);
 }
 
+reach_result reach_app_control_hold_presses(reach_app_control *service, const reach_rect_i32 *areas,
+                                            size_t count)
+{
+    if (service == nullptr || (areas == nullptr && count > 0))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->window_manager.ops.hold_presses == nullptr)
+    {
+        return REACH_NOT_IMPLEMENTED;
+    }
+    return service->window_manager.ops.hold_presses(service->window_manager.manager, areas, count);
+}
+
 reach_result reach_app_control_stream_windows(reach_app_control *service,
                                               const reach_window_placement *placements,
                                               size_t count)

@@ -669,6 +669,41 @@ reach_result reach_service_shared_set_window_hidden(uint64_t window, int32_t hid
     return result;
 }
 
+reach_result reach_service_shared_publish_press_areas(const reach_service_press_area *areas,
+                                                      uint32_t count)
+{
+    if ((areas == nullptr && count > 0) || count > REACH_SERVICE_MAX_PRESS_AREAS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+    AcquireSRWLockExclusive(&g_reader.placements_lock);
+    reach_service_placement_queue *queue =
+        reach_shared_reader_open_placements_locked() ? g_reader.placements_view : nullptr;
+    reach_result result = REACH_ERROR;
+    if (queue != nullptr && queue->version == reach_service_protocol_version() &&
+        queue->layout_size == sizeof(reach_service_placement_queue))
+    {
+        reach_service_press_hold *hold = &queue->press_hold;
+        hold->publish_sequence = hold->publish_sequence + 1;
+        MemoryBarrier();
+        hold->area_count = count;
+        for (uint32_t index = 0; index < count; ++index)
+        {
+            hold->areas[index] = areas[index];
+        }
+        MemoryBarrier();
+        hold->publish_sequence = hold->publish_sequence + 1;
+        SetEvent(g_reader.placements_event);
+        result = REACH_OK;
+    }
+    ReleaseSRWLockExclusive(&g_reader.placements_lock);
+    return result;
+}
+
 reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *windows,
                                                uint32_t max_windows, uint32_t *out_window_count)
 {
@@ -787,6 +822,28 @@ int32_t reach_service_shared_window_hidden(uint64_t window)
         }
     }
     return 0;
+}
+
+uint64_t reach_service_shared_copy_press_areas(reach_service_press_area *out_areas,
+                                               uint32_t max_areas, uint32_t *out_count)
+{
+    if (g_writer.placements_view == nullptr || out_areas == nullptr || out_count == nullptr)
+    {
+        return 0;
+    }
+    const reach_service_press_hold *hold = &g_writer.placements_view->press_hold;
+    const uint64_t sequence = hold->publish_sequence;
+    MemoryBarrier();
+    uint32_t count = hold->area_count;
+    count = count < max_areas ? count : max_areas;
+    count = count < REACH_SERVICE_MAX_PRESS_AREAS ? count : REACH_SERVICE_MAX_PRESS_AREAS;
+    for (uint32_t index = 0; index < count; ++index)
+    {
+        out_areas[index] = hold->areas[index];
+    }
+    MemoryBarrier();
+    *out_count = count;
+    return (sequence & 1) == 0 && sequence == hold->publish_sequence ? sequence : 0;
 }
 
 reach_result reach_service_shared_writer_start(void)

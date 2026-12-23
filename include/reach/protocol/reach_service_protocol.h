@@ -91,6 +91,7 @@ static const uint32_t REACH_SERVICE_HOTKEY_QUEUE_CAPACITY = 256;
 static const uint32_t REACH_SERVICE_MAX_PLACEMENTS = 32;
 static const uint32_t REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY = 8;
 static const uint32_t REACH_SERVICE_MAX_HIDDEN_WINDOWS = 8;
+static const uint32_t REACH_SERVICE_MAX_PRESS_AREAS = 4;
 
 struct reach_service_window_placement
 {
@@ -200,6 +201,7 @@ enum reach_service_hotkey_key : uint32_t
     REACH_SERVICE_HOTKEY_S = 14,
     REACH_SERVICE_HOTKEY_GESTURE = 15,
     REACH_SERVICE_HOTKEY_WINDOWS_TAP = 16,
+    REACH_SERVICE_HOTKEY_PRESS_HELD = 17,
 };
 
 enum reach_service_hotkey_action : uint32_t
@@ -296,6 +298,22 @@ struct reach_service_placement_batch
     reach_service_window_placement placements[REACH_SERVICE_MAX_PLACEMENTS];
 };
 
+struct reach_service_press_area
+{
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t bottom;
+};
+
+struct reach_service_press_hold
+{
+    volatile uint64_t publish_sequence;
+    uint32_t area_count;
+    uint32_t reserved;
+    reach_service_press_area areas[REACH_SERVICE_MAX_PRESS_AREAS];
+};
+
 struct reach_service_placement_queue
 {
     uint32_t version;
@@ -306,6 +324,7 @@ struct reach_service_placement_queue
     uint32_t ring_count;
     reach_service_placement_batch batches[REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY];
     volatile uint64_t hidden_windows[REACH_SERVICE_MAX_HIDDEN_WINDOWS];
+    reach_service_press_hold press_hold;
 };
 
 struct reach_service_response

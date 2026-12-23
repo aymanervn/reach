@@ -615,6 +615,23 @@ static reach_result reach_window_manager_set_window_hidden(reach_window_manager 
     return REACH_OK;
 }
 
+static reach_result reach_window_manager_hold_presses(reach_window_manager *manager,
+                                                      const reach_rect_i32 *areas, size_t count)
+{
+    if (manager == nullptr || (areas == nullptr && count > 0) ||
+        count > REACH_SERVICE_MAX_PRESS_AREAS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_service_press_area held[REACH_SERVICE_MAX_PRESS_AREAS] = {};
+    for (size_t index = 0; index < count; ++index)
+    {
+        held[index] = {areas[index].left, areas[index].top, areas[index].right,
+                       areas[index].bottom};
+    }
+    return reach_service_shared_publish_press_areas(held, static_cast<uint32_t>(count));
+}
+
 static reach_result reach_window_manager_start(reach_window_manager *manager)
 {
     if (manager == nullptr)
@@ -1272,6 +1289,7 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.place_windows = reach_window_manager_place_windows;
     out_port->ops.measure_windows = reach_window_manager_measure_windows;
     out_port->ops.set_window_hidden = reach_window_manager_set_window_hidden;
+    out_port->ops.hold_presses = reach_window_manager_hold_presses;
     out_port->ops.privileged_control_available = reach_window_manager_privileged_control_available;
     out_port->ops.start_privileged_control = reach_window_manager_start_privileged_control;
     out_port->ops.activate = reach_window_manager_activate;

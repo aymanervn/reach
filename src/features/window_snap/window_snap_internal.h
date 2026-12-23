@@ -172,6 +172,13 @@ struct reach_window_snap_tile
     reach_rect_f32 area;
 };
 
+enum reach_window_snap_press_hold
+{
+    REACH_WINDOW_SNAP_PRESSES_FREE = 0,
+    REACH_WINDOW_SNAP_PRESSES_HELD,
+    REACH_WINDOW_SNAP_PRESSES_RELEASING
+};
+
 struct reach_window_snap_landing_state
 {
     reach_window_snap_landing_phase phase;
@@ -180,6 +187,7 @@ struct reach_window_snap_landing_state
     reach_rect_f32 bounds;
     reach_window_snap_tile tiles[REACH_WINDOW_SNAP_TILE_COUNT];
     size_t tile_count;
+    int32_t press_waiting;
 };
 
 struct reach_window_snap
@@ -196,6 +204,7 @@ struct reach_window_snap
     reach_window_snap_picker picker;
     reach_window_snap_glass_state glass;
     reach_window_snap_landing_state landing;
+    reach_window_snap_press_hold press_hold;
     reach_window_snap_edges_state edges;
     int32_t edge_view_changed;
     reach_window_snap_fill_state fill;

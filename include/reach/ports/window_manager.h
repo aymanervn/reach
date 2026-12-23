@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "reach/support/layout.h"
 #include "reach/core/geometry.h"
 #include "reach/core/pinned_app.h"
 #include "reach/core/process_id.h"
@@ -109,6 +110,8 @@ extern "C"
                                         reach_window_placement_result *out_results);
         reach_result (*set_window_hidden)(reach_window_manager *manager, reach_window_id window,
                                           int32_t hidden);
+        reach_result (*hold_presses)(reach_window_manager *manager, const reach_rect_i32 *areas,
+                                     size_t count);
         int32_t (*privileged_control_available)(const reach_window_manager *manager);
         reach_result (*start_privileged_control)(reach_window_manager *manager);
         reach_result (*activate)(reach_window_manager *manager, reach_window_id window_id);

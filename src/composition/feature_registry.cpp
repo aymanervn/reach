@@ -2368,6 +2368,8 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                                               REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
                                               REACH_WINDOW_SHAPED_BY_INPUT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING;
+            definition.routed_events =
+                reach_window_snap_landing_events(&definition.routed_event_count);
             return definition;
         }(),
         []

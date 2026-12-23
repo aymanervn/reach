@@ -7,6 +7,7 @@
 #include "window_drag.h"
 #include "window_placement.h"
 #include "hotkeys.h"
+#include "press_hold.h"
 
 #include <windows.h>
 #include <sddl.h>
@@ -1141,6 +1142,7 @@ static DWORD WINAPI reach_helper_move_thread_proc(void *param)
         {
             return 0;
         }
+        reach_press_hold_sync();
         reach_window_placement_apply_pending();
     }
 }
@@ -1807,6 +1809,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
     reach_helper_stop_hotkeys();
     reach_helper_stop_move_worker();
+    reach_press_hold_stop();
     reach_helper_stop_window_events();
     reach_window_placement_stop();
     reach_service_shared_writer_stop();

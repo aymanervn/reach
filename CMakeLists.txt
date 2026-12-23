@@ -634,6 +634,7 @@ target_link_libraries(reachctl PRIVATE
 add_executable(reach_service WIN32
     src/tools/reach_service/reach_service.cpp
     src/tools/reach_service/hotkeys.cpp
+    src/tools/reach_service/press_hold.cpp
     src/tools/reach_service/window_actions.cpp
     src/tools/reach_service/window_drag.cpp
     src/tools/reach_service/window_placement.cpp

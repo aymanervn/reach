@@ -437,6 +437,9 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
     case REACH_SERVICE_HOTKEY_GESTURE:
         reach_input_handle_gesture(source, record->ui_event);
         break;
+    case REACH_SERVICE_HOTKEY_PRESS_HELD:
+        reach_input_post_ui_event(source, REACH_UI_EVENT_PRESS_HELD, 0);
+        break;
     case REACH_SERVICE_HOTKEY_WINDOWS_TAP:
         if (source->switch_owner != REACH_INPUT_SWITCH_OWNER_KEYBOARD)
         {

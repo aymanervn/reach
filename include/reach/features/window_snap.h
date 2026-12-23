@@ -62,6 +62,7 @@ extern "C"
     const reach_feature_capsule_ops *reach_window_snap_edges_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_fill_capsule_ops(void);
     const reach_ui_event_type *reach_window_snap_edges_events(size_t *out_count);
+    const reach_ui_event_type *reach_window_snap_landing_events(size_t *out_count);
     const reach_ui_event_type *reach_window_snap_fill_events(size_t *out_count);
 
     uint32_t reach_window_snap_picker_monitor(const void *capsule);
