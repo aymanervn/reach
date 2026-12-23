@@ -98,7 +98,7 @@ To go back to Windows Explorer, open Reach Settings > Updates and click "Resetâ€
 Your open apps stay open. The `reachService` scheduled task stays behind unused; to remove it, run this as admin:
 
 ```powershell
-schtasks /delete /tn reachService
+./reachctl --remove-service
 ```
 
 ## Contributing
