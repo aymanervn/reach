@@ -285,11 +285,21 @@ static void reach_drag_set_start_frame(const RECT *frame)
     g_drag.record.start_height = frame->bottom - frame->top;
 }
 
+static void reach_drag_stop_restart_timer(void)
+{
+    if (g_restart_timer != 0)
+    {
+        (void)KillTimer(nullptr, g_restart_timer);
+        g_restart_timer = 0;
+    }
+}
+
 static void reach_drag_begin(HWND hwnd)
 {
     int32_t from_maximized = g_drag.from_maximized && g_drag.window == hwnd;
     RECT maximized_frame = g_drag.maximized_frame;
     RECT own = g_drag.own;
+    reach_drag_stop_restart_timer();
     reach_drag_release_clip();
     g_drag = {};
     g_drag.window = hwnd;
@@ -361,11 +371,7 @@ static void reach_drag_finish(int32_t cancelled)
     {
         return;
     }
-    if (g_restart_timer != 0)
-    {
-        (void)KillTimer(nullptr, g_restart_timer);
-        g_restart_timer = 0;
-    }
+    reach_drag_stop_restart_timer();
     if (!cancelled)
     {
         reach_drag_settle_resized_top();
@@ -414,6 +420,11 @@ static void CALLBACK reach_drag_restart_missed(HWND hwnd, UINT message, UINT_PTR
         g_drag.loosening = 0;
         reach_drag_finish(0);
     }
+    else if (g_drag.record.active == 0)
+    {
+        g_drag = {};
+        reach_window_drag_sync_foreground();
+    }
 }
 
 static void reach_drag_carry_from(HWND hwnd, POINT pointer, POINT grab)
@@ -458,9 +469,8 @@ static int32_t reach_drag_take_over(HWND hwnd, const RECT *window, const RECT *f
     return 1;
 }
 
-static void reach_drag_restart(HWND hwnd, POINT pointer)
+static void reach_drag_ask_to_move(HWND hwnd, POINT pointer)
 {
-    g_drag.loosening = 1;
     if (g_restart_timer == 0)
     {
         g_restart_timer = SetTimer(nullptr, 0, REACH_DRAG_RESTART_MS, reach_drag_restart_missed);
@@ -511,7 +521,8 @@ static void reach_drag_loosen(HWND hwnd, const RECT *held, POINT pointer)
         reach_drag_carry(hwnd, pointer);
         return;
     }
-    reach_drag_restart(hwnd, pointer);
+    g_drag.loosening = 1;
+    reach_drag_ask_to_move(hwnd, pointer);
 }
 
 static void reach_drag_update(void)
@@ -606,8 +617,7 @@ static void reach_drag_pull(HWND hwnd, POINT press)
         reach_drag_carry(hwnd, pointer);
         return;
     }
-    (void)PostMessageW(hwnd, WM_SYSCOMMAND, REACH_DRAG_MOVE_COMMAND,
-                       MAKELPARAM(pointer.x, pointer.y));
+    reach_drag_ask_to_move(hwnd, pointer);
 }
 
 int32_t reach_window_drag_handle_event(HWND hwnd, DWORD event)
@@ -617,11 +627,7 @@ int32_t reach_window_drag_handle_event(HWND hwnd, DWORD event)
         if (g_drag.window == hwnd && g_drag.loosening)
         {
             g_drag.loosening = 0;
-            if (g_restart_timer != 0)
-            {
-                (void)KillTimer(nullptr, g_restart_timer);
-                g_restart_timer = 0;
-            }
+            reach_drag_stop_restart_timer();
             reach_drag_release_clip();
             return 1;
         }
