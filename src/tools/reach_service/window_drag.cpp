@@ -48,6 +48,9 @@ struct reach_drag_state
     int32_t ending_move;
     RECT held;
     POINT held_at;
+    int32_t pulled;
+    RECT pulled_from;
+    RECT pulled_to;
     int32_t carried;
     POINT carry_grab;
     LONG carry_limit;
@@ -360,6 +363,8 @@ static void reach_drag_begin(HWND hwnd)
     int32_t from_maximized = g_drag.from_maximized && g_drag.window == hwnd;
     RECT maximized_frame = g_drag.maximized_frame;
     RECT own = g_drag.own;
+    const RECT pulled_from = g_drag.pulled_from;
+    const RECT pulled_to = g_drag.pulled_to;
     const int32_t grab_known = from_maximized && g_drag.grab_known;
     const LONG grab_left = g_drag.grab_left;
     const LONG grab_top = g_drag.grab_top;
@@ -399,6 +404,10 @@ static void reach_drag_begin(HWND hwnd)
         g_drag.record.flags |=
             REACH_SERVICE_MANIPULATION_FROM_MAXIMIZED | REACH_SERVICE_MANIPULATION_MOVE;
         g_drag.classified = 1;
+        g_drag.from_maximized = 1;
+        g_drag.pulled = 1;
+        g_drag.pulled_from = pulled_from;
+        g_drag.pulled_to = pulled_to;
         g_drag.own = own;
         g_drag.has_own = 1;
         reach_drag_set_start_frame(&maximized_frame);
@@ -550,6 +559,26 @@ static void reach_drag_carry(HWND hwnd, POINT pointer)
     }
 }
 
+static int32_t reach_drag_same_size(const RECT *first, const RECT *second)
+{
+    return first->right - first->left == second->right - second->left &&
+           first->bottom - first->top == second->bottom - second->top;
+}
+
+static int32_t reach_drag_lost_pulled_size(const RECT *window)
+{
+    return g_drag.pulled && reach_drag_same_size(window, &g_drag.pulled_from) &&
+           !reach_drag_same_size(window, &g_drag.pulled_to);
+}
+
+static int32_t reach_drag_app_is_moving(HWND hwnd)
+{
+    GUITHREADINFO info = {};
+    info.cbSize = sizeof(info);
+    return GetGUIThreadInfo(GetWindowThreadProcessId(hwnd, nullptr), &info) &&
+           (info.flags & GUI_INMOVESIZE) != 0;
+}
+
 static int32_t reach_drag_take_over(HWND hwnd, const RECT *window, const RECT *frame, POINT pointer)
 {
     const POINT grab = {g_drag.grab_known ? g_drag.grab_left : pointer.x - window->left,
@@ -564,6 +593,16 @@ static int32_t reach_drag_take_over(HWND hwnd, const RECT *window, const RECT *f
         return 0;
     }
     reach_drag_release_clip();
+    RECT current = {};
+    if (GetWindowRect(hwnd, &current) && reach_drag_lost_pulled_size(&current))
+    {
+        RECT target = g_drag.pulled_to;
+        OffsetRect(&target, pointer.x - grab.x - target.left, pointer.y - grab.y - target.top);
+        const DPI_AWARENESS_CONTEXT scale = reach_window_placement_enter_app_scale(hwnd, &target);
+        (void)SetWindowPos(hwnd, nullptr, target.left, target.top, target.right - target.left,
+                           target.bottom - target.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        reach_window_placement_leave_app_scale(scale);
+    }
     reach_drag_carry_from(hwnd, pointer, grab);
     reach_drag_carry_step(0);
     return 1;
@@ -597,6 +636,23 @@ static void reach_drag_ask_to_move(HWND hwnd, POINT placed_at)
     reach_drag_start_restart_timer();
     (void)PostMessageW(hwnd, WM_SYSCOMMAND, REACH_DRAG_MOVE_COMMAND,
                        MAKELPARAM(pointer.x, pointer.y));
+}
+
+static int32_t reach_drag_take_over_pull(HWND hwnd)
+{
+    RECT window = {};
+    RECT frame = {};
+    POINT pointer = {};
+    if (!reach_drag_app_is_moving(hwnd) || !GetWindowRect(hwnd, &window) ||
+        !reach_window_placement_frame(hwnd, &frame) || !GetCursorPos(&pointer))
+    {
+        return 0;
+    }
+    if (g_drag.record.active == 0)
+    {
+        reach_drag_begin(hwnd);
+    }
+    return reach_drag_take_over(hwnd, &window, &frame, pointer);
 }
 
 static RECT reach_drag_rect_under_pointer(HWND hwnd, const RECT *held, RECT own, POINT press,
@@ -652,6 +708,12 @@ static void reach_drag_finish_loosening(void)
         reach_window_placement_clear(hwnd);
         RECT target =
             reach_drag_rect_under_pointer(hwnd, &g_drag.held, own, g_drag.held_at, pointer);
+        g_drag.pulled = 1;
+        g_drag.pulled_from = g_drag.held;
+        g_drag.pulled_to = target;
+        g_drag.grab_known = 1;
+        g_drag.grab_left = pointer.x - target.left;
+        g_drag.grab_top = pointer.y - target.top;
         const DPI_AWARENESS_CONTEXT scale = reach_window_placement_enter_app_scale(hwnd, &target);
         (void)SetWindowPos(hwnd, nullptr, target.left, target.top, target.right - target.left,
                            target.bottom - target.top, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -666,7 +728,7 @@ static void reach_drag_finish_loosening(void)
     {
         reach_drag_carry(hwnd, pointer);
     }
-    else
+    else if (!reach_drag_take_over_pull(hwnd))
     {
         reach_drag_ask_to_move(hwnd, pointer);
     }
@@ -710,7 +772,8 @@ static void reach_drag_update(void)
         }
     }
     int32_t moving = (g_drag.record.flags & REACH_SERVICE_MANIPULATION_MOVE) != 0;
-    if (moving && reach_drag_pointer_ignores_clip(pointer) &&
+    if (moving &&
+        (reach_drag_pointer_ignores_clip(pointer) || reach_drag_lost_pulled_size(&window)) &&
         reach_drag_take_over(hwnd, &window, &frame, pointer))
     {
         return;
@@ -745,6 +808,7 @@ static void reach_drag_pull(HWND hwnd, POINT press)
     {
         return;
     }
+    const RECT pulled_from = held;
     held.top = held.top > info.rcWork.top ? held.top : info.rcWork.top;
     RECT target = reach_drag_rect_under_pointer(hwnd, &held, own, press, pointer);
 
@@ -756,6 +820,12 @@ static void reach_drag_pull(HWND hwnd, POINT press)
     g_drag.from_maximized = 1;
     g_drag.maximized_frame = frame;
     g_drag.own = own;
+    g_drag.pulled = 1;
+    g_drag.pulled_from = pulled_from;
+    g_drag.pulled_to = target;
+    g_drag.grab_known = 1;
+    g_drag.grab_left = pointer.x - target.left;
+    g_drag.grab_top = pointer.y - target.top;
     if (!reach_window_placement_set_normal(hwnd, &placement, &target) ||
         !reach_drag_primary_button_down())
     {
@@ -768,7 +838,10 @@ static void reach_drag_pull(HWND hwnd, POINT press)
         reach_drag_carry(hwnd, pointer);
         return;
     }
-    reach_drag_ask_to_move(hwnd, pointer);
+    if (!reach_drag_take_over_pull(hwnd))
+    {
+        reach_drag_ask_to_move(hwnd, pointer);
+    }
 }
 
 static void reach_drag_restarted(HWND hwnd)
@@ -795,6 +868,11 @@ int32_t reach_window_drag_handle_event(HWND hwnd, DWORD event)
 {
     if (event == EVENT_SYSTEM_MOVESIZESTART)
     {
+        if (g_drag.window == hwnd && g_drag.carried)
+        {
+            reach_drag_update();
+            return 1;
+        }
         if (g_drag.window == hwnd && g_drag.loosening)
         {
             g_drag.loosening = 0;
