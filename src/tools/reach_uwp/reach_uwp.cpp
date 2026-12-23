@@ -313,6 +313,31 @@ struct reach_uwp_sizing_broker : reach_uwp_receiver
         }
         return S_OK;
     }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused4()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused5()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused6()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused7()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused8()
+    {
+        return E_NOTIMPL;
+    }
+    virtual HRESULT STDMETHODCALLTYPE Unused9()
+    {
+        return E_NOTIMPL;
+    }
 };
 
 struct reach_uwp_broker : reach_uwp_receiver
@@ -365,6 +390,11 @@ struct reach_uwp_broker : reach_uwp_receiver
         *out_object = nullptr;
         return service == REACH_UWP_SIZING_BROKER ? sizing->QueryInterface(requested, out_object)
                                                   : E_NOINTERFACE;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused13()
+    {
+        return E_NOTIMPL;
     }
 
   private:
