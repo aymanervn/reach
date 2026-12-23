@@ -24,5 +24,6 @@ int32_t reach_window_identity_is_system_prompt(const uint16_t *class_name);
 int32_t reach_window_identity_is_explorer_dialog(const uint16_t *process_path,
                                                  const uint16_t *class_name);
 int32_t reach_window_is_explorer_dialog(HWND hwnd);
+int32_t reach_window_is_store_frame(HWND hwnd);
 
 #endif

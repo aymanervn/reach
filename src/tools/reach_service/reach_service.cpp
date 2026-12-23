@@ -341,6 +341,11 @@ static void reach_helper_copy_metadata_to_snapshot(const reach_helper_window_met
     reach_helper_copy_wide(snapshot->integrity, 32, metadata->integrity);
 }
 
+static int32_t reach_helper_awaits_app_id(const reach_helper_window_metadata *metadata)
+{
+    return metadata->app_user_model_id[0] == 0 && reach_window_is_store_frame(metadata->hwnd);
+}
+
 static int32_t reach_helper_cached_window_metadata(HWND hwnd, DWORD process_id,
                                                    uint64_t seen_generation,
                                                    reach_service_window_snapshot *snapshot)
@@ -354,7 +359,8 @@ static int32_t reach_helper_cached_window_metadata(HWND hwnd, DWORD process_id,
     reach_helper_lock_metadata_cache();
     for (reach_helper_window_metadata &metadata : g_metadata_cache)
     {
-        if (metadata.hwnd == hwnd && metadata.process_id == process_id)
+        if (metadata.hwnd == hwnd && metadata.process_id == process_id &&
+            !reach_helper_awaits_app_id(&metadata))
         {
             metadata.seen_generation = seen_generation;
             reach_helper_copy_metadata_to_snapshot(&metadata, snapshot);

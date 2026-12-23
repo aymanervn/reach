@@ -42,6 +42,13 @@ int32_t reach_window_identity_is_explorer_dialog(const uint16_t *process_path,
     return explorer && dialog_class;
 }
 
+int32_t reach_window_is_store_frame(HWND hwnd)
+{
+    wchar_t class_name[64] = {};
+    return GetClassNameW(hwnd, class_name, 64) > 0 &&
+           lstrcmpiW(class_name, L"ApplicationFrameWindow") == 0;
+}
+
 int32_t reach_window_is_explorer_dialog(HWND hwnd)
 {
     if (hwnd == nullptr || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||
