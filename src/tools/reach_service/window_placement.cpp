@@ -26,6 +26,7 @@ enum reach_placing_goal
     REACH_PLACING_RECT,
     REACH_PLACING_NORMAL,
     REACH_PLACING_MAXIMIZED,
+    REACH_PLACING_SNAPPED,
 };
 
 struct reach_placing_window
@@ -172,9 +173,10 @@ void reach_window_placement_leave_app_scale(DPI_AWARENESS_CONTEXT own)
 
 static int32_t reach_placement_normal_rect(HWND hwnd, RECT *out_rect)
 {
-    if (!IsZoomed(hwnd) && !IsIconic(hwnd))
+    const int32_t has_rect = GetWindowRect(hwnd, out_rect) != 0;
+    if (!IsZoomed(hwnd) && !IsIconic(hwnd) && !reach_window_is_snapped(hwnd))
     {
-        return GetWindowRect(hwnd, out_rect) != 0;
+        return has_rect;
     }
     WINDOWPLACEMENT placement = {};
     placement.length = sizeof(placement);
@@ -384,6 +386,10 @@ static int32_t reach_placing_settled(const reach_placing_window *placing)
     if (placing->goal == REACH_PLACING_NORMAL)
     {
         return !IsZoomed(hwnd) && !IsIconic(hwnd);
+    }
+    if (placing->goal == REACH_PLACING_SNAPPED)
+    {
+        return reach_window_is_snapped(hwnd);
     }
     RECT actual = {};
     if (!GetWindowRect(hwnd, &actual))
@@ -615,7 +621,12 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
         int32_t end = (placement->flags & REACH_SERVICE_PLACE_END) != 0;
         if ((placement->flags & REACH_SERVICE_PLACE_CLEAR) != 0)
         {
+            RECT current = {};
             reach_window_placement_clear(hwnd);
+            if (GetWindowRect(hwnd, &current))
+            {
+                reach_window_placement_unsnap(hwnd, &current);
+            }
             continue;
         }
         if ((placement->flags & REACH_SERVICE_PLACE_EDGE_COLOR) != 0)
@@ -739,6 +750,14 @@ static void reach_placement_show(HWND hwnd, UINT command, const RECT *normal)
     (void)reach_window_placement_set_normal(hwnd, &placement, normal);
 }
 
+void reach_window_placement_unsnap(HWND hwnd, const RECT *target)
+{
+    if (reach_window_is_snapped(hwnd))
+    {
+        reach_placement_show(hwnd, SW_SHOWNOACTIVATE, target);
+    }
+}
+
 static UINT reach_placement_monitor_dpi(const RECT *rect)
 {
     UINT x = 0;
@@ -823,6 +842,11 @@ static void reach_placement_prepare_step(reach_placement_step *step)
     {
         reach_placement_remember_own(hwnd);
         reach_placement_set_edges(hwnd, REACH_DWM_CORNER_SQUARE, placement->edge_color);
+        if ((placement->flags & REACH_SERVICE_PLACE_SNAPPED) != 0)
+        {
+            reach_placing_begin(hwnd, REACH_PLACING_SNAPPED, nullptr);
+            return;
+        }
     }
     else if ((placement->flags & REACH_SERVICE_PLACE_FREE) != 0)
     {
@@ -846,7 +870,7 @@ static void reach_placement_prepare_step(reach_placement_step *step)
         }
         reach_window_placement_clear(hwnd);
     }
-    if (!step->done && (IsZoomed(hwnd) || IsIconic(hwnd)))
+    if (!step->done && (IsZoomed(hwnd) || IsIconic(hwnd) || reach_window_is_snapped(hwnd)))
     {
         reach_placing_begin(hwnd, REACH_PLACING_NORMAL, nullptr);
         reach_placement_show(hwnd, SW_SHOWNOACTIVATE, &step->target);

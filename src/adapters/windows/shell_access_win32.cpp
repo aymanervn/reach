@@ -6,6 +6,8 @@ static const DWORD REACH_SHELL_ACCESS_CLOAK_ATTRIBUTE = 13;
 static const WORD REACH_SHELL_ACCESS_ACQUIRE_KEY_ORDINAL = 2509;
 static const WORD REACH_SHELL_ACCESS_ENABLE_ORDINAL = 2510;
 static const WORD REACH_SHELL_ACCESS_SEND_EVENT_ORDINAL = 2537;
+static const DWORD REACH_SHELL_ACCESS_STATE_SNAPPED = 3;
+static const DWORD REACH_SHELL_ACCESS_SNAP_OPTIONS = 0x21;
 
 struct reach_shell_access_state
 {
@@ -146,4 +148,19 @@ HRESULT reach_shell_access_cloak(HWND window, BOOL cloaked)
 {
     return DwmSetWindowAttribute(window, REACH_SHELL_ACCESS_CLOAK_ATTRIBUTE, &cloaked,
                                  sizeof(cloaked));
+}
+
+HRESULT reach_shell_access_snap(HWND window, const RECT *frame)
+{
+    typedef BOOL(WINAPI * set_window_pos)(HWND, HWND, const RECT *, DWORD, DWORD, DWORD);
+    static const set_window_pos place = reinterpret_cast<set_window_pos>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "ShellSetWindowPos"));
+    if (place == nullptr)
+    {
+        return E_NOTIMPL;
+    }
+    SetLastError(0);
+    return reach_shell_access_last_error(place(window, nullptr, frame,
+                                               REACH_SHELL_ACCESS_STATE_SNAPPED,
+                                               REACH_SHELL_ACCESS_SNAP_OPTIONS, 0));
 }

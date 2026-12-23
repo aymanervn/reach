@@ -49,6 +49,14 @@ int32_t reach_window_is_store_frame(HWND hwnd)
            lstrcmpiW(class_name, L"ApplicationFrameWindow") == 0;
 }
 
+int32_t reach_window_is_snapped(HWND hwnd)
+{
+    typedef BOOL(WINAPI * is_arranged)(HWND);
+    static const is_arranged query = reinterpret_cast<is_arranged>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged"));
+    return query != nullptr && query(hwnd);
+}
+
 int32_t reach_window_is_explorer_dialog(HWND hwnd)
 {
     if (hwnd == nullptr || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||

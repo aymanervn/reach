@@ -950,8 +950,12 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
                                      reinterpret_cast<WPARAM>(hwnd), 0);
         }
 
-        if (reach_window_placement_note_event(hwnd, event) ||
-            reach_window_drag_handle_event(hwnd, event))
+        if (reach_window_placement_note_event(hwnd, event))
+        {
+            reach_window_drag_sync_foreground();
+            return;
+        }
+        if (reach_window_drag_handle_event(hwnd, event))
         {
             return;
         }

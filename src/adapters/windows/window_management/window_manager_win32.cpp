@@ -1030,6 +1030,39 @@ reach_window_manager_request_placements(reach_service_command command,
     return result;
 }
 
+struct reach_window_manager_snap_call
+{
+    HWND window;
+    RECT frame;
+};
+
+static HRESULT reach_window_manager_snap(const reach_shell_access *access, void *context)
+{
+    (void)access;
+    const reach_window_manager_snap_call *call =
+        static_cast<const reach_window_manager_snap_call *>(context);
+    return reach_shell_access_snap(call->window, &call->frame);
+}
+
+static void reach_window_manager_mark_snapped(const reach_window_manager *manager,
+                                              reach_service_window_placement *placement)
+{
+    const HWND window = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->window));
+    if (!manager->has_shell_access || (placement->flags & REACH_SERVICE_PLACE_SPOT) == 0 ||
+        (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) == 0)
+    {
+        return;
+    }
+    reach_window_manager_snap_call call = {window,
+                                           {placement->x, placement->y,
+                                            placement->x + placement->width,
+                                            placement->y + placement->height}};
+    if (SUCCEEDED(reach_shell_access_run_any_thread(reach_window_manager_snap, &call)))
+    {
+        placement->flags |= REACH_SERVICE_PLACE_SNAPPED;
+    }
+}
+
 static reach_result reach_window_manager_place_windows(reach_window_manager *manager,
                                                        const reach_window_placement *placements,
                                                        size_t count,
@@ -1047,6 +1080,14 @@ static reach_result reach_window_manager_place_windows(reach_window_manager *man
         out_results[index] = {};
         out_results[index].window = placements[index].window;
         out_results[index].result = REACH_ERROR;
+    }
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+    for (size_t index = 0; index < count; ++index)
+    {
+        reach_window_manager_mark_snapped(manager, &batch[index]);
     }
     return reach_window_manager_request_placements(REACH_SERVICE_COMMAND_PLACE, batch, count,
                                                    out_results);

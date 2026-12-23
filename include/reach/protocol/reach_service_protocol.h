@@ -43,6 +43,7 @@ enum reach_service_placement_flag : uint32_t
     REACH_SERVICE_PLACE_CLEAR = 1u << 7,
     REACH_SERVICE_PLACE_DROPPED = 1u << 8,
     REACH_SERVICE_PLACE_EDGE_COLOR = 1u << 9,
+    REACH_SERVICE_PLACE_SNAPPED = 1u << 10,
 };
 
 static const uint32_t REACH_SERVICE_PLACE_WINDOW_KINDS =
