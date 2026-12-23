@@ -57,6 +57,7 @@ IDI_ICON1 ICON DISCARDABLE "favicon.ico"
 254 RCDATA "launcher/return.svg"
 255 RCDATA "launcher/tab.svg"
 256 RCDATA "launcher/shift.svg"
+257 RCDATA "quick_settings/night_light.svg"
 
 #include "fonts.rc"
 

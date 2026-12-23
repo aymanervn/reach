@@ -14,6 +14,9 @@ extern "C"
 #define REACH_MAX_WALLPAPER_MONITORS 8
 #define REACH_CONFIG_DOCK_SIZE_MIN 50
 #define REACH_CONFIG_DOCK_SIZE_MAX 100
+#define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN 3400
+#define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX 6500
+#define REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT 3800
 
     typedef enum reach_desktop_widget
     {
@@ -147,6 +150,8 @@ extern "C"
         int32_t light_theme;
         int32_t accent_preset;
         reach_config_glass_settings glass;
+        int32_t night_light;
+        int32_t night_light_kelvin;
         reach_config_theme_preference windows_system_theme;
         reach_config_theme_preference windows_app_theme;
         int32_t stage_animation_ms;

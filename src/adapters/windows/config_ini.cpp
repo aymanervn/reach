@@ -286,6 +286,16 @@ static reach_result reach_config_store_load(reach_config_store *store,
             ? 0
             : (glass_intensity > REACH_GLASS_INTENSITY_MAX ? REACH_GLASS_INTENSITY_MAX
                                                            : glass_intensity);
+    out_snapshot->night_light =
+        (int32_t)GetPrivateProfileIntW(L"display", L"night_light", 0, path) != 0;
+    int32_t night_light_kelvin = (int32_t)GetPrivateProfileIntW(
+        L"display", L"night_light_kelvin", REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT, path);
+    out_snapshot->night_light_kelvin =
+        night_light_kelvin < REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN
+            ? REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN
+            : (night_light_kelvin > REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX
+                   ? REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX
+                   : night_light_kelvin);
     int32_t windows_system_theme =
         (int32_t)GetPrivateProfileIntW(L"display", L"windows_system_theme", 0, path);
     out_snapshot->windows_system_theme = windows_system_theme >= REACH_CONFIG_THEME_FOLLOW_REACH &&
@@ -491,6 +501,10 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->glass.enabled ? 1 : 0));
     text.append(L"\r\nglass_intensity=");
     text.append(std::to_wstring(snapshot->glass.intensity));
+    text.append(L"\r\nnight_light=");
+    text.append(std::to_wstring(snapshot->night_light ? 1 : 0));
+    text.append(L"\r\nnight_light_kelvin=");
+    text.append(std::to_wstring(snapshot->night_light_kelvin));
     text.append(L"\r\nwindows_system_theme=");
     text.append(std::to_wstring((int32_t)snapshot->windows_system_theme));
     text.append(L"\r\nwindows_app_theme=");

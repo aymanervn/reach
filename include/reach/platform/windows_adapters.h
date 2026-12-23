@@ -7,6 +7,7 @@
 #include "reach/ports/audio_volume.h"
 #include "reach/ports/bluetooth.h"
 #include "reach/ports/config_store.h"
+#include "reach/ports/display_tint.h"
 #include "reach/ports/image_loader.h"
 #include "reach/ports/render_device.h"
 #include "reach/ports/clock.h"
@@ -112,6 +113,7 @@ extern "C"
     reach_result reach_windows_create_monitor_list(reach_monitor_port *out_port);
     reach_result reach_windows_create_user_account(reach_user_account_port *out_port);
     reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port);
+    reach_result reach_windows_create_display_tint(reach_display_tint_port *out_port);
     reach_result reach_windows_default_config_path(uint16_t *path, uint32_t path_count);
     reach_result reach_windows_notify_config_changed(void);
 

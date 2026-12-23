@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "config_commands.h"
+#include "display_tint_release.h"
 
 #include "reach/composition/composition_root.h"
 #include "reach/core/frame_clock.h"
@@ -188,6 +189,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     if (reach_windows_shell_session_record_start())
     {
         reach_log_error("crash loop detected action=fallback_explorer");
+        reach_tool_release_display_tint();
         reach_windows_shell_session_fall_back();
         CloseHandle(instance_mutex);
         return 0;

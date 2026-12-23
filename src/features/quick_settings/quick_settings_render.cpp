@@ -275,6 +275,8 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
     static const uint16_t bluetooth[] = {'B', 'l', 'u', 'e', 't', 'o', 'o', 't', 'h', 0};
     static const uint16_t dark_mode[] = {'D', 'a', 'r', 'k', ' ', 'm', 'o', 'd', 'e', 0};
     static const uint16_t project[] = {'P', 'r', 'o', 'j', 'e', 'c', 't', 0};
+    static const uint16_t night_light[] = {'N', 'i', 'g', 'h', 't', ' ',
+                                           'l', 'i', 'g', 'h', 't', 0};
     static const uint16_t displays[] = {'D', 'i', 's', 'p', 'l', 'a', 'y', 's', 0};
 
     const uint16_t *title = wifi;
@@ -323,6 +325,11 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
         title = dark_mode;
         status = model->light_theme ? off : on;
         *out_icon = REACH_VECTOR_ICON_ACCENT;
+        break;
+    case REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT:
+        title = night_light;
+        status = !model->night_light ? off : model->night_light_available ? on : unavailable;
+        *out_icon = REACH_VECTOR_ICON_NIGHT_LIGHT;
         break;
     default:
         title = project;

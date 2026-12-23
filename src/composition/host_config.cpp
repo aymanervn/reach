@@ -255,6 +255,18 @@ void reach_host_set_light_theme(reach_host *host, int32_t light_theme)
     }
 }
 
+void reach_host_set_night_light(reach_host *host, int32_t enabled)
+{
+    if (host == nullptr || host->config_service == nullptr)
+    {
+        return;
+    }
+    if (reach_config_service_set_night_light(host->config_service, enabled) == REACH_OK)
+    {
+        reach_host_request_update(host);
+    }
+}
+
 static void reach_host_apply_theme(reach_host *host, const reach_config_snapshot *snapshot)
 {
     if (host == nullptr)
@@ -311,6 +323,9 @@ void reach_host_apply_display_config(reach_host *host, const reach_config_snapsh
     host->high_refresh_rate = snapshot->high_refresh_rate ? 1 : 0;
     reach_host_apply_ui_font(host, snapshot->bundled_font);
     reach_host_apply_theme(host, snapshot);
+    reach_night_light_service_set_temperature(host->night_light_service,
+                                              snapshot->night_light ? snapshot->night_light_kelvin
+                                                                    : REACH_NIGHT_LIGHT_OFF);
 
     if (host->system_controls.set_theme_modes == nullptr)
     {

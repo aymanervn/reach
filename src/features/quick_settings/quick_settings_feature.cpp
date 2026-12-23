@@ -98,6 +98,8 @@ void reach_quick_settings_model_init(reach_quick_settings_model *model)
     model->bluetooth_pin[0] = 0;
     model->bluetooth_scanning = 0;
     model->light_theme = 0;
+    model->night_light = 0;
+    model->night_light_available = 1;
     model->display_name[0] = 0;
     model->picture_image_id = 0;
     model->uptime_minutes = -1;
@@ -274,7 +276,7 @@ static float reach_quick_settings_overview_height(const reach_quick_settings_mod
                            : 0.0f;
     return metrics->content_padding * 2.0f + metrics->overview_pill_height + brightness +
            metrics->toggle_grid_gap +
-           reach_quick_settings_stacked_rows_height(REACH_QUICK_SETTINGS_TOGGLE_COUNT / 2,
+           reach_quick_settings_stacked_rows_height((REACH_QUICK_SETTINGS_TOGGLE_COUNT + 1) / 2,
                                                     metrics->toggle_height, metrics->toggle_gap);
 }
 
@@ -561,12 +563,13 @@ static void reach_quick_settings_place_overview(reach_quick_settings_layout *lay
     {
         float column = (float)(index % 2);
         float line = (float)(index / 2);
+        int32_t alone = index % 2 == 0 && index + 1 == REACH_QUICK_SETTINGS_TOGGLE_COUNT;
         reach_quick_settings_place_toggle(
             &layout->toggles[index],
             reach_quick_settings_rect(grid.x + column * (toggle_width + metrics->toggle_gap),
                                       grid.y +
                                           line * (metrics->toggle_height + metrics->toggle_gap),
-                                      toggle_width, metrics->toggle_height),
+                                      alone ? grid.width : toggle_width, metrics->toggle_height),
             metrics);
     }
 }
@@ -896,6 +899,7 @@ struct reach_quick_settings
     reach_system_status *status;
     reach_wifi_service *wifi;
     reach_wifi_session wifi_session;
+    reach_night_light_service *night_light;
     reach_profile_service *profile;
     const reach_power_session_port *power_session;
     double uptime_deadline;
@@ -1420,6 +1424,8 @@ static void reach_quick_settings_sync_tile_states(reach_quick_settings *quick_se
                                       REACH_MOTION_PRESET_BOUNCY),
             reach_motion_now_seconds());
     active[REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE] = model.light_theme ? 0 : 1;
+    active[REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT] =
+        model.night_light && model.night_light_available ? 1 : 0;
     double now_seconds = reach_motion_now_seconds();
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
@@ -1758,7 +1764,11 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
         return;
     }
     reach_quick_settings_state *state = reach_quick_settings_state_mut(quick_settings);
+    const int32_t night_light = state->model.night_light;
+    const int32_t night_light_available = state->model.night_light_available;
     reach_quick_settings_model_init(&state->model);
+    state->model.night_light = night_light;
+    state->model.night_light_available = night_light_available;
     reach_motion_set(&quick_settings->height, 0);
     reach_motion_set(&quick_settings->layout_progress, 1);
     reach_motion_set(&quick_settings->scroll_maximum, 0);
@@ -2410,6 +2420,17 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
         }
         break;
 
+    case REACH_QUICK_SETTINGS_ACTION_TOGGLE_NIGHT_LIGHT:
+        if (quick_settings->routes.set_night_light != nullptr)
+        {
+            int32_t enabled = quick_settings->state.model.night_light ? 0 : 1;
+            quick_settings->state.model.night_light = enabled;
+            reach_quick_settings_sync_tile_states(quick_settings, 1);
+            quick_settings->routes.set_night_light(quick_settings->routes.user, enabled);
+            out->redraw = 1;
+        }
+        break;
+
     case REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH:
         reach_quick_settings_toggle_bluetooth(quick_settings, out);
         break;
@@ -2695,6 +2716,7 @@ void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
                                           reach_system_status *status, reach_wifi_service *wifi,
                                           reach_bluetooth_service *bluetooth,
                                           reach_profile_service *profile,
+                                          reach_night_light_service *night_light,
                                           const reach_power_session_port *power_session)
 {
     if (quick_settings != nullptr)
@@ -2703,6 +2725,7 @@ void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
         quick_settings->wifi = wifi;
         quick_settings->bluetooth_service = bluetooth;
         quick_settings->profile = profile;
+        quick_settings->night_light = night_light;
         quick_settings->power_session = power_session;
     }
 }
@@ -2736,17 +2759,21 @@ void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
     }
 }
 
-int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, int32_t light_theme)
+int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, int32_t light_theme,
+                                          int32_t night_light)
 {
     if (quick_settings == nullptr)
     {
         return 0;
     }
     int32_t changed = 0;
-    int32_t next = light_theme ? 1 : 0;
-    if (quick_settings->state.model.light_theme != next)
+    reach_quick_settings_model *model = &quick_settings->state.model;
+    int32_t next_light_theme = light_theme ? 1 : 0;
+    int32_t next_night_light = night_light ? 1 : 0;
+    if (model->light_theme != next_light_theme || model->night_light != next_night_light)
     {
-        quick_settings->state.model.light_theme = next;
+        model->light_theme = next_light_theme;
+        model->night_light = next_night_light;
         reach_quick_settings_sync_tile_states(quick_settings,
                                               reach_quick_settings_tiles_animate(quick_settings));
         changed = 1;
@@ -2938,6 +2965,15 @@ void reach_quick_settings_process_changes(reach_quick_settings *quick_settings,
         reach_copy_utf16(state->model.display_name, REACH_USER_ACCOUNT_NAME_CAPACITY,
                          profile.display_name);
         state->model.picture_image_id = profile.picture_image_id;
+        out->redraw = 1;
+        out->request_update = 1;
+    }
+
+    if (reach_night_light_service_take(quick_settings->night_light,
+                                       &state->model.night_light_available))
+    {
+        reach_quick_settings_sync_tile_states(quick_settings,
+                                              reach_quick_settings_tiles_animate(quick_settings));
         out->redraw = 1;
         out->request_update = 1;
     }

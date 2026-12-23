@@ -106,6 +106,7 @@ reach_feature_attach_quick_settings(void *capsule, const reach_feature_dependenc
         dependencies != nullptr ? dependencies->wifi : nullptr,
         dependencies != nullptr ? dependencies->bluetooth : nullptr,
         dependencies != nullptr ? dependencies->profile : nullptr,
+        dependencies != nullptr ? dependencies->night_light : nullptr,
         dependencies != nullptr ? dependencies->power_session : nullptr);
     return REACH_OK;
 }
@@ -603,7 +604,8 @@ static void reach_feature_notify_quick_settings(void *capsule,
     if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
         notification->config != nullptr)
     {
-        if (reach_quick_settings_apply_config(quick_settings, notification->config->light_theme))
+        if (reach_quick_settings_apply_config(quick_settings, notification->config->light_theme,
+                                              notification->config->night_light))
         {
             out->redraw = 1;
         }

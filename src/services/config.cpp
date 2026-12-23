@@ -30,6 +30,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_DISPLAY,
     REACH_CONFIG_OPERATION_TOGGLE_GLASS,
     REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
+    REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT,
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
@@ -53,6 +54,7 @@ struct reach_config_operation
     reach_config_power_settings power;
     reach_config_display_settings display;
     int32_t glass_intensity;
+    int32_t night_light;
     reach_config_top_bar_settings top_bar;
     int32_t dock_size;
     int32_t dock_auto_hide;
@@ -151,6 +153,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY:
         *out_changed = snapshot->glass.intensity != operation->glass_intensity;
         snapshot->glass.intensity = operation->glass_intensity;
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT:
+        *out_changed = snapshot->night_light != operation->night_light;
+        snapshot->night_light = operation->night_light;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_TOP_BAR:
     {
@@ -769,6 +775,14 @@ reach_result reach_config_service_set_glass_intensity(reach_config_service *serv
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY;
     operation.glass_intensity = intensity;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_night_light(reach_config_service *service, int32_t enabled)
+{
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT;
+    operation.night_light = enabled ? 1 : 0;
     return reach_config_service_commit(service, &operation);
 }
 

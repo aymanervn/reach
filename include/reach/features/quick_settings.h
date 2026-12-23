@@ -15,6 +15,7 @@
 #include "reach/ports/system_controls.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/bluetooth.h"
+#include "reach/services/night_light.h"
 #include "reach/services/profile.h"
 #include "reach/services/system_status.h"
 #include "reach/services/wifi.h"
@@ -41,6 +42,7 @@ extern "C"
         REACH_QUICK_SETTINGS_TOGGLE_WIFI = 0,
         REACH_QUICK_SETTINGS_TOGGLE_BLUETOOTH,
         REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE,
+        REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT,
         REACH_QUICK_SETTINGS_TOGGLE_PROJECT,
         REACH_QUICK_SETTINGS_TOGGLE_COUNT
     } reach_quick_settings_toggle;
@@ -80,6 +82,8 @@ extern "C"
         uint16_t bluetooth_pin[REACH_BLUETOOTH_PIN_CAPACITY];
         int32_t bluetooth_scanning;
         int32_t light_theme;
+        int32_t night_light;
+        int32_t night_light_available;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;
@@ -356,17 +360,19 @@ extern "C"
     {
         void *user;
         void (*set_light_theme)(void *user, int32_t light_theme);
+        void (*set_night_light)(void *user, int32_t enabled);
     } reach_quick_settings_routes;
 
     void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
                                               reach_system_status *status, reach_wifi_service *wifi,
                                               reach_bluetooth_service *bluetooth,
                                               reach_profile_service *profile,
+                                              reach_night_light_service *night_light,
                                               const reach_power_session_port *power_session);
     void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
                                          const reach_quick_settings_routes *routes);
     int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
-                                              int32_t light_theme);
+                                              int32_t light_theme, int32_t night_light);
     int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
                                              reach_quick_settings_page page);
     const reach_ui_event_type *reach_quick_settings_window_events(size_t *out_count);
