@@ -8,6 +8,7 @@ static const float REACH_WINDOW_SNAP_EDGE_SIDE = 6.0f;
 static const float REACH_WINDOW_SNAP_EDGE_BOTTOM = 4.0f;
 static const float REACH_WINDOW_SNAP_SHARED_EDGE = 18.0f;
 static const float REACH_WINDOW_SNAP_NO_OVERSHOOT = 6.0f;
+static const float REACH_WINDOW_SNAP_ARRIVED = 0.25f;
 
 void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value)
 {
@@ -34,6 +35,11 @@ void reach_window_snap_animate_together(reach_motion *const *motions, const floa
     for (size_t index = 0; index < count; ++index)
     {
         const float from = reach_motion_value_at(motions[index], now);
+        if (fabsf(goals[index] - from) < REACH_WINDOW_SNAP_ARRIVED)
+        {
+            reach_motion_set(motions[index], goals[index]);
+            continue;
+        }
         reach_motion_start_spec_at(motions[index], from, goals[index], (goals[index] - from) * rate,
                                    spring, now);
     }
