@@ -1,4 +1,5 @@
 #include "window_actions.h"
+#include "window_placement.h"
 #include "reach/protocol/reach_service_protocol.h"
 #include "../../adapters/windows/window_management/window_focus_win32.h"
 
@@ -367,7 +368,15 @@ static reach_result reach_window_management_activate_impl(HWND hwnd, int32_t exa
                                           (placement.showCmd == SW_SHOWMAXIMIZED ||
                                            (placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
 
-        (void)ShowWindowAsync(hwnd, restore_to_maximized ? SW_SHOWMAXIMIZED : SW_RESTORE);
+        const int command = restore_to_maximized ? SW_SHOWMAXIMIZED : SW_RESTORE;
+        if (reach_window_placement_needs_direct_call(hwnd))
+        {
+            ShowWindow(hwnd, command);
+        }
+        else
+        {
+            (void)ShowWindowAsync(hwnd, command);
+        }
         int32_t restored =
             reach_window_management_wait_for(hwnd, reach_window_management_restored, nullptr, 750);
         if (!restored)

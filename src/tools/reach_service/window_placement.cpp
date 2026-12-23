@@ -584,7 +584,7 @@ static void reach_placement_move(HWND hwnd, int32_t x, int32_t y)
     }
 }
 
-static int32_t reach_placement_needs_direct_call(HWND hwnd)
+int32_t reach_window_placement_needs_direct_call(HWND hwnd)
 {
     return reach_window_is_store_frame(hwnd) && !IsHungAppWindow(hwnd);
 }
@@ -740,7 +740,7 @@ static void reach_placement_show(HWND hwnd, UINT command, const RECT *normal)
     {
         return;
     }
-    placement.flags = reach_placement_needs_direct_call(hwnd) ? 0 : WPF_ASYNCWINDOWPLACEMENT;
+    placement.flags = reach_window_placement_needs_direct_call(hwnd) ? 0 : WPF_ASYNCWINDOWPLACEMENT;
     placement.showCmd = command;
     if (normal == nullptr)
     {
@@ -906,7 +906,7 @@ static int32_t reach_placement_advance_step(reach_placement_step *step)
     reach_placing_begin(step->hwnd, REACH_PLACING_RECT, &expected);
     if (!reach_placement_set_rect(
             step->hwnd, &expected,
-            reach_placement_needs_direct_call(step->hwnd) ? 0 : SWP_ASYNCWINDOWPOS))
+            reach_window_placement_needs_direct_call(step->hwnd) ? 0 : SWP_ASYNCWINDOWPOS))
     {
         step->failed = 1;
         step->done = 1;

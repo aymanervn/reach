@@ -23,6 +23,7 @@ void reach_window_placement_measure(HWND hwnd, reach_service_placement_result *r
 
 int32_t reach_window_placement_frame(HWND hwnd, RECT *out_frame);
 int32_t reach_window_placement_in_spot(HWND hwnd);
+int32_t reach_window_placement_needs_direct_call(HWND hwnd);
 int32_t reach_window_placement_own_rect(HWND hwnd, RECT *out_rect);
 void reach_window_placement_fit_own_to_monitor(HWND hwnd, RECT *own);
 DPI_AWARENESS_CONTEXT reach_window_placement_enter_app_scale(HWND hwnd, RECT *rect);
