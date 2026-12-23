@@ -1,5 +1,6 @@
 #include "uwp_objects.h"
 
+#include "../../adapters/windows/window_management/window_query_win32.h"
 #include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/protocol/uwp_host_protocol.h"
@@ -801,7 +802,7 @@ static void reach_uwp_layout(reach_uwp_app *app)
         return;
     }
     app->pushed = wanted;
-    if (!IsZoomed(app->frame_window))
+    if (!IsZoomed(app->frame_window) && !reach_window_is_snapped(app->frame_window))
     {
         const int dpi = (int)GetDpiForWindow(app->frame_window);
         app->size = {MulDiv(wanted.right - wanted.left, USER_DEFAULT_SCREEN_DPI, dpi),
