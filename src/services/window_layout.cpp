@@ -405,6 +405,17 @@ static void reach_window_layout_place_group(reach_window_layout *service,
     (void)reach_window_layout_place(service, group->id, attempt, offer_fill, placements, count);
 }
 
+static const reach_window_snapshot *
+reach_window_layout_shown_partner(const reach_window_layout *service, reach_window_id member)
+{
+    const reach_window_snapshot *snapshot =
+        member != 0 ? reach_window_tracking_window_by_id(service->windows, member) : nullptr;
+    return snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
+                   reach_window_tracking_window_in_active_workspace(service->windows, snapshot)
+               ? snapshot
+               : nullptr;
+}
+
 static void reach_window_layout_bring_partners(reach_window_layout *service,
                                                const reach_window_layout_group *group,
                                                reach_window_id window)
@@ -418,11 +429,7 @@ static void reach_window_layout_bring_partners(reach_window_layout *service,
     size_t count = 0;
     for (reach_window_id member : group->members)
     {
-        const reach_window_snapshot *snapshot =
-            member != 0 && member != front
-                ? reach_window_tracking_window_by_id(service->windows, member)
-                : nullptr;
-        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized)
+        if (member != front && reach_window_layout_shown_partner(service, member) != nullptr)
         {
             partners[count++] = member;
         }
@@ -710,11 +717,8 @@ static int32_t reach_window_layout_partner_behind_desktop(const reach_window_lay
     for (reach_window_id member : group->members)
     {
         const reach_window_snapshot *snapshot =
-            member != 0 && member != window
-                ? reach_window_tracking_window_by_id(service->windows, member)
-                : nullptr;
-        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
-            snapshot->behind_desktop)
+            member != window ? reach_window_layout_shown_partner(service, member) : nullptr;
+        if (snapshot != nullptr && snapshot->behind_desktop)
         {
             return 1;
         }
