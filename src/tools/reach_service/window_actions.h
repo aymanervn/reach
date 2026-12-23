@@ -11,7 +11,6 @@ reach_result reach_window_management_activate(HWND hwnd);
 reach_result reach_window_management_activate_exact(HWND hwnd);
 reach_result reach_window_management_activate_system_prompt(HWND hwnd);
 reach_result reach_window_management_close_system_prompt(HWND hwnd);
-void reach_window_management_prepare_minimize(HWND hwnd);
 reach_result reach_window_management_minimize(HWND hwnd);
 reach_result reach_window_management_restack(HWND lower_reference, const HWND *lower_windows,
                                              size_t lower_count, const HWND *raise_windows,

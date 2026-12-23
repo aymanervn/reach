@@ -939,10 +939,6 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
         {
             reach_helper_forget_window_metadata(hwnd);
         }
-        if (event == EVENT_SYSTEM_MINIMIZESTART)
-        {
-            reach_window_management_prepare_minimize(hwnd);
-        }
         if (event == EVENT_OBJECT_SHOW && reach_window_is_explorer_dialog(hwnd) &&
             g_session.window_event_thread_id != 0)
         {
