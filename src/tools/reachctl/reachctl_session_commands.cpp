@@ -325,5 +325,10 @@ reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)
         return context_result;
     }
 
+    if (reach_windows_window_animation_turn_off() != REACH_OK)
+    {
+        reachctl_print(L"Windows' own window animation could not be turned off.");
+    }
+
     return reach_windows_shell_install_current_user(reach_exe);
 }

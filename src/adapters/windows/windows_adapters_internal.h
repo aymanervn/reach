@@ -169,6 +169,7 @@ extern "C"
                                                                   const uint16_t *shell_command);
     reach_result reach_windows_shell_restore_current_user(void);
     reach_result reach_windows_snap_turn_off(void);
+    reach_result reach_windows_window_animation_turn_off(void);
     reach_result
     reach_windows_shell_query_current_user(const uint16_t *exe_path,
                                            reach_shell_registration_status *out_status);

@@ -9,8 +9,9 @@ static const wchar_t *REACH_WINLOGON_KEY =
     L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon";
 static const wchar_t *REACH_SHELL_VALUE = L"Shell";
 static const wchar_t *REACH_DEFAULT_SHELL = L"explorer.exe";
-static const wchar_t *REACH_SNAP_BACKUP_KEY = L"Software\\Reach";
+static const wchar_t *REACH_SETTING_BACKUP_KEY = L"Software\\Reach";
 static const wchar_t *REACH_SNAP_BACKUP_VALUE = L"WindowsSnapWasOn";
+static const wchar_t *REACH_ANIMATION_BACKUP_VALUE = L"WindowsAnimationWasOn";
 
 static reach_result reach_read_string_value(HKEY root, const wchar_t *key, const wchar_t *value,
                                             wchar_t *buffer, DWORD buffer_count)
@@ -155,6 +156,42 @@ static reach_result reach_shell_set_windows_snap(int32_t enabled)
                : REACH_ERROR;
 }
 
+static reach_result reach_shell_set_window_animation(int32_t enabled)
+{
+    ANIMATIONINFO info = {};
+    info.cbSize = sizeof(info);
+    info.iMinAnimate = enabled ? 1 : 0;
+    return SystemParametersInfoW(SPI_SETANIMATION, sizeof(info), &info,
+                                 SPIF_UPDATEINIFILE | SPIF_SENDCHANGE)
+               ? REACH_OK
+               : REACH_ERROR;
+}
+
+static reach_result reach_shell_turn_off_setting(const wchar_t *backup_value,
+                                                 reach_result (*set)(int32_t enabled))
+{
+    DWORD was_on = 1;
+    if (RegSetKeyValueW(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY, backup_value, REG_DWORD,
+                        &was_on, sizeof(was_on)) != ERROR_SUCCESS)
+    {
+        return REACH_ERROR;
+    }
+    return set(0);
+}
+
+static void reach_shell_restore_setting(const wchar_t *backup_value,
+                                        reach_result (*set)(int32_t enabled))
+{
+    DWORD was_on = 0;
+    DWORD size = sizeof(was_on);
+    if (RegGetValueW(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY, backup_value, RRF_RT_REG_DWORD,
+                     nullptr, &was_on, &size) == ERROR_SUCCESS &&
+        was_on != 0 && set(1) == REACH_OK)
+    {
+        (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY, backup_value);
+    }
+}
+
 reach_result reach_windows_snap_turn_off(void)
 {
     BOOL enabled = FALSE;
@@ -162,34 +199,28 @@ reach_result reach_windows_snap_turn_off(void)
     {
         return REACH_ERROR;
     }
-    if (!enabled)
-    {
-        return REACH_OK;
-    }
-    DWORD was_on = 1;
-    if (RegSetKeyValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE,
-                        REG_DWORD, &was_on, sizeof(was_on)) != ERROR_SUCCESS)
+    return enabled
+               ? reach_shell_turn_off_setting(REACH_SNAP_BACKUP_VALUE, reach_shell_set_windows_snap)
+               : REACH_OK;
+}
+
+reach_result reach_windows_window_animation_turn_off(void)
+{
+    ANIMATIONINFO info = {};
+    info.cbSize = sizeof(info);
+    if (!SystemParametersInfoW(SPI_GETANIMATION, sizeof(info), &info, 0))
     {
         return REACH_ERROR;
     }
-    return reach_shell_set_windows_snap(0);
-}
-
-static void reach_shell_restore_windows_snap(void)
-{
-    DWORD was_on = 0;
-    DWORD size = sizeof(was_on);
-    if (RegGetValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE,
-                     RRF_RT_REG_DWORD, nullptr, &was_on, &size) == ERROR_SUCCESS &&
-        was_on != 0 && reach_shell_set_windows_snap(1) == REACH_OK)
-    {
-        (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE);
-    }
+    return info.iMinAnimate != 0 ? reach_shell_turn_off_setting(REACH_ANIMATION_BACKUP_VALUE,
+                                                                reach_shell_set_window_animation)
+                                 : REACH_OK;
 }
 
 reach_result reach_windows_shell_restore_current_user(void)
 {
-    reach_shell_restore_windows_snap();
+    reach_shell_restore_setting(REACH_SNAP_BACKUP_VALUE, reach_shell_set_windows_snap);
+    reach_shell_restore_setting(REACH_ANIMATION_BACKUP_VALUE, reach_shell_set_window_animation);
     return reach_write_string_value(HKEY_CURRENT_USER, REACH_WINLOGON_KEY, REACH_SHELL_VALUE,
                                     REACH_DEFAULT_SHELL);
 }
