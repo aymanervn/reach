@@ -10,8 +10,8 @@ static const size_t REACH_SHARED_MAX_SUBSCRIBERS = 4;
 
 static_assert(std::is_trivial<reach_service_shared_state>::value);
 static_assert(std::is_standard_layout<reach_service_shared_state>::value);
-static_assert(std::is_trivial<reach_service_move_queue>::value);
-static_assert(std::is_standard_layout<reach_service_move_queue>::value);
+static_assert(std::is_trivial<reach_service_placement_queue>::value);
+static_assert(std::is_standard_layout<reach_service_placement_queue>::value);
 
 struct reach_shared_reader_subscriber
 {
@@ -37,10 +37,10 @@ struct reach_shared_reader
     uint64_t last_manipulation_sequence;
     reach_service_shared_state cache;
     reach_shared_reader_subscriber subscribers[REACH_SHARED_MAX_SUBSCRIBERS];
-    SRWLOCK moves_lock;
-    HANDLE moves_mapping;
-    HANDLE moves_event;
-    reach_service_move_queue *moves_view;
+    SRWLOCK placements_lock;
+    HANDLE placements_mapping;
+    HANDLE placements_event;
+    reach_service_placement_queue *placements_view;
 };
 
 struct reach_shared_writer
@@ -49,9 +49,9 @@ struct reach_shared_writer
     HANDLE mapping;
     HANDLE update_event;
     reach_service_shared_state *view;
-    HANDLE moves_mapping;
-    HANDLE moves_event;
-    reach_service_move_queue *moves_view;
+    HANDLE placements_mapping;
+    HANDLE placements_event;
+    reach_service_placement_queue *placements_view;
     uint64_t next_hotkey_event;
 };
 
@@ -109,30 +109,30 @@ static void reach_shared_reader_dispatch(reach_service_shared_reader_event event
     }
 }
 
-static void reach_shared_reader_close_moves_mapping(void)
+static void reach_shared_reader_close_placements_mapping(void)
 {
-    AcquireSRWLockExclusive(&g_reader.moves_lock);
-    if (g_reader.moves_view != nullptr)
+    AcquireSRWLockExclusive(&g_reader.placements_lock);
+    if (g_reader.placements_view != nullptr)
     {
-        UnmapViewOfFile(g_reader.moves_view);
-        g_reader.moves_view = nullptr;
+        UnmapViewOfFile(g_reader.placements_view);
+        g_reader.placements_view = nullptr;
     }
-    if (g_reader.moves_mapping != nullptr)
+    if (g_reader.placements_mapping != nullptr)
     {
-        CloseHandle(g_reader.moves_mapping);
-        g_reader.moves_mapping = nullptr;
+        CloseHandle(g_reader.placements_mapping);
+        g_reader.placements_mapping = nullptr;
     }
-    if (g_reader.moves_event != nullptr)
+    if (g_reader.placements_event != nullptr)
     {
-        CloseHandle(g_reader.moves_event);
-        g_reader.moves_event = nullptr;
+        CloseHandle(g_reader.placements_event);
+        g_reader.placements_event = nullptr;
     }
-    ReleaseSRWLockExclusive(&g_reader.moves_lock);
+    ReleaseSRWLockExclusive(&g_reader.placements_lock);
 }
 
 static void reach_shared_reader_close_mapping(void)
 {
-    reach_shared_reader_close_moves_mapping();
+    reach_shared_reader_close_placements_mapping();
     if (g_reader.writer_process != nullptr)
     {
         CloseHandle(g_reader.writer_process);
@@ -507,63 +507,65 @@ uint32_t reach_service_shared_reader_writer_pid(void)
     return pid;
 }
 
-static int32_t reach_shared_reader_open_moves_locked(void)
+static int32_t reach_shared_reader_open_placements_locked(void)
 {
-    if (g_reader.moves_view != nullptr && g_reader.moves_event != nullptr)
+    if (g_reader.placements_view != nullptr && g_reader.placements_event != nullptr)
     {
         return 1;
     }
 
-    if (g_reader.moves_view != nullptr)
+    if (g_reader.placements_view != nullptr)
     {
-        UnmapViewOfFile(g_reader.moves_view);
-        g_reader.moves_view = nullptr;
+        UnmapViewOfFile(g_reader.placements_view);
+        g_reader.placements_view = nullptr;
     }
-    if (g_reader.moves_mapping != nullptr)
+    if (g_reader.placements_mapping != nullptr)
     {
-        CloseHandle(g_reader.moves_mapping);
-        g_reader.moves_mapping = nullptr;
+        CloseHandle(g_reader.placements_mapping);
+        g_reader.placements_mapping = nullptr;
     }
-    if (g_reader.moves_event != nullptr)
+    if (g_reader.placements_event != nullptr)
     {
-        CloseHandle(g_reader.moves_event);
-        g_reader.moves_event = nullptr;
+        CloseHandle(g_reader.placements_event);
+        g_reader.placements_event = nullptr;
     }
 
-    g_reader.moves_mapping =
-        OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, REACH_SERVICE_MOVES_NAME);
-    if (g_reader.moves_mapping == nullptr)
+    g_reader.placements_mapping =
+        OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, REACH_SERVICE_PLACEMENTS_NAME);
+    if (g_reader.placements_mapping == nullptr)
     {
         return 0;
     }
 
-    g_reader.moves_view = static_cast<reach_service_move_queue *>(
-        MapViewOfFile(g_reader.moves_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
-                      sizeof(reach_service_move_queue)));
-    if (g_reader.moves_view == nullptr)
+    g_reader.placements_view = static_cast<reach_service_placement_queue *>(
+        MapViewOfFile(g_reader.placements_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
+                      sizeof(reach_service_placement_queue)));
+    if (g_reader.placements_view == nullptr)
     {
-        CloseHandle(g_reader.moves_mapping);
-        g_reader.moves_mapping = nullptr;
+        CloseHandle(g_reader.placements_mapping);
+        g_reader.placements_mapping = nullptr;
         return 0;
     }
 
-    g_reader.moves_event = OpenEventW(EVENT_MODIFY_STATE, FALSE, REACH_SERVICE_MOVES_EVENT_NAME);
-    if (g_reader.moves_event == nullptr)
+    g_reader.placements_event =
+        OpenEventW(EVENT_MODIFY_STATE, FALSE, REACH_SERVICE_PLACEMENTS_EVENT_NAME);
+    if (g_reader.placements_event == nullptr)
     {
-        UnmapViewOfFile(g_reader.moves_view);
-        g_reader.moves_view = nullptr;
-        CloseHandle(g_reader.moves_mapping);
-        g_reader.moves_mapping = nullptr;
+        UnmapViewOfFile(g_reader.placements_view);
+        g_reader.placements_view = nullptr;
+        CloseHandle(g_reader.placements_mapping);
+        g_reader.placements_mapping = nullptr;
         return 0;
     }
 
     return 1;
 }
 
-reach_result reach_service_shared_publish_window_moves(const reach_service_window_move *moves,
-                                                       uint32_t count)
+reach_result
+reach_service_shared_publish_placements(const reach_service_window_placement *placements,
+                                        uint32_t count)
 {
-    if (moves == nullptr || count == 0 || count > REACH_SERVICE_MAX_WINDOW_MOVES)
+    if (placements == nullptr || count == 0 || count > REACH_SERVICE_MAX_PLACEMENTS)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -572,18 +574,18 @@ reach_result reach_service_shared_publish_window_moves(const reach_service_windo
         return REACH_ERROR;
     }
 
-    AcquireSRWLockExclusive(&g_reader.moves_lock);
-    if (!reach_shared_reader_open_moves_locked())
+    AcquireSRWLockExclusive(&g_reader.placements_lock);
+    if (!reach_shared_reader_open_placements_locked())
     {
-        ReleaseSRWLockExclusive(&g_reader.moves_lock);
+        ReleaseSRWLockExclusive(&g_reader.placements_lock);
         return REACH_ERROR;
     }
 
-    reach_service_move_queue *queue = g_reader.moves_view;
+    reach_service_placement_queue *queue = g_reader.placements_view;
     if (queue->version != reach_service_protocol_version() ||
-        queue->layout_size != sizeof(reach_service_move_queue))
+        queue->layout_size != sizeof(reach_service_placement_queue))
     {
-        ReleaseSRWLockExclusive(&g_reader.moves_lock);
+        ReleaseSRWLockExclusive(&g_reader.placements_lock);
         return REACH_ERROR;
     }
 
@@ -591,20 +593,20 @@ reach_result reach_service_shared_publish_window_moves(const reach_service_windo
     MemoryBarrier();
 
     uint32_t ring_count = queue->ring_count;
-    if (ring_count > REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    if (ring_count > REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY)
     {
-        ring_count = REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        ring_count = REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
     }
     uint32_t slot = 0;
-    if (ring_count < REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    if (ring_count < REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY)
     {
-        slot = (queue->ring_start + ring_count) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        slot = (queue->ring_start + ring_count) % REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
         queue->ring_count = ring_count + 1;
     }
     else
     {
-        slot = queue->ring_start % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
-        queue->ring_start = (slot + 1) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        slot = queue->ring_start % REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
+        queue->ring_start = (slot + 1) % REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
     }
 
     uint64_t batch_sequence = queue->next_batch_sequence;
@@ -614,23 +616,23 @@ reach_result reach_service_shared_publish_window_moves(const reach_service_windo
     }
     queue->next_batch_sequence = batch_sequence + 1;
 
-    reach_service_move_batch *batch = &queue->batches[slot];
+    reach_service_placement_batch *batch = &queue->batches[slot];
     batch->batch_sequence = batch_sequence;
     batch->count = count;
     batch->reserved = 0;
     for (uint32_t index = 0; index < count; ++index)
     {
-        batch->moves[index] = moves[index];
+        batch->placements[index] = placements[index];
     }
 
     MemoryBarrier();
     queue->publish_sequence = queue->publish_sequence + 1;
-    HANDLE event = g_reader.moves_event;
+    HANDLE event = g_reader.placements_event;
     if (event != nullptr)
     {
         SetEvent(event);
     }
-    ReleaseSRWLockExclusive(&g_reader.moves_lock);
+    ReleaseSRWLockExclusive(&g_reader.placements_lock);
     return REACH_OK;
 }
 
@@ -724,17 +726,16 @@ reach_result reach_service_shared_copy_game_mode(int32_t *out_active)
     return REACH_OK;
 }
 
-reach_result reach_service_shared_copy_window_manipulation(uint64_t *out_window,
-                                                           int32_t *out_active)
+reach_result
+reach_service_shared_copy_window_manipulation(reach_service_window_manipulation *out_manipulation)
 {
-    if (out_window == nullptr || out_active == nullptr)
+    if (out_manipulation == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
 
     reach_shared_reader_lock();
-    *out_window = g_reader.cache.manipulation_window;
-    *out_active = g_reader.cache.manipulation_active ? 1 : 0;
+    *out_manipulation = g_reader.cache.manipulation;
     reach_shared_reader_unlock();
     return REACH_OK;
 }
@@ -792,23 +793,23 @@ reach_result reach_service_shared_writer_start(void)
 
     descriptor = nullptr;
     security = reach_shared_security(&descriptor);
-    g_writer.moves_mapping = CreateFileMappingW(
+    g_writer.placements_mapping = CreateFileMappingW(
         INVALID_HANDLE_VALUE, security.lpSecurityDescriptor != nullptr ? &security : nullptr,
-        PAGE_READWRITE, 0, sizeof(reach_service_move_queue), REACH_SERVICE_MOVES_NAME);
+        PAGE_READWRITE, 0, sizeof(reach_service_placement_queue), REACH_SERVICE_PLACEMENTS_NAME);
     if (descriptor != nullptr)
     {
         LocalFree(descriptor);
     }
-    if (g_writer.moves_mapping == nullptr)
+    if (g_writer.placements_mapping == nullptr)
     {
         reach_service_shared_writer_stop();
         return REACH_ERROR;
     }
 
-    g_writer.moves_view = static_cast<reach_service_move_queue *>(
-        MapViewOfFile(g_writer.moves_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
-                      sizeof(reach_service_move_queue)));
-    if (g_writer.moves_view == nullptr)
+    g_writer.placements_view = static_cast<reach_service_placement_queue *>(
+        MapViewOfFile(g_writer.placements_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
+                      sizeof(reach_service_placement_queue)));
+    if (g_writer.placements_view == nullptr)
     {
         reach_service_shared_writer_stop();
         return REACH_ERROR;
@@ -816,24 +817,24 @@ reach_result reach_service_shared_writer_start(void)
 
     descriptor = nullptr;
     security = reach_shared_security(&descriptor);
-    g_writer.moves_event =
+    g_writer.placements_event =
         CreateEventW(security.lpSecurityDescriptor != nullptr ? &security : nullptr, FALSE, FALSE,
-                     REACH_SERVICE_MOVES_EVENT_NAME);
+                     REACH_SERVICE_PLACEMENTS_EVENT_NAME);
     if (descriptor != nullptr)
     {
         LocalFree(descriptor);
     }
-    if (g_writer.moves_event == nullptr)
+    if (g_writer.placements_event == nullptr)
     {
         reach_service_shared_writer_stop();
         return REACH_ERROR;
     }
 
-    std::memset(g_writer.moves_view, 0, sizeof(*g_writer.moves_view));
-    g_writer.moves_view->version = reach_service_protocol_version();
-    g_writer.moves_view->layout_size = sizeof(reach_service_move_queue);
-    g_writer.moves_view->next_batch_sequence = 1;
-    g_writer.moves_view->publish_sequence = 2;
+    std::memset(g_writer.placements_view, 0, sizeof(*g_writer.placements_view));
+    g_writer.placements_view->version = reach_service_protocol_version();
+    g_writer.placements_view->layout_size = sizeof(reach_service_placement_queue);
+    g_writer.placements_view->next_batch_sequence = 1;
+    g_writer.placements_view->publish_sequence = 2;
 
     SetEvent(g_writer.update_event);
     return REACH_OK;
@@ -841,20 +842,20 @@ reach_result reach_service_shared_writer_start(void)
 
 void reach_service_shared_writer_stop(void)
 {
-    if (g_writer.moves_view != nullptr)
+    if (g_writer.placements_view != nullptr)
     {
-        UnmapViewOfFile(g_writer.moves_view);
-        g_writer.moves_view = nullptr;
+        UnmapViewOfFile(g_writer.placements_view);
+        g_writer.placements_view = nullptr;
     }
-    if (g_writer.moves_mapping != nullptr)
+    if (g_writer.placements_mapping != nullptr)
     {
-        CloseHandle(g_writer.moves_mapping);
-        g_writer.moves_mapping = nullptr;
+        CloseHandle(g_writer.placements_mapping);
+        g_writer.placements_mapping = nullptr;
     }
-    if (g_writer.moves_event != nullptr)
+    if (g_writer.placements_event != nullptr)
     {
-        CloseHandle(g_writer.moves_event);
-        g_writer.moves_event = nullptr;
+        CloseHandle(g_writer.placements_event);
+        g_writer.placements_event = nullptr;
     }
     if (g_writer.view != nullptr)
     {
@@ -978,27 +979,27 @@ reach_result reach_service_shared_bump_window_sequence(void)
     return REACH_OK;
 }
 
-reach_result reach_service_shared_publish_window_manipulation(uint64_t window, int32_t active)
+reach_result reach_service_shared_publish_window_manipulation(
+    const reach_service_window_manipulation *manipulation)
 {
-    if (g_writer.view == nullptr)
+    if (g_writer.view == nullptr || manipulation == nullptr)
     {
         return REACH_ERROR;
     }
 
-    active = active && window != 0 ? 1 : 0;
     reach_shared_writer_begin_publish();
-    g_writer.view->manipulation_window = active ? window : 0;
-    g_writer.view->manipulation_active = active;
+    g_writer.view->manipulation = *manipulation;
     ++g_writer.view->manipulation_sequence;
     reach_shared_writer_end_publish();
     return REACH_OK;
 }
 
-reach_result
-reach_service_shared_finish_window_manipulation(const reach_service_window_snapshot *windows,
-                                                uint32_t window_count)
+reach_result reach_service_shared_finish_window_manipulation(
+    const reach_service_window_manipulation *manipulation,
+    const reach_service_window_snapshot *windows, uint32_t window_count)
 {
-    if (g_writer.view == nullptr || (window_count > 0 && windows == nullptr))
+    if (g_writer.view == nullptr || manipulation == nullptr ||
+        (window_count > 0 && windows == nullptr))
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -1017,8 +1018,7 @@ reach_service_shared_finish_window_manipulation(const reach_service_window_snaps
     {
         g_writer.view->windows[index] = {};
     }
-    g_writer.view->manipulation_window = 0;
-    g_writer.view->manipulation_active = 0;
+    g_writer.view->manipulation = *manipulation;
     ++g_writer.view->window_sequence;
     ++g_writer.view->manipulation_sequence;
     reach_shared_writer_end_publish();
@@ -1100,43 +1100,48 @@ reach_result reach_service_shared_append_gesture(uint32_t ui_event)
                                               REACH_SERVICE_HOTKEY_PRESSED, 0, ui_event);
 }
 
-void *reach_service_shared_moves_event(void)
+void *reach_service_shared_placements_event(void)
 {
-    return g_writer.moves_event;
+    return g_writer.placements_event;
 }
 
-reach_result reach_service_shared_drain_window_moves(uint64_t *io_last_sequence,
-                                                     reach_service_window_move *out_moves,
-                                                     uint32_t max_moves, uint32_t *out_count)
+static int32_t reach_shared_placement_is_stack(const reach_service_window_placement *placement)
+{
+    return (placement->flags & REACH_SERVICE_PLACE_STACK_KINDS) != 0;
+}
+
+reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
+                                                   reach_service_window_placement *out_placements,
+                                                   uint32_t max_placements, uint32_t *out_count)
 {
     if (io_last_sequence == nullptr || out_count == nullptr ||
-        (max_moves > 0 && out_moves == nullptr))
+        (max_placements > 0 && out_placements == nullptr))
     {
         return REACH_INVALID_ARGUMENT;
     }
     *out_count = 0;
-    if (g_writer.moves_view == nullptr)
+    if (g_writer.placements_view == nullptr)
     {
         return REACH_ERROR;
     }
 
-    reach_service_move_queue snapshot = {};
+    reach_service_placement_queue snapshot = {};
     int32_t copied = 0;
     for (int attempt = 0; attempt < 6; ++attempt)
     {
-        uint64_t before = g_writer.moves_view->publish_sequence;
+        uint64_t before = g_writer.placements_view->publish_sequence;
         if ((before & 1u) != 0)
         {
             Sleep(0);
             continue;
         }
         MemoryBarrier();
-        snapshot = *g_writer.moves_view;
+        snapshot = *g_writer.placements_view;
         MemoryBarrier();
-        uint64_t after = g_writer.moves_view->publish_sequence;
+        uint64_t after = g_writer.placements_view->publish_sequence;
         if (before == after && (after & 1u) == 0 &&
             snapshot.version == reach_service_protocol_version() &&
-            snapshot.layout_size == sizeof(reach_service_move_queue))
+            snapshot.layout_size == sizeof(reach_service_placement_queue))
         {
             copied = 1;
             break;
@@ -1148,37 +1153,39 @@ reach_result reach_service_shared_drain_window_moves(uint64_t *io_last_sequence,
     }
 
     uint32_t ring_count = snapshot.ring_count;
-    if (ring_count > REACH_SERVICE_MOVE_QUEUE_CAPACITY)
+    if (ring_count > REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY)
     {
-        ring_count = REACH_SERVICE_MOVE_QUEUE_CAPACITY;
+        ring_count = REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
     }
 
     uint64_t latest = *io_last_sequence;
     uint32_t count = 0;
     for (uint32_t offset = 0; offset < ring_count; ++offset)
     {
-        uint32_t slot = (snapshot.ring_start + offset) % REACH_SERVICE_MOVE_QUEUE_CAPACITY;
-        const reach_service_move_batch &batch = snapshot.batches[slot];
+        uint32_t slot = (snapshot.ring_start + offset) % REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
+        const reach_service_placement_batch &batch = snapshot.batches[slot];
         if (batch.batch_sequence <= latest)
         {
             continue;
         }
         uint32_t batch_count = batch.count;
-        if (batch_count > REACH_SERVICE_MAX_WINDOW_MOVES)
+        if (batch_count > REACH_SERVICE_MAX_PLACEMENTS)
         {
-            batch_count = REACH_SERVICE_MAX_WINDOW_MOVES;
+            batch_count = REACH_SERVICE_MAX_PLACEMENTS;
         }
         for (uint32_t index = 0; index < batch_count; ++index)
         {
-            const reach_service_window_move &move = batch.moves[index];
-            if (move.window == 0)
+            const reach_service_window_placement &placement = batch.placements[index];
+            if (!reach_service_placement_valid(&placement))
             {
                 continue;
             }
             uint32_t existing = count;
             for (uint32_t out_index = 0; out_index < count; ++out_index)
             {
-                if (out_moves[out_index].window == move.window)
+                if (out_placements[out_index].window == placement.window &&
+                    reach_shared_placement_is_stack(&out_placements[out_index]) ==
+                        reach_shared_placement_is_stack(&placement))
                 {
                     existing = out_index;
                     break;
@@ -1186,11 +1193,11 @@ reach_result reach_service_shared_drain_window_moves(uint64_t *io_last_sequence,
             }
             if (existing < count)
             {
-                out_moves[existing] = move;
+                out_placements[existing] = placement;
             }
-            else if (count < max_moves)
+            else if (count < max_placements)
             {
-                out_moves[count++] = move;
+                out_placements[count++] = placement;
             }
         }
         latest = batch.batch_sequence;

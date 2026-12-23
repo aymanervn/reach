@@ -38,6 +38,7 @@
 #include "reach/services/recycle_bin.h"
 #include "reach/services/system_status.h"
 #include "reach/services/wifi.h"
+#include "reach/services/window_layout.h"
 #include "reach/services/window_tracking.h"
 #include "reach/services/wallpaper.h"
 #include "reach/support/motion.h"
@@ -195,6 +196,7 @@ typedef struct reach_feature_dependencies
     reach_recycle_bin *recycle_bin;
     reach_wallpaper_tone_service *wallpaper_tone;
     reach_file_open_service *file_open;
+    reach_window_layout *window_layout;
 } reach_feature_dependencies;
 
 typedef struct reach_feature_lifecycle_ops
@@ -218,7 +220,10 @@ typedef enum reach_feature_notification_kind
     REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED = 9,
     REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED = 10,
     REACH_FEATURE_NOTIFICATION_POPUPS_CLOSED = 11,
-    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12
+    REACH_FEATURE_NOTIFICATION_APP_LAUNCH_FAILED = 12,
+    REACH_FEATURE_NOTIFICATION_WINDOW_LAYOUT_CHANGED = 13,
+    REACH_FEATURE_NOTIFICATION_WINDOW_MANIPULATION = 14,
+    REACH_FEATURE_NOTIFICATION_MENU_COMMAND = 15
 } reach_feature_notification_kind;
 
 typedef struct reach_feature_notification
@@ -238,6 +243,8 @@ typedef struct reach_feature_notification
     const reach_config_snapshot *config;
     int32_t app_unpinned;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
+    reach_window_manipulation manipulation;
+    uint32_t menu_command;
 } reach_feature_notification;
 
 typedef struct reach_feature_render_resource
@@ -358,6 +365,7 @@ typedef struct reach_feature_surface_ops
     reach_result (*append_render_commands)(void *capsule, const reach_feature_surface_context *ctx,
                                            reach_render_command_buffer *out_commands);
     int32_t (*pointer_observation)(const void *capsule, reach_rect_union *out);
+    uint32_t (*monitor)(const void *capsule);
 } reach_feature_surface_ops;
 
 typedef struct reach_surface_spec
@@ -466,6 +474,9 @@ typedef struct reach_feature_runtime
     reach_cursor_kind cursor_kind;
     reach_rect_f32 cursor_region;
     double frame_failure_seconds;
+    float dpi_scale;
+    reach_window_id stack_window;
+    int32_t stack_in_front;
     const reach_feature_definition *definition;
 } reach_feature_runtime;
 
@@ -590,6 +601,7 @@ void reach_host_notify_registered_features(reach_host *host,
 
 reach_result reach_host_init_layout(reach_host *host);
 void reach_host_apply_layout(reach_host *host);
+void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack);
 void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id);
 void reach_host_hide_all_surfaces(reach_host *host);
 reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *host,
@@ -764,6 +776,8 @@ struct reach_host
     reach_screen_capture_port screen_capture;
     reach_search_service *search_service;
     reach_app_control *app_control;
+    reach_window_layout *window_layout;
+    uint32_t window_layout_generation;
     uint32_t pending_restack_count;
     reach_host_deferred_launch deferred_launch;
     std::deque<reach_host_app_launch_context> app_launch_contexts;
@@ -834,6 +848,8 @@ static inline uintptr_t reach_host_foreground_window(const reach_host *host)
 {
     return reach_window_tracking_foreground(host->window_tracking);
 }
+
+float reach_host_surface_dpi_scale(const reach_host *host, reach_surface_id id);
 
 static inline float reach_host_layout_dpi_scale(const reach_host *host)
 {
@@ -1005,6 +1021,7 @@ void reach_host_cancel_close_handoff(reach_host *host, reach_feature_runtime *ru
 void reach_host_invalidate_bar_coverage(reach_host *host);
 void reach_host_refresh_window_world(reach_host *host);
 void reach_host_sync_window_manipulation(reach_host *host);
+void reach_host_sync_window_layout(reach_host *host);
 void reach_host_begin_programmatic_window_manipulation(reach_host *host, reach_window_id window);
 void reach_host_end_programmatic_window_manipulation(reach_host *host);
 int32_t reach_host_get_pointer_position(reach_host *host, reach_point_i32 *out_pointer);
@@ -1035,7 +1052,7 @@ reach_result reach_host_execute_media_action(reach_host *host, reach_now_playing
 reach_result reach_host_step_main_volume(reach_host *host, float delta);
 reach_result reach_host_toggle_main_volume_mute(reach_host *host);
 void reach_host_show_brightness(reach_host *host, const reach_brightness_state *state);
-reach_result reach_host_snap_foreground_window(reach_host *host, reach_split_mode mode);
+reach_result reach_host_snap_foreground_window(reach_host *host, reach_snap_side side);
 
 void reach_host_on_system_controls_changed_any_thread(void *user, uint32_t change_flags);
 void reach_host_on_audio_volume_changed_any_thread(void *user);

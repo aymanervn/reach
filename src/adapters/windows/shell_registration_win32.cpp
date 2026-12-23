@@ -9,6 +9,8 @@ static const wchar_t *REACH_WINLOGON_KEY =
     L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon";
 static const wchar_t *REACH_SHELL_VALUE = L"Shell";
 static const wchar_t *REACH_DEFAULT_SHELL = L"explorer.exe";
+static const wchar_t *REACH_SNAP_BACKUP_KEY = L"Software\\Reach";
+static const wchar_t *REACH_SNAP_BACKUP_VALUE = L"WindowsSnapWasOn";
 
 static reach_result reach_read_string_value(HKEY root, const wchar_t *key, const wchar_t *value,
                                             wchar_t *buffer, DWORD buffer_count)
@@ -145,8 +147,49 @@ reach_result reach_windows_shell_install_current_user(const uint16_t *exe_path)
                                     shell_command);
 }
 
+static reach_result reach_shell_set_windows_snap(int32_t enabled)
+{
+    return SystemParametersInfoW(SPI_SETWINARRANGING, enabled ? TRUE : FALSE, nullptr,
+                                 SPIF_UPDATEINIFILE | SPIF_SENDCHANGE)
+               ? REACH_OK
+               : REACH_ERROR;
+}
+
+reach_result reach_windows_snap_turn_off(void)
+{
+    BOOL enabled = FALSE;
+    if (!SystemParametersInfoW(SPI_GETWINARRANGING, 0, &enabled, 0))
+    {
+        return REACH_ERROR;
+    }
+    if (!enabled)
+    {
+        return REACH_OK;
+    }
+    DWORD was_on = 1;
+    if (RegSetKeyValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE,
+                        REG_DWORD, &was_on, sizeof(was_on)) != ERROR_SUCCESS)
+    {
+        return REACH_ERROR;
+    }
+    return reach_shell_set_windows_snap(0);
+}
+
+static void reach_shell_restore_windows_snap(void)
+{
+    DWORD was_on = 0;
+    DWORD size = sizeof(was_on);
+    if (RegGetValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE,
+                     RRF_RT_REG_DWORD, nullptr, &was_on, &size) == ERROR_SUCCESS &&
+        was_on != 0 && reach_shell_set_windows_snap(1) == REACH_OK)
+    {
+        (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_SNAP_BACKUP_KEY, REACH_SNAP_BACKUP_VALUE);
+    }
+}
+
 reach_result reach_windows_shell_restore_current_user(void)
 {
+    reach_shell_restore_windows_snap();
     return reach_write_string_value(HKEY_CURRENT_USER, REACH_WINLOGON_KEY, REACH_SHELL_VALUE,
                                     REACH_DEFAULT_SHELL);
 }

@@ -1121,22 +1121,22 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_SNAP_LEFT)
     {
-        return reach_host_snap_foreground_window(host, REACH_SPLIT_LEFT);
+        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_LEFT);
     }
 
     if (event->type == REACH_UI_EVENT_SNAP_RIGHT)
     {
-        return reach_host_snap_foreground_window(host, REACH_SPLIT_RIGHT);
+        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_RIGHT);
     }
 
     if (event->type == REACH_UI_EVENT_SNAP_TOP)
     {
-        return reach_host_snap_foreground_window(host, REACH_SPLIT_TOP);
+        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_TOP);
     }
 
     if (event->type == REACH_UI_EVENT_SNAP_BOTTOM)
     {
-        return reach_host_snap_foreground_window(host, REACH_SPLIT_BOTTOM);
+        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_BOTTOM);
     }
 
     if (event->type == REACH_UI_EVENT_OPEN_TERMINAL)

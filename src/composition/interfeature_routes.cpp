@@ -9,6 +9,7 @@
 #include "reach/features/system_hud.h"
 #include "reach/features/top_bar.h"
 #include "reach/features/widgets.h"
+#include "reach/features/window_snap.h"
 
 static reach_rect_f32 reach_host_menu_monitor(reach_host *host, reach_rect_f32 fallback)
 {
@@ -36,6 +37,16 @@ reach_host_menu_open_context(reach_host *host, const reach_feature_runtime *menu
     const auto &renderer = menu->surface->renderer;
     ctx.text_measure.context = renderer.backend;
     ctx.text_measure.measure = renderer.ops.measure_text;
+    const reach_monitor_info *monitor =
+        request->monitor != 0 ? reach_window_layout_monitor(host->window_layout, request->monitor)
+                              : nullptr;
+    if (monitor != nullptr)
+    {
+        ctx.monitor = {(float)monitor->bounds.left, (float)monitor->bounds.top,
+                       (float)(monitor->bounds.right - monitor->bounds.left),
+                       (float)(monitor->bounds.bottom - monitor->bounds.top)};
+        ctx.dpi_scale = reach_host_monitor_dpi_scale(monitor);
+    }
     return ctx;
 }
 
@@ -328,9 +339,31 @@ static void reach_host_route_quick_settings_night_light(void *user, int32_t enab
     reach_host_set_night_light(static_cast<reach_host *>(user), enabled);
 }
 
-static void reach_host_route_screenshot_copied(void *user)
+static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_request *request)
 {
-    reach_host *host = static_cast<reach_host *>(user);
+    auto *host = static_cast<reach_host *>(user);
+    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    auto *runtime = reach_host_surface_runtime(host, menu_id);
+    if (runtime == nullptr || request == nullptr)
+    {
+        return;
+    }
+    const reach_feature_layout_anchor owner = {
+        reach_host_find_surface<reach_window_snap_edges>(host), 0, 0, 0};
+    if (reach_host_prepare_registered_popup(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE) !=
+        REACH_POPUP_ACTIVATION_PRESENT)
+    {
+        return;
+    }
+    const reach_context_menu_open_context ctx =
+        reach_host_menu_open_context(host, runtime, request);
+    reach_context_menu_open_for_item(static_cast<reach_context_menu *>(runtime->capsule), 0, &ctx);
+    runtime->popup_owner = reach_feature_layout_anchor{};
+    reach_host_present_registered_popup(host, menu_id, owner.surface);
+}
+
+static void reach_host_show_hud_message(reach_host *host, void (*show)(reach_system_hud *hud))
+{
     auto *runtime =
         reach_host_surface_runtime(host, reach_host_find_surface<reach_system_hud>(host));
     if (runtime == nullptr)
@@ -338,7 +371,7 @@ static void reach_host_route_screenshot_copied(void *user)
         return;
     }
     int32_t was_open = reach_host_surface_is_open(runtime);
-    reach_system_hud_show_screenshot_copied(static_cast<reach_system_hud *>(runtime->capsule));
+    show(static_cast<reach_system_hud *>(runtime->capsule));
     if (!was_open && reach_host_surface_is_open(runtime))
     {
         reach_host_apply_surface_open_change(host, runtime, 1);
@@ -348,6 +381,18 @@ static void reach_host_route_screenshot_copied(void *user)
     result.relayout = 1;
     result.request_update = 1;
     reach_host_apply_feature_tick_result(host, runtime, &result);
+}
+
+static void reach_host_route_screenshot_copied(void *user)
+{
+    reach_host_show_hud_message(static_cast<reach_host *>(user),
+                                reach_system_hud_show_screenshot_copied);
+}
+
+static void reach_host_route_window_layout_saved(void *user)
+{
+    reach_host_show_hud_message(static_cast<reach_host *>(user),
+                                reach_system_hud_show_layout_saved);
 }
 
 static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
@@ -418,6 +463,14 @@ void reach_host_bind_interfeature_routes(reach_host *host)
                                     host, reach_host_find_surface<reach_screenshot>(host)),
                                 &screenshot);
 
+    reach_window_snap_routes window_snap = {};
+    window_snap.user = host;
+    window_snap.edge_menu = reach_host_route_window_snap_edge_menu;
+    window_snap.layout_saved = reach_host_route_window_layout_saved;
+    reach_window_snap_set_routes(reach_host_feature_capsule<reach_window_snap>(
+                                     host, reach_host_find_surface<reach_window_snap>(host)),
+                                 &window_snap);
+
     reach_stage_routes stage = {};
     stage.user = host;
     stage.desktop_hidden = reach_host_route_stage_desktop_hidden;
@@ -451,5 +504,8 @@ void reach_host_clear_interfeature_routes(reach_host *host)
         reach_stage_set_routes(reach_host_feature_capsule<reach_stage>(
                                    host, reach_host_find_surface<reach_stage>(host)),
                                nullptr);
+        reach_window_snap_set_routes(reach_host_feature_capsule<reach_window_snap>(
+                                         host, reach_host_find_surface<reach_window_snap>(host)),
+                                     nullptr);
     }
 }

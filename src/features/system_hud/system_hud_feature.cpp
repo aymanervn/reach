@@ -134,6 +134,14 @@ void reach_system_hud_show_app_launch_failed(reach_system_hud *hud, const uint16
     reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_APP_LAUNCH_FAILED);
 }
 
+void reach_system_hud_show_layout_saved(reach_system_hud *hud)
+{
+    if (hud != nullptr)
+    {
+        reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_LAYOUT_SAVED);
+    }
+}
+
 void reach_system_hud_show_screenshot_copied(reach_system_hud *hud)
 {
     if (hud != nullptr)
@@ -308,7 +316,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         }
         else
         {
-            toast = reach_system_hud_screenshot_copied_message();
+            toast = reach_system_hud_fixed_message(hud->state.kind);
         }
         base_width =
             ceilf(reach_text_width_or_estimate(&ctx->text_measure, toast, REACH_TEXT_SIZE_SMALL,

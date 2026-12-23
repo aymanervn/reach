@@ -131,6 +131,7 @@ add_library(reach_services STATIC
     src/services/file_open.cpp
     src/services/wallpaper_tone.cpp
     src/services/pin_config.cpp
+    src/services/saved_layout_config.cpp
     src/services/profile.cpp
     src/services/recycle_bin.cpp
     src/services/search.cpp
@@ -144,6 +145,8 @@ add_library(reach_services STATIC
     src/services/uwp_host.cpp
     src/services/wallpaper.cpp
     src/services/wifi.cpp
+    src/services/window_layout.cpp
+    src/services/window_layout_memory.cpp
     src/services/window_tracking.cpp
 )
 
@@ -237,6 +240,12 @@ add_library(reach_features STATIC
     src/features/quick_settings/quick_settings_feature.cpp
     src/features/quick_settings/quick_settings_interaction.cpp
     src/features/quick_settings/quick_settings_render.cpp
+    src/features/window_snap/window_snap_edges.cpp
+    src/features/window_snap/window_snap_feature.cpp
+    src/features/window_snap/window_snap_fill.cpp
+    src/features/window_snap/window_snap_glass.cpp
+    src/features/window_snap/window_snap_landing.cpp
+    src/features/window_snap/window_snap_picker.cpp
     src/features/stage/stage_feature.cpp
     src/features/stage/stage_interaction.cpp
     src/features/stage/stage_layout.cpp
@@ -625,6 +634,8 @@ add_executable(reach_service WIN32
     src/tools/reach_service/reach_service.cpp
     src/tools/reach_service/hotkeys.cpp
     src/tools/reach_service/window_actions.cpp
+    src/tools/reach_service/window_drag.cpp
+    src/tools/reach_service/window_placement.cpp
     src/tools/reach_service/touchpad.cpp
     src/tools/reach_service/touchpad_swipe.cpp
     src/adapters/windows/touchpad_reports_win32.cpp
@@ -635,7 +646,7 @@ add_executable(reach_service WIN32
     src/adapters/windows/window_management/reach_service_shared_state_win32.cpp
     src/adapters/windows/window_management/window_query_win32.cpp
     src/adapters/windows/window_management/window_focus_win32.cpp
-    src/support/layout.cpp
+    src/adapters/windows/mouse_hook_thread_win32.cpp
     src/support/util.cpp
 )
 set_target_properties(reach_service PROPERTIES OUTPUT_NAME "reachService")
@@ -659,6 +670,7 @@ target_link_libraries(reach_service PRIVATE
     hid
     wtsapi32
     dwmapi
+    shcore
     user32
     shell32
     shlwapi

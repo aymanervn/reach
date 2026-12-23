@@ -133,14 +133,6 @@ static reach_window_action_state reach_window_management_capture_state(HWND hwnd
     return state;
 }
 
-static int32_t reach_window_management_rect_equalish(RECT a, RECT b)
-{
-    const LONG tolerance = 2;
-    auto abs_long = [](LONG value) -> LONG { return value < 0 ? -value : value; };
-    return abs_long(a.left - b.left) <= tolerance && abs_long(a.top - b.top) <= tolerance &&
-           abs_long(a.right - b.right) <= tolerance && abs_long(a.bottom - b.bottom) <= tolerance;
-}
-
 typedef int32_t (*reach_window_predicate)(HWND, const RECT *);
 
 struct reach_window_waiter
@@ -280,17 +272,6 @@ static int32_t reach_window_management_restored(HWND hwnd, const RECT *expected)
 
     return placement.showCmd == SW_SHOWNORMAL || placement.showCmd == SW_SHOWMAXIMIZED ||
            placement.showCmd == SW_SHOW || placement.showCmd == SW_RESTORE;
-}
-
-static int32_t reach_window_management_rect_matches(HWND hwnd, const RECT *expected)
-{
-    if (hwnd == nullptr || expected == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
-    {
-        return 0;
-    }
-
-    RECT actual = {};
-    return GetWindowRect(hwnd, &actual) && reach_window_management_rect_equalish(actual, *expected);
 }
 
 static int32_t reach_window_management_closed(HWND hwnd, const RECT *expected)
@@ -588,7 +569,7 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
     int32_t lowered_any = 0;
     if (lower_count > 0)
     {
-        if (!raised_any)
+        if (!raised_any && (flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) == 0)
         {
             HWND desktop = GetShellWindow();
             if (desktop == nullptr || !IsWindow(desktop))
@@ -599,6 +580,14 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
             {
                 return REACH_ERROR;
             }
+        }
+        if ((flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) != 0 &&
+            GetForegroundWindow() == lower_reference &&
+            (GetWindowLongPtrW(lower_reference, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0 &&
+            !IsHungAppWindow(lower_reference))
+        {
+            (void)SetWindowPos(lower_reference, HWND_TOP, 0, 0, 0, 0,
+                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
         }
         (void)ClipCursor(nullptr);
         for (size_t index = 0; index < lower_count; ++index)
@@ -642,147 +631,6 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
         return raise_failure;
     }
     return REACH_OK;
-}
-
-static int32_t reach_window_management_frame_bounds(HWND hwnd, RECT *out_frame)
-{
-    typedef HRESULT(WINAPI * reach_dwm_get_window_attribute_fn)(HWND, DWORD, PVOID, DWORD);
-    static HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
-    static reach_dwm_get_window_attribute_fn get_window_attribute =
-        dwm != nullptr ? reinterpret_cast<reach_dwm_get_window_attribute_fn>(
-                             GetProcAddress(dwm, "DwmGetWindowAttribute"))
-                       : nullptr;
-    static const DWORD reach_dwma_extended_frame_bounds = 9;
-
-    return get_window_attribute != nullptr &&
-           SUCCEEDED(get_window_attribute(hwnd, reach_dwma_extended_frame_bounds, out_frame,
-                                          sizeof(*out_frame)));
-}
-
-static void reach_window_management_expand_by_invisible_borders(HWND hwnd, RECT *rect)
-{
-    RECT frame = {};
-    RECT window = {};
-    if (!reach_window_management_frame_bounds(hwnd, &frame) || !GetWindowRect(hwnd, &window))
-    {
-        return;
-    }
-
-    LONG deltas[4] = {window.left - frame.left, window.top - frame.top, window.right - frame.right,
-                      window.bottom - frame.bottom};
-    const LONG max_border = 64;
-    for (size_t index = 0; index < 4; ++index)
-    {
-        if (deltas[index] < -max_border || deltas[index] > max_border)
-        {
-            return;
-        }
-    }
-
-    rect->left += deltas[0];
-    rect->top += deltas[1];
-    rect->right += deltas[2];
-    rect->bottom += deltas[3];
-}
-
-static int32_t reach_window_management_maximized(HWND hwnd, const RECT *expected)
-{
-    (void)expected;
-    return hwnd != nullptr && IsWindow(hwnd) && IsZoomed(hwnd);
-}
-
-static int32_t reach_window_management_matches_split(HWND hwnd, reach_rect_i32 work_area,
-                                                     reach_split_mode mode)
-{
-    RECT frame = {};
-    if (!reach_window_management_frame_bounds(hwnd, &frame) && !GetWindowRect(hwnd, &frame))
-    {
-        return 0;
-    }
-
-    reach_rect_i32 rect = {frame.left, frame.top, frame.right, frame.bottom};
-    const int32_t tolerance = 8;
-    return reach_layout_rect_matches_split(work_area, rect, mode, tolerance);
-}
-
-reach_result reach_window_management_snap(HWND hwnd, reach_split_mode mode)
-{
-    if (hwnd == nullptr || !IsWindow(hwnd))
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO info = {};
-    info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(monitor, &info))
-    {
-        return REACH_ERROR;
-    }
-
-    reach_rect_i32 work_area = {info.rcWork.left, info.rcWork.top, info.rcWork.right,
-                                info.rcWork.bottom};
-    reach_rect_i32 target = {};
-    reach_result result = reach_layout_compute_split(work_area, mode, &target);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
-    if (!IsZoomed(hwnd) && reach_window_management_matches_split(hwnd, work_area, mode))
-    {
-        reach_window_action_state before = reach_window_management_capture_state(hwnd);
-        (void)ShowWindowAsync(hwnd, SW_MAXIMIZE);
-        if (reach_window_management_wait_for(hwnd, reach_window_management_maximized, nullptr, 750))
-        {
-            return REACH_OK;
-        }
-
-        reach_window_action_state after = reach_window_management_capture_state(hwnd);
-        reach_window_management_log_failure("snap.maximize", hwnd, &before, &after);
-        return REACH_ERROR;
-    }
-
-    if (IsZoomed(hwnd))
-    {
-        (void)ShowWindowAsync(hwnd, SW_RESTORE);
-        if (!reach_window_management_wait_for(hwnd, reach_window_management_restored, nullptr, 750))
-        {
-            reach_window_action_state after = reach_window_management_capture_state(hwnd);
-            reach_window_management_log_failure("snap.restore", hwnd, &after, &after);
-            return REACH_ERROR;
-        }
-    }
-
-    reach_window_action_state before = reach_window_management_capture_state(hwnd);
-    RECT expected = {target.left, target.top, target.right, target.bottom};
-    reach_window_management_expand_by_invisible_borders(hwnd, &expected);
-    BOOL ok = SetWindowPos(hwnd, nullptr, expected.left, expected.top,
-                           expected.right - expected.left, expected.bottom - expected.top,
-                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-    if (ok && reach_window_management_wait_for(hwnd, reach_window_management_rect_matches,
-                                               &expected, 750))
-    {
-        return REACH_OK;
-    }
-
-    reach_window_action_state after = reach_window_management_capture_state(hwnd);
-    reach_window_management_log_failure("snap", hwnd, &before, &after);
-    return REACH_ERROR;
-}
-
-reach_result reach_window_management_move(HWND hwnd, int32_t x, int32_t y)
-{
-    if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    return SetWindowPos(hwnd, nullptr, x, y, 0, 0,
-                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING |
-                            SWP_ASYNCWINDOWPOS)
-               ? REACH_OK
-               : REACH_ERROR;
 }
 
 static reach_result reach_window_management_close_with(HWND hwnd, UINT message, WPARAM wparam)

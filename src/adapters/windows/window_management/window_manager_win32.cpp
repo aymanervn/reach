@@ -124,7 +124,7 @@ static void reach_window_manager_fill_request_identity(const reach_window_manage
 
 static reach_result reach_window_manager_send_helper(reach_window_manager *manager,
                                                      reach_service_command command,
-                                                     uintptr_t window_id, reach_split_mode mode)
+                                                     uintptr_t window_id)
 {
     if (!reach_service_shared_reader_connected())
     {
@@ -134,7 +134,6 @@ static reach_result reach_window_manager_send_helper(reach_window_manager *manag
     reach_service_request request = {};
     request.version = reach_service_protocol_version();
     request.command = command;
-    request.split_mode = static_cast<int32_t>(mode);
     reach_window_manager_fill_request_identity(manager, window_id, &request);
 
     return reach_service_send_request(&request, nullptr);
@@ -174,6 +173,10 @@ static reach_result reach_window_manager_restack(reach_window_manager *manager,
     if ((request->flags & REACH_WINDOW_RESTACK_RESTORE_TOP) != 0)
     {
         service_request.restack_flags |= REACH_SERVICE_RESTACK_RESTORE_TOP;
+    }
+    if ((request->flags & REACH_WINDOW_RESTACK_KEEP_FOCUS) != 0)
+    {
+        service_request.restack_flags |= REACH_SERVICE_RESTACK_KEEP_FOCUS;
     }
     for (size_t index = 0; index < request->lower_count; ++index)
     {
@@ -597,14 +600,6 @@ static reach_result reach_window_manager_refresh(reach_window_manager *manager)
     return REACH_OK;
 }
 
-static reach_result reach_window_manager_snap(reach_window_manager *manager, uintptr_t window_id,
-                                              reach_split_mode mode)
-{
-    reach_result result =
-        reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_SNAP, window_id, mode);
-    return result;
-}
-
 static int32_t reach_window_manager_game_mode_active(const reach_window_manager *manager)
 {
     if (manager == nullptr)
@@ -818,28 +813,52 @@ static reach_result reach_window_manager_outer_bounds(const reach_window_manager
     return REACH_OK;
 }
 
-static reach_result reach_window_manager_move_windows(reach_window_manager *manager,
-                                                      const reach_window_move *windows,
-                                                      size_t count)
+static_assert((uint32_t)REACH_WINDOW_PLACE_POSITION == REACH_SERVICE_PLACE_POSITION &&
+                  (uint32_t)REACH_WINDOW_PLACE_SPOT == REACH_SERVICE_PLACE_SPOT &&
+                  (uint32_t)REACH_WINDOW_PLACE_FREE == REACH_SERVICE_PLACE_FREE &&
+                  (uint32_t)REACH_WINDOW_PLACE_MAXIMIZE == REACH_SERVICE_PLACE_MAXIMIZE &&
+                  (uint32_t)REACH_WINDOW_PLACE_STACK_BEHIND == REACH_SERVICE_PLACE_STACK_BEHIND &&
+                  (uint32_t)REACH_WINDOW_PLACE_STACK_FRONT == REACH_SERVICE_PLACE_STACK_FRONT &&
+                  (uint32_t)REACH_WINDOW_PLACE_END == REACH_SERVICE_PLACE_END &&
+                  (uint32_t)REACH_WINDOW_PLACE_CLEAR == REACH_SERVICE_PLACE_CLEAR &&
+                  (uint32_t)REACH_WINDOW_PLACE_DROPPED == REACH_SERVICE_PLACE_DROPPED,
+              "window placement flags match the service protocol");
+static_assert(REACH_WINDOW_MAX_PLACEMENTS == REACH_SERVICE_MAX_PLACEMENTS,
+              "window placement capacity matches the service protocol");
+
+static reach_service_window_placement
+reach_window_manager_service_placement(const reach_window_placement *placement)
 {
-    if (manager == nullptr || windows == nullptr || count == 0)
+    reach_service_window_placement out = {};
+    out.window = static_cast<uint64_t>(placement->window);
+    out.reference = static_cast<uint64_t>(placement->reference);
+    out.x = static_cast<int32_t>(placement->bounds.x);
+    out.y = static_cast<int32_t>(placement->bounds.y);
+    out.width = static_cast<int32_t>(placement->bounds.width);
+    out.height = static_cast<int32_t>(placement->bounds.height);
+    out.flags = placement->flags;
+    return out;
+}
+
+static reach_result reach_window_manager_stream_windows(reach_window_manager *manager,
+                                                        const reach_window_placement *placements,
+                                                        size_t count)
+{
+    if (manager == nullptr || placements == nullptr || count == 0)
     {
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_service_window_move batch[REACH_SERVICE_MAX_WINDOW_MOVES] = {};
+    reach_service_window_placement batch[REACH_SERVICE_MAX_PLACEMENTS] = {};
     size_t offset = 0;
     while (offset < count)
     {
         uint32_t batch_count = 0;
-        while (offset < count && batch_count < REACH_SERVICE_MAX_WINDOW_MOVES)
+        while (offset < count && batch_count < REACH_SERVICE_MAX_PLACEMENTS)
         {
-            if (windows[offset].window != 0)
+            if (placements[offset].window != 0)
             {
-                batch[batch_count].window = static_cast<uint64_t>(windows[offset].window);
-                batch[batch_count].x = static_cast<int32_t>(windows[offset].position.x);
-                batch[batch_count].y = static_cast<int32_t>(windows[offset].position.y);
-                ++batch_count;
+                batch[batch_count++] = reach_window_manager_service_placement(&placements[offset]);
             }
             ++offset;
         }
@@ -847,7 +866,7 @@ static reach_result reach_window_manager_move_windows(reach_window_manager *mana
         {
             continue;
         }
-        reach_result result = reach_service_shared_publish_window_moves(batch, batch_count);
+        reach_result result = reach_service_shared_publish_placements(batch, batch_count);
         if (result != REACH_OK)
         {
             return result;
@@ -857,11 +876,90 @@ static reach_result reach_window_manager_move_windows(reach_window_manager *mana
     return REACH_OK;
 }
 
+static reach_result
+reach_window_manager_request_placements(reach_service_command command,
+                                        const reach_service_window_placement *placements,
+                                        size_t count, reach_window_placement_result *out_results)
+{
+    if (!reach_service_shared_reader_connected())
+    {
+        return REACH_ERROR;
+    }
+    reach_service_request request = {};
+    request.version = reach_service_protocol_version();
+    request.command = command;
+    request.placement_count = static_cast<uint32_t>(count);
+    memcpy(request.placements, placements, count * sizeof(placements[0]));
+
+    reach_service_response response = {};
+    reach_result result = reach_service_send_request(&request, &response);
+    for (size_t index = 0; index < count && index < response.placement_count; ++index)
+    {
+        const reach_service_placement_result &source = response.placements[index];
+        reach_window_placement_result *target = &out_results[index];
+        target->window = static_cast<reach_window_id>(source.window);
+        target->result = static_cast<reach_result>(source.result);
+        target->frame = {static_cast<float>(source.x), static_cast<float>(source.y),
+                         static_cast<float>(source.width), static_cast<float>(source.height)};
+        target->own_frame = {static_cast<float>(source.own_x), static_cast<float>(source.own_y),
+                             static_cast<float>(source.own_width),
+                             static_cast<float>(source.own_height)};
+        target->minimum_width = source.minimum_width;
+        target->minimum_height = source.minimum_height;
+        target->resizable = source.resizable;
+    }
+    return result;
+}
+
+static reach_result reach_window_manager_place_windows(reach_window_manager *manager,
+                                                       const reach_window_placement *placements,
+                                                       size_t count,
+                                                       reach_window_placement_result *out_results)
+{
+    if (manager == nullptr || placements == nullptr || out_results == nullptr || count == 0 ||
+        count > REACH_SERVICE_MAX_PLACEMENTS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_service_window_placement batch[REACH_SERVICE_MAX_PLACEMENTS] = {};
+    for (size_t index = 0; index < count; ++index)
+    {
+        batch[index] = reach_window_manager_service_placement(&placements[index]);
+        out_results[index] = {};
+        out_results[index].window = placements[index].window;
+        out_results[index].result = REACH_ERROR;
+    }
+    return reach_window_manager_request_placements(REACH_SERVICE_COMMAND_PLACE, batch, count,
+                                                   out_results);
+}
+
+static reach_result reach_window_manager_measure_windows(reach_window_manager *manager,
+                                                         const reach_window_id *windows,
+                                                         size_t count,
+                                                         reach_window_placement_result *out_results)
+{
+    if (manager == nullptr || windows == nullptr || out_results == nullptr || count == 0 ||
+        count > REACH_SERVICE_MAX_PLACEMENTS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_service_window_placement batch[REACH_SERVICE_MAX_PLACEMENTS] = {};
+    for (size_t index = 0; index < count; ++index)
+    {
+        batch[index].window = static_cast<uint64_t>(windows[index]);
+        out_results[index] = {};
+        out_results[index].window = windows[index];
+        out_results[index].result = REACH_ERROR;
+    }
+    return reach_window_manager_request_placements(REACH_SERVICE_COMMAND_MEASURE, batch, count,
+                                                   out_results);
+}
+
 static reach_result reach_window_manager_activate(reach_window_manager *manager,
                                                   uintptr_t window_id)
 {
-    reach_result result = reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_ACTIVATE,
-                                                           window_id, REACH_SPLIT_LEFT);
+    reach_result result =
+        reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_ACTIVATE, window_id);
     return result;
 }
 
@@ -957,15 +1055,15 @@ static int32_t reach_window_manager_is_foreground(const reach_window_manager *ma
 static reach_result reach_window_manager_minimize(reach_window_manager *manager,
                                                   uintptr_t window_id)
 {
-    reach_result result = reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_MINIMIZE,
-                                                           window_id, REACH_SPLIT_LEFT);
+    reach_result result =
+        reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_MINIMIZE, window_id);
     return result;
 }
 
 static reach_result reach_window_manager_close(reach_window_manager *manager, uintptr_t window_id)
 {
-    reach_result result = reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_CLOSE,
-                                                           window_id, REACH_SPLIT_LEFT);
+    reach_result result =
+        reach_window_manager_send_helper(manager, REACH_SERVICE_COMMAND_CLOSE, window_id);
     return result;
 }
 
@@ -1004,14 +1102,15 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.start = reach_window_manager_start;
     out_port->ops.stop = reach_window_manager_stop;
     out_port->ops.refresh = reach_window_manager_refresh;
-    out_port->ops.snap = reach_window_manager_snap;
     out_port->ops.game_mode_active = reach_window_manager_game_mode_active;
     out_port->ops.needs_refresh = reach_window_manager_needs_refresh;
     out_port->ops.window_count = reach_window_manager_window_count;
     out_port->ops.window_at = reach_window_manager_window_at;
     out_port->ops.frame_bounds = reach_window_manager_frame_bounds;
     out_port->ops.outer_bounds = reach_window_manager_outer_bounds;
-    out_port->ops.move_windows = reach_window_manager_move_windows;
+    out_port->ops.stream_windows = reach_window_manager_stream_windows;
+    out_port->ops.place_windows = reach_window_manager_place_windows;
+    out_port->ops.measure_windows = reach_window_manager_measure_windows;
     out_port->ops.privileged_control_available = reach_window_manager_privileged_control_available;
     out_port->ops.start_privileged_control = reach_window_manager_start_privileged_control;
     out_port->ops.activate = reach_window_manager_activate;

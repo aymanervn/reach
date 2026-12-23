@@ -198,6 +198,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
     }
     reach_host_apply_power_config(host, snapshot);
     reach_host_apply_display_config(host, snapshot);
+    reach_window_layout_apply_config(host->window_layout, snapshot);
     reach_host_notify_config_changed(host, snapshot);
     return REACH_OK;
 }

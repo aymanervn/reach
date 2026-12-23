@@ -18,7 +18,8 @@ extern "C"
     typedef enum reach_cursor_kind
     {
         REACH_CURSOR_DEFAULT = 0,
-        REACH_CURSOR_RESIZE_VERTICAL = 1
+        REACH_CURSOR_RESIZE_VERTICAL = 1,
+        REACH_CURSOR_RESIZE_HORIZONTAL = 2
     } reach_cursor_kind;
 
     typedef enum reach_ui_event_type
@@ -83,7 +84,8 @@ extern "C"
         REACH_UI_EVENT_SESSION_LOCKED = 69,
         REACH_UI_EVENT_WORKSPACE_NEXT = 70,
         REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71,
-        REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72
+        REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72,
+        REACH_UI_EVENT_DRAG_CANCEL = 73
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key

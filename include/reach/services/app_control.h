@@ -7,7 +7,6 @@
 #include "reach/ports/explorer_service.h"
 #include "reach/ports/terminal_launcher.h"
 #include "reach/ports/window_manager.h"
-#include "reach/support/layout.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -21,8 +20,9 @@ extern "C"
         REACH_WINDOW_CONTROL_ACTIVATE = 0,
         REACH_WINDOW_CONTROL_MINIMIZE = 1,
         REACH_WINDOW_CONTROL_CLOSE = 2,
-        REACH_WINDOW_CONTROL_SNAP = 3,
-        REACH_WINDOW_CONTROL_RESTACK = 4
+        REACH_WINDOW_CONTROL_PLACE = 3,
+        REACH_WINDOW_CONTROL_RESTACK = 4,
+        REACH_WINDOW_CONTROL_MEASURE = 5
     } reach_window_control_action;
 
     typedef struct reach_window_control_completion
@@ -30,6 +30,8 @@ extern "C"
         uint64_t request_id;
         reach_window_control_action action;
         reach_result result;
+        reach_window_placement_result placements[REACH_WINDOW_MAX_PLACEMENTS];
+        size_t placement_count;
     } reach_window_control_completion;
 
     typedef struct reach_app_launch_completion
@@ -81,8 +83,12 @@ extern "C"
                                                     reach_window_control_action action,
                                                     const uintptr_t *window_ids,
                                                     size_t window_count, uint64_t *out_request_id);
-    reach_result reach_app_control_schedule_snap(reach_app_control *service, uintptr_t window_id,
-                                                 reach_split_mode mode, uint64_t *out_request_id);
+    reach_result reach_app_control_schedule_place(reach_app_control *service,
+                                                  const reach_window_placement *placements,
+                                                  size_t count, uint64_t *out_request_id);
+    reach_result reach_app_control_schedule_measure(reach_app_control *service,
+                                                    const uintptr_t *window_ids, size_t count,
+                                                    uint64_t *out_request_id);
     reach_result reach_app_control_schedule_restack(reach_app_control *service,
                                                     const reach_window_restack_request *request,
                                                     uint64_t *out_request_id);
@@ -92,8 +98,9 @@ extern "C"
     reach_result reach_app_control_window_frame_bounds(const reach_app_control *service,
                                                        uintptr_t window_id,
                                                        reach_rect_f32 *out_bounds);
-    reach_result reach_app_control_move_windows(reach_app_control *service,
-                                                const reach_window_move *windows, size_t count);
+    reach_result reach_app_control_stream_windows(reach_app_control *service,
+                                                  const reach_window_placement *placements,
+                                                  size_t count);
     int32_t
     reach_app_control_take_window_completion(reach_app_control *service,
                                              reach_window_control_completion *out_completion);

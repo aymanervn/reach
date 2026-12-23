@@ -12,7 +12,8 @@ static int32_t reach_layout_condition_valid(reach_layout_condition condition)
 
 static int32_t reach_layout_plane_valid(reach_surface_plane plane)
 {
-    return plane == REACH_SURFACE_PLANE_DESKTOP || plane == REACH_SURFACE_PLANE_SHELL;
+    return plane == REACH_SURFACE_PLANE_DESKTOP || plane == REACH_SURFACE_PLANE_APPS ||
+           plane == REACH_SURFACE_PLANE_SHELL;
 }
 
 static reach_layout_participant_state *

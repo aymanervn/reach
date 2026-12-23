@@ -262,6 +262,11 @@ static void CALLBACK reach_helper_hotkeys_desktop_switched(HWINEVENTHOOK hook, D
     reach_helper_reconcile_modifier_state();
 }
 
+static int32_t reach_helper_mouse_button_down(void)
+{
+    return ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;
+}
+
 static int32_t reach_helper_game_mode_active(void)
 {
     return g_callbacks.game_mode_active != nullptr && g_callbacks.game_mode_active();
@@ -509,6 +514,17 @@ static LRESULT CALLBACK reach_helper_keyboard_proc(int code, WPARAM wparam, LPAR
     event.key = reach_helper_hotkey_key_from_vk(keyboard->vkCode);
     event.down = key_down;
     event.up = key_up;
+
+    if (keyboard->vkCode == VK_ESCAPE && key_down && g_callbacks.escape_down != nullptr)
+    {
+        g_callbacks.escape_down();
+    }
+    if (keyboard->vkCode == VK_ESCAPE && key_down && !g_hotkeys.alt_tab_active &&
+        !reach_helper_touchpad_switching() && reach_helper_mouse_button_down())
+    {
+        reach_helper_append_hotkey(REACH_SERVICE_HOTKEY_ESCAPE, REACH_SERVICE_HOTKEY_PRESSED,
+                                   reach_helper_hotkey_modifiers());
+    }
 
     const int32_t injected = (keyboard->flags & LLKHF_INJECTED) != 0;
     const int32_t ends_alt_tab =

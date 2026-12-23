@@ -50,6 +50,18 @@ static uint32_t reach_monitor_device_id(const wchar_t *device)
     return hash != 0 ? hash : 1u;
 }
 
+static uint32_t reach_monitor_panel_id(const wchar_t *device)
+{
+    DISPLAY_DEVICEW panel = {};
+    panel.cb = sizeof(panel);
+    if (EnumDisplayDevicesW(device, 0, &panel, EDD_GET_DEVICE_INTERFACE_NAME) &&
+        panel.DeviceID[0] != L'\0')
+    {
+        return reach_monitor_device_id(panel.DeviceID);
+    }
+    return reach_monitor_device_id(device);
+}
+
 static BOOL CALLBACK reach_monitor_enum_proc(HMONITOR monitor, HDC dc, LPRECT rect, LPARAM param)
 {
     (void)dc;
@@ -65,7 +77,7 @@ static BOOL CALLBACK reach_monitor_enum_proc(HMONITOR monitor, HDC dc, LPRECT re
     }
 
     reach_monitor_info item = {};
-    item.id = reach_monitor_device_id(info.szDevice);
+    item.id = reach_monitor_panel_id(info.szDevice);
     item.bounds = reach_rect_from_win32(info.rcMonitor);
     item.work_area = reach_rect_from_win32(info.rcWork);
     item.primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;

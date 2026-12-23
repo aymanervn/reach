@@ -10,6 +10,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/support/util.h"
 #include "reach/core/ui_events.h"
+#include "reach/core/window_id.h"
 #include "reach/features/common/feature_action.h"
 #include "reach/features/common/feature_target.h"
 
@@ -142,6 +143,8 @@ extern "C"
         } presentation;
         reach_cursor_kind cursor_kind;
         reach_rect_f32 cursor_region;
+        reach_window_id stack_window;
+        int32_t stack_in_front;
     } reach_feature_surface_geometry;
 
     typedef struct reach_feature_capsule_ops

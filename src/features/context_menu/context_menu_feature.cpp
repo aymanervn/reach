@@ -121,6 +121,18 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
     {
         return (const uint16_t *)L"Empty Recycle Bin";
     }
+    if (command == REACH_CONTEXT_MENU_COMMAND_SAVE_WINDOW_LAYOUT)
+    {
+        return (const uint16_t *)L"Save layout";
+    }
+    if (command == REACH_CONTEXT_MENU_COMMAND_SWAP_WINDOW_SIDES)
+    {
+        return (const uint16_t *)L"Swap sides";
+    }
+    if (command == REACH_CONTEXT_MENU_COMMAND_SEPARATE_WINDOWS)
+    {
+        return (const uint16_t *)L"Separate windows";
+    }
     return (const uint16_t *)L"";
 }
 
@@ -308,6 +320,12 @@ static void reach_context_menu_present(reach_context_menu *menu,
     reach_context_menu_anchor_presentation(menu);
     menu->state.open = 1;
     (void)reach_feature_transition_set_open(&menu->popup_transition, 1);
+}
+
+uint32_t reach_context_menu_monitor(const void *capsule)
+{
+    const reach_context_menu *menu = static_cast<const reach_context_menu *>(capsule);
+    return menu != nullptr ? menu->request.monitor : 0;
 }
 
 int32_t reach_context_menu_window_list_is_open(const reach_context_menu *menu)

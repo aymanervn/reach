@@ -180,12 +180,12 @@ static void reach_system_hud_render_app_message(const reach_system_hud_state *st
                                REACH_TEXT_ALIGNMENT_CENTER, ctx->theme->text.primary);
 }
 
-static void reach_system_hud_render_screenshot_copied(const reach_system_hud_state *state,
-                                                      const reach_system_hud_render_context *ctx,
-                                                      reach_render_command_buffer *commands)
+static void reach_system_hud_render_fixed_message(const reach_system_hud_state *state,
+                                                  const reach_system_hud_render_context *ctx,
+                                                  reach_render_command_buffer *commands)
 {
     reach_system_hud_push_text(commands, state->layout.title,
-                               reach_system_hud_screenshot_copied_message(),
+                               reach_system_hud_fixed_message(state->kind),
                                REACH_TEXT_SIZE_SMALL * ctx->dpi_scale, REACH_TEXT_WEIGHT_NORMAL,
                                REACH_TEXT_ALIGNMENT_CENTER, ctx->theme->text.primary);
 }
@@ -255,9 +255,9 @@ reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud
     {
         reach_system_hud_render_app_message(state, render_ctx, out_commands);
     }
-    else if (state->kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED)
+    else if (reach_system_hud_is_toast(state->kind))
     {
-        reach_system_hud_render_screenshot_copied(state, render_ctx, out_commands);
+        reach_system_hud_render_fixed_message(state, render_ctx, out_commands);
     }
     else
     {

@@ -141,7 +141,7 @@ void reach_host_apply_layout(reach_host *host)
         const reach_layout_entry *entry = &plan.entries[index];
         const reach_host_layout_target *target = &host->layout_targets[entry->participant];
 
-        if (entry->plane == REACH_SURFACE_PLANE_DESKTOP || !entry->visible)
+        if (entry->plane != REACH_SURFACE_PLANE_SHELL || !entry->visible)
         {
             continue;
         }
@@ -167,6 +167,46 @@ void reach_host_apply_layout(reach_host *host)
     host->applied_layout_plan = plan;
     host->has_applied_layout_plan = 1;
     host->dirty.z_order = 0;
+}
+
+void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack)
+{
+    reach_window_placement placements[REACH_HOST_SURFACE_CAPACITY] = {};
+    size_t count = 0;
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        reach_feature_runtime *runtime = &host->feature_runtimes[index];
+        if (runtime->definition->surface.plane != REACH_SURFACE_PLANE_APPS)
+        {
+            continue;
+        }
+        const reach_layout_entry *entry =
+            reach_host_layout_applied_entry(host, host->surface_participants[index]);
+        reach_feature_surface_geometry geometry = {};
+        if (entry != nullptr && entry->visible)
+        {
+            runtime->definition->capsule_ops->surface_geometry(runtime->capsule, &geometry);
+        }
+        if (geometry.stack_window == 0 ||
+            (!restack && geometry.stack_window == runtime->stack_window &&
+             geometry.stack_in_front == runtime->stack_in_front))
+        {
+            runtime->stack_window = geometry.stack_window;
+            continue;
+        }
+        runtime->stack_window = geometry.stack_window;
+        runtime->stack_in_front = geometry.stack_in_front;
+        placements[count].window =
+            runtime->surface->window.ops.native_id(runtime->surface->window.window);
+        placements[count].reference = geometry.stack_window;
+        placements[count].flags = geometry.stack_in_front ? REACH_WINDOW_PLACE_STACK_FRONT
+                                                          : REACH_WINDOW_PLACE_STACK_BEHIND;
+        ++count;
+    }
+    if (count > 0)
+    {
+        (void)reach_app_control_stream_windows(host->app_control, placements, count);
+    }
 }
 
 void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id)

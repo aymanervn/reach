@@ -8,7 +8,9 @@
 #include <windows.h>
 #include <shlwapi.h>
 
+#include <math.h>
 #include <stdio.h>
+#include <wchar.h>
 #include <new>
 #include <string>
 
@@ -161,6 +163,197 @@ static void reach_config_resolve_pinned_shortcut(reach_application *application)
     if (application->icon_ref[0] == 0)
     {
         (void)reach_copy_utf16(application->icon_ref, 260, application->launch.path);
+    }
+}
+
+static const float REACH_CONFIG_FRACTION_UNIT = 1000000.0f;
+
+static void reach_config_read_text(const wchar_t *section, const wchar_t *key, uint16_t *out,
+                                   DWORD capacity, const wchar_t *path)
+{
+    (void)GetPrivateProfileStringW(section, key, L"", reinterpret_cast<wchar_t *>(out), capacity,
+                                   path);
+}
+
+static uint32_t reach_config_read_u32(const wchar_t *section, const wchar_t *key,
+                                      const wchar_t *path)
+{
+    wchar_t text[16] = {};
+    (void)GetPrivateProfileStringW(section, key, L"0", text, 16, path);
+    return (uint32_t)wcstoul(text, nullptr, 10);
+}
+
+static int32_t reach_config_read_snap_layout(const wchar_t *section, const wchar_t *path,
+                                             reach_snap_layout *out_layout)
+{
+    reach_snap_layout layout = {};
+    layout.rows_first = reach_config_read_u32(section, L"rows_first", path) != 0;
+    for (uint32_t track = 0; track < REACH_SNAP_LAYOUT_MAX_TRACKS; ++track)
+    {
+        wchar_t key[16] = {};
+        swprintf_s(key, L"track.%u", track);
+        wchar_t text[96] = {};
+        (void)GetPrivateProfileStringW(section, key, L"", text, 96, path);
+        if (text[0] == 0)
+        {
+            break;
+        }
+        wchar_t *cursor = text;
+        reach_snap_track *item = &layout.tracks[layout.track_count++];
+        item->end = (float)wcstoul(cursor, &cursor, 10) / REACH_CONFIG_FRACTION_UNIT;
+        while (*cursor != 0 && item->cell_count < REACH_SNAP_LAYOUT_MAX_CELLS)
+        {
+            item->cell_ends[item->cell_count++] =
+                (float)wcstoul(cursor, &cursor, 10) / REACH_CONFIG_FRACTION_UNIT;
+        }
+    }
+    *out_layout = layout;
+    return reach_snap_layout_valid(&layout);
+}
+
+static void reach_config_append_field(std::wstring *text, const wchar_t *key, const uint16_t *value)
+{
+    text->append(L"\r\n");
+    text->append(key);
+    text->append(L"=");
+    text->append(reinterpret_cast<const wchar_t *>(value));
+}
+
+static void reach_config_append_number(std::wstring *text, const wchar_t *key, uint32_t value)
+{
+    text->append(L"\r\n");
+    text->append(key);
+    text->append(L"=");
+    text->append(std::to_wstring(value));
+}
+
+static void reach_config_append_snap_layout(std::wstring *text, const reach_snap_layout *layout)
+{
+    reach_config_append_number(text, L"rows_first", layout->rows_first ? 1 : 0);
+    for (uint32_t track = 0; track < layout->track_count; ++track)
+    {
+        const reach_snap_track *item = &layout->tracks[track];
+        text->append(L"\r\ntrack.");
+        text->append(std::to_wstring(track));
+        text->append(L"=");
+        text->append(std::to_wstring(lroundf(item->end * REACH_CONFIG_FRACTION_UNIT)));
+        for (uint32_t cell = 0; cell < item->cell_count; ++cell)
+        {
+            text->append(L" ");
+            text->append(
+                std::to_wstring(lroundf(item->cell_ends[cell] * REACH_CONFIG_FRACTION_UNIT)));
+        }
+    }
+}
+
+static void reach_config_load_saved_layouts(reach_config_snapshot *snapshot, const wchar_t *path)
+{
+    for (size_t index = 0; index < REACH_MAX_SAVED_LAYOUTS; ++index)
+    {
+        wchar_t section[32] = {};
+        swprintf_s(section, L"layout.%u", (unsigned)index);
+        reach_saved_layout *layout = &snapshot->saved_layouts[snapshot->saved_layout_count];
+        *layout = {};
+        layout->id = reach_config_read_u32(section, L"id", path);
+        if (layout->id == 0)
+        {
+            return;
+        }
+        layout->monitor = reach_config_read_u32(section, L"monitor", path);
+        if (!reach_config_read_snap_layout(section, path, &layout->layout))
+        {
+            *layout = {};
+            continue;
+        }
+        for (size_t spot = 0; spot < reach_snap_layout_spot_count(&layout->layout); ++spot)
+        {
+            wchar_t spot_section[40] = {};
+            swprintf_s(spot_section, L"%ls.spot.%u", section, (unsigned)spot);
+            reach_saved_layout_spot *item = &layout->spots[spot];
+            reach_config_read_text(spot_section, L"app_user_model_id", item->app.app_user_model_id,
+                                   260, path);
+            reach_config_read_text(spot_section, L"runtime_path", item->app.runtime_path, 260,
+                                   path);
+            item->launch.kind = (reach_application_launch_kind)reach_config_read_u32(
+                spot_section, L"launch_kind", path);
+            reach_config_read_text(spot_section, L"launch_path", item->launch.path, 260, path);
+            reach_config_read_text(spot_section, L"arguments", item->launch.arguments, 260, path);
+            reach_config_read_text(spot_section, L"icon", item->icon_ref, 260, path);
+            reach_config_read_text(spot_section, L"name", item->name,
+                                   REACH_SAVED_LAYOUT_NAME_CAPACITY, path);
+        }
+        ++snapshot->saved_layout_count;
+    }
+}
+
+static void reach_config_load_window_places(reach_config_snapshot *snapshot, const wchar_t *path)
+{
+    for (size_t index = 0; index < REACH_MAX_WINDOW_PLACES; ++index)
+    {
+        wchar_t section[32] = {};
+        swprintf_s(section, L"window_place.%u", (unsigned)index);
+        reach_window_place *place = &snapshot->window_places[snapshot->window_place_count];
+        *place = {};
+        place->monitor = reach_config_read_u32(section, L"monitor", path);
+        if (place->monitor == 0)
+        {
+            return;
+        }
+        reach_config_read_text(section, L"app_user_model_id", place->app.app_user_model_id, 260,
+                               path);
+        reach_config_read_text(section, L"runtime_path", place->app.runtime_path, 260, path);
+        place->spot = reach_config_read_u32(section, L"spot", path);
+        if (!reach_config_read_snap_layout(section, path, &place->layout) ||
+            place->spot >= reach_snap_layout_spot_count(&place->layout))
+        {
+            *place = {};
+            continue;
+        }
+        ++snapshot->window_place_count;
+    }
+}
+
+static void reach_config_append_saved_layouts(std::wstring *text,
+                                              const reach_config_snapshot *snapshot)
+{
+    for (size_t index = 0; index < snapshot->saved_layout_count; ++index)
+    {
+        const reach_saved_layout *layout = &snapshot->saved_layouts[index];
+        const std::wstring section = L"layout." + std::to_wstring(index);
+        text->append(L"\r\n[" + section + L"]");
+        reach_config_append_number(text, L"id", layout->id);
+        reach_config_append_number(text, L"monitor", layout->monitor);
+        reach_config_append_snap_layout(text, &layout->layout);
+        text->append(L"\r\n");
+        for (size_t spot = 0; spot < reach_snap_layout_spot_count(&layout->layout); ++spot)
+        {
+            const reach_saved_layout_spot *item = &layout->spots[spot];
+            text->append(L"\r\n[" + section + L".spot." + std::to_wstring(spot) + L"]");
+            reach_config_append_field(text, L"name", item->name);
+            reach_config_append_field(text, L"app_user_model_id", item->app.app_user_model_id);
+            reach_config_append_field(text, L"runtime_path", item->app.runtime_path);
+            reach_config_append_number(text, L"launch_kind", (uint32_t)item->launch.kind);
+            reach_config_append_field(text, L"launch_path", item->launch.path);
+            reach_config_append_field(text, L"arguments", item->launch.arguments);
+            reach_config_append_field(text, L"icon", item->icon_ref);
+            text->append(L"\r\n");
+        }
+    }
+}
+
+static void reach_config_append_window_places(std::wstring *text,
+                                              const reach_config_snapshot *snapshot)
+{
+    for (size_t index = 0; index < snapshot->window_place_count; ++index)
+    {
+        const reach_window_place *place = &snapshot->window_places[index];
+        text->append(L"\r\n[window_place." + std::to_wstring(index) + L"]");
+        reach_config_append_number(text, L"monitor", place->monitor);
+        reach_config_append_field(text, L"app_user_model_id", place->app.app_user_model_id);
+        reach_config_append_field(text, L"runtime_path", place->app.runtime_path);
+        reach_config_append_number(text, L"spot", place->spot);
+        reach_config_append_snap_layout(text, &place->layout);
+        text->append(L"\r\n");
     }
 }
 
@@ -397,6 +590,8 @@ static reach_result reach_config_store_load(reach_config_store *store,
         }
         out_snapshot->pinned_app_count += 1;
     }
+    reach_config_load_saved_layouts(out_snapshot, path);
+    reach_config_load_window_places(out_snapshot, path);
 
     return REACH_OK;
 }
@@ -556,6 +751,8 @@ static reach_result reach_config_store_save(reach_config_store *store,
         }
         text.append(L"\r\n");
     }
+    reach_config_append_saved_layouts(&text, snapshot);
+    reach_config_append_window_places(&text, snapshot);
 
     return reach_config_write_utf16_atomic(reinterpret_cast<const wchar_t *>(store->path), text);
 }

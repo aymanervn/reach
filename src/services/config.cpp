@@ -2,6 +2,7 @@
 
 #include "reach/core/theme.h"
 #include "reach/services/pin_config.h"
+#include "reach/services/saved_layout_config.h"
 
 #include <condition_variable>
 #include <cstring>
@@ -42,7 +43,11 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN,
     REACH_CONFIG_OPERATION_SET_WALLPAPERS,
     REACH_CONFIG_OPERATION_SET_MONITOR_WALLPAPER,
-    REACH_CONFIG_OPERATION_SET_VERSION
+    REACH_CONFIG_OPERATION_SET_VERSION,
+    REACH_CONFIG_OPERATION_SAVE_LAYOUT,
+    REACH_CONFIG_OPERATION_REMOVE_LAYOUT,
+    REACH_CONFIG_OPERATION_SET_WINDOW_PLACE,
+    REACH_CONFIG_OPERATION_CLEAR_WINDOW_PLACE
 };
 
 struct reach_config_operation
@@ -65,6 +70,9 @@ struct reach_config_operation
     int32_t widget_enabled;
     int32_t widgets_free_size;
     size_t monitor_count;
+    reach_saved_layout layout;
+    uint32_t layout_id;
+    reach_window_place place;
 };
 
 struct reach_config_service
@@ -262,6 +270,14 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         *out_changed = !reach_path_equals(snapshot->version, operation->path);
         (void)reach_copy_utf16(snapshot->version, 32, operation->path);
         return REACH_OK;
+    case REACH_CONFIG_OPERATION_SAVE_LAYOUT:
+        return reach_saved_layout_config_add(snapshot, &operation->layout, out_changed);
+    case REACH_CONFIG_OPERATION_REMOVE_LAYOUT:
+        return reach_saved_layout_config_remove(snapshot, operation->layout_id, out_changed);
+    case REACH_CONFIG_OPERATION_SET_WINDOW_PLACE:
+        return reach_window_place_config_set(snapshot, &operation->place, out_changed);
+    case REACH_CONFIG_OPERATION_CLEAR_WINDOW_PLACE:
+        return reach_window_place_config_clear(snapshot, &operation->place.app, out_changed);
     default:
         return REACH_INVALID_ARGUMENT;
     }
@@ -925,6 +941,53 @@ reach_result reach_config_service_set_monitor_wallpaper(reach_config_service *se
     operation.type = REACH_CONFIG_OPERATION_SET_MONITOR_WALLPAPER;
     operation.target_index = monitor_index;
     (void)reach_copy_utf16(operation.path, 260, path);
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_save_layout(reach_config_service *service,
+                                              const reach_saved_layout *layout)
+{
+    if (layout == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SAVE_LAYOUT;
+    operation.layout = *layout;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_remove_layout(reach_config_service *service, uint32_t id)
+{
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_REMOVE_LAYOUT;
+    operation.layout_id = id;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_window_place(reach_config_service *service,
+                                                   const reach_window_place *place)
+{
+    if (place == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_WINDOW_PLACE;
+    operation.place = *place;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_clear_window_place(reach_config_service *service,
+                                                     const reach_saved_app *app)
+{
+    if (app == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_CLEAR_WINDOW_PLACE;
+    operation.place.app = *app;
     return reach_config_service_commit(service, &operation);
 }
 

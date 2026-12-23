@@ -17,6 +17,7 @@
 #include "reach/ports/text_measure.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/search.h"
+#include "reach/services/window_layout.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -56,6 +57,8 @@ extern "C"
 
     void reach_launcher_attach_search(reach_launcher *launcher, reach_search_service *search);
 
+    void reach_launcher_attach_layouts(reach_launcher *launcher, reach_window_layout *layouts);
+
     void reach_launcher_attach_icons(reach_launcher *launcher, reach_icon_service *icons);
     void reach_launcher_set_terminal_icon_ref(reach_launcher *launcher, const uint16_t *icon_ref);
     reach_result reach_launcher_start(reach_launcher *launcher);
@@ -75,6 +78,7 @@ extern "C"
         const reach_keyed_row *rows;
         const reach_launcher_result *row_results;
         const uint64_t *row_icon_ids;
+        const uint64_t (*row_spot_icon_ids)[REACH_SNAP_LAYOUT_MAX_SPOTS];
         size_t row_start;
         float row_pitch;
         const reach_scroll_view *scroll;

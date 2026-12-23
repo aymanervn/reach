@@ -429,6 +429,10 @@ static void reach_input_handle_hotkey_record(reach_input_source *source,
             source->switch_owner = REACH_INPUT_SWITCH_OWNER_NONE;
             reach_input_post_ui_event(source, REACH_UI_EVENT_APP_SWITCH_CANCEL, 0);
         }
+        else if (pressed)
+        {
+            reach_input_post_ui_event(source, REACH_UI_EVENT_DRAG_CANCEL, 0);
+        }
         break;
     case REACH_SERVICE_HOTKEY_GESTURE:
         reach_input_handle_gesture(source, record->ui_event);
@@ -715,11 +719,22 @@ static reach_result reach_input_get_window_manipulation(reach_input_source *sour
         return REACH_INVALID_ARGUMENT;
     }
 
-    uint64_t window = 0;
-    int32_t active = 0;
-    reach_result result = reach_service_shared_copy_window_manipulation(&window, &active);
-    out_manipulation->window = static_cast<reach_window_id>(window);
-    out_manipulation->active = active;
+    static_assert((uint32_t)REACH_WINDOW_MANIPULATION_MOVE ==
+                  (uint32_t)REACH_SERVICE_MANIPULATION_MOVE);
+    static_assert((uint32_t)REACH_WINDOW_MANIPULATION_RESIZABLE ==
+                  (uint32_t)REACH_SERVICE_MANIPULATION_RESIZABLE);
+    reach_service_window_manipulation shared = {};
+    reach_result result = reach_service_shared_copy_window_manipulation(&shared);
+    *out_manipulation = {};
+    out_manipulation->window = static_cast<reach_window_id>(shared.window);
+    out_manipulation->active = shared.active;
+    out_manipulation->flags = shared.flags;
+    out_manipulation->session = shared.session;
+    out_manipulation->pointer = {shared.pointer_x, shared.pointer_y};
+    out_manipulation->start_frame = {(float)shared.start_x, (float)shared.start_y,
+                                     (float)shared.start_width, (float)shared.start_height};
+    out_manipulation->minimum_width = shared.minimum_width;
+    out_manipulation->minimum_height = shared.minimum_height;
     return result;
 }
 

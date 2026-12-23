@@ -354,6 +354,8 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->input_source.ops.destroy(host->input_source.source);
     }
+    reach_window_layout_destroy(host->window_layout);
+    host->window_layout = nullptr;
     reach_window_tracking_destroy(host->window_tracking);
     host->window_tracking = nullptr;
     if (host->attention_watcher.ops.destroy != nullptr)
@@ -631,6 +633,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     {
         result = REACH_ERROR;
     }
+    host->window_layout = nullptr;
+    if (reach_window_layout_create(host->app_control, host->window_tracking, host->config_service,
+                                   host->application_resolver, &host->window_layout) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->settings_launcher = dependencies->settings_launcher;
     host->icon_service = nullptr;
     if (reach_icon_service_create(dependencies->icon_provider, &host->icon_service) != REACH_OK)
@@ -815,7 +823,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        host->config_service,
                                                        host->recycle_bin,
                                                        host->wallpaper_tone_service,
-                                                       host->file_open_service};
+                                                       host->file_open_service,
+                                                       host->window_layout};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

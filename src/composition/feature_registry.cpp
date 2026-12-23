@@ -9,6 +9,7 @@
 #include "reach/features/open_with.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/screenshot.h"
+#include "reach/features/window_snap.h"
 #include "reach/features/stage.h"
 #include "reach/features/switcher.h"
 #include "reach/features/system_hud.h"
@@ -21,6 +22,8 @@ static reach_result reach_feature_attach_launcher(void *capsule,
     reach_launcher *launcher = static_cast<reach_launcher *>(capsule);
     reach_launcher_attach_search(launcher,
                                  dependencies != nullptr ? dependencies->search : nullptr);
+    reach_launcher_attach_layouts(launcher,
+                                  dependencies != nullptr ? dependencies->window_layout : nullptr);
     reach_launcher_attach_icons(launcher, dependencies != nullptr ? dependencies->icons : nullptr);
     reach_launcher_set_terminal_icon_ref(
         launcher, dependencies != nullptr ? dependencies->terminal_icon_ref : nullptr);
@@ -1027,6 +1030,65 @@ reach_feature_cover_workspace_slide(void *capsule, const reach_feature_workspace
 static const reach_feature_control_ops reach_workspace_slide_control_ops = {
     nullptr, reach_feature_workspace_slide_hidden, reach_feature_notify_workspace_slide, nullptr,
     nullptr, reach_feature_cover_workspace_slide};
+
+static reach_result reach_feature_attach_window_snap(void *capsule,
+                                                     const reach_feature_dependencies *dependencies)
+{
+    reach_window_snap_attach_services(static_cast<reach_window_snap *>(capsule),
+                                      dependencies != nullptr ? dependencies->window_layout
+                                                              : nullptr,
+                                      dependencies != nullptr ? dependencies->windows : nullptr,
+                                      dependencies != nullptr ? dependencies->app_control : nullptr,
+                                      dependencies != nullptr ? dependencies->icons : nullptr);
+    return REACH_OK;
+}
+
+static void reach_feature_stop_window_snap(void *capsule)
+{
+    reach_window_snap_force_close(static_cast<reach_window_snap *>(capsule));
+}
+
+static void reach_feature_notify_window_snap(void *capsule,
+                                             const reach_feature_notification *notification,
+                                             reach_feature_tick_result *out)
+{
+    reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
+    if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOW_MANIPULATION)
+    {
+        reach_window_snap_note_manipulation(snap, &notification->manipulation, out);
+    }
+    else if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOW_LAYOUT_CHANGED)
+    {
+        reach_window_snap_note_layout_changed(snap, out);
+    }
+    else if (notification->kind == REACH_FEATURE_NOTIFICATION_MENU_COMMAND)
+    {
+        (void)reach_window_snap_menu_command(snap, notification->menu_command);
+    }
+}
+
+static void reach_feature_notify_window_snap_fill(void *capsule,
+                                                  const reach_feature_notification *notification,
+                                                  reach_feature_tick_result *out)
+{
+    if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOW_MANIPULATION ||
+        notification->kind == REACH_FEATURE_NOTIFICATION_WINDOW_LAYOUT_CHANGED)
+    {
+        reach_window_snap_fill_sync(static_cast<reach_window_snap *>(capsule), out);
+    }
+}
+
+static int32_t reach_feature_control_window_snap_fill_open(void *capsule, int32_t open,
+                                                           reach_feature_tick_result *out)
+{
+    return reach_window_snap_fill_set_open(static_cast<reach_window_snap *>(capsule), open, out);
+}
+
+static const reach_feature_control_ops reach_window_snap_control_ops = {
+    nullptr, nullptr, reach_feature_notify_window_snap, nullptr, nullptr};
+static const reach_feature_control_ops reach_window_snap_fill_control_ops = {
+    reach_feature_control_window_snap_fill_open, nullptr, reach_feature_notify_window_snap_fill,
+    nullptr, nullptr};
 static const reach_feature_control_ops reach_context_menu_control_ops = {
     reach_feature_control_context_menu_open, nullptr, reach_feature_notify_context_menu, nullptr,
     nullptr};
@@ -1074,9 +1136,14 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_DOCK_EDGE_REVEAL = 120,
     REACH_HOST_LAYER_DOCK = 110,
     REACH_HOST_LAYER_LAUNCHER = 100,
+    REACH_HOST_LAYER_WINDOW_SNAP_PICKER = 90,
+    REACH_HOST_LAYER_WINDOW_SNAP_LANDING = 60,
+    REACH_HOST_LAYER_WINDOW_SNAP_FILL = 58,
     REACH_HOST_LAYER_WORKSPACE_SLIDE = 55,
     REACH_HOST_LAYER_STAGE = 50,
     REACH_HOST_LAYER_WIDGETS = 10,
+    REACH_HOST_LAYER_WINDOW_SNAP_EDGES = 6,
+    REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
 };
 
 enum reach_host_layout_priority : int32_t
@@ -1093,8 +1160,13 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_SWITCHER = 60,
     REACH_HOST_LAYOUT_PRIORITY_STAGE = 65,
     REACH_HOST_LAYOUT_PRIORITY_WORKSPACE_SLIDE = 66,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_GLASS = 67,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING = 68,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_PICKER = 69,
     REACH_HOST_LAYOUT_PRIORITY_CONTEXT_MENU = 70,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_PREVIEW = 72,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_EDGES = 74,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_FILL = 75,
     REACH_HOST_LAYOUT_PRIORITY_SYSTEM_HUD = 80,
     REACH_HOST_LAYOUT_PRIORITY_SCREENSHOT = 85,
 };
@@ -1252,6 +1324,7 @@ static const reach_feature_surface_ops reach_context_menu_surface_ops = {
     reach_context_menu_surface_arrange,
     reach_context_menu_surface_render,
     nullptr,
+    reach_context_menu_monitor,
 };
 
 static const reach_feature_surface_ops reach_window_preview_surface_ops = {
@@ -1333,6 +1406,70 @@ static const reach_feature_surface_ops reach_workspace_slide_surface_ops = {
     reach_workspace_slide_surface_arrange,
     reach_workspace_slide_surface_render,
 };
+
+static reach_window_snap_render_context
+reach_window_snap_context(const reach_feature_surface_context *ctx)
+{
+    reach_window_snap_render_context render = {};
+    render.theme = ctx->theme;
+    render.dpi_scale = ctx->dpi_scale;
+    render.icon_size_px = ctx->icon_size_px;
+    return render;
+}
+
+static int32_t reach_window_snap_picker_surface_arrange(void *capsule,
+                                                        const reach_feature_surface_context *ctx)
+{
+    return reach_window_snap_picker_arrange(static_cast<reach_window_snap *>(capsule), ctx->theme,
+                                            ctx->dpi_scale);
+}
+
+static int32_t reach_window_snap_fill_surface_arrange(void *capsule,
+                                                      const reach_feature_surface_context *ctx)
+{
+    return reach_window_snap_fill_arrange(static_cast<reach_window_snap *>(capsule), ctx->theme,
+                                          ctx->dpi_scale);
+}
+
+static int32_t reach_window_snap_surface_arrange(void *capsule,
+                                                 const reach_feature_surface_context *ctx)
+{
+    (void)capsule;
+    (void)ctx;
+    return 0;
+}
+
+template <reach_result (*Append)(reach_window_snap *, const reach_window_snap_render_context *,
+                                 reach_render_command_buffer *)>
+static reach_result reach_window_snap_surface_render(void *capsule,
+                                                     const reach_feature_surface_context *ctx,
+                                                     reach_render_command_buffer *out_commands)
+{
+    const reach_window_snap_render_context render = reach_window_snap_context(ctx);
+    return Append(static_cast<reach_window_snap *>(capsule), &render, out_commands);
+}
+
+static const reach_feature_surface_ops reach_window_snap_picker_surface_ops = {
+    reach_window_snap_picker_surface_arrange,
+    reach_window_snap_surface_render<reach_window_snap_picker_append_render_commands>, nullptr,
+    reach_window_snap_picker_monitor};
+
+static const reach_feature_surface_ops reach_window_snap_glass_surface_ops = {
+    reach_window_snap_surface_arrange,
+    reach_window_snap_surface_render<reach_window_snap_glass_append_render_commands>};
+
+static const reach_feature_surface_ops reach_window_snap_edges_surface_ops = {
+    reach_window_snap_surface_arrange,
+    reach_window_snap_surface_render<reach_window_snap_edges_append_render_commands>};
+
+static const reach_feature_surface_ops reach_window_snap_fill_surface_ops = {
+    reach_window_snap_fill_surface_arrange,
+    reach_window_snap_surface_render<reach_window_snap_fill_append_render_commands>, nullptr,
+    reach_window_snap_fill_monitor};
+
+static const reach_feature_surface_ops reach_window_snap_landing_surface_ops = {
+    reach_window_snap_surface_arrange,
+    reach_window_snap_surface_render<reach_window_snap_landing_append_render_commands>};
 
 static int32_t reach_switcher_surface_arrange(void *capsule,
                                               const reach_feature_surface_context *ctx)
@@ -1716,6 +1853,7 @@ static bool reach_feature_registry_contracts_valid(const reach_feature_definitio
     {
         const auto &entry = definitions[index];
         if (entry.surface.plane != REACH_SURFACE_PLANE_DESKTOP &&
+            entry.surface.plane != REACH_SURFACE_PLANE_APPS &&
             entry.surface.plane != REACH_SURFACE_PLANE_SHELL)
         {
             return false;
@@ -2175,6 +2313,106 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.window_flags =
                 REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WORKSPACE_SLIDE;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap>();
+            definition.factory = {
+                reach_feature_create<reach_window_snap, reach_window_snap_create>,
+                reach_feature_destroy<reach_window_snap, reach_window_snap_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_window_snap;
+            definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_window_snap>;
+            definition.lifecycle.stop = reach_feature_stop_window_snap;
+            definition.capsule_ops = reach_window_snap_picker_capsule_ops();
+            definition.surface_ops = &reach_window_snap_picker_surface_ops;
+            definition.control_ops = &reach_window_snap_control_ops;
+            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_PICKER;
+            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+            definition.surface.window_flags =
+                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_CLICK_THROUGH;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_PICKER;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap_glass>();
+            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
+            definition.capsule_ops = reach_window_snap_glass_capsule_ops();
+            definition.surface_ops = &reach_window_snap_glass_surface_ops;
+            definition.surface.plane = REACH_SURFACE_PLANE_APPS;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_GLASS;
+            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+            definition.surface.window_flags =
+                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_CLICK_THROUGH;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_GLASS;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap_landing>();
+            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
+            definition.capsule_ops = reach_window_snap_landing_capsule_ops();
+            definition.surface_ops = &reach_window_snap_landing_surface_ops;
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_LANDING;
+            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
+                                              REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
+                                              REACH_WINDOW_CLICK_THROUGH;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap_edges>();
+            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
+            definition.capsule_ops = reach_window_snap_edges_capsule_ops();
+            definition.surface_ops = &reach_window_snap_edges_surface_ops;
+            definition.surface.plane = REACH_SURFACE_PLANE_APPS;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_EDGES;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
+                                               REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
+                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
+            definition.surface.window_flags =
+                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_SHAPED_BY_INPUT;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_EDGES;
+            definition.routed_events =
+                reach_window_snap_edges_events(&definition.routed_event_count);
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap_fill>();
+            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
+            definition.capsule_ops = reach_window_snap_fill_capsule_ops();
+            definition.surface_ops = &reach_window_snap_fill_surface_ops;
+            definition.control_ops = &reach_window_snap_fill_control_ops;
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_FILL;
+            definition.surface.restores_focus_on_close = 1;
+            definition.surface.close_on_persistent_press = 1;
+            definition.surface.behavior_flags =
+                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
+            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_RELAYOUT_REDRAWS |
+                                               REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
+            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
+                                              REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
+                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_FOCUS_LOST_EVENT;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_FILL;
+            definition.window_events =
+                reach_window_snap_fill_events(&definition.window_event_count);
             return definition;
         }(),
         []

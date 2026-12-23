@@ -79,13 +79,24 @@ static int32_t reach_top_bar_push_window_pushable(const reach_top_bar_window_pus
                reach_window_tracking_active_workspace(push->windows);
 }
 
+static reach_window_placement reach_top_bar_push_move(uintptr_t window, reach_point_f32 position,
+                                                      int32_t last)
+{
+    reach_window_placement move = {};
+    move.window = window;
+    move.bounds.x = position.x;
+    move.bounds.y = position.y;
+    move.flags = REACH_WINDOW_PLACE_POSITION | (last ? REACH_WINDOW_PLACE_END : 0u);
+    return move;
+}
+
 static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
 {
     if (push == nullptr || !push->captured || push->pushed_count == 0)
     {
         return;
     }
-    reach_window_move moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
+    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
     size_t move_count = 0;
     size_t write = 0;
     for (size_t read = 0; read < push->pushed_count; ++read)
@@ -98,8 +109,7 @@ static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
             if (window != nullptr && window->visible && !window->minimized &&
                 window->behind_desktop && (int)pushed->applied_y != (int)pushed->origin.y)
             {
-                moves[move_count].window = pushed->window;
-                moves[move_count].position = pushed->origin;
+                moves[move_count] = reach_top_bar_push_move(pushed->window, pushed->origin, 1);
                 ++move_count;
             }
             continue;
@@ -112,14 +122,14 @@ static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
     }
     if (move_count > 0 && push->apps != nullptr)
     {
-        (void)reach_app_control_move_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
     }
     push->pushed_count = write;
 }
 
 static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach_rect_f32 monitor)
 {
-    reach_window_move moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
+    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
     size_t move_count = 0;
 
     const reach_window_snapshot *windows = reach_window_tracking_windows(push->windows);
@@ -151,15 +161,15 @@ static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach
             continue;
         }
 
-        moves[move_count].window = window->id;
-        moves[move_count].position.x = bounds.x + (monitor.x - frame.x);
-        moves[move_count].position.y = bounds.y + (monitor.y - frame.y);
+        reach_point_f32 position = {bounds.x + (monitor.x - frame.x),
+                                    bounds.y + (monitor.y - frame.y)};
+        moves[move_count] = reach_top_bar_push_move(window->id, position, 1);
         ++move_count;
     }
 
     if (move_count > 0)
     {
-        (void)reach_app_control_move_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
     }
     return 1;
 }
@@ -246,7 +256,7 @@ static void reach_top_bar_window_push_exclude(reach_top_bar_window_push *push,
 
 static void reach_top_bar_push_write(reach_top_bar_window_push *push, float current_edge_y)
 {
-    reach_window_move moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
+    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
     size_t move_count = 0;
 
     for (size_t index = 0; index < push->pushed_count; ++index)
@@ -266,22 +276,23 @@ static void reach_top_bar_push_write(reach_top_bar_window_push *push, float curr
             continue;
         }
 
-        moves[move_count].window = pushed->window;
-        moves[move_count].position.x = pushed->origin.x;
-        moves[move_count].position.y = desired_y;
+        reach_point_f32 position = {pushed->origin.x, desired_y};
+        moves[move_count] =
+            reach_top_bar_push_move(pushed->window, position,
+                                    desired_y == pushed->origin.y || desired_y == push->target_top);
         pushed->applied_y = desired_y;
         ++move_count;
     }
 
     if (move_count > 0)
     {
-        (void)reach_app_control_move_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
     }
 }
 
 static void reach_top_bar_push_restore(reach_top_bar_window_push *push)
 {
-    reach_window_move moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
+    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
     size_t move_count = 0;
 
     for (size_t index = 0; index < push->pushed_count; ++index)
@@ -292,15 +303,14 @@ static void reach_top_bar_push_restore(reach_top_bar_window_push *push)
             continue;
         }
 
-        moves[move_count].window = pushed->window;
-        moves[move_count].position = pushed->origin;
+        moves[move_count] = reach_top_bar_push_move(pushed->window, pushed->origin, 1);
         pushed->applied_y = pushed->origin.y;
         ++move_count;
     }
 
     if (move_count > 0)
     {
-        (void)reach_app_control_move_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
     }
 }
 

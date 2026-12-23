@@ -169,7 +169,9 @@ static void reach_host_tick_features(reach_host *host, double delta_seconds)
 
 static reach_result reach_host_finish_update(reach_host *host)
 {
+    const int32_t restack = host->dirty.z_order;
     reach_host_apply_layout(host);
+    reach_host_stack_surfaces_among_apps(host, restack);
 
     host->dirty.layout = 0;
     host->dirty.render = 0;
@@ -336,6 +338,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
         return monitor_result;
     }
 
+    reach_host_sync_window_layout(host);
     reach_host_process_system_status_requests(host);
     (void)reach_host_update_game_mode(host);
     if (reach_host_game_mode_enabled(host))

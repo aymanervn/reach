@@ -4,6 +4,8 @@
 #include "../../adapters/windows/window_management/reach_service_shared_state_win32.h"
 #include "../../adapters/windows/window_management/window_query_win32.h"
 #include "window_actions.h"
+#include "window_drag.h"
+#include "window_placement.h"
 #include "hotkeys.h"
 
 #include <windows.h>
@@ -28,8 +30,6 @@ struct reach_helper_session_state
     HWINEVENTHOOK name_hook;
     HWINEVENTHOOK move_size_start_hook;
     HWINEVENTHOOK move_size_end_hook;
-    HWND move_size_window;
-    int32_t move_size_relevant;
 };
 
 struct reach_helper_window_metadata
@@ -62,6 +62,8 @@ static LONG g_game_mode_active;
 static const wchar_t *REACH_SHELL_INSTANCE_MUTEX = REACH_SHELL_INSTANCE_MUTEX_NAME;
 static const wchar_t *REACH_HELPER_INSTANCE_MUTEX = L"Local\\ReachServiceInstance";
 static const UINT REACH_HELPER_WM_ACTIVATE_EXPLORER_DIALOG = WM_APP + 42;
+static const UINT REACH_HELPER_WM_PLACEMENT_SETTLED = WM_APP + 43;
+static const ULONGLONG REACH_HELPER_MEASURE_LIMIT_MS = 400;
 
 static reach_result reach_helper_execute(const reach_service_request *request,
                                          reach_service_response *response);
@@ -764,11 +766,12 @@ static void reach_helper_publish_window_state(void)
     reach_helper_publish_game_mode();
 }
 
-static void reach_helper_finish_window_manipulation(void)
+static void
+reach_helper_finish_window_manipulation(const reach_service_window_manipulation *manipulation)
 {
     reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS] = {};
     uint32_t window_count = reach_helper_collect_window_state(windows, REACH_SERVICE_MAX_WINDOWS);
-    (void)reach_service_shared_finish_window_manipulation(windows, window_count);
+    (void)reach_service_shared_finish_window_manipulation(manipulation, windows, window_count);
     reach_helper_store_window_state(windows, window_count);
     reach_helper_publish_game_mode();
 }
@@ -913,12 +916,6 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
         if (event == EVENT_OBJECT_DESTROY)
         {
             reach_helper_forget_window_metadata(hwnd);
-            if (g_session.move_size_window == hwnd)
-            {
-                g_session.move_size_window = nullptr;
-                g_session.move_size_relevant = 0;
-                (void)reach_service_shared_publish_window_manipulation(0, 0);
-            }
         }
         if (event == EVENT_SYSTEM_MINIMIZESTART)
         {
@@ -932,48 +929,15 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
                                      reinterpret_cast<WPARAM>(hwnd), 0);
         }
 
-        if (event == EVENT_SYSTEM_MOVESIZESTART)
+        if (reach_window_placement_note_event(hwnd, event) ||
+            reach_window_drag_handle_event(hwnd, event))
         {
-            g_session.move_size_window = hwnd;
-            reach_service_window_snapshot snapshot = reach_helper_inspect_window(hwnd);
-            g_session.move_size_relevant = snapshot.include_in_switcher ? 1 : 0;
-            (void)reach_service_shared_publish_window_manipulation(reinterpret_cast<uint64_t>(hwnd),
-                                                                   g_session.move_size_relevant);
-            return;
-        }
-        if (event == EVENT_SYSTEM_MOVESIZEEND)
-        {
-            int32_t relevant = g_session.move_size_relevant;
-            g_session.move_size_window = nullptr;
-            g_session.move_size_relevant = 0;
-            if (relevant)
-            {
-                reach_helper_finish_window_manipulation();
-            }
-            else
-            {
-                reach_helper_publish_window_state();
-                (void)reach_service_shared_bump_window_sequence();
-            }
             return;
         }
 
         if (event == EVENT_SYSTEM_FOREGROUND && reach_helper_publish_foreground_change())
         {
-            return;
-        }
-        if (event == EVENT_OBJECT_LOCATIONCHANGE)
-        {
-            if (g_session.move_size_window == hwnd)
-            {
-                if (g_session.move_size_relevant)
-                {
-                    (void)reach_service_shared_publish_window_manipulation(
-                        reinterpret_cast<uint64_t>(hwnd), 1);
-                }
-                return;
-            }
-            reach_helper_publish_window_state();
+            reach_window_drag_sync_foreground();
             return;
         }
         if (event == EVENT_OBJECT_NAMECHANGE && reach_helper_publish_name_change(hwnd))
@@ -981,6 +945,32 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
             return;
         }
         reach_helper_publish_window_state();
+        reach_window_drag_sync_foreground();
+    }
+}
+
+static int32_t reach_helper_drag_relevant(HWND hwnd)
+{
+    return reach_helper_inspect_window(hwnd).include_in_switcher != 0;
+}
+
+static void reach_helper_drag_publish(const reach_service_window_manipulation *manipulation)
+{
+    (void)reach_service_shared_publish_window_manipulation(manipulation);
+}
+
+static void reach_helper_drag_abandoned(void)
+{
+    reach_helper_publish_window_state();
+    (void)reach_service_shared_bump_window_sequence();
+}
+
+static void reach_helper_placement_settled_any_thread(void)
+{
+    if (g_session.window_event_thread_id != 0)
+    {
+        (void)PostThreadMessageW(g_session.window_event_thread_id,
+                                 REACH_HELPER_WM_PLACEMENT_SETTLED, 0, 0);
     }
 }
 
@@ -1023,9 +1013,25 @@ static DWORD WINAPI reach_helper_window_event_thread(void *ready_event)
                         reach_helper_window_event_proc, 0, 0, flags);
 
     reach_helper_publish_window_state();
+    reach_window_drag_callbacks drag_callbacks = {};
+    drag_callbacks.relevant = reach_helper_drag_relevant;
+    drag_callbacks.publish = reach_helper_drag_publish;
+    drag_callbacks.finish = reach_helper_finish_window_manipulation;
+    drag_callbacks.abandon = reach_helper_drag_abandoned;
+    reach_window_drag_attach(&drag_callbacks);
 
     while (GetMessageW(&message, nullptr, 0, 0) > 0)
     {
+        if (reach_window_drag_handle_message(&message))
+        {
+            continue;
+        }
+        if (message.message == REACH_HELPER_WM_PLACEMENT_SETTLED)
+        {
+            reach_helper_publish_window_state();
+            (void)reach_service_shared_bump_window_sequence();
+            continue;
+        }
         if (message.message == REACH_HELPER_WM_ACTIVATE_EXPLORER_DIALOG)
         {
             HWND hwnd = reinterpret_cast<HWND>(message.wParam);
@@ -1034,8 +1040,10 @@ static DWORD WINAPI reach_helper_window_event_thread(void *ready_event)
                 (void)reach_window_management_activate_exact(hwnd);
             }
         }
+        DispatchMessageW(&message);
     }
 
+    reach_window_drag_detach();
     reach_helper_close_window_event_hooks();
     reach_window_management_set_event_thread(0);
     g_session.window_event_thread_id = 0;
@@ -1088,14 +1096,13 @@ static int32_t reach_helper_is_tracked_window(HWND hwnd)
 static DWORD WINAPI reach_helper_move_thread_proc(void *param)
 {
     (void)param;
-    HANDLE moves_event = static_cast<HANDLE>(reach_service_shared_moves_event());
-    if (moves_event == nullptr || g_session.move_stop_event == nullptr)
+    HANDLE placements_event = static_cast<HANDLE>(reach_service_shared_placements_event());
+    if (placements_event == nullptr || g_session.move_stop_event == nullptr)
     {
         return 0;
     }
 
-    uint64_t last_sequence = 0;
-    HANDLE waits[2] = {g_session.move_stop_event, moves_event};
+    HANDLE waits[2] = {g_session.move_stop_event, placements_event};
     for (;;)
     {
         DWORD wait = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
@@ -1103,22 +1110,7 @@ static DWORD WINAPI reach_helper_move_thread_proc(void *param)
         {
             return 0;
         }
-
-        reach_service_window_move moves[REACH_SERVICE_MAX_WINDOWS] = {};
-        uint32_t count = 0;
-        if (reach_service_shared_drain_window_moves(&last_sequence, moves,
-                                                    REACH_SERVICE_MAX_WINDOWS, &count) != REACH_OK)
-        {
-            continue;
-        }
-        for (uint32_t index = 0; index < count; ++index)
-        {
-            HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(moves[index].window));
-            if (reach_helper_is_tracked_window(hwnd))
-            {
-                (void)reach_window_management_move(hwnd, moves[index].x, moves[index].y);
-            }
-        }
+        reach_window_placement_apply_pending();
     }
 }
 
@@ -1295,6 +1287,40 @@ static reach_result reach_helper_activate_window(HWND target)
     return reach_window_management_activate(target);
 }
 
+static reach_result reach_helper_execute_placement(const reach_service_request *request,
+                                                   reach_service_response *response)
+{
+    if (response == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    response->placement_count = request->placement_count;
+    if (request->command == REACH_SERVICE_COMMAND_MEASURE)
+    {
+        ULONGLONG started = GetTickCount64();
+        for (uint32_t index = 0; index < request->placement_count; ++index)
+        {
+            if (GetTickCount64() - started > REACH_HELPER_MEASURE_LIMIT_MS)
+            {
+                response->placements[index].window = request->placements[index].window;
+                response->placements[index].result = REACH_ERROR;
+                continue;
+            }
+            reach_window_placement_measure(
+                reinterpret_cast<HWND>(static_cast<uintptr_t>(request->placements[index].window)),
+                &response->placements[index]);
+        }
+        response->action_result = REACH_SERVICE_ACTION_SUCCEEDED;
+        return REACH_OK;
+    }
+    reach_result result = reach_window_placement_place(
+        request->placements, request->placement_count, response->placements);
+    response->action_result =
+        result == REACH_OK ? REACH_SERVICE_ACTION_SUCCEEDED : REACH_SERVICE_ACTION_TIMED_OUT;
+    reach_helper_publish_window_state();
+    return REACH_OK;
+}
+
 static reach_result reach_helper_execute(const reach_service_request *request,
                                          reach_service_response *response)
 {
@@ -1343,6 +1369,12 @@ static reach_result reach_helper_execute(const reach_service_request *request,
         return result;
     }
 
+    if (request->command == REACH_SERVICE_COMMAND_MEASURE ||
+        request->command == REACH_SERVICE_COMMAND_PLACE)
+    {
+        return reach_helper_execute_placement(request, response);
+    }
+
     HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->window));
     if (hwnd == nullptr || !IsWindow(hwnd))
     {
@@ -1365,10 +1397,6 @@ static reach_result reach_helper_execute(const reach_service_request *request,
         break;
     case REACH_SERVICE_COMMAND_MINIMIZE:
         result = reach_window_management_minimize(hwnd);
-        break;
-    case REACH_SERVICE_COMMAND_SNAP:
-        result =
-            reach_window_management_snap(hwnd, static_cast<reach_split_mode>(request->split_mode));
         break;
     case REACH_SERVICE_COMMAND_CLOSE:
         result = reach_helper_inspect_window(hwnd).kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT
@@ -1706,7 +1734,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
     reach_helper_hotkey_callbacks hotkey_callbacks = {};
     hotkey_callbacks.game_mode_active = reach_helper_game_mode_active;
+    hotkey_callbacks.escape_down = reach_window_drag_escape_any_thread;
     reach_helper_hotkeys_configure(&hotkey_callbacks);
+
+    reach_window_placement_callbacks placement_callbacks = {};
+    placement_callbacks.tracked_any_thread = reach_helper_is_tracked_window;
+    placement_callbacks.settled_any_thread = reach_helper_placement_settled_any_thread;
+    (void)reach_window_placement_start(&placement_callbacks);
 
     reach_helper_publish_window_state();
     reach_helper_start_window_events();
@@ -1743,6 +1777,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_stop_hotkeys();
     reach_helper_stop_move_worker();
     reach_helper_stop_window_events();
+    reach_window_placement_stop();
     reach_service_shared_writer_stop();
     CloseHandle(instance_mutex);
     CloseHandle(shell_mutex);

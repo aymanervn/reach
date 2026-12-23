@@ -224,10 +224,9 @@ struct reach_app_control_window_request
     reach_window_control_action action = REACH_WINDOW_CONTROL_ACTIVATE;
     std::vector<uintptr_t> windows;
     std::vector<uintptr_t> raise_windows;
-    int32_t is_snap = 0;
+    std::vector<reach_window_placement> placements;
     uintptr_t reference_window = 0;
     uint32_t restack_flags = 0;
-    reach_split_mode snap_mode = REACH_SPLIT_LEFT;
 };
 
 struct reach_app_control
@@ -314,29 +313,30 @@ static reach_result reach_app_control_window_execute(reach_app_control *service,
     return reach_app_control_window_dispatch(service, action, window_id);
 }
 
-static reach_result reach_app_control_snap_dispatch(reach_app_control *service, uintptr_t window_id,
-                                                    reach_split_mode mode)
+static reach_result
+reach_app_control_placement_execute(reach_app_control *service,
+                                    const reach_app_control_window_request *request,
+                                    reach_window_control_completion *completion)
 {
-    return service->window_manager.ops.snap != nullptr
-               ? service->window_manager.ops.snap(service->window_manager.manager, window_id, mode)
-               : REACH_ERROR;
-}
-
-static reach_result reach_app_control_snap_execute(reach_app_control *service, uintptr_t window_id,
-                                                   reach_split_mode mode)
-{
-    if (service == nullptr || window_id == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
     reach_result ready = reach_app_control_privileged_ready(service);
     if (ready != REACH_OK)
     {
         return ready;
     }
-
-    return reach_app_control_snap_dispatch(service, window_id, mode);
+    const reach_window_manager_ops *ops = &service->window_manager.ops;
+    if (request->action == REACH_WINDOW_CONTROL_MEASURE)
+    {
+        completion->placement_count = request->windows.size();
+        return ops->measure_windows != nullptr
+                   ? ops->measure_windows(service->window_manager.manager, request->windows.data(),
+                                          request->windows.size(), completion->placements)
+                   : REACH_ERROR;
+    }
+    completion->placement_count = request->placements.size();
+    return ops->place_windows != nullptr
+               ? ops->place_windows(service->window_manager.manager, request->placements.data(),
+                                    request->placements.size(), completion->placements)
+               : REACH_ERROR;
 }
 
 static reach_result
@@ -400,19 +400,23 @@ static void reach_app_control_window_thread_main(reach_app_control *service)
             service->window_requests.pop_front();
         }
 
+        reach_window_control_completion completion = {};
         reach_result result = REACH_OK;
         if (request.action == REACH_WINDOW_CONTROL_RESTACK)
         {
             result = reach_app_control_restack_execute(service, &request);
+        }
+        else if (request.action == REACH_WINDOW_CONTROL_PLACE ||
+                 request.action == REACH_WINDOW_CONTROL_MEASURE)
+        {
+            result = reach_app_control_placement_execute(service, &request, &completion);
         }
         else
         {
             for (uintptr_t window : request.windows)
             {
                 reach_result window_result =
-                    request.is_snap
-                        ? reach_app_control_snap_execute(service, window, request.snap_mode)
-                        : reach_app_control_window_execute(service, request.action, window);
+                    reach_app_control_window_execute(service, request.action, window);
                 if (window_result != REACH_OK && result == REACH_OK)
                 {
                     result = window_result;
@@ -424,7 +428,6 @@ static void reach_app_control_window_thread_main(reach_app_control *service)
             std::lock_guard<std::mutex> lock(service->window_mutex);
             if (!service->window_stop)
             {
-                reach_window_control_completion completion = {};
                 completion.request_id = request.request_id;
                 completion.action = request.action;
                 completion.result = result;
@@ -752,11 +755,11 @@ static reach_result reach_app_control_enqueue_window(reach_app_control *service,
         {
             service->next_window_request_id = 1;
         }
-        if (request.action == REACH_WINDOW_CONTROL_ACTIVATE && !request.is_snap)
+        if (request.action == REACH_WINDOW_CONTROL_ACTIVATE)
         {
             for (auto it = service->window_requests.begin(); it != service->window_requests.end();)
             {
-                if (it->action == REACH_WINDOW_CONTROL_ACTIVATE && !it->is_snap)
+                if (it->action == REACH_WINDOW_CONTROL_ACTIVATE)
                 {
                     reach_window_control_completion completion = {};
                     completion.request_id = it->request_id;
@@ -793,22 +796,55 @@ reach_result reach_app_control_schedule_window(reach_app_control *service,
     return reach_app_control_schedule_windows(service, action, &window_id, 1, out_request_id);
 }
 
-reach_result reach_app_control_schedule_snap(reach_app_control *service, uintptr_t window_id,
-                                             reach_split_mode mode, uint64_t *out_request_id)
+reach_result reach_app_control_schedule_place(reach_app_control *service,
+                                              const reach_window_placement *placements,
+                                              size_t count, uint64_t *out_request_id)
 {
     if (out_request_id != nullptr)
     {
         *out_request_id = 0;
     }
-    if (service == nullptr || window_id == 0)
+    if (service == nullptr || placements == nullptr || count == 0 ||
+        count > REACH_WINDOW_MAX_PLACEMENTS)
     {
         return REACH_INVALID_ARGUMENT;
     }
+    for (size_t index = 0; index < count; ++index)
+    {
+        if (placements[index].window == 0)
+        {
+            return REACH_INVALID_ARGUMENT;
+        }
+    }
     reach_app_control_window_request request;
-    request.action = REACH_WINDOW_CONTROL_SNAP;
-    request.windows.push_back(window_id);
-    request.is_snap = 1;
-    request.snap_mode = mode;
+    request.action = REACH_WINDOW_CONTROL_PLACE;
+    request.placements.assign(placements, placements + count);
+    return reach_app_control_enqueue_window(service, std::move(request), out_request_id);
+}
+
+reach_result reach_app_control_schedule_measure(reach_app_control *service,
+                                                const uintptr_t *window_ids, size_t count,
+                                                uint64_t *out_request_id)
+{
+    if (out_request_id != nullptr)
+    {
+        *out_request_id = 0;
+    }
+    if (service == nullptr || window_ids == nullptr || count == 0 ||
+        count > REACH_WINDOW_MAX_PLACEMENTS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    for (size_t index = 0; index < count; ++index)
+    {
+        if (window_ids[index] == 0)
+        {
+            return REACH_INVALID_ARGUMENT;
+        }
+    }
+    reach_app_control_window_request request;
+    request.action = REACH_WINDOW_CONTROL_MEASURE;
+    request.windows.assign(window_ids, window_ids + count);
     return reach_app_control_enqueue_window(service, std::move(request), out_request_id);
 }
 
@@ -834,7 +870,8 @@ reach_result reach_app_control_schedule_restack(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if ((request->flags & ~REACH_WINDOW_RESTACK_RESTORE_TOP) != 0)
+    if ((request->flags & ~(REACH_WINDOW_RESTACK_RESTORE_TOP | REACH_WINDOW_RESTACK_KEEP_FOCUS)) !=
+        0)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -940,19 +977,20 @@ reach_result reach_app_control_window_frame_bounds(const reach_app_control *serv
                                                     out_bounds);
 }
 
-reach_result reach_app_control_move_windows(reach_app_control *service,
-                                            const reach_window_move *windows, size_t count)
+reach_result reach_app_control_stream_windows(reach_app_control *service,
+                                              const reach_window_placement *placements,
+                                              size_t count)
 {
-    if (service == nullptr || windows == nullptr || count == 0)
+    if (service == nullptr || placements == nullptr || count == 0)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.move_windows == nullptr)
+    if (service->window_manager.ops.stream_windows == nullptr)
     {
         return REACH_NOT_IMPLEMENTED;
     }
-    return service->window_manager.ops.move_windows(service->window_manager.manager, windows,
-                                                    count);
+    return service->window_manager.ops.stream_windows(service->window_manager.manager, placements,
+                                                      count);
 }
 
 int32_t reach_app_control_take_window_completion(reach_app_control *service,

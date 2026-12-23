@@ -7,7 +7,6 @@
 #include "reach/core/pinned_app.h"
 #include "reach/core/process_id.h"
 #include "reach/core/window_id.h"
-#include "reach/support/layout.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -35,13 +34,42 @@ extern "C"
         int32_t behind_desktop;
     } reach_window_snapshot;
 
-    typedef struct reach_window_move
+#define REACH_WINDOW_MAX_PLACEMENTS 32
+
+    typedef enum reach_window_placement_flag
+    {
+        REACH_WINDOW_PLACE_POSITION = 1u << 0,
+        REACH_WINDOW_PLACE_SPOT = 1u << 1,
+        REACH_WINDOW_PLACE_FREE = 1u << 2,
+        REACH_WINDOW_PLACE_MAXIMIZE = 1u << 3,
+        REACH_WINDOW_PLACE_STACK_BEHIND = 1u << 4,
+        REACH_WINDOW_PLACE_STACK_FRONT = 1u << 5,
+        REACH_WINDOW_PLACE_END = 1u << 6,
+        REACH_WINDOW_PLACE_CLEAR = 1u << 7,
+        REACH_WINDOW_PLACE_DROPPED = 1u << 8
+    } reach_window_placement_flag;
+
+    typedef struct reach_window_placement
     {
         reach_window_id window;
-        reach_point_f32 position;
-    } reach_window_move;
+        reach_window_id reference;
+        reach_rect_f32 bounds;
+        uint32_t flags;
+    } reach_window_placement;
+
+    typedef struct reach_window_placement_result
+    {
+        reach_window_id window;
+        reach_result result;
+        reach_rect_f32 frame;
+        reach_rect_f32 own_frame;
+        int32_t minimum_width;
+        int32_t minimum_height;
+        int32_t resizable;
+    } reach_window_placement_result;
 
 #define REACH_WINDOW_RESTACK_RESTORE_TOP (1u << 0)
+#define REACH_WINDOW_RESTACK_KEEP_FOCUS (1u << 1)
 
     typedef struct reach_window_restack_request
     {
@@ -58,8 +86,6 @@ extern "C"
         reach_result (*start)(reach_window_manager *manager);
         reach_result (*stop)(reach_window_manager *manager);
         reach_result (*refresh)(reach_window_manager *manager);
-        reach_result (*snap)(reach_window_manager *manager, reach_window_id window_id,
-                             reach_split_mode mode);
 
         int32_t (*game_mode_active)(const reach_window_manager *manager);
         int32_t (*needs_refresh)(const reach_window_manager *manager);
@@ -70,8 +96,14 @@ extern "C"
                                      reach_rect_f32 *out_bounds);
         reach_result (*outer_bounds)(const reach_window_manager *manager, reach_window_id window_id,
                                      reach_rect_f32 *out_bounds);
-        reach_result (*move_windows)(reach_window_manager *manager,
-                                     const reach_window_move *windows, size_t count);
+        reach_result (*stream_windows)(reach_window_manager *manager,
+                                       const reach_window_placement *placements, size_t count);
+        reach_result (*place_windows)(reach_window_manager *manager,
+                                      const reach_window_placement *placements, size_t count,
+                                      reach_window_placement_result *out_results);
+        reach_result (*measure_windows)(reach_window_manager *manager,
+                                        const reach_window_id *windows, size_t count,
+                                        reach_window_placement_result *out_results);
         int32_t (*privileged_control_available)(const reach_window_manager *manager);
         reach_result (*start_privileged_control)(reach_window_manager *manager);
         reach_result (*activate)(reach_window_manager *manager, reach_window_id window_id);

@@ -743,8 +743,15 @@ void reach_host_apply_window_control_result(reach_host *host)
     reach_window_control_completion completion = {};
     while (reach_app_control_take_window_completion(host->app_control, &completion))
     {
+        int32_t layout_request = reach_window_layout_complete(host->window_layout, &completion);
+        if (completion.action == REACH_WINDOW_CONTROL_MEASURE)
+        {
+            reach_host_request_update(host);
+            continue;
+        }
         host->dirty.z_order = 1;
-        if (completion.action == REACH_WINDOW_CONTROL_RESTACK && host->pending_restack_count > 0)
+        if (!layout_request && completion.action == REACH_WINDOW_CONTROL_RESTACK &&
+            host->pending_restack_count > 0)
         {
             --host->pending_restack_count;
         }

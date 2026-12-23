@@ -33,7 +33,8 @@ static inline int32_t reach_system_hud_is_app_message(reach_system_hud_kind kind
 
 static inline int32_t reach_system_hud_is_toast(reach_system_hud_kind kind)
 {
-    return reach_system_hud_is_app_message(kind) || kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED;
+    return reach_system_hud_is_app_message(kind) || kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED ||
+           kind == REACH_SYSTEM_HUD_LAYOUT_SAVED;
 }
 
 static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
@@ -68,11 +69,14 @@ static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
                                                                                   : removed);
 }
 
-static inline const uint16_t *reach_system_hud_screenshot_copied_message(void)
+static inline const uint16_t *reach_system_hud_fixed_message(reach_system_hud_kind kind)
 {
-    static const uint16_t message[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
-                                       't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
-    return message;
+    static const uint16_t screenshot_copied[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
+                                                 't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
+    static const uint16_t layout_saved[] = {'S', 'a', 'v', 'e', 'd', ' ', 't', 'o', ' ',    'L',
+                                            'a', 'u', 'n', 'c', 'h', 'e', 'r', ' ', 0x2192, ' ',
+                                            'L', 'a', 'y', 'o', 'u', 't', 's', 0};
+    return kind == REACH_SYSTEM_HUD_LAYOUT_SAVED ? layout_saved : screenshot_copied;
 }
 
 #endif

@@ -49,7 +49,8 @@ static inline reach_rect_motion reach_launcher_body_motion(const reach_launcher_
 static inline const uint16_t *reach_launcher_category_label(size_t category)
 {
     static const wchar_t *const labels[REACH_SEARCH_CATEGORY_COUNT] = {
-        L"All", L"Apps", L"Executables", L"Docs", L"Images", L"Video", L"Music", L"Files"};
+        L"All",   L"Apps",  L"Executables", L"Docs",   L"Images",
+        L"Video", L"Music", L"Files",       L"Layouts"};
     REACH_ASSERT(category < REACH_SEARCH_CATEGORY_COUNT);
     return reinterpret_cast<const uint16_t *>(
         labels[category < REACH_SEARCH_CATEGORY_COUNT ? category : 0]);

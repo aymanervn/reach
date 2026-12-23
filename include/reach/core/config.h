@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "reach/core/pinned_app.h"
+#include "reach/core/saved_layout.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -155,6 +156,10 @@ extern "C"
         reach_config_theme_preference windows_system_theme;
         reach_config_theme_preference windows_app_theme;
         int32_t stage_animation_ms;
+        reach_saved_layout saved_layouts[REACH_MAX_SAVED_LAYOUTS];
+        size_t saved_layout_count;
+        reach_window_place window_places[REACH_MAX_WINDOW_PLACES];
+        size_t window_place_count;
     } reach_config_snapshot;
 
 #ifdef __cplusplus

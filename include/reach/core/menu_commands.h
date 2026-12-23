@@ -37,7 +37,10 @@ extern "C"
         REACH_CONTEXT_MENU_COMMAND_CONTROL_PANEL = 304,
         REACH_CONTEXT_MENU_COMMAND_ENVIRONMENT_VARIABLES = 305,
         REACH_CONTEXT_MENU_COMMAND_SERVICES = 306,
-        REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN = 400
+        REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN = 400,
+        REACH_CONTEXT_MENU_COMMAND_SAVE_WINDOW_LAYOUT = 500,
+        REACH_CONTEXT_MENU_COMMAND_SWAP_WINDOW_SIDES = 501,
+        REACH_CONTEXT_MENU_COMMAND_SEPARATE_WINDOWS = 502
     } reach_context_menu_command;
 
     typedef struct reach_menu_window
@@ -70,6 +73,7 @@ extern "C"
         int32_t anchored;
         float pointer_x;
         float pointer_y;
+        uint32_t monitor;
         uint64_t owner_identity;
     } reach_menu_request;
 

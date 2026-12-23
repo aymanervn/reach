@@ -67,7 +67,8 @@ extern "C"
         REACH_SEARCH_CATEGORY_VIDEOS = 5,
         REACH_SEARCH_CATEGORY_MUSIC = 6,
         REACH_SEARCH_CATEGORY_FILES = 7,
-        REACH_SEARCH_CATEGORY_COUNT = 8
+        REACH_SEARCH_CATEGORY_LAYOUTS = 8,
+        REACH_SEARCH_CATEGORY_COUNT = 9
     } reach_search_category;
 
     typedef enum reach_search_location_rank

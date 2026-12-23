@@ -6,6 +6,7 @@
 
 #include "reach/core/geometry.h"
 #include "reach/core/pinned_app.h"
+#include "reach/support/layout.h"
 #include "reach/support/search_types.h"
 #include "reach/support/util.h"
 
@@ -19,13 +20,22 @@ extern "C"
     typedef enum reach_launcher_result_action_kind
     {
         REACH_LAUNCHER_RESULT_OPEN_SEARCH = 0,
-        REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND = 1
+        REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND = 1,
+        REACH_LAUNCHER_RESULT_OPEN_LAYOUT = 2
     } reach_launcher_result_action_kind;
+
+    typedef struct reach_launcher_layout_result
+    {
+        uint32_t id;
+        reach_snap_layout shape;
+        uint16_t icons[REACH_SNAP_LAYOUT_MAX_SPOTS][REACH_SEARCH_RESULT_PATH_CAPACITY];
+    } reach_launcher_layout_result;
 
     typedef union reach_launcher_result_payload
     {
         reach_search_candidate search;
         uint16_t terminal_command[REACH_MAX_SEARCH_CHARS + 1];
+        reach_launcher_layout_result layout;
     } reach_launcher_result_payload;
 
     typedef enum reach_launcher_group_kind

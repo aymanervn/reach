@@ -118,7 +118,7 @@ reach_result reach_host_toggle_main_volume_mute(reach_host *host)
     return REACH_OK;
 }
 
-reach_result reach_host_snap_foreground_window(reach_host *host, reach_split_mode mode)
+reach_result reach_host_snap_foreground_window(reach_host *host, reach_snap_side side)
 {
     if (host == nullptr)
     {
@@ -131,8 +131,7 @@ reach_result reach_host_snap_foreground_window(reach_host *host, reach_split_mod
         return REACH_OK;
     }
 
-    reach_result result =
-        reach_app_control_schedule_snap(host->app_control, foreground, mode, nullptr);
+    reach_result result = reach_window_layout_snap_side(host->window_layout, foreground, side);
     if (result == REACH_OK)
     {
         reach_host_begin_programmatic_window_manipulation(host, foreground);
@@ -232,6 +231,13 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
                    ? host->power_session.ops.sign_out(host->power_session.session)
                    : REACH_ERROR;
     default:
+    {
+        reach_feature_notification notification = {};
+        notification.kind = REACH_FEATURE_NOTIFICATION_MENU_COMMAND;
+        notification.menu_command = command;
+        reach_host_notify_registered_features(host, &notification);
+        reach_host_request_update(host);
         return REACH_OK;
+    }
     }
 }

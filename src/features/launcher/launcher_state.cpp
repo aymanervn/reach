@@ -75,6 +75,7 @@ struct reach_launcher
     int32_t shift_down;
     int32_t alt_down;
     int32_t query_restored;
+    reach_window_layout *layouts;
     reach_icon_service *icons;
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
     reach_launcher_layout pointer_layout;
@@ -189,6 +190,8 @@ static int32_t reach_launcher_row_same(const void *context, size_t slot, size_t 
         match->launcher->state.model.results[match->start + item_index];
     if (held.action != item.action)
         return 0;
+    if (item.action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT)
+        return held.payload.layout.id == item.payload.layout.id;
     if (item.action != REACH_LAUNCHER_RESULT_OPEN_SEARCH)
         return 1;
     return reach_utf16_equal(held.payload.search.path, item.payload.search.path) &&
@@ -505,6 +508,14 @@ reach_result reach_launcher_append_surface_render_commands(
     if (text_measure != nullptr)
         render.text_measure = *text_measure;
     return reach_launcher_append_render_commands(launcher, &render, out_commands);
+}
+
+void reach_launcher_attach_layouts(reach_launcher *launcher, reach_window_layout *layouts)
+{
+    if (launcher != nullptr)
+    {
+        launcher->layouts = layouts;
+    }
 }
 
 void reach_launcher_attach_icons(reach_launcher *launcher, reach_icon_service *icons)
@@ -1001,6 +1012,83 @@ reach_result reach_launcher_set_results_state(reach_launcher_state *state,
     return REACH_OK;
 }
 
+static void reach_launcher_fill_layout_row(reach_launcher_result *result,
+                                           const reach_saved_layout *layout, float y_dp)
+{
+    static const wchar_t *const names[REACH_SNAP_PRESET_COUNT] = {
+        L"Halves",  L"Wide first",  L"Wide second", L"Thirds",       L"Wide middle",
+        L"Stacked", L"One and two", L"Two and one", L"One over two", L"Quarters"};
+    *result = {};
+    size_t pos = 0;
+    for (size_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+    {
+        const reach_saved_layout_spot *item = &layout->spots[spot];
+        if (item->name[0] != 0)
+        {
+            if (pos > 0)
+                reach_launcher_append_cstr(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, &pos,
+                                           L" + ");
+            reach_launcher_append_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, &pos,
+                                        item->name, reach_strlen_utf16(item->name));
+        }
+        (void)reach_copy_utf16(result->payload.layout.icons[spot],
+                               REACH_SEARCH_RESULT_PATH_CAPACITY, item->icon_ref);
+    }
+    const reach_snap_preset preset = reach_snap_layout_nearest_preset(&layout->layout, 0);
+    if (preset < REACH_SNAP_PRESET_COUNT)
+        reach_copy_utf16(result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                         reinterpret_cast<const uint16_t *>(names[preset]));
+    result->visual_kind = REACH_SEARCH_RESULT_APP;
+    result->action = REACH_LAUNCHER_RESULT_OPEN_LAYOUT;
+    result->payload.layout.id = layout->id;
+    result->payload.layout.shape = layout->layout;
+    result->group = (uint8_t)REACH_LAUNCHER_GROUP_APPS;
+    result->y_dp = y_dp;
+}
+
+static int32_t reach_launcher_layout_matches(const reach_saved_layout *layout,
+                                             const uint16_t *query)
+{
+    for (const reach_saved_layout_spot &spot : layout->spots)
+    {
+        if (spot.name[0] != 0 &&
+            reach_search_match_name(spot.name, query) != REACH_SEARCH_MATCH_NONE)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_launcher_populate_layouts(reach_launcher_state *state,
+                                            const reach_window_layout *layouts)
+{
+    reach_launcher_model *model = &state->model;
+    (void)reach_launcher_clear_results_state(state);
+    model->categories_visible = 1;
+    size_t out = 0;
+    float y_dp = 0.0f;
+    for (int32_t matching = 1; matching >= 0; --matching)
+    {
+        for (size_t index = reach_window_layout_saved_count(layouts);
+             index > 0 && out < REACH_SEARCH_MAX_RESULTS; --index)
+        {
+            const reach_saved_layout *layout = reach_window_layout_saved_at(layouts, index - 1);
+            if (reach_launcher_layout_matches(layout, model->query) == matching)
+            {
+                reach_launcher_fill_layout_row(&model->results[out++], layout, y_dp);
+                y_dp += REACH_LAUNCHER_ROW_HEIGHT_DP;
+            }
+        }
+    }
+    model->category_empty = out == 0;
+    model->selection_none = out == 0;
+    model->result_count = out;
+    model->content_height_dp = y_dp;
+    reach_scroll_view_set_extents(&state->scroll, model->content_height_dp,
+                                  reach_launcher_viewport_height_dp(state));
+}
+
 reach_result reach_launcher_set_terminal_command_result_state(reach_launcher_state *state,
                                                               const uint16_t *command,
                                                               const uint16_t *icon_ref)
@@ -1220,7 +1308,7 @@ void reach_launcher_update_suggestion(reach_launcher *launcher)
     }
     const reach_launcher_model *model = &launcher->state.model;
     if (model->query[0] == 0 || reach_launcher_terminal_command_mode(launcher) ||
-        launcher->completion_dismissed)
+        launcher->completion_dismissed || model->category == REACH_SEARCH_CATEGORY_LAYOUTS)
     {
         launcher->suggestion_valid = 0;
         return;
@@ -1250,6 +1338,32 @@ void reach_launcher_update_suggestion(reach_launcher *launcher)
         launcher->suggestion_valid && reach_launcher_completes(&launcher->suggestion, model->query);
 }
 
+static void reach_launcher_show_layouts(reach_launcher *launcher)
+{
+    const int32_t was_attached = reach_launcher_results_attached(&launcher->state);
+    reach_launcher_populate_layouts(&launcher->state, launcher->layouts);
+    launcher->rows_generation = launcher->search_generation;
+    launcher->rows_have_files = launcher->files.ready;
+    reach_launcher_update_suggestion(launcher);
+    reach_launcher_sync_results_opacity(launcher, was_attached);
+}
+
+static int32_t reach_launcher_remove_layout(reach_launcher *launcher)
+{
+    const reach_launcher_model *model = &launcher->state.model;
+    const size_t selected = model->selected_result_index;
+    if (model->category != REACH_SEARCH_CATEGORY_LAYOUTS || selected >= model->result_count ||
+        !reach_launcher_rows_current(launcher) ||
+        reach_window_layout_remove_saved(launcher->layouts,
+                                         model->results[selected].payload.layout.id) != REACH_OK)
+    {
+        return 0;
+    }
+    reach_launcher_show_layouts(launcher);
+    (void)reach_launcher_set_selected_result_state(&launcher->state, selected);
+    return 1;
+}
+
 static int32_t reach_launcher_apply_found(reach_launcher *launcher, int32_t wait_for_files)
 {
     if (!launcher->results_open || !launcher->names.ready ||
@@ -1261,6 +1375,11 @@ static int32_t reach_launcher_apply_found(reach_launcher *launcher, int32_t wait
     if (same_query && launcher->rows_have_files == launcher->files.ready)
     {
         return 0;
+    }
+    if (launcher->state.model.category == REACH_SEARCH_CATEGORY_LAYOUTS)
+    {
+        reach_launcher_show_layouts(launcher);
+        return 1;
     }
 
     reach_launcher_model *model = &launcher->state.model;
@@ -1311,6 +1430,16 @@ static reach_result reach_launcher_submit_search(reach_launcher *launcher)
     if (launcher == nullptr || launcher->search == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
+    }
+    if (launcher->state.model.category == REACH_SEARCH_CATEGORY_LAYOUTS)
+    {
+        reach_launcher_cancel_search(launcher);
+        launcher->names.count = 0;
+        launcher->names.ready = 1;
+        launcher->files.count = 0;
+        launcher->files.ready = 1;
+        launcher->files_error = 0;
+        return REACH_OK;
     }
     uint32_t generation = ++launcher->search_generation;
     launcher->names.ready = 0;
@@ -1941,6 +2070,15 @@ static void reach_launcher_set_row_action(const reach_launcher *launcher, reach_
         reach_launcher_set_target_action(launcher, target, out);
         return;
     }
+    if (result->action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT)
+    {
+        if (reach_window_layout_open_saved(launcher->layouts, result->payload.layout.id) ==
+            REACH_OK)
+        {
+            out->kind = REACH_FEATURE_ACTION_CLOSE_SELF;
+        }
+        return;
+    }
     reach_launcher_set_candidate_action(launcher, &result->payload.search, out);
 }
 
@@ -2025,6 +2163,7 @@ static int32_t reach_launcher_select_category(reach_launcher *launcher, size_t c
     if (reach_launcher_submit_search(launcher) == REACH_OK)
     {
         launcher->files_deadline = reach_motion_now_seconds() + reach_launcher_files_grace_seconds;
+        (void)reach_launcher_apply_found(launcher, 1);
     }
     else
     {
@@ -2119,6 +2258,16 @@ static void reach_launcher_capsule_handle_event(void *capsule, const reach_ui_ev
             out->redraw = changed;
             out->relayout = changed;
             out->request_update = changed;
+            return;
+        }
+        if (event->type == REACH_UI_EVENT_TEXT_EDIT && event->id == REACH_UI_EDIT_KEY_DELETE &&
+            (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) != 0 &&
+            reach_launcher_remove_layout(launcher))
+        {
+            out->handled = 1;
+            out->redraw = 1;
+            out->relayout = 1;
+            out->request_update = 1;
             return;
         }
         reach_launcher_text_event_result text = {};

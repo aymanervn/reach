@@ -279,6 +279,62 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     reach_render_command_buffer_push(out_commands, &command);
 }
 
+static const uint64_t reach_launcher_row_group_ids = 16;
+static const float reach_launcher_layout_x_dp = 12.0f;
+static const float reach_launcher_layout_width_dp = 54.0f;
+static const float reach_launcher_layout_height_dp = 34.0f;
+static const float reach_launcher_layout_radius_dp = 5.0f;
+static const float reach_launcher_layout_icon_dp = 12.0f;
+static const float reach_launcher_layout_small_icon_dp = 9.0f;
+static const float reach_launcher_layout_text_x_dp = 80.0f;
+static const int32_t reach_launcher_layout_unit = 1000;
+
+static void reach_launcher_push_layout(const reach_launcher_render_input *input,
+                                       const reach_launcher_layout_result *layout,
+                                       const uint64_t *icon_ids, float x, float y,
+                                       reach_render_command_buffer *out)
+{
+    const float width = reach_launcher_scale(input, reach_launcher_layout_width_dp);
+    const float height = reach_launcher_scale(input, reach_launcher_layout_height_dp);
+    const float half_gap = roundf(fmaxf(1.0f, reach_launcher_scale(input, 1.0f)));
+    const reach_rect_i32 unit = {0, 0, reach_launcher_layout_unit, reach_launcher_layout_unit};
+    for (size_t spot = 0; spot < reach_snap_layout_spot_count(&layout->shape); ++spot)
+    {
+        reach_rect_i32 area = {};
+        if (reach_snap_layout_spot_rect(&layout->shape, unit, spot, &area) != REACH_OK)
+        {
+            continue;
+        }
+        const float left = x + width * (float)area.left / (float)unit.right +
+                           (area.left > unit.left ? half_gap : 0.0f);
+        const float top = y + height * (float)area.top / (float)unit.bottom +
+                          (area.top > unit.top ? half_gap : 0.0f);
+        const float right = x + width * (float)area.right / (float)unit.right -
+                            (area.right < unit.right ? half_gap : 0.0f);
+        const float bottom = y + height * (float)area.bottom / (float)unit.bottom -
+                             (area.bottom < unit.bottom ? half_gap : 0.0f);
+        reach_render_command command = {};
+        command.type = REACH_RENDER_COMMAND_RECT;
+        command.rect = {left, top, fmaxf(0.0f, right - left), fmaxf(0.0f, bottom - top)};
+        command.color = input->theme->surface.well;
+        command.radius = reach_launcher_scale(input, reach_launcher_layout_radius_dp);
+        reach_render_command_buffer_push(out, &command);
+        if (icon_ids == nullptr || icon_ids[spot] == 0)
+        {
+            continue;
+        }
+        const int32_t whole = reach_rect_i32_height(area) == reach_launcher_layout_unit;
+        const float size = reach_launcher_scale(input, whole ? reach_launcher_layout_icon_dp
+                                                             : reach_launcher_layout_small_icon_dp);
+        command = {};
+        command.type = REACH_RENDER_COMMAND_ICON;
+        command.rect = {(left + right - size) * 0.5f, (top + bottom - size) * 0.5f, size, size};
+        command.icon_id = icon_ids[spot];
+        command.color.a = 1.0f;
+        reach_render_command_buffer_push(out, &command);
+    }
+}
+
 reach_result reach_launcher_build_render_commands(const reach_launcher_render_input *input,
                                                   reach_render_command_buffer *out_commands)
 {
@@ -592,15 +648,30 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             float row_width = layout->search_result_items.width;
             int32_t selected = row.lifecycle == REACH_KEYED_ROW_LIVE &&
                                input->row_start + row.index == model->selected_result_index;
-            uint64_t row_id = UINT64_C(0x2900000000050000) + slot * 8;
+            uint64_t row_id = UINT64_C(0x2900000000050000) + slot * reach_launcher_row_group_ids;
             size_t first = out_commands->count;
 
             float icon_size = row_icon_size;
             float icon_x = row_x + row_icon_x;
             float icon_y = row_y + row_icon_y;
             uint64_t icon_id = input->row_icon_ids != nullptr ? input->row_icon_ids[slot] : 0;
+            const int32_t layout_row = row_result.action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT;
+            const float text_x = layout_row
+                                     ? reach_launcher_scale(input, reach_launcher_layout_text_x_dp)
+                                     : row_text_x;
 
-            if (icon_id != 0)
+            if (layout_row)
+            {
+                reach_launcher_push_layout(
+                    input, &row_result.payload.layout,
+                    input->row_spot_icon_ids != nullptr ? input->row_spot_icon_ids[slot] : nullptr,
+                    row_x + reach_launcher_scale(input, reach_launcher_layout_x_dp),
+                    row_y + (row_content_height -
+                             reach_launcher_scale(input, reach_launcher_layout_height_dp)) *
+                                0.5f,
+                    out_commands);
+            }
+            else if (icon_id != 0)
             {
                 command = {};
                 command.type = REACH_RENDER_COMMAND_ICON;
@@ -657,14 +728,14 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 open_caption_x = open_cap_x - open_gap - open_caption_width;
                 text_right_edge = open_caption_x - reach_launcher_scale(input, 12.0f);
             }
-            float row_text_width = fmaxf(0.0f, text_right_edge - (row_x + row_text_x));
+            float row_text_width = fmaxf(0.0f, text_right_edge - (row_x + text_x));
 
             int32_t title_weight = row_result.group == REACH_LAUNCHER_GROUP_BEST_MATCH
                                        ? REACH_TEXT_WEIGHT_DEMIBOLD
                                        : REACH_TEXT_WEIGHT_NORMAL;
             command = {};
             command.type = REACH_RENDER_COMMAND_TEXT;
-            command.rect.x = row_x + row_text_x;
+            command.rect.x = row_x + text_x;
             command.rect.y = row_y + row_title_y;
             command.rect.width = row_text_width;
             command.rect.height = row_title_height;
@@ -679,7 +750,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
 
             command = {};
             command.type = REACH_RENDER_COMMAND_TEXT;
-            command.rect.x = row_x + row_text_x;
+            command.rect.x = row_x + text_x;
             command.rect.y = row_y + row_path_y;
             command.rect.width = row_text_width;
             command.rect.height = row_path_height;
@@ -850,10 +921,17 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             };
 
             float cursor_x = border_thickness + reach_launcher_scale(input, 22.0f);
-            push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_RETURN,
-                                        L"Open folder");
-            push_footer_icon_item(cursor_x, REACH_VECTOR_ICON_SHIFT, L"Open as admin");
-            push_footer_item(cursor_x, L"Alt", L"Show paths");
+            if (model->category == REACH_SEARCH_CATEGORY_LAYOUTS)
+            {
+                push_footer_item(cursor_x, L"Shift Del", L"Remove");
+            }
+            else
+            {
+                push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_RETURN,
+                                            L"Open folder");
+                push_footer_icon_item(cursor_x, REACH_VECTOR_ICON_SHIFT, L"Open as admin");
+                push_footer_item(cursor_x, L"Alt", L"Show paths");
+            }
             push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_TAB, L"Category");
 
             const uint16_t *esc_u16 = (const uint16_t *)L"Esc";
@@ -889,12 +967,16 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             swprintf_s(empty_detail, L"Nothing in %ls matches this search",
                        reinterpret_cast<const wchar_t *>(
                            reach_launcher_category_label((size_t)model->category)));
+            const int32_t no_layouts = model->category == REACH_SEARCH_CATEGORY_LAYOUTS;
             const uint16_t *message_title = model->search_error
                                                 ? (const uint16_t *)L"Search is unavailable"
-                                                : (const uint16_t *)L"No results";
+                                            : no_layouts ? (const uint16_t *)L"No saved layouts"
+                                                         : (const uint16_t *)L"No results";
             const uint16_t *message_detail =
                 model->search_error
                     ? (const uint16_t *)L"Could not connect to retriever. Is it installed?"
+                : no_layouts
+                    ? (const uint16_t *)L"Right-click the edge between snapped windows to save one"
                     : reinterpret_cast<const uint16_t *>(empty_detail);
             size_t first = out_commands->count;
             float row_x = layout->search_result_items.x - layout->bounds.x;
@@ -979,6 +1061,20 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
             row_icon_ids[slot] = reach_icon_service_get(reach_launcher_icons(launcher), path, 32);
     }
     input.row_icon_ids = row_icon_ids;
+    uint64_t row_spot_icon_ids[REACH_LAUNCHER_ROW_CAPACITY][REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
+    for (size_t slot = 0; slot < REACH_LAUNCHER_ROW_CAPACITY; ++slot)
+    {
+        const reach_launcher_result *row = &input.row_results[slot];
+        for (size_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+        {
+            if (input.rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY &&
+                row->action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT &&
+                row->payload.layout.icons[spot][0] != 0)
+                row_spot_icon_ids[slot][spot] = reach_icon_service_get(
+                    reach_launcher_icons(launcher), row->payload.layout.icons[spot], 32);
+        }
+    }
+    input.row_spot_icon_ids = row_spot_icon_ids;
     input.dpi_scale = ctx->dpi_scale;
     input.text_alignment_leading = REACH_TEXT_ALIGNMENT_LEADING;
     input.caret_index = state->launcher_text_edit.caret;

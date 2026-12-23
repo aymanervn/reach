@@ -96,6 +96,7 @@ extern "C"
     void reach_context_menu_open_power(reach_context_menu *menu,
                                        const reach_context_menu_open_context *ctx);
 
+    uint32_t reach_context_menu_monitor(const void *capsule);
     int32_t reach_context_menu_reanchor(reach_context_menu *menu,
                                         const reach_context_menu_open_context *ctx);
     void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_index,

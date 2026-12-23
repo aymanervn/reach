@@ -27,6 +27,8 @@ Open items only.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - Display settings has no overflow policy at short window heights.
 - The Launcher window is seven times taller than what it draws.
+- The Launcher keeps a faint selection highlight on an empty tab.
+- Store app windows show the name and icon of ApplicationFrameHost in the Switcher, the Dock and the window snap fill panel.
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
 - A capsule tick's `request_update` does not keep frames running (`reach_host_apply_feature_tick_result` in `host_update.cpp`). Audit CPU animations that rely on it.
@@ -63,7 +65,7 @@ Open items only.
 - Dock and Launcher internals live in `core`.
 - Point-in-rect is implemented 14 times with three semantics; `reach_rect_equal` is redefined 4 times.
 - Clipboard owns a port directly; there is no clipboard service.
-- Open With is exempt from the dismiss-guard check (`test_every_popup_names_the_control_that_holds_it_open`), like Context Menu and Window Preview; a generic definition field for surfaces without an owning control would replace the exemptions.
+- Open With and the window snap fill panel are exempt from the dismiss-guard check (`test_every_popup_names_the_control_that_holds_it_open`), like Context Menu and Window Preview; a generic definition field for surfaces without an owning control would replace the exemptions.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
 - Idle Watch wakes every 30 s to sample input idle time (`REACH_IDLE_WATCH_POLL_MILLISECONDS` in `idle_watch.cpp`): polling without an approved exception.
 - On the UI thread: power commands and the clipboard lock during capture.

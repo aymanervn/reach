@@ -27,6 +27,8 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 
 - Animated wallpapers through Wallpaper Engine are supported
 - Split screen: WIN + arrow keys snaps the focused window, pressing again maximizes it. Works both horizontally and vertically
+- Window layouts: drag a window to a screen edge or onto the layout picker, then fill the other spots from your open windows. Snapped windows come forward together, share a draggable edge and return to their places after display changes
+- Saved layouts: right-click a shared edge to save it, then open the apps back in place from the Launcher's Layouts tab
 - Screenshots: WIN + Shift + S lets you select a region of the screen and copies it straight to the clipboard
 - Clipboard history supporting text and image previews, items slide into place when the list changes
 - Windows security updates can be searched and installed from Reach's settings app

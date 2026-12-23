@@ -14,6 +14,7 @@
 #include "reach/features/system_hud.h"
 #include "reach/features/top_bar.h"
 #include "reach/features/widgets.h"
+#include "reach/features/window_snap.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -985,7 +986,8 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
         int32_t declares_guard = runtime.links->dismiss_guard_surface < host->surface_count;
         if (definition->key == &reach_surface_key_for<reach_context_menu>() ||
             definition->key == &reach_surface_key_for<reach_open_with>() ||
-            definition->key == &reach_surface_key_for<reach_window_preview>())
+            definition->key == &reach_surface_key_for<reach_window_preview>() ||
+            definition->key == &reach_surface_key_for<reach_window_snap_fill>())
         {
             continue;
         }
@@ -1558,7 +1560,7 @@ static void test_bar_visibility_request_reconciles_idle_top_bar(void)
     bar_enter_teardown(&fixture);
 }
 
-static reach_window_move bar_push_moves[64];
+static reach_window_placement bar_push_moves[64];
 static size_t bar_push_move_count;
 
 static reach_result fake_maximized_window_at(const reach_window_manager *manager, size_t index,
@@ -1581,8 +1583,8 @@ static reach_result fake_maximized_frame_bounds(const reach_window_manager *mana
     return REACH_OK;
 }
 
-static reach_result fake_record_move_windows(reach_window_manager *manager,
-                                             const reach_window_move *windows, size_t count)
+static reach_result fake_record_stream_windows(reach_window_manager *manager,
+                                               const reach_window_placement *windows, size_t count)
 {
     (void)manager;
     for (size_t index = 0; index < count; ++index)
@@ -1602,7 +1604,7 @@ static void bar_push_setup(bar_enter_fixture *fixture)
     port.ops.window_at = fake_maximized_window_at;
     port.ops.outer_bounds = fake_trespassing_outer_bounds;
     port.ops.frame_bounds = fake_maximized_frame_bounds;
-    port.ops.move_windows = fake_record_move_windows;
+    port.ops.stream_windows = fake_record_stream_windows;
     bar_push_move_count = 0;
     bar_enter_setup_with_port(fixture, port);
 }
@@ -1640,7 +1642,7 @@ static void test_top_bar_push_moves_windows_without_overlay(void)
     expect_true(!bar_enter_hidden(&fixture), "the pushing bar reveals on hover");
     expect_true(bar_push_move_count > 0, "a hover reveal moves the window under the bar");
     expect_true(bar_push_move_count > 0 && bar_push_moves[bar_push_move_count - 1].window == 126 &&
-                    bar_push_moves[bar_push_move_count - 1].position.y > 0.0f,
+                    bar_push_moves[bar_push_move_count - 1].bounds.y > 0.0f,
                 "the pushed window ends below the top edge");
 
     bar_enter_teardown(&fixture);
@@ -1674,7 +1676,7 @@ static void test_top_bar_overlay_releases_an_active_push(void)
     bar_push_move_count = 0;
     expect_true(reach_top_bar_set_overlay(fixture.top_bar, 1) == 1, "overlay is switched on");
     expect_true(bar_push_move_count == 1 && bar_push_moves[0].window == 126 &&
-                    bar_push_moves[0].position.x == 100.0f && bar_push_moves[0].position.y == 0.0f,
+                    bar_push_moves[0].bounds.x == 100.0f && bar_push_moves[0].bounds.y == 0.0f,
                 "switching overlay on moves the pushed window back to its origin");
 
     bar_push_move_count = 0;

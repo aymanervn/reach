@@ -1,0 +1,285 @@
+#ifndef REACH_FEATURES_WINDOW_SNAP_INTERNAL_H
+#define REACH_FEATURES_WINDOW_SNAP_INTERNAL_H
+
+#include "reach/features/window_snap.h"
+
+#include "reach/features/common/presentation.h"
+#include "reach/features/common/pressable.h"
+#include "reach/features/common/scroll_view.h"
+#include "reach/features/common/selection_pill.h"
+
+enum
+{
+    REACH_WINDOW_SNAP_PICKER_COLUMNS = 5,
+    REACH_WINDOW_SNAP_PICKER_ROWS = 2,
+    REACH_WINDOW_SNAP_TILE_COUNT = 2,
+    REACH_WINDOW_SNAP_PANE_COUNT = 2
+};
+
+static const float REACH_WINDOW_SNAP_PREVIEW_RADIUS = 12.0f;
+
+enum reach_window_snap_dwell_kind
+{
+    REACH_WINDOW_SNAP_DWELL_NONE = 0,
+    REACH_WINDOW_SNAP_DWELL_FILL,
+    REACH_WINDOW_SNAP_DWELL_SIDE
+};
+
+struct reach_window_snap_dwell
+{
+    reach_window_snap_dwell_kind kind;
+    uint32_t monitor;
+    reach_snap_side side;
+    double deadline;
+    int32_t done;
+};
+
+struct reach_window_snap_drag
+{
+    int32_t active;
+    int32_t showing;
+    reach_window_manipulation last;
+    reach_point_i32 press;
+    reach_window_snap_dwell dwell;
+    int32_t has_target;
+    reach_snap_target target;
+    int32_t picked_layout;
+};
+
+struct reach_window_snap_spot_view
+{
+    reach_rect_f32 rect;
+    int32_t fits;
+    uint64_t icon_window;
+};
+
+struct reach_window_snap_picker
+{
+    reach_feature_transition transition;
+    uint32_t monitor;
+    float scale;
+    reach_rect_f32 bounds;
+    reach_snap_layout layouts[REACH_SNAP_PRESET_COUNT];
+    reach_window_snap_spot_view spots[REACH_SNAP_PRESET_COUNT][REACH_SNAP_LAYOUT_MAX_SPOTS];
+    reach_selection_pill pill;
+    reach_motion pill_opacity;
+    int32_t pill_layout;
+};
+
+struct reach_window_snap_pane
+{
+    reach_rect_motion rect;
+    reach_motion opacity;
+    int32_t shown;
+    reach_window_id window;
+    uint64_t icon;
+};
+
+struct reach_window_snap_edge_mark
+{
+    reach_rect_f32 rect;
+    int32_t limited;
+};
+
+struct reach_window_snap_edge_view
+{
+    int32_t shown;
+    uint32_t group;
+    reach_snap_edge edge;
+    float scale;
+    reach_window_layout_edge_state state;
+    int32_t at_low;
+    int32_t at_high;
+    reach_window_snap_edge_mark marks[REACH_SNAP_LAYOUT_MAX_SPOTS];
+    size_t mark_count;
+    reach_motion opacity;
+    reach_motion grow;
+    reach_motion knob;
+    reach_motion wash;
+    reach_motion detail;
+};
+
+struct reach_window_snap_edge_strip_view
+{
+    reach_snap_edge edge;
+    int32_t vertical;
+    reach_rect_f32 rect;
+};
+
+struct reach_window_snap_edges_state
+{
+    uint32_t group;
+    reach_window_id window;
+    float scale;
+    reach_rect_f32 bounds;
+    reach_window_snap_edge_strip_view strips[REACH_SNAP_LAYOUT_MAX_EDGES];
+    size_t count;
+    int32_t hovered = -1;
+    int32_t dragging;
+    int32_t captured;
+    int32_t grab;
+    reach_pressable pressable;
+};
+
+struct reach_window_snap_fill_state
+{
+    int32_t open;
+    int32_t held;
+    reach_feature_transition transition;
+    uint32_t group;
+    uint32_t spot;
+    uint32_t monitor;
+    reach_rect_i32 goal;
+    float scale;
+    reach_rect_f32 bounds;
+    reach_rect_f32 viewport;
+    reach_window_id windows[REACH_WINDOW_LAYOUT_MAX_CANDIDATES];
+    size_t count;
+    size_t columns;
+    size_t rows;
+    size_t visible_rows;
+    float card_width;
+    float card_height;
+    float gap;
+    reach_scroll_view scroll;
+    reach_selection_pill pill;
+    reach_motion pill_opacity;
+    size_t selected;
+    reach_pressable pressable;
+};
+
+struct reach_window_snap_glass_state
+{
+    int32_t open;
+    reach_rect_f32 bounds;
+    float scale;
+    reach_window_id window;
+    int32_t in_front;
+    reach_window_snap_pane panes[REACH_WINDOW_SNAP_PANE_COUNT];
+    reach_window_snap_edge_view edge;
+};
+
+enum reach_window_snap_landing_phase
+{
+    REACH_WINDOW_SNAP_LANDING_CLOSED = 0,
+    REACH_WINDOW_SNAP_LANDING_COVERING,
+    REACH_WINDOW_SNAP_LANDING_COVERED,
+    REACH_WINDOW_SNAP_LANDING_GLIDING,
+    REACH_WINDOW_SNAP_LANDING_CLEARING
+};
+
+enum reach_window_snap_landing_action
+{
+    REACH_WINDOW_SNAP_LANDING_DROP = 0,
+    REACH_WINDOW_SNAP_LANDING_CANCEL,
+    REACH_WINDOW_SNAP_LANDING_FILL
+};
+
+struct reach_window_snap_tile
+{
+    reach_window_id window;
+    uint64_t icon;
+    reach_rect_motion rect;
+    reach_motion radius;
+    reach_rect_f32 goal;
+};
+
+struct reach_window_snap_landing_state
+{
+    reach_window_snap_landing_phase phase;
+    reach_window_snap_landing_action action;
+    reach_snap_target target;
+    reach_rect_f32 bounds;
+    reach_window_snap_tile tiles[REACH_WINDOW_SNAP_TILE_COUNT];
+    size_t tile_count;
+};
+
+struct reach_window_snap
+{
+    reach_window_layout *layout;
+    reach_window_tracking *windows;
+    reach_app_control *apps;
+    reach_icon_service *icons;
+    int32_t game_mode;
+    reach_window_snap_routes routes;
+    uint32_t menu_group;
+    reach_snap_edge menu_edge;
+    reach_window_snap_drag drag;
+    reach_window_snap_picker picker;
+    reach_window_snap_glass_state glass;
+    reach_window_snap_landing_state landing;
+    reach_window_snap_edges_state edges;
+    int32_t edge_view_changed;
+    reach_window_snap_fill_state fill;
+};
+
+static inline reach_motion_spec reach_window_snap_spring(reach_motion_preset preset)
+{
+    return reach_theme_motion_preset(reach_theme_default(), preset);
+}
+
+static inline reach_rect_f32 reach_window_snap_rect(reach_rect_i32 rect)
+{
+    return {(float)rect.left, (float)rect.top, (float)reach_rect_i32_width(rect),
+            (float)reach_rect_i32_height(rect)};
+}
+
+static inline float reach_window_snap_scale(const reach_monitor_info *monitor)
+{
+    return monitor != nullptr && monitor->dpi_x > 0 ? (float)monitor->dpi_x / 96.0f : 1.0f;
+}
+
+static inline void reach_window_snap_request_redraw(reach_feature_tick_result *out)
+{
+    out->redraw = 1;
+    out->request_update = 1;
+}
+
+void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value);
+void reach_window_snap_animate_together(reach_motion *const *motions, const float *goals,
+                                        size_t count, reach_motion_preset preset, double now);
+void reach_window_snap_rect_animate(reach_rect_motion *rect, reach_rect_f32 target,
+                                    reach_motion_preset preset, double now);
+double reach_window_snap_rect_deadline(const reach_rect_motion *rect);
+reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap);
+int32_t reach_window_snap_window_frame(const reach_window_snap *snap, reach_window_id window,
+                                       reach_rect_f32 *out_frame);
+uint64_t reach_window_snap_window_icon(reach_window_snap *snap, reach_window_id window,
+                                       int32_t size_px);
+
+void reach_window_snap_picker_init(reach_window_snap_picker *picker);
+void reach_window_snap_picker_open(reach_window_snap *snap, const reach_monitor_info *monitor);
+void reach_window_snap_picker_close(reach_window_snap *snap);
+int32_t reach_window_snap_picker_hit(const reach_window_snap *snap, reach_point_i32 pointer,
+                                     reach_snap_target *out_target, int32_t *out_layout);
+void reach_window_snap_picker_select(reach_window_snap *snap, int32_t layout, uint32_t spot);
+
+void reach_window_snap_glass_show(reach_window_snap *snap,
+                                  const reach_window_layout_preview *preview);
+void reach_window_snap_glass_hide(reach_window_snap *snap);
+void reach_window_snap_glass_close(reach_window_snap *snap);
+
+int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
+                                        reach_window_snap_landing_action action,
+                                        const reach_snap_target *target, reach_window_id window,
+                                        reach_rect_i32 goal, reach_window_id other,
+                                        reach_rect_i32 other_goal);
+int32_t reach_window_snap_landing_begin_fill(reach_window_snap *snap, reach_window_id window,
+                                             reach_rect_f32 from, float radius,
+                                             reach_rect_i32 goal);
+void reach_window_snap_landing_retarget(reach_window_snap *snap);
+void reach_window_snap_landing_close(reach_window_snap *snap);
+
+void reach_window_snap_edges_close(reach_window_snap *snap);
+void reach_window_snap_edges_sync(reach_window_snap *snap);
+int32_t reach_window_snap_edge_view_visible(const reach_window_snap_edge_view *view);
+double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *view);
+reach_result reach_window_snap_edge_view_render(const reach_window_snap *snap,
+                                                const reach_theme *theme,
+                                                reach_render_command_buffer *out);
+
+void reach_window_snap_fill_init(reach_window_snap_fill_state *fill);
+void reach_window_snap_fill_release(reach_window_snap *snap);
+void reach_window_snap_fill_reset(reach_window_snap *snap);
+
+#endif

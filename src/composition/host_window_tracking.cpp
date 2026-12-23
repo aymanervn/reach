@@ -100,6 +100,7 @@ void reach_host_sync_window_manipulation(reach_host *host)
         (void)host->input_source.ops.get_window_manipulation(host->input_source.source,
                                                              &manipulation);
     }
+    const reach_window_manipulation previous = host->window_manipulation.manual;
     int32_t started =
         manipulation.active && (!host->window_manipulation.manual.active ||
                                 host->window_manipulation.manual.window != manipulation.window);
@@ -122,6 +123,45 @@ void reach_host_sync_window_manipulation(reach_host *host)
         host->window_manipulation.manual_relevant = pointer_inside;
     }
     reach_host_update_window_manipulation(host);
+    if (manipulation.active || manipulation.session != previous.session || previous.active)
+    {
+        reach_feature_notification notification = {};
+        notification.kind = REACH_FEATURE_NOTIFICATION_WINDOW_MANIPULATION;
+        notification.manipulation = manipulation;
+        reach_host_notify_registered_features(host, &notification);
+        reach_host_request_update(host);
+    }
+}
+
+void reach_host_sync_window_layout(reach_host *host)
+{
+    if (host == nullptr || host->monitors.list == nullptr || host->monitors.ops.count == nullptr ||
+        host->monitors.ops.get == nullptr)
+    {
+        return;
+    }
+    reach_monitor_info monitors[REACH_DISPLAY_MAX_MONITORS] = {};
+    size_t count = 0;
+    for (size_t index = 0; index < host->monitors.ops.count(host->monitors.list) &&
+                           count < REACH_DISPLAY_MAX_MONITORS;
+         ++index)
+    {
+        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
+        if (monitor != nullptr)
+        {
+            monitors[count++] = *monitor;
+        }
+    }
+    reach_window_layout_set_monitors(host->window_layout, monitors, count);
+    uint32_t generation = reach_window_layout_generation(host->window_layout);
+    if (generation == host->window_layout_generation)
+    {
+        return;
+    }
+    host->window_layout_generation = generation;
+    reach_feature_notification notification = {};
+    notification.kind = REACH_FEATURE_NOTIFICATION_WINDOW_LAYOUT_CHANGED;
+    reach_host_notify_registered_features(host, &notification);
 }
 
 void reach_host_begin_programmatic_window_manipulation(reach_host *host, reach_window_id window)
@@ -163,6 +203,7 @@ void reach_host_refresh_window_world(reach_host *host)
 
     int32_t open_windows_changed = 0;
     (void)reach_host_refresh_open_windows(host, &open_windows_changed);
+    reach_window_layout_refresh(host->window_layout);
     if (open_windows_changed)
     {
         reach_host_notify_windows_changed(host);
@@ -376,8 +417,12 @@ void reach_host_apply_foreground_change(reach_host *host)
             reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
         reach_host_request_update(host);
     }
-    if (foreground == reach_host_foreground_window(host) ||
-        reach_window_tracking_window_by_id(host->window_tracking, foreground) == nullptr)
+    if (reach_window_tracking_window_by_id(host->window_tracking, foreground) == nullptr)
+    {
+        return;
+    }
+    reach_window_layout_note_foreground(host->window_layout, foreground);
+    if (foreground == reach_host_foreground_window(host))
     {
         return;
     }

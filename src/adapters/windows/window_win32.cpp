@@ -34,6 +34,8 @@ struct reach_platform_window
     int input_regions_active;
     reach_platform_window_input_presentation input_presentation;
     int input_passthrough;
+    int setting_bounds;
+    int input_shape_applied;
     reach_cursor_kind cursor_kind;
     reach_rect_f32 cursor_region;
     int clip_requested;
@@ -195,6 +197,8 @@ static LPCWSTR reach_platform_window_cursor_id(reach_cursor_kind kind)
     {
     case REACH_CURSOR_RESIZE_VERTICAL:
         return IDC_SIZENS;
+    case REACH_CURSOR_RESIZE_HORIZONTAL:
+        return IDC_SIZEWE;
     case REACH_CURSOR_DEFAULT:
     default:
         return IDC_ARROW;
@@ -439,6 +443,10 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         return 0;
     case WM_DPICHANGED:
     {
+        if (window != nullptr && window->setting_bounds)
+        {
+            return 0;
+        }
         RECT *suggested = reinterpret_cast<RECT *>(lparam);
         SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
                      suggested->right - suggested->left, suggested->bottom - suggested->top,
@@ -799,9 +807,14 @@ static DWORD reach_window_ex_style(uint32_t window_flags, HWND owner)
         (window_flags & REACH_WINDOW_APPLICATION) != 0 ? WS_EX_APPWINDOW : WS_EX_TOOLWINDOW;
     style |= (window_flags & REACH_WINDOW_COMPOSITION_BACKED) != 0 ? WS_EX_NOREDIRECTIONBITMAP
                                                                    : WS_EX_LAYERED;
-    if (owner == nullptr && (window_flags & REACH_WINDOW_APPLICATION) == 0)
+    if (owner == nullptr &&
+        (window_flags & (REACH_WINDOW_APPLICATION | REACH_WINDOW_AMONG_APPS)) == 0)
     {
         style |= WS_EX_TOPMOST;
+    }
+    if ((window_flags & REACH_WINDOW_CLICK_THROUGH) != 0)
+    {
+        style |= WS_EX_LAYERED | WS_EX_TRANSPARENT;
     }
     if ((window_flags & REACH_WINDOW_ACTIVATE) == 0)
     {
@@ -932,13 +945,42 @@ static reach_result reach_platform_window_set_bounds(reach_platform_window *wind
     int width = (int)bounds.width;
     int height = (int)bounds.height;
 
+    window->setting_bounds = 1;
     BOOL ok =
         SetWindowPos(window->hwnd, nullptr, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER);
+    window->setting_bounds = 0;
     if (!ok)
     {
         return REACH_ERROR;
     }
     return reach_platform_window_apply_clip(window);
+}
+
+static reach_result reach_platform_window_apply_input_shape(reach_platform_window *window)
+{
+    HRGN shape = CreateRectRgn(0, 0, 0, 0);
+    if (shape == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    for (size_t index = 0; index < window->input_region_count; ++index)
+    {
+        const reach_rect_f32 &region = window->input_regions[index];
+        HRGN part = CreateRectRgn((int)region.x, (int)region.y, (int)(region.x + region.width),
+                                  (int)(region.y + region.height));
+        if (part != nullptr)
+        {
+            (void)CombineRgn(shape, shape, part, RGN_OR);
+            DeleteObject(part);
+        }
+    }
+    if (SetWindowRgn(window->hwnd, shape, FALSE) == 0)
+    {
+        DeleteObject(shape);
+        return REACH_ERROR;
+    }
+    window->input_shape_applied = 1;
+    return REACH_OK;
 }
 
 static reach_result reach_platform_window_set_clip_bounds(reach_platform_window *window,
@@ -1237,6 +1279,10 @@ static reach_result reach_platform_window_set_input_regions(reach_platform_windo
         return REACH_OK;
     }
 
+    int32_t shaped = (window->window_flags & REACH_WINDOW_SHAPED_BY_INPUT) != 0;
+    int32_t shape_changed =
+        shaped && (!window->input_shape_applied || window->input_region_count != region_count);
+
     if (region_count > REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS)
     {
         region_count = REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS;
@@ -1244,11 +1290,12 @@ static reach_result reach_platform_window_set_input_regions(reach_platform_windo
 
     for (size_t index = 0; index < region_count; ++index)
     {
+        shape_changed |= shaped && !reach_rect_equal(window->input_regions[index], regions[index]);
         window->input_regions[index] = regions[index];
     }
     window->input_region_count = region_count;
     window->input_regions_active = 1;
-    return REACH_OK;
+    return shape_changed ? reach_platform_window_apply_input_shape(window) : REACH_OK;
 }
 
 static void reach_platform_window_refresh_cursor(reach_platform_window *window)
@@ -1414,6 +1461,10 @@ static reach_result reach_windows_create_window(uint32_t window_flags, reach_win
     {
         delete window;
         return REACH_ERROR;
+    }
+    if ((window_flags & REACH_WINDOW_CLICK_THROUGH) != 0)
+    {
+        (void)SetLayeredWindowAttributes(window->hwnd, 0, 255, LWA_ALPHA);
     }
     if (owner == nullptr)
     {

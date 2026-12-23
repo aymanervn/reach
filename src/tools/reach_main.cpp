@@ -210,6 +210,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
              claim == REACH_OK ? "ok" : "failed");
     reach_log_info(start_line);
     reach_crash_report_begin_run();
+    if (reach_windows_snap_turn_off() != REACH_OK)
+    {
+        reach_log_error("windows snap not turned off");
+    }
 
     reach_workload_session workload("reach");
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

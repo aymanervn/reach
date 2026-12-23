@@ -22,8 +22,11 @@ reach_result reach_host_create_registered_surface_ports(reach_host *host,
         {
             owner = dependencies->desktop_host.ops.primary_surface(dependencies->desktop_host.host);
         }
+        const uint32_t window_flags =
+            spec.window_flags |
+            (spec.plane == REACH_SURFACE_PLANE_APPS ? (uint32_t)REACH_WINDOW_AMONG_APPS : 0u);
         const reach_result result = dependencies->create_surface_ports(
-            dependencies->surface_factory_user, spec.window_flags, owner, &window, &renderer);
+            dependencies->surface_factory_user, window_flags, owner, &window, &renderer);
         if (result != REACH_OK)
         {
             return result;
@@ -84,6 +87,15 @@ const reach_shadow *reach_host_surface_shadow(const reach_host *host, reach_surf
     }
 }
 
+float reach_host_surface_dpi_scale(const reach_host *host, reach_surface_id id)
+{
+    if (host != nullptr && id < host->surface_count && host->feature_runtimes[id].dpi_scale > 0.0f)
+    {
+        return host->feature_runtimes[id].dpi_scale;
+    }
+    return reach_host_layout_dpi_scale(host);
+}
+
 reach_shadow_pad reach_host_surface_shadow_pad(const reach_host *host, reach_surface_id id)
 {
     reach_shadow_pad pad = {};
@@ -92,7 +104,7 @@ reach_shadow_pad reach_host_surface_shadow_pad(const reach_host *host, reach_sur
     {
         return pad;
     }
-    return reach_theme_shadow_pad(shadow, reach_host_layout_dpi_scale(host));
+    return reach_theme_shadow_pad(shadow, reach_host_surface_dpi_scale(host, id));
 }
 
 static reach_rect_f32 reach_host_surface_window_bounds(reach_rect_f32 content, reach_shadow_pad pad)

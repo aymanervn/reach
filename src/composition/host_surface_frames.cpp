@@ -216,8 +216,8 @@ static void reach_host_fill_surface_context(reach_host *host, const reach_featur
     out->last_bounds = desc->surface->last_bounds;
     out->text_measure.context = desc->surface->renderer.backend;
     out->text_measure.measure = desc->surface->renderer.ops.measure_text;
-    out->dpi_scale = reach_host_layout_dpi_scale(host);
-    out->icon_size_px = reach_host_icon_size_px(host);
+    out->dpi_scale = reach_host_surface_dpi_scale(host, desc->definition->id);
+    out->icon_size_px = reach_host_icon_size_px_for_scale(out->dpi_scale);
     out->bounds_valid = desc->surface->bounds_valid;
     out->retained_supported =
         desc->surface->renderer.ops.retained_supported != nullptr &&
@@ -412,7 +412,9 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            reach_motion_equal(&a->presentation.center_x, &b->presentation.center_x) &&
            reach_motion_equal(&a->presentation.center_y, &b->presentation.center_y) &&
            reach_render_group_equal(&a->presentation.group, &b->presentation.group) &&
-           a->cursor_kind == b->cursor_kind && reach_rect_equal(a->cursor_region, b->cursor_region);
+           a->cursor_kind == b->cursor_kind &&
+           reach_rect_equal(a->cursor_region, b->cursor_region) &&
+           a->stack_window == b->stack_window && a->stack_in_front == b->stack_in_front;
 }
 
 static void reach_host_cache_surface_frame(reach_feature_runtime *desc,
@@ -434,13 +436,35 @@ static void reach_host_cache_surface_frame(reach_feature_runtime *desc,
     desc->frame_context_valid = 1;
 }
 
+static void reach_host_resolve_surface_monitor(const reach_host *host, reach_feature_runtime *desc,
+                                               reach_host_frame_context *ctx)
+{
+    const uint32_t id = desc->definition->surface_ops->monitor != nullptr
+                            ? desc->definition->surface_ops->monitor(desc->capsule)
+                            : 0;
+    desc->dpi_scale = reach_host_layout_dpi_scale(host);
+    const size_t count = id != 0 ? host->monitors.ops.count(host->monitors.list) : 0;
+    for (size_t index = 0; index < count; ++index)
+    {
+        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
+        if (monitor != nullptr && monitor->id == id)
+        {
+            ctx->monitor_bounds = {(float)monitor->bounds.left, (float)monitor->bounds.top,
+                                   (float)(monitor->bounds.right - monitor->bounds.left),
+                                   (float)(monitor->bounds.bottom - monitor->bounds.top)};
+            desc->dpi_scale = reach_host_monitor_dpi_scale(monitor);
+            return;
+        }
+    }
+}
+
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *desc,
-                                                 const reach_host_frame_context *ctx)
+                                                 const reach_host_frame_context *primary)
 {
     REACH_ASSERT(host != nullptr);
     REACH_ASSERT(desc != nullptr);
-    REACH_ASSERT(ctx != nullptr);
-    if (host == nullptr || desc == nullptr || ctx == nullptr || desc->definition == nullptr ||
+    REACH_ASSERT(primary != nullptr);
+    if (host == nullptr || desc == nullptr || primary == nullptr || desc->definition == nullptr ||
         desc->surface == nullptr || desc->surface->window.ops.set_bounds == nullptr)
     {
         return REACH_OK;
@@ -453,6 +477,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     {
         return REACH_ERROR;
     }
+
+    reach_host_frame_context resolved = *primary;
+    reach_host_resolve_surface_monitor(host, desc, &resolved);
+    const reach_host_frame_context *ctx = &resolved;
 
     int32_t capsule_needs_frame = reach_host_surface_needs_frame(desc);
     int32_t needs_frame = capsule_needs_frame || desc->surface->fallback_animation_active;
