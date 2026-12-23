@@ -57,6 +57,7 @@ struct reach_window_snap_pane
     reach_rect_motion rect;
     reach_motion opacity;
     int32_t shown;
+    int32_t square;
     reach_window_id window;
     uint64_t icon;
 };

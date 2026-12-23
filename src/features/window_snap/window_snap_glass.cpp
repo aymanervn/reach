@@ -31,6 +31,7 @@ static void reach_window_snap_pane_show(reach_window_snap *snap, reach_window_sn
         reach_motion_set(&pane->opacity, 0.0f);
     }
     pane->shown = 1;
+    pane->square = 0;
     pane->window = from;
     reach_window_snap_rect_animate(
         &pane->rect, reach_window_snap_glass_local(snap, reach_window_snap_rect(target)),
@@ -126,6 +127,7 @@ void reach_window_snap_glass_cover_landing(reach_window_snap *snap)
         if (index < landing->tile_count)
         {
             pane->shown = 1;
+            pane->square = 1;
             pane->window = landing->tiles[index].window;
             reach_window_snap_rect_set(&pane->rect, landing->tiles[index].goal);
             reach_motion_set(&pane->opacity, 1.0f);
@@ -240,9 +242,9 @@ static reach_result reach_window_snap_pane_render(reach_window_snap *snap,
     if (result == REACH_OK)
     {
         result = reach_ui_motion_background_render(
-            out, &pane->rect, REACH_WINDOW_SNAP_PREVIEW_RADIUS * scale,
-            reach_theme_border_thickness(theme, scale), theme->surface.base, theme->border, nullptr,
-            scale, group.id + 1, group.id, theme->glass);
+            out, &pane->rect, pane->square ? 0.0f : REACH_WINDOW_SNAP_PREVIEW_RADIUS * scale,
+            pane->square ? 0.0f : reach_theme_border_thickness(theme, scale), theme->surface.base,
+            theme->border, nullptr, scale, group.id + 1, group.id, theme->glass);
     }
     const uint64_t icon_id =
         index > 0 ? reach_window_snap_window_icon(snap, pane->window, ctx->icon_size_px) : 0;

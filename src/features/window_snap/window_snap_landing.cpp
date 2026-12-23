@@ -303,8 +303,8 @@ reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
         reach_rect_motion cover = {};
         reach_window_snap_rect_set(&cover, landing->tiles[0].goal);
         result = reach_ui_motion_background_render(
-            out, &cover, 0.0f, 0.0f, ctx->theme->surface.raised, ctx->theme->border, nullptr, 1.0f,
-            REACH_WINDOW_SNAP_LANDING_GROUP_COVER, 0, {});
+            out, &cover, 0.0f, 0.0f, ctx->theme->surface.base, ctx->theme->border, nullptr, 1.0f,
+            REACH_WINDOW_SNAP_LANDING_GROUP_COVER, 0, ctx->theme->glass);
     }
     else if (snap->glass.open)
     {
