@@ -1248,6 +1248,15 @@ reach_configure_windows(reach_frame_wait_tests)
 target_compile_features(reach_frame_wait_tests PRIVATE cxx_std_17)
 target_link_libraries(reach_frame_wait_tests PRIVATE reach_windows_adapters)
 
+add_executable(reach_window_raise_tests tests/window_raise_tests.cpp)
+reach_configure_common(reach_window_raise_tests)
+reach_configure_windows(reach_window_raise_tests)
+target_compile_features(reach_window_raise_tests PRIVATE cxx_std_17)
+target_include_directories(reach_window_raise_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/adapters/windows
+)
+target_link_libraries(reach_window_raise_tests PRIVATE reach_windows_adapters)
+
 add_executable(reach_loader_tests
     tests/loader_tests.cpp
 )
@@ -1402,6 +1411,8 @@ target_compile_features(reach_system_controls_network_tests PRIVATE
     add_test(NAME reach_bar_visibility_tests COMMAND reach_bar_visibility_tests)
     add_test(NAME reach_frame_clock_tests COMMAND reach_frame_clock_tests)
     add_test(NAME reach_frame_wait_tests COMMAND reach_frame_wait_tests)
+    add_test(NAME reach_window_raise_tests COMMAND reach_window_raise_tests)
+    set_tests_properties(reach_window_raise_tests PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     add_test(NAME reach_loader_tests COMMAND reach_loader_tests)
     add_test(NAME reach_window_tracking_tests COMMAND reach_window_tracking_tests)
     add_test(NAME reach_window_query_tests COMMAND reach_window_query_tests)
