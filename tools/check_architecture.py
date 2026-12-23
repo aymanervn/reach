@@ -18,7 +18,11 @@ GREEN = "\033[32m"
 YELLOW = "\033[33m"
 RESET = "\033[0m"
 
-INCLUDE_RE = re.compile(r'^\s*#\s*include\s+([<"])([^>"]+)[>"]', re.MULTILINE)
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
+
+UNREADABLE_INCLUDE_RE = re.compile(
+    r'^\s*#\s*(?:include\s*[^\s<"]|include_next\b|import\b).*$', re.MULTILINE
+)
 
 TARGET_LINK_LIBRARIES_RE = re.compile(
     r"target_link_libraries\s*\(\s*([A-Za-z0-9_:\-\.]+)\s+(.+?)\)",
@@ -46,8 +50,6 @@ ALLOWED_SRC_LAYER_DIRS = {
     "tools",
     "apps",
 
-    "app",
-    "shell",
     "support",
 }
 
@@ -63,9 +65,7 @@ ALLOWED_INCLUDE_LAYER_DIRS = {
     "tools",
     "apps",
 
-    "app",
     "platform",
-    "shell",
     "support",
 }
 
@@ -85,8 +85,6 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
 
-        "shell",
-        "app",
         "platform",
         "support",
     },
@@ -99,8 +97,6 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
 
-        "app",
-        "shell",
         "platform",
         "support",
     },
@@ -117,25 +113,10 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
     },
 
     "support": set(),
-    "shell": {"features", "services", "ports", "protocol", "core", "support"},
-    "app": {
-        "composition",
-        "shell",
-        "features",
-        "services",
-        "ports",
-        "protocol",
-        "core",
-        "support",
-        "platform",
-        "adapters",
-    },
     "platform": {"ports", "protocol", "core", "support"},
     "tests": {
         "composition",
-        "app",
         "apps",
-        "shell",
         "features",
         "services",
         "ports",
@@ -147,14 +128,19 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
     },
 }
 
-INNER_LAYERS = {"support", "core", "protocol", "ports", "services", "features"}
+INNER_LAYERS = {
+    "support",
+    "core",
+    "protocol",
+    "ports",
+    "services",
+    "features",
+    "composition",
+}
 OUTER_LAYERS = {
-    "app",
     "apps",
     "platform",
-    "shell",
     "adapters",
-    "composition",
     "tools",
     "tests",
 }
@@ -164,7 +150,6 @@ EXACT_TARGET_LAYERS = {
     "reach_support": "support",
     "reach_core": "core",
     "reach_features": "features",
-    "reach_shell": "shell",
     "reach_windows_adapters": "adapters",
     "reach_composition": "composition",
     "reach": "tools",
@@ -172,7 +157,6 @@ EXACT_TARGET_LAYERS = {
     "reach_settings_feature": "apps",
     "reach_settings_feature_tests": "tests",
     "reachctl": "tools",
-    "reach_elevation_helper": "tools",
     "reach_tray_probe": "tools",
 }
 
@@ -205,8 +189,6 @@ TARGET_LAYER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         ),
         "features",
     ),
-    (re.compile(r"(^|::|_|-)(shell)(_|-|$)", re.IGNORECASE), "shell"),
-    (re.compile(r"(^|::|_|-)(app|application)(_|-|$)", re.IGNORECASE), "app"),
     (
         re.compile(
             r"(^|::|_|-)(adapter|adapters|gateway|gateways|presenter|presenters|controller|controllers)(_|-|$)",
@@ -224,20 +206,39 @@ TARGET_LAYER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^|::|_|-)(test|tests|testing)(_|-|$)", re.IGNORECASE), "tests"),
 ]
 
-WINDOWS_HEADER_NAMES = {
-    "windows.h",
-    "dwrite.h",
-    "d2d1.h",
-    "d3d11.h",
-    "dcomp.h",
-    "dxgi.h",
-    "dwmapi.h",
-    "shlwapi.h",
-    "shlobj.h",
-    "shobjidl.h",
-    "shellapi.h",
-    "wincodec.h",
-    "wrl.h",
+INNER_LAYER_SYSTEM_HEADERS = {
+    "algorithm",
+    "array",
+    "assert.h",
+    "atomic",
+    "chrono",
+    "cmath",
+    "condition_variable",
+    "cstddef",
+    "cstdlib",
+    "cstring",
+    "cwchar",
+    "deque",
+    "filesystem",
+    "float.h",
+    "fstream",
+    "initializer_list",
+    "iterator",
+    "limits",
+    "math.h",
+    "memory",
+    "mutex",
+    "new",
+    "stddef.h",
+    "stdint.h",
+    "stdio.h",
+    "string",
+    "string.h",
+    "thread",
+    "time.h",
+    "utility",
+    "vector",
+    "wchar.h",
 }
 
 WINDOWS_TOKEN_PATTERNS = [
@@ -260,7 +261,18 @@ WINDOWS_TOKEN_PATTERNS = [
     r"\bUnhookWindowsHookEx\b",
     r"\bWindowFromPoint\b",
     r"\bPathFindFileNameW\b",
+    r"\b__declspec\b",
+    r"\b_{1,2}(?:stdcall|cdecl|fastcall|vectorcall|thiscall)\b",
+    r"\b(?:WINAPI|WINAPIV|APIENTRY|CALLBACK|STDMETHODCALLTYPE)\b",
+    r"#\s*pragma\s+comment\b",
+    r"\b__pragma\b",
 ]
+
+STRING_OR_CHAR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'')
+
+NATIVE_CALL_RE = re.compile(r"\b(?=\w*[A-Z])(?=\w*[a-z])(?!reach_)[A-Za-z_]\w*(?=\s*\()")
+
+TEMPLATE_PARAMETER_RE = re.compile(r"\b(?:typename|class)\s+(\w+)|\(\s*\*\s*(\w+)\s*\)\s*\(")
 
 PUBLIC_INNER_FORBIDDEN_TOKEN_PATTERNS: dict[str, list[str]] = {
     "support": [
@@ -325,18 +337,6 @@ PUBLIC_INNER_FORBIDDEN_TOKEN_PATTERNS: dict[str, list[str]] = {
         r"\bWindow\w*\b",
         r"\bWidget\w*\b",
     ],
-    "shell": [
-        r"\bRepositoryImpl\b",
-        r"\bGatewayImpl\b",
-        r"\bSql\w*\b",
-        r"\bDatabase\b",
-        r"\bDbConnection\b",
-        r"\bHttpClient\b",
-        r"\bWin32\b",
-        r"\bWindows\b",
-        r"\bWindow\w*\b",
-        r"\bWidget\w*\b",
-    ],
 }
 
 PUBLIC_INNER_WARNING_TOKEN_PATTERNS: dict[str, list[str]] = {
@@ -357,6 +357,22 @@ PUBLIC_INNER_FORBIDDEN_INCLUDE_PATTERNS = [
 ]
 
 INTERFEATURE_ROUTES_SEAM = "src/composition/interfeature_routes.cpp"
+
+COMPOSITION_ROOT_SEAM = "src/composition/composition_root.cpp"
+
+GRAPHICS_OWNERS = (
+    "src/adapters/windows/render_d2d/",
+    "src/adapters/windows/wallpaper_surface_win32.cpp",
+)
+
+GRAPHICS_HEADER_RE = re.compile(
+    r"(?:^|/)(?:d2d1|dwrite|dcomp|dcomptypes|windows\.ui\.composition)[\w.]*$", re.IGNORECASE
+)
+
+GRAPHICS_TOKEN_RE = re.compile(
+    r"\b(?:ID2D1|D2D1|IDWrite|DWRITE_|DWrite|IDComposition|DCOMPOSITION_|DComposition)\w*"
+    r"|\bUI::Composition\b"
+)
 
 
 FEATURE_ACTION_ENUM_RE = re.compile(r"REACH_[A-Z_]+_POINTER_ACTION_[A-Z_]+")
@@ -647,13 +663,6 @@ def validate_windows_boundary(path: Path, text: str) -> list[str]:
     if source_layer is None or source_layer in WINDOWS_ALLOWED_LAYERS:
         return violations
 
-    for include in includes_from(text):
-        include_name = include.value.replace("\\", "/").split("/")[-1].lower()
-        if include_name in WINDOWS_HEADER_NAMES:
-            violations.append(
-                f"{relative}: {source_layer} must not include Windows header {include.value}"
-            )
-
     scan_text = strip_comments(text)
     for pattern in WINDOWS_TOKEN_PATTERNS:
         if re.search(pattern, scan_text):
@@ -662,6 +671,71 @@ def validate_windows_boundary(path: Path, text: str) -> list[str]:
             )
 
     return violations
+
+def validate_inner_includes(path: Path, text: str) -> list[str]:
+    source_layer = layer_for_path(path)
+    if source_layer not in INNER_LAYERS:
+        return []
+
+    relative = rel(path)
+    violations = [
+        f"{relative}: {source_layer} must name its include directly: {match.group(0).strip()}"
+        for match in UNREADABLE_INCLUDE_RE.finditer(text)
+    ]
+    for include in includes_from(text):
+        if layer_for_include(path, include) is not None:
+            continue
+        if include.value in INNER_LAYER_SYSTEM_HEADERS:
+            continue
+        violations.append(
+            f"{relative}: {source_layer} must not include {include.value}; only Reach headers "
+            "and INNER_LAYER_SYSTEM_HEADERS are allowed outside adapters"
+        )
+    return violations
+
+def validate_inner_native_calls(path: Path, text: str) -> list[str]:
+    source_layer = layer_for_path(path)
+    if source_layer not in INNER_LAYERS:
+        return []
+
+    scan_text = STRING_OR_CHAR_RE.sub('""', strip_comments(text))
+    parameters = {
+        name for match in TEMPLATE_PARAMETER_RE.findall(scan_text) for name in match if name
+    }
+    names = sorted(set(NATIVE_CALL_RE.findall(scan_text)) - parameters)
+    return [
+        f"{rel(path)}: {source_layer} must not declare or call native function {name}; "
+        "go through a port"
+        for name in names
+    ]
+
+def validate_composition_root(path: Path, text: str) -> list[str]:
+    relative = rel(path).replace("\\", "/")
+    if layer_for_path(path) != "composition" or relative == COMPOSITION_ROOT_SEAM:
+        return []
+
+    return [
+        f"{relative}: {include.value} is allowed only in {COMPOSITION_ROOT_SEAM}; "
+        "use the port passed through reach_host_dependencies"
+        for include in includes_from(text)
+        if layer_for_include(path, include) in {"adapters", "platform"}
+    ]
+
+def validate_graphics_owners(path: Path, text: str) -> list[str]:
+    relative = rel(path).replace("\\", "/")
+    if layer_for_path(path) == "tests" or relative.startswith(GRAPHICS_OWNERS):
+        return []
+
+    found = {
+        include.value for include in includes_from(text) if GRAPHICS_HEADER_RE.search(include.value)
+    }
+    found.update(
+        GRAPHICS_TOKEN_RE.findall(STRING_OR_CHAR_RE.sub('""', strip_comments(text)))
+    )
+    return [
+        f"{relative}: {name} belongs to the renderer; draw through reach_render_backend_port"
+        for name in sorted(found)
+    ]
 
 def validate_capsule_state_encapsulation(path: Path, text: str) -> list[str]:
     """Feature capsule state is compiler-enforced const outside the feature:
@@ -1130,6 +1204,10 @@ def main() -> int:
         text = read(path)
         violations.extend(validate_imports(path, text))
         violations.extend(validate_windows_boundary(path, text))
+        violations.extend(validate_inner_includes(path, text))
+        violations.extend(validate_inner_native_calls(path, text))
+        violations.extend(validate_composition_root(path, text))
+        violations.extend(validate_graphics_owners(path, text))
         violations.extend(validate_public_inner_api(path, text))
         violations.extend(validate_capsule_state_encapsulation(path, text))
         violations.extend(
