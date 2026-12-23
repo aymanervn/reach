@@ -933,7 +933,6 @@ static void test_power_snapshot_keeps_unapplied_edits(void)
     std::unique_ptr<reach_settings_model> model(new reach_settings_model());
     reach_settings_model_init(model.get());
     std::unique_ptr<reach_config_snapshot> snapshot(new reach_config_snapshot());
-    *snapshot = {};
     snapshot->power_screen_off_minutes = 10;
     snapshot->power_sleep_minutes = 30;
     snapshot->power_sleep_wait_apps = 1;

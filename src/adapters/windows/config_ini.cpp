@@ -367,7 +367,7 @@ static reach_result reach_config_store_load(reach_config_store *store,
         return REACH_INVALID_ARGUMENT;
     }
 
-    *out_snapshot = {};
+    memset(out_snapshot, 0, sizeof(*out_snapshot));
     const wchar_t *path = reinterpret_cast<const wchar_t *>(store->path);
     GetPrivateProfileStringW(L"reach", L"version", L"",
                              reinterpret_cast<wchar_t *>(out_snapshot->version), 32, path);
