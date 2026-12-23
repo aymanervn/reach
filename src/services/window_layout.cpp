@@ -422,8 +422,7 @@ static void reach_window_layout_bring_partners(reach_window_layout *service,
             member != 0 && member != front
                 ? reach_window_tracking_window_by_id(service->windows, member)
                 : nullptr;
-        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
-            !snapshot->behind_desktop)
+        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized)
         {
             partners[count++] = member;
         }
@@ -704,9 +703,35 @@ void reach_window_layout_refresh(reach_window_layout *service)
     }
 }
 
+static int32_t reach_window_layout_partner_behind_desktop(const reach_window_layout *service,
+                                                          const reach_window_layout_group *group,
+                                                          reach_window_id window)
+{
+    for (reach_window_id member : group->members)
+    {
+        const reach_window_snapshot *snapshot =
+            member != 0 && member != window
+                ? reach_window_tracking_window_by_id(service->windows, member)
+                : nullptr;
+        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
+            snapshot->behind_desktop)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void reach_window_layout_note_foreground(reach_window_layout *service, reach_window_id window)
 {
-    if (service == nullptr || window == service->foreground)
+    if (service == nullptr)
+    {
+        return;
+    }
+    reach_window_layout_entry *entry = reach_window_layout_find_member(service, window, nullptr);
+    const int32_t partner_hidden = entry != nullptr && reach_window_layout_partner_behind_desktop(
+                                                           service, &entry->group, window);
+    if (window == service->foreground && !partner_hidden)
     {
         return;
     }
@@ -715,8 +740,7 @@ void reach_window_layout_note_foreground(reach_window_layout *service, reach_win
     uint32_t previous_group = previous != nullptr ? previous->group.id : 0;
     service->foreground = window;
     reach_window_layout_changed(service);
-    reach_window_layout_entry *entry = reach_window_layout_find_member(service, window, nullptr);
-    if (entry == nullptr || entry->group.id == previous_group)
+    if (entry == nullptr || (entry->group.id == previous_group && !partner_hidden))
     {
         return;
     }
