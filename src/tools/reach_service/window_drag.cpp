@@ -43,6 +43,9 @@ struct reach_drag_state
     int32_t relevant;
     int32_t classified;
     int32_t loosening;
+    int32_t ending_move;
+    RECT held;
+    POINT held_at;
     int32_t carried;
     POINT carry_grab;
     LONG carry_limit;
@@ -415,7 +418,12 @@ static void CALLBACK reach_drag_restart_missed(HWND hwnd, UINT message, UINT_PTR
     (void)time;
     (void)KillTimer(nullptr, timer);
     g_restart_timer = 0;
-    if (g_drag.loosening)
+    if (g_drag.ending_move)
+    {
+        g_drag.ending_move = 0;
+        g_drag.loosening = 0;
+    }
+    else if (g_drag.loosening)
     {
         g_drag.loosening = 0;
         reach_drag_finish(0);
@@ -494,12 +502,17 @@ static int32_t reach_drag_take_over(HWND hwnd, const RECT *window, const RECT *f
     return 1;
 }
 
-static void reach_drag_ask_to_move(HWND hwnd, POINT pointer)
+static void reach_drag_start_restart_timer(void)
 {
     if (g_restart_timer == 0)
     {
         g_restart_timer = SetTimer(nullptr, 0, REACH_DRAG_RESTART_MS, reach_drag_restart_missed);
     }
+}
+
+static void reach_drag_ask_to_move(HWND hwnd, POINT pointer)
+{
+    reach_drag_start_restart_timer();
     (void)PostMessageW(hwnd, WM_SYSCOMMAND, REACH_DRAG_MOVE_COMMAND,
                        MAKELPARAM(pointer.x, pointer.y));
 }
@@ -526,28 +539,55 @@ static void reach_drag_loosen(HWND hwnd, const RECT *held, POINT pointer)
     {
         return;
     }
+    g_drag.loosening = 1;
+    g_drag.ending_move = 1;
+    g_drag.held = *held;
+    g_drag.held_at = pointer;
+    reach_drag_start_restart_timer();
     DWORD_PTR ignored = 0;
     if (SendMessageTimeoutW(hwnd, WM_CANCELMODE, 0, 0, SMTO_ABORTIFHUNG, REACH_DRAG_ASK_MS,
-                            &ignored) == 0)
+                            &ignored) == 0 &&
+        g_drag.ending_move)
     {
-        return;
+        g_drag.loosening = 0;
+        g_drag.ending_move = 0;
+        reach_drag_stop_restart_timer();
     }
-    g_drag.own = own;
-    g_drag.has_own = 1;
-    reach_window_placement_clear(hwnd);
-    RECT target = reach_drag_rect_under_pointer(hwnd, held, own, pointer, pointer);
-    const DPI_AWARENESS_CONTEXT scale = reach_window_placement_enter_app_scale(hwnd, &target);
-    (void)SetWindowPos(hwnd, nullptr, target.left, target.top, target.right - target.left,
-                       target.bottom - target.top, SWP_NOZORDER | SWP_NOACTIVATE);
-    reach_window_placement_leave_app_scale(scale);
-    if (reach_window_is_store_frame(hwnd))
+}
+
+static void reach_drag_finish_loosening(void)
+{
+    HWND hwnd = g_drag.window;
+    RECT own = {};
+    POINT pointer = {};
+    (void)GetCursorPos(&pointer);
+    g_drag.ending_move = 0;
+    reach_drag_stop_restart_timer();
+    if (reach_window_placement_own_rect(hwnd, &own))
     {
-        g_drag.loosening = 1;
+        g_drag.own = own;
+        g_drag.has_own = 1;
+        reach_window_placement_clear(hwnd);
+        RECT target =
+            reach_drag_rect_under_pointer(hwnd, &g_drag.held, own, g_drag.held_at, pointer);
+        const DPI_AWARENESS_CONTEXT scale = reach_window_placement_enter_app_scale(hwnd, &target);
+        (void)SetWindowPos(hwnd, nullptr, target.left, target.top, target.right - target.left,
+                           target.bottom - target.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        reach_window_placement_leave_app_scale(scale);
+    }
+    if (!reach_drag_primary_button_down())
+    {
+        g_drag.loosening = 0;
+        reach_drag_finish(0);
+    }
+    else if (reach_window_is_store_frame(hwnd))
+    {
         reach_drag_carry(hwnd, pointer);
-        return;
     }
-    g_drag.loosening = 1;
-    reach_drag_ask_to_move(hwnd, pointer);
+    else
+    {
+        reach_drag_ask_to_move(hwnd, pointer);
+    }
 }
 
 static void reach_drag_update(void)
@@ -667,6 +707,11 @@ int32_t reach_window_drag_handle_event(HWND hwnd, DWORD event)
     {
         if (g_drag.carried)
         {
+            return 1;
+        }
+        if (g_drag.ending_move)
+        {
+            reach_drag_finish_loosening();
             return 1;
         }
         if (g_drag.loosening && reach_drag_primary_button_down())
