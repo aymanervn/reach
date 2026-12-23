@@ -948,10 +948,14 @@ static HRESULT wuc_properties(reach_render_backend *backend, IInspectable *inspe
                               unsigned mask = 31)
 {
     reach_workload_add(REACH_WORKLOAD_PROPERTY_SUBMISSIONS, 1);
+    if (mask & 3)
+        mask |= 3;
+    if (mask & 24)
+        mask |= 24;
     reach_motion opacity = reach_render_unit_motion(&group.opacity);
     ComPtr<IVisual> visual;
     HRESULT hr = inspectable->QueryInterface(IID_PPV_ARGS(&visual));
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) && (mask & 3))
     {
         hr = visual->put_Offset({base_x + scalar_value(backend, group.x, 0.0f),
                                  base_y + scalar_value(backend, group.y, 0.0f), 0.0f});
