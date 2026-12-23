@@ -6,6 +6,7 @@
 #include "reach/core/geometry.h"
 #include "reach/core/pinned_app.h"
 #include "reach/core/process_id.h"
+#include "reach/core/theme.h"
 #include "reach/core/window_id.h"
 #include "reach/support/util.h"
 
@@ -46,7 +47,8 @@ extern "C"
         REACH_WINDOW_PLACE_STACK_FRONT = 1u << 5,
         REACH_WINDOW_PLACE_END = 1u << 6,
         REACH_WINDOW_PLACE_CLEAR = 1u << 7,
-        REACH_WINDOW_PLACE_DROPPED = 1u << 8
+        REACH_WINDOW_PLACE_DROPPED = 1u << 8,
+        REACH_WINDOW_PLACE_EDGE_COLOR = 1u << 9
     } reach_window_placement_flag;
 
     typedef struct reach_window_placement
@@ -55,6 +57,7 @@ extern "C"
         reach_window_id reference;
         reach_rect_f32 bounds;
         uint32_t flags;
+        reach_color edge_color;
     } reach_window_placement;
 
     typedef struct reach_window_placement_result

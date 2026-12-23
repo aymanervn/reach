@@ -109,6 +109,7 @@ struct reach_window_layout
     std::vector<reach_window_layout_arrival> arrivals;
     uint32_t next_batch = 1;
     int32_t known_ready = 0;
+    reach_color edge_color = {};
 };
 
 void reach_window_layout_changed(reach_window_layout *service);

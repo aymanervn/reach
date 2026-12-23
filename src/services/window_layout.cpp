@@ -377,6 +377,7 @@ static int32_t reach_window_layout_spot_placement(const reach_window_layout *ser
     out->window = group->members[spot];
     out->bounds = reach_window_layout_rect_f32(bounds);
     out->flags = REACH_WINDOW_PLACE_SPOT;
+    out->edge_color = service->edge_color;
     return 1;
 }
 
@@ -561,6 +562,30 @@ static int32_t reach_window_layout_same_monitors(const std::vector<reach_monitor
         }
     }
     return 1;
+}
+
+void reach_window_layout_set_edge_color(reach_window_layout *service, reach_color color)
+{
+    if (service == nullptr)
+    {
+        return;
+    }
+    service->edge_color = color;
+    for (const reach_window_layout_entry &entry : service->groups)
+    {
+        reach_window_placement placements[REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
+        size_t count = 0;
+        for (reach_window_id member : entry.group.members)
+        {
+            if (member != 0)
+            {
+                placements[count].window = member;
+                placements[count].flags = REACH_WINDOW_PLACE_EDGE_COLOR;
+                placements[count++].edge_color = color;
+            }
+        }
+        (void)reach_app_control_stream_windows(service->apps, placements, count);
+    }
 }
 
 void reach_window_layout_set_monitors(reach_window_layout *service,

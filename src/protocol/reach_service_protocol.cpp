@@ -2,7 +2,7 @@
 
 uint32_t reach_service_protocol_version(void)
 {
-    return 20;
+    return 21;
 }
 
 int32_t reach_service_command_valid(uint32_t command)
@@ -30,7 +30,7 @@ int32_t reach_service_placement_valid(const reach_service_window_placement *plac
     }
     uint32_t kind =
         placement->flags & (REACH_SERVICE_PLACE_WINDOW_KINDS | REACH_SERVICE_PLACE_STACK_KINDS |
-                            REACH_SERVICE_PLACE_CLEAR);
+                            REACH_SERVICE_PLACE_CLEAR | REACH_SERVICE_PLACE_EDGE_COLOR);
     if (kind == 0 || (kind & (kind - 1)) != 0 ||
         (placement->flags & ~(kind | REACH_SERVICE_PLACE_END | REACH_SERVICE_PLACE_DROPPED)) != 0)
     {

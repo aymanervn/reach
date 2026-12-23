@@ -84,6 +84,7 @@ extern "C"
 
     void reach_window_layout_set_monitors(reach_window_layout *service,
                                           const reach_monitor_info *monitors, size_t count);
+    void reach_window_layout_set_edge_color(reach_window_layout *service, reach_color color);
     const reach_monitor_info *reach_window_layout_monitor(const reach_window_layout *service,
                                                           uint32_t id);
     const reach_monitor_info *reach_window_layout_monitor_at(const reach_window_layout *service,

@@ -42,6 +42,7 @@ enum reach_service_placement_flag : uint32_t
     REACH_SERVICE_PLACE_END = 1u << 6,
     REACH_SERVICE_PLACE_CLEAR = 1u << 7,
     REACH_SERVICE_PLACE_DROPPED = 1u << 8,
+    REACH_SERVICE_PLACE_EDGE_COLOR = 1u << 9,
 };
 
 static const uint32_t REACH_SERVICE_PLACE_WINDOW_KINDS =
@@ -98,7 +99,7 @@ struct reach_service_window_placement
     int32_t width;
     int32_t height;
     uint32_t flags;
-    uint32_t reserved;
+    uint32_t edge_color;
 };
 
 struct reach_service_placement_result

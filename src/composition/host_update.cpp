@@ -434,6 +434,7 @@ void reach_host_set_theme(reach_host *host, reach_theme_mode mode, const reach_a
     host->theme_storage = resolved;
     host->theme = &host->theme_storage;
     ++host->theme_revision;
+    reach_window_layout_set_edge_color(host->window_layout, host->theme->surface.base);
     host->dirty.layout = 1;
     host->dirty.render = 1;
 }

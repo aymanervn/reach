@@ -821,7 +821,8 @@ static_assert((uint32_t)REACH_WINDOW_PLACE_POSITION == REACH_SERVICE_PLACE_POSIT
                   (uint32_t)REACH_WINDOW_PLACE_STACK_FRONT == REACH_SERVICE_PLACE_STACK_FRONT &&
                   (uint32_t)REACH_WINDOW_PLACE_END == REACH_SERVICE_PLACE_END &&
                   (uint32_t)REACH_WINDOW_PLACE_CLEAR == REACH_SERVICE_PLACE_CLEAR &&
-                  (uint32_t)REACH_WINDOW_PLACE_DROPPED == REACH_SERVICE_PLACE_DROPPED,
+                  (uint32_t)REACH_WINDOW_PLACE_DROPPED == REACH_SERVICE_PLACE_DROPPED &&
+                  (uint32_t)REACH_WINDOW_PLACE_EDGE_COLOR == REACH_SERVICE_PLACE_EDGE_COLOR,
               "window placement flags match the service protocol");
 static_assert(REACH_WINDOW_MAX_PLACEMENTS == REACH_SERVICE_MAX_PLACEMENTS,
               "window placement capacity matches the service protocol");
@@ -837,6 +838,9 @@ reach_window_manager_service_placement(const reach_window_placement *placement)
     out.width = static_cast<int32_t>(placement->bounds.width);
     out.height = static_cast<int32_t>(placement->bounds.height);
     out.flags = placement->flags;
+    out.edge_color = RGB(static_cast<BYTE>(placement->edge_color.r * 255.0f + 0.5f),
+                         static_cast<BYTE>(placement->edge_color.g * 255.0f + 0.5f),
+                         static_cast<BYTE>(placement->edge_color.b * 255.0f + 0.5f));
     return out;
 }
 

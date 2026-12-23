@@ -14,6 +14,8 @@ static const DWORD REACH_PLACEMENT_STREAM_MS = 100;
 static const DWORD REACH_PLACEMENT_OWNED_MS = 1000;
 static const DWORD REACH_PLACEMENT_MEASURE_MS = 50;
 static const DWORD REACH_DWMA_CORNER_PREFERENCE = 33;
+static const DWORD REACH_DWMA_BORDER_COLOR = 34;
+static const DWORD REACH_DWM_BORDER_DEFAULT = 0xFFFFFFFF;
 static const DWORD REACH_DWM_CORNER_DEFAULT = 0;
 static const DWORD REACH_DWM_CORNER_SQUARE = 1;
 static const LONG REACH_PLACEMENT_MAX_BORDER = 64;
@@ -188,10 +190,10 @@ static int32_t reach_placement_normal_rect(HWND hwnd, RECT *out_rect)
     return 1;
 }
 
-static void reach_placement_set_corners(HWND hwnd, DWORD preference)
+static void reach_placement_set_edges(HWND hwnd, DWORD corners, DWORD color)
 {
-    (void)DwmSetWindowAttribute(hwnd, REACH_DWMA_CORNER_PREFERENCE, &preference,
-                                sizeof(preference));
+    (void)DwmSetWindowAttribute(hwnd, REACH_DWMA_CORNER_PREFERENCE, &corners, sizeof(corners));
+    (void)DwmSetWindowAttribute(hwnd, REACH_DWMA_BORDER_COLOR, &color, sizeof(color));
 }
 
 int32_t reach_window_placement_in_spot(HWND hwnd)
@@ -282,7 +284,7 @@ void reach_window_placement_clear(HWND hwnd)
     ReleaseSRWLockExclusive(&g_own_lock);
     if (removed && IsWindow(hwnd))
     {
-        reach_placement_set_corners(hwnd, REACH_DWM_CORNER_DEFAULT);
+        reach_placement_set_edges(hwnd, REACH_DWM_CORNER_DEFAULT, REACH_DWM_BORDER_DEFAULT);
     }
 }
 
@@ -616,6 +618,14 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
             reach_window_placement_clear(hwnd);
             continue;
         }
+        if ((placement->flags & REACH_SERVICE_PLACE_EDGE_COLOR) != 0)
+        {
+            if (reach_window_placement_in_spot(hwnd))
+            {
+                reach_placement_set_edges(hwnd, REACH_DWM_CORNER_SQUARE, placement->edge_color);
+            }
+            continue;
+        }
         if ((placement->flags & REACH_SERVICE_PLACE_POSITION) != 0)
         {
             if (end)
@@ -791,7 +801,7 @@ static void reach_placement_prepare_step(reach_placement_step *step)
     if ((placement->flags & REACH_SERVICE_PLACE_SPOT) != 0)
     {
         reach_placement_remember_own(hwnd);
-        reach_placement_set_corners(hwnd, REACH_DWM_CORNER_SQUARE);
+        reach_placement_set_edges(hwnd, REACH_DWM_CORNER_SQUARE, placement->edge_color);
     }
     else if ((placement->flags & REACH_SERVICE_PLACE_FREE) != 0)
     {
@@ -999,7 +1009,8 @@ void reach_window_placement_stop(void)
     {
         if (IsWindow(window.hwnd))
         {
-            reach_placement_set_corners(window.hwnd, REACH_DWM_CORNER_DEFAULT);
+            reach_placement_set_edges(window.hwnd, REACH_DWM_CORNER_DEFAULT,
+                                      REACH_DWM_BORDER_DEFAULT);
         }
     }
     if (g_placing_event != nullptr)

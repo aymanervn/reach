@@ -836,6 +836,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     reach_system_status_refresh_system(host->system_status, 0);
     host->theme_storage = *reach_theme_default();
     host->theme = &host->theme_storage;
+    reach_window_layout_set_edge_color(host->window_layout, host->theme->surface.base);
 
     if (result == REACH_OK && host->monitors.list == nullptr)
     {
