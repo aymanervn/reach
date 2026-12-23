@@ -104,6 +104,42 @@ void reach_window_snap_glass_close(reach_window_snap *snap)
     snap->glass = {};
 }
 
+void reach_window_snap_glass_cover_landing(reach_window_snap *snap)
+{
+    const reach_window_snap_landing_state *landing = &snap->landing;
+    reach_window_snap_glass_state *glass = &snap->glass;
+    if (!glass->open)
+    {
+        *glass = {};
+        glass->open = 1;
+    }
+    glass->bounds = landing->bounds;
+    glass->window = landing->tiles[0].window;
+    const reach_rect_f32 goal = landing->tiles[0].goal;
+    glass->scale = reach_window_snap_scale(reach_window_layout_monitor_at(
+        snap->layout, (int32_t)(landing->bounds.x + goal.x + goal.width * 0.5f),
+        (int32_t)(landing->bounds.y + goal.y + goal.height * 0.5f)));
+    for (size_t index = 0; index < REACH_WINDOW_SNAP_PANE_COUNT; ++index)
+    {
+        reach_window_snap_pane *pane = &glass->panes[index];
+        *pane = {};
+        if (index < landing->tile_count)
+        {
+            pane->shown = 1;
+            pane->window = landing->tiles[index].window;
+            reach_window_snap_rect_set(&pane->rect, landing->tiles[index].goal);
+            reach_motion_set(&pane->opacity, 1.0f);
+        }
+    }
+}
+
+static int32_t reach_window_snap_glass_on_own_surface(const reach_window_snap *snap)
+{
+    return snap->glass.open && (snap->landing.action == REACH_WINDOW_SNAP_LANDING_FILL ||
+                                snap->landing.phase == REACH_WINDOW_SNAP_LANDING_CLOSED ||
+                                snap->landing.phase == REACH_WINDOW_SNAP_LANDING_COVERING);
+}
+
 static double reach_window_snap_glass_deadline(const reach_window_snap_glass_state *glass)
 {
     double deadline = 0.0;
@@ -149,7 +185,8 @@ static void reach_window_snap_glass_capsule_tick(void *capsule, double delta_sec
 
 static int32_t reach_window_snap_glass_capsule_is_open(const void *capsule)
 {
-    return capsule != nullptr && static_cast<const reach_window_snap *>(capsule)->glass.open;
+    return capsule != nullptr &&
+           reach_window_snap_glass_on_own_surface(static_cast<const reach_window_snap *>(capsule));
 }
 
 static void reach_window_snap_glass_capsule_geometry(const void *capsule,
@@ -159,10 +196,10 @@ static void reach_window_snap_glass_capsule_geometry(const void *capsule,
     {
         return;
     }
-    const reach_window_snap_glass_state *glass =
-        &static_cast<const reach_window_snap *>(capsule)->glass;
+    const reach_window_snap *snap = static_cast<const reach_window_snap *>(capsule);
+    const reach_window_snap_glass_state *glass = &snap->glass;
     *out = {};
-    if (!glass->open)
+    if (!reach_window_snap_glass_on_own_surface(snap))
     {
         return;
     }
@@ -242,12 +279,10 @@ static reach_result reach_window_snap_pane_render(reach_window_snap *snap,
     return result;
 }
 
-reach_result
-reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
-                                               const reach_window_snap_render_context *ctx,
-                                               reach_render_command_buffer *out)
+reach_result reach_window_snap_panes_render(reach_window_snap *snap,
+                                            const reach_window_snap_render_context *ctx,
+                                            reach_render_command_buffer *out)
 {
-    reach_render_command_buffer_clear(out);
     reach_result result = REACH_OK;
     for (size_t index = REACH_WINDOW_SNAP_PANE_COUNT; index > 0 && result == REACH_OK; --index)
     {
@@ -257,6 +292,16 @@ reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
             result = reach_window_snap_pane_render(snap, ctx, index - 1, out);
         }
     }
+    return result;
+}
+
+reach_result
+reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
+                                               const reach_window_snap_render_context *ctx,
+                                               reach_render_command_buffer *out)
+{
+    reach_render_command_buffer_clear(out);
+    reach_result result = reach_window_snap_panes_render(snap, ctx, out);
     if (result == REACH_OK && reach_window_snap_edge_view_visible(&snap->glass.edge))
     {
         result = reach_window_snap_edge_view_render(snap, ctx->theme, out);

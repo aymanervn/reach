@@ -1,10 +1,17 @@
 #include "window_snap_internal.h"
 
+#include "reach/features/common/ui_controls.h"
 #include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
 
 static const float REACH_WINDOW_SNAP_WINDOW_RADIUS = 8.0f;
+
+enum
+{
+    REACH_WINDOW_SNAP_LANDING_GROUP_TILE = 64,
+    REACH_WINDOW_SNAP_LANDING_GROUP_COVER = 80
+};
 
 static reach_rect_f32 reach_window_snap_landing_local(const reach_window_snap *snap,
                                                       reach_rect_f32 rect)
@@ -63,6 +70,10 @@ int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
     landing->phase = REACH_WINDOW_SNAP_LANDING_COVERING;
     landing->action = action;
     landing->target = target != nullptr ? *target : reach_snap_target{};
+    if (action != REACH_WINDOW_SNAP_LANDING_FILL)
+    {
+        reach_window_snap_glass_cover_landing(snap);
+    }
     return 1;
 }
 
@@ -259,7 +270,6 @@ static void reach_window_snap_landing_capsule_committed(void *capsule, reach_res
     else
     {
         snap->landing.phase = REACH_WINDOW_SNAP_LANDING_COVERED;
-        snap->glass.in_front = 1;
     }
     reach_window_snap_request_redraw(out);
 }
@@ -288,16 +298,29 @@ reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
     reach_window_snap_landing_state *landing = &snap->landing;
     reach_render_command_buffer_clear(out);
     reach_result result = REACH_OK;
+    if (landing->action == REACH_WINDOW_SNAP_LANDING_FILL && landing->tile_count > 0)
+    {
+        reach_rect_motion cover = {};
+        reach_window_snap_rect_set(&cover, landing->tiles[0].goal);
+        result = reach_ui_motion_background_render(
+            out, &cover, 0.0f, 0.0f, ctx->theme->surface.raised, ctx->theme->border, nullptr, 1.0f,
+            REACH_WINDOW_SNAP_LANDING_GROUP_COVER, 0, {});
+    }
+    else if (snap->glass.open)
+    {
+        result = reach_window_snap_panes_render(snap, ctx, out);
+    }
     for (size_t index = landing->tile_count; index > 0 && result == REACH_OK; --index)
     {
         const reach_window_snap_tile *tile = &landing->tiles[index - 1];
-        reach_rect_f32 frame = {};
-        if (!reach_window_snap_window_frame(snap, tile->window, &frame))
+        reach_rect_f32 source = {};
+        if (!reach_window_snap_window_frame(snap, tile->window, &source))
         {
             continue;
         }
+        const reach_rect_f32 frame = tile->goal;
         reach_render_group group = {};
-        group.id = index;
+        group.id = REACH_WINDOW_SNAP_LANDING_GROUP_TILE + index;
         group.bounds = {0.0f, 0.0f, ceilf(frame.width), ceilf(frame.height)};
         group.x = tile->rect.x;
         group.y = tile->rect.y;
@@ -312,6 +335,7 @@ reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
         thumbnail.icon_id = reach_window_snap_window_icon(snap, tile->window, ctx->icon_size_px);
         thumbnail.placeholder = ctx->theme->surface.item;
         thumbnail.content = {0.0f, 0.0f, frame.width, frame.height};
+        thumbnail.source_screen = source;
         if (result == REACH_OK)
         {
             result = reach_window_thumbnail_push(out, &group, &thumbnail);

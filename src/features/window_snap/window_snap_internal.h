@@ -248,6 +248,10 @@ void reach_window_snap_glass_show(reach_window_snap *snap,
                                   const reach_window_layout_preview *preview);
 void reach_window_snap_glass_hide(reach_window_snap *snap);
 void reach_window_snap_glass_close(reach_window_snap *snap);
+void reach_window_snap_glass_cover_landing(reach_window_snap *snap);
+reach_result reach_window_snap_panes_render(reach_window_snap *snap,
+                                            const reach_window_snap_render_context *ctx,
+                                            reach_render_command_buffer *out);
 
 int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
                                         reach_window_snap_landing_action action,
