@@ -22,6 +22,7 @@ struct reach_window_snap_drag
 {
     int32_t active;
     int32_t showing;
+    int32_t left_handle;
     reach_window_manipulation last;
     reach_point_i32 press;
     int32_t has_target;
@@ -47,6 +48,8 @@ struct reach_window_snap_picker
     reach_selection_pill pill;
     reach_motion pill_opacity;
     int32_t pill_layout;
+    reach_rect_motion frame;
+    int32_t expanded;
 };
 
 struct reach_window_snap_pane
@@ -232,6 +235,10 @@ uint64_t reach_window_snap_window_icon(reach_window_snap *snap, reach_window_id 
 
 void reach_window_snap_picker_init(reach_window_snap_picker *picker);
 void reach_window_snap_picker_open(reach_window_snap *snap, const reach_monitor_info *monitor);
+int32_t reach_window_snap_picker_reached(const reach_window_snap *snap,
+                                         const reach_monitor_info *monitor,
+                                         reach_point_i32 pointer);
+int32_t reach_window_snap_picker_expand(reach_window_snap *snap, int32_t expanded);
 void reach_window_snap_picker_close(reach_window_snap *snap);
 int32_t reach_window_snap_picker_hit(const reach_window_snap *snap, reach_point_i32 pointer,
                                      reach_snap_target *out_target, int32_t *out_layout);
