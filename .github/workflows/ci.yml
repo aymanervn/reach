@@ -105,6 +105,12 @@ jobs:
       - name: Build Debug
         run: cmake --build build --config Debug
 
+      - name: Compile the inner layers without the Windows SDK
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=amd64 -no_logo
+          python tools/check_inner_layers_compile.py --build build
+
       - name: Test
         run: ctest --test-dir build -C Debug --output-on-failure
 
