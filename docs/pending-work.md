@@ -49,6 +49,7 @@ Open items only.
 - `reachctl --install` approved with another admin account installs the shell value and `reach.ini` for that account, not for the signed-in user (`reachctl_install_reach_shell`).
 - An elevated `reachctl --start` that ends Reach while nobody holds the shell window leaves no shell: Windows does not restart it, and an elevated `reachctl` never starts Reach (`reachctl_start_reach_session`).
 - `reach_config_ini_tests` fails under parallel load because it waits a fixed time for file-change notifications (`wait_for_changes`).
+- Each Reach restart moves the restore position of a maximized Chromium window up by the Top Bar height (measured with Claude, 2026-12-23): the work area is briefly unreserved, and the app writes its old position back in the changed coordinates. After several restarts it restores above the Top Bar.
 
 ## Architecture debt (cleanup phase)
 
