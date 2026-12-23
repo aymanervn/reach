@@ -22,6 +22,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/file_open.h"
+#include "reach/services/uwp_host.h"
 #include "reach/services/now_playing.h"
 #include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
@@ -482,6 +483,7 @@ struct reach_host_started_ports
     bool input_language;
     bool now_playing;
     bool file_open;
+    bool uwp_host;
     bool wallpaper;
 };
 
@@ -756,6 +758,7 @@ struct reach_host
     reach_host_pointer_move_state pointer_move;
     reach_clipboard_port clipboard;
     reach_file_handlers_port file_handlers;
+    reach_uwp_host_port uwp_host;
     reach_screen_capture_port screen_capture;
     reach_search_service *search_service;
     reach_app_control *app_control;
@@ -771,6 +774,7 @@ struct reach_host
     reach_media_controls_port media_controls;
     reach_now_playing_service *now_playing_service;
     reach_file_open_service *file_open_service;
+    reach_uwp_host_service *uwp_host_service;
     reach_wallpaper_tone_service *wallpaper_tone_service;
 
     double popup_hook_reassert_seconds;

@@ -131,6 +131,7 @@ jobs:
             "reach/reachService.exe",
             "reach/reachSetting.exe",
             "reach/reachUpdater.exe",
+            "reach/reachUwp.exe",
             "reach/reach_update_helper.exe"
           )
           $missing = $required | Where-Object { $entries -notcontains $_ }

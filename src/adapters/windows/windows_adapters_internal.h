@@ -10,6 +10,7 @@
 #include "reach/ports/config_store.h"
 #include "reach/ports/image_loader.h"
 #include "reach/ports/screen_capture.h"
+#include "reach/ports/uwp_host.h"
 #include "reach/ports/wallpaper_luminance.h"
 #include "reach/ports/screen_hotspot.h"
 #include "reach/ports/surface_stack.h"
@@ -137,6 +138,7 @@ extern "C"
     reach_result reach_windows_create_clock(reach_clock_port *out_port);
     reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_port *out_port);
     reach_result reach_windows_create_attention_watcher(reach_attention_watcher_port *out_port);
+    reach_result reach_windows_create_uwp_host(reach_uwp_host_port *out_port);
     reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port);
 
     typedef enum reach_render_device_hint

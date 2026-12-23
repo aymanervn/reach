@@ -140,6 +140,7 @@ add_library(reach_services STATIC
     src/services/system_status.cpp
     src/services/surface_layout.cpp
     src/services/tray.cpp
+    src/services/uwp_host.cpp
     src/services/wallpaper.cpp
     src/services/wifi.cpp
     src/services/window_tracking.cpp
@@ -348,6 +349,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/screen_hotspot_win32.cpp
     src/adapters/windows/surface_stack_win32.cpp
     src/adapters/windows/attention_watcher_win32.cpp
+    src/adapters/windows/uwp_host_win32.cpp
     src/adapters/windows/foreground_watcher_win32.cpp
     src/adapters/windows/monitor_win32.cpp
     src/adapters/windows/startup_apps_win32.cpp
@@ -657,6 +659,37 @@ target_link_libraries(reach_service PRIVATE
     propsys
     uuid
 )
+
+add_executable(reach_uwp WIN32
+    src/tools/reach_uwp/reach_uwp.cpp
+)
+set_target_properties(reach_uwp PROPERTIES OUTPUT_NAME "reachUwp")
+
+if (MSVC)
+    target_link_options(reach_uwp PRIVATE
+        "/MANIFEST:EMBED"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/app.manifest"
+    )
+endif()
+
+reach_configure_common(reach_uwp)
+reach_release_symbols(reach_uwp)
+add_dependencies(reach_uwp reach_build_info)
+reach_configure_windows(reach_uwp)
+target_compile_features(reach_uwp PRIVATE cxx_std_17)
+target_link_libraries(reach_uwp PRIVATE
+    reach_support
+    reach_windows_adapters
+    dwmapi
+    ole32
+    runtimeobject
+    shcore
+    user32
+    uuid
+)
+
+add_dependencies(reach reach_uwp)
+
 add_executable(reach_update_helper WIN32
     src/tools/reach_update_helper.cpp
 )
@@ -740,6 +773,7 @@ set(REACH_RELEASE_TARGETS
     reach_settings
     reachctl
     reach_service
+    reach_uwp
     reach_update_helper
     reach_updater
     reach_elevate
@@ -754,6 +788,7 @@ add_custom_target(reach_release_zip
         "$<TARGET_FILE:reach_settings>"
         "$<TARGET_FILE:reachctl>"
         "$<TARGET_FILE:reach_service>"
+        "$<TARGET_FILE:reach_uwp>"
         "$<TARGET_FILE:reach_update_helper>"
         "$<TARGET_FILE:reach_updater>"
         "$<TARGET_FILE:reach_elevate>"
@@ -779,11 +814,12 @@ add_custom_target(reach_symbols_zip
         "$<TARGET_PDB_FILE:reach>"
         "$<TARGET_PDB_FILE:reach_settings>"
         "$<TARGET_PDB_FILE:reach_service>"
+        "$<TARGET_PDB_FILE:reach_uwp>"
         "${REACH_SYMBOLS_DIR}/symbols"
     COMMAND ${CMAKE_COMMAND} -E chdir "${REACH_SYMBOLS_DIR}"
         ${CMAKE_COMMAND} -E tar "cfv" "${REACH_SYMBOLS_ZIP_PATH}" --format=zip
         "symbols"
-    DEPENDS reach reach_settings reach_service
+    DEPENDS reach reach_settings reach_service reach_uwp
     BYPRODUCTS "${REACH_SYMBOLS_ZIP_PATH}"
     COMMENT "Creating Reach symbols ZIP"
     VERBATIM
