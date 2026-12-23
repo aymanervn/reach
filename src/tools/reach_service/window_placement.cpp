@@ -44,6 +44,12 @@ struct reach_own_window
     UINT dpi;
 };
 
+struct reach_front_surface
+{
+    HWND surface;
+    HWND reference;
+};
+
 static reach_window_placement_callbacks g_callbacks;
 static std::mutex g_place_mutex;
 static uint64_t g_last_batch;
@@ -53,6 +59,8 @@ static HANDLE g_placing_event;
 static SRWLOCK g_own_lock = SRWLOCK_INIT;
 static std::vector<reach_own_window> g_own;
 static reach_own_window g_dragged;
+static SRWLOCK g_front_lock = SRWLOCK_INIT;
+static std::vector<reach_front_surface> g_fronts;
 
 static int32_t reach_placement_near(LONG a, LONG b)
 {
@@ -472,16 +480,31 @@ static int32_t reach_placement_is_reach_surface(HWND hwnd)
            lstrcmpiW(class_name, L"ReachPlatformWindow") == 0;
 }
 
-static void reach_placement_stack(const reach_service_window_placement *placement)
+static void reach_placement_note_front(HWND surface, HWND reference)
 {
-    HWND surface = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->window));
-    HWND reference = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->reference));
-    if (!reach_placement_is_reach_surface(surface) || !IsWindow(reference))
+    AcquireSRWLockExclusive(&g_front_lock);
+    for (size_t index = 0; index < g_fronts.size();)
     {
-        return;
+        if (g_fronts[index].surface == surface || !IsWindow(g_fronts[index].surface))
+        {
+            g_fronts.erase(g_fronts.begin() + index);
+        }
+        else
+        {
+            ++index;
+        }
     }
+    if (reference != nullptr)
+    {
+        g_fronts.push_back({surface, reference});
+    }
+    ReleaseSRWLockExclusive(&g_front_lock);
+}
+
+static void reach_placement_stack_surface(HWND surface, HWND reference, int32_t in_front)
+{
     HWND insert_after = reference;
-    if ((placement->flags & REACH_SERVICE_PLACE_STACK_FRONT) != 0)
+    if (in_front)
     {
         insert_after = GetWindow(reference, GW_HWNDPREV);
         if (insert_after == surface)
@@ -500,6 +523,47 @@ static void reach_placement_stack(const reach_service_window_placement *placemen
     (void)SetWindowPos(surface, insert_after, 0, 0, 0, 0,
                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER |
                            SWP_ASYNCWINDOWPOS);
+}
+
+static void reach_placement_stack(const reach_service_window_placement *placement)
+{
+    HWND surface = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->window));
+    HWND reference = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->reference));
+    if (!reach_placement_is_reach_surface(surface) || !IsWindow(reference))
+    {
+        return;
+    }
+    const int32_t in_front = (placement->flags & REACH_SERVICE_PLACE_STACK_FRONT) != 0;
+    reach_placement_note_front(surface, in_front ? reference : nullptr);
+    reach_placement_stack_surface(surface, reference, in_front);
+}
+
+static int32_t reach_placement_is_above(HWND surface, HWND reference)
+{
+    for (HWND above = GetWindow(reference, GW_HWNDPREV); above != nullptr;
+         above = GetWindow(above, GW_HWNDPREV))
+    {
+        if (above == surface)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void reach_window_placement_keep_fronts(void)
+{
+    AcquireSRWLockShared(&g_front_lock);
+    const std::vector<reach_front_surface> fronts = g_fronts;
+    ReleaseSRWLockShared(&g_front_lock);
+    for (const reach_front_surface &front : fronts)
+    {
+        if (IsWindowVisible(front.surface) && IsWindowVisible(front.reference) &&
+            !reach_placement_is_above(front.surface, front.reference))
+        {
+            reach_placement_stack_surface(front.surface, front.reference, 1);
+        }
+    }
 }
 
 static void reach_placement_move(HWND hwnd, int32_t x, int32_t y)

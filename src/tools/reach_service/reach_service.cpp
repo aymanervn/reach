@@ -27,6 +27,7 @@ struct reach_helper_session_state
     HWINEVENTHOOK minimize_end_hook;
     HWINEVENTHOOK foreground_hook;
     HWINEVENTHOOK location_hook;
+    HWINEVENTHOOK reorder_hook;
     HWINEVENTHOOK name_hook;
     HWINEVENTHOOK move_size_start_hook;
     HWINEVENTHOOK move_size_end_hook;
@@ -885,12 +886,10 @@ static int32_t reach_helper_publish_name_change(HWND hwnd)
 static void reach_helper_close_window_event_hooks(void)
 {
     HWINEVENTHOOK *hooks[] = {
-        &g_session.create_hook,         &g_session.destroy_hook,
-        &g_session.show_hook,           &g_session.hide_hook,
-        &g_session.minimize_start_hook, &g_session.minimize_end_hook,
-        &g_session.foreground_hook,     &g_session.location_hook,
-        &g_session.name_hook,           &g_session.move_size_start_hook,
-        &g_session.move_size_end_hook,
+        &g_session.create_hook,     &g_session.destroy_hook,         &g_session.show_hook,
+        &g_session.hide_hook,       &g_session.minimize_start_hook,  &g_session.minimize_end_hook,
+        &g_session.foreground_hook, &g_session.location_hook,        &g_session.reorder_hook,
+        &g_session.name_hook,       &g_session.move_size_start_hook, &g_session.move_size_end_hook,
     };
     for (HWINEVENTHOOK *hook : hooks)
     {
@@ -910,6 +909,14 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
     (void)event_thread;
     (void)event_time;
 
+    if (event == EVENT_OBJECT_REORDER)
+    {
+        if (hwnd == GetDesktopWindow())
+        {
+            reach_window_placement_keep_fronts();
+        }
+        return;
+    }
     if (object_id == OBJID_WINDOW && child_id == CHILDID_SELF)
     {
         reach_window_management_note_window_event(hwnd);
@@ -1003,6 +1010,8 @@ static DWORD WINAPI reach_helper_window_event_thread(void *ready_event)
     g_session.location_hook =
         SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
                         reach_helper_window_event_proc, 0, 0, flags);
+    g_session.reorder_hook = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, nullptr,
+                                             reach_helper_window_event_proc, 0, 0, flags);
     g_session.name_hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr,
                                           reach_helper_window_event_proc, 0, 0, flags);
     g_session.move_size_start_hook =

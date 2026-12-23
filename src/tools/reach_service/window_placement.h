@@ -15,6 +15,7 @@ reach_result reach_window_placement_start(const reach_window_placement_callbacks
 void reach_window_placement_stop(void);
 
 int32_t reach_window_placement_note_event(HWND hwnd, DWORD event);
+void reach_window_placement_keep_fronts(void);
 void reach_window_placement_apply_pending(void);
 reach_result reach_window_placement_place(const reach_service_window_placement *placements,
                                           uint32_t count, reach_service_placement_result *results);
