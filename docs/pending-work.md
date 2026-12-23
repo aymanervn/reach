@@ -35,7 +35,6 @@ Open items only.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
-- Windows Error Reporting dump keys for Reach stay in HKLM after uninstall (`reach_crash_dump_register_local_dumps`); removing them belongs to uninstall in `reachctl`, which needs the maintainer.
 - Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
 - Leaving a hung app by Alt+Tab is untested since the click fix: dwm's "Not Responding" ghost took the foreground back (2026-11-25), and after a keyboard switch reach.exe holds no foreground rights to hand to the service (`reach_service_send_request`). Also untested: a Reach panel taking focus over a hung app.
 - Reach's invisible edge-reveal window (`ReachScreenHotspotWindow`) became the foreground twice on 2026-12-04 (once when a ghost appeared, once before a Dock click that then did nothing).

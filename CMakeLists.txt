@@ -594,6 +594,7 @@ add_executable(reachctl
     src/adapters/windows/application_resolver_win32.cpp
     src/adapters/windows/shortcut_win32.cpp
     src/support/util.cpp
+    src/adapters/windows/crash_local_dumps_win32.cpp
 )
 
 reach_configure_common(reachctl)
