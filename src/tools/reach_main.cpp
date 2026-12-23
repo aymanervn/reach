@@ -214,6 +214,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     {
         reach_log_error("windows snap not turned off");
     }
+    if (reach_windows_window_animation_turn_off() != REACH_OK)
+    {
+        reach_log_error("windows window animation not turned off");
+    }
 
     reach_workload_session workload("reach");
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
