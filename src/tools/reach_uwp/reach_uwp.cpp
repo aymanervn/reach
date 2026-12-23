@@ -65,6 +65,7 @@ static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_MODE = 50;
 static const int32_t REACH_UWP_LIFECYCLE_GET_MANAGER = 6;
 static const int32_t REACH_UWP_LIFECYCLE_HOST_MANAGER = 7;
 static const int32_t REACH_UWP_MANAGER_GET_CONTEXT = 13;
+static const int32_t REACH_UWP_MANAGER_GET_WINDOW_CONTEXT = 14;
 static const int32_t REACH_UWP_MANAGER_CREATE_WATCHER = 15;
 static const int32_t REACH_UWP_WATCHER_ADD_ADDED = 10;
 static const int32_t REACH_UWP_WATCHER_ADD_REMOVED = 12;
@@ -1136,6 +1137,17 @@ static void reach_uwp_watch_frame_process(HWND frame_window)
     }
 }
 
+static void reach_uwp_find_context(reach_uwp_app *app)
+{
+    HRESULT result = reach_uwp_call(reach_uwp_manager, REACH_UWP_MANAGER_GET_WINDOW_CONTEXT,
+                                    (INT64)(intptr_t)app->window, &app->context);
+    if (SUCCEEDED(result) && app->context != nullptr)
+    {
+        result = reach_uwp_call(app->context, REACH_UWP_CONTEXT_GET_ID, &app->id);
+    }
+    (void)reach_uwp_check("app context", result);
+}
+
 static int32_t reach_uwp_adopt_frame(void *frame)
 {
     reach_uwp_app app = {};
@@ -1158,9 +1170,10 @@ static int32_t reach_uwp_adopt_frame(void *frame)
         return 0;
     }
     app.shown = IsWindowVisible(app.frame_window) != 0;
+    reach_uwp_find_context(&app);
     reach_uwp_watch_frame_process(app.frame_window);
     reach_uwp_layout(&(reach_uwp_apps[app.window] = app));
-    reach_uwp_log(0, "app taken over open=%d", app.shown);
+    reach_uwp_log(0, "app taken over open=%d context=%d", app.shown, app.context != nullptr);
     return 1;
 }
 
