@@ -30,6 +30,7 @@ extern "C"
         uint32_t flags;
         uint32_t session;
         reach_point_i32 pointer;
+        reach_point_i32 press;
         reach_rect_f32 start_frame;
         int32_t minimum_width;
         int32_t minimum_height;

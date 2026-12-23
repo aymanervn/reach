@@ -57,6 +57,7 @@ struct reach_drag_state
     POINT carry_target;
     ULONGLONG carry_step;
     int32_t from_maximized;
+    POINT maximized_press;
     RECT maximized_frame;
     RECT own;
     int32_t has_own;
@@ -362,6 +363,7 @@ static void reach_drag_begin(HWND hwnd)
 {
     int32_t from_maximized = g_drag.from_maximized && g_drag.window == hwnd;
     RECT maximized_frame = g_drag.maximized_frame;
+    const POINT maximized_press = g_drag.maximized_press;
     RECT own = g_drag.own;
     const RECT pulled_from = g_drag.pulled_from;
     const RECT pulled_to = g_drag.pulled_to;
@@ -418,6 +420,8 @@ static void reach_drag_begin(HWND hwnd)
     }
     POINT pointer = {};
     (void)GetCursorPos(&pointer);
+    g_drag.record.press_x = from_maximized ? maximized_press.x : pointer.x;
+    g_drag.record.press_y = from_maximized ? maximized_press.y : pointer.y;
     reach_drag_update_pointer(pointer);
     reach_drag_publish();
 }
@@ -818,6 +822,7 @@ static void reach_drag_pull(HWND hwnd, POINT press)
     g_drag = {};
     g_drag.window = hwnd;
     g_drag.from_maximized = 1;
+    g_drag.maximized_press = press;
     g_drag.maximized_frame = frame;
     g_drag.own = own;
     g_drag.pulled = 1;
@@ -826,10 +831,15 @@ static void reach_drag_pull(HWND hwnd, POINT press)
     g_drag.grab_known = 1;
     g_drag.grab_left = pointer.x - target.left;
     g_drag.grab_top = pointer.y - target.top;
-    if (!reach_window_placement_set_normal(hwnd, &placement, &target) ||
-        !reach_drag_primary_button_down())
+    if (!reach_window_placement_set_normal(hwnd, &placement, &target))
     {
         g_drag = {};
+        return;
+    }
+    if (!reach_drag_primary_button_down())
+    {
+        reach_drag_begin(hwnd);
+        reach_drag_finish(0);
         return;
     }
     if (reach_window_is_store_frame(hwnd))

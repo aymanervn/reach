@@ -731,6 +731,7 @@ static reach_result reach_input_get_window_manipulation(reach_input_source *sour
     out_manipulation->flags = shared.flags;
     out_manipulation->session = shared.session;
     out_manipulation->pointer = {shared.pointer_x, shared.pointer_y};
+    out_manipulation->press = {shared.press_x, shared.press_y};
     out_manipulation->start_frame = {(float)shared.start_x, (float)shared.start_y,
                                      (float)shared.start_width, (float)shared.start_height};
     out_manipulation->minimum_width = shared.minimum_width;

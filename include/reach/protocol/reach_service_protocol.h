@@ -128,6 +128,8 @@ struct reach_service_window_manipulation
     uint32_t session;
     int32_t pointer_x;
     int32_t pointer_y;
+    int32_t press_x;
+    int32_t press_y;
     int32_t start_x;
     int32_t start_y;
     int32_t start_width;
