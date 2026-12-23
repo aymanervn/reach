@@ -149,7 +149,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     {
         const auto &card = layout.cards[visible];
         const auto *label = state.item_titles[card.index][0] ? state.item_titles[card.index]
-                                                             : (const uint16_t *)L"App";
+                                                             : (const uint16_t *)u"App";
         const auto *path = reach_context_menu_preview_icon_path(menu, card.window);
         uint64_t icon =
             path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;

@@ -531,7 +531,7 @@ void reach_launcher_set_terminal_icon_ref(reach_launcher *launcher, const uint16
     if (launcher != nullptr)
     {
         reach_copy_utf16(launcher->terminal_icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                         icon_ref != nullptr ? icon_ref : (const uint16_t *)L"");
+                         icon_ref != nullptr ? icon_ref : (const uint16_t *)u"");
     }
 }
 
@@ -819,7 +819,7 @@ static void reach_launcher_append_utf16(uint16_t *dst, size_t capacity, size_t *
 }
 
 static void reach_launcher_append_cstr(uint16_t *dst, size_t capacity, size_t *pos,
-                                       const wchar_t *src)
+                                       const char16_t *src)
 {
     for (size_t i = 0; src[i] != 0 && *pos + 1 < capacity; ++i)
         dst[(*pos)++] = (uint16_t)src[i];
@@ -836,10 +836,10 @@ static void reach_launcher_format_subtitle(uint16_t *dst, size_t capacity,
     {
         if (candidate->packaged)
         {
-            reach_launcher_append_cstr(dst, capacity, &pos, L"Store app");
+            reach_launcher_append_cstr(dst, capacity, &pos, u"Store app");
             if (candidate->publisher[0] != 0)
             {
-                reach_launcher_append_cstr(dst, capacity, &pos, L" \u00B7 ");
+                reach_launcher_append_cstr(dst, capacity, &pos, u" \u00B7 ");
                 reach_launcher_append_utf16(dst, capacity, &pos, candidate->publisher,
                                             reach_strlen_utf16(candidate->publisher));
             }
@@ -847,10 +847,10 @@ static void reach_launcher_format_subtitle(uint16_t *dst, size_t capacity,
         }
         if (candidate->system_app)
         {
-            reach_launcher_append_cstr(dst, capacity, &pos, L"System app");
+            reach_launcher_append_cstr(dst, capacity, &pos, u"System app");
             return;
         }
-        reach_launcher_append_cstr(dst, capacity, &pos, L"App");
+        reach_launcher_append_cstr(dst, capacity, &pos, u"App");
         return;
     }
 
@@ -887,11 +887,11 @@ static void reach_launcher_format_subtitle(uint16_t *dst, size_t capacity,
     if (seg_count > 0)
     {
         if (pos > 0)
-            reach_launcher_append_cstr(dst, capacity, &pos, L" \u00B7 ");
+            reach_launcher_append_cstr(dst, capacity, &pos, u" \u00B7 ");
         for (size_t i = seg_count; i > 0; --i)
         {
             if (i < seg_count)
-                reach_launcher_append_cstr(dst, capacity, &pos, L" \u203A ");
+                reach_launcher_append_cstr(dst, capacity, &pos, u" \u203A ");
             reach_launcher_append_utf16(dst, capacity, &pos, path + seg_starts[i - 1],
                                         seg_lens[i - 1]);
         }
@@ -1015,9 +1015,9 @@ reach_result reach_launcher_set_results_state(reach_launcher_state *state,
 static void reach_launcher_fill_layout_row(reach_launcher_result *result,
                                            const reach_saved_layout *layout, float y_dp)
 {
-    static const wchar_t *const names[REACH_SNAP_PRESET_COUNT] = {
-        L"Halves",  L"Wide first",  L"Wide second", L"Thirds",       L"Wide middle",
-        L"Stacked", L"One and two", L"Two and one", L"One over two", L"Quarters"};
+    static const char16_t *const names[REACH_SNAP_PRESET_COUNT] = {
+        u"Halves",  u"Wide first",  u"Wide second", u"Thirds",       u"Wide middle",
+        u"Stacked", u"One and two", u"Two and one", u"One over two", u"Quarters"};
     *result = {};
     size_t pos = 0;
     for (size_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
@@ -1027,7 +1027,7 @@ static void reach_launcher_fill_layout_row(reach_launcher_result *result,
         {
             if (pos > 0)
                 reach_launcher_append_cstr(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, &pos,
-                                           L" + ");
+                                           u" + ");
             reach_launcher_append_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, &pos,
                                         item->name, reach_strlen_utf16(item->name));
         }
@@ -1106,10 +1106,10 @@ reach_result reach_launcher_set_terminal_command_result_state(reach_launcher_sta
     state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].header_y_dp = 0.0f;
     reach_launcher_result *result = &state->model.results[0];
     reach_copy_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY,
-                     (const uint16_t *)L"Run in Windows Terminal");
+                     (const uint16_t *)u"Run in Windows Terminal");
     reach_copy_utf16(result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY, command);
     reach_copy_utf16(result->icon_path, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                     icon_ref != nullptr ? icon_ref : (const uint16_t *)L"");
+                     icon_ref != nullptr ? icon_ref : (const uint16_t *)u"");
     result->visual_kind = REACH_SEARCH_RESULT_APP;
     result->action = REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND;
     result->group = (uint8_t)REACH_LAUNCHER_GROUP_BEST_MATCH;

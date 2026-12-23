@@ -1082,7 +1082,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
             out->handled = 1;
             out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
             out->action.target.kind = REACH_FEATURE_TARGET_SHELL_LOCATION;
-            out->action.target.path = (const uint16_t *)L"shell:RecycleBinFolder";
+            out->action.target.path = (const uint16_t *)u"shell:RecycleBinFolder";
         }
         else if (pressable.activated && hit.type == REACH_DOCK_HIT_ITEM &&
                  hit.index < state->model.item_count)
@@ -1853,7 +1853,7 @@ static int32_t reach_dock_build_recycle_bin_request(reach_dock *dock, float poin
     out_request->commands[0] = REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN;
     out_request->command_count = 1;
     reach_copy_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
-                     (const uint16_t *)L"Recycle Bin");
+                     (const uint16_t *)u"Recycle Bin");
     out_request->anchored = 1;
     out_request->anchor_button = anchor;
     out_request->bar_edge_y = bar_edge_y;
@@ -1937,7 +1937,7 @@ int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float
                 ? out_request->path
                 : reach_application_identity_primary_runtime_path(&item->application.identity);
         reach_copy_path_stem_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
-                                   fallback != nullptr ? fallback : (const uint16_t *)L"");
+                                   fallback != nullptr ? fallback : (const uint16_t *)u"");
     }
 
     reach_rect_f32 anchor = {};

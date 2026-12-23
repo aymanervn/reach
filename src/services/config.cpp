@@ -170,7 +170,7 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     {
         const uint16_t *target = operation->top_bar.now_playing_target[0] != 0
                                      ? operation->top_bar.now_playing_target
-                                     : (const uint16_t *)L"last";
+                                     : (const uint16_t *)u"last";
         const reach_config_top_bar_transparent_text transparent_text =
             operation->top_bar.transparent_text >= REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO &&
                     operation->top_bar.transparent_text <=

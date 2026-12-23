@@ -71,7 +71,7 @@ static reach_result reach_open_with_push_chrome(const reach_open_with_painter &p
         return result;
     }
     result = reach_open_with_push_text(painter, reach_open_with_local(open_with, layout.title),
-                                       (const uint16_t *)L"Open with",
+                                       (const uint16_t *)u"Open with",
                                        {REACH_TEXT_SIZE_LARGE, REACH_TEXT_WEIGHT_SEMIBOLD,
                                         REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary});
     if (result == REACH_OK)
@@ -79,7 +79,7 @@ static reach_result reach_open_with_push_chrome(const reach_open_with_painter &p
         const int32_t failed = open_with->request.previous_open_failed;
         result = reach_open_with_push_text(
             painter, reach_open_with_local(open_with, layout.subtitle),
-            failed ? (const uint16_t *)L"That app could not open the file. Choose another one."
+            failed ? (const uint16_t *)u"That app could not open the file. Choose another one."
                    : open_with->request.file_name,
             {REACH_TEXT_SIZE_SMALL, REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_LEADING,
              failed ? theme->danger : theme->text.secondary});
@@ -88,7 +88,7 @@ static reach_result reach_open_with_push_chrome(const reach_open_with_painter &p
     {
         result =
             reach_open_with_push_text(painter, reach_open_with_local(open_with, layout.viewport),
-                                      (const uint16_t *)L"No suggested apps for this file",
+                                      (const uint16_t *)u"No suggested apps for this file",
                                       {REACH_TEXT_SIZE_MEDIUM, REACH_TEXT_WEIGHT_NORMAL,
                                        REACH_TEXT_ALIGNMENT_CENTER, theme->text.secondary});
     }
@@ -194,14 +194,14 @@ static reach_result reach_open_with_push_target(const reach_open_with_painter &p
     {
         result = reach_open_with_push_text(
             painter, {text_x, row.y, fmaxf(0.0f, text_right - badge - text_x), row.height},
-            handler != nullptr ? handler->name : (const uint16_t *)L"Choose another app on this PC",
+            handler != nullptr ? handler->name : (const uint16_t *)u"Choose another app on this PC",
             {REACH_TEXT_SIZE_MEDIUM, REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_LEADING,
              painter.theme->text.primary});
     }
     if (result == REACH_OK && badge > 0.0f)
     {
         result = reach_open_with_push_text(painter, {text_right - badge, row.y, badge, row.height},
-                                           (const uint16_t *)L"Recommended",
+                                           (const uint16_t *)u"Recommended",
                                            {REACH_TEXT_SIZE_SMALL, REACH_TEXT_WEIGHT_NORMAL,
                                             REACH_TEXT_ALIGNMENT_TRAILING,
                                             painter.theme->text.secondary});

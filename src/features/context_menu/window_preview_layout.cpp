@@ -374,7 +374,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
             card.plate = 0;
         }
         const uint16_t *label =
-            state->item_titles[index][0] ? state->item_titles[index] : (const uint16_t *)L"App";
+            state->item_titles[index][0] ? state->item_titles[index] : (const uint16_t *)u"App";
         float text_width = reach_text_width_or_estimate(
             &ctx->text_measure, label, reach_context_menu_label_text_size * layout.card_scale,
             REACH_TEXT_WEIGHT_SEMIBOLD, 0.56f);

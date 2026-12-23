@@ -1090,7 +1090,7 @@ reach_result reach_host_open_app(reach_host *host, const uint16_t *path, const u
 
 reach_result reach_host_schedule_open_terminal(reach_host *host)
 {
-    return reach_host_schedule_terminal_command(host, (const uint16_t *)L"");
+    return reach_host_schedule_terminal_command(host, (const uint16_t *)u"");
 }
 
 reach_result reach_host_schedule_terminal_command(reach_host *host, const uint16_t *command)

@@ -9,7 +9,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <wchar.h>
 
 static const uint64_t REACH_TOP_BAR_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
 
@@ -93,7 +92,7 @@ static void reach_top_bar_push_text(reach_render_command_buffer *commands, reach
     command.text_alignment = text_alignment;
     command.text_ellipsis = 1;
     command.color = color;
-    reach_copy_utf16(command.text, 260, text != nullptr ? text : (const uint16_t *)L"");
+    reach_copy_utf16(command.text, 260, text != nullptr ? text : (const uint16_t *)u"");
     reach_render_command_buffer_push(commands, &command);
 }
 
@@ -477,13 +476,13 @@ static void reach_top_bar_push_stats(const reach_top_bar_render_input *input,
 {
     const reach_top_bar_layout *layout = input->layout;
 
-    reach_top_bar_push_stat(input, commands, layout->stats_cpu, (const uint16_t *)L"CPU",
+    reach_top_bar_push_stat(input, commands, layout->stats_cpu, (const uint16_t *)u"CPU",
                             input->stats_label_advances[0], input->stats_cpu_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_memory, (const uint16_t *)L"RAM",
+    reach_top_bar_push_stat(input, commands, layout->stats_memory, (const uint16_t *)u"RAM",
                             input->stats_label_advances[1], input->stats_memory_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_download, (const uint16_t *)L"\u2193",
+    reach_top_bar_push_stat(input, commands, layout->stats_download, (const uint16_t *)u"\u2193",
                             input->stats_label_advances[2], input->stats_download_text);
-    reach_top_bar_push_stat(input, commands, layout->stats_upload, (const uint16_t *)L"\u2191",
+    reach_top_bar_push_stat(input, commands, layout->stats_upload, (const uint16_t *)u"\u2191",
                             input->stats_label_advances[3], input->stats_upload_text);
 }
 

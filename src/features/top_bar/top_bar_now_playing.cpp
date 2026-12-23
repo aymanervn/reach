@@ -23,8 +23,8 @@ static const float REACH_NOW_PLAYING_NEXT_SIZE_DP = 9.0f;
 static const float REACH_NOW_PLAYING_CONTROLS_EXTRA_DP = REACH_NOW_PLAYING_CONTROLS_GAP_DP +
                                                          REACH_NOW_PLAYING_NEXT_OFFSET_DP +
                                                          REACH_NOW_PLAYING_NEXT_SIZE_DP;
-static const wchar_t REACH_NOW_PLAYING_SEPARATOR[] = L" | ";
-static const wchar_t REACH_NOW_PLAYING_IDLE_LABEL[] = L"Open music app";
+static const char16_t REACH_NOW_PLAYING_SEPARATOR[] = u" | ";
+static const char16_t REACH_NOW_PLAYING_IDLE_LABEL[] = u"Open music app";
 
 struct reach_top_bar_now_playing
 {

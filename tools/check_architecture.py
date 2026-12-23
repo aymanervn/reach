@@ -217,7 +217,6 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "cstddef",
     "cstdlib",
     "cstring",
-    "cwchar",
     "deque",
     "filesystem",
     "float.h",
@@ -229,6 +228,7 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "memory",
     "mutex",
     "new",
+    "stdarg.h",
     "stddef.h",
     "stdint.h",
     "stdio.h",
@@ -238,7 +238,6 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "time.h",
     "utility",
     "vector",
-    "wchar.h",
 }
 
 WINDOWS_TOKEN_PATTERNS = [
@@ -269,6 +268,10 @@ WINDOWS_TOKEN_PATTERNS = [
 ]
 
 STRING_OR_CHAR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'')
+
+WIDE_TEXT_LAYERS = INNER_LAYERS - {"protocol"}
+
+WIDE_TEXT_RE = re.compile(r'\bL""|\bwchar_t\b|\bwcs\w+|\bv?swprintf\w*|\bwmem\w+')
 
 NATIVE_CALL_RE = re.compile(r"\b(?=\w*[A-Z])(?=\w*[a-z])(?!reach_)[A-Za-z_]\w*(?=\s*\()")
 
@@ -707,6 +710,18 @@ def validate_inner_native_calls(path: Path, text: str) -> list[str]:
         f"{rel(path)}: {source_layer} must not declare or call native function {name}; "
         "go through a port"
         for name in names
+    ]
+
+def validate_wide_text(path: Path, text: str) -> list[str]:
+    source_layer = layer_for_path(path)
+    if source_layer not in WIDE_TEXT_LAYERS:
+        return []
+
+    scan_text = STRING_OR_CHAR_RE.sub('""', strip_comments(text))
+    return [
+        f"{rel(path)}: {source_layer} must not use wide text {found}; wchar_t is not 16-bit "
+        'everywhere, use u"" literals and reach_format_utf16'
+        for found in sorted(set(WIDE_TEXT_RE.findall(scan_text)))
     ]
 
 def validate_composition_root(path: Path, text: str) -> list[str]:
@@ -1206,6 +1221,7 @@ def main() -> int:
         violations.extend(validate_windows_boundary(path, text))
         violations.extend(validate_inner_includes(path, text))
         violations.extend(validate_inner_native_calls(path, text))
+        violations.extend(validate_wide_text(path, text))
         violations.extend(validate_composition_root(path, text))
         violations.extend(validate_graphics_owners(path, text))
         violations.extend(validate_public_inner_api(path, text))

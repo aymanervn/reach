@@ -539,7 +539,7 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
         if (detail == 0xFFFF)
         {
             const uint16_t *target = state->now_playing_target[0] != 0 ? state->now_playing_target
-                                                                       : (const uint16_t *)L"last";
+                                                                       : (const uint16_t *)u"last";
             auto eq_ascii_ci = [](const uint16_t *a, const char *b) -> int32_t
             {
                 size_t i = 0;
@@ -572,11 +572,11 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
                 for (size_t i = 0; value[i] != 0; ++i)
                 {
                     uint16_t ch = value[i];
-                    if (ch == L'\\' || ch == L'/' || ch == L':')
+                    if (ch == u'\\' || ch == u'/' || ch == u':')
                     {
                         return 0;
                     }
-                    if (ch == L'!')
+                    if (ch == u'!')
                     {
                         has_bang = 1;
                     }
@@ -596,7 +596,7 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
                 {
                     out->action.kind = REACH_FEATURE_ACTION_OPEN_SETTINGS_APP;
                     out->action.target.arguments =
-                        (const uint16_t *)L"--section top-bar-now-playing";
+                        (const uint16_t *)u"--section top-bar-now-playing";
                 }
             }
             else if (starts_ascii_ci(target, "https://") || starts_ascii_ci(target, "http://"))

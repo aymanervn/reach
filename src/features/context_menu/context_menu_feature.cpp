@@ -47,93 +47,93 @@ const uint16_t *reach_context_menu_command_text(uint32_t command)
 {
     if (command == REACH_CONTEXT_MENU_COMMAND_OPEN_NEW)
     {
-        return (const uint16_t *)L"Open Another Instance";
+        return (const uint16_t *)u"Open Another Instance";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_OPEN_AS_ADMIN)
     {
-        return (const uint16_t *)L"Open as admin";
+        return (const uint16_t *)u"Open as admin";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_UNPIN)
     {
-        return (const uint16_t *)L"Unpin app from dock";
+        return (const uint16_t *)u"Unpin app from dock";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_PIN)
     {
-        return (const uint16_t *)L"Pin app to dock";
+        return (const uint16_t *)u"Pin app to dock";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_CLOSE)
     {
-        return (const uint16_t *)L"Close app";
+        return (const uint16_t *)u"Close app";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_CLOSE_ALL)
     {
-        return (const uint16_t *)L"Close all";
+        return (const uint16_t *)u"Close all";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_LOCK)
     {
-        return (const uint16_t *)L"Lock";
+        return (const uint16_t *)u"Lock";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_SLEEP)
     {
-        return (const uint16_t *)L"Sleep";
+        return (const uint16_t *)u"Sleep";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_RESTART)
     {
-        return (const uint16_t *)L"Restart";
+        return (const uint16_t *)u"Restart";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_SHUTDOWN)
     {
-        return (const uint16_t *)L"Shutdown";
+        return (const uint16_t *)u"Shutdown";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT)
     {
-        return (const uint16_t *)L"Sign out";
+        return (const uint16_t *)u"Sign out";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SYSTEM_INFORMATION)
     {
-        return (const uint16_t *)L"System Information";
+        return (const uint16_t *)u"System Information";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_TASK_MANAGER)
     {
-        return (const uint16_t *)L"Task Manager";
+        return (const uint16_t *)u"Task Manager";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_DEVICE_MANAGER)
     {
-        return (const uint16_t *)L"Device Manager";
+        return (const uint16_t *)u"Device Manager";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_REACH_SETTINGS)
     {
-        return (const uint16_t *)L"Reach Settings";
+        return (const uint16_t *)u"Reach Settings";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_CONTROL_PANEL)
     {
-        return (const uint16_t *)L"Control Panel";
+        return (const uint16_t *)u"Control Panel";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_ENVIRONMENT_VARIABLES)
     {
-        return (const uint16_t *)L"Environment Variables";
+        return (const uint16_t *)u"Environment Variables";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SERVICES)
     {
-        return (const uint16_t *)L"Services";
+        return (const uint16_t *)u"Services";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN)
     {
-        return (const uint16_t *)L"Empty Recycle Bin";
+        return (const uint16_t *)u"Empty Recycle Bin";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SAVE_WINDOW_LAYOUT)
     {
-        return (const uint16_t *)L"Save layout";
+        return (const uint16_t *)u"Save layout";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SWAP_WINDOW_SIDES)
     {
-        return (const uint16_t *)L"Swap sides";
+        return (const uint16_t *)u"Swap sides";
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_SEPARATE_WINDOWS)
     {
-        return (const uint16_t *)L"Separate windows";
+        return (const uint16_t *)u"Separate windows";
     }
-    return (const uint16_t *)L"";
+    return (const uint16_t *)u"";
 }
 
 int32_t reach_context_menu_command_shortcut(uint32_t command,
@@ -146,14 +146,14 @@ int32_t reach_context_menu_command_shortcut(uint32_t command,
     *out_shortcut = {};
     if (command == REACH_CONTEXT_MENU_COMMAND_TASK_MANAGER)
     {
-        out_shortcut->prefix = (const uint16_t *)L"Ctrl";
+        out_shortcut->prefix = (const uint16_t *)u"Ctrl";
         out_shortcut->icon_id = REACH_VECTOR_ICON_SHIFT;
-        out_shortcut->suffix = (const uint16_t *)L"Esc";
+        out_shortcut->suffix = (const uint16_t *)u"Esc";
         return 1;
     }
     if (command == REACH_CONTEXT_MENU_COMMAND_POWER_LOCK)
     {
-        out_shortcut->prefix = (const uint16_t *)L"Win L";
+        out_shortcut->prefix = (const uint16_t *)u"Win L";
         return 1;
     }
     return 0;

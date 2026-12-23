@@ -1,6 +1,7 @@
 #include "reach/support/util.h"
 
 #include <atomic>
+#include <stdarg.h>
 #include <stdio.h>
 #include <thread>
 
@@ -172,6 +173,101 @@ reach_result reach_copy_ascii_to_utf16(uint16_t *dst, size_t dst_count, const ch
 
     dst[index] = 0;
     return src[index] == 0 ? REACH_OK : REACH_ERROR;
+}
+
+reach_result reach_append_utf16(uint16_t *dst, size_t dst_count, const uint16_t *src)
+{
+    if (dst == nullptr || dst_count == 0 || src == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    size_t length = 0;
+    while (length < dst_count && dst[length] != 0)
+    {
+        ++length;
+    }
+    if (length == dst_count)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    return reach_copy_utf16(dst + length, dst_count - length, src);
+}
+
+static size_t reach_decode_utf8(const char *text, uint32_t *out_code_point)
+{
+    const auto *bytes = reinterpret_cast<const unsigned char *>(text);
+    static const uint32_t minimums[] = {0, 0x80, 0x800, 0x10000};
+    const size_t extra = bytes[0] < 0x80             ? 0
+                         : (bytes[0] & 0xE0) == 0xC0 ? 1
+                         : (bytes[0] & 0xF0) == 0xE0 ? 2
+                         : (bytes[0] & 0xF8) == 0xF0 ? 3
+                                                     : 4;
+    *out_code_point = 0xFFFD;
+    if (extra == 4)
+    {
+        return 1;
+    }
+
+    uint32_t value = extra == 0 ? bytes[0] : bytes[0] & (0x3Fu >> extra);
+    for (size_t index = 1; index <= extra; ++index)
+    {
+        if ((bytes[index] & 0xC0) != 0x80)
+        {
+            return index;
+        }
+        value = (value << 6) | (bytes[index] & 0x3Fu);
+    }
+    if (value >= minimums[extra] && value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF))
+    {
+        *out_code_point = value;
+    }
+    return extra + 1;
+}
+
+reach_result reach_format_utf16(uint16_t *dst, size_t dst_count, const char *utf8_format, ...)
+{
+    if (dst == nullptr || dst_count == 0 || utf8_format == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    dst[0] = 0;
+    char text[512] = {};
+    va_list arguments;
+    va_start(arguments, utf8_format);
+    const int length = vsnprintf(text, sizeof(text), utf8_format, arguments);
+    va_end(arguments);
+    if (length < 0)
+    {
+        return REACH_ERROR;
+    }
+
+    size_t read = 0;
+    size_t written = 0;
+    while (text[read] != 0)
+    {
+        uint32_t code_point = 0;
+        read += reach_decode_utf8(text + read, &code_point);
+        const size_t units = code_point > 0xFFFF ? 2 : 1;
+        if (written + units >= dst_count)
+        {
+            dst[written] = 0;
+            return REACH_ERROR;
+        }
+        if (units == 2)
+        {
+            code_point -= 0x10000;
+            dst[written++] = (uint16_t)(0xD800 + (code_point >> 10));
+            dst[written++] = (uint16_t)(0xDC00 + (code_point & 0x3FF));
+        }
+        else
+        {
+            dst[written++] = (uint16_t)code_point;
+        }
+    }
+    dst[written] = 0;
+    return (size_t)length < sizeof(text) ? REACH_OK : REACH_ERROR;
 }
 
 void reach_copy_path_stem_utf16(uint16_t *dst, size_t dst_count, const uint16_t *path)

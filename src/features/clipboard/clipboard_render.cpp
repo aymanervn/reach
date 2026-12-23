@@ -733,7 +733,7 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
     command.text_size = metrics.title_font_size;
     command.text_weight = metrics.title_font_weight;
     command.text_alignment = input->text_alignment_leading;
-    reach_copy_utf16(command.text, 260, (const uint16_t *)L"Clipboard");
+    reach_copy_utf16(command.text, 260, (const uint16_t *)u"Clipboard");
     result = reach_render_command_buffer_push(commands, &command);
 
     const size_t item_count = reach_clipboard_count_clamped(model);
@@ -750,7 +750,7 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
         command.color = theme->text.secondary;
         command.text_size = metrics.items_font_size;
         command.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
-        reach_copy_utf16(command.text, 260, (const uint16_t *)L"Nothing in the clipboard");
+        reach_copy_utf16(command.text, 260, (const uint16_t *)u"Nothing in the clipboard");
         result = reach_render_command_buffer_push(commands, &command);
     }
     if (result == REACH_OK && layout->clear_button.width > 0.0f &&
@@ -771,7 +771,7 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
         command.color = clear_enabled ? theme->text.secondary : theme->text.tertiary;
         command.text_size = metrics.items_font_size;
         command.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
-        reach_copy_utf16(command.text, 260, (const uint16_t *)L"Clear");
+        reach_copy_utf16(command.text, 260, (const uint16_t *)u"Clear");
         if (result == REACH_OK)
             result = reach_render_command_buffer_push(commands, &command);
     }

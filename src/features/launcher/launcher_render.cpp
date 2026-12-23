@@ -81,7 +81,7 @@ struct reach_launcher_completion_hint
     float caption_width;
 };
 
-static const uint16_t *const reach_launcher_completion_caption = (const uint16_t *)L"complete";
+static const uint16_t *const reach_launcher_completion_caption = (const uint16_t *)u"complete";
 
 static reach_launcher_completion_hint
 reach_launcher_completion_hint_at(const reach_launcher_render_input *input)
@@ -216,7 +216,7 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     const uint16_t *query = input->model->query;
     const uint16_t *name = input->suggestion->name;
     const uint16_t *label =
-        (const uint16_t *)(input->suggestion_elevates ? L"- Launch as admin" : L"- Launch");
+        (const uint16_t *)(input->suggestion_elevates ? u"- Launch as admin" : u"- Launch");
     float size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
     auto measure = [&](const uint16_t *text)
     {
@@ -415,7 +415,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         else
         {
             reach_copy_utf16(command.text, 260, model->query);
-            reach_copy_utf16(command.placeholder, 128, (const uint16_t *)L"Search for anything");
+            reach_copy_utf16(command.placeholder, 128, (const uint16_t *)u"Search for anything");
         }
         result = reach_render_push_textbox(
             out_commands, &command, UINT64_C(0x2900000000030000),
@@ -715,7 +715,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             float open_caption_x = 0.0f;
             if (selected && input->has_selection)
             {
-                const uint16_t *open_label = (const uint16_t *)L"Open";
+                const uint16_t *open_label = (const uint16_t *)u"Open";
                 open_cap_width = reach_launcher_icon_key_cap_width(input);
                 open_caption_width = ceilf(
                     reach_text_width_or_estimate(&input->text_measure, open_label,
@@ -776,7 +776,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 command.text_size = reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL);
                 command.text_weight = REACH_TEXT_WEIGHT_NORMAL;
                 command.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
-                reach_copy_utf16(command.text, 260, (const uint16_t *)L"Open");
+                reach_copy_utf16(command.text, 260, (const uint16_t *)u"Open");
                 reach_render_command_buffer_push(out_commands, &command);
                 reach_launcher_push_icon_key_cap(input, out_commands, open_cap_x, center_y,
                                                  REACH_VECTOR_ICON_RETURN, open_cap_width);
@@ -806,8 +806,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         if (model->result_count > 0)
         {
             size_t first = out_commands->count;
-            static const wchar_t *group_names[REACH_LAUNCHER_GROUP_COUNT] = {L"BEST MATCH", L"APPS",
-                                                                             L"FILES"};
+            static const char *const group_names[REACH_LAUNCHER_GROUP_COUNT] = {"BEST MATCH",
+                                                                                "APPS", "FILES"};
             float items_x = layout->search_result_items.x - layout->bounds.x;
             float items_y = layout->search_result_items.y - layout->bounds.y;
             float header_x = items_x + reach_launcher_scale(input, 22.0f);
@@ -821,12 +821,15 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 const reach_launcher_group_info &group = model->groups[g];
                 if (!group.present)
                     continue;
-                wchar_t header_label[64] = {};
+                uint16_t header_label[64] = {};
                 if (group.match_count > 0)
-                    swprintf_s(header_label, L"%ls \u00B7 %zu%ls", group_names[g],
-                               group.match_count, group.match_count_open ? L"+" : L"");
+                    (void)reach_format_utf16(
+                        header_label, sizeof(header_label) / sizeof(header_label[0]), "%s · %zu%s",
+                        group_names[g], group.match_count, group.match_count_open ? "+" : "");
                 else
-                    swprintf_s(header_label, L"%ls", group_names[g]);
+                    (void)reach_copy_ascii_to_utf16(header_label,
+                                                    sizeof(header_label) / sizeof(header_label[0]),
+                                                    group_names[g]);
                 command = {};
                 command.type = REACH_RENDER_COMMAND_TEXT;
                 command.rect = {header_x,
@@ -838,8 +841,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 command.text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
                 command.text_alignment = input->text_alignment_leading;
                 command.text_ellipsis = 1;
-                reach_copy_utf16(command.text, 260,
-                                 reinterpret_cast<const uint16_t *>(header_label));
+                reach_copy_utf16(command.text, 260, header_label);
                 reach_render_command_buffer_push(out_commands, &command);
             }
             if (out_commands->count > first)
@@ -869,7 +871,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             if (result != REACH_OK)
                 return result;
 
-            auto push_footer_caption = [&](float &cursor_x, const wchar_t *caption)
+            auto push_footer_caption = [&](float &cursor_x, const char16_t *caption)
             {
                 const uint16_t *caption_u16 = reinterpret_cast<const uint16_t *>(caption);
                 float caption_w = ceilf(
@@ -887,7 +889,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 cursor_x += caption_w + item_gap;
             };
 
-            auto push_footer_item = [&](float &cursor_x, const wchar_t *cap, const wchar_t *caption)
+            auto push_footer_item =
+                [&](float &cursor_x, const char16_t *cap, const char16_t *caption)
             {
                 const uint16_t *cap_u16 = reinterpret_cast<const uint16_t *>(cap);
                 float cap_w = reach_launcher_key_cap_width(input, cap_u16, REACH_TEXT_SIZE_XSMALL);
@@ -898,7 +901,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             };
 
             auto push_footer_icon_item =
-                [&](float &cursor_x, uint32_t icon_id, const wchar_t *caption)
+                [&](float &cursor_x, uint32_t icon_id, const char16_t *caption)
             {
                 float cap_w = reach_launcher_icon_key_cap_width(input);
                 reach_launcher_push_icon_key_cap(input, out_commands, cursor_x, center_y, icon_id,
@@ -907,8 +910,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 push_footer_caption(cursor_x, caption);
             };
 
-            auto push_footer_combo_icon_item = [&](float &cursor_x, const wchar_t *prefix,
-                                                   uint32_t icon_id, const wchar_t *caption)
+            auto push_footer_combo_icon_item = [&](float &cursor_x, const char16_t *prefix,
+                                                   uint32_t icon_id, const char16_t *caption)
             {
                 const uint16_t *prefix_u16 = reinterpret_cast<const uint16_t *>(prefix);
                 float cap_w = reach_launcher_combo_icon_key_cap_width(input, prefix_u16,
@@ -923,19 +926,19 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             float cursor_x = border_thickness + reach_launcher_scale(input, 22.0f);
             if (model->category == REACH_SEARCH_CATEGORY_LAYOUTS)
             {
-                push_footer_item(cursor_x, L"Shift Del", L"Remove");
+                push_footer_item(cursor_x, u"Shift Del", u"Remove");
             }
             else
             {
-                push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_RETURN,
-                                            L"Open folder");
-                push_footer_icon_item(cursor_x, REACH_VECTOR_ICON_SHIFT, L"Open as admin");
-                push_footer_item(cursor_x, L"Alt", L"Show paths");
+                push_footer_combo_icon_item(cursor_x, u"Ctrl", REACH_VECTOR_ICON_RETURN,
+                                            u"Open folder");
+                push_footer_icon_item(cursor_x, REACH_VECTOR_ICON_SHIFT, u"Open as admin");
+                push_footer_item(cursor_x, u"Alt", u"Show paths");
             }
-            push_footer_combo_icon_item(cursor_x, L"Ctrl", REACH_VECTOR_ICON_TAB, L"Category");
+            push_footer_combo_icon_item(cursor_x, u"Ctrl", REACH_VECTOR_ICON_TAB, u"Category");
 
-            const uint16_t *esc_u16 = (const uint16_t *)L"Esc";
-            const uint16_t *close_u16 = (const uint16_t *)L"Close";
+            const uint16_t *esc_u16 = (const uint16_t *)u"Esc";
+            const uint16_t *close_u16 = (const uint16_t *)u"Close";
             float esc_w = reach_launcher_key_cap_width(input, esc_u16, REACH_TEXT_SIZE_XSMALL);
             float close_w = ceilf(reach_text_width_or_estimate(
                 &input->text_measure, close_u16, caption_size, REACH_TEXT_WEIGHT_NORMAL, 0.55f));
@@ -963,21 +966,25 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
 
         if (message_row_visible)
         {
-            wchar_t empty_detail[96] = {};
-            swprintf_s(empty_detail, L"Nothing in %ls matches this search",
-                       reinterpret_cast<const wchar_t *>(
-                           reach_launcher_category_label((size_t)model->category)));
+            uint16_t empty_detail[96] = {};
+            const size_t empty_detail_capacity = sizeof(empty_detail) / sizeof(empty_detail[0]);
+            (void)reach_copy_utf16(empty_detail, empty_detail_capacity,
+                                   (const uint16_t *)u"Nothing in ");
+            (void)reach_append_utf16(empty_detail, empty_detail_capacity,
+                                     reach_launcher_category_label((size_t)model->category));
+            (void)reach_append_utf16(empty_detail, empty_detail_capacity,
+                                     (const uint16_t *)u" matches this search");
             const int32_t no_layouts = model->category == REACH_SEARCH_CATEGORY_LAYOUTS;
             const uint16_t *message_title = model->search_error
-                                                ? (const uint16_t *)L"Search is unavailable"
-                                            : no_layouts ? (const uint16_t *)L"No saved layouts"
-                                                         : (const uint16_t *)L"No results";
+                                                ? (const uint16_t *)u"Search is unavailable"
+                                            : no_layouts ? (const uint16_t *)u"No saved layouts"
+                                                         : (const uint16_t *)u"No results";
             const uint16_t *message_detail =
                 model->search_error
-                    ? (const uint16_t *)L"Could not connect to retriever. Is it installed?"
+                    ? (const uint16_t *)u"Could not connect to retriever. Is it installed?"
                 : no_layouts
-                    ? (const uint16_t *)L"Right-click the edge between snapped windows to save one"
-                    : reinterpret_cast<const uint16_t *>(empty_detail);
+                    ? (const uint16_t *)u"Right-click the edge between snapped windows to save one"
+                    : empty_detail;
             size_t first = out_commands->count;
             float row_x = layout->search_result_items.x - layout->bounds.x;
             float row_y = layout->search_result_items.y - layout->bounds.y;

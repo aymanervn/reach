@@ -9,7 +9,6 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <algorithm>
-#include <cwchar>
 #include <iterator>
 #include <cstring>
 #include <cmath>
@@ -1307,23 +1306,23 @@ static void reach_widgets_decorate(reach_render_command_buffer *commands, reach_
     }
 }
 
-static void reach_widgets_format_speed(wchar_t (&clock)[24], uint32_t speed, bool memory)
+static void reach_widgets_format_speed(uint16_t (&clock)[24], uint32_t speed, bool memory)
 {
     if (speed == 0)
     {
-        wcscpy_s(clock, L"—");
+        (void)reach_copy_utf16(clock, std::size(clock), (const uint16_t *)u"—");
     }
     else if (memory)
     {
-        swprintf_s(clock, L"%u MT/s", speed);
+        (void)reach_format_utf16(clock, std::size(clock), "%u MT/s", speed);
     }
     else if (speed >= 1000)
     {
-        swprintf_s(clock, L"%.2f GHz", speed / 1000.0);
+        (void)reach_format_utf16(clock, std::size(clock), "%.2f GHz", speed / 1000.0);
     }
     else
     {
-        swprintf_s(clock, L"%u MHz", speed);
+        (void)reach_format_utf16(clock, std::size(clock), "%u MHz", speed);
     }
 }
 
@@ -1358,28 +1357,31 @@ static void reach_widgets_segments(reach_render_command_buffer *commands, const 
 }
 
 static void reach_widgets_meter(reach_render_command_buffer *commands, const reach_theme *theme,
-                                reach_rect_f32 body, float y, const wchar_t *label, float value,
-                                float scale, bool available, const wchar_t *detail,
+                                reach_rect_f32 body, float y, const uint16_t *label, float value,
+                                float scale, bool available, const uint16_t *detail,
                                 float detail_width, bool show_labeled_percentage = true)
 {
-    wchar_t percentage[16] = {};
+    uint16_t percentage[16] = {};
     if (available)
     {
-        swprintf_s(percentage, L"%.0f%%", value);
+        (void)reach_format_utf16(percentage, std::size(percentage), "%.0f%%", value);
     }
     else
     {
-        wcscpy_s(percentage, L"—");
+        (void)reach_copy_utf16(percentage, std::size(percentage), (const uint16_t *)u"—");
     }
 
-    wchar_t labeled_percentage[24] = {};
-    const wchar_t *left = label;
-    const wchar_t *right = percentage;
+    uint16_t labeled_percentage[24] = {};
+    const uint16_t *left = label;
+    const uint16_t *right = percentage;
     if (detail != nullptr)
     {
         if (show_labeled_percentage)
         {
-            swprintf_s(labeled_percentage, L"%ls  %ls", label, percentage);
+            const size_t capacity = std::size(labeled_percentage);
+            (void)reach_copy_utf16(labeled_percentage, capacity, label);
+            (void)reach_append_utf16(labeled_percentage, capacity, (const uint16_t *)u"  ");
+            (void)reach_append_utf16(labeled_percentage, capacity, percentage);
             left = labeled_percentage;
         }
         right = detail;
@@ -1455,13 +1457,13 @@ static void reach_widgets_section_header(reach_render_command_buffer *commands,
     }
 }
 
-static void reach_widgets_format_rate(wchar_t (&text)[24], const wchar_t *arrow,
+static void reach_widgets_format_rate(uint16_t (&text)[24], const char *arrow,
                                       uint64_t bytes_per_second, bool available)
 {
-    static const wchar_t *const units[] = {L"KB/s", L"MB/s", L"GB/s"};
+    static const char *const units[] = {"KB/s", "MB/s", "GB/s"};
     if (!available)
     {
-        swprintf_s(text, L"%ls —", arrow);
+        (void)reach_format_utf16(text, std::size(text), "%s —", arrow);
         return;
     }
     double value = (double)bytes_per_second / 1024.0;
@@ -1471,7 +1473,8 @@ static void reach_widgets_format_rate(wchar_t (&text)[24], const wchar_t *arrow,
         value /= 1024.0;
         ++unit;
     }
-    swprintf_s(text, unit == 0 ? L"%ls %.0f %ls" : L"%ls %.1f %ls", arrow, value, units[unit]);
+    (void)reach_format_utf16(text, std::size(text), unit == 0 ? "%s %.0f %s" : "%s %.1f %s", arrow,
+                             value, units[unit]);
 }
 
 static void reach_widgets_system_compact_render(reach_render_command_buffer *commands,
@@ -1482,19 +1485,22 @@ static void reach_widgets_system_compact_render(reach_render_command_buffer *com
 {
     struct meter_row
     {
-        const wchar_t *label;
+        const uint16_t *label;
         float percent;
         bool available;
-        wchar_t detail[24];
+        uint16_t detail[24];
     };
     const bool dedicated = stats.dedicated_gpu_present != 0;
     const bool has_temperature =
         stats.gpu_temperature_available && std::isfinite(stats.gpu_temperature_c);
     meter_row rows[4] = {
-        {L"CPU", stats.cpu_percent, stats.valid != 0, {}},
-        {L"RAM", stats.memory_percent, stats.valid != 0, {}},
-        {L"GPU", stats.gpu_percent, stats.gpu_available != 0, {}},
-        {L"VRAM", stats.vram_percent, stats.vram_available != 0 && stats.gpu_integrated == 0, {}},
+        {(const uint16_t *)u"CPU", stats.cpu_percent, stats.valid != 0, {}},
+        {(const uint16_t *)u"RAM", stats.memory_percent, stats.valid != 0, {}},
+        {(const uint16_t *)u"GPU", stats.gpu_percent, stats.gpu_available != 0, {}},
+        {(const uint16_t *)u"VRAM",
+         stats.vram_percent,
+         stats.vram_available != 0 && stats.gpu_integrated == 0,
+         {}},
     };
     const size_t row_count = dedicated ? 4 : 3;
     reach_widgets_format_speed(rows[0].detail, stats.cpu_clock_mhz, false);
@@ -1502,7 +1508,8 @@ static void reach_widgets_system_compact_render(reach_render_command_buffer *com
     const bool show_temperature = has_temperature && (dedicated || stats.gpu_clock_mhz == 0);
     if (show_temperature)
     {
-        swprintf_s(rows[2].detail, L"%.0f°C", stats.gpu_temperature_c);
+        (void)reach_format_utf16(rows[2].detail, std::size(rows[2].detail), "%.0f°C",
+                                 stats.gpu_temperature_c);
         reach_widgets_format_speed(rows[3].detail, stats.gpu_clock_mhz, false);
     }
     else
@@ -1511,19 +1518,18 @@ static void reach_widgets_system_compact_render(reach_render_command_buffer *com
     }
 
     const float text_size = REACH_TEXT_SIZE_SMALL * scale;
-    const auto text_width = [&](const wchar_t *text, int32_t weight)
+    const auto text_width = [&](const uint16_t *text, int32_t weight)
     {
-        return std::ceil(reach_text_width_or_estimate(text_measure,
-                                                      reinterpret_cast<const uint16_t *>(text),
-                                                      text_size, weight, 0.65f)) +
+        return std::ceil(
+                   reach_text_width_or_estimate(text_measure, text, text_size, weight, 0.65f)) +
                scale;
     };
     const float inset = 16.0f * scale;
     const float gap = 10.0f * scale;
     const float left = card.x + inset;
     const float right = card.x + card.width - inset;
-    const float label_width = text_width(L"VRAM", REACH_TEXT_WEIGHT_SEMIBOLD);
-    const float percent_width = text_width(L"100%", REACH_TEXT_WEIGHT_SEMIBOLD);
+    const float label_width = text_width((const uint16_t *)u"VRAM", REACH_TEXT_WEIGHT_SEMIBOLD);
+    const float percent_width = text_width((const uint16_t *)u"100%", REACH_TEXT_WEIGHT_SEMIBOLD);
     float detail_width = 0.0f;
     for (size_t index = 0; index < row_count; ++index)
     {
@@ -1538,46 +1544,47 @@ static void reach_widgets_system_compact_render(reach_render_command_buffer *com
     for (size_t index = 0; index < row_count; ++index)
     {
         const auto &row = rows[index];
-        wchar_t percent[16] = L"—";
+        uint16_t percent[16] = {};
         if (row.available)
         {
-            swprintf_s(percent, L"%.0f%%", row.percent);
+            (void)reach_format_utf16(percent, std::size(percent), "%.0f%%", row.percent);
+        }
+        else
+        {
+            (void)reach_copy_utf16(percent, std::size(percent), (const uint16_t *)u"—");
         }
         const float percent_x = left + label_width + gap;
         const float track_x = percent_x + percent_width + gap;
         const float detail_x = right - detail_width;
-        reach_widgets_text(commands, {left, y, label_width, row_height},
-                           reinterpret_cast<const uint16_t *>(row.label), text_size,
+        reach_widgets_text(commands, {left, y, label_width, row_height}, row.label, text_size,
                            REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary);
-        reach_widgets_text(commands, {percent_x, y, percent_width, row_height},
-                           reinterpret_cast<const uint16_t *>(percent), text_size,
+        reach_widgets_text(commands, {percent_x, y, percent_width, row_height}, percent, text_size,
                            REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
                            REACH_TEXT_ALIGNMENT_TRAILING);
         reach_widgets_segments(commands, theme,
                                {track_x, y, std::max(0.0f, detail_x - gap - track_x), row_height},
                                row.percent, scale, row.available);
-        reach_widgets_text(commands, {detail_x, y, detail_width, row_height},
-                           reinterpret_cast<const uint16_t *>(row.detail), text_size,
+        reach_widgets_text(commands, {detail_x, y, detail_width, row_height}, row.detail, text_size,
                            REACH_TEXT_WEIGHT_NORMAL, theme->text.secondary,
                            REACH_TEXT_ALIGNMENT_TRAILING);
         y += row_step;
     }
 
-    wchar_t download[24] = {};
-    wchar_t upload[24] = {};
-    reach_widgets_format_rate(download, L"↓", stats.network_received_bytes_per_second,
+    uint16_t download[24] = {};
+    uint16_t upload[24] = {};
+    reach_widgets_format_rate(download, "↓", stats.network_received_bytes_per_second,
                               stats.valid != 0);
-    reach_widgets_format_rate(upload, L"↑", stats.network_sent_bytes_per_second, stats.valid != 0);
-    const float rate_width = text_width(L"↓ 999.9 MB/s", REACH_TEXT_WEIGHT_SEMIBOLD);
+    reach_widgets_format_rate(upload, "↑", stats.network_sent_bytes_per_second, stats.valid != 0);
+    const float rate_width =
+        text_width((const uint16_t *)u"↓ 999.9 MB/s", REACH_TEXT_WEIGHT_SEMIBOLD);
     reach_widgets_text(
-        commands, {left, y, text_width(L"Network", REACH_TEXT_WEIGHT_SEMIBOLD), row_height},
+        commands,
+        {left, y, text_width((const uint16_t *)u"Network", REACH_TEXT_WEIGHT_SEMIBOLD), row_height},
         (const uint16_t *)u"Network", text_size, REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary);
     reach_widgets_text(commands, {right - 2.0f * rate_width - gap, y, rate_width, row_height},
-                       reinterpret_cast<const uint16_t *>(download), text_size,
-                       REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
+                       download, text_size, REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
                        REACH_TEXT_ALIGNMENT_TRAILING);
-    reach_widgets_text(commands, {right - rate_width, y, rate_width, row_height},
-                       reinterpret_cast<const uint16_t *>(upload), text_size,
+    reach_widgets_text(commands, {right - rate_width, y, rate_width, row_height}, upload, text_size,
                        REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
                        REACH_TEXT_ALIGNMENT_TRAILING);
 }
@@ -1589,7 +1596,7 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
 {
     reach_widgets_title(commands, theme, chrome.header,
                         reach_widget_definition_at(REACH_WIDGET_SYSTEM)->label, scale);
-    wchar_t speeds[3][24] = {};
+    uint16_t speeds[3][24] = {};
     reach_widgets_format_speed(speeds[0], stats.cpu_clock_mhz, false);
     reach_widgets_format_speed(speeds[1], stats.memory_speed_mt_s, true);
     reach_widgets_format_speed(speeds[2], stats.gpu_clock_mhz, false);
@@ -1598,10 +1605,9 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
                                                      REACH_TEXT_WEIGHT_SEMIBOLD, 0.65f);
     for (const auto &speed : speeds)
     {
-        clock_width = std::max(
-            clock_width, reach_text_width_or_estimate(
-                             text_measure, reinterpret_cast<const uint16_t *>(speed),
-                             REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_SEMIBOLD, 0.65f));
+        clock_width = std::max(clock_width, reach_text_width_or_estimate(
+                                                text_measure, speed, REACH_TEXT_SIZE_SMALL * scale,
+                                                REACH_TEXT_WEIGHT_SEMIBOLD, 0.65f));
     }
     clock_width = std::ceil(clock_width) + scale;
 
@@ -1610,9 +1616,9 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
     const float after_section = 4.0f * scale;
     const float row_gap = (chrome.body.height - row_height - before_section - after_section) / 5.0f;
     const float first_row = chrome.body.y;
-    reach_widgets_meter(commands, theme, chrome.body, first_row, L"CPU", stats.cpu_percent, scale,
-                        stats.valid != 0, speeds[0], clock_width);
-    reach_widgets_meter(commands, theme, chrome.body, first_row + row_gap, L"RAM",
+    reach_widgets_meter(commands, theme, chrome.body, first_row, (const uint16_t *)u"CPU",
+                        stats.cpu_percent, scale, stats.valid != 0, speeds[0], clock_width);
+    reach_widgets_meter(commands, theme, chrome.body, first_row + row_gap, (const uint16_t *)u"RAM",
                         stats.memory_percent, scale, stats.valid != 0, speeds[1], clock_width);
 
     const reach_rect_f32 section = {chrome.body.x + 2.0f * scale,
@@ -1620,40 +1626,42 @@ static void reach_widgets_system_render(reach_render_command_buffer *commands,
                                     chrome.body.width - 2.0f * scale, chrome.header.height};
     const bool has_temperature =
         stats.gpu_temperature_available && std::isfinite(stats.gpu_temperature_c);
-    wchar_t temperature[24] = {};
+    uint16_t temperature[24] = {};
     float thermal_tint = 0.08f;
     if (has_temperature)
     {
-        swprintf_s(temperature, L"GPU temp  %.0f°C", stats.gpu_temperature_c);
+        (void)reach_format_utf16(temperature, std::size(temperature), "GPU temp  %.0f°C",
+                                 stats.gpu_temperature_c);
         const float heat = std::clamp((stats.gpu_temperature_c - 40.0f) / 50.0f, 0.0f, 1.0f);
         thermal_tint = 0.14f + heat * 0.28f;
     }
     else
     {
-        wcscpy_s(temperature, L"GPU temp  —");
+        (void)reach_copy_utf16(temperature, std::size(temperature),
+                               (const uint16_t *)u"GPU temp  —");
     }
 
     reach_widgets_section_header(commands, theme, section, (const uint16_t *)u"GPU monitor",
-                                 reinterpret_cast<const uint16_t *>(temperature), thermal_tint,
-                                 scale, text_measure);
+                                 temperature, thermal_tint, scale, text_measure);
 
     const float gpu_row = section.y + row_gap + after_section;
-    reach_widgets_meter(commands, theme, chrome.body, gpu_row, L"GPU", stats.gpu_percent, scale,
-                        stats.gpu_available != 0, nullptr, clock_width);
+    reach_widgets_meter(commands, theme, chrome.body, gpu_row, (const uint16_t *)u"GPU",
+                        stats.gpu_percent, scale, stats.gpu_available != 0, nullptr, clock_width);
     const float clock_row = gpu_row + row_gap;
     const bool clock_range_available = stats.gpu_clock_mhz != 0 && stats.gpu_clock_max_mhz != 0;
     const float clock_percent =
         clock_range_available ? 100.0f * (float)stats.gpu_clock_mhz / (float)stats.gpu_clock_max_mhz
                               : 0.0f;
-    reach_widgets_meter(commands, theme, chrome.body, clock_row, L"Clock speed", clock_percent,
-                        scale, clock_range_available, speeds[2], clock_width, false);
-    reach_widgets_meter(commands, theme, chrome.body, clock_row + row_gap, L"VRAM",
-                        stats.vram_percent, scale, stats.vram_available != 0, nullptr, clock_width);
+    reach_widgets_meter(commands, theme, chrome.body, clock_row, (const uint16_t *)u"Clock speed",
+                        clock_percent, scale, clock_range_available, speeds[2], clock_width, false);
+    reach_widgets_meter(commands, theme, chrome.body, clock_row + row_gap,
+                        (const uint16_t *)u"VRAM", stats.vram_percent, scale,
+                        stats.vram_available != 0, nullptr, clock_width);
 }
 
-static const wchar_t *const reach_widgets_months[12] = {
-    L"January", L"February", L"March",     L"April",   L"May",      L"June",
-    L"July",    L"August",   L"September", L"October", L"November", L"December"};
+static const char16_t *const reach_widgets_months[12] = {
+    u"January", u"February", u"March",     u"April",   u"May",      u"June",
+    u"July",    u"August",   u"September", u"October", u"November", u"December"};
 
 static int32_t reach_widgets_days_in_month(int32_t year, int32_t month)
 {
@@ -1686,7 +1694,7 @@ static void reach_widgets_resize_grip(reach_render_command_buffer *commands,
 
 static void reach_widgets_footer_button(reach_render_command_buffer *commands,
                                         const reach_theme *theme, reach_rect_f32 bounds,
-                                        const wchar_t *label, float scale)
+                                        const char16_t *label, float scale)
 {
     reach_widgets_rect(commands, bounds, widget_control_radius_dp * scale, theme->accent.tint);
     reach_widgets_title(commands, theme, bounds, reinterpret_cast<const uint16_t *>(label), scale,
@@ -1698,38 +1706,40 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
                                           float scale, reach_render_command_buffer *commands)
 {
     const bool large = size == REACH_WIDGET_SIZE_LARGE;
-    wchar_t buffer[260] = {};
-    const wchar_t *phase = widgets->pomodoro.phase == 0   ? L"Focus"
-                           : widgets->pomodoro.phase == 1 ? L"Short break"
-                                                          : L"Long break";
+    uint16_t buffer[260] = {};
+    const char16_t *phase = widgets->pomodoro.phase == 0   ? u"Focus"
+                            : widgets->pomodoro.phase == 1 ? u"Short break"
+                                                           : u"Long break";
     const auto *label = reach_widget_definition_at(REACH_WIDGET_POMODORO)->label;
-    swprintf_s(buffer, L"%ls · %ls", reinterpret_cast<const wchar_t *>(label), phase);
-    reach_widgets_title(commands, theme, chrome.header, reinterpret_cast<const uint16_t *>(buffer),
-                        scale);
+    (void)reach_copy_utf16(buffer, std::size(buffer), label);
+    (void)reach_append_utf16(buffer, std::size(buffer), (const uint16_t *)u" · ");
+    (void)reach_append_utf16(buffer, std::size(buffer), reinterpret_cast<const uint16_t *>(phase));
+    reach_widgets_title(commands, theme, chrome.header, buffer, scale);
     uint64_t seconds = (uint64_t)std::ceil(
         reach_pomodoro_remaining(widgets->pomodoro, reach_motion_now_seconds()));
-    swprintf_s(buffer, L"%02llu:%02llu", seconds / 60, seconds % 60);
+    (void)reach_format_utf16(buffer, std::size(buffer), "%02llu:%02llu",
+                             (unsigned long long)(seconds / 60),
+                             (unsigned long long)(seconds % 60));
     reach_widgets_text(
         commands, {chrome.body.x, chrome.body.y + 5.0f * scale, chrome.body.width, 43.0f * scale},
-        reinterpret_cast<const uint16_t *>(buffer), REACH_TEXT_SIZE_XLARGE * scale,
-        REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
-    const wchar_t *session = L"Session %d";
+        buffer, REACH_TEXT_SIZE_XLARGE * scale, REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary,
+        REACH_TEXT_ALIGNMENT_CENTER);
+    const char *session = "Session %d";
     if (widgets->pomodoro.phase != 0)
     {
-        session = large ? L"Next focus session %d" : L"Next: session %d";
+        session = large ? "Next focus session %d" : "Next: session %d";
     }
     else if (widgets->pomodoro_completed)
     {
-        session = large ? L"Break complete · session %d ready" : L"Session %d ready";
+        session = large ? "Break complete · session %d ready" : "Session %d ready";
     }
-    swprintf_s(buffer, session, widgets->pomodoro.completed + 1);
+    (void)reach_format_utf16(buffer, std::size(buffer), session, widgets->pomodoro.completed + 1);
     const reach_rect_f32 session_bounds =
         large ? reach_rect_f32{chrome.body.x, chrome.body.y + 50.0f * scale, chrome.body.width,
                                18.0f * scale}
               : chrome.header;
-    reach_widgets_text(commands, session_bounds, reinterpret_cast<const uint16_t *>(buffer),
-                       REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                       theme->text.primary,
+    reach_widgets_text(commands, session_bounds, buffer, REACH_TEXT_SIZE_XSMALL * scale,
+                       REACH_TEXT_WEIGHT_NORMAL, theme->text.primary,
                        large ? REACH_TEXT_ALIGNMENT_CENTER : REACH_TEXT_ALIGNMENT_TRAILING);
     float duration = widgets->pomodoro.phase == 0   ? 1500.0f
                      : widgets->pomodoro.phase == 1 ? 300.0f
@@ -1741,8 +1751,8 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
         (1.0f -
          (float)reach_pomodoro_remaining(widgets->pomodoro, reach_motion_now_seconds()) / duration);
     reach_widgets_segments(commands, theme, track, progress, scale, true);
-    const wchar_t *const labels[] = {widgets->pomodoro.running ? L"Pause" : L"Start", L"Skip",
-                                     L"Reset"};
+    const char16_t *const labels[] = {widgets->pomodoro.running ? u"Pause" : u"Start", u"Skip",
+                                      u"Reset"};
     const auto &controls = reach_widgets_controls[REACH_WIDGET_POMODORO];
     for (int32_t button = 0; button < controls.count; ++button)
     {
@@ -1800,14 +1810,15 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
     if (layout.duration.width > 0.0f)
     {
         const int32_t total = (int32_t)std::lround(media.timeline.duration_seconds);
-        wchar_t text[16] = {};
+        uint16_t text[16] = {};
         if (total >= 3600)
-            swprintf_s(text, L"%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60);
+            (void)reach_format_utf16(text, std::size(text), "%d:%02d:%02d", total / 3600,
+                                     total / 60 % 60, total % 60);
         else
-            swprintf_s(text, L"%d:%02d", total / 60, total % 60);
-        reach_widgets_text(commands, layout.duration, reinterpret_cast<const uint16_t *>(text),
-                           REACH_TEXT_SIZE_XSMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
-                           theme->text.primary, REACH_TEXT_ALIGNMENT_TRAILING);
+            (void)reach_format_utf16(text, std::size(text), "%d:%02d", total / 60, total % 60);
+        reach_widgets_text(commands, layout.duration, text, REACH_TEXT_SIZE_XSMALL * scale,
+                           REACH_TEXT_WEIGHT_NORMAL, theme->text.primary,
+                           REACH_TEXT_ALIGNMENT_TRAILING);
     }
     const reach_vector_icon_id icons[3] = {REACH_VECTOR_ICON_PREVIOUS,
                                            media.playback == REACH_MEDIA_PLAYBACK_PLAYING
@@ -1855,19 +1866,20 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
     const auto &title = chrome.header;
     const auto &body = chrome.body;
     reach_rect_f32 value = {body.x, body.y + 4.0f * scale, body.width, 42.0f * scale};
-    wchar_t buffer[128] = {};
+    uint16_t buffer[128] = {};
     if (index == REACH_WIDGET_CLOCK)
     {
         reach_widgets_title(commands, actual, title, reach_widget_definition_at(index)->label,
                             scale);
         if (widgets->clock_snapshot.valid)
         {
-            swprintf_s(buffer, L"%02d:%02d", widgets->clock_snapshot.hour,
-                       widgets->clock_snapshot.minute);
+            (void)reach_format_utf16(buffer, std::size(buffer), "%02d:%02d",
+                                     widgets->clock_snapshot.hour, widgets->clock_snapshot.minute);
         }
         else
         {
-            wcscpy_s(buffer, L"Time unavailable");
+            (void)reach_copy_utf16(buffer, std::size(buffer),
+                                   (const uint16_t *)u"Time unavailable");
         }
     }
     else if (index == REACH_WIDGET_SYSTEM)
@@ -1891,16 +1903,18 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
             (widgets->stopwatch_running ? reach_motion_now_seconds() - widgets->stopwatch_started
                                         : 0.0);
         uint64_t tenths = (uint64_t)(std::max(0.0, seconds) * 10.0);
-        swprintf_s(buffer, L"%02llu:%02llu.%llu", tenths / 600, tenths / 10 % 60, tenths % 10);
-        reach_widgets_text(commands, value, reinterpret_cast<const uint16_t *>(buffer),
-                           REACH_TEXT_SIZE_XLARGE * scale, REACH_TEXT_WEIGHT_DEMIBOLD,
-                           actual->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+        (void)reach_format_utf16(
+            buffer, std::size(buffer), "%02llu:%02llu.%llu", (unsigned long long)(tenths / 600),
+            (unsigned long long)(tenths / 10 % 60), (unsigned long long)(tenths % 10));
+        reach_widgets_text(commands, value, buffer, REACH_TEXT_SIZE_XLARGE * scale,
+                           REACH_TEXT_WEIGHT_DEMIBOLD, actual->text.primary,
+                           REACH_TEXT_ALIGNMENT_CENTER);
         const auto &controls = reach_widgets_controls[index];
         for (int32_t button = 0; button < controls.count; ++button)
         {
             const auto bounds = reach_widgets_control_bounds(chrome, controls, button, scale);
-            const wchar_t *label =
-                button == 1 ? L"Reset" : (widgets->stopwatch_running ? L"Pause" : L"Start");
+            const char16_t *label =
+                button == 1 ? u"Reset" : (widgets->stopwatch_running ? u"Pause" : u"Start");
             reach_widgets_footer_button(commands, actual, bounds, label, scale);
         }
         return;
@@ -1942,24 +1956,23 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         const float year_width = std::max(0.0f, title.x + header_avail - year_x);
         if (year_width > 0.0f)
         {
-            swprintf_s(buffer, L"%d", year);
+            (void)reach_format_utf16(buffer, std::size(buffer), "%d", year);
             reach_widgets_text(
                 commands,
                 {year_x, title.y + (compact ? 0.0f : 3.0f) * scale, year_width, title.height},
-                reinterpret_cast<const uint16_t *>(buffer),
-                (compact ? REACH_TEXT_SIZE_SMALL : REACH_TEXT_SIZE_MEDIUM) * scale,
+                buffer, (compact ? REACH_TEXT_SIZE_SMALL : REACH_TEXT_SIZE_MEDIUM) * scale,
                 compact ? REACH_TEXT_WEIGHT_SEMIBOLD : REACH_TEXT_WEIGHT_NORMAL,
                 actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
         }
         reach_widgets_text(
             commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
-            reinterpret_cast<const uint16_t *>(L"‹"), REACH_TEXT_SIZE_LARGE * scale,
+            reinterpret_cast<const uint16_t *>(u"‹"), REACH_TEXT_SIZE_LARGE * scale,
             REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
         reach_widgets_text(
             commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
-            reinterpret_cast<const uint16_t *>(L"›"), REACH_TEXT_SIZE_LARGE * scale,
+            reinterpret_cast<const uint16_t *>(u"›"), REACH_TEXT_SIZE_LARGE * scale,
             REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
-        const wchar_t *weekdays[7] = {L"S", L"M", L"T", L"W", L"T", L"F", L"S"};
+        const char16_t *weekdays[7] = {u"S", u"M", u"T", u"W", u"T", u"F", u"S"};
         float cell_width = body.width / 7.0f;
         float cell_height = (body.height - grid_top) / 6.0f;
         int32_t first_weekday = reach_widgets_month_weekday(year, month);
@@ -2005,15 +2018,15 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                 today ? actual->text.primary
                       : (!in_month ? actual->text.quaternary
                                    : (weekend ? actual->text.secondary : actual->text.primary));
-            swprintf_s(buffer, L"%d", display_day);
-            reach_widgets_text(commands, cell, reinterpret_cast<const uint16_t *>(buffer),
+            (void)reach_format_utf16(buffer, std::size(buffer), "%d", display_day);
+            reach_widgets_text(commands, cell, buffer,
                                (compact ? REACH_TEXT_SIZE_XSMALL : REACH_TEXT_SIZE_MEDIUM) * scale,
                                today ? REACH_TEXT_WEIGHT_BOLD : REACH_TEXT_WEIGHT_NORMAL, day_color,
                                REACH_TEXT_ALIGNMENT_CENTER);
         }
         return;
     }
-    reach_widgets_text(commands, value, reinterpret_cast<const uint16_t *>(buffer),
+    reach_widgets_text(commands, value, buffer,
                        (size == REACH_WIDGET_SIZE_SMALL && !widgets->clock_snapshot.valid
                             ? REACH_TEXT_SIZE_SMALL
                             : REACH_TEXT_SIZE_XLARGE) *
@@ -2021,11 +2034,11 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                        REACH_TEXT_WEIGHT_DEMIBOLD, actual->text.primary);
     if (index == REACH_WIDGET_CLOCK && widgets->clock_snapshot.valid)
     {
-        swprintf_s(buffer, L"%04d / %02d / %02d", widgets->clock_snapshot.year,
-                   widgets->clock_snapshot.month, widgets->clock_snapshot.day);
+        (void)reach_format_utf16(buffer, std::size(buffer), "%04d / %02d / %02d",
+                                 widgets->clock_snapshot.year, widgets->clock_snapshot.month,
+                                 widgets->clock_snapshot.day);
         reach_widgets_text(commands, {body.x, body.y + 55.0f * scale, body.width, 24.0f * scale},
-                           reinterpret_cast<const uint16_t *>(buffer),
-                           REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
+                           buffer, REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL,
                            actual->text.primary);
     }
 }
@@ -2114,16 +2127,16 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
             continue;
         const reach_point_f32 at =
             reach_widgets_polar(center, (square ? 47.0f : 55.0f) * unit, hour * 30.0);
-        wchar_t numeral[4] = {};
-        swprintf_s(numeral, L"%d", hour);
-        reach_widgets_text(
-            commands, {at.x - 14.0f * unit, at.y - 10.0f * unit, 28.0f * unit, 20.0f * unit},
-            reinterpret_cast<const uint16_t *>(numeral), REACH_TEXT_SIZE_LARGE * unit,
-            REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+        uint16_t numeral[4] = {};
+        (void)reach_format_utf16(numeral, std::size(numeral), "%d", hour);
+        reach_widgets_text(commands,
+                           {at.x - 14.0f * unit, at.y - 10.0f * unit, 28.0f * unit, 20.0f * unit},
+                           numeral, REACH_TEXT_SIZE_LARGE * unit, REACH_TEXT_WEIGHT_SEMIBOLD,
+                           theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
     }
     if (!widgets->clock_snapshot.valid)
         return;
-    static const wchar_t *weekdays[7] = {L"SUN", L"MON", L"TUE", L"WED", L"THU", L"FRI", L"SAT"};
+    static const char16_t *weekdays[7] = {u"SUN", u"MON", u"TUE", u"WED", u"THU", u"FRI", u"SAT"};
     const int32_t weekday = widgets->clock_snapshot.weekday;
     if (weekday >= 0 && weekday < 7)
         reach_widgets_text(
@@ -2134,11 +2147,11 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
     const reach_rect_f32 window = {center.x + (square ? 4.0f : 12.0f) * unit,
                                    center.y - 9.0f * unit, 30.0f * unit, 18.0f * unit};
     reach_widgets_rect(commands, window, 6.0f * unit, theme->accent.tint);
-    wchar_t day[4] = {};
-    swprintf_s(day, L"%d", widgets->clock_snapshot.day);
-    reach_widgets_text(commands, window, reinterpret_cast<const uint16_t *>(day),
-                       REACH_TEXT_SIZE_SMALL * unit, REACH_TEXT_WEIGHT_SEMIBOLD,
-                       theme->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
+    uint16_t day[4] = {};
+    (void)reach_format_utf16(day, std::size(day), "%d", widgets->clock_snapshot.day);
+    reach_widgets_text(commands, window, day, REACH_TEXT_SIZE_SMALL * unit,
+                       REACH_TEXT_WEIGHT_SEMIBOLD, theme->text.primary,
+                       REACH_TEXT_ALIGNMENT_CENTER);
 }
 
 static reach_result reach_widgets_media_source_icon(const reach_widgets *widgets,

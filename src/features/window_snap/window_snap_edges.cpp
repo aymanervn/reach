@@ -629,7 +629,7 @@ static reach_result reach_window_snap_edge_text(reach_render_command_buffer *out
     text.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
     if (limited)
     {
-        reach_copy_utf16(text.text, 260, (const uint16_t *)L"Min");
+        reach_copy_utf16(text.text, 260, (const uint16_t *)u"Min");
     }
     else
     {

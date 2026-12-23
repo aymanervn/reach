@@ -35,6 +35,8 @@ extern "C"
     int32_t reach_path_equals(const uint16_t *a, const uint16_t *b);
     reach_result reach_copy_utf16(uint16_t *dst, size_t dst_count, const uint16_t *src);
     reach_result reach_copy_ascii_to_utf16(uint16_t *dst, size_t dst_count, const char *src);
+    reach_result reach_append_utf16(uint16_t *dst, size_t dst_count, const uint16_t *src);
+    reach_result reach_format_utf16(uint16_t *dst, size_t dst_count, const char *utf8_format, ...);
     void reach_copy_path_stem_utf16(uint16_t *dst, size_t dst_count, const uint16_t *path);
 
 #ifdef __cplusplus

@@ -115,12 +115,12 @@ static void reach_top_bar_normalize_now_playing_target(const uint16_t *target, u
     }
     if (target == nullptr)
     {
-        reach_copy_utf16(out, capacity, (const uint16_t *)L"last");
+        reach_copy_utf16(out, capacity, (const uint16_t *)u"last");
         return;
     }
     size_t start = 0;
-    while (target[start] == L' ' || target[start] == L'\t' || target[start] == L'\r' ||
-           target[start] == L'\n')
+    while (target[start] == u' ' || target[start] == u'\t' || target[start] == u'\r' ||
+           target[start] == u'\n')
     {
         ++start;
     }
@@ -129,19 +129,19 @@ static void reach_top_bar_normalize_now_playing_target(const uint16_t *target, u
     {
         ++end;
     }
-    while (end > start && (target[end - 1] == L' ' || target[end - 1] == L'\t' ||
-                           target[end - 1] == L'\r' || target[end - 1] == L'\n'))
+    while (end > start && (target[end - 1] == u' ' || target[end - 1] == u'\t' ||
+                           target[end - 1] == u'\r' || target[end - 1] == u'\n'))
     {
         --end;
     }
-    if (end - start >= 2 && target[start] == L'"' && target[end - 1] == L'"')
+    if (end - start >= 2 && target[start] == u'"' && target[end - 1] == u'"')
     {
         ++start;
         --end;
     }
     if (end <= start)
     {
-        reach_copy_utf16(out, capacity, (const uint16_t *)L"last");
+        reach_copy_utf16(out, capacity, (const uint16_t *)u"last");
         return;
     }
     size_t length = end - start;
@@ -738,14 +738,14 @@ static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
     const float size = metrics.stats_text_size * scale;
     const float label_gap = metrics.stats_label_gap * scale;
     const uint16_t *labels[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
-        (const uint16_t *)L"CPU", (const uint16_t *)L"RAM", (const uint16_t *)L"\u2193",
-        (const uint16_t *)L"\u2191"};
+        (const uint16_t *)u"CPU", (const uint16_t *)u"RAM", (const uint16_t *)u"\u2193",
+        (const uint16_t *)u"\u2191"};
     const uint16_t *texts[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
         top_bar->state.stats_cpu_text, top_bar->state.stats_memory_text,
         top_bar->state.stats_download_text, top_bar->state.stats_upload_text};
     const uint16_t *widest[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
-        (const uint16_t *)L"100%", (const uint16_t *)L"100%", (const uint16_t *)L"999KB",
-        (const uint16_t *)L"999KB"};
+        (const uint16_t *)u"100%", (const uint16_t *)u"100%", (const uint16_t *)u"999KB",
+        (const uint16_t *)u"999KB"};
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
         float label_advance =
