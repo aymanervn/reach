@@ -204,7 +204,7 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
         reach_render_command shape = {};
         shape.type = REACH_RENDER_COMMAND_RECT;
         shape.rect = reach_render_pixel_aligned_rect(reach_rect_motion_value_at(bounds, 0));
-        shape.radius = radius;
+        shape.radius = fminf(radius, fminf(shape.rect.width, shape.rect.height) * 0.5f);
         shape.glass = glass;
         if (result == REACH_OK)
             result = reach_render_push_bordered_background(commands, &shape, background, outline,
