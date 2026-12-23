@@ -739,16 +739,37 @@ static void reach_placement_show(HWND hwnd, UINT command, const RECT *normal)
     (void)reach_window_placement_set_normal(hwnd, &placement, normal);
 }
 
-static RECT reach_placement_move_to_work_area(RECT rect, const RECT *work_area)
+static UINT reach_placement_monitor_dpi(const RECT *rect)
 {
-    LONG width = rect.right - rect.left;
-    LONG height = rect.bottom - rect.top;
-    LONG work_width = work_area->right - work_area->left;
-    LONG work_height = work_area->bottom - work_area->top;
+    UINT x = 0;
+    UINT y = 0;
+    return SUCCEEDED(GetDpiForMonitor(MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST),
+                                      MDT_EFFECTIVE_DPI, &x, &y))
+               ? x
+               : USER_DEFAULT_SCREEN_DPI;
+}
+
+static RECT reach_placement_move_to_work_area(HWND hwnd, RECT rect, const RECT *work_area)
+{
+    const int32_t resized_by_app =
+        GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd)) ==
+        DPI_AWARENESS_PER_MONITOR_AWARE;
+    const UINT window_dpi = resized_by_app ? GetDpiForWindow(hwnd) : 0;
+    const UINT from = window_dpi != 0 ? window_dpi : reach_placement_monitor_dpi(&rect);
+    const UINT to = reach_placement_monitor_dpi(work_area);
+    const LONG work_width = work_area->right - work_area->left;
+    const LONG work_height = work_area->bottom - work_area->top;
+    LONG width = MulDiv(rect.right - rect.left, to, from);
+    LONG height = MulDiv(rect.bottom - rect.top, to, from);
     width = width < work_width ? width : work_width;
     height = height < work_height ? height : work_height;
-    LONG left = work_area->left + (work_width - width) / 2;
-    LONG top = work_area->top + (work_height - height) / 2;
+    const LONG left = work_area->left + (work_width - width) / 2;
+    const LONG top = work_area->top + (work_height - height) / 2;
+    if (resized_by_app)
+    {
+        width = MulDiv(width, from, to);
+        height = MulDiv(height, from, to);
+    }
     return {left, top, left + width, top + height};
 }
 
@@ -784,7 +805,7 @@ static void reach_placement_prepare_step(reach_placement_step *step)
             reach_placement_monitor(&normal, &current) &&
             !EqualRect(&target.rcMonitor, &current.rcMonitor))
         {
-            normal = reach_placement_move_to_work_area(normal, &target.rcWork);
+            normal = reach_placement_move_to_work_area(hwnd, normal, &target.rcWork);
         }
         if (IsZoomed(hwnd))
         {
@@ -818,7 +839,8 @@ static void reach_placement_prepare_step(reach_placement_step *step)
                 RECT current = {};
                 if (GetWindowRect(hwnd, &current) && reach_placement_monitor(&current, &info))
                 {
-                    step->target = reach_placement_move_to_work_area(step->target, &info.rcWork);
+                    step->target =
+                        reach_placement_move_to_work_area(hwnd, step->target, &info.rcWork);
                 }
             }
         }
