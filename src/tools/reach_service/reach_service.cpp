@@ -902,6 +902,19 @@ static void reach_helper_close_window_event_hooks(void)
     }
 }
 
+static int32_t reach_helper_window_affects_list(HWND hwnd)
+{
+    HWND root = GetAncestor(hwnd, GA_ROOT);
+    if (root != nullptr && root != hwnd)
+    {
+        return 0;
+    }
+    wchar_t class_name[64] = {};
+    return (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW)) == 0 ||
+           GetClassNameW(hwnd, class_name, 64) == 0 ||
+           !reach_helper_is_reach_window_class(class_name);
+}
+
 static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
                                                     LONG object_id, LONG child_id,
                                                     DWORD event_thread, DWORD event_time)
@@ -949,6 +962,10 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
             return;
         }
         if (event == EVENT_OBJECT_NAMECHANGE && reach_helper_publish_name_change(hwnd))
+        {
+            return;
+        }
+        if (event != EVENT_SYSTEM_FOREGROUND && !reach_helper_window_affects_list(hwnd))
         {
             return;
         }
