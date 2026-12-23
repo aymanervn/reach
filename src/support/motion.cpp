@@ -37,6 +37,10 @@ float reach_easing_apply(float value, reach_easing easing)
 
 static constexpr double reach_motion_pi = 3.14159265358979323846;
 static constexpr double reach_spring_settle_ratio = 5e-6;
+static constexpr bool reach_spring_brakes_to_rest = true;
+static constexpr double reach_spring_brake_share = 1.0 / 14.0;
+static constexpr double reach_spring_visible_swing = 0.01;
+static constexpr double reach_spring_swing_brake_share = 0.5;
 
 struct reach_spring
 {
@@ -52,6 +56,10 @@ struct reach_spring
     double phase;
     double turn;
     bool critical;
+    double brake;
+    double braking_seconds;
+    double brake_displacement;
+    double brake_velocity;
 };
 
 static bool reach_spring_valid(const reach_motion &motion)
@@ -73,6 +81,7 @@ static reach_spring reach_spring_shape(double to, double displacement, double ve
     spring.critical = damping >= 1 - 1e-6;
     spring.decay = spring.critical ? spring.omega : damping * spring.omega;
     spring.frequency = spring.critical ? 0 : spring.omega * sqrt(1 - damping * damping);
+    spring.brake = INFINITY;
     spring.cosine = spring.displacement;
     spring.sine = spring.critical
                       ? spring.velocity + spring.omega * spring.displacement
@@ -86,13 +95,7 @@ static reach_spring reach_spring_shape(double to, double displacement, double ve
     return spring;
 }
 
-static reach_spring reach_spring_make(const reach_motion &motion)
-{
-    return reach_spring_shape(motion.to, (double)motion.from - motion.to, motion.spring_velocity,
-                              motion.spring_response, motion.spring_damping);
-}
-
-static double reach_spring_offset(const reach_spring &spring, double t)
+static double reach_spring_free_offset(const reach_spring &spring, double t)
 {
     double envelope = exp(-spring.decay * t);
     if (spring.critical)
@@ -101,7 +104,7 @@ static double reach_spring_offset(const reach_spring &spring, double t)
            (spring.cosine * cos(spring.frequency * t) + spring.sine * sin(spring.frequency * t));
 }
 
-static double reach_spring_rate(const reach_spring &spring, double t)
+static double reach_spring_free_rate(const reach_spring &spring, double t)
 {
     double envelope = exp(-spring.decay * t);
     if (spring.critical)
@@ -111,7 +114,62 @@ static double reach_spring_rate(const reach_spring &spring, double t)
                            sin(spring.frequency * t));
 }
 
-static double reach_spring_bound(const reach_spring &spring, int order, double begin, double end)
+static reach_spring reach_spring_make(const reach_motion &motion)
+{
+    reach_spring spring =
+        reach_spring_shape(motion.to, (double)motion.from - motion.to, motion.spring_velocity,
+                           motion.spring_response, motion.spring_damping);
+    if (motion.spring_brake_seconds > 0 && motion.spring_brake_seconds < motion.duration_seconds)
+    {
+        spring.brake = motion.spring_brake_seconds;
+        spring.braking_seconds = motion.duration_seconds - motion.spring_brake_seconds;
+        spring.brake_displacement = reach_spring_free_offset(spring, spring.brake);
+        spring.brake_velocity = reach_spring_free_rate(spring, spring.brake);
+    }
+    return spring;
+}
+
+static double reach_spring_braking(const reach_spring &spring, int order, double t)
+{
+    double seconds = spring.braking_seconds;
+    double u = fmin(1, (t - spring.brake) / seconds), left = 1 - u;
+    double x = spring.brake_displacement, v = spring.brake_velocity * seconds;
+    switch (order)
+    {
+    case 0:
+        return left * left * (x + (2 * x + v) * u);
+    case 1:
+        return left * (v - (6 * x + 3 * v) * u) / seconds;
+    case 2:
+        return ((12 * x + 6 * v) * u - 6 * x - 4 * v) / (seconds * seconds);
+    case 3:
+        return (12 * x + 6 * v) / (seconds * seconds * seconds);
+    default:
+        return 0;
+    }
+}
+
+static double reach_spring_braking_turn(const reach_spring &spring)
+{
+    double v = spring.brake_velocity * spring.braking_seconds;
+    double slope = 6 * spring.brake_displacement + 3 * v;
+    return slope != 0 ? spring.brake + spring.braking_seconds * v / slope : spring.brake;
+}
+
+static double reach_spring_offset(const reach_spring &spring, double t)
+{
+    return t > spring.brake ? reach_spring_braking(spring, 0, t)
+                            : reach_spring_free_offset(spring, t);
+}
+
+static double reach_spring_rate(const reach_spring &spring, double t)
+{
+    return t > spring.brake ? reach_spring_braking(spring, 1, t)
+                            : reach_spring_free_rate(spring, t);
+}
+
+static double reach_spring_free_bound(const reach_spring &spring, int order, double begin,
+                                      double end)
 {
     double scale = pow(spring.omega, order);
     if (spring.critical)
@@ -136,9 +194,32 @@ static double reach_spring_bound(const reach_spring &spring, int order, double b
     return scale * spring.amplitude * exp(-spring.decay * begin) * peak;
 }
 
+static double reach_spring_bound(const reach_spring &spring, int order, double begin, double end)
+{
+    double peak = begin < spring.brake
+                      ? reach_spring_free_bound(spring, order, begin, fmin(end, spring.brake))
+                      : 0;
+    if (end <= spring.brake)
+        return peak;
+    double first = fmax(begin, spring.brake);
+    auto include = [&](double t)
+    {
+        if (t >= first && t <= end)
+            peak = fmax(peak, fabs(reach_spring_braking(spring, order, t)));
+    };
+    include(first);
+    include(end);
+    if (order == 0)
+        include(reach_spring_braking_turn(spring));
+    double third = reach_spring_braking(spring, 3, first);
+    if (order == 1 && third != 0)
+        include(spring.brake - reach_spring_braking(spring, 2, spring.brake) / third);
+    return peak;
+}
+
 template <typename Visit>
-static bool reach_spring_each_turn(const reach_spring &spring, double begin, double end,
-                                   Visit &&visit)
+static bool reach_spring_each_free_turn(const reach_spring &spring, double begin, double end,
+                                        Visit &&visit)
 {
     if (spring.critical)
     {
@@ -163,6 +244,45 @@ static bool reach_spring_each_turn(const reach_spring &spring, double begin, dou
             return false;
     }
     return false;
+}
+
+template <typename Visit>
+static bool reach_spring_each_turn(const reach_spring &spring, double begin, double end,
+                                   Visit &&visit)
+{
+    if (begin < spring.brake &&
+        !reach_spring_each_free_turn(spring, begin, fmin(end, spring.brake), visit))
+        return false;
+    if (end <= spring.brake)
+        return true;
+    double turn = reach_spring_braking_turn(spring);
+    if (turn > fmax(begin, spring.brake) && turn < end)
+        return visit(turn);
+    return true;
+}
+
+static void reach_spring_brake_to_rest(reach_motion &motion)
+{
+    reach_spring spring =
+        reach_spring_shape(0, 1, 0, motion.spring_response, motion.spring_damping);
+    double swings = spring.critical ? 0
+                                    : floor(log(1 / reach_spring_visible_swing) * spring.frequency /
+                                            (reach_motion_pi * spring.decay));
+    double begin = swings > 0 ? swings * reach_motion_pi / spring.frequency : 0;
+    double end = begin + (spring.critical ? 8 / spring.omega : reach_motion_pi / spring.frequency);
+    double goal = reach_spring_offset(spring, begin) *
+                  (swings > 0 ? reach_spring_swing_brake_share : reach_spring_brake_share);
+    for (int step = 0; step < 64; ++step)
+    {
+        double middle = (begin + end) * .5;
+        if (reach_spring_offset(spring, middle) / goal > 1)
+            begin = middle;
+        else
+            end = middle;
+    }
+    motion.spring_brake_seconds = begin;
+    motion.duration_seconds =
+        begin - 2 * reach_spring_offset(spring, begin) / reach_spring_rate(spring, begin);
 }
 
 static double reach_spring_settle(const reach_motion &motion)
@@ -329,7 +449,8 @@ int32_t reach_motion_equal(const reach_motion *first, const reach_motion *second
            first->mapping_value == second->mapping_value &&
            first->spring_response == second->spring_response &&
            first->spring_damping == second->spring_damping &&
-           first->spring_velocity == second->spring_velocity;
+           first->spring_velocity == second->spring_velocity &&
+           first->spring_brake_seconds == second->spring_brake_seconds;
 }
 
 void reach_motion_set(reach_motion *motion, float value)
@@ -371,7 +492,10 @@ void reach_motion_spring_start_at(reach_motion *motion, float from, float to, fl
         reach_motion_set(motion, to);
         return;
     }
-    spring.duration_seconds = reach_spring_settle(spring);
+    if constexpr (reach_spring_brakes_to_rest)
+        reach_spring_brake_to_rest(spring);
+    else
+        spring.duration_seconds = reach_spring_settle(spring);
     if (!(spring.duration_seconds > 0) || !isfinite(spring.duration_seconds))
     {
         reach_motion_set(motion, to);
@@ -1506,14 +1630,17 @@ static bool reach_motion_spring_breaks(const reach_motion &motion, const reach_s
         return false;
     size_t count = 0;
     times[count++] = begin;
-    if (!reach_spring_each_turn(spring, begin, end,
-                                [&](double turn)
-                                {
-                                    if (count + 1 >= capacity)
-                                        return false;
-                                    times[count++] = turn;
-                                    return true;
-                                }))
+    auto add = [&](double turn)
+    {
+        if (count + 1 >= capacity)
+            return false;
+        times[count++] = turn;
+        return true;
+    };
+    double brake = fmin(fmax(begin, spring.brake), end);
+    if (!reach_spring_each_turn(spring, begin, brake, add) ||
+        (brake > begin && brake < end && !add(brake)) ||
+        !reach_spring_each_turn(spring, brake, end, add))
         return false;
     times[count++] = end;
     reach_motion_boundaries points = {};

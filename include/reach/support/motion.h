@@ -47,6 +47,7 @@ extern "C"
         float spring_response;
         float spring_damping;
         float spring_velocity;
+        double spring_brake_seconds;
     } reach_motion;
 
     typedef struct reach_motion_spec

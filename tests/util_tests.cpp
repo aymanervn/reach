@@ -1034,9 +1034,11 @@ static void test_spring_sampling_and_settle(void)
                        reach_motion_value_at(&motion, 10) == 20 &&
                        reach_motion_velocity_at(&motion, 10) == velocity,
                    "spring starts at its event time with explicit value and velocity");
+            double free = motion.spring_brake_seconds > 0 ? motion.spring_brake_seconds
+                                                          : motion.duration_seconds;
             for (double t : {.01, .05, .1, .2, .35, .5})
             {
-                if (t >= motion.duration_seconds)
+                if (t >= free)
                     continue;
                 double expected = 120 + spring_offset(-100, velocity, .4, damping, t);
                 double rate = (spring_offset(-100, velocity, .4, damping, t + 1e-6) -
@@ -1048,26 +1050,26 @@ static void test_spring_sampling_and_settle(void)
                        "spring samples analytic position and velocity");
             }
             double deadline = reach_motion_deadline(&motion);
-            double tolerance = .05;
             expect(deadline == 10 + motion.duration_seconds &&
                        reach_motion_active_at(&motion, deadline - 1e-6) &&
                        !reach_motion_active_at(&motion, deadline) &&
                        reach_motion_value_at(&motion, deadline) == 120.0f &&
                        reach_motion_velocity_at(&motion, deadline) == 0,
                    "spring settles at a finite deadline on the exact target");
-            for (int sample = 0; sample <= 400; ++sample)
-            {
-                double t = motion.duration_seconds + sample * .005;
-                expect(fabs(spring_offset(-100, velocity, .4, damping, t)) <= tolerance + 1e-9,
-                       "spring residual after the deadline stays visually nil");
-            }
+            expect(fabsf(reach_motion_value_at(&motion, deadline - 1e-6) - 120) <= .01f &&
+                       fabsf(reach_motion_velocity_at(&motion, deadline - 1e-6)) <= .5f,
+                   "spring comes to rest on its target without a jump");
+            double before = reach_motion_velocity_at(&motion, 10 + free - 1e-6);
+            double after = reach_motion_velocity_at(&motion, 10 + free + 1e-6);
+            expect(fabs(before - after) <= .5, "spring starts braking without a jolt");
         }
     reach_motion critical = {};
     reach_motion_spring_start_at(&critical, 0, 4000, 0, .3f, 1, 0);
     reach_motion bouncy = {};
     reach_motion_spring_start_at(&bouncy, 0, 4000, 0, .3f, .6f, 0);
     expect(critical.duration_seconds < .9 && bouncy.duration_seconds < 1.5 &&
-               fabs(spring_offset(-4000, 0, .3, 1, critical.duration_seconds)) <= .05 + 1e-9,
+               fabs(reach_motion_value_at(&critical, critical.duration_seconds - 1e-6) - 4000) <=
+                   .05,
            "large spans settle below a twentieth of a unit without an unbounded tail");
     reach_motion invalid = critical;
     uint64_t generation = invalid.generation;
@@ -1483,7 +1485,7 @@ static void test_spring_native_compile_proof(void)
     reach_motion_spring_start_at(&sliver, 0, 1000, -9666.44f, .325f, .875f, 10);
     expect_spring_compiles_like_cpu(sliver, 10.2, .1, "sliver pieces never force the CPU fallback");
     reach_motion wide = {};
-    reach_motion_spring_start_at(&wide, 0, 4000, -400000, .2f, .5f, 10);
+    reach_motion_spring_start_at(&wide, 0, 4000, -4000000, .2f, .5f, 10);
     reach_motion oversized = {};
     reach_motion_spring_start_at(&oversized, -3e38f, 3e38f, 0, .3f, .8f, 10);
     reach_motion_segment pieces[REACH_MOTION_MAX_SEGMENTS] = {};
