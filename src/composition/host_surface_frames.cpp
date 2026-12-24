@@ -353,8 +353,8 @@ reach_result reach_host_redraw_registered_surface(reach_host *host, reach_surfac
     return reach_host_execute_registered_surface(host, desc, &surface_ctx, &geometry);
 }
 
-static void reach_host_sync_surface_pointer_observation(reach_host *host,
-                                                        const reach_feature_runtime *desc)
+void reach_host_sync_surface_pointer_observation(reach_host *host,
+                                                 const reach_feature_runtime *desc)
 {
     const reach_feature_surface_ops *ops = desc->definition->surface_ops;
     if (ops->pointer_observation != nullptr)

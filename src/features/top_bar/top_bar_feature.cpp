@@ -350,6 +350,7 @@ int32_t reach_top_bar_build_power_menu_request(reach_top_bar *top_bar,
     }
     const reach_top_bar_layout *layout = &reach_top_bar_state_ptr(top_bar)->layout;
     *out_request = {};
+    out_request->kind = REACH_MENU_KIND_POWER;
     out_request->anchored = 1;
     out_request->anchor_button = reach_top_bar_rect_to_screen(layout, layout->power_button);
     out_request->bar_edge_y = layout->bounds.y + layout->bounds.height;

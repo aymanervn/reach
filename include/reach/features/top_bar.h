@@ -63,14 +63,12 @@ extern "C"
     {
         void *user;
 
-        void (*power_activated)(void *user);
+        void (*power_menu)(void *user, const reach_menu_request *request);
         void (*quick_settings_activated)(void *user);
         void (*battery_activated)(void *user);
         void (*tray_overflow_activated)(void *user);
     } reach_top_bar_routes;
 
-    int32_t reach_top_bar_build_power_menu_request(reach_top_bar *top_bar,
-                                                   reach_menu_request *out_request);
     void reach_top_bar_set_routes(reach_top_bar *top_bar, const reach_top_bar_routes *routes);
     const reach_feature_capsule_ops *reach_top_bar_capsule_ops(void);
     void reach_top_bar_set_battery_saver_pending(reach_top_bar *top_bar, int32_t pending,

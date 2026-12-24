@@ -809,7 +809,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_context_menu, reach_context_menu_force_close>;
             definition.capsule_ops = reach_context_menu_capsule_ops();
             definition.surface_ops = reach_window_preview_surface_ops();
-            definition.control_ops = reach_context_menu_control_ops();
+            definition.control_ops = reach_window_preview_control_ops();
             definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_PREVIEW;

@@ -198,6 +198,8 @@ extern "C"
     reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                                                       const reach_top_bar_render_context *ctx,
                                                       reach_render_command_buffer *out_commands);
+    int32_t reach_top_bar_build_power_menu_request(reach_top_bar *top_bar,
+                                                   reach_menu_request *out_request);
 
 #ifdef __cplusplus
 }

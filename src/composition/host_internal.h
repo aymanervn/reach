@@ -471,6 +471,20 @@ reach_host_prepare_registered_popup(reach_host *host, reach_surface_id id,
                                     const reach_feature_layout_anchor *owner,
                                     reach_popup_activation_mode mode);
 void reach_host_toggle_registered_popup(reach_host *host, reach_surface_id id);
+int32_t reach_host_open_menu(reach_host *host, reach_surface_id id,
+                             const reach_feature_layout_anchor *owner,
+                             reach_popup_activation_mode mode, const reach_menu_request *request);
+void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
+                             const reach_feature_layout_anchor *owner,
+                             const reach_menu_request *request);
+int32_t reach_host_menu_holds_pointer(reach_host *host, reach_surface_id id);
+void reach_host_pointer_hold_moved(reach_host *host, reach_point_i32 point);
+void reach_host_recheck_pointer_hold(reach_host *host, reach_surface_id id);
+void reach_host_pointer_hold_region_changed(reach_host *host, reach_surface_id id,
+                                            const reach_point_i32 *observed);
+void reach_host_sync_surface_pointer_observation(reach_host *host,
+                                                 const reach_feature_runtime *desc);
+void reach_host_mark_surface_dirty(reach_host *host, reach_surface_id id);
 void reach_host_present_registered_popup(reach_host *host, reach_surface_id id,
                                          reach_surface_id origin);
 int32_t reach_host_surface_closable(const reach_feature_runtime *runtime);
@@ -662,8 +676,6 @@ struct reach_host
     uint32_t theme_revision;
 
     reach_window_tracking *window_tracking;
-    void (*pointer_moved_route)(void *user, reach_point_i32 point);
-    void (*pointer_region_route)(void *user, uint32_t region_id, const reach_point_i32 *pointer);
     float layout_dpi_scale;
     int32_t has_layout;
     reach_host_dirty_state dirty;

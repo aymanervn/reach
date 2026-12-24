@@ -31,6 +31,73 @@ static void reach_context_menu_notify(void *capsule, const reach_feature_notific
     }
 }
 
+static reach_context_menu_open_context
+reach_context_menu_request_context(const reach_menu_request *request,
+                                   const reach_feature_menu_context *ctx)
+{
+    reach_context_menu_open_context open = {};
+    open.theme = ctx->theme;
+    open.dpi_scale = ctx->dpi_scale;
+    open.monitor = ctx->monitor;
+    open.anchor_button = request->anchor_button;
+    open.bar_edge_y = request->bar_edge_y;
+    open.drop_direction = request->drop_direction;
+    open.anchored = request->anchored;
+    open.pointer_x = request->pointer_x;
+    open.pointer_y = request->pointer_y;
+    open.item_commands = request->commands;
+    open.item_count = request->command_count;
+    open.request = request;
+    open.text_measure = ctx->text_measure;
+    return open;
+}
+
+static void reach_context_menu_open_menu(void *capsule, const reach_menu_request *request,
+                                         const reach_feature_menu_context *ctx)
+{
+    reach_context_menu *menu = static_cast<reach_context_menu *>(capsule);
+    const reach_context_menu_open_context open = reach_context_menu_request_context(request, ctx);
+    if (request->kind == REACH_MENU_KIND_POWER)
+    {
+        reach_context_menu_open_power(menu, &open);
+        return;
+    }
+    reach_context_menu_open_for_item(menu, request->target_index, &open);
+}
+
+static void reach_window_preview_open_menu(void *capsule, const reach_menu_request *request,
+                                           const reach_feature_menu_context *ctx)
+{
+    const reach_context_menu_open_context open = reach_context_menu_request_context(request, ctx);
+    reach_context_menu_open_window_list(static_cast<reach_context_menu *>(capsule),
+                                        request->target_index, &open);
+}
+
+static void reach_window_preview_refresh_menu(void *capsule, const reach_menu_request *request)
+{
+    reach_context_menu_refresh_window_list(static_cast<reach_context_menu *>(capsule), request);
+}
+
+static reach_feature_pointer_hold reach_window_preview_pointer_hold(void *capsule,
+                                                                    const reach_point_i32 *point,
+                                                                    int32_t owner_sequence_active)
+{
+    reach_context_menu *menu = static_cast<reach_context_menu *>(capsule);
+    if (reach_context_menu_window_list_target(menu) == REACH_CONTEXT_MENU_NO_TARGET)
+    {
+        return REACH_FEATURE_POINTER_HOLD_IDLE;
+    }
+    if (point == nullptr)
+    {
+        return REACH_FEATURE_POINTER_HOLD_KEEP;
+    }
+    const int32_t keeps =
+        owner_sequence_active
+            ? reach_context_menu_window_list_holds_pointer(menu, (float)point->x, (float)point->y)
+            : reach_context_menu_window_list_track_pointer(menu, (float)point->x, (float)point->y);
+    return keeps ? REACH_FEATURE_POINTER_HOLD_KEEP : REACH_FEATURE_POINTER_HOLD_RELEASE;
+}
+
 const reach_feature_control_ops *reach_context_menu_control_ops(void)
 {
     static const reach_feature_control_ops ops = []
@@ -38,6 +105,22 @@ const reach_feature_control_ops *reach_context_menu_control_ops(void)
         reach_feature_control_ops value = {};
         value.set_open = reach_context_menu_control_open;
         value.notify = reach_context_menu_notify;
+        value.open_menu = reach_context_menu_open_menu;
+        return value;
+    }();
+    return &ops;
+}
+
+const reach_feature_control_ops *reach_window_preview_control_ops(void)
+{
+    static const reach_feature_control_ops ops = []
+    {
+        reach_feature_control_ops value = {};
+        value.set_open = reach_context_menu_control_open;
+        value.notify = reach_context_menu_notify;
+        value.open_menu = reach_window_preview_open_menu;
+        value.refresh_menu = reach_window_preview_refresh_menu;
+        value.pointer_hold = reach_window_preview_pointer_hold;
         return value;
     }();
     return &ops;

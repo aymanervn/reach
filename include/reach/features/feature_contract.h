@@ -7,6 +7,7 @@
 #include "reach/core/config.h"
 #include "reach/core/display_environment.h"
 #include "reach/core/geometry.h"
+#include "reach/core/menu_commands.h"
 #include "reach/core/pinned_app.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
@@ -101,6 +102,21 @@ extern "C"
         REACH_FEATURE_WORKSPACE_COVER_PENDING = 2
     } reach_feature_workspace_cover;
 
+    typedef struct reach_feature_menu_context
+    {
+        const reach_theme *theme;
+        reach_rect_f32 monitor;
+        float dpi_scale;
+        reach_text_measure_port text_measure;
+    } reach_feature_menu_context;
+
+    typedef enum reach_feature_pointer_hold
+    {
+        REACH_FEATURE_POINTER_HOLD_IDLE = 0,
+        REACH_FEATURE_POINTER_HOLD_KEEP = 1,
+        REACH_FEATURE_POINTER_HOLD_RELEASE = 2
+    } reach_feature_pointer_hold;
+
     typedef struct reach_feature_control_ops
     {
         int32_t (*set_open)(void *capsule, int32_t open, reach_feature_tick_result *out);
@@ -111,6 +127,11 @@ extern "C"
         reach_feature_workspace_cover (*cover_workspace_change)(
             void *capsule, const reach_feature_workspace_change *change,
             reach_feature_tick_result *out);
+        void (*open_menu)(void *capsule, const reach_menu_request *request,
+                          const reach_feature_menu_context *ctx);
+        void (*refresh_menu)(void *capsule, const reach_menu_request *request);
+        reach_feature_pointer_hold (*pointer_hold)(void *capsule, const reach_point_i32 *point,
+                                                   int32_t owner_sequence_active);
     } reach_feature_control_ops;
 
     typedef struct reach_feature_surface_context

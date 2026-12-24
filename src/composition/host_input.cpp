@@ -715,10 +715,7 @@ static reach_result reach_host_handle_pointer_move(reach_host *host, const reach
         return REACH_OK;
     }
 
-    if (host->pointer_moved_route != nullptr)
-    {
-        host->pointer_moved_route(host, reach_point_i32{event->x, event->y});
-    }
+    reach_host_pointer_hold_moved(host, reach_point_i32{event->x, event->y});
 
     const reach_feature_runtime *move_owner =
         reach_host_pointer_capture_owner(host, REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE);
@@ -773,10 +770,7 @@ static reach_result reach_host_handle_pointer_leave(reach_host *host, reach_surf
             host, src->definition->id, nullptr, REACH_POINTER_EVENT_LEAVE);
         (void)reach_host_apply_surface_action(host, src->definition->id, &leave);
     }
-    if (host->pointer_region_route != nullptr)
-    {
-        host->pointer_region_route(host, static_cast<uint32_t>(src->definition->id), nullptr);
-    }
+    reach_host_pointer_hold_region_changed(host, src->definition->id, nullptr);
     if (src->definition->surface.bar_reveal.ops != nullptr)
     {
         reach_host_request_bar_visibility_update(host);
@@ -1076,11 +1070,9 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_POINTER_REGION_CHANGED)
     {
-        if (host->pointer_region_route != nullptr)
-        {
-            reach_point_i32 pointer = {event->x, event->y};
-            host->pointer_region_route(host, event->id, &pointer);
-        }
+        const reach_point_i32 pointer = {event->x, event->y};
+        reach_host_pointer_hold_region_changed(host, static_cast<reach_surface_id>(event->id),
+                                               &pointer);
         reach_host_request_bar_visibility_update(host);
         return REACH_OK;
     }

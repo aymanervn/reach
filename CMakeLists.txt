@@ -453,6 +453,7 @@ add_library(reach_composition STATIC
     src/composition/host_focus_restore.cpp
     src/composition/host_layout.cpp
     src/composition/host_lifecycle.cpp
+    src/composition/host_menu.cpp
     src/composition/host_popup.cpp
     src/composition/host_popup_surface.cpp
     src/composition/host_surface_frames.cpp

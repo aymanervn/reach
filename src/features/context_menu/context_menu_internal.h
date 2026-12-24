@@ -7,6 +7,40 @@
 extern "C"
 {
 #endif
+    void reach_context_menu_refresh_window_list(reach_context_menu *menu,
+                                                const reach_menu_request *request);
+
+    typedef struct reach_context_menu_open_context
+    {
+        const reach_theme *theme;
+        reach_rect_f32 monitor;
+        float dpi_scale;
+        reach_rect_f32 anchor_button;
+        float bar_edge_y;
+        int32_t drop_direction;
+        int32_t anchored;
+        float pointer_x;
+        float pointer_y;
+        const uint32_t *item_commands;
+        size_t item_count;
+        const reach_menu_request *request;
+        reach_text_measure_port text_measure;
+    } reach_context_menu_open_context;
+    void reach_context_menu_open_power(reach_context_menu *menu,
+                                       const reach_context_menu_open_context *ctx);
+    void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_index,
+                                          const reach_context_menu_open_context *ctx);
+    void reach_context_menu_open_window_list(reach_context_menu *menu, size_t target_index,
+                                             const reach_context_menu_open_context *ctx);
+#define REACH_CONTEXT_MENU_NO_TARGET ((size_t)-1)
+    int32_t reach_context_menu_window_list_is_open(const reach_context_menu *menu);
+    size_t reach_context_menu_window_list_target(const reach_context_menu *menu);
+    int32_t reach_context_menu_window_list_holds_pointer(const reach_context_menu *menu,
+                                                         float screen_x, float screen_y);
+    int32_t reach_context_menu_window_list_hold_shape(const reach_context_menu *menu,
+                                                      reach_rect_union *out_shape);
+    int32_t reach_context_menu_window_list_track_pointer(reach_context_menu *menu, float screen_x,
+                                                         float screen_y);
 
     void reach_context_menu_build_power_commands(uint32_t *out_commands, uint32_t *out_icon_ids,
                                                  size_t *out_count);

@@ -49,8 +49,15 @@ extern "C"
         uint16_t title[REACH_MENU_TEXT_CAPACITY];
     } reach_menu_window;
 
+    typedef enum reach_menu_kind
+    {
+        REACH_MENU_KIND_COMMANDS = 0,
+        REACH_MENU_KIND_POWER = 1
+    } reach_menu_kind;
+
     typedef struct reach_menu_request
     {
+        reach_menu_kind kind;
         size_t target_index;
         uint32_t pin_id;
         uintptr_t window;

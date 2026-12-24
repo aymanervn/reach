@@ -570,6 +570,15 @@ void reach_host_present_registered_popup(reach_host *host, reach_surface_id id,
     reach_host_request_bar_visibility_update(host);
 }
 
+void reach_host_mark_surface_dirty(reach_host *host, reach_surface_id id)
+{
+    reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
+    if (runtime != nullptr && runtime->surface != nullptr)
+    {
+        runtime->surface->dirty_flags = 1;
+    }
+}
+
 void reach_host_close_surfaces_on_persistent_press(reach_host *host)
 {
     if (host == nullptr)
