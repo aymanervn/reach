@@ -1,6 +1,8 @@
 #ifndef REACH_PORTS_SYSTEM_SOUND_H
 #define REACH_PORTS_SYSTEM_SOUND_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -15,7 +17,7 @@ extern "C"
     {
         void *userdata;
 
-        void (*play)(void *userdata, reach_system_sound sound);
+        void (*play)(void *userdata, reach_system_sound sound, const uint16_t *custom_path);
 
         void (*destroy)(void *userdata);
     } reach_system_sound_port;

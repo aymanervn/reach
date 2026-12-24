@@ -5,11 +5,49 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-static void reach_system_sound_play(void *, reach_system_sound sound)
+#include <memory>
+#include <new>
+#include <wchar.h>
+
+struct reach_system_sound_request
 {
-    if (sound == REACH_SYSTEM_SOUND_NOTIFICATION)
+    wchar_t custom_path[MAX_PATH];
+};
+
+static void CALLBACK reach_system_sound_play_on_worker(PTP_CALLBACK_INSTANCE instance,
+                                                       void *context)
+{
+    std::unique_ptr<reach_system_sound_request> request(
+        static_cast<reach_system_sound_request *>(context));
+    (void)CallbackMayRunLong(instance);
+    if (request->custom_path[0] != 0 &&
+        PlaySoundW(request->custom_path, nullptr, SND_FILENAME | SND_SYNC | SND_NODEFAULT))
     {
-        PlaySoundW(L"Notification.Default", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
+        return;
+    }
+    (void)PlaySoundW(L"Notification.Default", nullptr, SND_ALIAS | SND_SYNC | SND_NODEFAULT);
+}
+
+static void reach_system_sound_play(void *, reach_system_sound sound, const uint16_t *custom_path)
+{
+    if (sound != REACH_SYSTEM_SOUND_NOTIFICATION)
+    {
+        return;
+    }
+    std::unique_ptr<reach_system_sound_request> request(new (std::nothrow)
+                                                            reach_system_sound_request());
+    if (request == nullptr)
+    {
+        return;
+    }
+    if (custom_path != nullptr)
+    {
+        (void)wcsncpy_s(request->custom_path, reinterpret_cast<const wchar_t *>(custom_path),
+                        _TRUNCATE);
+    }
+    if (TrySubmitThreadpoolCallback(reach_system_sound_play_on_worker, request.get(), nullptr))
+    {
+        (void)request.release();
     }
 }
 

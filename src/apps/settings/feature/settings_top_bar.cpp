@@ -163,6 +163,57 @@ int32_t reach_settings_model_toggle_notifications_enabled(reach_settings_model *
     return 1;
 }
 
+void reach_settings_model_set_notification_sound(reach_settings_model *model,
+                                                 reach_config_notification_sound sound,
+                                                 const uint16_t *path)
+{
+    if (model == nullptr || sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
+        sound > REACH_CONFIG_NOTIFICATION_SOUND_NONE)
+    {
+        return;
+    }
+    model->notification_sound = sound;
+    reach_copy_utf16(model->notification_sound_path, 260, path);
+    reach_motion_set(&model->notification_sound_selection, (float)sound);
+}
+
+reach_config_notification_sound
+reach_settings_model_notification_sound(const reach_settings_model *model)
+{
+    return model != nullptr ? model->notification_sound : REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS;
+}
+
+const uint16_t *reach_settings_model_notification_sound_path(const reach_settings_model *model)
+{
+    return model != nullptr ? model->notification_sound_path : (const uint16_t *)u"";
+}
+
+int32_t reach_settings_model_select_notification_sound(reach_settings_model *model,
+                                                       reach_config_notification_sound sound)
+{
+    if (model == nullptr || sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
+        sound > REACH_CONFIG_NOTIFICATION_SOUND_NONE || model->notification_sound == sound ||
+        (sound == REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM && model->notification_sound_path[0] == 0))
+    {
+        return 0;
+    }
+    model->notification_sound = sound;
+    reach_settings_animate(&model->notification_sound_selection, (float)sound,
+                           REACH_MOTION_PRESET_FADE_IN);
+    return 1;
+}
+
+void reach_settings_model_pick_notification_sound(reach_settings_model *model, const uint16_t *path)
+{
+    if (model == nullptr || path == nullptr || path[0] == 0)
+    {
+        return;
+    }
+    reach_copy_utf16(model->notification_sound_path, 260, path);
+    (void)reach_settings_model_select_notification_sound(model,
+                                                         REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM);
+}
+
 void reach_settings_model_set_top_bar_now_playing_target(reach_settings_model *model,
                                                          const uint16_t *target)
 {

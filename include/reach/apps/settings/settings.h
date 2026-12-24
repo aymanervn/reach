@@ -116,6 +116,9 @@ extern "C"
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE,
         REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE,
+        REACH_SETTINGS_HIT_NOTIFICATION_SOUND,
+        REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
+        REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -315,6 +318,9 @@ extern "C"
         reach_motion dock_recycle_bin_toggle;
         int32_t notifications_enabled;
         reach_motion notifications_toggle;
+        reach_config_notification_sound notification_sound;
+        reach_motion notification_sound_selection;
+        uint16_t notification_sound_path[260];
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -520,6 +526,12 @@ extern "C"
         reach_rect_f32 notifications_title;
         reach_rect_f32 notifications_subtitle;
         reach_rect_f32 notifications_toggle;
+        reach_rect_f32 notification_sound_card;
+        reach_rect_f32 notification_sound_title;
+        reach_rect_f32 notification_sound_subtitle;
+        reach_rect_f32 notification_sound_selector;
+        reach_rect_f32 notification_sound_play_button;
+        reach_rect_f32 notification_sound_browse_button;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -632,6 +644,7 @@ extern "C"
         reach_config_theme_preference theme_preference;
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_transparent_text top_bar_transparent_text;
+        reach_config_notification_sound notification_sound;
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
@@ -787,6 +800,16 @@ extern "C"
                                                         int32_t enabled);
     int32_t reach_settings_model_notifications_enabled(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_notifications_enabled(reach_settings_model *model);
+    void reach_settings_model_set_notification_sound(reach_settings_model *model,
+                                                     reach_config_notification_sound sound,
+                                                     const uint16_t *path);
+    reach_config_notification_sound
+    reach_settings_model_notification_sound(const reach_settings_model *model);
+    const uint16_t *reach_settings_model_notification_sound_path(const reach_settings_model *model);
+    int32_t reach_settings_model_select_notification_sound(reach_settings_model *model,
+                                                           reach_config_notification_sound sound);
+    void reach_settings_model_pick_notification_sound(reach_settings_model *model,
+                                                      const uint16_t *path);
     void reach_settings_model_set_top_bar_now_playing_target(reach_settings_model *model,
                                                              const uint16_t *target);
     const uint16_t *

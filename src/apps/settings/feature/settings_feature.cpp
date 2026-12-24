@@ -92,6 +92,8 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_dock_auto_hide(model, 1);
     reach_settings_model_set_dock_recycle_bin(model, 1);
     reach_settings_model_set_notifications_enabled(model, 1);
+    reach_settings_model_set_notification_sound(model, REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS,
+                                                nullptr);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -480,6 +482,50 @@ static void reach_settings_layout_selector_card(reach_rect_f32 *card, reach_rect
     *subtitle = reach_settings_rect(text_x, y + 31.0f * scale, text_width, 16.0f * scale);
     *selector = reach_settings_rect(x + 16.0f * scale, y + height - selector_height - 10.0f * scale,
                                     width - 32.0f * scale, selector_height);
+}
+
+static void reach_settings_layout_notification_sound_card(reach_settings_layout *layout,
+                                                          reach_config_notification_sound sound,
+                                                          float x, float y, float width,
+                                                          float scale)
+{
+    const int32_t wide = width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale;
+    const float inset = 16.0f * scale;
+    const float control_height = 32.0f * scale;
+    const float selector_width =
+        wide ? REACH_SETTINGS_SELECTOR_WIDTH * scale : width - 2.0f * inset;
+    const float selector_y = y + (wide ? 14.0f : 38.0f) * scale;
+    const float row_y = selector_y + control_height + 12.0f * scale;
+    const float right = x + width - inset;
+
+    layout->notification_sound_card =
+        reach_settings_rect(x, y, width, row_y + control_height + 12.0f * scale - y);
+    layout->notification_sound_selector =
+        reach_settings_rect(right - selector_width, selector_y, selector_width, control_height);
+    layout->notification_sound_title = reach_settings_rect(
+        x + inset, y + (wide ? 20.0f : 11.0f) * scale,
+        wide ? layout->notification_sound_selector.x - x - 2.0f * inset : selector_width,
+        20.0f * scale);
+
+    float text_right = right;
+    if (sound == REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM)
+    {
+        const float browse_width = 88.0f * scale;
+        text_right -= browse_width;
+        layout->notification_sound_browse_button =
+            reach_settings_rect(text_right, row_y, browse_width, control_height);
+        text_right -= 8.0f * scale;
+    }
+    if (sound != REACH_CONFIG_NOTIFICATION_SOUND_NONE)
+    {
+        const float play_width = 72.0f * scale;
+        text_right -= play_width;
+        layout->notification_sound_play_button =
+            reach_settings_rect(text_right, row_y, play_width, control_height);
+        text_right -= inset;
+    }
+    layout->notification_sound_subtitle =
+        reach_settings_rect(x + inset, row_y + 8.0f * scale, text_right - x - inset, 16.0f * scale);
 }
 
 static int32_t reach_settings_update_in_select_section(reach_windows_update_state state)
@@ -1166,9 +1212,13 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                               layout.top_bar_now_playing_target_card.height +
                                               card_spacing,
                                           area_width, card_height, scale);
+        reach_settings_layout_notification_sound_card(
+            &layout, reach_settings_model_notification_sound(model), area_x,
+            layout.notifications_card.y + layout.notifications_card.height + card_spacing,
+            area_width, scale);
         reach_settings_layout_slider_card(&layout.dock_size, area_x,
-                                          layout.notifications_card.y +
-                                              layout.notifications_card.height + card_spacing,
+                                          layout.notification_sound_card.y +
+                                              layout.notification_sound_card.height + card_spacing,
                                           area_width, appearance_card_height, scale);
         reach_settings_toggle_card_rects dock_auto_hide = {
             &layout.dock_auto_hide_card, nullptr, &layout.dock_auto_hide_title,
@@ -1567,6 +1617,18 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.type = REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE;
         return result;
     }
+    if (theme_pointer && layout->notification_sound_play_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->notification_sound_play_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY;
+        return result;
+    }
+    if (theme_pointer && layout->notification_sound_browse_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->notification_sound_browse_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE;
+        return result;
+    }
 
     if (theme_pointer && reach_settings_rect_contains(layout->theme_glass_intensity.slider, x, y))
     {
@@ -1611,6 +1673,16 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT;
         result.top_bar_transparent_text = (reach_config_top_bar_transparent_text)option;
+        return result;
+    }
+    option = theme_pointer
+                 ? reach_ui_segmented_control_index_at(layout->notification_sound_selector,
+                                                       REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
+                 : -1;
+    if (option >= 0)
+    {
+        result.type = REACH_SETTINGS_HIT_NOTIFICATION_SOUND;
+        result.notification_sound = (reach_config_notification_sound)option;
         return result;
     }
     option = theme_pointer

@@ -34,6 +34,8 @@ struct reach_notification_service
     int32_t has_sound = 0;
     int32_t available = 0;
 
+    reach_config_notification_sound sound_choice = REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS;
+    uint16_t sound_path[260] = {};
     int32_t sound_played = 0;
     std::chrono::steady_clock::time_point last_sound;
 
@@ -465,6 +467,10 @@ static int32_t reach_notification_service_packaged_aumid(const uint16_t *aumid)
 
 static void reach_notification_service_play_sound(reach_notification_service *service)
 {
+    if (service->sound_choice == REACH_CONFIG_NOTIFICATION_SOUND_NONE)
+    {
+        return;
+    }
     const auto now = std::chrono::steady_clock::now();
     if (service->sound_played && now - service->last_sound <= REACH_NOTIFICATION_SOUND_WINDOW)
     {
@@ -472,7 +478,10 @@ static void reach_notification_service_play_sound(reach_notification_service *se
     }
     service->sound_played = 1;
     service->last_sound = now;
-    service->sound.play(service->sound.userdata, REACH_SYSTEM_SOUND_NOTIFICATION);
+    service->sound.play(service->sound.userdata, REACH_SYSTEM_SOUND_NOTIFICATION,
+                        service->sound_choice == REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM
+                            ? service->sound_path
+                            : nullptr);
 }
 
 reach_result reach_notification_service_create(reach_notification_listener_port listener,
@@ -549,6 +558,19 @@ void reach_notification_service_destroy(reach_notification_service *service)
         service->sound.destroy(service->sound.userdata);
     }
     delete service;
+}
+
+void reach_notification_service_set_sound(reach_notification_service *service,
+                                          reach_config_notification_sound sound,
+                                          const uint16_t *custom_path)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return;
+    }
+    service->sound_choice = sound;
+    reach_copy_utf16(service->sound_path, 260, custom_path);
 }
 
 void reach_notification_service_set_enabled(reach_notification_service *service, int32_t enabled)

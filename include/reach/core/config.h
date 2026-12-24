@@ -57,6 +57,13 @@ extern "C"
         REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_DARK = 2
     } reach_config_top_bar_transparent_text;
 
+    typedef enum reach_config_notification_sound
+    {
+        REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS = 0,
+        REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM = 1,
+        REACH_CONFIG_NOTIFICATION_SOUND_NONE = 2
+    } reach_config_notification_sound;
+
     typedef struct reach_config_glass_settings
     {
         int32_t enabled;
@@ -85,6 +92,8 @@ extern "C"
         uint16_t top_bar_now_playing_target[260];
         int32_t notifications_enabled;
         int32_t do_not_disturb;
+        reach_config_notification_sound notification_sound;
+        uint16_t notification_sound_path[260];
         int32_t power_screen_off_minutes;
         int32_t power_sleep_minutes;
         int32_t power_lock_minutes;
