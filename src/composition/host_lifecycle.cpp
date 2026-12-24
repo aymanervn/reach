@@ -865,7 +865,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         reach_host_bind_interfeature_routes(host);
     }
     reach_system_status_refresh_system(host->system_status, 0);
-    host->theme_storage = *reach_theme_default();
+    reach_theme_resolve(REACH_THEME_MODE_DARK, nullptr, &host->theme_storage);
     host->theme = &host->theme_storage;
     reach_window_layout_set_edge_color(host->window_layout, host->theme->surface.base);
 
