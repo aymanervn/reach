@@ -12,6 +12,8 @@ extern "C"
 
     typedef struct reach_power_session reach_power_session;
 
+    typedef void (*reach_power_session_resumed_on_worker)(void *user);
+
     typedef struct reach_power_session_ops
     {
         reach_result (*screen_off)(reach_power_session *session);
@@ -24,6 +26,10 @@ extern "C"
                                                 uint64_t *out_milliseconds);
         reach_result (*system_awake_required)(reach_power_session *session, int32_t *out_required);
         uint64_t (*now_milliseconds)(reach_power_session *session);
+        reach_result (*start_watching_resume)(reach_power_session *session,
+                                              reach_power_session_resumed_on_worker resumed,
+                                              void *user);
+        void (*stop_watching_resume)(reach_power_session *session);
         void (*destroy)(reach_power_session *session);
     } reach_power_session_ops;
 

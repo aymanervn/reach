@@ -69,7 +69,7 @@ Open items only.
 - Clipboard owns a port directly; there is no clipboard service.
 - Open With and the window snap fill panel are exempt from the dismiss-guard check (`test_every_popup_names_the_control_that_holds_it_open`), like Context Menu and Window Preview; a generic definition field for surfaces without an owning control would replace the exemptions.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
-- Idle Watch wakes every 30 s to sample input idle time (`REACH_IDLE_WATCH_POLL_MILLISECONDS` in `idle_watch.cpp`): polling without an approved exception.
+- Idle Watch rechecks every 30 s, but only while a due timer waits for an app that keeps the PC awake (`REACH_IDLE_WATCH_RECHECK_MILLISECONDS` in `idle_watch.cpp`): Windows has no known event for that, so it needs the maintainer's approval as a polling exception.
 - On the UI thread: power commands and the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
 - Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1330-1456`).

@@ -2,13 +2,16 @@
 
 #include <string.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <new>
 #include <thread>
 
-static const uint64_t REACH_IDLE_WATCH_POLL_MILLISECONDS = 30000;
+static const uint64_t REACH_IDLE_WATCH_RECHECK_MILLISECONDS = 30000;
+static const uint64_t REACH_IDLE_WATCH_SUSPEND_GAP_MILLISECONDS = 60000;
+static const uint64_t REACH_IDLE_WATCH_WAIT_FOREVER = UINT64_MAX;
 
 void reach_idle_watch_state_init(reach_idle_watch_state *state, uint64_t now_milliseconds)
 {
@@ -24,7 +27,7 @@ void reach_idle_watch_state_init(reach_idle_watch_state *state, uint64_t now_mil
 uint32_t reach_idle_watch_evaluate(reach_idle_watch_state *state,
                                    const reach_idle_watch_config *config,
                                    const reach_idle_watch_sample *sample,
-                                   uint64_t poll_interval_milliseconds)
+                                   uint64_t waited_milliseconds)
 {
     if (state == nullptr || config == nullptr || sample == nullptr)
     {
@@ -32,7 +35,10 @@ uint32_t reach_idle_watch_evaluate(reach_idle_watch_state *state,
     }
 
     uint64_t now = sample->now_milliseconds;
-    if (now - state->last_sample_milliseconds > poll_interval_milliseconds * 3)
+    uint64_t since_sample =
+        now >= state->last_sample_milliseconds ? now - state->last_sample_milliseconds : 0;
+    if (since_sample > waited_milliseconds &&
+        since_sample - waited_milliseconds > REACH_IDLE_WATCH_SUSPEND_GAP_MILLISECONDS)
     {
         state->baseline_milliseconds = now;
     }
@@ -44,7 +50,7 @@ uint32_t reach_idle_watch_evaluate(reach_idle_watch_state *state,
                         ? sample->input_idle_milliseconds
                         : since_baseline;
 
-    if (idle < state->last_idle_milliseconds)
+    if (idle < state->last_idle_milliseconds || idle < since_sample)
     {
         memset(state->fired, 0, sizeof(state->fired));
     }
@@ -73,6 +79,31 @@ uint32_t reach_idle_watch_evaluate(reach_idle_watch_state *state,
     return mask;
 }
 
+uint64_t reach_idle_watch_next_wait(const reach_idle_watch_state *state,
+                                    const reach_idle_watch_config *config)
+{
+    uint64_t wait = REACH_IDLE_WATCH_WAIT_FOREVER;
+    for (size_t action = 0; action < REACH_IDLE_WATCH_ACTION_COUNT; ++action)
+    {
+        if (config->timeout_minutes[action] <= 0)
+        {
+            continue;
+        }
+        const uint64_t threshold = (uint64_t)config->timeout_minutes[action] * 60000u;
+        uint64_t action_wait = REACH_IDLE_WATCH_RECHECK_MILLISECONDS;
+        if (state->fired[action])
+        {
+            action_wait = threshold;
+        }
+        else if (state->last_idle_milliseconds < threshold)
+        {
+            action_wait = threshold - state->last_idle_milliseconds;
+        }
+        wait = std::min(wait, action_wait);
+    }
+    return wait;
+}
+
 struct reach_idle_watch
 {
     std::mutex mutex;
@@ -82,7 +113,7 @@ struct reach_idle_watch
     reach_idle_watch_config config = {};
     reach_idle_watch_state state = {};
     int32_t stop = 0;
-    int32_t started = 0;
+    int32_t rescheduled = 0;
 };
 
 static int32_t reach_idle_watch_any_timer(const reach_idle_watch_config *config)
@@ -131,57 +162,70 @@ static void reach_idle_watch_fire(reach_idle_watch *service, uint32_t mask)
     }
 }
 
+static void reach_idle_watch_restart_locked(reach_idle_watch *service)
+{
+    reach_idle_watch_state_init(&service->state, service->power_session.ops.now_milliseconds(
+                                                     service->power_session.session));
+}
+
+static void reach_idle_watch_resumed_on_worker(void *user)
+{
+    auto *service = static_cast<reach_idle_watch *>(user);
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        reach_idle_watch_restart_locked(service);
+        service->rescheduled = 1;
+    }
+    service->cv.notify_all();
+}
+
 static void reach_idle_watch_worker_main(reach_idle_watch *service)
 {
+    const reach_power_session_ops *ops = &service->power_session.ops;
+    reach_power_session *session = service->power_session.session;
+    uint64_t wait = REACH_IDLE_WATCH_WAIT_FOREVER;
     for (;;)
     {
-        reach_idle_watch_config config = {};
         {
             std::unique_lock<std::mutex> lock(service->mutex);
-            service->cv.wait_for(lock,
-                                 std::chrono::milliseconds(REACH_IDLE_WATCH_POLL_MILLISECONDS),
-                                 [service] { return service->stop != 0; });
+            const auto woken = [service] { return service->stop || service->rescheduled; };
+            if (wait == REACH_IDLE_WATCH_WAIT_FOREVER)
+            {
+                service->cv.wait(lock, woken);
+            }
+            else
+            {
+                service->cv.wait_for(lock, std::chrono::milliseconds(wait), woken);
+            }
             if (service->stop)
             {
                 return;
             }
-            config = service->config;
-        }
-
-        const reach_power_session_ops *ops = &service->power_session.ops;
-        if (ops->now_milliseconds == nullptr || ops->input_idle_milliseconds == nullptr)
-        {
-            continue;
-        }
-        uint64_t now = ops->now_milliseconds(service->power_session.session);
-        if (!reach_idle_watch_any_timer(&config))
-        {
-            std::unique_lock<std::mutex> lock(service->mutex);
-            service->state.last_sample_milliseconds = now;
-            service->state.baseline_milliseconds = now;
-            service->state.last_idle_milliseconds = 0;
-            continue;
+            service->rescheduled = 0;
+            if (!reach_idle_watch_any_timer(&service->config))
+            {
+                wait = REACH_IDLE_WATCH_WAIT_FOREVER;
+                continue;
+            }
         }
 
         reach_idle_watch_sample sample = {};
-        sample.now_milliseconds = now;
-        if (ops->input_idle_milliseconds(service->power_session.session,
-                                         &sample.input_idle_milliseconds) != REACH_OK)
+        sample.now_milliseconds = ops->now_milliseconds(session);
+        if (ops->input_idle_milliseconds(session, &sample.input_idle_milliseconds) != REACH_OK)
         {
-            continue;
+            sample.input_idle_milliseconds = 0;
         }
         if (ops->system_awake_required != nullptr &&
-            ops->system_awake_required(service->power_session.session, &sample.awake_required) !=
-                REACH_OK)
+            ops->system_awake_required(session, &sample.awake_required) != REACH_OK)
         {
             sample.awake_required = 0;
         }
 
         uint32_t mask = 0;
         {
-            std::unique_lock<std::mutex> lock(service->mutex);
-            mask = reach_idle_watch_evaluate(&service->state, &config, &sample,
-                                             REACH_IDLE_WATCH_POLL_MILLISECONDS);
+            std::lock_guard<std::mutex> lock(service->mutex);
+            mask = reach_idle_watch_evaluate(&service->state, &service->config, &sample, wait);
+            wait = reach_idle_watch_next_wait(&service->state, &service->config);
         }
         if (mask != 0)
         {
@@ -205,43 +249,56 @@ reach_result reach_idle_watch_create(reach_power_session_port power_session,
         return REACH_ERROR;
     }
     service->power_session = power_session;
-    uint64_t now = power_session.ops.now_milliseconds != nullptr
-                       ? power_session.ops.now_milliseconds(power_session.session)
-                       : 0;
-    reach_idle_watch_state_init(&service->state, now);
-    service->worker = std::thread(reach_idle_watch_worker_main, service);
-    service->started = 1;
+    if (power_session.ops.now_milliseconds != nullptr &&
+        power_session.ops.input_idle_milliseconds != nullptr)
+    {
+        reach_idle_watch_restart_locked(service);
+        service->worker = std::thread(reach_idle_watch_worker_main, service);
+        if (power_session.ops.start_watching_resume != nullptr)
+        {
+            (void)power_session.ops.start_watching_resume(
+                power_session.session, reach_idle_watch_resumed_on_worker, service);
+        }
+    }
     *out_service = service;
     return REACH_OK;
 }
 
 void reach_idle_watch_set_config(reach_idle_watch *service, const reach_idle_watch_config *config)
 {
-    if (service == nullptr || config == nullptr)
+    if (service == nullptr || config == nullptr || !service->worker.joinable())
     {
         return;
     }
-    std::unique_lock<std::mutex> lock(service->mutex);
-    service->config = *config;
-    memset(service->state.fired, 0, sizeof(service->state.fired));
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        if (!reach_idle_watch_any_timer(&service->config))
+        {
+            reach_idle_watch_restart_locked(service);
+        }
+        service->config = *config;
+        memset(service->state.fired, 0, sizeof(service->state.fired));
+        service->rescheduled = 1;
+    }
+    service->cv.notify_all();
 }
 
 void reach_idle_watch_stop(reach_idle_watch *service)
 {
-    if (service == nullptr || !service->started)
+    if (service == nullptr || !service->worker.joinable())
     {
         return;
+    }
+    if (service->power_session.ops.stop_watching_resume != nullptr)
+    {
+        service->power_session.ops.stop_watching_resume(service->power_session.session);
     }
     {
         std::unique_lock<std::mutex> lock(service->mutex);
         service->stop = 1;
     }
     service->cv.notify_all();
-    if (service->worker.joinable())
-    {
-        service->worker.join();
-    }
-    service->started = 0;
+    service->worker.join();
 }
 
 void reach_idle_watch_destroy(reach_idle_watch *service)
