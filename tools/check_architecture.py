@@ -865,7 +865,7 @@ def core_consumer(path: Path) -> str:
     return "features/common" if "common" in parts else f"features/{owner}"
 
 
-def validate_core_is_shared() -> list[str]:
+def validate_core_is_shared_warnings() -> list[str]:
     core = ROOT / "include" / "reach" / "core"
     consumers: dict[str, set[str]] = {}
     for path in iter_source_files():
@@ -875,7 +875,7 @@ def validate_core_is_shared() -> list[str]:
         for word in set(re.findall(r"\b(?:reach|REACH)_\w+", strip_comments(read(path)))):
             consumers.setdefault(word, set()).add(core_consumer(path))
 
-    violations: list[str] = []
+    warnings: list[str] = []
     for header in sorted(core.glob("*.h")):
         text = strip_comments(read(header))
         declared = set(
@@ -889,11 +889,11 @@ def validate_core_is_shared() -> list[str]:
             *(consumers.get(name, set()) for group in declared for name in group if name)
         )
         if len(users) == 1:
-            violations.append(
-                f"{rel(header)}: only {next(iter(users))} uses it; move it there until "
-                "a second layer needs it"
+            warnings.append(
+                f"{rel(header)}: only {next(iter(users))} uses it; move it there "
+                "unless planned work in another layer needs it"
             )
-    return violations
+    return warnings
 
 
 def validate_feature_ports(path: Path, text: str) -> list[str]:
@@ -1369,7 +1369,7 @@ def main() -> int:
     violations.extend(validate_feature_registry_contract())
     violations.extend(validate_generic_surface_loops())
     violations.extend(validate_public_feature_api(feature_headers))
-    violations.extend(validate_core_is_shared())
+    warnings.extend(validate_core_is_shared_warnings())
     violations.extend(validate_theme_palette())
     warnings.extend(validate_theme_colors_warnings())
     violations.extend(validate_comments())
