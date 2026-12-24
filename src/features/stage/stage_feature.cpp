@@ -456,11 +456,6 @@ void reach_stage_depart_tile(reach_stage *stage, size_t index)
     reach_stage_update_notice(stage, 0);
 }
 
-size_t reach_stage_tile_generation(const reach_stage *stage)
-{
-    return stage != nullptr ? stage->state.tile_generation : 0;
-}
-
 static reach_rect_f32 reach_stage_close_destination(const reach_stage_state *state,
                                                     const reach_stage_tile *tile,
                                                     reach_rect_f32 offscreen_rect)

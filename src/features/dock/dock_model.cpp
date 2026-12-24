@@ -43,15 +43,6 @@ int32_t reach_dock_item_identity_matches(const reach_dock_item_model *item,
            reach_application_identity_matches(&item->application.identity, identity);
 }
 
-uint32_t reach_dock_feature_model_item_pin_id(const reach_dock_feature_model *model, size_t index)
-{
-    if (model == nullptr || index >= model->item_count || !model->items[index].pinned)
-    {
-        return 0;
-    }
-    return model->items[index].pin_id;
-}
-
 uint32_t reach_dock_item_key_at(const reach_dock_feature_model *model, size_t index)
 {
     return model != nullptr && index < model->item_count ? model->items[index].key : 0;

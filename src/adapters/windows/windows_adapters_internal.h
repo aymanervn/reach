@@ -166,8 +166,6 @@ extern "C"
                                                     size_t capacity, size_t *out_count);
     extern "C" uintptr_t reach_windows_get_current_foreground(void);
     reach_result reach_windows_shell_install_current_user(const uint16_t *exe_path);
-    reach_result reach_windows_shell_install_command_current_user(const uint16_t *identity_exe_path,
-                                                                  const uint16_t *shell_command);
     reach_result reach_windows_shell_restore_current_user(void);
     reach_result reach_windows_snap_turn_off(void);
     reach_result reach_windows_window_animation_turn_off(void);

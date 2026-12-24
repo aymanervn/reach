@@ -62,17 +62,6 @@ static inline int32_t reach_launcher_message_row_visible(const reach_launcher_mo
            model->result_count == 0 && model->query_length > 0;
 }
 
-static inline size_t reach_launcher_visible_result_count(const reach_launcher_model *model)
-{
-    if (model == nullptr)
-    {
-        return 0;
-    }
-    size_t capacity = model->visible_result_capacity > 0 ? model->visible_result_capacity
-                                                         : REACH_SEARCH_VISIBLE_RESULTS;
-    return model->result_count < capacity ? model->result_count : capacity;
-}
-
 typedef enum reach_launcher_hit_type
 {
     REACH_LAUNCHER_HIT_NONE = 0,

@@ -583,16 +583,6 @@ double reach_top_bar_now_playing_collapse_deadline(const reach_top_bar_now_playi
     return now_playing != nullptr ? now_playing->collapse_deadline : 0.0;
 }
 
-int32_t reach_top_bar_now_playing_is_hovered(const reach_top_bar_now_playing *now_playing)
-{
-    return now_playing != nullptr && now_playing->hovered != 0;
-}
-
-int32_t reach_top_bar_now_playing_is_playing(const reach_top_bar_now_playing *now_playing)
-{
-    return now_playing != nullptr && now_playing->model.visible != 0;
-}
-
 float reach_top_bar_now_playing_desired_width(const reach_top_bar_now_playing *now_playing,
                                               const reach_theme *theme, float dpi_scale,
                                               const reach_text_measure_port *text_measure)

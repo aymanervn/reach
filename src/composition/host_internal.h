@@ -862,14 +862,6 @@ static inline Feature *reach_host_feature_capsule(reach_host *host, reach_surfac
                : nullptr;
 }
 
-template <typename Feature>
-static inline Feature *reach_host_feature_capsule(const reach_host *host, reach_surface_id id)
-{
-    return host != nullptr && id < host->surface_count
-               ? static_cast<Feature *>(host->feature_runtimes[id].capsule)
-               : nullptr;
-}
-
 static inline const reach_window_snapshot *reach_host_open_windows(const reach_host *host)
 {
     return reach_window_tracking_windows(host->window_tracking);

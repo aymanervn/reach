@@ -71,8 +71,6 @@ extern "C"
     reach_result reach_config_service_set_version(reach_config_service *service,
                                                   const uint16_t *version);
     reach_result reach_config_service_pin_path(reach_config_service *service, const uint16_t *path);
-    reach_result reach_config_service_pin_app(reach_config_service *service,
-                                              const reach_pinned_app_model *app);
     reach_result reach_config_service_pin_app_at(reach_config_service *service,
                                                  const reach_pinned_app_model *app,
                                                  size_t insert_index);

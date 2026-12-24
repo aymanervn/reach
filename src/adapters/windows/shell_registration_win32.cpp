@@ -117,20 +117,6 @@ int32_t reach_windows_shell_value_is_reach(const uint16_t *shell, const uint16_t
                                         reinterpret_cast<const wchar_t *>(exe_path));
 }
 
-reach_result reach_windows_shell_install_command_current_user(const uint16_t *identity_exe_path,
-                                                              const uint16_t *shell_command)
-{
-    (void)identity_exe_path;
-
-    if (shell_command == nullptr || shell_command[0] == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    return reach_write_string_value(HKEY_CURRENT_USER, REACH_WINLOGON_KEY, REACH_SHELL_VALUE,
-                                    reinterpret_cast<const wchar_t *>(shell_command));
-}
-
 reach_result reach_windows_shell_install_current_user(const uint16_t *exe_path)
 {
     REACH_ASSERT(exe_path != nullptr);

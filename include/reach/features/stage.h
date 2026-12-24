@@ -138,7 +138,6 @@ extern "C"
                                        size_t window_count);
     void reach_stage_refresh_tile_frames(reach_stage *stage, const reach_stage_open_window *windows,
                                          size_t window_count);
-    size_t reach_stage_tile_generation(const reach_stage *stage);
 
     int32_t reach_stage_tile_at_point(const reach_stage *stage, reach_point_f32 point,
                                       size_t *out_index);

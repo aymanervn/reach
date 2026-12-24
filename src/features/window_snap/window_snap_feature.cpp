@@ -53,12 +53,6 @@ void reach_window_snap_rect_animate(reach_rect_motion *rect, reach_rect_f32 targ
     reach_window_snap_animate_together(motions, goals, 4, preset, now);
 }
 
-double reach_window_snap_rect_deadline(const reach_rect_motion *rect)
-{
-    return fmax(fmax(reach_motion_deadline(&rect->x), reach_motion_deadline(&rect->y)),
-                fmax(reach_motion_deadline(&rect->width), reach_motion_deadline(&rect->height)));
-}
-
 reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap)
 {
     reach_rect_i32 all = {};

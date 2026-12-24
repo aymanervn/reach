@@ -166,12 +166,6 @@ static uint64_t reach_stage_group_id(uint32_t role, uintptr_t window)
 
 static const reach_rect_f32 reach_stage_fill_base = {0.0f, 0.0f, 8.0f, 8.0f};
 
-static float reach_stage_motion_extent(const reach_motion *motion, double now)
-{
-    float rest = reach_motion_value_at(motion, reach_motion_deadline(motion));
-    return fmaxf(1.0f, ceilf(fmaxf(rest, reach_motion_value_at(motion, now))));
-}
-
 static int32_t reach_stage_motion_visible(const reach_motion *motion)
 {
     float minimum = 0.0f, maximum = 0.0f;

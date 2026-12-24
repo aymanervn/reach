@@ -540,18 +540,6 @@ reach_icon_service *reach_launcher_icons(reach_launcher *launcher)
     return launcher != nullptr ? launcher->icons : nullptr;
 }
 
-static size_t reach_launcher_visible_count(const reach_launcher_state *state)
-{
-    if (state == 0)
-    {
-        return 0;
-    }
-    size_t capacity = state->model.visible_result_capacity > 0
-                          ? state->model.visible_result_capacity
-                          : REACH_SEARCH_VISIBLE_RESULTS;
-    return state->model.result_count < capacity ? state->model.result_count : capacity;
-}
-
 static float reach_launcher_viewport_height_dp(const reach_launcher_state *state)
 {
     if (state == nullptr)

@@ -98,23 +98,6 @@ size_t reach_window_tracking_window_count(const reach_window_tracking *service)
     return service != nullptr ? service->open_window_count : 0;
 }
 
-int32_t reach_window_tracking_window_is_minimized(const reach_window_tracking *service,
-                                                  uintptr_t window_id)
-{
-    if (service == nullptr || window_id == 0)
-    {
-        return 0;
-    }
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        if (service->open_windows[index].id == window_id)
-        {
-            return service->open_windows[index].minimized;
-        }
-    }
-    return 0;
-}
-
 int32_t reach_window_tracking_window_is_offscreen(const reach_window_tracking *service,
                                                   uintptr_t window_id)
 {

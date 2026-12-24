@@ -238,7 +238,6 @@ void reach_window_snap_animate_together(reach_motion *const *motions, const floa
                                         size_t count, reach_motion_preset preset, double now);
 void reach_window_snap_rect_animate(reach_rect_motion *rect, reach_rect_f32 target,
                                     reach_motion_preset preset, double now);
-double reach_window_snap_rect_deadline(const reach_rect_motion *rect);
 reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap);
 int32_t reach_window_snap_window_frame(const reach_window_snap *snap, reach_window_id window,
                                        reach_rect_f32 *out_frame);

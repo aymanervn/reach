@@ -58,8 +58,6 @@ extern "C"
     reach_result reach_dock_feature_model_init(reach_dock_feature_model *model);
     void reach_dock_feature_model_reset(reach_dock_feature_model *model);
     void reach_dock_feature_model_destroy(reach_dock_feature_model *model);
-    uint32_t reach_dock_feature_model_item_pin_id(const reach_dock_feature_model *model,
-                                                  size_t index);
     size_t reach_dock_feature_model_find_item_key(const reach_dock_feature_model *model,
                                                   uint32_t key);
     size_t reach_dock_feature_model_find_order_key(const reach_dock_feature_model *model,
@@ -299,8 +297,6 @@ extern "C"
         reach_motion running_separator_x;
         int32_t items_changed;
     } reach_dock_state;
-
-    const reach_dock_state *reach_dock_state_ptr(reach_dock *animations);
 
     size_t reach_dock_item_count(reach_dock *dock);
     const reach_dock_item_model *reach_dock_item_at(reach_dock *dock, size_t index);

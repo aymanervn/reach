@@ -712,12 +712,6 @@ reach_result reach_config_service_pin_app_at(reach_config_service *service,
     return reach_config_service_commit(service, &operation);
 }
 
-reach_result reach_config_service_pin_app(reach_config_service *service,
-                                          const reach_pinned_app_model *app)
-{
-    return reach_config_service_pin_app_at(service, app, SIZE_MAX);
-}
-
 reach_result reach_config_service_unpin_id(reach_config_service *service, uint32_t pin_id)
 {
     if (pin_id == 0)

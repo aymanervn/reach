@@ -244,12 +244,6 @@ extern "C"
 
     uint32_t reach_quick_settings_volume_icon_id(float volume_level, int32_t muted);
 
-    reach_quick_settings_layout
-    reach_quick_settings_layout_for_content_bounds(reach_rect_f32 content_bounds,
-                                                   const reach_theme *theme,
-                                                   const reach_quick_settings_model *model);
-
-    float reach_quick_settings_content_height_for_model(const reach_quick_settings_model *model);
     float
     reach_quick_settings_content_height_for_model_scaled(const reach_quick_settings_model *model,
                                                          float dpi_scale);

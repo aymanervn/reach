@@ -204,11 +204,6 @@ void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
     }
 }
 
-const reach_dock_state *reach_dock_state_ptr(reach_dock *animations)
-{
-    return animations != nullptr ? &animations->state : nullptr;
-}
-
 reach_dock_state *reach_dock_state_mut(reach_dock *animations)
 {
     return animations != nullptr ? &animations->state : nullptr;
