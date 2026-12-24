@@ -1,7 +1,6 @@
 #include "reach/adapters/windows/hang_guard.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
-#include "reach/support/hang_history.h"
 #include "reach/support/util.h"
 #include "crash_dump_internal.h"
 
@@ -23,6 +22,7 @@ static HWND reach_hang_guard_window = nullptr;
 static HANDLE reach_hang_guard_stop_event = nullptr;
 static HANDLE reach_hang_guard_thread = nullptr;
 static DWORD reach_hang_guard_ui_thread_id = 0;
+static reach_hang_guard_allow_restart_on_worker reach_hang_guard_allow_restart = nullptr;
 
 static LRESULT CALLBACK reach_hang_guard_window_proc(HWND hwnd, UINT message, WPARAM wparam,
                                                      LPARAM lparam)
@@ -42,7 +42,7 @@ static uint64_t reach_hang_guard_now_ms(void)
     return (((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime) / 10000ull;
 }
 
-static int32_t reach_hang_guard_allow_restart(void)
+static int32_t reach_hang_guard_record_hang(void)
 {
     wchar_t path[MAX_PATH] = {};
     if (!reach_diagnostics_directory(path, MAX_PATH) ||
@@ -66,7 +66,7 @@ static int32_t reach_hang_guard_allow_restart(void)
         history = {};
     }
 
-    int32_t restart = reach_hang_history_allow_restart(&history, reach_hang_guard_now_ms());
+    int32_t restart = reach_hang_guard_allow_restart(&history, reach_hang_guard_now_ms());
     if (restart)
     {
         SetFilePointer(file, 0, nullptr, FILE_BEGIN);
@@ -79,7 +79,7 @@ static int32_t reach_hang_guard_allow_restart(void)
 
 static void reach_hang_guard_report(void)
 {
-    int32_t restart = reach_hang_guard_allow_restart();
+    int32_t restart = reach_hang_guard_record_hang();
     wchar_t name[96] = {};
     int written = reach_crash_dump_write_snapshot_any_thread(name, 96);
 
@@ -147,9 +147,10 @@ static DWORD WINAPI reach_hang_guard_thread_main(void *)
     }
 }
 
-void reach_hang_guard_start(void)
+void reach_hang_guard_start(reach_hang_guard_allow_restart_on_worker allow_restart)
 {
-    REACH_ASSERT(reach_hang_guard_thread == nullptr);
+    REACH_ASSERT(reach_hang_guard_thread == nullptr && allow_restart != nullptr);
+    reach_hang_guard_allow_restart = allow_restart;
     reach_hang_guard_ui_thread_id = GetCurrentThreadId();
 
     WNDCLASSW window_class = {};

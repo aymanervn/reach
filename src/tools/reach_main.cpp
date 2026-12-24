@@ -258,7 +258,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     void *device_wait_handles[1] = {device_port->ops.wait_handle(device_port->device)};
     uint32_t device_wait_count = device_wait_handles[0] != nullptr ? 1 : 0;
     int running = 1;
-    reach_hang_guard_start();
+    reach_hang_guard_start(reach_hang_history_allow_restart);
     while (running)
     {
         reach_render_device_status device_status = device_port->ops.status(device_port->device);
