@@ -27,7 +27,6 @@ Open items only.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - The Launcher window is seven times taller than what it draws.
 - The Launcher keeps a faint selection highlight on an empty tab.
-- Store app windows show the name and icon of ApplicationFrameHost in the Switcher, the Dock and the window snap fill panel.
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.

@@ -41,6 +41,12 @@ struct reach_window_manager
 };
 
 static const DWORD REACH_HELPER_RESTART_FAILED_COOLDOWN_MS = 5000;
+static int32_t
+reach_window_manager_is_store_frame_helper(const reach_service_window_snapshot &helper)
+{
+    return lstrcmpiW(helper.class_name, L"ApplicationFrameWindow") == 0;
+}
+
 static void reach_window_manager_icon_ref_for_helper(const reach_service_window_snapshot &helper,
                                                      uint16_t *out_icon_ref,
                                                      size_t out_icon_ref_count)
@@ -62,6 +68,15 @@ static void reach_window_manager_icon_ref_for_helper(const reach_service_window_
             return;
         }
         out_icon_ref[0] = 0;
+    }
+    if (reach_window_manager_is_store_frame_helper(helper))
+    {
+        if (helper.app_user_model_id[0] != 0)
+        {
+            (void)_snwprintf_s(reinterpret_cast<wchar_t *>(out_icon_ref), out_icon_ref_count,
+                               _TRUNCATE, L"shell:AppsFolder\\%ls", helper.app_user_model_id);
+        }
+        return;
     }
     if (helper.process_path[0] == 0)
     {
@@ -790,8 +805,11 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
     snapshot.id = static_cast<uintptr_t>(helper.window);
     snapshot.process_id = static_cast<reach_process_id>(helper.process_id);
     (void)reach_copy_utf16(snapshot.title, 260, reinterpret_cast<const uint16_t *>(helper.title));
-    (void)reach_application_identity_add_runtime_path(
-        &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
+    if (!reach_window_manager_is_store_frame_helper(helper))
+    {
+        (void)reach_application_identity_add_runtime_path(
+            &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
+    }
     reach_window_manager_icon_ref_for_helper(helper, snapshot.icon_ref, 260);
     snapshot.visible = helper.visible;
     snapshot.maximized = helper.maximized;

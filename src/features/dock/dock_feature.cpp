@@ -1600,6 +1600,14 @@ static void reach_dock_feature_model_build_candidates(
             application.launch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;
             reach_copy_utf16(application.launch.path, REACH_DOCK_TEXT_CAPACITY, runtime_path);
         }
+        else if (application.identity.app_user_model_id[0] != 0 && !window->system_prompt)
+        {
+            application.launch.kind = REACH_APPLICATION_LAUNCH_PACKAGED;
+            reach_copy_utf16(application.launch.path, REACH_DOCK_TEXT_CAPACITY,
+                             window->icon_ref[0] != 0 ? window->icon_ref
+                                                      : application.identity.app_user_model_id);
+            reach_copy_utf16(application.display_name, REACH_DOCK_TEXT_CAPACITY, window->title);
+        }
         reach_copy_utf16(application.icon_ref, REACH_DOCK_TEXT_CAPACITY, window->icon_ref);
         reach_dock_item_set_application(item, &application);
         reach_dock_item_add_instance(item, window->id);

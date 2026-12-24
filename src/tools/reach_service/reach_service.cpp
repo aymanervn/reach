@@ -395,8 +395,22 @@ static void reach_helper_query_window_metadata(HWND hwnd, DWORD process_id,
     if (!reach_window_app_user_model_id(
             hwnd, reinterpret_cast<uint16_t *>(metadata.app_user_model_id), 260))
     {
-        (void)reach_window_process_app_user_model_id_for_process(
-            process_id, reinterpret_cast<uint16_t *>(metadata.app_user_model_id), 260);
+        if (reach_window_is_store_frame(hwnd))
+        {
+            HWND core = FindWindowExW(hwnd, nullptr, L"Windows.UI.Core.CoreWindow", nullptr);
+            DWORD core_process_id = 0;
+            if (core != nullptr && GetWindowThreadProcessId(core, &core_process_id) != 0 &&
+                core_process_id != 0)
+            {
+                (void)reach_window_process_app_user_model_id_for_process(
+                    core_process_id, reinterpret_cast<uint16_t *>(metadata.app_user_model_id), 260);
+            }
+        }
+        else
+        {
+            (void)reach_window_process_app_user_model_id_for_process(
+                process_id, reinterpret_cast<uint16_t *>(metadata.app_user_model_id), 260);
+        }
     }
     reach_helper_process_integrity_text(process_id, metadata.integrity, 32);
 

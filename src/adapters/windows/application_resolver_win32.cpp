@@ -314,6 +314,51 @@ static int32_t reach_windows_aumid_executable(const uint16_t *app_user_model_id,
     return 0;
 }
 
+static int32_t reach_windows_is_frame_host_path(const uint16_t *path)
+{
+    if (path == nullptr || path[0] == 0)
+    {
+        return 0;
+    }
+    const wchar_t *value = reinterpret_cast<const wchar_t *>(path);
+    const wchar_t *filename = value;
+    for (const wchar_t *cursor = value; *cursor != 0; ++cursor)
+    {
+        if (*cursor == L'\\' || *cursor == L'/')
+        {
+            filename = cursor + 1;
+        }
+    }
+    return lstrcmpiW(filename, L"ApplicationFrameHost.exe") == 0;
+}
+
+static void reach_windows_strip_frame_host_paths(reach_application_identity *identity)
+{
+    if (identity == nullptr)
+    {
+        return;
+    }
+    size_t write = 0;
+    for (size_t read = 0; read < identity->runtime_path_count; ++read)
+    {
+        if (reach_windows_is_frame_host_path(identity->runtime_paths[read]))
+        {
+            continue;
+        }
+        if (write != read)
+        {
+            (void)reach_copy_utf16(identity->runtime_paths[write], REACH_APPLICATION_TEXT_CAPACITY,
+                                   identity->runtime_paths[read]);
+        }
+        ++write;
+    }
+    for (size_t index = write; index < identity->runtime_path_count; ++index)
+    {
+        identity->runtime_paths[index][0] = 0;
+    }
+    identity->runtime_path_count = write;
+}
+
 static int32_t reach_windows_packaged_aumid(const uint16_t *app_user_model_id)
 {
     if (app_user_model_id == nullptr)
@@ -363,6 +408,7 @@ reach_result reach_windows_enrich_application(reach_application *application)
     }
     if (reach_windows_packaged_aumid(application->identity.app_user_model_id))
     {
+        reach_windows_strip_frame_host_paths(&application->identity);
         if (application->launch.path[0] == 0)
         {
             application->launch.kind = REACH_APPLICATION_LAUNCH_PACKAGED;
@@ -374,6 +420,12 @@ reach_result reach_windows_enrich_application(reach_application *application)
                 application->launch = {};
                 return REACH_ERROR;
             }
+        }
+        if (application->icon_ref[0] == 0 ||
+            reach_windows_is_frame_host_path(application->icon_ref))
+        {
+            (void)reach_copy_utf16(application->icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
+                                   application->launch.path);
         }
         reach_windows_resolve_packaged_display_name(application->identity.app_user_model_id,
                                                     application->display_name,
@@ -409,13 +461,20 @@ reach_windows_application_resolve(reach_application_resolver *resolver,
     *out_application = {};
     (void)reach_copy_utf16(out_application->identity.app_user_model_id,
                            REACH_APPLICATION_TEXT_CAPACITY, observation->app_user_model_id);
-    (void)reach_application_identity_add_runtime_path(&out_application->identity,
-                                                      observation->runtime_path);
-    (void)reach_copy_utf16(out_application->icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
-                           observation->icon_ref);
+    if (!reach_windows_is_frame_host_path(observation->runtime_path))
+    {
+        (void)reach_application_identity_add_runtime_path(&out_application->identity,
+                                                          observation->runtime_path);
+    }
+    if (!reach_windows_is_frame_host_path(observation->icon_ref))
+    {
+        (void)reach_copy_utf16(out_application->icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
+                               observation->icon_ref);
+    }
     (void)reach_windows_enrich_application(out_application);
 
-    if (out_application->launch.path[0] == 0 && observation->runtime_path[0] != 0)
+    if (out_application->launch.path[0] == 0 && observation->runtime_path[0] != 0 &&
+        !reach_windows_is_frame_host_path(observation->runtime_path))
     {
         uint16_t launch_path[REACH_APPLICATION_TEXT_CAPACITY] = {};
         if (!reach_windows_process_launch_ancestor((DWORD)observation->process_id,
