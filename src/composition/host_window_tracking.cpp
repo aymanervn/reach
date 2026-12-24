@@ -397,7 +397,7 @@ void reach_host_apply_foreground_change(reach_host *host)
             reach_window_tracking_window_workspace(host->window_tracking, foreground);
         if (workspace != active)
         {
-            if (host->pending_restack_count > 0)
+            if (reach_window_parking_pending(host->window_parking))
             {
                 return;
             }

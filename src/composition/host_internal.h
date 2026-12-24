@@ -39,6 +39,7 @@
 #include "reach/services/system_status.h"
 #include "reach/services/wifi.h"
 #include "reach/services/window_layout.h"
+#include "reach/services/window_parking.h"
 #include "reach/services/window_tracking.h"
 #include "reach/services/wallpaper.h"
 #include "reach/support/motion.h"
@@ -814,7 +815,7 @@ struct reach_host
     reach_app_control *app_control;
     reach_window_layout *window_layout;
     uint32_t window_layout_generation;
-    uint32_t pending_restack_count;
+    reach_window_parking *window_parking;
     reach_host_deferred_launch deferred_launch;
     std::deque<reach_host_app_launch_context> app_launch_contexts;
     std::deque<reach_host_pending_unpin> pending_unpins;
@@ -1030,11 +1031,11 @@ void reach_host_apply_foreground_change(reach_host *host);
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,
                                                 uintptr_t window_id, uint64_t *out_request_id);
-reach_result reach_host_schedule_restack(reach_host *host,
-                                         const reach_window_restack_request *request,
-                                         uint64_t *out_request_id);
 reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_request_id);
 reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_request_id);
+void reach_host_park_window(reach_host *host, uintptr_t window);
+void reach_host_restack_active_workspace(reach_host *host);
+void reach_host_workspace_changed(reach_host *host);
 reach_result reach_host_schedule_open_terminal(reach_host *host);
 reach_result reach_host_schedule_terminal_command(reach_host *host, const uint16_t *command);
 reach_result reach_host_schedule_window_controls(reach_host *host,

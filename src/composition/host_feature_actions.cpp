@@ -22,83 +22,6 @@ static void reach_host_arm_close_handoff(reach_host *host, reach_feature_runtime
     reach_host_arm_close_handoff_request(host, desc, request_id, window);
 }
 
-static reach_window_id reach_host_feature_workerw(reach_host *host)
-{
-    return host != nullptr && host->desktop_host.ops.wallpaper_window != nullptr
-               ? host->desktop_host.ops.wallpaper_window(host->desktop_host.host)
-               : 0;
-}
-
-static void reach_host_feature_reverse_windows(uintptr_t *windows, size_t count)
-{
-    for (size_t index = 0; index < count / 2; ++index)
-    {
-        uintptr_t temporary = windows[index];
-        windows[index] = windows[count - 1 - index];
-        windows[count - 1 - index] = temporary;
-    }
-}
-
-static reach_result reach_host_feature_park_window(reach_host *host, uintptr_t window)
-{
-    if (host == nullptr || window == 0)
-    {
-        return REACH_OK;
-    }
-    reach_window_id reference = reach_host_feature_workerw(host);
-    if (reference == 0)
-    {
-        return REACH_ERROR;
-    }
-    uintptr_t windows[1] = {window};
-    reach_window_restack_request request = {};
-    request.lower_reference = reference;
-    request.lower_windows = windows;
-    request.lower_count = 1;
-    return reach_host_schedule_restack(host, &request, nullptr);
-}
-
-static void reach_host_feature_restack_active_workspace(reach_host *host)
-{
-    if (host == nullptr || host->window_tracking == nullptr)
-    {
-        return;
-    }
-    reach_workspace_id active = reach_window_tracking_active_workspace(host->window_tracking);
-    uintptr_t lower[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t lower_count = reach_window_tracking_collect_parkable_outside(
-        host->window_tracking, active, lower, REACH_MAX_OPEN_WINDOWS);
-    reach_host_feature_reverse_windows(lower, lower_count);
-    uintptr_t raise[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t raise_count = reach_window_tracking_collect_restorable_in(host->window_tracking, active,
-                                                                     raise, REACH_MAX_OPEN_WINDOWS);
-    reach_host_feature_reverse_windows(raise, raise_count);
-    if (lower_count + raise_count == 0)
-    {
-        return;
-    }
-    reach_window_restack_request request = {};
-    request.lower_reference = reach_host_feature_workerw(host);
-    request.lower_windows = lower_count > 0 ? lower : nullptr;
-    request.lower_count = lower_count;
-    request.raise_windows = raise_count > 0 ? raise : nullptr;
-    request.raise_count = raise_count;
-    if (lower_count > 0 && request.lower_reference == 0)
-    {
-        return;
-    }
-    (void)reach_host_schedule_restack(host, &request, nullptr);
-}
-
-static void reach_host_feature_workspace_changed(reach_host *host)
-{
-    reach_host_invalidate_bar_coverage(host);
-    reach_host_notify_windows_changed(host);
-    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_OPEN_WINDOWS);
-    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_FOREGROUND);
-    reach_host_request_update(host);
-}
-
 static void reach_host_feature_clear_window_foreground(reach_host *host, uintptr_t window)
 {
     if (host == nullptr || host->window_tracking == nullptr || window == 0)
@@ -276,10 +199,10 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
                 previous == active)
             {
                 reach_host_feature_clear_window_foreground(host, action->window);
-                (void)reach_host_feature_park_window(host, action->window);
+                reach_host_park_window(host, action->window);
             }
         }
-        reach_host_feature_workspace_changed(host);
+        reach_host_workspace_changed(host);
         return REACH_OK;
     }
 
@@ -305,9 +228,9 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         }
         if (was_active || fallback == reach_window_tracking_active_workspace(host->window_tracking))
         {
-            reach_host_feature_restack_active_workspace(host);
+            reach_host_restack_active_workspace(host);
         }
-        reach_host_feature_workspace_changed(host);
+        reach_host_workspace_changed(host);
         return REACH_OK;
     }
 
@@ -319,7 +242,7 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
             reach_window_tracking_move_workspace(host->window_tracking, target, action->index) ==
                 REACH_OK)
         {
-            reach_host_feature_workspace_changed(host);
+            reach_host_workspace_changed(host);
         }
         return REACH_OK;
     }
@@ -349,9 +272,9 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         if (previous == reach_window_tracking_active_workspace(host->window_tracking))
         {
             reach_host_feature_clear_window_foreground(host, action->window);
-            (void)reach_host_feature_park_window(host, action->window);
+            reach_host_park_window(host, action->window);
         }
-        reach_host_feature_workspace_changed(host);
+        reach_host_workspace_changed(host);
         return REACH_OK;
     }
 

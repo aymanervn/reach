@@ -55,7 +55,7 @@ void reach_host_stop_app_control(reach_host *host)
         return;
     }
     reach_app_control_stop(host->app_control);
-    host->pending_restack_count = 0;
+    reach_window_parking_forget_pending(host->window_parking);
     host->deferred_launch = {};
     host->app_launch_contexts.clear();
     host->pending_unpins.clear();
@@ -186,33 +186,6 @@ reach_result reach_host_schedule_window_control(reach_host *host,
     return result;
 }
 
-reach_result reach_host_schedule_restack(reach_host *host,
-                                         const reach_window_restack_request *request,
-                                         uint64_t *out_request_id)
-{
-    if (out_request_id != nullptr)
-    {
-        *out_request_id = 0;
-    }
-    if (host == nullptr || request == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    uint64_t request_id = 0;
-    reach_result result =
-        reach_app_control_schedule_restack(host->app_control, request, &request_id);
-    if (result == REACH_OK)
-    {
-        ++host->pending_restack_count;
-        if (out_request_id != nullptr)
-        {
-            *out_request_id = request_id;
-        }
-        reach_host_request_update(host);
-    }
-    return result;
-}
-
 reach_result reach_host_schedule_window_controls(reach_host *host,
                                                  reach_window_control_action action,
                                                  const uintptr_t *window_ids, size_t window_count,
@@ -231,39 +204,16 @@ reach_result reach_host_schedule_window_controls(reach_host *host,
     return result;
 }
 
-static void reach_host_reverse_windows(uintptr_t *windows, size_t count)
+static void reach_host_note_restack(reach_host *host, uint64_t request_id, uint64_t *out_request_id)
 {
-    for (size_t index = 0; index < count / 2; ++index)
+    if (out_request_id != nullptr)
     {
-        uintptr_t temporary = windows[index];
-        windows[index] = windows[count - 1 - index];
-        windows[count - 1 - index] = temporary;
+        *out_request_id = request_id;
     }
-}
-
-static reach_window_id reach_host_workerw(reach_host *host)
-{
-    return host != nullptr && host->desktop_host.ops.wallpaper_window != nullptr
-               ? host->desktop_host.ops.wallpaper_window(host->desktop_host.host)
-               : 0;
-}
-
-static reach_result reach_host_schedule_desktop_park(reach_host *host, uintptr_t *windows,
-                                                     size_t window_count, uint64_t *out_request_id)
-{
-    reach_host_reverse_windows(windows, window_count);
-
-    reach_window_id reference = reach_host_workerw(host);
-    if (reference == 0)
+    if (request_id != 0)
     {
-        return REACH_ERROR;
+        reach_host_request_update(host);
     }
-
-    reach_window_restack_request request = {};
-    request.lower_reference = reference;
-    request.lower_windows = windows;
-    request.lower_count = window_count;
-    return reach_host_schedule_restack(host, &request, out_request_id);
 }
 
 reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_request_id)
@@ -278,14 +228,10 @@ reach_result reach_host_schedule_show_desktop(reach_host *host, uint64_t *out_re
     }
 
     reach_host_refresh_window_world(host);
-    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t window_count = reach_window_tracking_collect_parkable(host->window_tracking, windows,
-                                                                 REACH_MAX_OPEN_WINDOWS);
-    if (window_count == 0)
-    {
-        return REACH_OK;
-    }
-    return reach_host_schedule_desktop_park(host, windows, window_count, out_request_id);
+    uint64_t request_id = 0;
+    reach_result result = reach_window_parking_show_desktop(host->window_parking, &request_id);
+    reach_host_note_restack(host, request_id, out_request_id);
+    return result;
 }
 
 reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_request_id)
@@ -300,27 +246,41 @@ reach_result reach_host_schedule_toggle_desktop(reach_host *host, uint64_t *out_
     }
 
     reach_host_refresh_window_world(host);
-    uintptr_t parkable[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t parkable_count = reach_window_tracking_collect_parkable(host->window_tracking, parkable,
-                                                                   REACH_MAX_OPEN_WINDOWS);
-    if (parkable_count > 0)
-    {
-        return reach_host_schedule_desktop_park(host, parkable, parkable_count, out_request_id);
-    }
+    uint64_t request_id = 0;
+    reach_result result = reach_window_parking_toggle_desktop(host->window_parking, &request_id);
+    reach_host_note_restack(host, request_id, out_request_id);
+    return result;
+}
 
-    uintptr_t parked[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t parked_count =
-        reach_window_tracking_collect_parked(host->window_tracking, parked, REACH_MAX_OPEN_WINDOWS);
-    if (parked_count == 0)
+void reach_host_park_window(reach_host *host, uintptr_t window)
+{
+    if (host == nullptr)
     {
-        return REACH_OK;
+        return;
     }
-    reach_host_reverse_windows(parked, parked_count);
+    uint64_t request_id = 0;
+    (void)reach_window_parking_park_window(host->window_parking, window, &request_id);
+    reach_host_note_restack(host, request_id, nullptr);
+}
 
-    reach_window_restack_request request = {};
-    request.raise_windows = parked;
-    request.raise_count = parked_count;
-    return reach_host_schedule_restack(host, &request, out_request_id);
+void reach_host_restack_active_workspace(reach_host *host)
+{
+    if (host == nullptr)
+    {
+        return;
+    }
+    uint64_t request_id = 0;
+    (void)reach_window_parking_restack_active_workspace(host->window_parking, &request_id);
+    reach_host_note_restack(host, request_id, nullptr);
+}
+
+void reach_host_workspace_changed(reach_host *host)
+{
+    reach_host_invalidate_bar_coverage(host);
+    reach_host_notify_windows_changed(host);
+    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_OPEN_WINDOWS);
+    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_FOREGROUND);
+    reach_host_request_update(host);
 }
 
 static void reach_host_collect_desktop_layers(reach_host *host,
@@ -407,80 +367,11 @@ static reach_result reach_host_apply_workspace_switch(reach_host *host,
 
     reach_host_refresh_window_world(host);
 
-    const reach_window_snapshot *focus_snapshot =
-        focus_window != 0 ? reach_window_tracking_window_by_id(host->window_tracking, focus_window)
-                          : nullptr;
-    int32_t focus_in_target = 0;
-    if (focus_snapshot != nullptr && reach_window_tracking_window_workspace(
-                                         host->window_tracking, focus_window) == target_workspace)
-    {
-        focus_in_target = 1;
-    }
-
-    (void)reach_window_tracking_set_active_workspace(host->window_tracking, target_workspace);
-
-    uintptr_t lower[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t lower_count = reach_window_tracking_collect_parkable_outside(
-        host->window_tracking, target_workspace, lower, REACH_MAX_OPEN_WINDOWS);
-    reach_host_reverse_windows(lower, lower_count);
-
-    uintptr_t raise[REACH_MAX_OPEN_WINDOWS] = {};
-    size_t raise_count = reach_window_tracking_collect_restorable_in(
-        host->window_tracking, target_workspace, raise, REACH_MAX_OPEN_WINDOWS);
-    reach_host_reverse_windows(raise, raise_count);
-
-    if (focus_in_target)
-    {
-        size_t existing = SIZE_MAX;
-        for (size_t index = 0; index < raise_count; ++index)
-        {
-            if (raise[index] == focus_window)
-            {
-                existing = index;
-                break;
-            }
-        }
-        if (existing != SIZE_MAX)
-        {
-            for (size_t index = existing; index + 1 < raise_count; ++index)
-            {
-                raise[index] = raise[index + 1];
-            }
-            raise[raise_count - 1] = focus_window;
-        }
-        else if (focus_snapshot->minimized && restore_focus_window &&
-                 raise_count < REACH_MAX_OPEN_WINDOWS)
-        {
-            raise[raise_count++] = focus_window;
-        }
-    }
-
-    reach_result result = REACH_OK;
-    if (lower_count + raise_count > 0)
-    {
-        reach_window_restack_request request = {};
-        request.lower_reference = reach_host_workerw(host);
-        request.lower_windows = lower;
-        request.lower_count = lower_count;
-        request.raise_windows = raise;
-        request.raise_count = raise_count;
-        request.flags =
-            (focus_window != 0 && restore_focus_window) ? REACH_WINDOW_RESTACK_RESTORE_TOP : 0;
-        if (lower_count > 0 && request.lower_reference == 0)
-        {
-            result = REACH_ERROR;
-        }
-        else
-        {
-            result = reach_host_schedule_restack(host, &request, out_request_id);
-        }
-    }
-
-    reach_host_invalidate_bar_coverage(host);
-    reach_host_notify_windows_changed(host);
-    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_OPEN_WINDOWS);
-    reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_FOREGROUND);
-    reach_host_request_update(host);
+    uint64_t request_id = 0;
+    reach_result result = reach_window_parking_switch_workspace(
+        host->window_parking, target_workspace, focus_window, restore_focus_window, &request_id);
+    reach_host_note_restack(host, request_id, out_request_id);
+    reach_host_workspace_changed(host);
     return result;
 }
 
@@ -618,20 +509,11 @@ reach_result reach_host_activate_window(reach_host *host, uintptr_t window_id,
         foreground->visible && !foreground->minimized && !foreground->behind_desktop &&
         foreground->fullscreen_game != 0)
     {
-        uintptr_t lower[1] = {foreground->id};
-        uintptr_t raise[1] = {window_id};
-        reach_window_restack_request request = {};
-        request.lower_reference = reach_host_workerw(host);
-        request.lower_windows = lower;
-        request.lower_count = 1;
-        request.raise_windows = raise;
-        request.raise_count = 1;
-        request.flags = REACH_WINDOW_RESTACK_RESTORE_TOP;
-        if (request.lower_reference == 0)
-        {
-            return REACH_ERROR;
-        }
-        return reach_host_schedule_restack(host, &request, out_request_id);
+        uint64_t request_id = 0;
+        reach_result result = reach_window_parking_replace_window(
+            host->window_parking, foreground->id, window_id, &request_id);
+        reach_host_note_restack(host, request_id, out_request_id);
+        return result;
     }
 
     return reach_host_schedule_window_control(host, REACH_WINDOW_CONTROL_ACTIVATE, window_id,
@@ -748,10 +630,9 @@ void reach_host_apply_window_control_result(reach_host *host)
             continue;
         }
         host->dirty.z_order = 1;
-        if (!layout_request && completion.action == REACH_WINDOW_CONTROL_RESTACK &&
-            host->pending_restack_count > 0)
+        if (!layout_request && completion.action == REACH_WINDOW_CONTROL_RESTACK)
         {
-            --host->pending_restack_count;
+            reach_window_parking_complete_one(host->window_parking);
         }
         reach_host_end_programmatic_window_manipulation(host);
         reach_host_complete_close_handoff(host, completion.request_id, completion.result);

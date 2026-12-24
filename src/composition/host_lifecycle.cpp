@@ -355,6 +355,8 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->input_source.ops.destroy(host->input_source.source);
     }
+    reach_window_parking_destroy(host->window_parking);
+    host->window_parking = nullptr;
     reach_window_layout_destroy(host->window_layout);
     host->window_layout = nullptr;
     reach_window_tracking_destroy(host->window_tracking);
@@ -639,6 +641,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->window_layout = nullptr;
     if (reach_window_layout_create(host->app_control, host->window_tracking, host->config_service,
                                    host->application_resolver, &host->window_layout) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
+    host->window_parking = nullptr;
+    if (reach_window_parking_create(host->window_tracking, host->app_control, host->desktop_host,
+                                    &host->window_parking) != REACH_OK)
     {
         result = REACH_ERROR;
     }
