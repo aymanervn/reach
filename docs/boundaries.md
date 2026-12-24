@@ -10,7 +10,7 @@
 ## Composition
 
 - Composition is a generic runtime. Concrete feature knowledge lives only in two seams:
-  - `feature_registry.cpp`: one `reach_feature_definition` per feature (factory, capsule ops, surface spec, layout spec), using public contracts only.
+  - `feature_registry.cpp`: one `reach_feature_definition` per feature (factory, capsule ops, surface placement, layout spec), using public contracts only. How a surface behaves comes from its feature (`reach_surface_traits`).
   - `interfeature_routes.cpp`: assigning callbacks and slots between features.
 - Everything else in composition iterates definitions and runtimes generically: lifecycle, layout, presentation completion, input order and the frame pass. Never add a hand-maintained feature list, per-feature frame function or feature-named branch.
 - A new feature may change only its header, `src/features/<feature>/`, one registry entry, one route if needed, tests, build and resources. Any other composition change is an exception: stop, name the missing generic contract and ask the maintainer.
