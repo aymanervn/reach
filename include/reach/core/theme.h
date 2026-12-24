@@ -160,7 +160,6 @@ extern "C"
         reach_color widgets_artwork_overlay;
         reach_color widgets_accent_background;
         reach_color stage_background;
-        reach_color stage_close_glyph;
         reach_color screenshot_scrim;
         reach_color screenshot_label_background;
         reach_color settings_background;
@@ -175,16 +174,9 @@ extern "C"
         float dock_corner_radius_ratio;
         float border_thickness;
         float icon_box_height_ratio;
-        float icon_max_box_ratio;
         float icon_box_corner_radius_ratio;
         float icon_box_corner_radius_max;
         float tray_slot_size_ratio;
-        float now_playing_width;
-        float now_playing_padding;
-        float now_playing_gap;
-        float now_playing_control_gap;
-        float now_playing_play_button_width;
-        float now_playing_prev_next_button_width;
         float stage_animation_seconds;
         float popup_rise_distance;
         float popup_rise_scale;
