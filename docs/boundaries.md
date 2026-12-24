@@ -67,4 +67,4 @@
 ## Polling
 
 - Polling is prohibited unless the maintainer approves a narrow exception.
-- Approved exceptions, none of them a precedent: `system_stats` (`src/services/system_stats.cpp`), and the hang guard (`src/adapters/windows/hang_guard_win32.cpp`), which wakes only while the UI thread works and at most once per 5 s.
+- Approved exceptions, none of them a precedent: `system_stats` (`src/services/system_stats.cpp`), the hang guard (`src/adapters/windows/hang_guard_win32.cpp`), which wakes only while the UI thread works and at most once per 5 s, and Idle Watch (`REACH_IDLE_WATCH_RECHECK_MILLISECONDS` in `src/services/idle_watch.cpp`), which rechecks every 30 s only while a due timer waits for an app that keeps the PC awake.
