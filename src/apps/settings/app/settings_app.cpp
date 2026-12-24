@@ -706,6 +706,7 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     (void)reach_settings_model_set_dock_size(&app->model, snapshot->dock_size);
     reach_settings_model_set_dock_auto_hide(&app->model, snapshot->dock_auto_hide);
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
+    reach_settings_model_set_notifications_enabled(&app->model, snapshot->notifications_enabled);
 }
 
 static void reach_settings_on_config_file_changed_on_worker(void *user)
@@ -771,6 +772,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_dock_size(model) == snapshot->dock_size &&
            reach_settings_model_dock_auto_hide(model) == snapshot->dock_auto_hide &&
            reach_settings_model_dock_recycle_bin(model) == snapshot->dock_recycle_bin &&
+           reach_settings_model_notifications_enabled(model) == snapshot->notifications_enabled &&
            model->glass.enabled == snapshot->glass.enabled &&
            model->glass.intensity == snapshot->glass.intensity;
 }
@@ -810,6 +812,17 @@ static void reach_settings_save_top_bar_config(reach_settings_app *app)
     reach_copy_utf16(settings.now_playing_target, 260,
                      reach_settings_model_top_bar_now_playing_target(&app->model));
     (void)reach_config_service_set_top_bar(app->config_service, &settings);
+}
+
+static void reach_settings_save_notification_config(reach_settings_app *app)
+{
+    if (app == nullptr || app->config_service == nullptr)
+    {
+        return;
+    }
+    reach_config_notification_settings settings = {};
+    settings.enabled = reach_settings_model_notifications_enabled(&app->model);
+    (void)reach_config_service_set_notifications(app->config_service, &settings);
 }
 
 static void reach_settings_async_notify_any_thread(void *user);
@@ -2579,6 +2592,12 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 (void)reach_config_service_set_dock_recycle_bin(
                     app->config_service, reach_settings_model_dock_recycle_bin(&app->model));
             }
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE)
+        {
+            (void)reach_settings_model_toggle_notifications_enabled(&app->model);
+            reach_settings_save_notification_config(app);
             app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE)

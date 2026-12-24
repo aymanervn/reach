@@ -126,6 +126,7 @@ add_library(reach_services STATIC
     src/services/idle_watch.cpp
     src/services/monitor_topology.cpp
     src/services/night_light.cpp
+    src/services/notifications.cpp
     src/services/now_playing.cpp
     src/services/file_open.cpp
     src/services/wallpaper_tone.cpp
@@ -200,6 +201,7 @@ add_library(reach_features STATIC
     src/features/common/level_presentation/level_presentation.cpp
     src/features/common/loader/loader.cpp
     src/features/common/loader/loader_render.cpp
+    src/features/common/notification_text/notification_text.cpp
     src/features/common/now_playing_artwork/now_playing_artwork.cpp
     src/features/common/progress_bar/progress_bar_render.cpp
     src/features/common/pressable/pressable.cpp
@@ -268,6 +270,16 @@ add_library(reach_features STATIC
     src/features/system_hud/system_hud_contract.cpp
     src/features/system_hud/system_hud_feature.cpp
     src/features/system_hud/system_hud_render.cpp
+    src/features/notification_list/notification_list_contract.cpp
+    src/features/notification_list/notification_list_feature.cpp
+    src/features/notification_list/notification_list_interaction.cpp
+    src/features/notification_list/notification_list_model.cpp
+    src/features/notification_list/notification_list_motion.cpp
+    src/features/notification_list/notification_list_render.cpp
+    src/features/notification_popups/notification_popups_contract.cpp
+    src/features/notification_popups/notification_popups_feature.cpp
+    src/features/notification_popups/notification_popups_interaction.cpp
+    src/features/notification_popups/notification_popups_render.cpp
     src/features/workspace_slide/workspace_slide_contract.cpp
     src/features/workspace_slide/workspace_slide_feature.cpp
     src/features/screenshot/screenshot_contract.cpp
@@ -301,6 +313,7 @@ add_library(reach_windows_support STATIC
     src/adapters/windows/diagnostics_log_win32.cpp
     src/adapters/windows/crash_local_dumps_win32.cpp
     src/adapters/windows/watchdog_retirement_win32.cpp
+    src/adapters/windows/package_identity_win32.cpp
 )
 
 reach_configure_common(reach_windows_support)
@@ -313,10 +326,14 @@ target_link_libraries(reach_windows_support PUBLIC
 )
 target_link_libraries(reach_windows_support PRIVATE
     advapi32
+    crypt32
+    ncrypt
     ole32
+    runtimeobject
     shell32
     shlwapi
     user32
+    wintrust
 )
 
 add_library(reach_windows_service_core STATIC
@@ -393,6 +410,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/hang_guard_win32.cpp
     src/adapters/windows/install_check_win32.cpp
     src/adapters/windows/shell_session_win32.cpp
+    src/adapters/windows/identity_setup_win32.cpp
     src/adapters/windows/window_win32.cpp
     src/adapters/windows/frame_wait_win32.cpp
     src/adapters/windows/desktop_host_helpers_win32.cpp
@@ -458,6 +476,8 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/wifi_profile.cpp
     src/adapters/windows/wifi_wlanapi.cpp
     src/adapters/windows/bluetooth_winrt.cpp
+    src/adapters/windows/notification_listener_winrt.cpp
+    src/adapters/windows/system_sound_win32.cpp
     src/adapters/windows/clock_win32.cpp
     src/adapters/windows/system_stats_win32.cpp
     src/adapters/windows/image_loader_win32.cpp
@@ -520,6 +540,7 @@ target_link_libraries(reach_windows_adapters PRIVATE
     powrprof
     synchronization
     wlanapi
+    winmm
     iphlpapi
     wbemuuid
     Wuguid
@@ -581,8 +602,26 @@ if (MSVC)
         "/STACK:8388608"
         "/MANIFEST:EMBED"
         "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/app.manifest"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/package_identity.manifest"
     )
 endif()
+
+file(GLOB REACH_WINDOWS_SDK_BIN_DIRS LIST_DIRECTORIES true
+    "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/10.*")
+list(SORT REACH_WINDOWS_SDK_BIN_DIRS COMPARE NATURAL ORDER DESCENDING)
+list(TRANSFORM REACH_WINDOWS_SDK_BIN_DIRS APPEND "/x64")
+find_program(REACH_MAKEAPPX makeappx
+    HINTS "$ENV{WindowsSdkVerBinPath}/x64" ${REACH_WINDOWS_SDK_BIN_DIRS})
+if (NOT REACH_MAKEAPPX)
+    message(FATAL_ERROR "makeappx.exe was not found. Install the Windows 10/11 SDK; it builds reach_identity.msix.")
+endif()
+
+add_custom_command(TARGET reach POST_BUILD
+    COMMAND "${REACH_MAKEAPPX}" pack /o /nv /d "${CMAKE_SOURCE_DIR}/resources/identity"
+        /p "$<TARGET_FILE_DIR:reach>/reach_identity.msix"
+    COMMENT "Packing reach_identity.msix"
+    VERBATIM
+)
 
 reach_configure_common(reach)
 reach_release_symbols(reach)
@@ -909,6 +948,7 @@ add_custom_target(reach_release_zip
         "$<TARGET_FILE:reach_update_helper>"
         "$<TARGET_FILE:reach_updater>"
         "$<TARGET_FILE:reach_elevate>"
+        "$<TARGET_FILE_DIR:reach>/reach_identity.msix"
         "${REACH_RELEASE_IMAGE}"
         "${REACH_DIST_DIR}/reach"
 

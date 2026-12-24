@@ -36,6 +36,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
     REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT,
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
+    REACH_CONFIG_OPERATION_SET_NOTIFICATIONS,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
     REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE,
@@ -64,6 +65,7 @@ struct reach_config_operation
     int32_t glass_intensity;
     int32_t night_light;
     reach_config_top_bar_settings top_bar;
+    reach_config_notification_settings notifications;
     int32_t dock_size;
     int32_t dock_auto_hide;
     int32_t dock_recycle_bin;
@@ -192,6 +194,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         reach_copy_utf16(snapshot->top_bar_now_playing_target, 260, target);
         return REACH_OK;
     }
+    case REACH_CONFIG_OPERATION_SET_NOTIFICATIONS:
+        *out_changed = snapshot->notifications_enabled != operation->notifications.enabled;
+        snapshot->notifications_enabled = operation->notifications.enabled;
+        return REACH_OK;
     case REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS:
         *out_changed = 0;
         for (auto &placement : snapshot->widget_placements)
@@ -821,6 +827,20 @@ reach_result reach_config_service_set_top_bar(reach_config_service *service,
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_TOP_BAR;
     operation.top_bar = *settings;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result
+reach_config_service_set_notifications(reach_config_service *service,
+                                       const reach_config_notification_settings *settings)
+{
+    if (settings == nullptr || settings->enabled < 0 || settings->enabled > 1)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_NOTIFICATIONS;
+    operation.notifications = *settings;
     return reach_config_service_commit(service, &operation);
 }
 

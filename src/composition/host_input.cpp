@@ -265,7 +265,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_POINTER_WHEEL)
     {
-        return reach_host_handle_pointer_wheel(host, event);
+        return reach_host_handle_pointer_wheel(host, event, source);
     }
 
     if (event->type == REACH_UI_EVENT_POINTER_LEAVE)

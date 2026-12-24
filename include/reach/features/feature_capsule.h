@@ -70,6 +70,7 @@ extern "C"
         reach_pointer_button button;
         reach_pointer_surface_relation surface_relation;
         int32_t owner_trigger;
+        int32_t from_other_surface;
         uint64_t area;
     } reach_pointer_event;
 

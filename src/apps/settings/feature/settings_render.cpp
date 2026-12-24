@@ -950,6 +950,18 @@ static void render_theme_page(const reach_settings_render_input *input,
                                reach_settings_model_button_press_motion(
                                    model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN));
     }
+    theme_toggle_card notifications = {layout->notifications_card,
+                                       {},
+                                       layout->notifications_title,
+                                       layout->notifications_subtitle,
+                                       layout->notifications_toggle,
+                                       REACH_VECTOR_ICON_NONE,
+                                       nullptr,
+                                       L"Show notifications",
+                                       L"Show new notifications as popup cards",
+                                       &model->notifications_toggle,
+                                       REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &notifications);
     int32_t dock_size = reach_settings_model_dock_size(model);
     render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",
                        (const uint16_t *)u"Change the size of the dock",

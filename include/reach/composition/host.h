@@ -25,6 +25,8 @@
 #include "reach/ports/search_provider.h"
 #include "reach/ports/settings_launcher.h"
 #include "reach/ports/bluetooth.h"
+#include "reach/ports/notification_listener.h"
+#include "reach/ports/system_sound.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/tray_provider.h"
 #include "reach/ports/user_account.h"
@@ -98,6 +100,8 @@ extern "C"
         reach_system_controls_port system_controls;
         reach_wifi_port wifi;
         reach_bluetooth_port bluetooth;
+        reach_notification_listener_port notification_listener;
+        reach_system_sound_port system_sound;
         reach_user_account_port user_account;
         reach_display_tint_port display_tint;
         reach_media_controls_port media_controls;

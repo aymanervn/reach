@@ -1282,6 +1282,9 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                                   service->frame_sets[service->active_set][index]) ||
                 old_windows[index].minimized != service->open_windows[index].minimized ||
                 old_windows[index].maximized != service->open_windows[index].maximized ||
+                old_windows[index].fullscreen != service->open_windows[index].fullscreen ||
+                old_windows[index].fullscreen_game !=
+                    service->open_windows[index].fullscreen_game ||
                 old_windows[index].visible != service->open_windows[index].visible ||
                 old_windows[index].behind_desktop != service->open_windows[index].behind_desktop ||
                 old_windows[index].topmost != service->open_windows[index].topmost ||

@@ -115,6 +115,7 @@ extern "C"
         REACH_SETTINGS_HIT_DOCK_SIZE,
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE,
+        REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -312,6 +313,8 @@ extern "C"
         reach_motion dock_auto_hide_toggle;
         int32_t dock_recycle_bin;
         reach_motion dock_recycle_bin_toggle;
+        int32_t notifications_enabled;
+        reach_motion notifications_toggle;
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -513,6 +516,10 @@ extern "C"
         reach_rect_f32 dock_recycle_bin_title;
         reach_rect_f32 dock_recycle_bin_subtitle;
         reach_rect_f32 dock_recycle_bin_toggle;
+        reach_rect_f32 notifications_card;
+        reach_rect_f32 notifications_title;
+        reach_rect_f32 notifications_subtitle;
+        reach_rect_f32 notifications_toggle;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -776,6 +783,10 @@ extern "C"
     void reach_settings_model_set_top_bar_overlay(reach_settings_model *model, int32_t overlay);
     int32_t reach_settings_model_top_bar_overlay(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_top_bar_overlay(reach_settings_model *model);
+    void reach_settings_model_set_notifications_enabled(reach_settings_model *model,
+                                                        int32_t enabled);
+    int32_t reach_settings_model_notifications_enabled(const reach_settings_model *model);
+    int32_t reach_settings_model_toggle_notifications_enabled(reach_settings_model *model);
     void reach_settings_model_set_top_bar_now_playing_target(reach_settings_model *model,
                                                              const uint16_t *target);
     const uint16_t *

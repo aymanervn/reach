@@ -181,6 +181,45 @@ static DWORD WINAPI reach_watchdog_cleanup_proc(void *)
     return 0;
 }
 
+reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *install_dir,
+                                                      const wchar_t *arguments, uint32_t *exit_code)
+{
+    wchar_t elevate[MAX_PATH] = {};
+    if (install_dir == nullptr || exit_code == nullptr || wcscpy_s(elevate, install_dir) != 0 ||
+        !PathAppendW(elevate, L"reachElevate.exe"))
+    {
+        return REACH_ELEVATE_START_FAILED;
+    }
+
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = L"runas";
+    info.lpFile = elevate;
+    info.lpParameters = arguments;
+    info.nShow = SW_HIDE;
+    reach_elevate_outcome outcome = REACH_ELEVATE_START_FAILED;
+    if (ShellExecuteExW(&info) && info.hProcess != nullptr)
+    {
+        WaitForSingleObject(info.hProcess, INFINITE);
+        DWORD code = 1;
+        GetExitCodeProcess(info.hProcess, &code);
+        CloseHandle(info.hProcess);
+        *exit_code = code;
+        outcome = REACH_ELEVATE_RAN;
+    }
+    else if (GetLastError() == ERROR_CANCELLED)
+    {
+        outcome = REACH_ELEVATE_DECLINED;
+    }
+    if (SUCCEEDED(com))
+    {
+        CoUninitialize();
+    }
+    return outcome;
+}
+
 void reach_windows_start_install_cleanup(void)
 {
     HANDLE thread = CreateThread(nullptr, 0, reach_watchdog_cleanup_proc, nullptr, 0, nullptr);

@@ -91,6 +91,7 @@ void reach_settings_model_init(reach_settings_model *model)
     model->dock_size = REACH_CONFIG_DOCK_SIZE_MAX;
     reach_settings_model_set_dock_auto_hide(model, 1);
     reach_settings_model_set_dock_recycle_bin(model, 1);
+    reach_settings_model_set_notifications_enabled(model, 1);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -1157,10 +1158,17 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         layout.top_bar_now_playing_target_field =
             reach_settings_rect(area_x + np_inset, np_control_y,
                                 np_field_width > 0.0f ? np_field_width : 0.0f, np_control_height);
-        reach_settings_layout_slider_card(&layout.dock_size, area_x,
+        reach_settings_toggle_card_rects notifications = {
+            &layout.notifications_card, nullptr, &layout.notifications_title,
+            &layout.notifications_subtitle, &layout.notifications_toggle};
+        reach_settings_layout_toggle_card(&notifications, area_x,
                                           layout.top_bar_now_playing_target_card.y +
                                               layout.top_bar_now_playing_target_card.height +
                                               card_spacing,
+                                          area_width, card_height, scale);
+        reach_settings_layout_slider_card(&layout.dock_size, area_x,
+                                          layout.notifications_card.y +
+                                              layout.notifications_card.height + card_spacing,
                                           area_width, appearance_card_height, scale);
         reach_settings_toggle_card_rects dock_auto_hide = {
             &layout.dock_auto_hide_card, nullptr, &layout.dock_auto_hide_title,
@@ -1550,6 +1558,13 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
          reach_settings_rect_contains(layout->top_bar_push_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE;
+        return result;
+    }
+    if (theme_pointer && layout->notifications_toggle.width > 0.0f &&
+        (reach_settings_rect_contains(layout->notifications_toggle, x, y) ||
+         reach_settings_rect_contains(layout->notifications_card, x, y)))
+    {
+        result.type = REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE;
         return result;
     }
 

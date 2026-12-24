@@ -7,6 +7,8 @@
 #include "reach/features/context_menu.h"
 #include "reach/features/dock.h"
 #include "reach/features/launcher.h"
+#include "reach/features/notification_list.h"
+#include "reach/features/notification_popups.h"
 #include "reach/features/open_with.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/screenshot.h"
@@ -68,6 +70,8 @@ static reach_result reach_feature_attach_top_bar(void *capsule,
                                      dependencies != nullptr ? dependencies->app_control : nullptr);
     reach_top_bar_attach_status(top_bar,
                                 dependencies != nullptr ? dependencies->system_status : nullptr);
+    reach_top_bar_attach_notifications(
+        top_bar, dependencies != nullptr ? dependencies->notifications : nullptr);
     reach_top_bar_attach_wallpaper_tone(
         top_bar, dependencies != nullptr ? dependencies->wallpaper_tone : nullptr);
     return REACH_OK;
@@ -155,6 +159,30 @@ static reach_result reach_feature_attach_system_hud(void *capsule,
     reach_system_hud_attach_now_playing(static_cast<reach_system_hud *>(capsule),
                                         dependencies != nullptr ? dependencies->now_playing
                                                                 : nullptr);
+    return REACH_OK;
+}
+
+static reach_result
+reach_feature_attach_notification_popups(void *capsule,
+                                         const reach_feature_dependencies *dependencies)
+{
+    reach_notification_popups_attach_services(
+        static_cast<reach_notification_popups *>(capsule),
+        dependencies != nullptr ? dependencies->notifications : nullptr,
+        dependencies != nullptr ? dependencies->icons : nullptr,
+        dependencies != nullptr ? dependencies->windows : nullptr);
+    return REACH_OK;
+}
+
+static reach_result
+reach_feature_attach_notification_list(void *capsule,
+                                       const reach_feature_dependencies *dependencies)
+{
+    reach_notification_list_panel_attach_services(
+        static_cast<reach_notification_list_panel *>(capsule),
+        dependencies != nullptr ? dependencies->notifications : nullptr,
+        dependencies != nullptr ? dependencies->icons : nullptr,
+        dependencies != nullptr ? dependencies->windows : nullptr);
     return REACH_OK;
 }
 
@@ -253,10 +281,12 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_CLIPBOARD = 190,
     REACH_HOST_LAYER_TRAY_POPUP = 180,
     REACH_HOST_LAYER_BATTERY = 175,
+    REACH_HOST_LAYER_NOTIFICATION_LIST = 172,
     REACH_HOST_LAYER_QUICK_SETTINGS = 170,
     REACH_HOST_LAYER_CONTEXT_MENU = 165,
     REACH_HOST_LAYER_WINDOW_PREVIEW = 160,
     REACH_HOST_LAYER_STAGE_EDGE_REVEAL = 150,
+    REACH_HOST_LAYER_NOTIFICATION_POPUPS = 145,
     REACH_HOST_LAYER_TOP_BAR_EDGE_REVEAL = 140,
     REACH_HOST_LAYER_TOP_BAR = 130,
     REACH_HOST_LAYER_DOCK_EDGE_REVEAL = 120,
@@ -284,6 +314,7 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_TRAY_POPUP = 40,
     REACH_HOST_LAYOUT_PRIORITY_QUICK_SETTINGS = 50,
     REACH_HOST_LAYOUT_PRIORITY_BATTERY = 55,
+    REACH_HOST_LAYOUT_PRIORITY_NOTIFICATION_LIST = 57,
     REACH_HOST_LAYOUT_PRIORITY_SWITCHER = 60,
     REACH_HOST_LAYOUT_PRIORITY_STAGE = 65,
     REACH_HOST_LAYOUT_PRIORITY_WORKSPACE_SLIDE = 66,
@@ -293,6 +324,7 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_CONTEXT_MENU = 70,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_PREVIEW = 72,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_FILL = 75,
+    REACH_HOST_LAYOUT_PRIORITY_NOTIFICATION_POPUPS = 77,
     REACH_HOST_LAYOUT_PRIORITY_SYSTEM_HUD = 80,
     REACH_HOST_LAYOUT_PRIORITY_SCREENSHOT = 85,
 };
@@ -941,6 +973,34 @@ reach_result reach_host_init_feature_registry(reach_host *host)
         []
         {
             reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_notification_list_panel>();
+            definition.factory = {reach_feature_create<reach_notification_list_panel,
+                                                       reach_notification_list_panel_create>,
+                                  reach_feature_destroy<reach_notification_list_panel,
+                                                        reach_notification_list_panel_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_notification_list;
+            definition.lifecycle.detach =
+                reach_feature_detach<reach_feature_attach_notification_list>;
+            definition.lifecycle.stop =
+                reach_feature_stop<reach_notification_list_panel,
+                                   reach_notification_list_panel_force_close>;
+            definition.capsule_ops = reach_notification_list_panel_capsule_ops();
+            definition.surface_ops = reach_notification_list_panel_surface_ops();
+            reach_feature_set_traits(&definition, reach_notification_list_panel_surface_traits());
+            definition.control_ops = reach_notification_list_panel_control_ops();
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_NOTIFICATION_LIST;
+            definition.surface.opening_origin = &reach_surface_key_for<reach_top_bar>();
+            definition.layout.anchor = &reach_surface_key_for<reach_top_bar>();
+            definition.layout.anchor_slot = REACH_TOP_BAR_CONTROL_NOTIFICATIONS;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_NOTIFICATION_LIST;
+            definition.routed_events = escape_events;
+            definition.routed_event_count = std::size(escape_events);
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
             definition.key = &reach_surface_key_for<reach_system_hud>();
             definition.factory = {
                 reach_feature_create<reach_system_hud, reach_system_hud_create>,
@@ -957,6 +1017,30 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.layer = REACH_HOST_LAYER_SYSTEM_HUD;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_SYSTEM_HUD;
             definition.layout.anchor = &reach_surface_key_for<reach_dock>();
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_notification_popups>();
+            definition.factory = {
+                reach_feature_create<reach_notification_popups, reach_notification_popups_create>,
+                reach_feature_destroy<reach_notification_popups,
+                                      reach_notification_popups_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_notification_popups;
+            definition.lifecycle.detach =
+                reach_feature_detach<reach_feature_attach_notification_popups>;
+            definition.lifecycle.stop =
+                reach_feature_stop<reach_notification_popups, reach_notification_popups_reset>;
+            definition.capsule_ops = reach_notification_popups_capsule_ops();
+            definition.surface_ops = reach_notification_popups_surface_ops();
+            reach_feature_set_traits(&definition, reach_notification_popups_surface_traits());
+            definition.control_ops = reach_notification_popups_control_ops();
+            definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
+            definition.surface.layer = REACH_HOST_LAYER_NOTIFICATION_POPUPS;
+            definition.layout.anchor = &reach_surface_key_for<reach_top_bar>();
+            definition.layout.anchor_slot = REACH_TOP_BAR_CONTROL_QUICK_SETTINGS;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_NOTIFICATION_POPUPS;
             return definition;
         }(),
         []

@@ -124,6 +124,10 @@ struct reach_top_bar_metrics
     float battery_width;
     float battery_height;
     float battery_low_percent;
+
+    float notifications_icon_size;
+    float notifications_padding;
+    float notification_dot_size;
 };
 
 static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
@@ -188,6 +192,10 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.battery_width = 42.0f;
     metrics.battery_height = 20.0f;
     metrics.battery_low_percent = 15.0f;
+
+    metrics.notifications_icon_size = 14.0f;
+    metrics.notifications_padding = 4.0f;
+    metrics.notification_dot_size = 6.0f;
 
     return metrics;
 }
