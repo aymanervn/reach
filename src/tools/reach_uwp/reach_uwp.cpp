@@ -1466,6 +1466,18 @@ static HWINEVENTHOOK reach_uwp_watch_removal(HWND window)
                            WINEVENT_OUTOFCONTEXT);
 }
 
+static HRESULT reach_uwp_prepare_frame(reach_uwp_app *app)
+{
+    const HRESULT result = reach_uwp_check(
+        "frame mode", reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_OPERATING_MODE, 1));
+    if (SUCCEEDED(result))
+    {
+        reach_uwp_set_up_title_bar(app);
+        reach_uwp_place_frame(app);
+    }
+    return result;
+}
+
 static int32_t reach_uwp_adopt_frame(void *frame)
 {
     reach_uwp_app app = {};
@@ -1491,13 +1503,15 @@ static int32_t reach_uwp_adopt_frame(void *frame)
     reach_uwp_app *added = &(reach_uwp_apps[app.window] = app);
     if (app.shown && (cloaked & DWM_CLOAKED_SHELL) != 0)
     {
+        added->shown = 0;
+        (void)reach_uwp_prepare_frame(added);
         reach_uwp_present(added);
     }
     else
     {
         reach_uwp_layout(added);
     }
-    reach_uwp_log(0, "app taken over open=%d context=%d", app.shown, app.context != nullptr);
+    reach_uwp_log(0, "app taken over open=%d context=%d", added->shown, app.context != nullptr);
     return 1;
 }
 
@@ -1588,17 +1602,13 @@ static HRESULT reach_uwp_create_frame(reach_uwp_app *app)
     }
     if (SUCCEEDED(result))
     {
-        result = reach_uwp_check("frame mode",
-                                 reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_OPERATING_MODE, 1));
+        result = reach_uwp_prepare_frame(app);
     }
     if (FAILED(result))
     {
         reach_uwp_destroy_frame(&app->frame);
-        return result;
     }
-    reach_uwp_set_up_title_bar(app);
-    reach_uwp_place_frame(app);
-    return S_OK;
+    return result;
 }
 
 static int32_t reach_uwp_add(reach_uwp_app *app)
