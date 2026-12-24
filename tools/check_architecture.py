@@ -1206,6 +1206,45 @@ def validate_theme_palette() -> list[str]:
     spec.loader.exec_module(palette)
     return palette.check()
 
+
+def theme_color_paths(header: str) -> list[str]:
+    structs = {
+        name: re.findall(r"(?m)^\s+(\w+) (\w+);", body)
+        for body, name in re.findall(r"typedef struct \w+\s*\{(.*?)\}\s*(\w+);", header, re.S)
+    }
+
+    def leaves(struct: str, prefix: str) -> list[str]:
+        paths: list[str] = []
+        for kind, field in structs[struct]:
+            if kind.startswith("reach_theme_") and kind in structs:
+                paths.extend(leaves(kind, f"{prefix}{field}."))
+            else:
+                paths.append(prefix + field)
+        return paths
+
+    return leaves("reach_theme", "")
+
+
+def unread_theme_colors(header: str, sources: str) -> list[str]:
+    return [
+        path
+        for path in theme_color_paths(header)
+        if not re.search(r"(?:\.|->)\s*" + r"\s*\.\s*".join(path.split(".")) + r"\b", sources)
+    ]
+
+
+def validate_theme_colors_warnings() -> list[str]:
+    header = ROOT / "include" / "reach" / "core" / "theme.h"
+    sources = "\n".join(
+        strip_comments(read(path))
+        for path in iter_source_files()
+        if layer_for_path(path) not in {"core", "tests"}
+    )
+    return [
+        f"{rel(header)}: nothing reads {path}; use it, or delete it if no planned work needs it"
+        for path in unread_theme_colors(strip_comments(read(header)), sources)
+    ]
+
 COMMENT_C_SUFFIXES = {".c", ".cpp", ".h", ".hpp", ".rc", ".idl"}
 COMMENT_HASH_NAMES = {"CMakeLists.txt", ".gitignore", ".clang-format", "CODEOWNERS"}
 COMMENT_HASH_SUFFIXES = {".cmake", ".yml", ".yaml"}
@@ -1332,6 +1371,7 @@ def main() -> int:
     violations.extend(validate_public_feature_api(feature_headers))
     violations.extend(validate_core_is_shared())
     violations.extend(validate_theme_palette())
+    warnings.extend(validate_theme_colors_warnings())
     violations.extend(validate_comments())
 
     for path in source_files:
