@@ -1,4 +1,5 @@
 #include "reach/services/app_control.h"
+#include "app_control_internal.h"
 #include "reach/core/limits.h"
 
 #include <chrono>

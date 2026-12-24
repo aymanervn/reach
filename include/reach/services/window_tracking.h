@@ -42,15 +42,9 @@ extern "C"
                                                      const reach_window_snapshot *window);
     void reach_window_tracking_app_display_name(const reach_window_snapshot *window,
                                                 uint16_t *out_name, size_t out_name_count);
-    int32_t reach_window_tracking_windows_same_app(const reach_window_snapshot *a,
-                                                   const reach_window_snapshot *b);
     const uint32_t *reach_window_tracking_window_group_ids(const reach_window_tracking *service);
-    uint32_t reach_window_tracking_window_group_id(const reach_window_tracking *service,
-                                                   uintptr_t window_id);
     size_t reach_window_tracking_collect_parkable(const reach_window_tracking *service,
                                                   uintptr_t *out_windows, size_t out_window_count);
-    size_t reach_window_tracking_collect_parked(const reach_window_tracking *service,
-                                                uintptr_t *out_windows, size_t out_window_count);
     reach_workspace_id reach_window_tracking_active_workspace(const reach_window_tracking *service);
     reach_workspace_id reach_window_tracking_window_workspace(const reach_window_tracking *service,
                                                               uintptr_t window_id);
@@ -72,8 +66,6 @@ extern "C"
     reach_result reach_window_tracking_move_workspace(reach_window_tracking *service,
                                                       reach_workspace_id workspace,
                                                       size_t target_index);
-    reach_result reach_window_tracking_set_active_workspace(reach_window_tracking *service,
-                                                            reach_workspace_id workspace);
     reach_result reach_window_tracking_move_window_to_workspace(
         reach_window_tracking *service, uintptr_t window_id, reach_workspace_id target_workspace);
     size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracking *service,
@@ -84,9 +76,6 @@ extern "C"
     size_t reach_window_tracking_collect_restorable_in(const reach_window_tracking *service,
                                                        reach_workspace_id workspace,
                                                        uintptr_t *out_windows, size_t cap);
-    size_t reach_window_tracking_collect_parkable_outside(const reach_window_tracking *service,
-                                                          reach_workspace_id workspace,
-                                                          uintptr_t *out_windows, size_t cap);
     int32_t reach_window_tracking_any_trespassing(const reach_window_tracking *service,
                                                   reach_rect_f32 monitor_bounds,
                                                   reach_rect_f32 protected_band,

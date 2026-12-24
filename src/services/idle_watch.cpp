@@ -79,8 +79,8 @@ uint32_t reach_idle_watch_evaluate(reach_idle_watch_state *state,
     return mask;
 }
 
-uint64_t reach_idle_watch_next_wait(const reach_idle_watch_state *state,
-                                    const reach_idle_watch_config *config)
+static uint64_t reach_idle_watch_next_wait(const reach_idle_watch_state *state,
+                                           const reach_idle_watch_config *config)
 {
     uint64_t wait = REACH_IDLE_WATCH_WAIT_FOREVER;
     for (size_t action = 0; action < REACH_IDLE_WATCH_ACTION_COUNT; ++action)

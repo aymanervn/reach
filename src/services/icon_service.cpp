@@ -207,6 +207,27 @@ void reach_icon_service_stop(reach_icon_service *service)
     service->in_flight = 0;
 }
 
+static void reach_icon_service_clear(reach_icon_service *service)
+{
+    if (service == nullptr)
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(service->mutex);
+    for (reach_icon_cache_entry &entry : service->entries)
+    {
+        if (entry.id != 0 && service->provider.ops.release != nullptr)
+        {
+            service->provider.ops.release(service->provider.provider, entry.handle);
+        }
+    }
+    service->entries.clear();
+    service->jobs.clear();
+
+    service->evicted.clear();
+}
+
 void reach_icon_service_destroy(reach_icon_service *service)
 {
     if (service == nullptr)
@@ -428,25 +449,4 @@ int32_t reach_icon_service_work_pending(const reach_icon_service *service)
     std::lock_guard<std::mutex> lock(mutable_service->mutex);
     return !mutable_service->jobs.empty() || mutable_service->in_flight ||
            !mutable_service->evicted.empty();
-}
-
-void reach_icon_service_clear(reach_icon_service *service)
-{
-    if (service == nullptr)
-    {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock(service->mutex);
-    for (reach_icon_cache_entry &entry : service->entries)
-    {
-        if (entry.id != 0 && service->provider.ops.release != nullptr)
-        {
-            service->provider.ops.release(service->provider.provider, entry.handle);
-        }
-    }
-    service->entries.clear();
-    service->jobs.clear();
-
-    service->evicted.clear();
 }

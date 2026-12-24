@@ -1,4 +1,5 @@
 #include "reach/support/util.h"
+#include "../src/services/config_internal.h"
 #include "reach/services/config.h"
 
 #include <atomic>

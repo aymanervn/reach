@@ -1,4 +1,6 @@
 #include "reach/services/window_parking.h"
+#include "window_tracking_internal.h"
+#include "app_control_internal.h"
 
 #include "reach/core/limits.h"
 

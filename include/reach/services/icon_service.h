@@ -39,8 +39,6 @@ extern "C"
 
     int32_t reach_icon_service_work_pending(const reach_icon_service *service);
 
-    void reach_icon_service_clear(reach_icon_service *service);
-
 #ifdef __cplusplus
 }
 #endif

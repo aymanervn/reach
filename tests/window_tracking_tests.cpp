@@ -1,4 +1,5 @@
 #include "reach/support/util.h"
+#include "../src/services/window_tracking_internal.h"
 #include "reach/services/window_tracking.h"
 
 #include <stdio.h>

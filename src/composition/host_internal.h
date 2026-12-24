@@ -12,7 +12,6 @@
 #include "reach/features/common/text_edit.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
-#include "reach/services/pin_config.h"
 #include "reach/services/surface_layout.h"
 #include "reach/features/common/popup.h"
 

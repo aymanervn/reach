@@ -1,8 +1,9 @@
 #include "reach/services/config.h"
+#include "config_internal.h"
 
 #include "reach/core/theme.h"
-#include "reach/services/pin_config.h"
-#include "reach/services/saved_layout_config.h"
+#include "pin_config.h"
+#include "saved_layout_config.h"
 
 #include <condition_variable>
 #include <cstring>

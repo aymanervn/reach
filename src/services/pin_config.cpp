@@ -1,4 +1,4 @@
-#include "reach/services/pin_config.h"
+#include "pin_config.h"
 
 static int32_t reach_pin_id_used_before(const reach_config_snapshot *snapshot, size_t before_index,
                                         uint32_t id)

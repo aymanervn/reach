@@ -1,6 +1,8 @@
 #include "window_layout_internal.h"
+#include "config_internal.h"
+#include "app_control_internal.h"
 
-#include "reach/services/saved_layout_config.h"
+#include "saved_layout_config.h"
 #include "reach/support/motion.h"
 
 #include <cstring>

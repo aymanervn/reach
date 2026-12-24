@@ -1,5 +1,5 @@
 #include "reach/support/util.h"
-#include "reach/services/pin_config.h"
+#include "../src/services/pin_config.h"
 
 #include <stdio.h>
 

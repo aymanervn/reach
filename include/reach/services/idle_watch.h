@@ -48,9 +48,6 @@ extern "C"
                                        const reach_idle_watch_config *config,
                                        const reach_idle_watch_sample *sample,
                                        uint64_t waited_milliseconds);
-    uint64_t reach_idle_watch_next_wait(const reach_idle_watch_state *state,
-                                        const reach_idle_watch_config *config);
-
     reach_result reach_idle_watch_create(reach_power_session_port power_session,
                                          reach_idle_watch **out_service);
     void reach_idle_watch_set_config(reach_idle_watch *service,
