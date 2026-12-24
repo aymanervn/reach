@@ -650,20 +650,20 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
 
 const reach_feature_capsule_ops *reach_top_bar_tray_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {reach_top_bar_tray_reset,
-                                                  reach_top_bar_tray_tick,
-                                                  reach_top_bar_tray_is_open,
-                                                  nullptr,
-                                                  reach_top_bar_tray_needs_frame,
-                                                  reach_top_bar_tray_wants_pointer_move,
-                                                  reach_top_bar_tray_handle_pointer,
-                                                  reach_top_bar_tray_wants_pointer_move,
-                                                  nullptr,
-                                                  reach_top_bar_tray_surface_geometry,
-                                                  nullptr,
-                                                  nullptr,
-                                                  nullptr,
-                                                  reach_top_bar_tray_presentation_visible};
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_top_bar_tray_reset;
+        value.tick = reach_top_bar_tray_tick;
+        value.is_open = reach_top_bar_tray_is_open;
+        value.needs_frame = reach_top_bar_tray_needs_frame;
+        value.wants_pointer_move = reach_top_bar_tray_wants_pointer_move;
+        value.handle_pointer = reach_top_bar_tray_handle_pointer;
+        value.pointer_sequence_active = reach_top_bar_tray_wants_pointer_move;
+        value.surface_geometry = reach_top_bar_tray_surface_geometry;
+        value.presentation_visible = reach_top_bar_tray_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 

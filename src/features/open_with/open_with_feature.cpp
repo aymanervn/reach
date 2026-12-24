@@ -578,22 +578,21 @@ static int32_t reach_open_with_capsule_presentation_visible(const void *capsule)
 
 const reach_feature_capsule_ops *reach_open_with_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_open_with_capsule_reset,
-        reach_open_with_capsule_tick,
-        reach_open_with_capsule_is_open,
-        reach_open_with_capsule_on_game_mode,
-        nullptr,
-        reach_open_with_capsule_is_open,
-        reach_open_with_capsule_handle_pointer,
-        reach_open_with_capsule_pointer_sequence_active,
-        nullptr,
-        reach_open_with_capsule_surface_geometry,
-        nullptr,
-        reach_open_with_capsule_handle_event,
-        nullptr,
-        reach_open_with_capsule_presentation_visible,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_open_with_capsule_reset;
+        value.tick = reach_open_with_capsule_tick;
+        value.is_open = reach_open_with_capsule_is_open;
+        value.on_game_mode = reach_open_with_capsule_on_game_mode;
+        value.wants_pointer_move = reach_open_with_capsule_is_open;
+        value.handle_pointer = reach_open_with_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_open_with_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_open_with_capsule_surface_geometry;
+        value.handle_event = reach_open_with_capsule_handle_event;
+        value.presentation_visible = reach_open_with_capsule_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 

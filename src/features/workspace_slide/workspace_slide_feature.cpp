@@ -603,22 +603,19 @@ static void reach_workspace_slide_capsule_set_close_handoff_pending(void *capsul
 
 const reach_feature_capsule_ops *reach_workspace_slide_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_workspace_slide_capsule_reset,
-        reach_workspace_slide_capsule_tick,
-        reach_workspace_slide_capsule_is_open,
-        reach_workspace_slide_capsule_on_game_mode,
-        reach_workspace_slide_capsule_needs_frame,
-        nullptr,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_workspace_slide_capsule_surface_geometry,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_workspace_slide_capsule_presentation_visible,
-        reach_workspace_slide_capsule_presentation_committed,
-        reach_workspace_slide_capsule_set_close_handoff_pending};
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_workspace_slide_capsule_reset;
+        value.tick = reach_workspace_slide_capsule_tick;
+        value.is_open = reach_workspace_slide_capsule_is_open;
+        value.on_game_mode = reach_workspace_slide_capsule_on_game_mode;
+        value.needs_frame = reach_workspace_slide_capsule_needs_frame;
+        value.surface_geometry = reach_workspace_slide_capsule_surface_geometry;
+        value.presentation_visible = reach_workspace_slide_capsule_presentation_visible;
+        value.presentation_committed = reach_workspace_slide_capsule_presentation_committed;
+        value.set_close_handoff_pending = reach_workspace_slide_capsule_set_close_handoff_pending;
+        return value;
+    }();
     return &ops;
 }

@@ -1415,21 +1415,22 @@ const reach_ui_event_type *reach_stage_close_events(size_t *out_count)
 
 const reach_feature_capsule_ops *reach_stage_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {reach_stage_capsule_reset,
-                                                  reach_stage_capsule_tick,
-                                                  reach_stage_capsule_is_open,
-                                                  reach_stage_capsule_on_game_mode,
-                                                  reach_stage_capsule_needs_frame,
-                                                  reach_stage_capsule_wants_pointer_move,
-                                                  reach_stage_handle_pointer,
-                                                  reach_stage_capsule_pointer_sequence_active,
-                                                  nullptr,
-                                                  reach_stage_capsule_surface_geometry,
-                                                  nullptr,
-                                                  nullptr,
-                                                  nullptr,
-                                                  reach_stage_capsule_presentation_visible,
-                                                  reach_stage_capsule_presentation_committed,
-                                                  reach_stage_capsule_set_close_handoff_pending};
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_stage_capsule_reset;
+        value.tick = reach_stage_capsule_tick;
+        value.is_open = reach_stage_capsule_is_open;
+        value.on_game_mode = reach_stage_capsule_on_game_mode;
+        value.needs_frame = reach_stage_capsule_needs_frame;
+        value.wants_pointer_move = reach_stage_capsule_wants_pointer_move;
+        value.handle_pointer = reach_stage_handle_pointer;
+        value.pointer_sequence_active = reach_stage_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_stage_capsule_surface_geometry;
+        value.presentation_visible = reach_stage_capsule_presentation_visible;
+        value.presentation_committed = reach_stage_capsule_presentation_committed;
+        value.set_close_handoff_pending = reach_stage_capsule_set_close_handoff_pending;
+        return value;
+    }();
     return &ops;
 }

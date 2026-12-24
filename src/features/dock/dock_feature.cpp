@@ -1344,21 +1344,22 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
 
 const reach_feature_capsule_ops *reach_dock_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_dock_capsule_reset,
-        reach_dock_capsule_tick,
-        reach_dock_capsule_is_open,
-        reach_dock_capsule_on_game_mode,
-        reach_dock_capsule_needs_frame,
-        reach_dock_capsule_wants_pointer_move,
-        reach_dock_capsule_handle_pointer,
-        reach_dock_capsule_pointer_sequence_active,
-        nullptr,
-        reach_dock_capsule_surface_geometry,
-        reach_dock_capsule_pointer_capture_active,
-        nullptr,
-        reach_dock_capsule_control_at_point,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_dock_capsule_reset;
+        value.tick = reach_dock_capsule_tick;
+        value.is_open = reach_dock_capsule_is_open;
+        value.on_game_mode = reach_dock_capsule_on_game_mode;
+        value.needs_frame = reach_dock_capsule_needs_frame;
+        value.wants_pointer_move = reach_dock_capsule_wants_pointer_move;
+        value.handle_pointer = reach_dock_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_dock_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_dock_capsule_surface_geometry;
+        value.pointer_capture_active = reach_dock_capsule_pointer_capture_active;
+        value.control_at_point = reach_dock_capsule_control_at_point;
+        return value;
+    }();
     return &ops;
 }
 
@@ -1464,9 +1465,15 @@ static void reach_dock_invalidate_bar_coverage(void *capsule)
 
 const reach_bar_reveal_ops *reach_dock_reveal_ops(void)
 {
-    static const reach_bar_reveal_ops ops = {
-        reach_dock_bar_begin_session, reach_dock_bar_update_visibility, reach_dock_bar_animation,
-        nullptr, reach_dock_invalidate_bar_coverage};
+    static const reach_bar_reveal_ops ops = []
+    {
+        reach_bar_reveal_ops value = {};
+        value.begin_session = reach_dock_bar_begin_session;
+        value.update_visibility = reach_dock_bar_update_visibility;
+        value.animation = reach_dock_bar_animation;
+        value.invalidate_coverage = reach_dock_invalidate_bar_coverage;
+        return value;
+    }();
     return &ops;
 }
 

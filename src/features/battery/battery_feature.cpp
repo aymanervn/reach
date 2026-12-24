@@ -670,22 +670,20 @@ static void reach_battery_capsule_surface_geometry(const void *capsule,
 
 const reach_feature_capsule_ops *reach_battery_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_battery_capsule_reset,
-        reach_battery_capsule_tick,
-        reach_battery_capsule_is_open,
-        nullptr,
-        reach_battery_capsule_needs_frame,
-        reach_battery_capsule_wants_pointer_move,
-        reach_battery_capsule_handle_pointer,
-        reach_battery_capsule_pointer_sequence_active,
-        nullptr,
-        reach_battery_capsule_surface_geometry,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_battery_capsule_presentation_visible,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_battery_capsule_reset;
+        value.tick = reach_battery_capsule_tick;
+        value.is_open = reach_battery_capsule_is_open;
+        value.needs_frame = reach_battery_capsule_needs_frame;
+        value.wants_pointer_move = reach_battery_capsule_wants_pointer_move;
+        value.handle_pointer = reach_battery_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_battery_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_battery_capsule_surface_geometry;
+        value.presentation_visible = reach_battery_capsule_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 

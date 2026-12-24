@@ -1178,22 +1178,20 @@ static void reach_context_menu_capsule_surface_geometry(const void *capsule,
 
 const reach_feature_capsule_ops *reach_context_menu_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_context_menu_capsule_reset,
-        reach_context_menu_capsule_tick,
-        reach_context_menu_capsule_is_open,
-        nullptr,
-        reach_context_menu_capsule_needs_frame,
-        reach_context_menu_capsule_wants_pointer_move,
-        reach_context_menu_capsule_handle_pointer,
-        reach_context_menu_capsule_pointer_sequence_active,
-        nullptr,
-        reach_context_menu_capsule_surface_geometry,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_context_menu_capsule_presentation_visible,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_context_menu_capsule_reset;
+        value.tick = reach_context_menu_capsule_tick;
+        value.is_open = reach_context_menu_capsule_is_open;
+        value.needs_frame = reach_context_menu_capsule_needs_frame;
+        value.wants_pointer_move = reach_context_menu_capsule_wants_pointer_move;
+        value.handle_pointer = reach_context_menu_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_context_menu_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_context_menu_capsule_surface_geometry;
+        value.presentation_visible = reach_context_menu_capsule_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 

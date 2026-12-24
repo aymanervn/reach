@@ -248,18 +248,16 @@ static void reach_system_hud_capsule_surface_geometry(const void *capsule,
 
 const reach_feature_capsule_ops *reach_system_hud_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_system_hud_capsule_reset,
-        reach_system_hud_capsule_tick,
-        reach_system_hud_capsule_is_open,
-        nullptr,
-        reach_system_hud_capsule_needs_frame,
-        nullptr,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_system_hud_capsule_surface_geometry,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_system_hud_capsule_reset;
+        value.tick = reach_system_hud_capsule_tick;
+        value.is_open = reach_system_hud_capsule_is_open;
+        value.needs_frame = reach_system_hud_capsule_needs_frame;
+        value.surface_geometry = reach_system_hud_capsule_surface_geometry;
+        return value;
+    }();
     return &ops;
 }
 

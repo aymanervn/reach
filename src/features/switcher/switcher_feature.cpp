@@ -285,22 +285,17 @@ void reach_switcher_notify_windows_changed(reach_switcher *switcher, reach_featu
 
 const reach_feature_capsule_ops *reach_switcher_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        nullptr,
-        reach_switcher_capsule_tick,
-        reach_switcher_capsule_is_open,
-        nullptr,
-        reach_switcher_capsule_needs_frame,
-        nullptr,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_switcher_capsule_surface_geometry,
-        nullptr,
-        reach_switcher_capsule_handle_event,
-        nullptr,
-        reach_switcher_capsule_presentation_visible,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.tick = reach_switcher_capsule_tick;
+        value.is_open = reach_switcher_capsule_is_open;
+        value.needs_frame = reach_switcher_capsule_needs_frame;
+        value.surface_geometry = reach_switcher_capsule_surface_geometry;
+        value.handle_event = reach_switcher_capsule_handle_event;
+        value.presentation_visible = reach_switcher_capsule_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 

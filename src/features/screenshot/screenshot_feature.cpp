@@ -475,20 +475,20 @@ static void reach_screenshot_capsule_surface_geometry(const void *capsule,
 
 const reach_feature_capsule_ops *reach_screenshot_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_screenshot_capsule_reset,
-        nullptr,
-        reach_screenshot_capsule_is_open,
-        reach_screenshot_capsule_on_game_mode,
-        nullptr,
-        reach_screenshot_capsule_wants_pointer_move,
-        reach_screenshot_capsule_handle_pointer,
-        reach_screenshot_capsule_pointer_sequence_active,
-        nullptr,
-        reach_screenshot_capsule_surface_geometry,
-        reach_screenshot_capsule_pointer_sequence_active,
-        reach_screenshot_capsule_handle_event,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_screenshot_capsule_reset;
+        value.is_open = reach_screenshot_capsule_is_open;
+        value.on_game_mode = reach_screenshot_capsule_on_game_mode;
+        value.wants_pointer_move = reach_screenshot_capsule_wants_pointer_move;
+        value.handle_pointer = reach_screenshot_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_screenshot_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_screenshot_capsule_surface_geometry;
+        value.pointer_capture_active = reach_screenshot_capsule_pointer_sequence_active;
+        value.handle_event = reach_screenshot_capsule_handle_event;
+        return value;
+    }();
     return &ops;
 }
 

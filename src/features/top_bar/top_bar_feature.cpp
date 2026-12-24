@@ -1646,10 +1646,16 @@ static void reach_top_bar_invalidate_bar_coverage(void *capsule)
 
 const reach_bar_reveal_ops *reach_top_bar_reveal_ops(void)
 {
-    static const reach_bar_reveal_ops ops = {
-        reach_top_bar_bar_begin_session, reach_top_bar_bar_update_visibility,
-        reach_top_bar_bar_animation, reach_top_bar_bar_position_frame,
-        reach_top_bar_invalidate_bar_coverage};
+    static const reach_bar_reveal_ops ops = []
+    {
+        reach_bar_reveal_ops value = {};
+        value.begin_session = reach_top_bar_bar_begin_session;
+        value.update_visibility = reach_top_bar_bar_update_visibility;
+        value.animation = reach_top_bar_bar_animation;
+        value.position_frame = reach_top_bar_bar_position_frame;
+        value.invalidate_coverage = reach_top_bar_invalidate_bar_coverage;
+        return value;
+    }();
     return &ops;
 }
 
@@ -1979,20 +1985,22 @@ static int32_t reach_top_bar_capsule_control_at_point(const void *capsule, int32
 
 const reach_feature_capsule_ops *reach_top_bar_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_top_bar_capsule_reset,
-        reach_top_bar_capsule_tick,
-        reach_top_bar_capsule_is_open,
-        reach_top_bar_capsule_on_game_mode,
-        reach_top_bar_capsule_needs_frame,
-        reach_top_bar_capsule_wants_pointer_move,
-        reach_top_bar_capsule_handle_pointer,
-        reach_top_bar_capsule_pointer_sequence_active,
-        reach_top_bar_capsule_input_regions,
-        reach_top_bar_capsule_surface_geometry,
-        reach_top_bar_capsule_pointer_capture_active,
-        nullptr,
-        reach_top_bar_capsule_control_at_point,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_top_bar_capsule_reset;
+        value.tick = reach_top_bar_capsule_tick;
+        value.is_open = reach_top_bar_capsule_is_open;
+        value.on_game_mode = reach_top_bar_capsule_on_game_mode;
+        value.needs_frame = reach_top_bar_capsule_needs_frame;
+        value.wants_pointer_move = reach_top_bar_capsule_wants_pointer_move;
+        value.handle_pointer = reach_top_bar_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_top_bar_capsule_pointer_sequence_active;
+        value.input_regions = reach_top_bar_capsule_input_regions;
+        value.surface_geometry = reach_top_bar_capsule_surface_geometry;
+        value.pointer_capture_active = reach_top_bar_capsule_pointer_capture_active;
+        value.control_at_point = reach_top_bar_capsule_control_at_point;
+        return value;
+    }();
     return &ops;
 }

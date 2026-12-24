@@ -54,7 +54,6 @@ Open items only.
 
 ## Architecture debt (cleanup phase)
 
-- `reach_feature_capsule_ops` is bound positionally with five identical signatures.
 - `interfeature_routes.cpp` holds the window-list orchestration, not just slot assignment.
 - `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography`, `ui_layout`, `ui_state` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
 - `host_feature_actions.cpp` duplicates the window-reverse, WorkerW and workspace-restack logic of `host_app_control.cpp` (`reach_host_feature_restack_active_workspace`, `reach_host_switch_workspace`).

@@ -956,31 +956,31 @@ const reach_ui_event_type *reach_clipboard_activation_events(size_t *out_count)
     return events;
 }
 
+static int32_t reach_clipboard_capsule_pointer_sequence_active(const void *capsule)
+{
+    const reach_clipboard_feature *clipboard =
+        static_cast<const reach_clipboard_feature *>(capsule);
+    return clipboard != nullptr && (reach_scroll_view_dragging(&clipboard->state.model.scroll) ||
+                                    reach_pressable_tracking(&clipboard->state.pressable));
+}
+
 const reach_feature_capsule_ops *reach_clipboard_feature_capsule_ops(void)
 {
-    static const reach_feature_capsule_ops ops = {
-        reach_clipboard_capsule_reset,
-        reach_clipboard_capsule_tick,
-        reach_clipboard_capsule_is_open,
-        reach_clipboard_capsule_on_game_mode,
-        reach_clipboard_capsule_needs_frame,
-        reach_clipboard_capsule_wants_pointer_move,
-        reach_clipboard_capsule_handle_pointer,
-        [](const void *capsule) -> int32_t
-        {
-            const reach_clipboard_feature *clipboard =
-                static_cast<const reach_clipboard_feature *>(capsule);
-            return clipboard != nullptr &&
-                   (reach_scroll_view_dragging(&clipboard->state.model.scroll) ||
-                    reach_pressable_tracking(&clipboard->state.pressable));
-        },
-        nullptr,
-        reach_clipboard_capsule_surface_geometry,
-        nullptr,
-        nullptr,
-        nullptr,
-        reach_clipboard_capsule_presentation_visible,
-    };
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.reset = reach_clipboard_capsule_reset;
+        value.tick = reach_clipboard_capsule_tick;
+        value.is_open = reach_clipboard_capsule_is_open;
+        value.on_game_mode = reach_clipboard_capsule_on_game_mode;
+        value.needs_frame = reach_clipboard_capsule_needs_frame;
+        value.wants_pointer_move = reach_clipboard_capsule_wants_pointer_move;
+        value.handle_pointer = reach_clipboard_capsule_handle_pointer;
+        value.pointer_sequence_active = reach_clipboard_capsule_pointer_sequence_active;
+        value.surface_geometry = reach_clipboard_capsule_surface_geometry;
+        value.presentation_visible = reach_clipboard_capsule_presentation_visible;
+        return value;
+    }();
     return &ops;
 }
 
