@@ -309,6 +309,10 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/window_win32.cpp
     src/adapters/windows/frame_wait_win32.cpp
     src/adapters/windows/desktop_host_win32.cpp
+    src/adapters/windows/desktop_surfaces_win32.cpp
+    src/adapters/windows/desktop_wallpaper_apps_win32.cpp
+    src/adapters/windows/open_with_watch_win32.cpp
+    src/adapters/windows/transparency_policy_win32.cpp
     src/adapters/windows/render_d2d/render_d2d_backend.cpp
     src/adapters/windows/render_d2d/render_d2d_shared_device.cpp
     src/adapters/windows/render_d2d/render_d2d_recovery.cpp

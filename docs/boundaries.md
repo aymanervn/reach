@@ -41,7 +41,7 @@
 ## Confirmed workarounds
 
 - The Quick Settings Project tile injects Win+P (`reach_system_controls_open_project_menu`); Windows has no API for that flyout.
-- DWM draws host backdrop brushes black until the shell publishes the session WNF state `WNF_IMSN_TRANSPARENCYPOLICY`, which only Explorer's immersive shell does; the compat host publishes it from the transparency, high-contrast and battery-saver state (`reach_explorer_desktop_compat_publish_transparency_policy`).
+- DWM draws host backdrop brushes black until the shell publishes the session WNF state `WNF_IMSN_TRANSPARENCYPOLICY`, which only Explorer's immersive shell does; the compat host publishes it from the transparency, high-contrast and battery-saver state (`reach_desktop_host_publish_transparency_policy`).
 - Live window thumbnails on every surface come from the undocumented `dwmapi` ordinal 147 (`DwmpCreateSharedThumbnailVisual`) as DirectComposition visuals the compositor animates; its properties are fixed at creation. When unsupported, `REACH_RENDER_COMMAND_WINDOW_THUMBNAIL` draws the app's icon centered on `surface.item` (`render_d2d_thumbnail.cpp`).
 - Reach's supervision rests on the undocumented `SetShellWindow` and on Windows restarting the shell when the process that last took the shell window exits with any code but 1 (measured 2026-12-21; `shell_session_win32.cpp`).
 - Windows has no event for keyboard-layout changes; the input-language adapter treats the creation of an app's `MSCTFIME UI` window, which Windows recreates on every layout change, as the change signal (`reach_input_language_start_watching`, measured 2026-12-04).
