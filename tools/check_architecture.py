@@ -361,6 +361,12 @@ PUBLIC_INNER_FORBIDDEN_INCLUDE_PATTERNS = [
 
 INTERFEATURE_ROUTES_SEAM = "src/composition/interfeature_routes.cpp"
 
+FEATURE_PORT_RE = re.compile(r"\breach_(?!text_measure_port\b)\w+_port\b(?!\.h)")
+
+POSITIONAL_TABLE_RE = re.compile(r"\b(reach_\w+_ops)\s+\w+(?:\[\w*\])?\s*=\s*\{\s*[^}\s]")
+
+SHELL_WINDOW_RE = re.compile(r"WorkerW|Progman", re.IGNORECASE)
+
 COMPOSITION_ROOT_SEAM = "src/composition/composition_root.cpp"
 
 GRAPHICS_OWNERS = (
@@ -807,6 +813,73 @@ def validate_feature_peer_dependencies(
     return violations
 
 
+def validate_feature_internals(path: Path, text: str) -> list[str]:
+    relative = rel(path).replace("\\", "/")
+    if relative.startswith("tests/"):
+        return []
+
+    violations: list[str] = []
+    for include in includes_from(text):
+        target = resolve_local_include(path, include.value)
+        if target is None:
+            continue
+        parts = rel(target).replace("\\", "/").split("/")
+        if parts[:2] != ["src", "features"] or len(parts) < 4 or parts[2] == "common":
+            continue
+        if not relative.startswith(f"src/features/{parts[2]}/"):
+            violations.append(
+                f"{relative}: {include.value} is private to {parts[2]}; "
+                f"use reach/features/{parts[2]}.h"
+            )
+    return violations
+
+
+def validate_public_feature_api(headers: dict[str, str]) -> list[str]:
+    used = {
+        word
+        for path in (ROOT / "src" / "composition").glob("*")
+        if is_source(path)
+        for word in re.findall(r"\breach_\w+", strip_comments(read(path)))
+    }
+    violations: list[str] = []
+    for header in headers:
+        text = re.sub(r"\btypedef\b[^;{]*;", "", strip_comments(read(ROOT / "include" / header)))
+        declared = set(re.findall(r"\b(reach_\w+)\([^;{}]*\);", text))
+        violations.extend(
+            f"include/{header}: {symbol} is not used by composition; "
+            "declare it in the feature's internal header"
+            for symbol in sorted(declared - used)
+        )
+    return violations
+
+
+def validate_feature_ports(path: Path, text: str) -> list[str]:
+    if layer_for_path(path) != "features":
+        return []
+    return [
+        f"{rel(path)}: features must not use {found}; ask a service, or return an action"
+        for found in sorted(set(FEATURE_PORT_RE.findall(strip_comments(text))))
+    ]
+
+
+def validate_named_tables(path: Path, text: str) -> list[str]:
+    if layer_for_path(path) not in INNER_LAYERS:
+        return []
+    return [
+        f"{rel(path)}: fill {found} by field name; positional entries shift silently"
+        for found in sorted(set(POSITIONAL_TABLE_RE.findall(strip_comments(text))))
+    ]
+
+
+def validate_shell_window_names(path: Path, text: str) -> list[str]:
+    if layer_for_path(path) not in INNER_LAYERS:
+        return []
+    return [
+        f"{rel(path)}: {found} is a Windows shell window; only adapters may know it"
+        for found in sorted(set(SHELL_WINDOW_RE.findall(strip_comments(text))))
+    ]
+
+
 def validate_composition_feature_boundary(
     path: Path, text: str, headers: dict[str, str], symbols: dict[str, str]
 ) -> list[str]:
@@ -1212,6 +1285,7 @@ def main() -> int:
     violations.extend(validate_cmake_dependencies())
     violations.extend(validate_feature_registry_contract())
     violations.extend(validate_generic_surface_loops())
+    violations.extend(validate_public_feature_api(feature_headers))
     violations.extend(validate_theme_palette())
     violations.extend(validate_comments())
 
@@ -1222,6 +1296,10 @@ def main() -> int:
         violations.extend(validate_inner_includes(path, text))
         violations.extend(validate_inner_native_calls(path, text))
         violations.extend(validate_wide_text(path, text))
+        violations.extend(validate_feature_internals(path, text))
+        violations.extend(validate_feature_ports(path, text))
+        violations.extend(validate_named_tables(path, text))
+        violations.extend(validate_shell_window_names(path, text))
         violations.extend(validate_composition_root(path, text))
         violations.extend(validate_graphics_owners(path, text))
         violations.extend(validate_public_inner_api(path, text))
