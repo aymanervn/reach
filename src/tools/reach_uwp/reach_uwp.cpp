@@ -77,6 +77,7 @@ static const int32_t REACH_UWP_SWITCH_CONSOLIDATE = 2;
 static const int32_t REACH_UWP_APP_MODEL_GET_OWN_ACTIVATION = 40;
 static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_SIZE = 49;
 static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_MODE = 50;
+static const int32_t REACH_UWP_APP_MODEL_GET_MIN_SIZE = 52;
 static const int32_t REACH_UWP_LIFECYCLE_GET_MANAGER = 6;
 static const int32_t REACH_UWP_LIFECYCLE_HOST_MANAGER = 7;
 static const int32_t REACH_UWP_MANAGER_GET_CONTEXT = 13;
@@ -109,10 +110,12 @@ static const int32_t REACH_UWP_FRAME_GET_WINDOW = 3;
 static const int32_t REACH_UWP_FRAME_GET_PRESENTED = 5;
 static const int32_t REACH_UWP_FRAME_SET_PRESENTED = 6;
 static const int32_t REACH_UWP_FRAME_SET_APPLICATION_ID = 9;
+static const int32_t REACH_UWP_FRAME_SET_MINIMUM_SIZE = 10;
 static const int32_t REACH_UWP_FRAME_GET_OFFSETS = 15;
 static const int32_t REACH_UWP_FRAME_GET_DRAWN_BY_APP = 16;
 static const int32_t REACH_UWP_FRAME_GET_TITLE_BAR = 18;
 static const int32_t REACH_UWP_FRAME_SET_OPERATING_MODE = 22;
+static const int32_t REACH_UWP_FRAME_ENSURE_SIZE_CONSTRAINTS = 28;
 static const int32_t REACH_UWP_TITLE_BAR_SET_TEXT = 3;
 static const int32_t REACH_UWP_TITLE_BAR_SET_VISIBLE = 4;
 static const int32_t REACH_UWP_TITLE_BAR_SET_SHOWN = 6;
@@ -132,6 +135,12 @@ static const DWORD REACH_UWP_COMMAND_CLOSE = 0x55ba4179;
 
 static const int REACH_UWP_WINDOWING_MODEL_UNIVERSAL = 1;
 static const int REACH_UWP_LAUNCH_MODE_PREFERRED_SIZE = 1;
+static const LONG REACH_UWP_MIN_WIDTH_FLOOR = 192;
+static const LONG REACH_UWP_MIN_HEIGHT_FLOOR = 48;
+static const LONG REACH_UWP_MIN_LIMIT_CEILING = 500;
+static const SIZE REACH_UWP_DEFAULT_MIN_SIZE = {320, 320};
+static const wchar_t REACH_UWP_MIN_WIDTH_PROP[] = L"Windows.ApplicationView.PreferredMinSize.X";
+static const wchar_t REACH_UWP_MIN_HEIGHT_PROP[] = L"Windows.ApplicationView.PreferredMinSize.Y";
 static const SIZE REACH_UWP_DEFAULT_SIZES[] = {{1200, 900}, {1024, 768}, {800, 600}, {500, 500}};
 static const LONG REACH_UWP_CASCADE_STEP = 32;
 static const wchar_t REACH_UWP_SIZES_KEY[] = L"Software\\Reach\\AppWindowSizes";
@@ -148,6 +157,7 @@ enum reach_uwp_message
     REACH_UWP_MESSAGE_WINDOW_CLOSE,
     REACH_UWP_MESSAGE_WINDOW_SWITCH,
     REACH_UWP_MESSAGE_WINDOW_RESIZE,
+    REACH_UWP_MESSAGE_WINDOW_MIN_SIZE,
     REACH_UWP_MESSAGE_FRAME_COMMAND,
     REACH_UWP_MESSAGE_FRAME_LAYOUT
 };
@@ -203,6 +213,7 @@ static HANDLE reach_uwp_frame_process = nullptr;
 static HWINEVENTHOOK reach_uwp_frame_hook = nullptr;
 static std::map<HWND, reach_uwp_app> reach_uwp_apps;
 static std::map<HWND, SIZE> reach_uwp_wanted_sizes;
+static std::map<HWND, SIZE> reach_uwp_wanted_min_sizes;
 static IPackageDebugSettings *reach_uwp_packages = nullptr;
 static std::set<DWORD> reach_uwp_ending_processes;
 static std::atomic<int32_t> reach_uwp_waiting_launches{0};
@@ -391,9 +402,24 @@ struct reach_uwp_sizing_broker : reach_uwp_receiver
         return S_OK;
     }
 
-    virtual HRESULT STDMETHODCALLTYPE Unused4()
+    virtual HRESULT STDMETHODCALLTYPE SetPreferredMinSize(HWND window, SIZE size)
     {
-        return E_NOTIMPL;
+        LONG width = 0;
+        LONG height = 0;
+        if (size.cx != 0 || size.cy != 0)
+        {
+            width =
+                std::max(REACH_UWP_MIN_WIDTH_FLOOR, std::min(REACH_UWP_MIN_LIMIT_CEILING, size.cx));
+            height = std::max(REACH_UWP_MIN_HEIGHT_FLOOR,
+                              std::min(REACH_UWP_MIN_LIMIT_CEILING, size.cy));
+        }
+        (void)SetPropW(window, REACH_UWP_MIN_WIDTH_PROP,
+                       reinterpret_cast<HANDLE>(static_cast<intptr_t>(width)));
+        (void)SetPropW(window, REACH_UWP_MIN_HEIGHT_PROP,
+                       reinterpret_cast<HANDLE>(static_cast<intptr_t>(height)));
+        reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_MIN_SIZE, (WPARAM)window,
+                       MAKELPARAM(width, height));
+        return S_OK;
     }
     virtual HRESULT STDMETHODCALLTYPE Unused5()
     {
@@ -958,6 +984,75 @@ static int32_t reach_uwp_opens_own_window(HWND window)
                nullptr;
 }
 
+static SIZE reach_uwp_clamp_min_size(SIZE size)
+{
+    return {std::max(REACH_UWP_MIN_WIDTH_FLOOR, std::min(REACH_UWP_MIN_LIMIT_CEILING, size.cx)),
+            std::max(REACH_UWP_MIN_HEIGHT_FLOOR, std::min(REACH_UWP_MIN_LIMIT_CEILING, size.cy))};
+}
+
+static SIZE reach_uwp_minimum_size(HWND window)
+{
+    const auto wanted = reach_uwp_wanted_min_sizes.find(window);
+    if (wanted != reach_uwp_wanted_min_sizes.end() && wanted->second.cx > 0 &&
+        wanted->second.cy > 0)
+    {
+        return reach_uwp_clamp_min_size(wanted->second);
+    }
+    const LONG prop_x =
+        static_cast<LONG>(reinterpret_cast<intptr_t>(GetPropW(window, REACH_UWP_MIN_WIDTH_PROP)));
+    const LONG prop_y =
+        static_cast<LONG>(reinterpret_cast<intptr_t>(GetPropW(window, REACH_UWP_MIN_HEIGHT_PROP)));
+    if (prop_x > 0 && prop_y > 0)
+    {
+        return reach_uwp_clamp_min_size({prop_x, prop_y});
+    }
+    void *model = reach_uwp_open_model(window);
+    reach_uwp_size size = {};
+    if (model != nullptr)
+    {
+        (void)reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_MIN_SIZE, &size);
+        reach_uwp_release(&model);
+    }
+    if (size.width >= 1.0f && size.height >= 1.0f)
+    {
+        return reach_uwp_clamp_min_size({(LONG)size.width, (LONG)size.height});
+    }
+    return REACH_UWP_DEFAULT_MIN_SIZE;
+}
+
+static void reach_uwp_apply_minimum_size(const reach_uwp_app *app)
+{
+    if (app == nullptr || app->frame == nullptr)
+    {
+        return;
+    }
+    const SIZE minimum = reach_uwp_minimum_size(app->window);
+    (void)reach_uwp_check("frame minimum size",
+                          reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_MINIMUM_SIZE, &minimum));
+    if (app->shown && !IsIconic(app->frame_window) && !IsZoomed(app->frame_window))
+    {
+        (void)reach_uwp_check("frame size constraints",
+                              reach_uwp_call(app->frame, REACH_UWP_FRAME_ENSURE_SIZE_CONSTRAINTS));
+    }
+}
+
+static void reach_uwp_on_window_min_size(HWND window, SIZE size)
+{
+    if (size.cx > 0 && size.cy > 0)
+    {
+        reach_uwp_wanted_min_sizes[window] = size;
+    }
+    else
+    {
+        reach_uwp_wanted_min_sizes.erase(window);
+    }
+    const auto entry = reach_uwp_apps.find(window);
+    if (entry != reach_uwp_apps.end())
+    {
+        reach_uwp_apply_minimum_size(&entry->second);
+    }
+}
+
 static int32_t reach_uwp_launch_size(HWND window, SIZE *out_size)
 {
     void *model = reach_uwp_open_model(window);
@@ -1236,6 +1331,9 @@ static SIZE reach_uwp_first_size(const reach_uwp_app *app, const RECT *work)
     }
     else if (reach_uwp_remembered_size(app->window, &content))
     {
+        const SIZE minimum = reach_uwp_add_title_bar(app, reach_uwp_minimum_size(app->window));
+        content.cx = std::max(content.cx, minimum.cx);
+        content.cy = std::max(content.cy, minimum.cy);
         size = reach_uwp_frame_size(app, content);
     }
     else
@@ -1404,6 +1502,7 @@ static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
     }
     reach_uwp_destroy_frame(&app->frame);
     reach_uwp_release(&app->context);
+    reach_uwp_wanted_min_sizes.erase(entry->first);
     reach_uwp_apps.erase(entry);
 }
 
@@ -1473,6 +1572,7 @@ static HRESULT reach_uwp_prepare_frame(reach_uwp_app *app)
     if (SUCCEEDED(result))
     {
         reach_uwp_set_up_title_bar(app);
+        reach_uwp_apply_minimum_size(app);
         reach_uwp_place_frame(app);
     }
     return result;
@@ -1509,6 +1609,7 @@ static int32_t reach_uwp_adopt_frame(void *frame)
     }
     else
     {
+        reach_uwp_apply_minimum_size(added);
         reach_uwp_layout(added);
     }
     reach_uwp_log(0, "app taken over open=%d context=%d", added->shown, app.context != nullptr);
@@ -1880,6 +1981,11 @@ static void reach_uwp_dispatch(const MSG *message)
     {
         reach_uwp_on_window_resize(reinterpret_cast<HWND>(message->wParam),
                                    {LOWORD(message->lParam), HIWORD(message->lParam)});
+    }
+    else if (message->message == REACH_UWP_MESSAGE_WINDOW_MIN_SIZE)
+    {
+        reach_uwp_on_window_min_size(reinterpret_cast<HWND>(message->wParam),
+                                     {LOWORD(message->lParam), HIWORD(message->lParam)});
     }
     else if (message->message == REACH_UWP_MESSAGE_REPAIR)
     {
