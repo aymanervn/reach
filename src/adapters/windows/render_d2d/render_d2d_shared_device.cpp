@@ -4,7 +4,7 @@
 #include "render_d2d_retained_policy.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
-#include "reach/support/render_device_loss.h"
+#include "render_d2d_device_loss.h"
 
 #include <atomic>
 #include <stdio.h>

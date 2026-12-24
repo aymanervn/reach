@@ -3,7 +3,7 @@
 #include "render_d2d_internal.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
-#include "reach/support/render_device_loss.h"
+#include "render_d2d_device_loss.h"
 
 #include <stdio.h>
 
@@ -156,8 +156,8 @@ static reach_result reach_d2d_port_recover(reach_render_device *device)
             device->d3d_device != nullptr ? device->d3d_device->GetDeviceRemovedReason() : S_OK;
         if (SUCCEEDED(reason))
         {
-            if (reach_render_recovery_should_leave_warp(device->warp_active, device->lost,
-                                                        device->recovery.recovering))
+            if (reach_render_recovery_should_leave_software(device->warp_active, device->lost,
+                                                            device->recovery.recovering))
             {
                 uint64_t switch_start = GetTickCount64();
                 HRESULT switch_hr = S_OK;
@@ -204,7 +204,7 @@ static reach_result reach_d2d_port_recover(reach_render_device *device)
     }
 
     HRESULT hr = S_OK;
-    bool warp = step.use_warp != 0;
+    bool warp = step.use_software != 0;
     if (warp)
     {
         char message[128] = {};
@@ -257,7 +257,7 @@ static void reach_d2d_port_diagnostics(reach_render_device *device,
 
     out->losses = device->losses;
     out->recoveries = device->recoveries;
-    out->warp_active = device->warp_active ? 1 : 0;
+    out->software_active = device->warp_active ? 1 : 0;
     out->last_hr = (int32_t)device->lost_hr;
     out->last_reason = (int32_t)device->lost_reason;
     out->generation = device->generation;

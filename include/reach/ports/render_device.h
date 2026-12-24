@@ -27,7 +27,7 @@ extern "C"
     {
         uint32_t losses;
         uint32_t recoveries;
-        int32_t warp_active;
+        int32_t software_active;
         int32_t last_hr;
         int32_t last_reason;
         uint64_t generation;

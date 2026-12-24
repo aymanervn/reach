@@ -93,7 +93,6 @@ add_library(reach_support STATIC
     src/support/crash_loop.cpp
     src/support/crash_dump_prune.cpp
     src/support/hang_history.cpp
-    src/support/render_device_loss.cpp
     src/support/render_recovery.cpp
     src/support/motion.cpp
     src/support/motion_clock.cpp
@@ -317,6 +316,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/render_d2d/render_d2d_shared_device.cpp
     src/adapters/windows/render_d2d/render_d2d_recovery.cpp
     src/adapters/windows/render_d2d/render_d2d_device.cpp
+    src/adapters/windows/render_d2d/render_d2d_device_loss.cpp
     src/adapters/windows/render_d2d/render_d2d_dcomp.cpp
     src/adapters/windows/render_d2d/render_d2d_wuc.cpp
     src/adapters/windows/render_d2d/render_d2d_frame.cpp
@@ -987,6 +987,7 @@ target_link_libraries(reach_crash_dump_prune_tests PRIVATE
 
 add_executable(reach_render_device_loss_tests
     tests/render_device_loss_tests.cpp
+    src/adapters/windows/render_d2d/render_d2d_device_loss.cpp
 )
 
 reach_configure_common(reach_render_device_loss_tests)

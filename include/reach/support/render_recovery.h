@@ -34,7 +34,7 @@ extern "C"
         uint64_t started_ms;
         uint64_t next_attempt_ms;
         uint32_t failed_attempts;
-        uint32_t warp_failures;
+        uint32_t software_failures;
         int32_t hardware_unusable;
     } reach_render_recovery;
 
@@ -42,19 +42,19 @@ extern "C"
     {
         reach_render_recovery_action action;
         uint32_t wait_ms;
-        int32_t use_warp;
+        int32_t use_software;
     } reach_render_recovery_step;
 
     int32_t reach_render_recovery_begin(reach_render_recovery *recovery, uint64_t now_ms);
     reach_render_recovery_step reach_render_recovery_step_at(const reach_render_recovery *recovery,
                                                              uint64_t now_ms);
     void reach_render_recovery_attempt_failed(reach_render_recovery *recovery, uint64_t now_ms,
-                                              int32_t used_warp);
+                                              int32_t used_software);
     void reach_render_recovery_hardware_unusable(reach_render_recovery *recovery, uint64_t now_ms);
     void reach_render_recovery_attempt_now(reach_render_recovery *recovery, uint64_t now_ms);
     void reach_render_recovery_succeeded(reach_render_recovery *recovery);
-    int32_t reach_render_recovery_should_leave_warp(int32_t warp_active, int32_t lost,
-                                                    int32_t recovering);
+    int32_t reach_render_recovery_should_leave_software(int32_t software_active, int32_t lost,
+                                                        int32_t recovering);
 
 #ifdef __cplusplus
 }

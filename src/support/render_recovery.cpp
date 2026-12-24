@@ -24,8 +24,8 @@ static uint32_t reach_render_recovery_retry_ms(uint64_t elapsed_ms)
     return REACH_RENDER_RECOVERY_LATE_INTERVAL_MS;
 }
 
-static int32_t reach_render_recovery_use_warp(const reach_render_recovery *recovery,
-                                              uint64_t now_ms)
+static int32_t reach_render_recovery_use_software(const reach_render_recovery *recovery,
+                                                  uint64_t now_ms)
 {
     return recovery->hardware_unusable ||
            (now_ms >= recovery->started_ms &&
@@ -64,7 +64,7 @@ int32_t reach_render_recovery_begin(reach_render_recovery *recovery, uint64_t no
     recovery->next_attempt_ms =
         now_ms + reach_render_recovery_repeat_loss_ms(recovery->loss_count - 1);
     recovery->failed_attempts = 0;
-    recovery->warp_failures = 0;
+    recovery->software_failures = 0;
     recovery->hardware_unusable = 0;
     return recovery->loss_count <= REACH_RENDER_RECOVERY_LOSS_LIMIT;
 }
@@ -78,7 +78,7 @@ reach_render_recovery_step reach_render_recovery_step_at(const reach_render_reco
         return step;
     }
 
-    if (recovery->warp_failures > 0)
+    if (recovery->software_failures > 0)
     {
         step.action = REACH_RENDER_RECOVERY_GIVE_UP;
         return step;
@@ -93,12 +93,12 @@ reach_render_recovery_step reach_render_recovery_step_at(const reach_render_reco
     }
 
     step.action = REACH_RENDER_RECOVERY_ATTEMPT;
-    step.use_warp = reach_render_recovery_use_warp(recovery, now_ms);
+    step.use_software = reach_render_recovery_use_software(recovery, now_ms);
     return step;
 }
 
 void reach_render_recovery_attempt_failed(reach_render_recovery *recovery, uint64_t now_ms,
-                                          int32_t used_warp)
+                                          int32_t used_software)
 {
     if (recovery == nullptr || !recovery->recovering)
     {
@@ -106,9 +106,9 @@ void reach_render_recovery_attempt_failed(reach_render_recovery *recovery, uint6
     }
 
     recovery->failed_attempts += 1;
-    if (used_warp)
+    if (used_software)
     {
-        recovery->warp_failures += 1;
+        recovery->software_failures += 1;
         return;
     }
 
@@ -151,12 +151,12 @@ void reach_render_recovery_succeeded(reach_render_recovery *recovery)
 
     recovery->recovering = 0;
     recovery->failed_attempts = 0;
-    recovery->warp_failures = 0;
+    recovery->software_failures = 0;
     recovery->hardware_unusable = 0;
 }
 
-int32_t reach_render_recovery_should_leave_warp(int32_t warp_active, int32_t lost,
-                                                int32_t recovering)
+int32_t reach_render_recovery_should_leave_software(int32_t software_active, int32_t lost,
+                                                    int32_t recovering)
 {
-    return warp_active && !lost && !recovering;
+    return software_active && !lost && !recovering;
 }

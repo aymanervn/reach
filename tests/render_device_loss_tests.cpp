@@ -1,4 +1,4 @@
-#include "reach/support/render_device_loss.h"
+#include "../src/adapters/windows/render_d2d/render_d2d_device_loss.h"
 
 #include <stdio.h>
 

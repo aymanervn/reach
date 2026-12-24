@@ -25,7 +25,7 @@ static void test_first_attempt_is_immediate_on_hardware(void)
     reach_render_recovery recovery = {};
     expect(reach_render_recovery_begin(&recovery, 1000) == 1, "the first loss is tolerated");
     reach_render_recovery_step step = reach_render_recovery_step_at(&recovery, 1000);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
            "the first attempt is immediate on hardware");
 }
 
@@ -84,13 +84,13 @@ static void test_hardware_only_until_the_window_ends(void)
         }
         else
         {
-            expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+            expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
                    "hardware is the only adapter inside the window");
             reach_render_recovery_attempt_failed(&recovery, now, 0);
         }
         step = reach_render_recovery_step_at(&recovery, now);
     }
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_software,
            "the end of the window selects WARP rather than giving up");
 }
 
@@ -100,7 +100,7 @@ static void test_gives_up_only_when_warp_also_fails(void)
     reach_render_recovery_begin(&recovery, 5000);
     reach_render_recovery_attempt_failed(&recovery, 5000, 0);
     reach_render_recovery_step step = reach_render_recovery_step_at(&recovery, 35000);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_software,
            "WARP is tried before giving up");
     reach_render_recovery_attempt_failed(&recovery, 35000, 1);
     step = reach_render_recovery_step_at(&recovery, 35000);
@@ -114,12 +114,12 @@ static void test_unusable_hardware_goes_straight_to_warp(void)
     reach_render_recovery_attempt_failed(&recovery, 100, 0);
     reach_render_recovery_hardware_unusable(&recovery, 100);
     reach_render_recovery_step step = reach_render_recovery_step_at(&recovery, 100);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && step.use_software,
            "missing hardware selects WARP at once");
     reach_render_recovery_succeeded(&recovery);
     reach_render_recovery_begin(&recovery, 100000);
     step = reach_render_recovery_step_at(&recovery, 100000);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
            "unusable hardware is forgotten after a recovery");
 }
 
@@ -132,7 +132,7 @@ static void test_a_display_change_forces_an_immediate_attempt(void)
     expect(step.action == REACH_RENDER_RECOVERY_WAIT, "a slow retry is pending");
     reach_render_recovery_attempt_now(&recovery, 20100);
     step = reach_render_recovery_step_at(&recovery, 20100);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
            "the notification makes the hardware attempt due now");
     reach_render_recovery idle = {};
     reach_render_recovery_attempt_now(&idle, 5);
@@ -151,7 +151,7 @@ static void test_success_clears_the_attempt_state(void)
            "success returns to idle");
     reach_render_recovery_begin(&recovery, 100000);
     reach_render_recovery_step step = reach_render_recovery_step_at(&recovery, 100000);
-    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+    expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
            "a later loss starts on hardware again");
 }
 
@@ -199,7 +199,7 @@ static void test_repeated_loss_backs_off_the_first_attempt(void)
                    "a re-loss waits the next backoff step before the first attempt");
             now += expected[index];
             step = reach_render_recovery_step_at(&recovery, now);
-            expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_warp,
+            expect(step.action == REACH_RENDER_RECOVERY_ATTEMPT && !step.use_software,
                    "the delayed first attempt is due on hardware");
         }
         reach_render_recovery_succeeded(&recovery);
@@ -227,13 +227,13 @@ static void test_flapping_device_cannot_exhaust_the_budget_instantly(void)
 
 static void test_leaves_warp_only_when_healthy_and_idle(void)
 {
-    expect(reach_render_recovery_should_leave_warp(1, 0, 0) == 1,
+    expect(reach_render_recovery_should_leave_software(1, 0, 0) == 1,
            "a healthy WARP device returns to hardware");
-    expect(reach_render_recovery_should_leave_warp(0, 0, 0) == 0,
+    expect(reach_render_recovery_should_leave_software(0, 0, 0) == 0,
            "a hardware device has nothing to leave");
-    expect(reach_render_recovery_should_leave_warp(1, 1, 0) == 0,
+    expect(reach_render_recovery_should_leave_software(1, 1, 0) == 0,
            "a lost device recovers through the loss path");
-    expect(reach_render_recovery_should_leave_warp(1, 0, 1) == 0,
+    expect(reach_render_recovery_should_leave_software(1, 0, 1) == 0,
            "an active recovery is not interrupted");
 }
 

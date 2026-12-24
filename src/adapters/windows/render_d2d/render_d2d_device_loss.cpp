@@ -1,4 +1,4 @@
-#include "reach/support/render_device_loss.h"
+#include "render_d2d_device_loss.h"
 
 static const uint32_t REACH_HRESULT_DXGI_DEVICE_REMOVED = 0x887A0005u;
 static const uint32_t REACH_HRESULT_DXGI_DEVICE_HUNG = 0x887A0006u;
