@@ -290,6 +290,17 @@ void reach_top_bar_set_battery_saver_pending(reach_top_bar *top_bar, int32_t pen
     top_bar->state.battery_saver_pending_enabled = pending_enabled ? 1 : 0;
 }
 
+int32_t reach_top_bar_apply_do_not_disturb(reach_top_bar *top_bar, int32_t enabled)
+{
+    const int32_t next = enabled ? 1 : 0;
+    if (top_bar == nullptr || top_bar->state.do_not_disturb == next)
+    {
+        return 0;
+    }
+    top_bar->state.do_not_disturb = next;
+    return 1;
+}
+
 void reach_top_bar_attach_notifications(reach_top_bar *top_bar,
                                         reach_notification_service *notifications)
 {

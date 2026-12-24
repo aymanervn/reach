@@ -20,7 +20,8 @@ static void reach_notification_popups_notify(void *capsule,
         notification->config != nullptr)
     {
         changed = reach_notification_popups_set_enabled(
-            popups, notification->config->notifications_enabled);
+            popups,
+            notification->config->notifications_enabled && !notification->config->do_not_disturb);
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED)
     {

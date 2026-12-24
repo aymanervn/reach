@@ -23,6 +23,7 @@ extern "C"
         REACH_QUICK_SETTINGS_TOGGLE_BLUETOOTH,
         REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE,
         REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT,
+        REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB,
         REACH_QUICK_SETTINGS_TOGGLE_PROJECT,
         REACH_QUICK_SETTINGS_TOGGLE_COUNT
     } reach_quick_settings_toggle;
@@ -66,6 +67,7 @@ extern "C"
         int32_t night_light_available;
         int32_t night_light_kelvin;
         reach_config_night_light_schedule night_light_schedule;
+        int32_t do_not_disturb;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;

@@ -56,6 +56,7 @@ typedef struct reach_top_bar_render_input
     int32_t battery_saver_on;
     int32_t battery_charging;
     int32_t notifications_missed;
+    int32_t do_not_disturb;
     size_t click_feedback_index;
     const reach_motion *click_feedback;
     reach_motion workspace_motion[REACH_MAX_WORKSPACES];
@@ -774,7 +775,9 @@ static void reach_top_bar_push_notifications(const reach_top_bar_render_input *i
 
     reach_rect_f32 glyph =
         reach_top_bar_center_square(button, metrics.notifications_icon_size * input->dpi_scale);
-    reach_top_bar_push_vector_icon(commands, glyph, REACH_VECTOR_ICON_BELL,
+    reach_top_bar_push_vector_icon(commands, glyph,
+                                   input->do_not_disturb ? REACH_VECTOR_ICON_BELL_OFF
+                                                         : REACH_VECTOR_ICON_BELL,
                                    input->theme->text.primary);
     if (input->notifications_missed)
     {
@@ -887,6 +890,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                                                           : state->battery_saver_on;
     input.battery_charging = state->battery_charging;
     input.notifications_missed = state->notifications_missed;
+    input.do_not_disturb = state->do_not_disturb;
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);
     input.click_feedback = &top_bar->press_feedback;
     input.transparent_bare = transparent_bare;
