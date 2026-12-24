@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_WINDOW_SNAP_H
 #define REACH_FEATURES_WINDOW_SNAP_H
 
-#include "reach/core/menu_commands.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"

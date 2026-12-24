@@ -1,7 +1,7 @@
 #include "windows_adapters_internal.h"
 #include "shortcut_win32.h"
 
-#include "reach/core/monochrome_icon.h"
+#include "monochrome_icon.h"
 #include "reach/ports/icon_provider.h"
 #include "package_store_path.h"
 #include "windows_icon_handle_internal.h"

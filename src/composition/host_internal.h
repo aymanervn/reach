@@ -3,10 +3,10 @@
 
 #include "reach/composition/host.h"
 
-#include "reach/core/menu_commands.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/ui_events.h"
-#include "reach/core/display_environment.h"
+#include "reach/features/common/display_environment.h"
 
 #include "reach/features/common/bar_visibility.h"
 #include "reach/features/common/text_edit.h"

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "reach/core/menu_commands.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/core/pinned_app.h"
 #include "reach/features/common/popup.h"
 #include "reach/core/render_commands.h"

@@ -5,9 +5,9 @@
 #include <stdint.h>
 
 #include "reach/core/config.h"
-#include "reach/core/display_environment.h"
+#include "reach/features/common/display_environment.h"
 #include "reach/core/geometry.h"
-#include "reach/core/menu_commands.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/core/pinned_app.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"

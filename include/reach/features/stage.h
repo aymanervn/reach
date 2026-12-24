@@ -9,7 +9,7 @@
 #include "reach/services/window_tracking.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/app_control.h"
-#include "reach/core/display_environment.h"
+#include "reach/features/common/display_environment.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/ports/text_measure.h"

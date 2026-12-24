@@ -1,5 +1,5 @@
-#ifndef REACH_CORE_MENU_COMMANDS_H
-#define REACH_CORE_MENU_COMMANDS_H
+#ifndef REACH_FEATURES_COMMON_MENU_COMMANDS_H
+#define REACH_FEATURES_COMMON_MENU_COMMANDS_H
 
 #include <stddef.h>
 #include <stdint.h>

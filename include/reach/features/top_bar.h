@@ -6,7 +6,7 @@
 
 #include "reach/core/config.h"
 #include "reach/core/geometry.h"
-#include "reach/core/menu_commands.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"

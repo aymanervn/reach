@@ -1,5 +1,5 @@
-#ifndef REACH_CORE_MONOCHROME_ICON_H
-#define REACH_CORE_MONOCHROME_ICON_H
+#ifndef REACH_MONOCHROME_ICON_H
+#define REACH_MONOCHROME_ICON_H
 
 #include <stddef.h>
 #include <stdint.h>
