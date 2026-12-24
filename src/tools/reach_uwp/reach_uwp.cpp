@@ -52,6 +52,8 @@ static const IID REACH_UWP_BROKER = {
     0x9767060c, 0x9476, 0x42e2, {0x8f, 0x7b, 0x2f, 0x10, 0xfd, 0x13, 0x76, 0x5c}};
 static const IID REACH_UWP_SIZING_BROKER = {
     0x93a0eed6, 0xefe7, 0x4b0d, {0x81, 0xd0, 0xaa, 0x5e, 0xe7, 0x71, 0x2f, 0xe2}};
+static const IID REACH_UWP_FULL_SCREEN_BROKER = {
+    0x796be4b3, 0x0fb1, 0x415d, {0x99, 0x84, 0x0b, 0xc8, 0xb7, 0x2e, 0x5f, 0xa2}};
 static const CLSID REACH_UWP_FRAME_MANAGER_CLASS = {
     0xb9b05098, 0x3e30, 0x483f, {0x87, 0xf7, 0x02, 0x7c, 0xa7, 0x8d, 0xa2, 0x87}};
 static const IID REACH_UWP_FRAME_MANAGER = {
@@ -93,8 +95,12 @@ static const int32_t REACH_UWP_CONTEXT_GET_ID = 6;
 static const int32_t REACH_UWP_CONTEXT_GET_WINDOW = 7;
 static const int32_t REACH_UWP_CONTEXT_SET_VISIBLE = 14;
 static const int32_t REACH_UWP_MODEL_BEGIN_BOUNDS = 7;
+static const int32_t REACH_UWP_MODEL_SET_ADJACENT_LEFT = 8;
+static const int32_t REACH_UWP_MODEL_SET_ADJACENT_RIGHT = 9;
 static const int32_t REACH_UWP_MODEL_SET_BOUNDS = 13;
 static const int32_t REACH_UWP_MODEL_SET_CONSOLIDATED = 14;
+static const int32_t REACH_UWP_MODEL_SET_FULL_SCREEN = 15;
+static const int32_t REACH_UWP_MODEL_SET_VISIBLE_BOUNDS = 27;
 static const int32_t REACH_UWP_MODEL_SET_VISIBILITY = 28;
 static const int32_t REACH_UWP_CLOSED_BY_APP = 1;
 static const int32_t REACH_UWP_CLOSED_BY_USER = 2;
@@ -111,10 +117,13 @@ static const int32_t REACH_UWP_FRAME_GET_PRESENTED = 5;
 static const int32_t REACH_UWP_FRAME_SET_PRESENTED = 6;
 static const int32_t REACH_UWP_FRAME_SET_APPLICATION_ID = 9;
 static const int32_t REACH_UWP_FRAME_SET_MINIMUM_SIZE = 10;
+static const int32_t REACH_UWP_FRAME_SET_CHROME_OPTIONS = 14;
 static const int32_t REACH_UWP_FRAME_GET_OFFSETS = 15;
 static const int32_t REACH_UWP_FRAME_GET_DRAWN_BY_APP = 16;
 static const int32_t REACH_UWP_FRAME_GET_TITLE_BAR = 18;
 static const int32_t REACH_UWP_FRAME_SET_OPERATING_MODE = 22;
+static const int32_t REACH_UWP_FRAME_SET_SIZE_OVERRIDES_PHYSICAL = 23;
+static const int32_t REACH_UWP_FRAME_SET_SIZE_OVERRIDES_LOGICAL = 24;
 static const int32_t REACH_UWP_FRAME_ENSURE_SIZE_CONSTRAINTS = 28;
 static const int32_t REACH_UWP_TITLE_BAR_SET_TEXT = 3;
 static const int32_t REACH_UWP_TITLE_BAR_SET_VISIBLE = 4;
@@ -132,6 +141,8 @@ static const DWORD REACH_UWP_COMMAND_MINIMIZE = 0x21eb0539;
 static const DWORD REACH_UWP_COMMAND_MAXIMIZE = 0xc974c177;
 static const DWORD REACH_UWP_COMMAND_RESTORE = 0xba7b41f8;
 static const DWORD REACH_UWP_COMMAND_CLOSE = 0x55ba4179;
+static const DWORD REACH_UWP_COMMAND_FULL_SCREEN = 0x4ef2ebb4;
+static const DWORD REACH_UWP_COMMAND_EXIT_FULL_SCREEN = 0xdbef95bd;
 
 static const int REACH_UWP_WINDOWING_MODEL_UNIVERSAL = 1;
 static const int REACH_UWP_LAUNCH_MODE_PREFERRED_SIZE = 1;
@@ -158,6 +169,7 @@ enum reach_uwp_message
     REACH_UWP_MESSAGE_WINDOW_SWITCH,
     REACH_UWP_MESSAGE_WINDOW_RESIZE,
     REACH_UWP_MESSAGE_WINDOW_MIN_SIZE,
+    REACH_UWP_MESSAGE_WINDOW_FULL_SCREEN,
     REACH_UWP_MESSAGE_FRAME_COMMAND,
     REACH_UWP_MESSAGE_FRAME_LAYOUT
 };
@@ -173,6 +185,10 @@ struct reach_uwp_app
     RECT pushed;
     POINT corner;
     SIZE size;
+    RECT restore_rect;
+    WINDOWPLACEMENT restore_placement;
+    int32_t restore_maximized;
+    int32_t full_screen;
     int32_t visible;
     int32_t shown;
 };
@@ -183,6 +199,14 @@ struct reach_uwp_ending
     DWORD process_id;
     int32_t shares_package;
     wchar_t package[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
+};
+
+struct reach_uwp_full_screen_request
+{
+    HWND window;
+    int32_t enabled;
+    HANDLE done;
+    std::atomic<int32_t> refs;
 };
 
 struct reach_uwp_bounds
@@ -214,6 +238,8 @@ static HWINEVENTHOOK reach_uwp_frame_hook = nullptr;
 static std::map<HWND, reach_uwp_app> reach_uwp_apps;
 static std::map<HWND, SIZE> reach_uwp_wanted_sizes;
 static std::map<HWND, SIZE> reach_uwp_wanted_min_sizes;
+static SRWLOCK reach_uwp_full_screen_lock = SRWLOCK_INIT;
+static std::set<HWND> reach_uwp_full_screen_windows;
 static IPackageDebugSettings *reach_uwp_packages = nullptr;
 static std::set<DWORD> reach_uwp_ending_processes;
 static std::atomic<int32_t> reach_uwp_waiting_launches{0};
@@ -258,6 +284,53 @@ static void reach_uwp_post(UINT message, WPARAM wparam, LPARAM lparam)
     {
         reach_uwp_log(1, "message %u lost error=%lu", message, GetLastError());
     }
+}
+
+static int32_t reach_uwp_is_full_screen_tracked(HWND window)
+{
+    AcquireSRWLockShared(&reach_uwp_full_screen_lock);
+    const int32_t tracked = reach_uwp_full_screen_windows.count(window) != 0 ? 1 : 0;
+    ReleaseSRWLockShared(&reach_uwp_full_screen_lock);
+    return tracked;
+}
+
+static void reach_uwp_set_full_screen_tracked(HWND window, int32_t enabled)
+{
+    AcquireSRWLockExclusive(&reach_uwp_full_screen_lock);
+    if (enabled)
+    {
+        reach_uwp_full_screen_windows.insert(window);
+    }
+    else
+    {
+        reach_uwp_full_screen_windows.erase(window);
+    }
+    ReleaseSRWLockExclusive(&reach_uwp_full_screen_lock);
+}
+
+static void reach_uwp_release_full_screen_request(reach_uwp_full_screen_request *request)
+{
+    if (request != nullptr && request->refs.fetch_sub(1) == 1)
+    {
+        if (request->done != nullptr)
+        {
+            CloseHandle(request->done);
+        }
+        delete request;
+    }
+}
+
+static void reach_uwp_request_full_screen_sync(HWND window, int32_t enabled)
+{
+    reach_uwp_set_full_screen_tracked(window, enabled);
+    auto *request = new reach_uwp_full_screen_request{
+        window, enabled, CreateEventW(nullptr, TRUE, FALSE, nullptr), 2};
+    reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_FULL_SCREEN, reinterpret_cast<WPARAM>(request), 0);
+    if (request->done != nullptr)
+    {
+        (void)WaitForSingleObject(request->done, 2000);
+    }
+    reach_uwp_release_full_screen_request(request);
 }
 
 static HRESULT reach_uwp_ask_reach(uint32_t command, HWND window, int32_t enabled)
@@ -443,10 +516,63 @@ struct reach_uwp_sizing_broker : reach_uwp_receiver
     }
 };
 
+struct reach_uwp_full_screen_broker : reach_uwp_receiver
+{
+    reach_uwp_full_screen_broker() : reach_uwp_receiver(REACH_UWP_FULL_SCREEN_BROKER)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE IsFullScreenMode(HWND window, int *out_full_screen)
+    {
+        if (out_full_screen == nullptr)
+        {
+            return E_POINTER;
+        }
+        *out_full_screen = reach_uwp_is_full_screen_tracked(window);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE TryEnterFullScreenMode(HWND window, int *out_entered)
+    {
+        if (out_entered == nullptr)
+        {
+            return E_POINTER;
+        }
+        const int entered = window != nullptr && IsWindow(window) ? 1 : 0;
+        *out_entered = entered;
+        if (entered)
+        {
+            reach_uwp_request_full_screen_sync(window, 1);
+        }
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE ExitFullScreenMode(HWND window)
+    {
+        reach_uwp_request_full_screen_sync(window, 0);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE ShowStandardSystemOverlays(HWND)
+    {
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE SetSystemOverlaysMode(HWND, int)
+    {
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE SetIsLightweightFullScreenModeAllowed(HWND, unsigned char)
+    {
+        return S_OK;
+    }
+};
+
 struct reach_uwp_broker : reach_uwp_receiver
 {
-    explicit reach_uwp_broker(reach_uwp_sizing_broker *sizing)
-        : reach_uwp_receiver(REACH_UWP_BROKER), sizing(sizing)
+    reach_uwp_broker(reach_uwp_sizing_broker *sizing, reach_uwp_full_screen_broker *full_screen)
+        : reach_uwp_receiver(REACH_UWP_BROKER), sizing(sizing), full_screen(full_screen)
     {
     }
 
@@ -491,8 +617,15 @@ struct reach_uwp_broker : reach_uwp_receiver
                                                  void **out_object)
     {
         *out_object = nullptr;
-        return service == REACH_UWP_SIZING_BROKER ? sizing->QueryInterface(requested, out_object)
-                                                  : E_NOINTERFACE;
+        if (service == REACH_UWP_SIZING_BROKER)
+        {
+            return sizing->QueryInterface(requested, out_object);
+        }
+        if (service == REACH_UWP_FULL_SCREEN_BROKER)
+        {
+            return full_screen->QueryInterface(requested, out_object);
+        }
+        return E_NOINTERFACE;
     }
 
     virtual HRESULT STDMETHODCALLTYPE Unused13()
@@ -502,6 +635,7 @@ struct reach_uwp_broker : reach_uwp_receiver
 
   private:
     reach_uwp_sizing_broker *sizing;
+    reach_uwp_full_screen_broker *full_screen;
 };
 
 struct reach_uwp_broker_factory : reach_uwp_receiver
@@ -725,7 +859,8 @@ static HRESULT reach_uwp_start_watching(void)
 static HRESULT reach_uwp_offer_broker(void)
 {
     DWORD cookie = 0;
-    auto *broker = new reach_uwp_broker(new reach_uwp_sizing_broker());
+    auto *broker =
+        new reach_uwp_broker(new reach_uwp_sizing_broker(), new reach_uwp_full_screen_broker());
     return reach_uwp_check(
         "shell broker",
         CoRegisterClassObject(REACH_UWP_BROKER_CLASS,
@@ -1029,7 +1164,8 @@ static void reach_uwp_apply_minimum_size(const reach_uwp_app *app)
     const SIZE minimum = reach_uwp_minimum_size(app->window);
     (void)reach_uwp_check("frame minimum size",
                           reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_MINIMUM_SIZE, &minimum));
-    if (app->shown && !IsIconic(app->frame_window) && !IsZoomed(app->frame_window))
+    if (app->shown && !app->full_screen && !IsIconic(app->frame_window) &&
+        !IsZoomed(app->frame_window))
     {
         (void)reach_uwp_check("frame size constraints",
                               reach_uwp_call(app->frame, REACH_UWP_FRAME_ENSURE_SIZE_CONSTRAINTS));
@@ -1129,6 +1265,9 @@ static void reach_uwp_push_bounds(HWND window, const RECT *wanted)
         reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_BEGIN_BOUNDS, window_id, 0, &batch));
     (void)reach_uwp_check(
         "bounds", reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_BOUNDS, window_id, &bounds));
+    (void)reach_uwp_check(
+        "visible bounds",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_VISIBLE_BOUNDS, window_id, &bounds));
     if (batch != nullptr)
     {
         (void)reach_uwp_check("bounds commit", reach_uwp_call(batch, REACH_UWP_BOUNDS_COMMIT));
@@ -1164,8 +1303,10 @@ static void reach_uwp_layout(reach_uwp_app *app)
     {
         return;
     }
-    const RECT wanted = {offsets.left, drawn_by_app ? 0 : offsets.top, client.right - offsets.right,
-                         client.bottom - offsets.bottom};
+    const RECT wanted = app->full_screen
+                            ? RECT{0, 0, client.right, client.bottom}
+                            : RECT{offsets.left, drawn_by_app ? 0 : offsets.top,
+                                   client.right - offsets.right, client.bottom - offsets.bottom};
     if (wanted.right <= wanted.left || wanted.bottom <= wanted.top)
     {
         return;
@@ -1176,14 +1317,16 @@ static void reach_uwp_layout(reach_uwp_app *app)
         return;
     }
     app->pushed = wanted;
-    if (!IsZoomed(app->frame_window) && !reach_window_is_snapped(app->frame_window))
+    if (!app->full_screen && !IsZoomed(app->frame_window) &&
+        !reach_window_is_snapped(app->frame_window))
     {
         const int dpi = (int)GetDpiForWindow(app->frame_window);
         app->size = {MulDiv(wanted.right - wanted.left, USER_DEFAULT_SCREEN_DPI, dpi),
                      MulDiv(wanted.bottom, USER_DEFAULT_SCREEN_DPI, dpi)};
     }
     if (!SetWindowPos(app->window, nullptr, wanted.left, wanted.top, wanted.right - wanted.left,
-                      wanted.bottom - wanted.top, SWP_NOZORDER | SWP_NOACTIVATE))
+                      wanted.bottom - wanted.top,
+                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS))
     {
         (void)reach_uwp_check("app placement", HRESULT_FROM_WIN32(GetLastError()));
     }
@@ -1200,6 +1343,8 @@ static void reach_uwp_take_foreground(HWND window)
     }
 }
 
+static void reach_uwp_set_full_screen(reach_uwp_app *app, int32_t enabled, int32_t layout_after);
+
 static void reach_uwp_present(reach_uwp_app *app)
 {
     app->shown = 1;
@@ -1210,6 +1355,10 @@ static void reach_uwp_present(reach_uwp_app *app)
     (void)reach_uwp_check("frame uncloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 0));
     reach_uwp_take_foreground(app->frame_window);
+    if (reach_uwp_is_full_screen_tracked(app->window) && !app->full_screen)
+    {
+        reach_uwp_set_full_screen(app, 1, 1);
+    }
 }
 
 static int32_t reach_uwp_application_id(HWND window, wchar_t *out_id)
@@ -1312,6 +1461,14 @@ static RECT reach_uwp_work_area(HMONITOR monitor)
     return info.rcWork;
 }
 
+static RECT reach_uwp_monitor_area(HMONITOR monitor)
+{
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    GetMonitorInfoW(monitor, &info);
+    return info.rcMonitor;
+}
+
 static SIZE reach_uwp_first_size(const reach_uwp_app *app, const RECT *work)
 {
     const LONG room_x = work->right - work->left;
@@ -1410,7 +1567,7 @@ static void reach_uwp_on_window_resize(HWND window, SIZE content)
         return;
     }
     const HWND frame_window = entry->second.frame_window;
-    if (IsIconic(frame_window) || IsZoomed(frame_window))
+    if (entry->second.full_screen || IsIconic(frame_window) || IsZoomed(frame_window))
     {
         return;
     }
@@ -1471,6 +1628,150 @@ static void reach_uwp_set_up_title_bar(const reach_uwp_app *app)
     reach_uwp_release(&bar);
 }
 
+static void reach_uwp_apply_full_screen_chrome(const reach_uwp_app *app, int32_t enabled)
+{
+    const SIZE physical_min = {1, 1};
+    const HRESULT frame_results[] = {
+        reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_SIZE_OVERRIDES_PHYSICAL,
+                       enabled ? &physical_min : nullptr, static_cast<const SIZE *>(nullptr)),
+        reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_SIZE_OVERRIDES_LOGICAL,
+                       static_cast<const SIZE *>(nullptr), static_cast<const SIZE *>(nullptr)),
+        reach_uwp_call(app->frame, REACH_UWP_FRAME_SET_CHROME_OPTIONS, 0xff,
+                       enabled ? 0x00 : 0x61)};
+    for (const HRESULT result : frame_results)
+    {
+        (void)reach_uwp_check("full screen chrome", result);
+    }
+
+    void *bar = nullptr;
+    if (FAILED(reach_uwp_check("full screen title bar",
+                               reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_TITLE_BAR, &bar))))
+    {
+        return;
+    }
+    const HRESULT bar_results[] = {
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SHOWN, 1, enabled ? 1 : 0),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_HIDDEN, 0),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_VISIBLE, enabled ? 0 : 1),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_BUTTONS, 0x37, enabled ? 0x25 : 0x17),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SYSTEM_MENU, enabled ? 0x60 : 1),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_DRAG, enabled ? 0 : 0xff),
+        reach_uwp_call(bar, REACH_UWP_TITLE_BAR_SET_SUPPRESSED, 0xff, 0)};
+    for (const HRESULT result : bar_results)
+    {
+        (void)reach_uwp_check("full screen title bar setup", result);
+    }
+    reach_uwp_release(&bar);
+}
+
+static void reach_uwp_push_full_screen(HWND window, int32_t enabled)
+{
+    void *batch = nullptr;
+    const UINT32 window_id = (UINT32)(uintptr_t)window;
+    const unsigned char value = enabled ? 1 : 0;
+    (void)reach_uwp_check(
+        "full screen batch",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_BEGIN_BOUNDS, window_id, 0, &batch));
+    (void)reach_uwp_check(
+        "full screen mode",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_FULL_SCREEN, window_id, value));
+    (void)reach_uwp_check(
+        "full screen left edge",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_ADJACENT_LEFT, window_id, value));
+    (void)reach_uwp_check(
+        "full screen right edge",
+        reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_ADJACENT_RIGHT, window_id, value));
+    if (batch != nullptr)
+    {
+        (void)reach_uwp_check("full screen commit", reach_uwp_call(batch, REACH_UWP_BOUNDS_COMMIT));
+        reach_uwp_release(&batch);
+    }
+}
+
+static void reach_uwp_set_full_screen(reach_uwp_app *app, int32_t enabled, int32_t layout_after)
+{
+    reach_uwp_set_full_screen_tracked(app->window, enabled);
+    if (app->full_screen == enabled)
+    {
+        return;
+    }
+    if (enabled)
+    {
+        app->restore_maximized = IsZoomed(app->frame_window) != 0 ? 1 : 0;
+        app->restore_placement = {};
+        app->restore_placement.length = sizeof(app->restore_placement);
+        (void)GetWindowPlacement(app->frame_window, &app->restore_placement);
+        (void)GetWindowRect(app->frame_window, &app->restore_rect);
+        const RECT monitor =
+            reach_uwp_monitor_area(MonitorFromWindow(app->frame_window, MONITOR_DEFAULTTONEAREST));
+        app->full_screen = 1;
+        reach_uwp_push_full_screen(app->window, 1);
+        reach_uwp_apply_full_screen_chrome(app, 1);
+        if (app->restore_maximized)
+        {
+            ShowWindow(app->frame_window, SW_SHOWNORMAL);
+        }
+        (void)SetWindowPos(app->frame_window, nullptr, monitor.left, monitor.top,
+                           monitor.right - monitor.left, monitor.bottom - monitor.top,
+                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+    else
+    {
+        app->full_screen = 0;
+        reach_uwp_push_full_screen(app->window, 0);
+        reach_uwp_apply_full_screen_chrome(app, 0);
+        if (app->restore_maximized &&
+            app->restore_placement.length == sizeof(app->restore_placement))
+        {
+            (void)SetWindowPlacement(app->frame_window, &app->restore_placement);
+            (void)SetWindowPos(app->frame_window, nullptr, 0, 0, 0, 0,
+                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                                   SWP_FRAMECHANGED);
+        }
+        else if (app->restore_rect.right > app->restore_rect.left &&
+                 app->restore_rect.bottom > app->restore_rect.top)
+        {
+            (void)SetWindowPos(app->frame_window, nullptr, app->restore_rect.left,
+                               app->restore_rect.top,
+                               app->restore_rect.right - app->restore_rect.left,
+                               app->restore_rect.bottom - app->restore_rect.top,
+                               SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+        else
+        {
+            reach_uwp_place_frame(app);
+        }
+        reach_uwp_apply_minimum_size(app);
+    }
+    if (layout_after && app->shown)
+    {
+        app->pushed = {};
+        reach_uwp_layout(app);
+    }
+}
+
+static void reach_uwp_on_window_full_screen(reach_uwp_full_screen_request *request)
+{
+    if (request == nullptr)
+    {
+        return;
+    }
+    const auto entry = reach_uwp_apps.find(request->window);
+    if (entry != reach_uwp_apps.end() && entry->second.shown)
+    {
+        reach_uwp_set_full_screen(&entry->second, request->enabled, 1);
+    }
+    else if (!IsWindow(request->window))
+    {
+        reach_uwp_set_full_screen_tracked(request->window, 0);
+    }
+    if (request->done != nullptr)
+    {
+        SetEvent(request->done);
+    }
+    reach_uwp_release_full_screen_request(request);
+}
+
 static void reach_uwp_destroy_frame(void **frame)
 {
     if (*frame != nullptr)
@@ -1503,6 +1804,7 @@ static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
     reach_uwp_destroy_frame(&app->frame);
     reach_uwp_release(&app->context);
     reach_uwp_wanted_min_sizes.erase(entry->first);
+    reach_uwp_set_full_screen_tracked(entry->first, 0);
     reach_uwp_apps.erase(entry);
 }
 
@@ -1596,6 +1898,11 @@ static int32_t reach_uwp_adopt_frame(void *frame)
         return 0;
     }
     app.shown = IsWindowVisible(app.frame_window) != 0;
+    app.full_screen = (GetWindowLongPtrW(app.frame_window, GWL_STYLE) & WS_CAPTION) == 0 ? 1 : 0;
+    if (app.full_screen)
+    {
+        reach_uwp_set_full_screen_tracked(app.window, 1);
+    }
     reach_uwp_find_context(&app);
     reach_uwp_watch_frame_process(app.frame_window);
     DWORD cloaked = 0;
@@ -1879,6 +2186,10 @@ static void reach_uwp_close(reach_uwp_app *app, int32_t closed_by)
     reach_uwp_remember_size(app);
     (void)reach_uwp_check("frame cloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 1));
+    if (app->full_screen)
+    {
+        reach_uwp_set_full_screen(app, 0, 0);
+    }
     reach_uwp_set_visible(app, 0);
     (void)reach_uwp_check("app close",
                           reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SET_CONSOLIDATED,
@@ -1940,6 +2251,14 @@ static void reach_uwp_on_frame_command(HWND frame_window, DWORD command)
     {
         ShowWindowAsync(frame_window, SW_RESTORE);
     }
+    else if (command == REACH_UWP_COMMAND_FULL_SCREEN)
+    {
+        reach_uwp_set_full_screen(app, 1, 1);
+    }
+    else if (command == REACH_UWP_COMMAND_EXIT_FULL_SCREEN)
+    {
+        reach_uwp_set_full_screen(app, 0, 1);
+    }
     else if (command == REACH_UWP_COMMAND_CLOSE)
     {
         reach_uwp_close(app, REACH_UWP_CLOSED_BY_USER);
@@ -1986,6 +2305,11 @@ static void reach_uwp_dispatch(const MSG *message)
     {
         reach_uwp_on_window_min_size(reinterpret_cast<HWND>(message->wParam),
                                      {LOWORD(message->lParam), HIWORD(message->lParam)});
+    }
+    else if (message->message == REACH_UWP_MESSAGE_WINDOW_FULL_SCREEN)
+    {
+        reach_uwp_on_window_full_screen(
+            reinterpret_cast<reach_uwp_full_screen_request *>(message->wParam));
     }
     else if (message->message == REACH_UWP_MESSAGE_REPAIR)
     {
