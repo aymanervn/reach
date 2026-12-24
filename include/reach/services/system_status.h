@@ -78,6 +78,10 @@ extern "C"
 
     reach_result reach_system_status_set_main_volume(reach_system_status *service, float level,
                                                      int32_t *in_out_muted);
+    reach_result reach_system_status_step_main_volume(reach_system_status *service, float step);
+    reach_result reach_system_status_toggle_main_muted(reach_system_status *service);
+    int32_t reach_system_status_take_key_volume(reach_system_status *service,
+                                                reach_audio_volume_state *out_state);
     reach_result reach_system_status_set_session_volume(reach_system_status *service,
                                                         const uint16_t *session_instance_id,
                                                         float level);

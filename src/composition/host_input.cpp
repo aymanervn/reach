@@ -1143,17 +1143,20 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_VOLUME_UP)
     {
-        return reach_host_step_main_volume(host, 0.02f);
+        (void)reach_system_status_step_main_volume(host->system_status, 0.02f);
+        return REACH_OK;
     }
 
     if (event->type == REACH_UI_EVENT_VOLUME_DOWN)
     {
-        return reach_host_step_main_volume(host, -0.02f);
+        (void)reach_system_status_step_main_volume(host->system_status, -0.02f);
+        return REACH_OK;
     }
 
     if (event->type == REACH_UI_EVENT_VOLUME_MUTE)
     {
-        return reach_host_toggle_main_volume_mute(host);
+        (void)reach_system_status_toggle_main_muted(host->system_status);
+        return REACH_OK;
     }
 
     int32_t consumed = 0;

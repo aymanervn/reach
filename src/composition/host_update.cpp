@@ -76,6 +76,7 @@ static void reach_host_process_system_status_requests(reach_host *host)
     {
         reach_system_status_refresh_system(host->system_status, system_flags);
     }
+    reach_host_show_key_volume(host);
     if (host->audio_volume_changed.exchange(0) != 0)
     {
         reach_system_status_refresh_audio(host->system_status);

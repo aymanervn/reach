@@ -45,65 +45,14 @@ reach_result reach_host_execute_media_action(reach_host *host, reach_now_playing
     return REACH_OK;
 }
 
-reach_result reach_host_step_main_volume(reach_host *host, float delta)
+void reach_host_show_key_volume(reach_host *host)
 {
-    if (host == nullptr || host->audio_volume.get_state == nullptr ||
-        host->audio_volume.set_level == nullptr)
-    {
-        return REACH_OK;
-    }
-
-    reach_audio_volume_state state = {};
-    if (host->audio_volume.get_state(host->audio_volume.userdata, &state) != REACH_OK)
-    {
-        return REACH_ERROR;
-    }
-
-    float level = reach_clamp01(state.level + delta);
-    reach_result result = host->audio_volume.set_level(host->audio_volume.userdata, level);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
     reach_feature_notification notification = {};
     notification.kind = REACH_FEATURE_NOTIFICATION_MAIN_VOLUME;
-    notification.volume = state;
-    notification.volume.level = level;
-    reach_host_notify_registered_features(host, &notification);
-
-    return REACH_OK;
-}
-
-reach_result reach_host_toggle_main_volume_mute(reach_host *host)
-{
-    if (host == nullptr || host->audio_volume.get_state == nullptr ||
-        host->audio_volume.set_muted == nullptr)
+    if (reach_system_status_take_key_volume(host->system_status, &notification.volume))
     {
-        return REACH_OK;
+        reach_host_notify_registered_features(host, &notification);
     }
-
-    reach_audio_volume_state state = {};
-    if (host->audio_volume.get_state(host->audio_volume.userdata, &state) != REACH_OK)
-    {
-        return REACH_ERROR;
-    }
-
-    int32_t muted = state.muted ? 0 : 1;
-    reach_result result = host->audio_volume.set_muted(host->audio_volume.userdata, muted);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-
-    reach_feature_notification notification = {};
-    notification.kind = REACH_FEATURE_NOTIFICATION_MAIN_VOLUME;
-    notification.volume = state;
-    notification.volume.level = reach_clamp01(state.level);
-    notification.volume.muted = muted;
-    reach_host_notify_registered_features(host, &notification);
-
-    return REACH_OK;
 }
 
 reach_result reach_host_snap_foreground_window(reach_host *host, reach_snap_side side)
