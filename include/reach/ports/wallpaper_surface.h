@@ -6,7 +6,6 @@
 
 #include "reach/core/geometry.h"
 #include "reach/core/window_id.h"
-#include "reach/support/layout.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus

@@ -19,7 +19,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/search.h"
 #include "reach/services/window_layout.h"
-#include "reach/support/layout.h"
+#include "reach/core/geometry.h"
 #include "reach/support/search_types.h"
 
 #ifdef __cplusplus

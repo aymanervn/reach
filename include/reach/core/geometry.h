@@ -93,6 +93,54 @@ extern "C"
         return fmaxf(minimum, outer_radius - gap);
     }
 
+    typedef struct reach_rect_i32
+    {
+        int32_t left;
+        int32_t top;
+        int32_t right;
+        int32_t bottom;
+    } reach_rect_i32;
+
+    static inline int32_t reach_rect_i32_equal(reach_rect_i32 left, reach_rect_i32 right)
+    {
+        return left.left == right.left && left.top == right.top && left.right == right.right &&
+               left.bottom == right.bottom;
+    }
+
+    static inline int32_t reach_rect_i32_width(reach_rect_i32 rect)
+    {
+        return rect.right - rect.left;
+    }
+
+    static inline int32_t reach_rect_i32_height(reach_rect_i32 rect)
+    {
+        return rect.bottom - rect.top;
+    }
+
+    static inline int32_t reach_rect_i32_empty(reach_rect_i32 rect)
+    {
+        return rect.right <= rect.left || rect.bottom <= rect.top;
+    }
+
+    static inline int32_t reach_near_i32(int32_t a, int32_t b, int32_t tolerance)
+    {
+        int32_t delta = a < b ? b - a : a - b;
+        return delta <= tolerance;
+    }
+
+    static inline int32_t reach_rect_i32_near(reach_rect_i32 a, reach_rect_i32 b, int32_t tolerance)
+    {
+        return reach_near_i32(a.left, b.left, tolerance) &&
+               reach_near_i32(a.top, b.top, tolerance) &&
+               reach_near_i32(a.right, b.right, tolerance) &&
+               reach_near_i32(a.bottom, b.bottom, tolerance);
+    }
+
+    static inline int32_t reach_rect_i32_contains(reach_rect_i32 rect, int32_t x, int32_t y)
+    {
+        return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+    }
+
 #ifdef __cplusplus
 }
 #endif

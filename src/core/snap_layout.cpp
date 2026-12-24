@@ -1,43 +1,9 @@
-#include "reach/support/layout.h"
+#include "reach/core/snap_layout.h"
 
 #include <math.h>
 
 static const float REACH_SNAP_TWO_THIRDS = 2.0f / 3.0f;
 static const float REACH_SNAP_ONE_THIRD = 1.0f / 3.0f;
-
-int32_t reach_rect_i32_width(reach_rect_i32 rect)
-{
-    return rect.right - rect.left;
-}
-
-int32_t reach_rect_i32_height(reach_rect_i32 rect)
-{
-    return rect.bottom - rect.top;
-}
-
-int32_t reach_rect_i32_empty(reach_rect_i32 rect)
-{
-    return rect.right <= rect.left || rect.bottom <= rect.top;
-}
-
-static int32_t reach_layout_near(int32_t a, int32_t b, int32_t tolerance)
-{
-    int32_t delta = a < b ? b - a : a - b;
-    return delta <= tolerance;
-}
-
-int32_t reach_rect_i32_near(reach_rect_i32 a, reach_rect_i32 b, int32_t tolerance)
-{
-    return reach_layout_near(a.left, b.left, tolerance) &&
-           reach_layout_near(a.top, b.top, tolerance) &&
-           reach_layout_near(a.right, b.right, tolerance) &&
-           reach_layout_near(a.bottom, b.bottom, tolerance);
-}
-
-int32_t reach_rect_i32_contains(reach_rect_i32 rect, int32_t x, int32_t y)
-{
-    return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
-}
 
 static reach_snap_track reach_snap_track_make(float end, uint32_t cell_count)
 {

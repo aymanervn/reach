@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 
-#include "reach/support/layout.h"
 #include "reach/core/geometry.h"
 #include "reach/core/pinned_app.h"
 #include "reach/core/process_id.h"

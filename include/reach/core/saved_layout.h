@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "reach/core/application.h"
-#include "reach/support/layout.h"
+#include "reach/core/snap_layout.h"
 
 #ifdef __cplusplus
 extern "C"

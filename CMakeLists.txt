@@ -97,7 +97,6 @@ add_library(reach_support STATIC
     src/support/motion.cpp
     src/support/motion_clock.cpp
     src/support/workload.cpp
-    src/support/layout.cpp
     src/support/search_ranking.cpp
     src/support/search_catalog.cpp
 )
@@ -170,6 +169,7 @@ add_library(reach_core STATIC
     src/core/frame_clock.c
     src/core/render_commands.c
     src/core/render_stretch.c
+    src/core/snap_layout.cpp
     src/core/startup_apps.c
     src/core/theme.c
     src/core/wifi.c

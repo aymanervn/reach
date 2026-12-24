@@ -12,7 +12,7 @@
 #include "reach/services/app_control.h"
 #include "reach/services/config.h"
 #include "reach/services/window_tracking.h"
-#include "reach/support/layout.h"
+#include "reach/core/snap_layout.h"
 
 #ifdef __cplusplus
 extern "C"

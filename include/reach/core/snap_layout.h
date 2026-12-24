@@ -1,6 +1,7 @@
-#ifndef REACH_LAYOUT_H
-#define REACH_LAYOUT_H
+#ifndef REACH_CORE_SNAP_LAYOUT_H
+#define REACH_CORE_SNAP_LAYOUT_H
 
+#include "reach/core/geometry.h"
 #include "reach/support/util.h"
 
 #include <stddef.h>
@@ -10,20 +11,6 @@
 extern "C"
 {
 #endif
-
-    typedef struct reach_rect_i32
-    {
-        int32_t left;
-        int32_t top;
-        int32_t right;
-        int32_t bottom;
-    } reach_rect_i32;
-
-    static inline int32_t reach_rect_i32_equal(reach_rect_i32 left, reach_rect_i32 right)
-    {
-        return left.left == right.left && left.top == right.top && left.right == right.right &&
-               left.bottom == right.bottom;
-    }
 
 #define REACH_SNAP_LAYOUT_MAX_TRACKS 4
 #define REACH_SNAP_LAYOUT_MAX_CELLS 4
@@ -79,12 +66,6 @@ extern "C"
         int32_t start;
         int32_t end;
     } reach_snap_edge_geometry;
-
-    int32_t reach_rect_i32_width(reach_rect_i32 rect);
-    int32_t reach_rect_i32_height(reach_rect_i32 rect);
-    int32_t reach_rect_i32_empty(reach_rect_i32 rect);
-    int32_t reach_rect_i32_near(reach_rect_i32 a, reach_rect_i32 b, int32_t tolerance);
-    int32_t reach_rect_i32_contains(reach_rect_i32 rect, int32_t x, int32_t y);
 
     reach_result reach_snap_layout_preset(reach_snap_preset preset, int32_t portrait,
                                           reach_snap_layout *out_layout);

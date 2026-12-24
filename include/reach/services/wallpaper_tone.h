@@ -4,7 +4,6 @@
 #include "reach/core/geometry.h"
 #include "reach/core/wallpaper_luminance.h"
 #include "reach/ports/wallpaper_luminance.h"
-#include "reach/support/layout.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
