@@ -61,7 +61,6 @@ Open items only.
 - Numeric surface IDs remain: composition indexes state by `reach_surface_id` (`host->surface_participants[id]` in `host_surface_frames.cpp`) instead of `reach_surface_key_for<T>()` alone.
 - Dock and Launcher internals live in `core`.
 - Clipboard owns a port directly; there is no clipboard service.
-- Open With and the window snap fill panel are exempt from the dismiss-guard check (`test_every_popup_names_the_control_that_holds_it_open`), like Context Menu and Window Preview; a generic definition field for surfaces without an owning control would replace the exemptions.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.
 - Idle Watch rechecks every 30 s, but only while a due timer waits for an app that keeps the PC awake (`REACH_IDLE_WATCH_RECHECK_MILLISECONDS` in `idle_watch.cpp`): Windows has no known event for that, so it needs the maintainer's approval as a polling exception.
 - On the UI thread: power commands and the clipboard lock during capture.

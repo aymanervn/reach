@@ -267,6 +267,7 @@ typedef struct reach_surface_spec
     const reach_surface_key *dismiss_guard_surface;
     uint32_t dismiss_guard_slot;
     int32_t dismiss_guard_any_control;
+    int32_t opens_without_control;
     const reach_surface_key *opening_origin;
     reach_surface_edge_reveal_spec edge_reveal;
     reach_surface_bar_reveal_spec bar_reveal;

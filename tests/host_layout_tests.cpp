@@ -990,10 +990,7 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
             continue;
         }
         int32_t declares_guard = runtime.links->dismiss_guard_surface < host->surface_count;
-        if (definition->key == &reach_surface_key_for<reach_context_menu>() ||
-            definition->key == &reach_surface_key_for<reach_open_with>() ||
-            definition->key == &reach_surface_key_for<reach_window_preview>() ||
-            definition->key == &reach_surface_key_for<reach_window_snap_fill>())
+        if (spec->opens_without_control)
         {
             continue;
         }
