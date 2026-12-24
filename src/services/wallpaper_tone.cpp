@@ -153,9 +153,8 @@ static void reach_wallpaper_tone_commit_sync(reach_wallpaper_tone_service *servi
     }
 }
 
-static void reach_wallpaper_tone_on_luminance(void *user,
-                                              const reach_wallpaper_luminance_sample *samples,
-                                              size_t count)
+static void reach_wallpaper_tone_luminance_on_worker(
+    void *user, const reach_wallpaper_luminance_sample *samples, size_t count)
 {
     reach_wallpaper_tone_service *service = static_cast<reach_wallpaper_tone_service *>(user);
     if (service == nullptr || samples == nullptr || count == 0)
@@ -215,7 +214,7 @@ reach_wallpaper_tone_service_create(reach_wallpaper_luminance_port port,
     service->next_target_id = 1;
     if (service->port.ops.set_callback != nullptr)
     {
-        service->port.ops.set_callback(service->port.impl, reach_wallpaper_tone_on_luminance,
+        service->port.ops.set_callback(service->port.impl, reach_wallpaper_tone_luminance_on_worker,
                                        service);
     }
     *out_service = service;

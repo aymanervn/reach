@@ -35,12 +35,12 @@ extern "C"
         float luminance;
     } reach_wallpaper_luminance_sample;
 
-    typedef void (*reach_wallpaper_luminance_callback)(
+    typedef void (*reach_wallpaper_luminance_on_worker)(
         void *user, const reach_wallpaper_luminance_sample *samples, size_t count);
 
     typedef struct reach_wallpaper_luminance_ops
     {
-        void (*set_callback)(void *impl, reach_wallpaper_luminance_callback callback, void *user);
+        void (*set_callback)(void *impl, reach_wallpaper_luminance_on_worker callback, void *user);
         void (*set_targets)(void *impl, const reach_wallpaper_target *targets, size_t count);
         void (*set_enabled)(void *impl, int32_t enabled);
         void (*request_measure)(void *impl, uint32_t delay_ms);

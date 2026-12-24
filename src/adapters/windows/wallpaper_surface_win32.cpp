@@ -112,7 +112,7 @@ struct reach_wallpaper_surface
     int32_t render_stop_requested;
     uint32_t last_render_generation;
     std::mutex frame_callback_mutex;
-    reach_wallpaper_frame_callback frame_callback;
+    reach_wallpaper_frame_on_worker frame_callback;
     void *frame_callback_user;
 };
 
@@ -1822,7 +1822,7 @@ static void reach_wallpaper_surface_recover_device(reach_wallpaper_surface *surf
 }
 
 static void reach_wallpaper_surface_set_frame_callback(reach_wallpaper_surface *surface,
-                                                       reach_wallpaper_frame_callback callback,
+                                                       reach_wallpaper_frame_on_worker callback,
                                                        void *user)
 {
     if (surface == nullptr)

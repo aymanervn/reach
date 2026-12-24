@@ -25,7 +25,7 @@ extern "C"
         int32_t hdr;
     } reach_wallpaper_frame;
 
-    typedef void (*reach_wallpaper_frame_callback)(void *user, const reach_wallpaper_frame *frame);
+    typedef void (*reach_wallpaper_frame_on_worker)(void *user, const reach_wallpaper_frame *frame);
 
     typedef struct reach_wallpaper_surface_ops
     {
@@ -40,7 +40,7 @@ extern "C"
         reach_result (*clear)(reach_wallpaper_surface *surface);
         reach_window_id (*desktop_window)(const reach_wallpaper_surface *surface);
         void (*set_frame_callback)(reach_wallpaper_surface *surface,
-                                   reach_wallpaper_frame_callback callback, void *user);
+                                   reach_wallpaper_frame_on_worker callback, void *user);
         void (*recover_device)(reach_wallpaper_surface *surface);
         void (*destroy)(reach_wallpaper_surface *surface);
     } reach_wallpaper_surface_ops;

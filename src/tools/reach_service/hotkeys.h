@@ -16,5 +16,6 @@ struct reach_helper_hotkey_callbacks
 void reach_helper_hotkeys_configure(const reach_helper_hotkey_callbacks *callbacks);
 reach_result reach_helper_start_hotkeys(void);
 void reach_helper_stop_hotkeys(void);
+int32_t reach_helper_on_hotkey_thread(void);
 
 #endif

@@ -541,6 +541,11 @@ static LRESULT CALLBACK reach_helper_keyboard_proc(int code, WPARAM wparam, LPAR
     return reach_helper_pass_key_event(code, wparam, lparam);
 }
 
+int32_t reach_helper_on_hotkey_thread(void)
+{
+    return g_hotkeys.thread_id == GetCurrentThreadId();
+}
+
 static DWORD WINAPI reach_helper_hotkey_thread(void *param)
 {
     (void)param;

@@ -1,5 +1,7 @@
 #include "touchpad.h"
 
+#include "hotkeys.h"
+
 #include "../../adapters/windows/touchpad_reports_win32.h"
 #include "touchpad_swipe.h"
 
@@ -66,6 +68,7 @@ static LRESULT CALLBACK reach_helper_touchpad_window_proc(HWND hwnd, UINT messag
 
 void reach_helper_touchpad_start(void)
 {
+    REACH_ASSERT(reach_helper_on_hotkey_thread());
     if (g_touchpad.window != nullptr)
     {
         return;
@@ -105,6 +108,7 @@ void reach_helper_touchpad_start(void)
 
 void reach_helper_touchpad_stop(void)
 {
+    REACH_ASSERT(reach_helper_on_hotkey_thread());
     reach_helper_touchpad_cancel_switch();
     if (g_touchpad.window != nullptr)
     {

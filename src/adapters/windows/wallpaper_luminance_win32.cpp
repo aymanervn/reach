@@ -82,7 +82,7 @@ struct reach_wallpaper_luminance_impl
     int32_t pending_on_show;
     int32_t visibility_check_pending;
     int32_t reset_black_retries;
-    reach_wallpaper_luminance_callback callback;
+    reach_wallpaper_luminance_on_worker callback;
     void *callback_user;
     std::vector<reach_wallpaper_monitor_rows> cached_monitors;
 };
@@ -1369,7 +1369,7 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
         for (;;)
         {
             std::vector<reach_wallpaper_target> active_targets;
-            reach_wallpaper_luminance_callback callback = nullptr;
+            reach_wallpaper_luminance_on_worker callback = nullptr;
             void *callback_user = nullptr;
             int32_t should_measure = 0;
             int32_t should_check_visibility = 0;
@@ -1744,7 +1744,7 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
 }
 
 static void reach_wallpaper_luminance_set_callback(void *raw,
-                                                   reach_wallpaper_luminance_callback callback,
+                                                   reach_wallpaper_luminance_on_worker callback,
                                                    void *user)
 {
     reach_wallpaper_luminance_impl *impl = static_cast<reach_wallpaper_luminance_impl *>(raw);
@@ -1852,7 +1852,7 @@ static void reach_wallpaper_luminance_on_wallpaper_frame(void *raw, reach_rect_i
     }
 
     int32_t enabled = 0;
-    reach_wallpaper_luminance_callback callback = nullptr;
+    reach_wallpaper_luminance_on_worker callback = nullptr;
     void *callback_user = nullptr;
     std::vector<std::pair<reach_wallpaper_target, float>> candidates;
     {
