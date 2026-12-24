@@ -330,6 +330,7 @@ static void reach_drag_hold_below_limit(const RECT *frame, POINT pointer)
 
 static void reach_drag_publish(void)
 {
+    g_drag.record.pointer_top = g_drag.clipped ? g_drag.clip.top : LONG_MIN;
     if (g_drag.relevant)
     {
         g_callbacks.publish(&g_drag.record);

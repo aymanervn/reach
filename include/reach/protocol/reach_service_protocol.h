@@ -138,7 +138,7 @@ struct reach_service_window_manipulation
     int32_t start_height;
     int32_t minimum_width;
     int32_t minimum_height;
-    uint32_t reserved;
+    int32_t pointer_top;
 };
 
 struct reach_service_request

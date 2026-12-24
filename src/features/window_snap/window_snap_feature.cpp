@@ -294,6 +294,10 @@ static void reach_window_snap_follow_pointer(reach_window_snap *snap,
         reach_window_snap_picker_open(snap, monitor);
         reach_window_snap_request_redraw(out);
     }
+    if (reach_window_snap_picker_make_reachable(snap, drag->last.pointer_top))
+    {
+        reach_window_snap_request_redraw(out);
+    }
     const int32_t reached = reach_window_snap_picker_reached(snap, monitor, pointer);
     drag->left_handle |= !reached;
     if (reach_window_snap_picker_expand(snap, reached && drag->left_handle))

@@ -19,6 +19,7 @@ static const float REACH_WINDOW_SNAP_PICKER_GLYPH_RADIUS = 2.0f;
 static const float REACH_WINDOW_SNAP_PICKER_GLYPH_CELLS[] = {7.0f, 14.0f, 7.0f};
 static const float REACH_WINDOW_SNAP_PICKER_REACH = 20.0f;
 static const float REACH_WINDOW_SNAP_PICKER_REACH_BELOW = 36.0f;
+static const float REACH_WINDOW_SNAP_PICKER_POINTER_ROOM = 8.0f;
 static const int32_t REACH_WINDOW_SNAP_PICKER_UNIT = 10000;
 
 enum
@@ -87,7 +88,7 @@ static reach_rect_f32 reach_window_snap_picker_frame(const reach_window_snap_pic
 {
     if (expanded)
     {
-        return {0.0f, 0.0f, picker->bounds.width, picker->bounds.height};
+        return {0.0f, picker->drop, picker->bounds.width, picker->bounds.height - picker->drop};
     }
     const float width = roundf(REACH_WINDOW_SNAP_PICKER_HANDLE_WIDTH * picker->scale);
     const float height = roundf(REACH_WINDOW_SNAP_PICKER_HANDLE_HEIGHT * picker->scale);
@@ -102,8 +103,9 @@ int32_t reach_window_snap_picker_reached(const reach_window_snap *snap,
     const float reach = roundf(REACH_WINDOW_SNAP_PICKER_REACH * picker->scale);
     const float left = picker->bounds.x + frame.x - reach;
     const float top = (float)monitor->bounds.top;
-    const float bottom = picker->bounds.y + frame.height +
-                         roundf(REACH_WINDOW_SNAP_PICKER_REACH_BELOW * picker->scale);
+    const float bottom = fmaxf(picker->bounds.y + frame.y + frame.height +
+                                   roundf(REACH_WINDOW_SNAP_PICKER_REACH_BELOW * picker->scale),
+                               (float)picker->pointer_top + reach);
     return picker->monitor == monitor->id &&
            reach_rect_contains({left, top, frame.width + reach * 2.0f, bottom - top},
                                (float)pointer.x, (float)pointer.y);
@@ -119,6 +121,26 @@ int32_t reach_window_snap_picker_expand(reach_window_snap *snap, int32_t expande
     picker->expanded = expanded;
     reach_window_snap_rect_animate(&picker->frame, reach_window_snap_picker_frame(picker, expanded),
                                    REACH_MOTION_PRESET_SMOOTH, reach_motion_now_seconds());
+    return 1;
+}
+
+int32_t reach_window_snap_picker_make_reachable(reach_window_snap *snap, int32_t pointer_top)
+{
+    reach_window_snap_picker *picker = &snap->picker;
+    if (picker->expanded || picker->pointer_top == pointer_top)
+    {
+        return 0;
+    }
+    picker->pointer_top = pointer_top;
+    const float items = picker->bounds.y + reach_window_snap_picker_inset(picker->scale);
+    const float room = roundf(REACH_WINDOW_SNAP_PICKER_POINTER_ROOM * picker->scale);
+    const float drop = fmaxf(0.0f, (float)pointer_top + room - items);
+    if (drop == picker->drop)
+    {
+        return 0;
+    }
+    picker->bounds.height += drop - picker->drop;
+    picker->drop = drop;
     return 1;
 }
 
@@ -139,6 +161,8 @@ void reach_window_snap_picker_open(reach_window_snap *snap, const reach_monitor_
     }
     picker->monitor = monitor->id;
     picker->scale = scale;
+    picker->drop = 0.0f;
+    picker->pointer_top = INT32_MIN;
     picker->bounds.width = (float)REACH_WINDOW_SNAP_PICKER_COLUMNS * size.x +
                            (float)(REACH_WINDOW_SNAP_PICKER_COLUMNS - 1) * gap + inset * 2.0f;
     picker->bounds.height = (float)REACH_WINDOW_SNAP_PICKER_ROWS * size.y +
@@ -222,7 +246,7 @@ int32_t reach_window_snap_picker_hit(const reach_window_snap *snap, reach_point_
     const float gap = roundf(REACH_WINDOW_SNAP_PICKER_GAP * picker->scale);
     const float inset = reach_window_snap_picker_inset(picker->scale);
     const float x = (float)pointer.x - picker->bounds.x - inset;
-    const float y = (float)pointer.y - picker->bounds.y - inset;
+    const float y = (float)pointer.y - picker->bounds.y - picker->drop - inset;
     const int32_t column =
         reach_window_snap_picker_nearest(x, size.x, gap, REACH_WINDOW_SNAP_PICKER_COLUMNS);
     const int32_t row =
@@ -340,7 +364,11 @@ static reach_result reach_window_snap_picker_glyph_render(const reach_window_sna
     glyph.id = REACH_WINDOW_SNAP_PICKER_GROUP_GLYPH;
     glyph.bounds = {0.0f, 0.0f, width, height};
     reach_motion_set(&glyph.x, roundf((picker->bounds.width - width) * 0.5f));
-    glyph.y = reach_motion_affine(&picker->frame.height, 0.5f, -height * 0.5f);
+    if (reach_motion_combine(&picker->frame.height, 0.5f, &picker->frame.y, 1.0f, -height * 0.5f,
+                             &glyph.y) != REACH_OK)
+    {
+        glyph.y = reach_motion_affine(&picker->frame.height, 0.5f, -height * 0.5f);
+    }
     glyph.opacity = reach_window_snap_picker_fade(picker, 0.25f, 0.0f);
     reach_result result = reach_render_command_buffer_begin_group(out, &glyph);
     float x = 0.0f;
@@ -382,12 +410,13 @@ reach_window_snap_picker_append_render_commands(reach_window_snap *snap,
     }
     reach_render_group menu = {};
     menu.id = REACH_WINDOW_SNAP_PICKER_GROUP_CONTENT;
-    menu.bounds = {0.0f, 0.0f, ceilf(picker->bounds.width), ceilf(picker->bounds.height)};
+    const float items_height = picker->bounds.height - picker->drop;
+    menu.bounds = {0.0f, 0.0f, ceilf(picker->bounds.width), ceilf(items_height)};
     menu.opacity = reach_window_snap_picker_fade(picker, 0.25f, 0.75f);
     menu.x = picker->frame.x;
     menu.y = picker->frame.y;
     menu.scale = reach_motion_affine(&picker->frame.width, 1.0f / picker->bounds.width, 0.0f);
-    menu.scale_y = reach_motion_affine(&picker->frame.height, 1.0f / picker->bounds.height, 0.0f);
+    menu.scale_y = reach_motion_affine(&picker->frame.height, 1.0f / items_height, 0.0f);
     if (result == REACH_OK)
     {
         result = reach_render_command_buffer_begin_group(out, &menu);

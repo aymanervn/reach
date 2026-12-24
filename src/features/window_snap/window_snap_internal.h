@@ -51,6 +51,8 @@ struct reach_window_snap_picker
     int32_t pill_layout;
     reach_rect_motion frame;
     int32_t expanded;
+    float drop;
+    int32_t pointer_top;
 };
 
 struct reach_window_snap_pane
@@ -249,6 +251,7 @@ int32_t reach_window_snap_picker_reached(const reach_window_snap *snap,
                                          const reach_monitor_info *monitor,
                                          reach_point_i32 pointer);
 int32_t reach_window_snap_picker_expand(reach_window_snap *snap, int32_t expanded);
+int32_t reach_window_snap_picker_make_reachable(reach_window_snap *snap, int32_t pointer_top);
 void reach_window_snap_picker_close(reach_window_snap *snap);
 int32_t reach_window_snap_picker_hit(const reach_window_snap *snap, reach_point_i32 pointer,
                                      reach_snap_target *out_target, int32_t *out_layout);

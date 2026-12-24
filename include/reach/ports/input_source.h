@@ -34,6 +34,7 @@ extern "C"
         reach_rect_f32 start_frame;
         int32_t minimum_width;
         int32_t minimum_height;
+        int32_t pointer_top;
     } reach_window_manipulation;
 
     typedef void (*reach_input_event_callback)(void *user, const reach_ui_event *event);

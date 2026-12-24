@@ -739,6 +739,7 @@ static reach_result reach_input_get_window_manipulation(reach_input_source *sour
                                      (float)shared.start_width, (float)shared.start_height};
     out_manipulation->minimum_width = shared.minimum_width;
     out_manipulation->minimum_height = shared.minimum_height;
+    out_manipulation->pointer_top = shared.pointer_top;
     return result;
 }
 
