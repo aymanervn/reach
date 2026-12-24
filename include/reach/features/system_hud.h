@@ -4,6 +4,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/audio_volume.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/text_measure.h"
@@ -97,6 +98,9 @@ extern "C"
     reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud,
                                                          const reach_system_hud_render_context *ctx,
                                                          reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_system_hud_control_ops(void);
+    const reach_feature_surface_ops *reach_system_hud_surface_ops(void);
 
 #ifdef __cplusplus
 }

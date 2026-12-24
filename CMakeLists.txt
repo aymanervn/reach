@@ -209,13 +209,16 @@ add_library(reach_features STATIC
     src/features/common/text_edit/text_edit.cpp
     src/features/common/ui_controls/ui_controls.cpp
     src/features/common/wifi_session/wifi_session.cpp
+    src/features/battery/battery_contract.cpp
     src/features/battery/battery_feature.cpp
     src/features/battery/battery_interaction.cpp
     src/features/battery/battery_render.cpp
+    src/features/clipboard/clipboard_contract.cpp
     src/features/clipboard/clipboard_feature.cpp
     src/features/clipboard/clipboard_interaction.cpp
     src/features/clipboard/clipboard_model.cpp
     src/features/clipboard/clipboard_render.cpp
+    src/features/context_menu/context_menu_contract.cpp
     src/features/context_menu/context_menu_feature.cpp
     src/features/context_menu/context_menu_interaction.cpp
     src/features/context_menu/context_menu_render.cpp
@@ -223,12 +226,14 @@ add_library(reach_features STATIC
     src/features/context_menu/window_preview_animation.cpp
     src/features/context_menu/window_preview_render.cpp
     src/features/common/window_preview/window_preview_layout.cpp
+    src/features/dock/dock_contract.cpp
     src/features/dock/dock_attention.cpp
     src/features/dock/dock_feature.cpp
     src/features/dock/dock_interaction.cpp
     src/features/dock/dock_layout.cpp
     src/features/dock/dock_model.cpp
     src/features/dock/dock_render.cpp
+    src/features/launcher/launcher_contract.cpp
     src/features/launcher/launcher_feature.cpp
     src/features/launcher/launcher_interaction.cpp
     src/features/launcher/launcher_layout.cpp
@@ -236,35 +241,45 @@ add_library(reach_features STATIC
     src/features/launcher/launcher_state.cpp
     src/features/common/presentation/presentation_animation.cpp
     src/features/common/popup/popup_render.cpp
+    src/features/open_with/open_with_contract.cpp
     src/features/open_with/open_with_feature.cpp
     src/features/open_with/open_with_render.cpp
+    src/features/quick_settings/quick_settings_contract.cpp
     src/features/quick_settings/quick_settings_feature.cpp
     src/features/quick_settings/quick_settings_interaction.cpp
     src/features/quick_settings/quick_settings_render.cpp
+    src/features/window_snap/window_snap_contract.cpp
     src/features/window_snap/window_snap_edges.cpp
     src/features/window_snap/window_snap_feature.cpp
     src/features/window_snap/window_snap_fill.cpp
     src/features/window_snap/window_snap_glass.cpp
     src/features/window_snap/window_snap_landing.cpp
     src/features/window_snap/window_snap_picker.cpp
+    src/features/stage/stage_contract.cpp
     src/features/stage/stage_feature.cpp
     src/features/stage/stage_interaction.cpp
     src/features/stage/stage_layout.cpp
     src/features/stage/stage_render.cpp
     src/features/stage/stage_motion.cpp
+    src/features/system_hud/system_hud_contract.cpp
     src/features/system_hud/system_hud_feature.cpp
     src/features/system_hud/system_hud_render.cpp
+    src/features/workspace_slide/workspace_slide_contract.cpp
     src/features/workspace_slide/workspace_slide_feature.cpp
+    src/features/screenshot/screenshot_contract.cpp
     src/features/screenshot/screenshot_feature.cpp
     src/features/screenshot/screenshot_render.cpp
+    src/features/top_bar/top_bar_contract.cpp
     src/features/top_bar/top_bar_feature.cpp
     src/features/top_bar/top_bar_now_playing.cpp
     src/features/top_bar/top_bar_window_push.cpp
     src/features/top_bar/top_bar_interaction.cpp
     src/features/top_bar/top_bar_render.cpp
     src/features/top_bar/top_bar_tray.cpp
+    src/features/switcher/switcher_contract.cpp
     src/features/switcher/switcher_feature.cpp
     src/features/switcher/switcher_render.cpp
+    src/features/widgets/widgets_contract.cpp
     src/features/widgets/widgets_feature.cpp
 )
 

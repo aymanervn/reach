@@ -9,6 +9,7 @@
 #include "reach/core/ui_events.h"
 #include "reach/core/display_environment.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/screen_capture.h"
 #include "reach/support/util.h"
@@ -56,6 +57,9 @@ extern "C"
     uint64_t reach_screenshot_image_at(const reach_screenshot *screenshot, size_t index);
     void reach_screenshot_release_image(reach_screenshot *screenshot, uint64_t image_id);
     void reach_screenshot_forget_images(reach_screenshot *screenshot);
+
+    const reach_feature_control_ops *reach_screenshot_control_ops(void);
+    const reach_feature_surface_ops *reach_screenshot_surface_ops(void);
 
 #ifdef __cplusplus
 }

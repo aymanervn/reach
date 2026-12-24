@@ -10,6 +10,7 @@
 #include "reach/features/common/scroll_view.h"
 #include "reach/features/common/text_edit.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/audio_volume.h"
 #include "reach/ports/power_session.h"
 #include "reach/ports/system_controls.h"
@@ -379,6 +380,9 @@ extern "C"
                                               reach_feature_tick_result *out);
     size_t reach_quick_settings_take_retired_render_icons(reach_quick_settings *quick_settings,
                                                           uint64_t *out_ids, size_t cap);
+
+    const reach_feature_control_ops *reach_quick_settings_control_ops(void);
+    const reach_feature_surface_ops *reach_quick_settings_surface_ops(void);
 
 #ifdef __cplusplus
 }

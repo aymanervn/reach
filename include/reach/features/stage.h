@@ -15,6 +15,7 @@
 #include "reach/ports/text_measure.h"
 #include "reach/core/ui_events.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -160,6 +161,9 @@ extern "C"
     reach_result reach_stage_append_render_commands(reach_stage *stage,
                                                     const reach_stage_render_context *ctx,
                                                     reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_stage_control_ops(void);
+    const reach_feature_surface_ops *reach_stage_surface_ops(void);
 
 #ifdef __cplusplus
 }

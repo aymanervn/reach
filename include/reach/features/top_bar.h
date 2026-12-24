@@ -13,6 +13,7 @@
 #include "reach/features/common/draggable.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/features/common/popup.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/app_control.h"
@@ -278,6 +279,13 @@ extern "C"
     reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                                                       const reach_top_bar_render_context *ctx,
                                                       reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_top_bar_control_ops(void);
+    const reach_feature_control_ops *reach_top_bar_tray_control_ops(void);
+    const reach_feature_surface_ops *reach_top_bar_surface_ops(void);
+    int32_t reach_top_bar_resolve_anchor(const void *capsule, uint32_t slot, size_t index,
+                                         uint64_t identity, reach_feature_anchor *out);
+    const reach_feature_surface_ops *reach_top_bar_tray_surface_ops(void);
 
 #ifdef __cplusplus
 }

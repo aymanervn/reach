@@ -6,6 +6,7 @@
 
 #include "reach/core/render_commands.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/window_tracking.h"
 #include "reach/core/theme.h"
@@ -74,6 +75,9 @@ extern "C"
     reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
                                                        const reach_switcher_render_context *ctx,
                                                        reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_switcher_control_ops(void);
+    const reach_feature_surface_ops *reach_switcher_surface_ops(void);
 
 #ifdef __cplusplus
 }

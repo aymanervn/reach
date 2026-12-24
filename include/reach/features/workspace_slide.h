@@ -5,6 +5,7 @@
 #include "reach/core/display_environment.h"
 #include "reach/core/workspace_id.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/window_tracking.h"
 
@@ -46,6 +47,9 @@ extern "C"
     reach_result reach_workspace_slide_append_render_commands(reach_workspace_slide *slide,
                                                               reach_rect_f32 bounds,
                                                               reach_render_command_buffer *out);
+
+    const reach_feature_control_ops *reach_workspace_slide_control_ops(void);
+    const reach_feature_surface_ops *reach_workspace_slide_surface_ops(void);
 
 #ifdef __cplusplus
 }

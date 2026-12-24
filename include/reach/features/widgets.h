@@ -5,6 +5,7 @@
 #include "reach/core/config.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/clock.h"
 #include "reach/services/icon_service.h"
@@ -64,6 +65,9 @@ extern "C"
                                               const reach_theme *theme, float dpi_scale,
                                               const reach_text_measure_port *text_measure,
                                               reach_render_command_buffer *commands);
+
+    const reach_feature_control_ops *reach_widgets_control_ops(void);
+    const reach_feature_surface_ops *reach_widgets_desktop_surface_ops(void);
 
 #ifdef __cplusplus
 }

@@ -16,6 +16,7 @@
 #include "reach/features/common/layout_input.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/recycle_bin.h"
 #include "reach/services/window_tracking.h"
@@ -352,6 +353,11 @@ extern "C"
 
     uint32_t reach_dock_order_key_at(reach_dock *dock, size_t index);
     void reach_dock_restore_order(reach_dock *dock, const uint32_t *keys, size_t count);
+
+    const reach_feature_control_ops *reach_dock_control_ops(void);
+    const reach_feature_surface_ops *reach_dock_surface_ops(void);
+    int32_t reach_dock_resolve_anchor(const void *capsule, uint32_t slot, size_t index,
+                                      uint64_t identity, reach_feature_anchor *out);
 
 #ifdef __cplusplus
 }

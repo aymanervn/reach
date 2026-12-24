@@ -14,6 +14,7 @@
 #include "reach/core/workspace_id.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/ports/audio_volume.h"
+#include "reach/ports/input_source.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/text_measure.h"
 #include "reach/ports/window_manager.h"

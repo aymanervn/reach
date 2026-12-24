@@ -5,6 +5,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/input_source.h"
 #include "reach/services/app_control.h"
 #include "reach/services/icon_service.h"
@@ -86,6 +87,13 @@ extern "C"
     reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
                                                   const reach_window_snap_render_context *ctx,
                                                   reach_render_command_buffer *out);
+
+    const reach_feature_control_ops *reach_window_snap_control_ops(void);
+    const reach_feature_control_ops *reach_window_snap_fill_control_ops(void);
+    const reach_feature_surface_ops *reach_window_snap_picker_surface_ops(void);
+    const reach_feature_surface_ops *reach_window_snap_glass_surface_ops(void);
+    const reach_feature_surface_ops *reach_window_snap_fill_surface_ops(void);
+    const reach_feature_surface_ops *reach_window_snap_landing_surface_ops(void);
 
 #ifdef __cplusplus
 }

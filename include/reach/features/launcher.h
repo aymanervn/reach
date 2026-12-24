@@ -14,6 +14,7 @@
 #include "reach/features/common/text_edit.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/search.h"
@@ -254,6 +255,10 @@ extern "C"
         reach_launcher *launcher, const reach_theme *theme, float dpi_scale,
         int32_t retained_supported, const reach_text_measure_port *text_measure,
         reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_launcher_control_ops(void);
+    const reach_feature_surface_ops *reach_launcher_surface_ops(void);
+
 #ifdef __cplusplus
 }
 #endif

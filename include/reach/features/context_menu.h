@@ -8,6 +8,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/features/common/popup.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/window_tracking.h"
@@ -147,6 +148,10 @@ extern "C"
     reach_context_menu_append_render_commands(reach_context_menu *menu,
                                               const reach_context_menu_render_context *ctx,
                                               reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_context_menu_control_ops(void);
+    const reach_feature_surface_ops *reach_context_menu_surface_ops(void);
+    const reach_feature_surface_ops *reach_window_preview_surface_ops(void);
 
 #ifdef __cplusplus
 }

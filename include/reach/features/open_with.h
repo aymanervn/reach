@@ -5,6 +5,7 @@
 #include "reach/core/theme.h"
 #include "reach/core/ui_events.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/services/file_open.h"
 #include "reach/services/icon_service.h"
 #include "reach/support/util.h"
@@ -32,6 +33,9 @@ extern "C"
     reach_result reach_open_with_append_render_commands(reach_open_with *open_with,
                                                         const reach_theme *theme, float dpi_scale,
                                                         reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_open_with_control_ops(void);
+    const reach_feature_surface_ops *reach_open_with_surface_ops(void);
 
 #ifdef __cplusplus
 }

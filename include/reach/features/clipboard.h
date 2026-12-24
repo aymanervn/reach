@@ -4,6 +4,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/ui_events.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/core/theme.h"
 #include "reach/core/clipboard.h"
 #include "reach/features/common/keyed_rows.h"
@@ -158,6 +159,9 @@ extern "C"
                                                           size_t cap);
     void reach_clipboard_feature_release_resource(reach_clipboard_feature *clipboard,
                                                   const reach_clipboard_retired_resource *resource);
+
+    const reach_feature_control_ops *reach_clipboard_control_ops(void);
+    const reach_feature_surface_ops *reach_clipboard_surface_ops(void);
 
 #ifdef __cplusplus
 }

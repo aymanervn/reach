@@ -4,6 +4,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
+#include "reach/features/feature_contract.h"
 #include "reach/features/common/popup.h"
 #include "reach/services/system_status.h"
 #include "reach/support/util.h"
@@ -112,6 +113,9 @@ extern "C"
     reach_result reach_battery_append_render_commands(const reach_battery *battery,
                                                       const reach_battery_render_context *ctx,
                                                       reach_render_command_buffer *out_commands);
+
+    const reach_feature_control_ops *reach_battery_control_ops(void);
+    const reach_feature_surface_ops *reach_battery_surface_ops(void);
 
 #ifdef __cplusplus
 }
