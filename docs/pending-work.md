@@ -54,7 +54,7 @@ Open items only.
 
 ## Architecture debt (cleanup phase)
 
-- `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
+- `core` holds presentation code beside neutral data: `theme`, `typography` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
 - Workspaces and window parking have no rules in `features.md`, and its touchpad section still says any contact beyond three abandons the gesture, while four fingers now switch workspaces (`touchpad_swipe.cpp`).
 - On the UI thread: the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.

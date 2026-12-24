@@ -166,12 +166,9 @@ add_library(reach_core STATIC
     src/core/app_update.c
     src/core/monochrome_icon.c
     src/core/wallpaper_luminance.c
-    src/core/blink.c
     src/core/bluetooth.c
     src/core/clipboard.c
     src/core/frame_clock.c
-    src/core/loader.c
-    src/core/scrollbar.cpp
     src/core/render_commands.c
     src/core/render_stretch.c
     src/core/runtime_policy.c
@@ -193,11 +190,13 @@ target_link_libraries(reach_services PUBLIC
 
 add_library(reach_features STATIC
     src/features/common/bar_visibility/bar_visibility.cpp
+    src/features/common/blink/blink.cpp
     src/features/common/bluetooth_session/bluetooth_session.cpp
     src/features/common/draggable/draggable.cpp
     src/features/common/icon_feedback/icon_feedback.cpp
     src/features/common/keyed_rows/keyed_rows.cpp
     src/features/common/level_presentation/level_presentation.cpp
+    src/features/common/loader/loader.cpp
     src/features/common/loader/loader_render.cpp
     src/features/common/now_playing_artwork/now_playing_artwork.cpp
     src/features/common/progress_bar/progress_bar_render.cpp
@@ -208,6 +207,7 @@ add_library(reach_features STATIC
     src/features/common/window_thumbnail/window_thumbnail.cpp
     src/features/common/selection_pill/selection_pill.cpp
     src/features/common/scroll_view/scroll_view.cpp
+    src/features/common/scroll_view/scrollbar.cpp
     src/features/common/text_edit/text_edit.cpp
     src/features/common/ui_controls/ui_controls.cpp
     src/features/common/wifi_session/wifi_session.cpp
@@ -1328,7 +1328,7 @@ target_link_libraries(reach_bar_visibility_tests PRIVATE reach_features)
 add_executable(reach_frame_clock_tests tests/frame_clock_tests.cpp)
 reach_configure_common(reach_frame_clock_tests)
 target_compile_features(reach_frame_clock_tests PRIVATE cxx_std_17)
-target_link_libraries(reach_frame_clock_tests PRIVATE reach_core)
+target_link_libraries(reach_frame_clock_tests PRIVATE reach_features)
 
 add_executable(reach_frame_wait_tests tests/frame_wait_tests.cpp)
 reach_configure_common(reach_frame_wait_tests)
@@ -1342,7 +1342,7 @@ add_executable(reach_loader_tests
 
 reach_configure_common(reach_loader_tests)
 target_compile_features(reach_loader_tests PRIVATE cxx_std_17)
-target_link_libraries(reach_loader_tests PRIVATE reach_core)
+target_link_libraries(reach_loader_tests PRIVATE reach_features)
 
 add_executable(reach_window_tracking_tests
     tests/window_tracking_tests.cpp

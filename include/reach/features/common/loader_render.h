@@ -3,7 +3,7 @@
 
 #include "reach/core/geometry.h"
 #include "reach/core/render_commands.h"
-#include "reach/core/loader.h"
+#include "reach/features/common/loader.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -14,7 +14,7 @@ static constexpr double reach_launcher_files_grace_seconds = 0.08;
 static constexpr double reach_launcher_refresh_wait_seconds = 3.0;
 static constexpr size_t reach_launcher_row_overscan = 1;
 static constexpr size_t reach_launcher_row_window = REACH_LAUNCHER_ROW_CAPACITY - 4;
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 #include "reach/support/util.h"
 
 struct reach_launcher_found

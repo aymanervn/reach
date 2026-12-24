@@ -2,7 +2,7 @@
 #define REACH_FEATURES_COMMON_UI_CONTROLS_H
 
 #include "reach/core/render_commands.h"
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 
 #ifdef __cplusplus
 extern "C"

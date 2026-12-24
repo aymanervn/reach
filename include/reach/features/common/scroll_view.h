@@ -3,7 +3,7 @@
 
 #include "reach/core/geometry.h"
 #include "reach/core/render_commands.h"
-#include "reach/core/scrollbar.h"
+#include "reach/features/common/scrollbar.h"
 #include "reach/core/theme.h"
 #include "reach/support/motion.h"
 

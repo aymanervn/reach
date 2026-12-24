@@ -1,5 +1,5 @@
-#ifndef REACH_CORE_BLINK_H
-#define REACH_CORE_BLINK_H
+#ifndef REACH_FEATURES_COMMON_BLINK_H
+#define REACH_FEATURES_COMMON_BLINK_H
 
 #include <stdint.h>
 #include "reach/support/motion.h"

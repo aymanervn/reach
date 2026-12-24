@@ -6,9 +6,9 @@
 
 #include "reach/core/app_update.h"
 #include "reach/core/bluetooth.h"
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 #include "reach/core/config.h"
-#include "reach/core/loader.h"
+#include "reach/features/common/loader.h"
 #include "reach/core/installed_apps.h"
 #include "reach/core/render_commands.h"
 #include "reach/features/common/scroll_view.h"

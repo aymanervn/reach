@@ -1,4 +1,4 @@
-#include "reach/core/loader.h"
+#include "reach/features/common/loader.h"
 #include <math.h>
 
 void reach_loader_model_init(reach_loader_model *model, float phase_seconds)
@@ -10,7 +10,7 @@ void reach_loader_model_init_at(reach_loader_model *model, float phase_seconds, 
 {
     if (model == 0)
         return;
-    *model = (reach_loader_model){0};
+    *model = reach_loader_model{0};
     model->width.duration_seconds =
         isfinite(phase_seconds) && phase_seconds > 0 ? phase_seconds : 1;
     reach_loader_model_reset_at(model, now_seconds);

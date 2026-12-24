@@ -1,5 +1,5 @@
 #include "reach/core/frame_clock.h"
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 
 #include <cmath>
 #include <initializer_list>

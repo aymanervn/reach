@@ -4,7 +4,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/core/wifi.h"
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 #include "reach/core/bluetooth.h"
 #include "reach/features/common/keyed_rows.h"
 #include "reach/features/common/scroll_view.h"

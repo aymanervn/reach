@@ -1,4 +1,4 @@
-#include "reach/core/blink.h"
+#include "reach/features/common/blink.h"
 
 #include <math.h>
 

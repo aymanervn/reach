@@ -1,4 +1,4 @@
-#include "reach/core/scrollbar.h"
+#include "reach/features/common/scrollbar.h"
 
 #include <math.h>
 
