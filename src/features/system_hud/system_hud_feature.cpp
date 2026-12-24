@@ -16,12 +16,6 @@ static const float REACH_SYSTEM_HUD_TOAST_PADDING_Y = 7.0f;
 
 static double reach_system_hud_lifetime(const reach_system_hud *hud);
 
-static int32_t reach_system_hud_rect_equal(reach_rect_f32 left, reach_rect_f32 right)
-{
-    return fabsf(left.x - right.x) < 0.5f && fabsf(left.y - right.y) < 0.5f &&
-           fabsf(left.width - right.width) < 0.5f && fabsf(left.height - right.height) < 0.5f;
-}
-
 static void reach_system_hud_begin_show(reach_system_hud *hud, reach_system_hud_kind kind)
 {
     if (hud == nullptr)
@@ -418,8 +412,8 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         next.fill.width *= level;
     }
 
-    int32_t changed = !reach_system_hud_rect_equal(hud->state.layout.bounds, next.bounds) ||
-                      !reach_system_hud_rect_equal(hud->state.layout.fill, next.fill);
+    int32_t changed = !reach_rect_equal(hud->state.layout.bounds, next.bounds) ||
+                      !reach_rect_equal(hud->state.layout.fill, next.fill);
     hud->state.layout = next;
     reach_feature_transition_configure(&hud->transition, ctx->theme, ctx->dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);

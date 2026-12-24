@@ -24,7 +24,6 @@ static reach_result reach_monitor_refresh(reach_monitor_list *list);
 static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
                                                 reach_rect_i32 monitor_bounds,
                                                 reach_rect_i32 work_area);
-static int32_t reach_monitor_rect_equal(reach_rect_i32 left, reach_rect_i32 right);
 
 static reach_rect_i32 reach_rect_from_win32(const RECT &rect)
 {
@@ -193,10 +192,9 @@ static reach_result reach_monitor_refresh(reach_monitor_list *list)
         for (size_t index = 0; index < snapshot.devices.size(); ++index)
         {
             if (snapshot.devices[index] == list->controlled_device &&
-                reach_monitor_rect_equal(snapshot.monitors[index].bounds,
-                                         list->controlled_monitor) &&
-                reach_monitor_rect_equal(snapshot.monitors[index].work_area,
-                                         list->controlled_work_area))
+                reach_rect_i32_equal(snapshot.monitors[index].bounds, list->controlled_monitor) &&
+                reach_rect_i32_equal(snapshot.monitors[index].work_area,
+                                     list->controlled_work_area))
             {
                 work_area_initialized = 1;
                 break;
@@ -242,12 +240,6 @@ static const reach_monitor_info *reach_monitor_primary(const reach_monitor_list 
     }
 
     return &list->monitors[0];
-}
-
-static int32_t reach_monitor_rect_equal(reach_rect_i32 left, reach_rect_i32 right)
-{
-    return left.left == right.left && left.top == right.top && left.right == right.right &&
-           left.bottom == right.bottom;
 }
 
 static int32_t reach_monitor_rect_valid(reach_rect_i32 rect)
@@ -359,7 +351,7 @@ static void reach_monitor_update_cached_work_area(reach_monitor_list *list,
 {
     for (reach_monitor_info &monitor : list->monitors)
     {
-        if (reach_monitor_rect_equal(monitor.bounds, monitor_bounds))
+        if (reach_rect_i32_equal(monitor.bounds, monitor_bounds))
         {
             monitor.work_area = work_area;
             return;
@@ -382,7 +374,7 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
     size_t target_index = list->monitors.size();
     for (size_t index = 0; index < list->monitors.size(); ++index)
     {
-        if (reach_monitor_rect_equal(list->monitors[index].bounds, monitor_bounds))
+        if (reach_rect_i32_equal(list->monitors[index].bounds, monitor_bounds))
         {
             target_index = index;
             break;
@@ -395,7 +387,7 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
     const std::wstring &target_device = list->devices[target_index];
 
     if (list->work_area_initialized && list->controlled_device == target_device &&
-        reach_monitor_rect_equal(list->controlled_work_area, work_area))
+        reach_rect_i32_equal(list->controlled_work_area, work_area))
     {
         return REACH_OK;
     }
@@ -419,7 +411,7 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
     }
 
     list->work_area_initialized = 1;
-    list->work_area_changed = !reach_monitor_rect_equal(monitor_bounds, work_area);
+    list->work_area_changed = !reach_rect_i32_equal(monitor_bounds, work_area);
     list->controlled_monitor = monitor_bounds;
     list->controlled_work_area = work_area;
     list->controlled_device = target_device;

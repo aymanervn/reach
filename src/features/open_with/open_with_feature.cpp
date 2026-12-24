@@ -27,12 +27,6 @@ static const reach_open_with *reach_open_with_from(const void *capsule)
     return static_cast<const reach_open_with *>(capsule);
 }
 
-static int32_t reach_open_with_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && (float)x >= rect.x &&
-           (float)x < rect.x + rect.width && (float)y >= rect.y && (float)y < rect.y + rect.height;
-}
-
 static size_t reach_open_with_target_count(const reach_open_with *open_with)
 {
     return open_with->request.generation != 0 ? open_with->request.handler_count + 1 : 0;
@@ -56,11 +50,11 @@ static size_t reach_open_with_target_at(const reach_open_with *open_with, int32_
     {
         return REACH_OPEN_WITH_NO_TARGET;
     }
-    if (reach_open_with_contains(layout.browse, x, y))
+    if (reach_rect_contains(layout.browse, (float)x, (float)y))
     {
         return open_with->request.handler_count;
     }
-    if (!reach_open_with_contains(layout.viewport, x, y) || layout.row_height <= 0.0f ||
+    if (!reach_rect_contains(layout.viewport, (float)x, (float)y) || layout.row_height <= 0.0f ||
         (float)x >= layout.viewport.x + layout.row_width)
     {
         return REACH_OPEN_WITH_NO_TARGET;
@@ -225,7 +219,7 @@ static void reach_open_with_pointer_down(reach_open_with *open_with,
                                          const reach_pointer_event *event,
                                          reach_capsule_pointer_result *out)
 {
-    if (!reach_open_with_contains(open_with->layout.bounds, event->x, event->y))
+    if (!reach_rect_contains(open_with->layout.bounds, (float)event->x, (float)event->y))
     {
         return;
     }
@@ -314,7 +308,7 @@ static void reach_open_with_pointer_wheel(reach_open_with *open_with,
                                           const reach_pointer_event *event,
                                           reach_capsule_pointer_result *out)
 {
-    if (!reach_open_with_contains(open_with->layout.viewport, event->x, event->y))
+    if (!reach_rect_contains(open_with->layout.viewport, (float)event->x, (float)event->y))
     {
         return;
     }
@@ -390,12 +384,6 @@ int32_t reach_open_with_set_open(reach_open_with *open_with, int32_t open)
     reach_open_with_clear_interaction(open_with);
     (void)reach_feature_transition_set_open(&open_with->transition, next);
     return 1;
-}
-
-static int32_t reach_open_with_rect_equal(reach_rect_f32 a, reach_rect_f32 b)
-{
-    return fabsf(a.x - b.x) < 0.5f && fabsf(a.y - b.y) < 0.5f && fabsf(a.width - b.width) < 0.5f &&
-           fabsf(a.height - b.height) < 0.5f;
 }
 
 static reach_open_with_layout reach_open_with_compute_layout(size_t count, float border,
@@ -474,8 +462,8 @@ int32_t reach_open_with_arrange(reach_open_with *open_with, const reach_theme *t
     reach_scroll_view_set_frame(&open_with->scroll, viewport, track);
 
     const int32_t changed = open_with->layout_scale != scale ||
-                            !reach_open_with_rect_equal(layout.bounds, open_with->layout.bounds) ||
-                            !reach_open_with_rect_equal(viewport, open_with->layout.viewport);
+                            !reach_rect_equal(layout.bounds, open_with->layout.bounds) ||
+                            !reach_rect_equal(viewport, open_with->layout.viewport);
     open_with->layout = layout;
     open_with->layout_scale = scale;
     return changed;

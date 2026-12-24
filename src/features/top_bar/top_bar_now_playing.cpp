@@ -41,13 +41,6 @@ static reach_rect_f32 reach_top_bar_now_playing_rect(float x, float y, float wid
     return {x, y, width, height};
 }
 
-static int32_t reach_top_bar_now_playing_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && (float)x >= rect.x &&
-           (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 static void reach_top_bar_now_playing_push_rect(reach_render_command_buffer *commands,
                                                 reach_rect_f32 rect, reach_color color,
                                                 float radius)
@@ -274,25 +267,28 @@ reach_top_bar_now_playing_hit_test(const reach_top_bar_now_playing_model *model,
                                    int32_t y)
 {
     if (model == nullptr || layout == nullptr || !model->visible || !layout->controls_visible ||
-        !reach_top_bar_now_playing_contains(layout->bounds, x, y))
+        !reach_rect_contains_inclusive(layout->bounds, (float)x, (float)y))
     {
         return REACH_NOW_PLAYING_ACTION_NONE;
     }
     if (model->previous_enabled &&
-        reach_top_bar_now_playing_contains(
-            reach_top_bar_now_playing_hit_box(layout->previous_button, layout->bounds), x, y))
+        reach_rect_contains_inclusive(
+            reach_top_bar_now_playing_hit_box(layout->previous_button, layout->bounds), (float)x,
+            (float)y))
     {
         return REACH_NOW_PLAYING_ACTION_PREVIOUS;
     }
     if (model->play_pause_enabled &&
-        reach_top_bar_now_playing_contains(
-            reach_top_bar_now_playing_hit_box(layout->play_pause_button, layout->bounds), x, y))
+        reach_rect_contains_inclusive(
+            reach_top_bar_now_playing_hit_box(layout->play_pause_button, layout->bounds), (float)x,
+            (float)y))
     {
         return REACH_NOW_PLAYING_ACTION_PLAY_PAUSE;
     }
     if (model->next_enabled &&
-        reach_top_bar_now_playing_contains(
-            reach_top_bar_now_playing_hit_box(layout->next_button, layout->bounds), x, y))
+        reach_rect_contains_inclusive(
+            reach_top_bar_now_playing_hit_box(layout->next_button, layout->bounds), (float)x,
+            (float)y))
     {
         return REACH_NOW_PLAYING_ACTION_NEXT;
     }
@@ -642,13 +638,15 @@ reach_top_bar_now_playing_on_any_control(const reach_top_bar_now_playing_layout 
     {
         return 0;
     }
-    return reach_top_bar_now_playing_contains(
-               reach_top_bar_now_playing_hit_box(layout->previous_button, layout->bounds), x, y) ||
-           reach_top_bar_now_playing_contains(
-               reach_top_bar_now_playing_hit_box(layout->play_pause_button, layout->bounds), x,
-               y) ||
-           reach_top_bar_now_playing_contains(
-               reach_top_bar_now_playing_hit_box(layout->next_button, layout->bounds), x, y);
+    return reach_rect_contains_inclusive(
+               reach_top_bar_now_playing_hit_box(layout->previous_button, layout->bounds), (float)x,
+               (float)y) ||
+           reach_rect_contains_inclusive(
+               reach_top_bar_now_playing_hit_box(layout->play_pause_button, layout->bounds),
+               (float)x, (float)y) ||
+           reach_rect_contains_inclusive(
+               reach_top_bar_now_playing_hit_box(layout->next_button, layout->bounds), (float)x,
+               (float)y);
 }
 
 int32_t reach_top_bar_now_playing_source_at(const reach_top_bar_now_playing *now_playing, int32_t x,
@@ -656,7 +654,7 @@ int32_t reach_top_bar_now_playing_source_at(const reach_top_bar_now_playing *now
 {
     if (now_playing == nullptr || !now_playing->model.visible ||
         now_playing->model.source_app_user_model_id[0] == 0 ||
-        !reach_top_bar_now_playing_contains(now_playing->layout.bounds, x, y))
+        !reach_rect_contains_inclusive(now_playing->layout.bounds, (float)x, (float)y))
     {
         return 0;
     }
@@ -667,7 +665,7 @@ int32_t reach_top_bar_now_playing_idle_at(const reach_top_bar_now_playing *now_p
                                           int32_t y)
 {
     return now_playing != nullptr && !now_playing->model.visible &&
-           reach_top_bar_now_playing_contains(now_playing->layout.bounds, x, y);
+           reach_rect_contains_inclusive(now_playing->layout.bounds, (float)x, (float)y);
 }
 
 int32_t reach_top_bar_now_playing_idle_glyph_rect(const reach_top_bar_now_playing *now_playing,

@@ -3,13 +3,6 @@
 #include "top_bar_common.h"
 #include "top_bar_now_playing.h"
 
-static int32_t reach_top_bar_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && (float)x >= rect.x &&
-           (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 static size_t reach_top_bar_workspace_slot_at(const reach_top_bar_layout *layout, int32_t local_x,
                                               int32_t local_y)
 {
@@ -54,7 +47,7 @@ reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *
     {
         return REACH_TOP_BAR_POINTER_REGION_NONE;
     }
-    if (reach_top_bar_rect_contains(layout->power_button, local_x, local_y))
+    if (reach_rect_contains_inclusive(layout->power_button, (float)local_x, (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_POWER_BUTTON;
     }
@@ -62,19 +55,20 @@ reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *
     {
         return REACH_TOP_BAR_POINTER_REGION_TRAY_ICON;
     }
-    if (reach_top_bar_rect_contains(layout->tray_overflow_button, local_x, local_y))
+    if (reach_rect_contains_inclusive(layout->tray_overflow_button, (float)local_x, (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_TRAY_OVERFLOW;
     }
-    if (reach_top_bar_rect_contains(layout->quick_settings_button, local_x, local_y))
+    if (reach_rect_contains_inclusive(layout->quick_settings_button, (float)local_x,
+                                      (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_QUICK_SETTINGS_BUTTON;
     }
-    if (reach_top_bar_rect_contains(layout->language_button, local_x, local_y))
+    if (reach_rect_contains_inclusive(layout->language_button, (float)local_x, (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_LANGUAGE_BUTTON;
     }
-    if (reach_top_bar_rect_contains(layout->battery_button, local_x, local_y))
+    if (reach_rect_contains_inclusive(layout->battery_button, (float)local_x, (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON;
     }
@@ -94,7 +88,8 @@ size_t reach_top_bar_tray_icon_at(const reach_top_bar_layout *layout, int32_t lo
     }
     for (size_t index = 0; index < layout->tray_icon_count; ++index)
     {
-        if (reach_top_bar_rect_contains(layout->tray_icons[index], local_x, local_y))
+        if (reach_rect_contains_inclusive(layout->tray_icons[index], (float)local_x,
+                                          (float)local_y))
         {
             return index;
         }

@@ -8,12 +8,6 @@ typedef enum reach_bar_reveal_edge_span
     REACH_BAR_REVEAL_EDGE_BRIDGE = 1
 } reach_bar_reveal_edge_span;
 
-static int32_t reach_bar_point_in_rect(reach_point_i32 point, reach_rect_f32 rect)
-{
-    return (float)point.x >= rect.x && (float)point.x < rect.x + rect.width &&
-           (float)point.y >= rect.y && (float)point.y < rect.y + rect.height;
-}
-
 float reach_bar_hidden_position(reach_bar_edge edge, reach_rect_f32 shown_bounds,
                                 reach_rect_f32 monitor_bounds, float hidden_clearance)
 {
@@ -192,9 +186,11 @@ reach_bar_visibility_result reach_bar_update_visibility(reach_bar_visibility_sta
         request->edge, REACH_BAR_REVEAL_EDGE_BRIDGE, request->reveal_span_inset,
         request->shown_bounds, request->monitor_bounds);
     int32_t pointer_over_bar =
-        request->pointer_valid && reach_bar_point_in_rect(request->pointer, current_bounds);
+        request->pointer_valid &&
+        reach_rect_contains(current_bounds, (float)request->pointer.x, (float)request->pointer.y);
     int32_t pointer_in_bridge =
-        request->pointer_valid && reach_bar_point_in_rect(request->pointer, bridge_bounds);
+        request->pointer_valid &&
+        reach_rect_contains(bridge_bounds, (float)request->pointer.x, (float)request->pointer.y);
 
     int32_t target_hidden = 0;
     int32_t reveal_edge_shown = 0;

@@ -2,12 +2,6 @@
 
 #include <math.h>
 
-static int32_t reach_render_rect_equal(reach_rect_f32 first, reach_rect_f32 second)
-{
-    return first.x == second.x && first.y == second.y && first.width == second.width &&
-           first.height == second.height;
-}
-
 int32_t reach_render_group_equal(const reach_render_group *first, const reach_render_group *second)
 {
     size_t index;
@@ -15,9 +9,8 @@ int32_t reach_render_group_equal(const reach_render_group *first, const reach_re
         return 1;
     if (first == 0 || second == 0 || first->id != second->id ||
         first->parent_id != second->parent_id ||
-        !reach_render_rect_equal(first->bounds, second->bounds) ||
-        first->has_clip != second->has_clip ||
-        !reach_render_rect_equal(first->clip, second->clip) ||
+        !reach_rect_identical(first->bounds, second->bounds) ||
+        first->has_clip != second->has_clip || !reach_rect_identical(first->clip, second->clip) ||
         first->clip_radius != second->clip_radius ||
         !reach_motion_equal(&first->clip_radius_motion, &second->clip_radius_motion) ||
         first->clip_uniform_radius != second->clip_uniform_radius ||
@@ -447,8 +440,8 @@ static int32_t reach_render_width_text_valid(const reach_render_command *command
     if (command == 0 || viewport == 0 || command->type != REACH_RENDER_COMMAND_TEXT ||
         !viewport->has_clip || reach_render_group_has_rounded_clip(viewport) ||
         viewport->has_tint || viewport->has_shadow ||
-        !reach_render_rect_equal(viewport->clip, command->rect) ||
-        !reach_render_rect_equal(viewport->bounds, command->rect) || !isfinite(command->rect.x) ||
+        !reach_rect_identical(viewport->clip, command->rect) ||
+        !reach_rect_identical(viewport->bounds, command->rect) || !isfinite(command->rect.x) ||
         !isfinite(command->rect.y) || !isfinite(command->rect.width) ||
         !isfinite(command->rect.height) || command->rect.width <= 0 || command->rect.height <= 0)
         return 0;
@@ -479,8 +472,8 @@ static int32_t reach_render_fitted_rect_valid(const reach_render_command *comman
            !command->has_scissor && source->has_clip && source->clip_uniform_radius &&
            !source->has_shadow && !source->x.generation && !source->y.generation &&
            !source->scale.generation && !source->scale_y.generation &&
-           reach_render_rect_equal(command->rect, source->bounds) &&
-           reach_render_rect_equal(source->clip, source->bounds);
+           reach_rect_identical(command->rect, source->bounds) &&
+           reach_rect_identical(source->clip, source->bounds);
 }
 
 static int32_t reach_render_textbox_color_owner_valid(const reach_render_group *group)

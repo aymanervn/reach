@@ -2,12 +2,6 @@
 
 #include "stage_common.h"
 
-static int32_t reach_stage_rect_contains(reach_rect_f32 rect, reach_point_f32 point)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && point.x >= rect.x &&
-           point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height;
-}
-
 static int32_t reach_stage_tile_takes_pointer(const reach_stage_tile *tile)
 {
     return !tile->departing && tile->presence > 0.5f;
@@ -38,26 +32,27 @@ static uint64_t reach_stage_workspace_bar_target(const reach_stage *stage, reach
 {
     float expand = reach_stage_workspace_expand_value(stage, now);
     float scale = reach_stage_dpi_scale(stage);
-    int32_t in_collapsed = reach_stage_rect_contains(stage->workspace_bar_rect, point);
+    int32_t in_collapsed = reach_rect_contains(stage->workspace_bar_rect, point.x, point.y);
     if (expand < 0.35f && in_collapsed)
     {
         if (reach_stage_can_add_workspace(stage) &&
-            reach_stage_rect_contains(reach_stage_workspace_collapsed_plus_rect(stage, scale),
-                                      point))
+            reach_rect_contains(reach_stage_workspace_collapsed_plus_rect(stage, scale), point.x,
+                                point.y))
         {
             return reach_stage_pressable_encode(REACH_STAGE_PRESSABLE_WORKSPACE_ADD, 0);
         }
         for (size_t index = 0; index < stage->workspace_count; ++index)
         {
-            if (reach_stage_rect_contains(
-                    reach_stage_workspace_collapsed_indicator_rect(stage, index, scale), point))
+            if (reach_rect_contains(
+                    reach_stage_workspace_collapsed_indicator_rect(stage, index, scale), point.x,
+                    point.y))
             {
                 return reach_stage_pressable_encode(REACH_STAGE_PRESSABLE_WORKSPACE, index);
             }
         }
         return REACH_PRESSABLE_TARGET_NONE;
     }
-    if (!reach_stage_rect_contains(stage->workspace_bar_expanded_rect, point))
+    if (!reach_rect_contains(stage->workspace_bar_expanded_rect, point.x, point.y))
     {
         return REACH_PRESSABLE_TARGET_NONE;
     }
@@ -65,7 +60,7 @@ static uint64_t reach_stage_workspace_bar_target(const reach_stage *stage, reach
     {
         for (size_t index = 0; index < stage->workspace_count; ++index)
         {
-            if (reach_stage_rect_contains(stage->workspace_close_buttons[index], point))
+            if (reach_rect_contains(stage->workspace_close_buttons[index], point.x, point.y))
             {
                 return reach_stage_pressable_encode(REACH_STAGE_PRESSABLE_WORKSPACE_CLOSE, index);
             }
@@ -73,13 +68,13 @@ static uint64_t reach_stage_workspace_bar_target(const reach_stage *stage, reach
     }
     for (size_t index = 0; index < stage->workspace_count; ++index)
     {
-        if (reach_stage_rect_contains(stage->workspace_cards[index], point))
+        if (reach_rect_contains(stage->workspace_cards[index], point.x, point.y))
         {
             return reach_stage_pressable_encode(REACH_STAGE_PRESSABLE_WORKSPACE, index);
         }
     }
     if (reach_stage_can_add_workspace(stage) &&
-        reach_stage_rect_contains(stage->workspace_add_button, point))
+        reach_rect_contains(stage->workspace_add_button, point.x, point.y))
     {
         return reach_stage_pressable_encode(REACH_STAGE_PRESSABLE_WORKSPACE_ADD, 0);
     }
@@ -196,18 +191,18 @@ static int32_t reach_stage_update_workspace_hover(reach_stage *stage, reach_poin
     {
         for (size_t index = 0; index < stage->workspace_count; ++index)
         {
-            if (reach_stage_rect_contains(stage->workspace_cards[index], point))
+            if (reach_rect_contains(stage->workspace_cards[index], point.x, point.y))
             {
                 hover_index = index;
             }
             if (stage->workspace_count > 1 &&
-                reach_stage_rect_contains(stage->workspace_close_buttons[index], point))
+                reach_rect_contains(stage->workspace_close_buttons[index], point.x, point.y))
             {
                 close_index = index;
             }
         }
         if (reach_stage_can_add_workspace(stage) &&
-            reach_stage_rect_contains(stage->workspace_add_button, point))
+            reach_rect_contains(stage->workspace_add_button, point.x, point.y))
         {
             add_hovered = 1;
         }
@@ -216,15 +211,16 @@ static int32_t reach_stage_update_workspace_hover(reach_stage *stage, reach_poin
     {
         for (size_t index = 0; index < stage->workspace_count; ++index)
         {
-            if (reach_stage_rect_contains(
-                    reach_stage_workspace_collapsed_indicator_rect(stage, index, scale), point))
+            if (reach_rect_contains(
+                    reach_stage_workspace_collapsed_indicator_rect(stage, index, scale), point.x,
+                    point.y))
             {
                 hover_index = index;
             }
         }
         if (reach_stage_can_add_workspace(stage) &&
-            reach_stage_rect_contains(reach_stage_workspace_collapsed_plus_rect(stage, scale),
-                                      point))
+            reach_rect_contains(reach_stage_workspace_collapsed_plus_rect(stage, scale), point.x,
+                                point.y))
         {
             add_hovered = 1;
         }
@@ -263,14 +259,14 @@ static int32_t reach_stage_update_drag_drop(reach_stage *stage, reach_point_f32 
     int32_t add = 0;
     for (size_t index = 0; index < stage->workspace_count; ++index)
     {
-        if (reach_stage_rect_contains(stage->workspace_cards[index], point))
+        if (reach_rect_contains(stage->workspace_cards[index], point.x, point.y))
         {
             workspace_index = index;
             break;
         }
     }
     if (workspace_index == SIZE_MAX && reach_stage_can_add_workspace(stage) &&
-        reach_stage_rect_contains(stage->workspace_add_button, point))
+        reach_rect_contains(stage->workspace_add_button, point.x, point.y))
     {
         add = 1;
     }
@@ -344,9 +340,10 @@ static int32_t reach_stage_tile_in_rects(const reach_stage *stage, reach_point_f
             {
                 continue;
             }
-            if (reach_stage_rect_contains(resting ? tile->target_rect : tile->current_rect,
-                                          point) ||
-                reach_stage_rect_contains(reach_stage_tile_close_button_rect(stage, index), point))
+            if (reach_rect_contains(resting ? tile->target_rect : tile->current_rect, point.x,
+                                    point.y) ||
+                reach_rect_contains(reach_stage_tile_close_button_rect(stage, index), point.x,
+                                    point.y))
             {
                 if (out_index != nullptr)
                 {
@@ -373,7 +370,8 @@ int32_t reach_stage_close_button_at_point(const reach_stage *stage, reach_point_
         {
             continue;
         }
-        if (!reach_stage_rect_contains(reach_stage_tile_close_button_rect(stage, index), point))
+        if (!reach_rect_contains(reach_stage_tile_close_button_rect(stage, index), point.x,
+                                 point.y))
         {
             continue;
         }
@@ -397,8 +395,7 @@ static void reach_stage_begin_workspace_drag(reach_stage *stage, size_t index,
                                              const reach_pointer_event *event)
 {
     if (index >= stage->workspace_count || stage->workspace_count <= 1 ||
-        !reach_stage_rect_contains(stage->workspace_cards[index],
-                                   {(float)event->x, (float)event->y}))
+        !reach_rect_contains(stage->workspace_cards[index], (float)event->x, (float)event->y))
     {
         return;
     }

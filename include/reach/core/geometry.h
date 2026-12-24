@@ -55,6 +55,12 @@ extern "C"
                y >= rect.y && y < rect.y + rect.height;
     }
 
+    static inline int32_t reach_rect_contains_inclusive(reach_rect_f32 rect, float x, float y)
+    {
+        return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x <= rect.x + rect.width &&
+               y >= rect.y && y <= rect.y + rect.height;
+    }
+
     static inline int32_t reach_rect_union_contains(const reach_rect_union *shape, float x, float y)
     {
         if (shape == 0)
@@ -69,6 +75,11 @@ extern "C"
             }
         }
         return 0;
+    }
+
+    static inline int32_t reach_rect_identical(reach_rect_f32 a, reach_rect_f32 b)
+    {
+        return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
     }
 
     static inline int32_t reach_rect_equal(reach_rect_f32 a, reach_rect_f32 b)

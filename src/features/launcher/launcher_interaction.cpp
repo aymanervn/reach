@@ -2,16 +2,6 @@
 
 #include "launcher_common.h"
 
-static int32_t reach_launcher_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    if (rect.width <= 0.0f || rect.height <= 0.0f)
-    {
-        return 0;
-    }
-    return (float)x >= rect.x && (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *state,
                                                   const reach_launcher_layout *layout, int32_t x,
                                                   int32_t y)
@@ -25,7 +15,7 @@ reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *st
         return hit;
     }
 
-    if (!reach_launcher_rect_contains(layout->search_results, x, y))
+    if (!reach_rect_contains_inclusive(layout->search_results, (float)x, (float)y))
         return hit;
 
     if (reach_scroll_view_hit(&state->scroll, (float)x, (float)y))
@@ -37,7 +27,7 @@ reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *st
 
     for (size_t category = 0; category < REACH_SEARCH_CATEGORY_COUNT; ++category)
     {
-        if (reach_launcher_rect_contains(layout->category_pills[category], x, y))
+        if (reach_rect_contains_inclusive(layout->category_pills[category], (float)x, (float)y))
         {
             hit.type = REACH_LAUNCHER_HIT_CATEGORY;
             hit.index = category;
@@ -45,7 +35,7 @@ reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *st
         }
     }
 
-    if (reach_launcher_rect_contains(layout->search_result_items, x, y))
+    if (reach_rect_contains_inclusive(layout->search_result_items, (float)x, (float)y))
     {
         float scale = state->scroll.config.unit > 0.0f ? state->scroll.config.unit : 1.0f;
         float scroll_dp = reach_scroll_view_position(&state->scroll);
@@ -130,7 +120,7 @@ void reach_launcher_pointer_down(reach_launcher *launcher, int32_t x, int32_t y,
     reach_launcher_hit_result hit = reach_launcher_hit_test(state, ctx->layout, x, y);
 
     if (hit.type == REACH_LAUNCHER_HIT_NONE &&
-        !reach_launcher_rect_contains(ctx->layout->bounds, x, y))
+        !reach_rect_contains_inclusive(ctx->layout->bounds, (float)x, (float)y))
     {
         return;
     }

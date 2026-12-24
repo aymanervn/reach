@@ -59,19 +59,13 @@ reach_monitor_topology_confirmation_wait_ms(const reach_monitor_topology *topolo
     return remaining > 0 ? (uint32_t)remaining : 1u;
 }
 
-static inline int32_t reach_monitor_topology_rect_equal(reach_rect_i32 left, reach_rect_i32 right)
-{
-    return left.left == right.left && left.top == right.top && left.right == right.right &&
-           left.bottom == right.bottom;
-}
-
 static inline int32_t reach_monitor_topology_info_equal(const reach_monitor_info &left,
                                                         const reach_monitor_info &right)
 {
     return left.id == right.id && left.primary == right.primary && left.dpi_x == right.dpi_x &&
            left.dpi_y == right.dpi_y && left.refresh_rate_hz == right.refresh_rate_hz &&
-           reach_monitor_topology_rect_equal(left.bounds, right.bounds) &&
-           reach_monitor_topology_rect_equal(left.work_area, right.work_area);
+           reach_rect_i32_equal(left.bounds, right.bounds) &&
+           reach_rect_i32_equal(left.work_area, right.work_area);
 }
 
 static inline reach_monitor_topology_result reach_monitor_topology_refresh(reach_monitor_port *port)

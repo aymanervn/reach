@@ -49,12 +49,6 @@ static reach_pressable_feedback_style reach_top_bar_tray_feedback(reach_top_bar 
     return feedback;
 }
 
-static int32_t reach_top_bar_tray_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return (float)x >= rect.x && (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 static size_t reach_top_bar_tray_min_size(size_t a, size_t b)
 {
     return a < b ? a : b;
@@ -197,15 +191,15 @@ static reach_top_bar_tray_hit reach_top_bar_tray_hit_test(const reach_top_bar *t
     size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
     for (size_t index = popup->overflow_start; index < count; ++index)
     {
-        if (reach_top_bar_tray_contains(popup->item_viewport, x, y) &&
-            reach_top_bar_tray_contains(popup->item_slots[index], x, y))
+        if (reach_rect_contains_inclusive(popup->item_viewport, (float)x, (float)y) &&
+            reach_rect_contains_inclusive(popup->item_slots[index], (float)x, (float)y))
         {
             hit.type = REACH_TOP_BAR_TRAY_HIT_ITEM;
             hit.index = index;
             return hit;
         }
     }
-    if (reach_top_bar_tray_contains(popup->pointer_bounds, x, y))
+    if (reach_rect_contains_inclusive(popup->pointer_bounds, (float)x, (float)y))
     {
         hit.type = REACH_TOP_BAR_TRAY_HIT_POPUP;
     }

@@ -19,6 +19,12 @@ extern "C"
         int32_t bottom;
     } reach_rect_i32;
 
+    static inline int32_t reach_rect_i32_equal(reach_rect_i32 left, reach_rect_i32 right)
+    {
+        return left.left == right.left && left.top == right.top && left.right == right.right &&
+               left.bottom == right.bottom;
+    }
+
 #define REACH_SNAP_LAYOUT_MAX_TRACKS 4
 #define REACH_SNAP_LAYOUT_MAX_CELLS 4
 #define REACH_SNAP_LAYOUT_MAX_SPOTS 4

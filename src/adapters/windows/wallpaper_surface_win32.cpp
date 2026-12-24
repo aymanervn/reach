@@ -1424,12 +1424,6 @@ static void reach_wallpaper_monitor_destroy(reach_wallpaper_surface *surface,
     delete monitor;
 }
 
-static int32_t reach_wallpaper_bounds_equal(reach_rect_f32 a, reach_rect_f32 b)
-{
-    return fabsf(a.x - b.x) < 0.5f && fabsf(a.y - b.y) < 0.5f && fabsf(a.width - b.width) < 0.5f &&
-           fabsf(a.height - b.height) < 0.5f;
-}
-
 struct reach_wallpaper_monitor_enum
 {
     std::vector<reach_wallpaper_display_desc> displays;
@@ -1561,7 +1555,7 @@ static reach_result reach_wallpaper_apply_monitor_desc(reach_wallpaper_surface *
     }
 
     int32_t same_bounds =
-        monitor->bounds_valid && reach_wallpaper_bounds_equal(monitor->last_bounds, desc.bounds);
+        monitor->bounds_valid && reach_rect_equal(monitor->last_bounds, desc.bounds);
     int32_t same_size =
         monitor->bounds_valid &&
         reach_wallpaper_width(monitor->last_bounds) == reach_wallpaper_width(desc.bounds) &&

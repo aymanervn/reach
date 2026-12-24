@@ -8,12 +8,6 @@
 
 #include <math.h>
 
-static int32_t reach_dock_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return (float)x >= rect.x && (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 reach_rect_f32 reach_dock_resize_edge_rect(const reach_theme *theme,
                                            const reach_dock_layout *layout)
 {
@@ -67,13 +61,14 @@ reach_dock_hit_result reach_dock_hit_test(const reach_dock_layout *layout, int32
         return result;
     }
 
-    if (reach_dock_rect_contains(layout->trigger_button, x, y))
+    if (reach_rect_contains_inclusive(layout->trigger_button, (float)x, (float)y))
     {
         result.type = REACH_DOCK_HIT_TRIGGER;
         return result;
     }
 
-    if (layout->recycle_bin.width > 0.0f && reach_dock_rect_contains(layout->recycle_bin, x, y))
+    if (layout->recycle_bin.width > 0.0f &&
+        reach_rect_contains_inclusive(layout->recycle_bin, (float)x, (float)y))
     {
         result.type = REACH_DOCK_HIT_RECYCLE_BIN;
         result.index = REACH_DOCK_RECYCLE_BIN_INDEX;
@@ -82,7 +77,7 @@ reach_dock_hit_result reach_dock_hit_test(const reach_dock_layout *layout, int32
 
     for (size_t index = 0; index < layout->app_slot_count; ++index)
     {
-        if (reach_dock_rect_contains(layout->app_slots[index], x, y))
+        if (reach_rect_contains_inclusive(layout->app_slots[index], (float)x, (float)y))
         {
             result.type = REACH_DOCK_HIT_ITEM;
             result.index = index;

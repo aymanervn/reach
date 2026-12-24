@@ -6,12 +6,6 @@
 
 #include <math.h>
 
-static int reach_quick_settings_point_in_rect(reach_rect_f32 rect, float x, float y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x <= rect.x + rect.width &&
-           y >= rect.y && y <= rect.y + rect.height;
-}
-
 static float reach_quick_settings_level_for_track(reach_rect_f32 track, float x)
 {
     if (track.width <= 0.0f)
@@ -26,7 +20,7 @@ static int32_t reach_quick_settings_hit_pill(const reach_quick_settings_level_pi
                                              size_t mute_target, int32_t mutable_pill,
                                              reach_quick_settings_hit_result *out)
 {
-    if (!reach_quick_settings_point_in_rect(pill->bounds, x, y))
+    if (!reach_rect_contains_inclusive(pill->bounds, x, y))
     {
         return 0;
     }
@@ -46,7 +40,7 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
                                        const reach_quick_settings_model *model, float x, float y)
 {
     reach_quick_settings_hit_result result = {};
-    if (!reach_quick_settings_point_in_rect(layout->list_viewport, x, y))
+    if (!reach_rect_contains_inclusive(layout->list_viewport, x, y))
     {
         return result;
     }
@@ -56,7 +50,7 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
     {
         return result;
     }
-    if (reach_quick_settings_point_in_rect(layout->sound_page_button, x, y))
+    if (reach_rect_contains_inclusive(layout->sound_page_button, x, y))
     {
         result.type = REACH_QUICK_SETTINGS_HIT_SOUND_PAGE_BUTTON;
         return result;
@@ -69,7 +63,7 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
     }
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
-        if (!reach_quick_settings_point_in_rect(layout->toggles[index].bounds, x, y))
+        if (!reach_rect_contains_inclusive(layout->toggles[index].bounds, x, y))
         {
             continue;
         }
@@ -95,15 +89,15 @@ reach_quick_settings_hit_test_sound(const reach_quick_settings_layout *layout,
     if (reach_quick_settings_hit_pill(&layout->sound_volume, x, y,
                                       REACH_QUICK_SETTINGS_HIT_MAIN_SLIDER,
                                       REACH_QUICK_SETTINGS_MUTE_SOUND, 1, &result) ||
-        !reach_quick_settings_point_in_rect(layout->list_viewport, x, y))
+        !reach_rect_contains_inclusive(layout->list_viewport, x, y))
     {
         return result;
     }
-    if (reach_quick_settings_point_in_rect(layout->output_devices_clip, x, y))
+    if (reach_rect_contains_inclusive(layout->output_devices_clip, x, y))
     {
         for (size_t index = 0; index < layout->output_device_row_count; ++index)
         {
-            if (reach_quick_settings_point_in_rect(layout->output_device_rows[index].bounds, x, y))
+            if (reach_rect_contains_inclusive(layout->output_device_rows[index].bounds, x, y))
             {
                 result.type = REACH_QUICK_SETTINGS_HIT_OUTPUT_DEVICE_ROW;
                 result.output_device_index = index;
@@ -116,7 +110,7 @@ reach_quick_settings_hit_test_sound(const reach_quick_settings_layout *layout,
             }
         }
     }
-    if (reach_quick_settings_point_in_rect(layout->app_volumes_clip, x, y))
+    if (reach_rect_contains_inclusive(layout->app_volumes_clip, x, y))
     {
         for (size_t index = 0; index < layout->app_volume_row_count; ++index)
         {
@@ -155,23 +149,23 @@ reach_quick_settings_hit_test_wifi(const reach_quick_settings_layout *layout,
 {
     reach_quick_settings_hit_result result = {};
     if (model->wifi_radio != REACH_WIFI_RADIO_UNAVAILABLE &&
-        reach_quick_settings_point_in_rect(layout->wifi_switch, x, y))
+        reach_rect_contains_inclusive(layout->wifi_switch, x, y))
     {
         result.type = REACH_QUICK_SETTINGS_HIT_WIFI_SWITCH;
         return result;
     }
-    if (!reach_quick_settings_point_in_rect(layout->list_viewport, x, y))
+    if (!reach_rect_contains_inclusive(layout->list_viewport, x, y))
     {
         return result;
     }
     if (model->wifi_key_row >= 0)
     {
-        if (reach_quick_settings_point_in_rect(layout->wifi_key_field, x, y))
+        if (reach_rect_contains_inclusive(layout->wifi_key_field, x, y))
         {
             result.type = REACH_QUICK_SETTINGS_HIT_WIFI_KEY_FIELD;
             return result;
         }
-        if (reach_quick_settings_point_in_rect(layout->wifi_key_connect, x, y))
+        if (reach_rect_contains_inclusive(layout->wifi_key_connect, x, y))
         {
             result.type = REACH_QUICK_SETTINGS_HIT_WIFI_KEY_CONNECT;
             return result;
@@ -179,13 +173,13 @@ reach_quick_settings_hit_test_wifi(const reach_quick_settings_layout *layout,
     }
     for (size_t index = 0; index < layout->wifi_row_count && index < model->wifi_row_count; ++index)
     {
-        if (reach_quick_settings_point_in_rect(layout->wifi_forget_buttons[index], x, y))
+        if (reach_rect_contains_inclusive(layout->wifi_forget_buttons[index], x, y))
         {
             result.type = REACH_QUICK_SETTINGS_HIT_WIFI_FORGET;
             result.item_index = index;
             return result;
         }
-        if (reach_quick_settings_point_in_rect(layout->wifi_rows[index].bounds, x, y))
+        if (reach_rect_contains_inclusive(layout->wifi_rows[index].bounds, x, y))
         {
             if (reach_quick_settings_wifi_row_connectable(&model->wifi_rows[index]))
             {
@@ -203,19 +197,18 @@ reach_quick_settings_hit_test_bluetooth(const reach_quick_settings_layout *layou
                                         const reach_quick_settings_model *model, float x, float y)
 {
     reach_quick_settings_hit_result result = {};
-    if (model->bluetooth.available &&
-        reach_quick_settings_point_in_rect(layout->bluetooth_switch, x, y))
+    if (model->bluetooth.available && reach_rect_contains_inclusive(layout->bluetooth_switch, x, y))
     {
         result.type = REACH_QUICK_SETTINGS_HIT_BLUETOOTH_SWITCH;
         return result;
     }
-    if (!reach_quick_settings_point_in_rect(layout->list_viewport, x, y))
+    if (!reach_rect_contains_inclusive(layout->list_viewport, x, y))
     {
         return result;
     }
     for (size_t button = 0; button < 2; ++button)
     {
-        if (reach_quick_settings_point_in_rect(layout->bluetooth_action_buttons[button], x, y))
+        if (reach_rect_contains_inclusive(layout->bluetooth_action_buttons[button], x, y))
         {
             result.type = REACH_QUICK_SETTINGS_HIT_BLUETOOTH_ACTION;
             result.item_index = button;
@@ -225,7 +218,7 @@ reach_quick_settings_hit_test_bluetooth(const reach_quick_settings_layout *layou
     for (size_t index = 0;
          index < layout->bluetooth_row_count && index < model->bluetooth_row_count; ++index)
     {
-        if (reach_quick_settings_point_in_rect(layout->bluetooth_rows[index].bounds, x, y))
+        if (reach_rect_contains_inclusive(layout->bluetooth_rows[index].bounds, x, y))
         {
             const reach_bluetooth_device &device = model->bluetooth_rows[index];
             if (!model->bluetooth_pin_active && (device.paired || device.can_pair))
@@ -250,14 +243,14 @@ reach_quick_settings_hit_test(const reach_quick_settings_layout *layout,
     }
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_PAGE_COUNT; ++index)
     {
-        if (reach_quick_settings_point_in_rect(layout->rail_items[index], x, y))
+        if (reach_rect_contains_inclusive(layout->rail_items[index], x, y))
         {
             result.type = REACH_QUICK_SETTINGS_HIT_RAIL_ITEM;
             result.item_index = index;
             return result;
         }
     }
-    if (reach_quick_settings_point_in_rect(layout->settings_button, x, y))
+    if (reach_rect_contains_inclusive(layout->settings_button, x, y))
     {
         result.type = REACH_QUICK_SETTINGS_HIT_SETTINGS_BUTTON;
         return result;
@@ -386,7 +379,7 @@ reach_quick_settings_begin_slider_gesture_if_hit(reach_quick_settings *quick_set
         return action;
     }
     reach_quick_settings_state *state = reach_quick_settings_state_mut(quick_settings);
-    if (!reach_quick_settings_point_in_rect(state->content_bounds, (float)x, (float)y))
+    if (!reach_rect_contains_inclusive(state->content_bounds, (float)x, (float)y))
     {
         return action;
     }

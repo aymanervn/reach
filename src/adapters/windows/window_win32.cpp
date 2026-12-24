@@ -45,16 +45,10 @@ struct reach_platform_window
     RECT clip_region;
 };
 
-static int32_t reach_platform_window_rect_contains(reach_rect_f32 rect, float x, float y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x <= rect.x + rect.width &&
-           y >= rect.y && y <= rect.y + rect.height;
-}
-
 static int32_t reach_platform_window_point_in_caption(const reach_platform_window *window, float x,
                                                       float y)
 {
-    if (window == nullptr || !reach_platform_window_rect_contains(window->caption.bounds, x, y))
+    if (window == nullptr || !reach_rect_contains_inclusive(window->caption.bounds, x, y))
     {
         return 0;
     }
@@ -63,7 +57,7 @@ static int32_t reach_platform_window_point_in_caption(const reach_platform_windo
                            index < REACH_PLATFORM_WINDOW_MAX_CAPTION_EXCLUSIONS;
          ++index)
     {
-        if (reach_platform_window_rect_contains(window->caption.exclusions[index], x, y))
+        if (reach_rect_contains_inclusive(window->caption.exclusions[index], x, y))
         {
             return 0;
         }
@@ -330,7 +324,7 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
                     region.width *= transform.scale_x;
                     region.height *= transform.scale_y;
                     if (region.width > 0 && region.height > 0 &&
-                        reach_platform_window_rect_contains(region, point_x, point_y))
+                        reach_rect_contains_inclusive(region, point_x, point_y))
                         return HTCLIENT;
                 }
                 return HTTRANSPARENT;
@@ -340,14 +334,13 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
                 reach_rect_f32 bounds =
                     reach_rect_motion_value_at(&presentation->motion_bounds, now_seconds);
                 return bounds.width > 0 && bounds.height > 0 &&
-                               reach_platform_window_rect_contains(bounds, point_x, point_y)
+                               reach_rect_contains_inclusive(bounds, point_x, point_y)
                            ? HTCLIENT
                            : HTTRANSPARENT;
             }
             for (size_t index = 0; index < window->input_region_count; ++index)
             {
-                if (reach_platform_window_rect_contains(window->input_regions[index], point_x,
-                                                        point_y))
+                if (reach_rect_contains_inclusive(window->input_regions[index], point_x, point_y))
                 {
                     return HTCLIENT;
                 }

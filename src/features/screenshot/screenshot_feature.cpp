@@ -10,12 +10,6 @@ static float reach_screenshot_clamp(float value, float minimum, float maximum)
     return value < minimum ? minimum : (value > maximum ? maximum : value);
 }
 
-static int32_t reach_screenshot_rect_contains(reach_rect_f32 rect, reach_point_f32 point)
-{
-    return point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y &&
-           point.y < rect.y + rect.height;
-}
-
 const reach_screen_image *reach_screenshot_active(const reach_screenshot *screenshot)
 {
     return screenshot != nullptr && screenshot->active_image < screenshot->image_count
@@ -70,7 +64,7 @@ static size_t reach_screenshot_image_at_point(const reach_screenshot *screenshot
 {
     for (size_t index = 0; index < screenshot->image_count; ++index)
     {
-        if (reach_screenshot_rect_contains(screenshot->images[index].screen_bounds, point))
+        if (reach_rect_contains(screenshot->images[index].screen_bounds, point.x, point.y))
         {
             return index;
         }

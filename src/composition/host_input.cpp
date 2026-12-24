@@ -27,12 +27,6 @@ static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
            type == REACH_UI_EVENT_WORKSPACE_PREVIOUS || type == REACH_UI_EVENT_FILE_OPEN_REQUESTED;
 }
 
-static int32_t reach_rect_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return (float)x >= rect.x && (float)x <= rect.x + rect.width && (float)y >= rect.y &&
-           (float)y <= rect.y + rect.height;
-}
-
 reach_point_i32
 reach_host_project_surface_screen_point(const reach_feature_runtime *desc,
                                         const reach_feature_surface_geometry *geometry,
@@ -102,10 +96,10 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
     pointer.button = event->button;
     if (desc->surface != nullptr && desc->surface->bounds_valid)
     {
-        pointer.surface_relation =
-            reach_rect_contains(desc->surface->last_bounds, event->x, event->y)
-                ? REACH_POINTER_SURFACE_INSIDE
-                : REACH_POINTER_SURFACE_OUTSIDE;
+        pointer.surface_relation = reach_rect_contains_inclusive(desc->surface->last_bounds,
+                                                                 (float)event->x, (float)event->y)
+                                       ? REACH_POINTER_SURFACE_INSIDE
+                                       : REACH_POINTER_SURFACE_OUTSIDE;
     }
     reach_feature_surface_geometry geometry = {};
     if (desc->definition->capsule_ops != nullptr &&
@@ -120,10 +114,10 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
     pointer.y = projected.y;
     if (geometry.presentation.retained)
     {
-        pointer.surface_relation =
-            reach_rect_contains(geometry.visible_bounds, pointer.x, pointer.y)
-                ? REACH_POINTER_SURFACE_INSIDE
-                : REACH_POINTER_SURFACE_OUTSIDE;
+        pointer.surface_relation = reach_rect_contains_inclusive(geometry.visible_bounds,
+                                                                 (float)pointer.x, (float)pointer.y)
+                                       ? REACH_POINTER_SURFACE_INSIDE
+                                       : REACH_POINTER_SURFACE_OUTSIDE;
     }
     if (desc->definition->capsule_ops != nullptr &&
         desc->definition->capsule_ops->input_regions_at != nullptr)
@@ -140,7 +134,7 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
             region.x += geometry.visible_bounds.x;
             region.y += geometry.visible_bounds.y;
             if (region.width > 0 && region.height > 0 &&
-                reach_rect_contains(region, pointer.x, pointer.y))
+                reach_rect_contains_inclusive(region, (float)pointer.x, (float)pointer.y))
             {
                 pointer.surface_relation = REACH_POINTER_SURFACE_INSIDE;
                 break;
@@ -153,7 +147,8 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
         input.x += geometry.visible_bounds.x;
         input.y += geometry.visible_bounds.y;
         pointer.surface_relation =
-            input.width > 0 && input.height > 0 && reach_rect_contains(input, pointer.x, pointer.y)
+            input.width > 0 && input.height > 0 &&
+                    reach_rect_contains_inclusive(input, (float)pointer.x, (float)pointer.y)
                 ? REACH_POINTER_SURFACE_INSIDE
                 : REACH_POINTER_SURFACE_OUTSIDE;
     }

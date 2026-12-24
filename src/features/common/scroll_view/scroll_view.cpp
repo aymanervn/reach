@@ -4,12 +4,6 @@
 
 #include <math.h>
 
-static int32_t reach_scroll_view_contains(reach_rect_f32 rect, float x, float y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x < rect.x + rect.width &&
-           y >= rect.y && y < rect.y + rect.height;
-}
-
 static reach_scrollbar_layout reach_scroll_view_bar(const reach_scroll_view *view, float position)
 {
     return reach_scrollbar_compute_layout(&view->model, view->track, position,
@@ -157,7 +151,7 @@ int32_t reach_scroll_view_scroll_by(reach_scroll_view *view, float delta, double
 uint32_t reach_scroll_view_wheel(reach_scroll_view *view, float x, float y, int32_t wheel_delta,
                                  double now_seconds)
 {
-    if (view == nullptr || wheel_delta == 0 || !reach_scroll_view_contains(view->viewport, x, y))
+    if (view == nullptr || wheel_delta == 0 || !reach_rect_contains(view->viewport, x, y))
         return 0;
     float delta = wheel_delta > 0 ? -view->config.wheel_delta : view->config.wheel_delta;
     uint32_t flags = REACH_SCROLL_VIEW_HANDLED;
@@ -171,9 +165,9 @@ int32_t reach_scroll_view_hit(const reach_scroll_view *view, float x, float y)
     if (!reach_scroll_view_has_scrollbar(view))
         return 0;
     reach_scrollbar_layout bar = reach_scroll_view_resting_bar(view);
-    if (reach_scroll_view_contains(bar.thumb, x, y))
+    if (reach_rect_contains(bar.thumb, x, y))
         return 2;
-    return reach_scroll_view_contains(bar.track, x, y) ? 1 : 0;
+    return reach_rect_contains(bar.track, x, y) ? 1 : 0;
 }
 
 uint32_t reach_scroll_view_pointer_down(reach_scroll_view *view, float x, float y,

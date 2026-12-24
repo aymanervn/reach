@@ -37,12 +37,6 @@ static float reach_clipboard_clamp_float(float value, float minimum, float maxim
     return value;
 }
 
-static int32_t reach_clipboard_contains(reach_rect_f32 rect, int32_t x, int32_t y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && (float)x >= rect.x &&
-           (float)x < rect.x + rect.width && (float)y >= rect.y && (float)y < rect.y + rect.height;
-}
-
 static reach_rect_f32 reach_clipboard_close_button_for(reach_rect_f32 item, float border_thickness,
                                                        const reach_clipboard_metrics &metrics)
 {
@@ -210,18 +204,18 @@ reach_clipboard_hit_result reach_clipboard_hit_test(const reach_clipboard_model 
         return result;
     }
 
-    if (model->count > 0 && reach_clipboard_contains(layout->clear_button, x, y))
+    if (model->count > 0 && reach_rect_contains(layout->clear_button, (float)x, (float)y))
     {
         result.type = REACH_CLIPBOARD_HIT_CLEAR;
         return result;
     }
 
-    if (reach_clipboard_contains(layout->scrollbar_track, x, y))
+    if (reach_rect_contains(layout->scrollbar_track, (float)x, (float)y))
     {
         result.type = REACH_CLIPBOARD_HIT_SCROLLBAR;
         return result;
     }
-    if (!reach_clipboard_contains(layout->viewport, x, y))
+    if (!reach_rect_contains(layout->viewport, (float)x, (float)y))
     {
         return result;
     }
@@ -229,19 +223,19 @@ reach_clipboard_hit_result reach_clipboard_hit_test(const reach_clipboard_model 
     const size_t item_count = reach_clipboard_count_clamped(model);
     for (size_t index = 0; index < item_count; ++index)
     {
-        if (reach_clipboard_contains(layout->close_buttons[index], x, y))
+        if (reach_rect_contains(layout->close_buttons[index], (float)x, (float)y))
         {
             result.type = REACH_CLIPBOARD_HIT_ITEM_CLOSE;
             result.index = index;
             return result;
         }
-        if (reach_clipboard_contains(layout->save_buttons[index], x, y))
+        if (reach_rect_contains(layout->save_buttons[index], (float)x, (float)y))
         {
             result.type = REACH_CLIPBOARD_HIT_ITEM_SAVE;
             result.index = index;
             return result;
         }
-        if (reach_clipboard_contains(layout->items[index], x, y))
+        if (reach_rect_contains(layout->items[index], (float)x, (float)y))
         {
             result.type = REACH_CLIPBOARD_HIT_ITEM;
             result.index = index;
@@ -645,12 +639,6 @@ static int32_t reach_clipboard_feature_sync_rows(reach_clipboard_feature *clipbo
     return 1;
 }
 
-static int32_t reach_clipboard_rect_equal(reach_rect_f32 a, reach_rect_f32 b)
-{
-    return fabsf(a.x - b.x) < 0.5f && fabsf(a.y - b.y) < 0.5f && fabsf(a.width - b.width) < 0.5f &&
-           fabsf(a.height - b.height) < 0.5f;
-}
-
 int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
                                          const reach_theme *theme, reach_rect_f32 monitor_bounds,
                                          reach_rect_f32 launcher_bounds, float dpi_scale)
@@ -699,8 +687,8 @@ int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
     int32_t rows_changed = reach_clipboard_feature_sync_rows(
         clipboard, resolved_theme, constraints_changed, reach_motion_now_seconds());
     return rows_changed || constraints_changed ||
-           !reach_clipboard_rect_equal(previous_layout.bounds, state->layout.bounds) ||
-           !reach_clipboard_rect_equal(previous_layout.viewport, state->layout.viewport);
+           !reach_rect_equal(previous_layout.bounds, state->layout.bounds) ||
+           !reach_rect_equal(previous_layout.viewport, state->layout.viewport);
 }
 
 static void reach_clipboard_capsule_tick(void *capsule, double delta_seconds,
