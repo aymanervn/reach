@@ -146,7 +146,7 @@ static void reach_host_apply_pointer_move_subscriptions(reach_host *host, int32_
         return;
     }
 
-    int32_t force = !host->pointer_move.subscriptions_initialized;
+    int32_t force = !host->pointer_move_initialized;
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
@@ -166,13 +166,13 @@ static void reach_host_apply_pointer_move_subscriptions(reach_host *host, int32_
         int32_t game_mode_visible =
             reach_host_game_mode_enabled(host) && (desc->definition->surface.behavior_flags &
                                                    REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE) != 0;
-        reach_host_sync_pointer_move_enabled(
-            &desc->surface->window, (enabled || game_mode_visible) && wants,
-            &host->pointer_move.move_enabled[desc->definition->id], force);
+        reach_host_sync_pointer_move_enabled(&desc->surface->window,
+                                             (enabled || game_mode_visible) && wants,
+                                             &desc->pointer_move_enabled, force);
     }
     if (force)
     {
-        host->pointer_move.subscriptions_initialized = 1;
+        host->pointer_move_initialized = 1;
     }
 }
 

@@ -58,7 +58,8 @@ int32_t reach_host_has_pending_events(const reach_host *host)
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        if (reach_host_edge_reveal_has_pending_events(&host->edge_reveals[index].port))
+        if (reach_host_edge_reveal_has_pending_events(
+                &host->feature_runtimes[index].edge_reveal.port))
         {
             return 1;
         }
@@ -81,7 +82,7 @@ reach_result reach_host_dispatch_events(reach_host *host)
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_host_dispatch_edge_reveal_events(&host->edge_reveals[index].port);
+        reach_host_dispatch_edge_reveal_events(&host->feature_runtimes[index].edge_reveal.port);
     }
     reach_host_dispatch_input_area_events(host);
 

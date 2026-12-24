@@ -285,7 +285,7 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     }
     for (size_t index = host->surface_count; index > 0; --index)
     {
-        auto &binding = host->surface_event_bindings[index - 1];
+        auto &binding = host->feature_runtimes[index - 1].event_binding;
         if (binding.runtime != nullptr)
         {
             auto &window = binding.runtime->surface->window;
@@ -493,7 +493,7 @@ static void reach_host_cleanup(reach_host *host)
     host->surface_stack = {};
     host->desktop_host = {};
     host->image_loader = {};
-    host->pointer_move = {};
+    host->pointer_move_initialized = 0;
     host->input_source = {};
     host->window_manager = {};
     host->application_resolver = {};
@@ -993,13 +993,13 @@ static reach_result reach_host_start_runtime(reach_host *host)
         {
             continue;
         }
-        host->surface_event_bindings[index] = {host, runtime};
+        runtime->event_binding = {host, runtime};
         result = surface->window.ops.set_event_callback(surface->window.window,
                                                         reach_host_on_registered_surface_event,
-                                                        &host->surface_event_bindings[index]);
+                                                        &runtime->event_binding);
         if (result != REACH_OK)
         {
-            host->surface_event_bindings[index] = {};
+            runtime->event_binding = {};
             return result;
         }
     }

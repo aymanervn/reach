@@ -388,7 +388,7 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
     expect_true(reach_layout_register(&host->layout_manager, plane, layer, &participant) ==
                     REACH_OK,
                 "layout participant registers");
-    host->surface_participants[id] = participant;
+    runtime->layout_participant = participant;
     host->layout_targets[participant].runtime = runtime;
 }
 
@@ -881,26 +881,26 @@ static void test_focus_restore_follows_the_close_intent(void)
                  REACH_WINDOW_ACTIVATE) == 0,
                 "the Switcher remains non-activating while an app-switch gesture is active");
 
-    host->focus_restore_window[launcher_id] = 4242;
+    host->feature_runtimes[launcher_id].focus_restore_window = 4242;
     reach_host_arm_focus_restore(host, launcher_id);
-    expect_true(host->focus_restore_pending[launcher_id],
+    expect_true(host->feature_runtimes[launcher_id].focus_restore_pending,
                 "a dismissed surface arms its focus restore");
 
     reach_host_cancel_focus_restore(host, launcher_id);
-    expect_true(!host->focus_restore_pending[launcher_id] &&
-                    host->focus_restore_window[launcher_id] == 0,
+    expect_true(!host->feature_runtimes[launcher_id].focus_restore_pending &&
+                    host->feature_runtimes[launcher_id].focus_restore_window == 0,
                 "a superseded close drops the remembered window instead of stealing focus back");
 
-    host->focus_restore_window[launcher_id] = 4242;
+    host->feature_runtimes[launcher_id].focus_restore_window = 4242;
     reach_host_arm_focus_restore(host, launcher_id);
     reach_host_flush_focus_restore(host, launcher_id);
-    expect_true(!host->focus_restore_pending[launcher_id] &&
-                    host->focus_restore_window[launcher_id] == 0,
+    expect_true(!host->feature_runtimes[launcher_id].focus_restore_pending &&
+                    host->feature_runtimes[launcher_id].focus_restore_window == 0,
                 "flushing a restore consumes it so a later hide cannot replay it");
 
-    host->focus_restore_window[dock_id] = 4242;
+    host->feature_runtimes[dock_id].focus_restore_window = 4242;
     reach_host_arm_focus_restore(host, dock_id);
-    expect_true(!host->focus_restore_pending[dock_id],
+    expect_true(!host->feature_runtimes[dock_id].focus_restore_pending,
                 "a surface that does not declare focus restore never arms one");
 }
 

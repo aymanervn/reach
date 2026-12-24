@@ -112,7 +112,7 @@ reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *h
         return nullptr;
     }
     return host->feature_runtimes[id].definition->surface.edge_reveal.enabled
-               ? &host->edge_reveals[id]
+               ? &host->feature_runtimes[id].edge_reveal
                : nullptr;
 }
 
@@ -125,7 +125,7 @@ reach_result reach_host_create_edge_reveals(reach_host *host)
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_host_edge_reveal_runtime *runtime = &host->edge_reveals[index];
+        reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index].edge_reveal;
         *runtime = {};
         const reach_feature_runtime *owner = &host->feature_runtimes[index];
         if (!owner->definition->surface.edge_reveal.enabled)
@@ -160,7 +160,7 @@ reach_result reach_host_start_edge_reveals(reach_host *host)
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_host_edge_reveal_runtime *runtime = &host->edge_reveals[index];
+        reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index].edge_reveal;
         if (runtime->port.hotspot == nullptr || runtime->port.ops.set_callback == nullptr)
         {
             continue;
@@ -180,7 +180,7 @@ void reach_host_stop_edge_reveals(reach_host *host)
 {
     for (size_t index = host->surface_count; index > 0; --index)
     {
-        auto &runtime = host->edge_reveals[index - 1];
+        auto &runtime = host->feature_runtimes[index - 1].edge_reveal;
         if (runtime.callback_bound)
         {
             runtime.callback_bound = false;
@@ -199,7 +199,7 @@ void reach_host_destroy_edge_reveals(reach_host *host)
     reach_host_stop_edge_reveals(host);
     for (size_t index = host->surface_count; index > 0; --index)
     {
-        reach_host_edge_reveal_runtime *runtime = &host->edge_reveals[index - 1];
+        reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index - 1].edge_reveal;
         if (runtime->port.hotspot != nullptr && runtime->port.ops.hide != nullptr)
         {
             (void)runtime->port.ops.hide(runtime->port.hotspot);
@@ -222,7 +222,7 @@ void reach_host_sync_edge_reveals(reach_host *host, reach_rect_f32 monitor_bound
     float dpi_scale = reach_host_layout_dpi_scale(host);
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_host_edge_reveal_runtime *runtime = &host->edge_reveals[index];
+        reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index].edge_reveal;
         const reach_edge_reveal_geometry *geometry =
             &host->feature_runtimes[index].definition->surface.edge_reveal.geometry;
         reach_rect_f32 bounds = {};

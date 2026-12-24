@@ -58,7 +58,6 @@ Open items only.
 - `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography`, `ui_layout`, `ui_state` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
 - Workspaces and window parking have no rules in `features.md`, and its touchpad section still says any contact beyond three abandons the gesture, while four fingers now switch workspaces (`touchpad_swipe.cpp`).
 - Contracts that lived only in now-stripped comments and need names or asserts: ports returned by `create_surface_ports` belong to the host even on failure; `reach_host_create_with_dependencies` takes the dependencies and clears its input only on success; `reach_crash_dump_register_local_dumps` and `reach_windows_delete_watchdog_task` need an elevated caller.
-- Numeric surface IDs remain: composition indexes state by `reach_surface_id` (`host->surface_participants[id]` in `host_surface_frames.cpp`) instead of `reach_surface_key_for<T>()` alone.
 - Dock and Launcher internals live in `core`.
 - Clipboard owns a port directly; there is no clipboard service.
 - Clipboard save's file write runs on a detached thread inside the clipboard adapter (`clipboard_win32.cpp`), outside any service; migrate together with the clipboard service item.

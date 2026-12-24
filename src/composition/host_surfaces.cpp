@@ -270,13 +270,13 @@ reach_result reach_host_init_layout(reach_host *host)
             return result;
         }
         host->layout_targets[participant].runtime = desc;
-        host->surface_participants[index] = participant;
+        desc->layout_participant = participant;
         reach_layout_set_visible(&host->layout_manager, participant, 0);
     }
 
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_host_edge_reveal_runtime *runtime = &host->edge_reveals[index];
+        reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index].edge_reveal;
         if (runtime->port.hotspot != nullptr)
         {
             const reach_result result = reach_host_register_edge_reveal_participant(host, runtime);
@@ -825,7 +825,7 @@ void reach_host_invalidate_display_geometry(reach_host *host)
             runtime->surface->native_visibility_invalidated = 1;
             runtime->surface->dirty_flags = 1;
         }
-        host->edge_reveals[index].bounds_valid = 0;
+        runtime->edge_reveal.bounds_valid = 0;
     }
     reach_host_invalidate_bar_coverage(host);
     reach_host_request_update(host);

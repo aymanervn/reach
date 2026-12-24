@@ -180,7 +180,7 @@ void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack)
             continue;
         }
         const reach_layout_entry *entry =
-            reach_host_layout_applied_entry(host, host->surface_participants[index]);
+            reach_host_layout_applied_entry(host, runtime->layout_participant);
         reach_feature_surface_geometry geometry = {};
         if (entry != nullptr && entry->visible)
         {
@@ -217,7 +217,7 @@ void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id
         return;
     }
 
-    reach_layout_participant participant = host->surface_participants[id];
+    reach_layout_participant participant = host->feature_runtimes[id].layout_participant;
     const reach_layout_entry *entry = reach_host_layout_applied_entry(host, participant);
     if (entry == nullptr || !entry->visible)
     {

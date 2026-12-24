@@ -59,7 +59,8 @@ static void reach_host_sync_surface_cursor_region(reach_feature_runtime *desc,
 
 static void reach_host_set_surface_visible(reach_host *host, reach_surface_id id, int32_t visible)
 {
-    reach_layout_set_visible(&host->layout_manager, host->surface_participants[id], visible);
+    reach_layout_set_visible(&host->layout_manager, host->feature_runtimes[id].layout_participant,
+                             visible);
 }
 
 static int32_t reach_host_bar_auto_hide_active(const reach_host *host,

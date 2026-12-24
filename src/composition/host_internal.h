@@ -319,6 +319,26 @@ struct reach_feature_links
     reach_surface_id opening_origin = REACH_SURFACE_ID_INVALID;
 };
 
+struct reach_feature_runtime;
+
+typedef struct reach_host_surface_event_binding
+{
+    reach_host *host;
+    reach_feature_runtime *runtime;
+} reach_host_surface_event_binding;
+
+typedef struct reach_host_edge_reveal_runtime
+{
+    reach_host *host;
+    const reach_feature_runtime *owner;
+    reach_screen_hotspot_port port;
+    reach_layout_participant participant;
+    int32_t bounds_valid;
+    int32_t enter_suppressed;
+    reach_rect_f32 bounds;
+    bool callback_bound;
+} reach_host_edge_reveal_runtime;
+
 typedef struct reach_feature_runtime
 {
     reach_surface_runtime *surface;
@@ -350,14 +370,15 @@ typedef struct reach_feature_runtime
     float dpi_scale;
     reach_window_id stack_window;
     int32_t stack_in_front;
+    reach_layout_participant layout_participant;
+    reach_host_surface_event_binding event_binding;
+    reach_host_edge_reveal_runtime edge_reveal;
+    uintptr_t focus_restore_window;
+    int32_t focus_restore_pending;
+    int32_t keyboard_focus_taken;
+    int32_t pointer_move_enabled;
     const reach_feature_definition *definition;
 } reach_feature_runtime;
-
-typedef struct reach_host_surface_event_binding
-{
-    reach_host *host;
-    reach_feature_runtime *runtime;
-} reach_host_surface_event_binding;
 
 struct reach_host_input_area
 {
@@ -390,18 +411,6 @@ struct reach_host_started_ports
     bool uwp_host;
     bool wallpaper;
 };
-
-typedef struct reach_host_edge_reveal_runtime
-{
-    reach_host *host;
-    const reach_feature_runtime *owner;
-    reach_screen_hotspot_port port;
-    reach_layout_participant participant;
-    int32_t bounds_valid;
-    int32_t enter_suppressed;
-    reach_rect_f32 bounds;
-    bool callback_bound;
-} reach_host_edge_reveal_runtime;
 
 typedef struct reach_host_window_manipulation_state
 {
@@ -584,12 +593,6 @@ typedef struct reach_host_dirty_state
     int32_t monitors;
 } reach_host_dirty_state;
 
-typedef struct reach_host_pointer_move_state
-{
-    int32_t subscriptions_initialized;
-    int32_t move_enabled[REACH_HOST_SURFACE_CAPACITY];
-} reach_host_pointer_move_state;
-
 typedef struct reach_host_pending_workspace_change
 {
     int32_t active;
@@ -624,20 +627,14 @@ struct reach_host
     reach_image_loader_port image_loader;
     reach_render_command_buffer render_commands;
     reach_render_command_buffer popup_render_commands;
-    uintptr_t focus_restore_window[REACH_HOST_SURFACE_CAPACITY];
-    int32_t focus_restore_pending[REACH_HOST_SURFACE_CAPACITY];
-    int32_t keyboard_focus_taken[REACH_HOST_SURFACE_CAPACITY];
 
     reach_feature_definition feature_definitions[REACH_HOST_SURFACE_CAPACITY];
     reach_feature_links feature_links[REACH_HOST_SURFACE_CAPACITY];
     reach_feature_runtime feature_runtimes[REACH_HOST_SURFACE_CAPACITY];
     reach_surface_id feature_lifecycle_order[REACH_HOST_SURFACE_CAPACITY];
     reach_surface_id feature_layout_order[REACH_HOST_SURFACE_CAPACITY];
-    reach_host_surface_event_binding surface_event_bindings[REACH_HOST_SURFACE_CAPACITY];
-    reach_host_edge_reveal_runtime edge_reveals[REACH_HOST_SURFACE_CAPACITY];
     reach_layout layout_manager;
     reach_host_layout_target layout_targets[REACH_LAYOUT_MAX_PARTICIPANTS];
-    reach_layout_participant surface_participants[REACH_HOST_SURFACE_CAPACITY];
     reach_layout_plan applied_layout_plan;
     int32_t has_applied_layout_plan;
     int32_t bars_forced_shown;
@@ -676,7 +673,7 @@ struct reach_host
     uint16_t config_version_at_start[32];
     reach_wallpaper *wallpaper;
     reach_host_window_manipulation_state window_manipulation;
-    reach_host_pointer_move_state pointer_move;
+    int32_t pointer_move_initialized;
     reach_clipboard_port clipboard;
     reach_file_handlers_port file_handlers;
     reach_uwp_host_port uwp_host;
