@@ -13,7 +13,7 @@ static const wchar_t *REACH_LOCAL_DUMPS_EXECUTABLES[] = {L"reach.exe", L"reachSe
 static const DWORD REACH_LOCAL_DUMPS_CUSTOM_TYPE = 0;
 static const DWORD REACH_LOCAL_DUMPS_COUNT = 5;
 
-reach_result reach_crash_dump_register_local_dumps(void)
+reach_result reach_crash_dump_register_local_dumps_elevated(void)
 {
     wchar_t folder[MAX_PATH] = {};
     swprintf_s(folder, L"%%LOCALAPPDATA%%\\Reach\\diagnostics\\%ls", REACH_CRASH_DUMP_DIRECTORY);

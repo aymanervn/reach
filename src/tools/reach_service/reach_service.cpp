@@ -1759,7 +1759,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     reach_helper_use_normal_priority();
     reach_diagnostics_log_install("service");
-    (void)reach_crash_dump_register_local_dumps();
+    (void)reach_crash_dump_register_local_dumps_elevated();
     reach_helper_hide_minimized_window_icons();
 
     if (reach_service_shared_writer_start() != REACH_OK)

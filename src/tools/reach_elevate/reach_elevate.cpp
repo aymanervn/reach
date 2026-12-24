@@ -119,7 +119,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t *, int)
     }
     else if (argc == 2 && lstrcmpW(argv[1], L"retire-watchdog") == 0)
     {
-        result = reach_windows_delete_watchdog_task() == REACH_OK ? 0 : 5;
+        result = reach_windows_delete_watchdog_task_elevated() == REACH_OK ? 0 : 5;
     }
 
     LocalFree(argv);

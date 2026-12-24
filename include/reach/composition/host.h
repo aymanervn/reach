@@ -64,8 +64,8 @@ extern "C"
         void *surface_factory_user;
         reach_result (*create_surface_ports)(void *user, uint32_t window_flags,
                                              reach_window_id owner,
-                                             reach_platform_window_port *window,
-                                             reach_render_backend_port *renderer);
+                                             reach_platform_window_port *out_host_owned_window,
+                                             reach_render_backend_port *out_host_owned_renderer);
         reach_result (*create_input_window)(void *user, uint32_t window_flags,
                                             reach_platform_window_port *window);
         reach_screen_hotspot_factory_port screen_hotspots;
@@ -109,7 +109,7 @@ extern "C"
     } reach_host_dependencies;
 
     reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
-                                                     reach_host_dependencies *dependencies,
+                                                     reach_host_dependencies *taken_on_success,
                                                      reach_host **out_shell);
     void reach_host_set_initial_foreground(reach_host *host, uintptr_t window);
     void reach_host_destroy(reach_host *host);

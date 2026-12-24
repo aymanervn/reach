@@ -79,7 +79,7 @@ static void reach_watchdog_terminate_processes(void)
     CloseHandle(snapshot);
 }
 
-reach_result reach_windows_delete_watchdog_task(void)
+reach_result reach_windows_delete_watchdog_task_elevated(void)
 {
     if (!reach_windows_watchdog_task_present())
     {

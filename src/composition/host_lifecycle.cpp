@@ -528,12 +528,12 @@ static void reach_host_cleanup(reach_host *host)
 }
 
 reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
-                                                 reach_host_dependencies *owned_dependencies,
+                                                 reach_host_dependencies *taken_on_success,
                                                  reach_host **out_shell)
 {
     reach_ui_thread_bind();
-    REACH_ASSERT(owned_dependencies != nullptr);
-    if (out_shell == nullptr || owned_dependencies == nullptr)
+    REACH_ASSERT(taken_on_success != nullptr);
+    if (out_shell == nullptr || taken_on_success == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -553,11 +553,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
 
     if (result == REACH_OK)
     {
-        result = reach_host_create_registered_surface_ports(host, owned_dependencies);
+        result = reach_host_create_registered_surface_ports(host, taken_on_success);
     }
-    host->screen_hotspots = owned_dependencies->screen_hotspots;
-    host->input_window_factory = {owned_dependencies->surface_factory_user,
-                                  owned_dependencies->create_input_window};
+    host->screen_hotspots = taken_on_success->screen_hotspots;
+    host->input_window_factory = {taken_on_success->surface_factory_user,
+                                  taken_on_success->create_input_window};
     if (result == REACH_OK)
     {
         result = reach_host_create_edge_reveals(host);
@@ -575,8 +575,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         return result;
     }
 
-    const reach_host_dependencies moved_dependencies = *owned_dependencies;
-    *owned_dependencies = {};
+    const reach_host_dependencies moved_dependencies = *taken_on_success;
+    *taken_on_success = {};
     const auto *dependencies = &moved_dependencies;
 
     host->surface_stack = dependencies->surface_stack;

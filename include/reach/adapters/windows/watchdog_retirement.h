@@ -12,7 +12,7 @@ extern "C"
 
     int32_t reach_windows_watchdog_task_present(void);
 
-    reach_result reach_windows_delete_watchdog_task(void);
+    reach_result reach_windows_delete_watchdog_task_elevated(void);
 
     void reach_windows_start_install_cleanup(void);
 
