@@ -788,6 +788,10 @@ reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id s
         return reach_app_control_schedule_open_location(
             host->app_control, REACH_APP_CONTROL_LOCATION_SHELL, target->path);
 
+    case REACH_FEATURE_TARGET_RECYCLE_BIN:
+        return reach_app_control_schedule_open_location(
+            host->app_control, REACH_APP_CONTROL_LOCATION_RECYCLE_BIN, nullptr);
+
     case REACH_FEATURE_TARGET_DEFAULT_LOCATION:
         return reach_app_control_schedule_open_location(
             host->app_control, REACH_APP_CONTROL_LOCATION_DEFAULT, nullptr);

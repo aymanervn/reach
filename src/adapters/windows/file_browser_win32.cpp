@@ -82,6 +82,12 @@ static reach_result reach_file_browser_open_shell_location(reach_file_browser *s
     return reach_file_browser_execute(reinterpret_cast<const wchar_t *>(shell_location));
 }
 
+static reach_result reach_file_browser_open_recycle_bin(reach_file_browser *service)
+{
+    return reach_file_browser_open_shell_location(
+        service, reinterpret_cast<const uint16_t *>(L"shell:RecycleBinFolder"));
+}
+
 static int32_t reach_file_browser_path_exists(reach_file_browser *service, const uint16_t *path)
 {
     if (service == nullptr || path == nullptr || path[0] == 0)
@@ -118,6 +124,7 @@ reach_result reach_windows_create_file_browser(reach_file_browser_port *out_port
     out_port->ops.open_path = reach_file_browser_open_path;
     out_port->ops.reveal_path = reach_file_browser_reveal_path;
     out_port->ops.open_shell_location = reach_file_browser_open_shell_location;
+    out_port->ops.open_recycle_bin = reach_file_browser_open_recycle_bin;
     out_port->ops.path_exists = reach_file_browser_path_exists;
     out_port->ops.destroy = reach_file_browser_destroy;
     return REACH_OK;

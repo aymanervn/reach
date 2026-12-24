@@ -65,7 +65,8 @@ extern "C"
     {
         REACH_APP_CONTROL_LOCATION_DEFAULT = 0,
         REACH_APP_CONTROL_LOCATION_PATH = 1,
-        REACH_APP_CONTROL_LOCATION_SHELL = 2
+        REACH_APP_CONTROL_LOCATION_SHELL = 2,
+        REACH_APP_CONTROL_LOCATION_RECYCLE_BIN = 3
     } reach_app_control_location_kind;
 
     reach_result reach_app_control_schedule_open_location(reach_app_control *service,

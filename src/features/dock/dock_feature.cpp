@@ -1076,8 +1076,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         {
             out->handled = 1;
             out->action.kind = REACH_FEATURE_ACTION_OPEN_TARGET;
-            out->action.target.kind = REACH_FEATURE_TARGET_SHELL_LOCATION;
-            out->action.target.path = (const uint16_t *)u"shell:RecycleBinFolder";
+            out->action.target.kind = REACH_FEATURE_TARGET_RECYCLE_BIN;
         }
         else if (pressable.activated && hit.type == REACH_DOCK_HIT_ITEM &&
                  hit.index < state->model.item_count)

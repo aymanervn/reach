@@ -98,6 +98,15 @@ static void reach_app_control_open_location(const reach_app_control_launch_state
         reach_app_control_open_default(state);
         return;
 
+    case REACH_APP_CONTROL_LOCATION_RECYCLE_BIN:
+        if (state->file_browser.ops.open_recycle_bin != nullptr)
+        {
+            (void)state->file_browser.ops.open_recycle_bin(state->file_browser.browser);
+            return;
+        }
+        reach_app_control_open_default(state);
+        return;
+
     case REACH_APP_CONTROL_LOCATION_SHELL:
         if (state->file_browser.ops.open_shell_location != nullptr)
         {
