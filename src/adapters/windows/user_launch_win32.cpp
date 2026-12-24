@@ -14,6 +14,7 @@
 
 #include <cstdio>
 #include <cwchar>
+#include <string>
 
 static reach_app_launch_failure reach_windows_app_launch_failure(HRESULT result)
 {
@@ -251,6 +252,149 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
     return SUCCEEDED(result) ? REACH_OK : REACH_ERROR;
 }
 
+static HRESULT reach_windows_activate_package_for_file(const wchar_t *app_user_model_id,
+                                                       IShellItem *item)
+{
+    IShellItemArray *items = nullptr;
+    HRESULT result = SHCreateShellItemArrayFromShellItem(item, IID_PPV_ARGS(&items));
+    if (FAILED(result))
+    {
+        return result;
+    }
+    IApplicationActivationManager *manager = nullptr;
+    result = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER,
+                              IID_PPV_ARGS(&manager));
+    if (SUCCEEDED(result))
+    {
+        if (FAILED(CoAllowSetForegroundWindow(manager, nullptr)))
+        {
+            reach_log_info("app launch: the activation manager could not be given the foreground");
+        }
+        DWORD process_id = 0;
+        result = manager->ActivateForFile(app_user_model_id, items, L"open", &process_id);
+        manager->Release();
+    }
+    items->Release();
+    return result;
+}
+
+static int32_t reach_windows_handler_packaged_id(IAssocHandler *handler, wchar_t *out_id,
+                                                 size_t capacity)
+{
+    if (handler == nullptr || out_id == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    out_id[0] = 0;
+    IObjectWithAppUserModelID *identity = nullptr;
+    LPWSTR app_id = nullptr;
+    int32_t found = 0;
+    if (SUCCEEDED(handler->QueryInterface(IID_PPV_ARGS(&identity))) && identity != nullptr)
+    {
+        if (SUCCEEDED(identity->GetAppID(&app_id)) && app_id != nullptr &&
+            wcschr(app_id, L'!') != nullptr && wcslen(app_id) < capacity)
+        {
+            wcscpy_s(out_id, capacity, app_id);
+            found = 1;
+        }
+        CoTaskMemFree(app_id);
+        identity->Release();
+    }
+    return found;
+}
+
+static int32_t reach_windows_handler_prog_id(IAssocHandler *handler, wchar_t *out_id,
+                                             size_t capacity)
+{
+    if (handler == nullptr || out_id == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    out_id[0] = 0;
+    IObjectWithProgID *identity = nullptr;
+    LPWSTR prog_id = nullptr;
+    int32_t found = 0;
+    if (SUCCEEDED(handler->QueryInterface(IID_PPV_ARGS(&identity))) && identity != nullptr)
+    {
+        if (SUCCEEDED(identity->GetProgID(&prog_id)) && prog_id != nullptr && prog_id[0] != 0 &&
+            wcslen(prog_id) < capacity)
+        {
+            wcscpy_s(out_id, capacity, prog_id);
+            found = 1;
+        }
+        CoTaskMemFree(prog_id);
+        identity->Release();
+    }
+    return found;
+}
+
+static int32_t reach_windows_handler_executable(IAssocHandler *handler, wchar_t *out_path,
+                                                size_t capacity)
+{
+    if (handler == nullptr || out_path == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    out_path[0] = 0;
+    LPWSTR name = nullptr;
+    int32_t found = 0;
+    if (SUCCEEDED(handler->GetName(&name)) && name != nullptr && !PathIsRelativeW(name) &&
+        PathFileExistsW(name) && wcslen(name) < capacity)
+    {
+        wcscpy_s(out_path, capacity, name);
+        found = 1;
+    }
+    CoTaskMemFree(name);
+    return found;
+}
+
+static int32_t reach_windows_prog_id_has_verb(const wchar_t *prog_id, const wchar_t *verb)
+{
+    DWORD length = 0;
+    return SUCCEEDED(
+               AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_COMMAND, prog_id, verb, nullptr, &length)) ||
+           SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_DELEGATEEXECUTE, prog_id, verb,
+                                       nullptr, &length));
+}
+
+static HRESULT reach_windows_shell_execute_class(const wchar_t *prog_id, const wchar_t *verb,
+                                                 const wchar_t *path)
+{
+    wchar_t directory[MAX_PATH] = {};
+    reach_windows_user_launch directory_source = {};
+    directory_source.path = path;
+    SHELLEXECUTEINFOW execute = {};
+    execute.cbSize = sizeof(execute);
+    execute.fMask = SEE_MASK_CLASSNAME | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    execute.lpVerb = verb;
+    execute.lpFile = path;
+    execute.lpClass = prog_id;
+    execute.lpDirectory =
+        reach_windows_launch_directory(&directory_source, directory) ? directory : nullptr;
+    execute.nShow = SW_SHOWNORMAL;
+    if (ShellExecuteExW(&execute))
+    {
+        return S_OK;
+    }
+    const DWORD error = GetLastError();
+    return HRESULT_FROM_WIN32(error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE);
+}
+
+static HRESULT reach_windows_shell_execute_program_with_file(const wchar_t *program,
+                                                             const wchar_t *path)
+{
+    wchar_t directory[MAX_PATH] = {};
+    reach_windows_user_launch directory_source = {};
+    directory_source.path = path;
+    std::wstring arguments = L"\"" + std::wstring(path) + L"\"";
+    reach_windows_user_launch launch = {};
+    launch.path = program;
+    launch.arguments = arguments.c_str();
+    launch.directory =
+        reach_windows_launch_directory(&directory_source, directory) ? directory : nullptr;
+    return reach_windows_shell_execute(&launch);
+}
+
 reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, const wchar_t *path,
                                                       reach_app_launch_failure *out_failure)
 {
@@ -268,21 +412,81 @@ reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, co
     }
 
     IShellItem *item = nullptr;
-    IDataObject *data = nullptr;
     HRESULT result = SHCreateItemFromParsingName(path, nullptr, IID_PPV_ARGS(&item));
+    wchar_t app_id[260] = {};
+    wchar_t prog_id[260] = {};
+    wchar_t executable[MAX_PATH] = {};
+    const int32_t packaged =
+        SUCCEEDED(result) && reach_windows_handler_packaged_id(handler, app_id, ARRAYSIZE(app_id));
+    const int32_t has_prog_id =
+        SUCCEEDED(result) && reach_windows_handler_prog_id(handler, prog_id, ARRAYSIZE(prog_id));
+    const int32_t has_executable =
+        SUCCEEDED(result) &&
+        reach_windows_handler_executable(handler, executable, ARRAYSIZE(executable));
+    const int32_t needs_host = packaged && reach_app_needs_window_host(app_id);
+    const int32_t is_uwp = packaged && (needs_host || !has_executable);
+    const HRESULT cancelled = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+
     if (SUCCEEDED(result))
     {
-        result = item->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data));
+        if (is_uwp)
+        {
+            if (reach_windows_uwp_host_gave_up_any_thread() && needs_host)
+            {
+                result = HRESULT_FROM_WIN32(ERROR_SERVICE_NOT_ACTIVE);
+            }
+            else
+            {
+                result = reach_windows_activate_package_for_file(app_id, item);
+            }
+        }
+        else if (has_prog_id)
+        {
+            const wchar_t *verb = nullptr;
+            if (reach_windows_prog_id_has_verb(prog_id, L"open"))
+            {
+                verb = L"open";
+            }
+            else if (reach_windows_prog_id_has_verb(prog_id, L"edit"))
+            {
+                verb = L"edit";
+            }
+            result = reach_windows_shell_execute_class(prog_id, verb, path);
+            if (FAILED(result) && result != cancelled && packaged)
+            {
+                result = reach_windows_activate_package_for_file(app_id, item);
+            }
+        }
+        else
+        {
+            IDataObject *data = nullptr;
+            result = item->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data));
+            if (SUCCEEDED(result))
+            {
+                result = handler->Invoke(data);
+                data->Release();
+            }
+        }
+        if (FAILED(result) && result != cancelled && !is_uwp && has_executable)
+        {
+            result = reach_windows_shell_execute_program_with_file(executable, path);
+        }
+    }
+    if (item != nullptr)
+    {
         item->Release();
     }
-    if (SUCCEEDED(result))
+    if (FAILED(result))
     {
-        result = handler->Invoke(data);
-        data->Release();
-    }
-    if (FAILED(result) && out_failure != nullptr)
-    {
-        *out_failure = reach_windows_app_launch_failure(result);
+        char line[128] = {};
+        (void)_snprintf_s(line, _TRUNCATE,
+                          "open with: launch failed hr=0x%08lX uwp=%d progid=%d exe=%d",
+                          (unsigned long)result, is_uwp, has_prog_id, has_executable);
+        reach_log_error(line);
+        if (out_failure != nullptr)
+        {
+            *out_failure = reach_windows_app_launch_failure(result);
+        }
     }
     return SUCCEEDED(result) ? REACH_OK : REACH_ERROR;
 }

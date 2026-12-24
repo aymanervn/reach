@@ -48,6 +48,8 @@ struct reach_file_handlers_call
     reach_result result;
     reach_file_open_outcome outcome;
     int32_t picked;
+    int32_t completed;
+    HANDLE done;
 };
 
 struct reach_file_handlers_state
@@ -528,12 +530,19 @@ static LRESULT CALLBACK reach_file_handlers_worker_proc(HWND window, UINT messag
     {
         reach_file_handlers_worker *worker = g_fileHandlersWorker;
         reach_file_handlers_call *call = reinterpret_cast<reach_file_handlers_call *>(lparam);
-        if (worker == nullptr || call == nullptr)
+        if (call != nullptr)
         {
-            return 0;
+            if (worker != nullptr)
+            {
+                reach_file_handlers_run_call(worker, call);
+                call->completed = 1;
+            }
+            if (call->done != nullptr)
+            {
+                SetEvent(call->done);
+            }
         }
-        reach_file_handlers_run_call(worker, call);
-        return 1;
+        return 0;
     }
     return DefWindowProcW(window, message, wparam, lparam);
 }
@@ -628,7 +637,7 @@ static DWORD WINAPI reach_file_handlers_thread_main(void *param)
 static int32_t reach_file_handlers_call_worker(reach_file_handler_provider *provider,
                                                reach_file_handlers_call *call)
 {
-    if (provider == nullptr || provider->state == nullptr)
+    if (provider == nullptr || provider->state == nullptr || call == nullptr)
     {
         return 0;
     }
@@ -637,8 +646,28 @@ static int32_t reach_file_handlers_call_worker(reach_file_handler_provider *prov
         std::lock_guard<std::mutex> lock(provider->state->mutex);
         window = provider->state->worker_window;
     }
-    return window != nullptr && SendMessageW(window, REACH_FILE_HANDLERS_CALL_MESSAGE, 0,
-                                             reinterpret_cast<LPARAM>(call)) == 1;
+    if (window == nullptr)
+    {
+        return 0;
+    }
+    call->completed = 0;
+    call->done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (call->done == nullptr)
+    {
+        return 0;
+    }
+    if (!PostMessageW(window, REACH_FILE_HANDLERS_CALL_MESSAGE, 0, reinterpret_cast<LPARAM>(call)))
+    {
+        CloseHandle(call->done);
+        call->done = nullptr;
+        return 0;
+    }
+    HANDLE waits[2] = {call->done, provider->thread};
+    const DWORD wait_count = provider->thread != nullptr ? 2 : 1;
+    (void)WaitForMultipleObjects(wait_count, waits, FALSE, INFINITE);
+    CloseHandle(call->done);
+    call->done = nullptr;
+    return call->completed;
 }
 
 static void reach_file_handlers_stop_watching(reach_file_handler_provider *provider)
