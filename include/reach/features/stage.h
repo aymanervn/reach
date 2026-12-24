@@ -42,6 +42,7 @@ extern "C"
     const reach_ui_event_type *reach_stage_close_events(size_t *out_count);
     const reach_feature_control_ops *reach_stage_control_ops(void);
     const reach_feature_surface_ops *reach_stage_surface_ops(void);
+    reach_surface_traits reach_stage_surface_traits(void);
 
 #ifdef __cplusplus
 }

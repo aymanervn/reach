@@ -120,3 +120,14 @@ const reach_feature_surface_ops *reach_clipboard_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_clipboard_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_TRANSIENT;
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.pointer_flags =
+        REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CANCEL_BEFORE_DOWN;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
+    return traits;
+}

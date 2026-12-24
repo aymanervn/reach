@@ -282,3 +282,24 @@ const reach_feature_surface_ops *reach_top_bar_tray_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_top_bar_tray_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_POPUP;
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.pointer_flags = REACH_SURFACE_POINTER_DOWN_APPLIES_UNHANDLED;
+    return traits;
+}
+
+reach_surface_traits reach_top_bar_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.shadow = REACH_SURFACE_SHADOW_BAR;
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
+    traits.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
+                       REACH_SURFACE_REDRAW_CLOCK | REACH_SURFACE_REDRAW_INPUT_LANGUAGE |
+                       REACH_SURFACE_REDRAW_WALLPAPER_TONE;
+    return traits;
+}

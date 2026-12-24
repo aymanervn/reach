@@ -89,3 +89,13 @@ const reach_feature_surface_ops *reach_system_hud_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_system_hud_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.behavior_flags =
+        REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE | REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    return traits;
+}

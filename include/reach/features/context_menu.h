@@ -43,7 +43,9 @@ extern "C"
     const reach_feature_control_ops *reach_context_menu_control_ops(void);
     const reach_feature_control_ops *reach_window_preview_control_ops(void);
     const reach_feature_surface_ops *reach_context_menu_surface_ops(void);
+    reach_surface_traits reach_context_menu_surface_traits(void);
     const reach_feature_surface_ops *reach_window_preview_surface_ops(void);
+    reach_surface_traits reach_window_preview_surface_traits(void);
 
 #ifdef __cplusplus
 }

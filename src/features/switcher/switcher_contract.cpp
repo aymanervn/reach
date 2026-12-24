@@ -76,3 +76,15 @@ const reach_feature_surface_ops *reach_switcher_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_switcher_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_OVERLAY;
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.behavior_flags =
+        REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE;
+    traits.redraw_on = REACH_SURFACE_REDRAW_FOREGROUND | REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED;
+    traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
+    return traits;
+}

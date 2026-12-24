@@ -26,6 +26,7 @@ extern "C"
     void reach_system_hud_show_layout_saved(reach_system_hud *hud);
     const reach_feature_control_ops *reach_system_hud_control_ops(void);
     const reach_feature_surface_ops *reach_system_hud_surface_ops(void);
+    reach_surface_traits reach_system_hud_surface_traits(void);
 
 #ifdef __cplusplus
 }

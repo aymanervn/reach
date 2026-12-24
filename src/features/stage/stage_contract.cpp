@@ -96,3 +96,15 @@ const reach_feature_surface_ops *reach_stage_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_stage_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_TRANSIENT;
+    traits.behavior_flags =
+        REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
+    traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
+    traits.bar_shown_while_open = 1;
+    traits.refresh_world_on_open = 1;
+    return traits;
+}

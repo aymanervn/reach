@@ -46,6 +46,7 @@ extern "C"
     const reach_feature_capsule_ops *reach_widgets_desktop_capsule_ops(void);
     const reach_feature_control_ops *reach_widgets_control_ops(void);
     const reach_feature_surface_ops *reach_widgets_desktop_surface_ops(void);
+    reach_surface_traits reach_widgets_desktop_surface_traits(void);
 
 #ifdef __cplusplus
 }

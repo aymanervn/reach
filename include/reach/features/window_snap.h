@@ -50,9 +50,13 @@ extern "C"
     const reach_feature_control_ops *reach_window_snap_control_ops(void);
     const reach_feature_control_ops *reach_window_snap_fill_control_ops(void);
     const reach_feature_surface_ops *reach_window_snap_picker_surface_ops(void);
+    reach_surface_traits reach_window_snap_picker_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_glass_surface_ops(void);
+    reach_surface_traits reach_window_snap_glass_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_fill_surface_ops(void);
+    reach_surface_traits reach_window_snap_fill_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_landing_surface_ops(void);
+    reach_surface_traits reach_window_snap_landing_surface_traits(void);
 
 #ifdef __cplusplus
 }

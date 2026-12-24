@@ -79,3 +79,13 @@ const reach_feature_surface_ops *reach_widgets_desktop_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_widgets_desktop_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
+                           REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
+                           REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
+    traits.redraw_on = REACH_SURFACE_REDRAW_CLOCK;
+    return traits;
+}

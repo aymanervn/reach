@@ -91,3 +91,12 @@ const reach_feature_surface_ops *reach_workspace_slide_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_workspace_slide_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
+    return traits;
+}

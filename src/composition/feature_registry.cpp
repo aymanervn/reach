@@ -557,6 +557,13 @@ reach_result reach_host_set_feature_registry(reach_host *host,
     return REACH_OK;
 }
 
+static void reach_feature_set_traits(reach_feature_definition *definition,
+                                     reach_surface_traits traits)
+{
+    static_cast<reach_surface_traits &>(definition->surface) = traits;
+    definition->surface.window_flags |= REACH_WINDOW_COMPOSITION_BACKED;
+}
+
 reach_result reach_host_init_feature_registry(reach_host *host)
 {
     static constexpr reach_ui_event_type escape_events[] = {REACH_UI_EVENT_ESCAPE};
@@ -571,23 +578,13 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_dock>;
             definition.capsule_ops = reach_dock_capsule_ops();
             definition.surface_ops = reach_dock_surface_ops();
+            reach_feature_set_traits(&definition, reach_dock_surface_traits());
             definition.control_ops = reach_dock_control_ops();
             definition.resolve_anchor = reach_dock_resolve_anchor;
-            definition.surface.shadow = REACH_SURFACE_SHADOW_BAR;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_DOCK;
             definition.surface.edge_reveal = {1, REACH_HOST_LAYER_DOCK_EDGE_REVEAL, {}, 0};
             definition.surface.bar_reveal = {reach_dock_reveal_ops(), 0.0f};
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
-            definition.surface.pointer_flags =
-                REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_SESSION_EVENTS |
-                                              REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT;
-            definition.surface.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS |
-                                           REACH_SURFACE_REDRAW_FOREGROUND |
-                                           REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED |
-                                           REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_DOCK;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_BOTTOM;
             return definition;
@@ -602,19 +599,13 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_top_bar>;
             definition.capsule_ops = reach_top_bar_capsule_ops();
             definition.surface_ops = reach_top_bar_surface_ops();
+            reach_feature_set_traits(&definition, reach_top_bar_surface_traits());
             definition.control_ops = reach_top_bar_control_ops();
             definition.resolve_anchor = reach_top_bar_resolve_anchor;
-            definition.surface.shadow = REACH_SURFACE_SHADOW_BAR;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_TOP_BAR;
             definition.surface.edge_reveal = {1, REACH_HOST_LAYER_TOP_BAR_EDGE_REVEAL, {}, 0};
             definition.surface.bar_reveal = {reach_top_bar_reveal_ops(), 4.0f};
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
-            definition.surface.redraw_on =
-                REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
-                REACH_SURFACE_REDRAW_CLOCK | REACH_SURFACE_REDRAW_INPUT_LANGUAGE |
-                REACH_SURFACE_REDRAW_WALLPAPER_TONE;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TOP_BAR;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_TOP;
             return definition;
@@ -632,21 +623,12 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_launcher, reach_launcher_cancel_search>;
             definition.capsule_ops = reach_launcher_capsule_ops();
             definition.surface_ops = reach_launcher_surface_ops();
+            reach_feature_set_traits(&definition, reach_launcher_surface_traits());
             definition.control_ops = reach_launcher_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_LAUNCHER;
             definition.surface.dismiss_guard_surface = &reach_surface_key_for<reach_dock>();
             definition.surface.dismiss_guard_any_control = 1;
-            definition.surface.restores_focus_on_close = 1;
-            definition.surface.close_on_persistent_press = 1;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_EXCLUSIVE;
-            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_RELAYOUT_REDRAWS |
-                                               REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_TEXT_INPUT |
-                                              REACH_WINDOW_FOCUS_LOST_EVENT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_LAUNCHER;
             definition.toggle_events =
                 reach_launcher_activation_events(&definition.toggle_event_count);
@@ -669,14 +651,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_clipboard_feature, reach_clipboard_feature_stop>;
             definition.capsule_ops = reach_clipboard_feature_capsule_ops();
             definition.surface_ops = reach_clipboard_surface_ops();
+            reach_feature_set_traits(&definition, reach_clipboard_surface_traits());
             definition.control_ops = reach_clipboard_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_CLIPBOARD;
-            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
-            definition.surface.pointer_flags =
-                REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CANCEL_BEFORE_DOWN;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_CLIPBOARD;
             definition.layout.anchor = &reach_surface_key_for<reach_launcher>();
             definition.toggle_events =
@@ -693,20 +671,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_open_with>;
             definition.capsule_ops = reach_open_with_capsule_ops();
             definition.surface_ops = reach_open_with_surface_ops();
+            reach_feature_set_traits(&definition, reach_open_with_surface_traits());
             definition.control_ops = reach_open_with_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_OPEN_WITH;
-            definition.surface.restores_focus_on_close = 1;
-            definition.surface.close_on_persistent_press = 1;
-            definition.surface.behavior_flags =
-                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
-            definition.surface.opens_without_control = 1;
-            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_RELAYOUT_REDRAWS |
-                                               REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_FOCUS_LOST_EVENT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_OPEN_WITH;
             definition.window_events =
                 reach_open_with_window_events(&definition.window_event_count);
@@ -723,13 +691,11 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.stop = reach_feature_stop_tray;
             definition.capsule_ops = reach_top_bar_tray_capsule_ops();
             definition.surface_ops = reach_top_bar_tray_surface_ops();
+            reach_feature_set_traits(&definition, reach_top_bar_tray_surface_traits());
             definition.control_ops = reach_top_bar_tray_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_TRAY_POPUP;
             definition.surface.opening_origin = &reach_surface_key_for<reach_top_bar>();
-            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_DOWN_APPLIES_UNHANDLED;
             definition.layout.anchor = &reach_surface_key_for<reach_top_bar>();
             definition.layout.anchor_slot = REACH_TOP_BAR_CONTROL_TRAY;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TRAY_POPUP;
@@ -749,16 +715,11 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_quick_settings, reach_quick_settings_force_close>;
             definition.capsule_ops = reach_quick_settings_capsule_ops();
             definition.surface_ops = reach_quick_settings_surface_ops();
+            reach_feature_set_traits(&definition, reach_quick_settings_surface_traits());
             definition.control_ops = reach_quick_settings_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_QUICK_SETTINGS;
             definition.surface.opening_origin = &reach_surface_key_for<reach_top_bar>();
-            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
-                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_TEXT_INPUT;
             definition.layout.anchor = &reach_surface_key_for<reach_top_bar>();
             definition.layout.anchor_slot = REACH_TOP_BAR_CONTROL_QUICK_SETTINGS;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_QUICK_SETTINGS;
@@ -782,14 +743,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_context_menu, reach_context_menu_force_close>;
             definition.capsule_ops = reach_context_menu_capsule_ops();
             definition.surface_ops = reach_context_menu_surface_ops();
+            reach_feature_set_traits(&definition, reach_context_menu_surface_traits());
             definition.control_ops = reach_context_menu_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_CONTEXT_MENU;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED;
-            definition.surface.opens_without_control = 1;
-            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_CONTEXT_MENU;
             return definition;
         }(),
@@ -807,15 +764,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_context_menu, reach_context_menu_force_close>;
             definition.capsule_ops = reach_context_menu_capsule_ops();
             definition.surface_ops = reach_window_preview_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_preview_surface_traits());
             definition.control_ops = reach_window_preview_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_PREVIEW;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
-            definition.surface.opens_without_control = 1;
-            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_PREVIEW;
             return definition;
         }(),
@@ -831,17 +783,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_switcher, reach_switcher_force_close>;
             definition.capsule_ops = reach_switcher_capsule_ops();
             definition.surface_ops = reach_switcher_surface_ops();
+            reach_feature_set_traits(&definition, reach_switcher_surface_traits());
             definition.control_ops = reach_switcher_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_SWITCHER;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
-            definition.surface.behavior_flags =
-                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE;
-            definition.surface.cls = REACH_SURFACE_CLASS_OVERLAY;
-            definition.surface.redraw_on =
-                REACH_SURFACE_REDRAW_FOREGROUND | REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_SWITCHER;
             definition.routed_events = reach_switcher_routed_events(&definition.routed_event_count);
             definition.refresh_world_before_event = REACH_UI_EVENT_APP_SWITCH_BEGIN;
@@ -858,24 +803,18 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.stop = reach_feature_stop<reach_stage, reach_stage_force_close>;
             definition.capsule_ops = reach_stage_capsule_ops();
             definition.surface_ops = reach_stage_surface_ops();
+            reach_feature_set_traits(&definition, reach_stage_surface_traits());
             definition.control_ops = reach_stage_control_ops();
             definition.open_events = reach_stage_open_events(&definition.open_event_count);
             definition.close_events = reach_stage_close_events(&definition.close_event_count);
-            definition.surface.refresh_world_on_open = 1;
             definition.surface.dismiss_guard_surface = &reach_surface_key_for<reach_dock>();
             definition.surface.dismiss_guard_slot = REACH_DOCK_CONTROL_TRIGGER;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_STAGE;
-            definition.surface.bar_shown_while_open = 1;
-            definition.surface.behavior_flags =
-                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
             definition.surface.edge_reveal = {1,
                                               REACH_HOST_LAYER_STAGE_EDGE_REVEAL,
                                               {REACH_EDGE_REVEAL_ANCHOR_TOP_LEFT, 4.0f, 4.0f, 1},
                                               1};
-            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_STAGE;
             definition.layout.uses_reserved_bounds = 1;
             return definition;
@@ -894,13 +833,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_workspace_slide, reach_workspace_slide_force_close>;
             definition.capsule_ops = reach_workspace_slide_capsule_ops();
             definition.surface_ops = reach_workspace_slide_surface_ops();
+            reach_feature_set_traits(&definition, reach_workspace_slide_surface_traits());
             definition.control_ops = reach_workspace_slide_control_ops();
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WORKSPACE_SLIDE;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WORKSPACE_SLIDE;
             return definition;
         }(),
@@ -917,14 +853,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_window_snap, reach_window_snap_force_close>;
             definition.capsule_ops = reach_window_snap_picker_capsule_ops();
             definition.surface_ops = reach_window_snap_picker_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_snap_picker_surface_traits());
             definition.control_ops = reach_window_snap_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_PICKER;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_CLICK_THROUGH;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_PICKER;
             return definition;
         }(),
@@ -935,14 +867,9 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
             definition.capsule_ops = reach_window_snap_glass_capsule_ops();
             definition.surface_ops = reach_window_snap_glass_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_snap_glass_surface_traits());
             definition.surface.plane = REACH_SURFACE_PLANE_APPS;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_GLASS;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
-                                               REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
-                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_CLICK_THROUGH;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_GLASS;
             definition.routed_events =
                 reach_window_snap_glass_events(&definition.routed_event_count);
@@ -955,12 +882,9 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
             definition.capsule_ops = reach_window_snap_landing_capsule_ops();
             definition.surface_ops = reach_window_snap_landing_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_snap_landing_surface_traits());
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_LANDING;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
-                                              REACH_WINDOW_SHAPED_BY_INPUT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING;
             definition.routed_events =
                 reach_window_snap_landing_events(&definition.routed_event_count);
@@ -973,20 +897,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
             definition.capsule_ops = reach_window_snap_fill_capsule_ops();
             definition.surface_ops = reach_window_snap_fill_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_snap_fill_surface_traits());
             definition.control_ops = reach_window_snap_fill_control_ops();
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_FILL;
-            definition.surface.restores_focus_on_close = 1;
-            definition.surface.close_on_persistent_press = 1;
-            definition.surface.behavior_flags =
-                REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
-            definition.surface.opens_without_control = 1;
-            definition.surface.cls = REACH_SURFACE_CLASS_TRANSIENT;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_RELAYOUT_REDRAWS |
-                                               REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
-                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_FOCUS_LOST_EVENT;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_FILL;
             definition.window_events =
                 reach_window_snap_fill_events(&definition.window_event_count);
@@ -1004,13 +918,11 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_battery, reach_battery_force_close>;
             definition.capsule_ops = reach_battery_capsule_ops();
             definition.surface_ops = reach_battery_surface_ops();
+            reach_feature_set_traits(&definition, reach_battery_surface_traits());
             definition.control_ops = reach_battery_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_BATTERY;
             definition.surface.opening_origin = &reach_surface_key_for<reach_top_bar>();
-            definition.surface.popup_chrome = 1;
-            definition.surface.cls = REACH_SURFACE_CLASS_POPUP;
             definition.layout.anchor = &reach_surface_key_for<reach_top_bar>();
             definition.layout.anchor_slot = REACH_TOP_BAR_CONTROL_BATTERY;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_BATTERY;
@@ -1029,13 +941,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_stop<reach_system_hud, reach_system_hud_force_close>;
             definition.capsule_ops = reach_system_hud_capsule_ops();
             definition.surface_ops = reach_system_hud_surface_ops();
+            reach_feature_set_traits(&definition, reach_system_hud_surface_traits());
             definition.control_ops = reach_system_hud_control_ops();
-            definition.surface.shadow = REACH_SURFACE_SHADOW_POPUP;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_SYSTEM_HUD;
-            definition.surface.behavior_flags =
-                REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE | REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_SYSTEM_HUD;
             definition.layout.anchor = &reach_surface_key_for<reach_dock>();
             return definition;
@@ -1051,16 +960,10 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_screenshot>;
             definition.capsule_ops = reach_screenshot_capsule_ops();
             definition.surface_ops = reach_screenshot_surface_ops();
+            reach_feature_set_traits(&definition, reach_screenshot_surface_traits());
             definition.control_ops = reach_screenshot_control_ops();
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_SCREENSHOT;
-            definition.surface.refresh_world_on_open = 1;
-            definition.surface.restores_focus_on_close = 1;
-            definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_EXCLUSIVE;
-            definition.surface.cls = REACH_SURFACE_CLASS_OVERLAY;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED |
-                                              REACH_WINDOW_ACTIVATE | REACH_WINDOW_CROSSHAIR_CURSOR;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_SCREENSHOT;
             definition.toggle_events =
                 reach_screenshot_activation_events(&definition.toggle_event_count);
@@ -1078,17 +981,12 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_widgets>;
             definition.capsule_ops = reach_widgets_desktop_capsule_ops();
             definition.surface_ops = reach_widgets_desktop_surface_ops();
+            reach_feature_set_traits(&definition, reach_widgets_desktop_surface_traits());
             definition.control_ops = reach_widgets_control_ops();
             definition.commit_config = [](void *capsule)
             { return reach_widgets_commit_placement(static_cast<reach_widgets *>(capsule)); };
-            definition.surface.cls = REACH_SURFACE_CLASS_PERSISTENT;
             definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
             definition.surface.layer = REACH_HOST_LAYER_WIDGETS;
-            definition.surface.window_flags = REACH_WINDOW_COMPOSITION_BACKED;
-            definition.surface.redraw_on = REACH_SURFACE_REDRAW_CLOCK;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
-                                               REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
-                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WIDGETS;
             definition.layout.uses_reserved_bounds = 1;
             return definition;

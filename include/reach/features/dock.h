@@ -77,6 +77,7 @@ extern "C"
     int32_t reach_dock_retain_context_feedback(reach_dock *dock);
     const reach_feature_control_ops *reach_dock_control_ops(void);
     const reach_feature_surface_ops *reach_dock_surface_ops(void);
+    reach_surface_traits reach_dock_surface_traits(void);
     int32_t reach_dock_resolve_anchor(const void *capsule, uint32_t slot, size_t index,
                                       uint64_t identity, reach_feature_anchor *out);
 

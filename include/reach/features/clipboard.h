@@ -30,6 +30,7 @@ extern "C"
     void reach_clipboard_feature_stop(reach_clipboard_feature *clipboard);
     const reach_feature_control_ops *reach_clipboard_control_ops(void);
     const reach_feature_surface_ops *reach_clipboard_surface_ops(void);
+    reach_surface_traits reach_clipboard_surface_traits(void);
 
 #ifdef __cplusplus
 }

@@ -65,14 +65,6 @@ typedef struct reach_host_surface_presentation_frame
     reach_transform_f32 render_transform;
 } reach_host_surface_presentation_frame;
 
-typedef enum reach_surface_class
-{
-    REACH_SURFACE_CLASS_PERSISTENT = 0,
-    REACH_SURFACE_CLASS_TRANSIENT = 1,
-    REACH_SURFACE_CLASS_POPUP = 2,
-    REACH_SURFACE_CLASS_OVERLAY = 3
-} reach_surface_class;
-
 using reach_surface_id = uint32_t;
 
 constexpr reach_surface_id REACH_SURFACE_ID_INVALID = UINT32_MAX;
@@ -87,53 +79,6 @@ template <typename Tag> const reach_surface_key &reach_surface_key_for()
     static reach_surface_key key;
     return key;
 }
-
-typedef enum reach_surface_shadow
-{
-    REACH_SURFACE_SHADOW_NONE = 0,
-    REACH_SURFACE_SHADOW_BAR = 1,
-    REACH_SURFACE_SHADOW_POPUP = 2
-} reach_surface_shadow;
-
-typedef enum reach_surface_pointer_flags
-{
-    REACH_SURFACE_POINTER_NONE = 0,
-    REACH_SURFACE_POINTER_RELAYOUT_REDRAWS = 1u << 0,
-    REACH_SURFACE_POINTER_SOURCE_GATED = 1u << 1,
-
-    REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED = 1u << 2,
-
-    REACH_SURFACE_POINTER_DOWN_APPLIES_UNHANDLED = 1u << 3,
-
-    REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN = 1u << 4,
-
-    REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE = 1u << 5,
-
-    REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE = 1u << 6,
-    REACH_SURFACE_POINTER_CANCEL_BEFORE_DOWN = 1u << 7
-} reach_surface_pointer_flags;
-
-typedef enum reach_surface_behavior_flags
-{
-    REACH_SURFACE_BEHAVIOR_NONE = 0,
-
-    REACH_SURFACE_BEHAVIOR_EXCLUSIVE = 1u << 0,
-    REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE = 1u << 1,
-    REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH = 1u << 2,
-    REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE = 1u << 3,
-    REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR = 1u << 4
-} reach_surface_behavior_flags;
-
-enum reach_surface_redraw_reason
-{
-    REACH_SURFACE_REDRAW_OPEN_WINDOWS = 1u << 0,
-    REACH_SURFACE_REDRAW_FOREGROUND = 1u << 1,
-    REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED = 1u << 2,
-    REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED = 1u << 3,
-    REACH_SURFACE_REDRAW_CLOCK = 1u << 4,
-    REACH_SURFACE_REDRAW_INPUT_LANGUAGE = 1u << 5,
-    REACH_SURFACE_REDRAW_WALLPAPER_TONE = 1u << 6
-};
 
 typedef enum reach_edge_reveal_anchor
 {
@@ -248,30 +193,17 @@ typedef enum reach_popup_activation_decision
     REACH_POPUP_ACTIVATION_CLOSE = 2
 } reach_popup_activation_decision;
 
-typedef struct reach_surface_spec
+struct reach_surface_spec : reach_surface_traits
 {
-    reach_surface_class cls;
-    uint32_t pointer_flags;
-    reach_surface_shadow shadow;
-    uint32_t behavior_flags;
-    uint32_t redraw_on;
     reach_surface_plane plane = REACH_SURFACE_PLANE_SHELL;
     int32_t layer;
-    uint32_t window_flags = REACH_WINDOW_COMPOSITION_BACKED;
-    int32_t popup_chrome;
-    int32_t bar_shown_while_open;
-    int32_t restores_focus_on_close;
-    int32_t close_on_persistent_press;
-    int32_t refresh_world_on_open;
-
     const reach_surface_key *dismiss_guard_surface;
     uint32_t dismiss_guard_slot;
     int32_t dismiss_guard_any_control;
-    int32_t opens_without_control;
     const reach_surface_key *opening_origin;
     reach_surface_edge_reveal_spec edge_reveal;
     reach_surface_bar_reveal_spec bar_reveal;
-} reach_surface_spec;
+};
 
 typedef struct reach_layout_spec
 {

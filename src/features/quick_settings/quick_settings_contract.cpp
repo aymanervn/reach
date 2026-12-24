@@ -170,3 +170,14 @@ const reach_feature_surface_ops *reach_quick_settings_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_quick_settings_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_POPUP;
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.pointer_flags =
+        REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE | REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
+    traits.window_flags = REACH_WINDOW_TEXT_INPUT;
+    return traits;
+}

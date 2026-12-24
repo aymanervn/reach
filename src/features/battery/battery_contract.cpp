@@ -66,3 +66,12 @@ const reach_feature_surface_ops *reach_battery_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_battery_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_POPUP;
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.popup_chrome = 1;
+    return traits;
+}

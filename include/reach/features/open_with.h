@@ -26,6 +26,7 @@ extern "C"
                                 reach_icon_service *icons);
     const reach_feature_control_ops *reach_open_with_control_ops(void);
     const reach_feature_surface_ops *reach_open_with_surface_ops(void);
+    reach_surface_traits reach_open_with_surface_traits(void);
 
 #ifdef __cplusplus
 }

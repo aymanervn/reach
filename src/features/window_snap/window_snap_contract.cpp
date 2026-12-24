@@ -154,3 +154,48 @@ const reach_feature_surface_ops *reach_window_snap_landing_surface_ops(void)
     }();
     return &ops;
 }
+
+reach_surface_traits reach_window_snap_fill_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.cls = REACH_SURFACE_CLASS_TRANSIENT;
+    traits.pointer_flags =
+        REACH_SURFACE_POINTER_RELAYOUT_REDRAWS | REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED;
+    traits.behavior_flags =
+        REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
+    traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS | REACH_WINDOW_ACTIVATE |
+                          REACH_WINDOW_FOCUS_LOST_EVENT;
+    traits.restores_focus_on_close = 1;
+    traits.close_on_persistent_press = 1;
+    traits.opens_without_control = 1;
+    return traits;
+}
+
+reach_surface_traits reach_window_snap_landing_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS | REACH_WINDOW_SHAPED_BY_INPUT;
+    return traits;
+}
+
+reach_surface_traits reach_window_snap_glass_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
+                           REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
+                           REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    traits.window_flags = REACH_WINDOW_CLICK_THROUGH;
+    return traits;
+}
+
+reach_surface_traits reach_window_snap_picker_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.shadow = REACH_SURFACE_SHADOW_POPUP;
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    traits.window_flags = REACH_WINDOW_CLICK_THROUGH;
+    return traits;
+}

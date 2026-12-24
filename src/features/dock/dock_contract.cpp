@@ -119,3 +119,17 @@ int32_t reach_dock_resolve_anchor(const void *capsule, uint32_t slot, size_t ind
     out->direction = REACH_POPUP_DROP_UP;
     return 1;
 }
+
+reach_surface_traits reach_dock_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.shadow = REACH_SURFACE_SHADOW_BAR;
+    traits.pointer_flags =
+        REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
+    traits.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
+                       REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED |
+                       REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED;
+    traits.window_flags = REACH_WINDOW_SESSION_EVENTS | REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT;
+    return traits;
+}

@@ -1126,6 +1126,23 @@ def validate_feature_registry_contract() -> list[str]:
     return violations
 
 
+def validate_surface_traits() -> list[str]:
+    contract = ROOT / "include" / "reach" / "features" / "feature_contract.h"
+    registry = ROOT / "src" / "composition" / "feature_registry.cpp"
+    match = re.search(
+        r"typedef struct reach_surface_traits\s*\{(.*?)\}", strip_comments(read(contract)), re.S
+    )
+    if match is None:
+        return [f"{rel(contract)}: missing reach_surface_traits"]
+    traits = "|".join(re.findall(r"(\w+);", match.group(1)))
+    return [
+        f"{rel(registry)}: surface.{field} is the feature's own; set it in <feature>_surface_traits"
+        for field in re.findall(
+            rf"definition\.surface\.({traits})\s*\|?=[^=]", strip_comments(read(registry))
+        )
+    ]
+
+
 def validate_public_inner_api(path: Path, text: str) -> list[str]:
     violations: list[str] = []
     source_layer = layer_for_path(path)
@@ -1404,6 +1421,7 @@ def main() -> int:
     violations.extend(validate_layer_directories())
     violations.extend(validate_cmake_dependencies())
     violations.extend(validate_feature_registry_contract())
+    violations.extend(validate_surface_traits())
     violations.extend(validate_generic_surface_loops())
     violations.extend(validate_public_feature_api(feature_headers))
     warnings.extend(validate_core_is_shared_warnings())

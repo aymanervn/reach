@@ -25,6 +25,7 @@ extern "C"
     void reach_workspace_slide_force_close(reach_workspace_slide *slide);
     const reach_feature_control_ops *reach_workspace_slide_control_ops(void);
     const reach_feature_surface_ops *reach_workspace_slide_surface_ops(void);
+    reach_surface_traits reach_workspace_slide_surface_traits(void);
 
 #ifdef __cplusplus
 }

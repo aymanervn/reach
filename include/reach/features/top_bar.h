@@ -79,9 +79,11 @@ extern "C"
     const reach_feature_control_ops *reach_top_bar_control_ops(void);
     const reach_feature_control_ops *reach_top_bar_tray_control_ops(void);
     const reach_feature_surface_ops *reach_top_bar_surface_ops(void);
+    reach_surface_traits reach_top_bar_surface_traits(void);
     int32_t reach_top_bar_resolve_anchor(const void *capsule, uint32_t slot, size_t index,
                                          uint64_t identity, reach_feature_anchor *out);
     const reach_feature_surface_ops *reach_top_bar_tray_surface_ops(void);
+    reach_surface_traits reach_top_bar_tray_surface_traits(void);
 
 #ifdef __cplusplus
 }

@@ -39,6 +39,7 @@ extern "C"
     const reach_ui_event_type *reach_screenshot_routed_events(size_t *out_count);
     const reach_feature_control_ops *reach_screenshot_control_ops(void);
     const reach_feature_surface_ops *reach_screenshot_surface_ops(void);
+    reach_surface_traits reach_screenshot_surface_traits(void);
 
 #ifdef __cplusplus
 }

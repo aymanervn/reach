@@ -52,6 +52,7 @@ extern "C"
     const reach_ui_event_type *reach_quick_settings_window_events(size_t *out_count);
     const reach_feature_control_ops *reach_quick_settings_control_ops(void);
     const reach_feature_surface_ops *reach_quick_settings_surface_ops(void);
+    reach_surface_traits reach_quick_settings_surface_traits(void);
 
 #ifdef __cplusplus
 }

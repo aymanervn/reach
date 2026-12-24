@@ -11,6 +11,7 @@
 #include "reach/core/pinned_app.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
+#include "reach/core/window_flags.h"
 #include "reach/core/window_id.h"
 #include "reach/core/workspace_id.h"
 #include "reach/features/feature_capsule.h"
@@ -177,6 +178,77 @@ extern "C"
         float bar_height;
         int32_t direction;
     } reach_feature_anchor;
+
+    typedef enum reach_surface_class
+    {
+        REACH_SURFACE_CLASS_PERSISTENT = 0,
+        REACH_SURFACE_CLASS_TRANSIENT = 1,
+        REACH_SURFACE_CLASS_POPUP = 2,
+        REACH_SURFACE_CLASS_OVERLAY = 3
+    } reach_surface_class;
+
+    typedef enum reach_surface_shadow
+    {
+        REACH_SURFACE_SHADOW_NONE = 0,
+        REACH_SURFACE_SHADOW_BAR = 1,
+        REACH_SURFACE_SHADOW_POPUP = 2
+    } reach_surface_shadow;
+
+    typedef enum reach_surface_pointer_flags
+    {
+        REACH_SURFACE_POINTER_NONE = 0,
+        REACH_SURFACE_POINTER_RELAYOUT_REDRAWS = 1u << 0,
+        REACH_SURFACE_POINTER_SOURCE_GATED = 1u << 1,
+
+        REACH_SURFACE_POINTER_DOWN_CLOSES_ON_UNHANDLED = 1u << 2,
+
+        REACH_SURFACE_POINTER_DOWN_APPLIES_UNHANDLED = 1u << 3,
+
+        REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN = 1u << 4,
+
+        REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE = 1u << 5,
+
+        REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE = 1u << 6,
+        REACH_SURFACE_POINTER_CANCEL_BEFORE_DOWN = 1u << 7
+    } reach_surface_pointer_flags;
+
+    typedef enum reach_surface_behavior_flags
+    {
+        REACH_SURFACE_BEHAVIOR_NONE = 0,
+
+        REACH_SURFACE_BEHAVIOR_EXCLUSIVE = 1u << 0,
+        REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE = 1u << 1,
+        REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH = 1u << 2,
+        REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE = 1u << 3,
+        REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR = 1u << 4
+    } reach_surface_behavior_flags;
+
+    typedef enum reach_surface_redraw_reason
+    {
+        REACH_SURFACE_REDRAW_OPEN_WINDOWS = 1u << 0,
+        REACH_SURFACE_REDRAW_FOREGROUND = 1u << 1,
+        REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED = 1u << 2,
+        REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED = 1u << 3,
+        REACH_SURFACE_REDRAW_CLOCK = 1u << 4,
+        REACH_SURFACE_REDRAW_INPUT_LANGUAGE = 1u << 5,
+        REACH_SURFACE_REDRAW_WALLPAPER_TONE = 1u << 6
+    } reach_surface_redraw_reason;
+
+    typedef struct reach_surface_traits
+    {
+        reach_surface_class cls;
+        reach_surface_shadow shadow;
+        uint32_t pointer_flags;
+        uint32_t behavior_flags;
+        uint32_t redraw_on;
+        uint32_t window_flags;
+        int32_t popup_chrome;
+        int32_t bar_shown_while_open;
+        int32_t restores_focus_on_close;
+        int32_t close_on_persistent_press;
+        int32_t refresh_world_on_open;
+        int32_t opens_without_control;
+    } reach_surface_traits;
 
 #ifdef __cplusplus
 }

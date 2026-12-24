@@ -29,6 +29,7 @@ extern "C"
     void reach_switcher_force_close(reach_switcher *switcher);
     const reach_feature_control_ops *reach_switcher_control_ops(void);
     const reach_feature_surface_ops *reach_switcher_surface_ops(void);
+    reach_surface_traits reach_switcher_surface_traits(void);
 
 #ifdef __cplusplus
 }
