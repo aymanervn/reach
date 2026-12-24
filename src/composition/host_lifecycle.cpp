@@ -244,7 +244,7 @@ static void reach_host_stop_registered_features(reach_host *host)
 void reach_host_stop_runtime(reach_host *host, bool stop_workers)
 {
     host->running = 0;
-    reach_runtime_policy_init(&host->runtime_policy);
+    host->game_mode_enabled = 0;
     const auto started = host->started_ports;
     host->started_ports = {};
 
@@ -1087,7 +1087,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
 
     host->running = 1;
     reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
-    reach_runtime_policy_init(&host->runtime_policy);
+    host->game_mode_enabled = 0;
     host->dirty.layout = 1;
     host->dirty.render = 1;
     host->dirty.monitors = 1;

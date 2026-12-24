@@ -43,7 +43,7 @@ static void reach_host_disable_bar_pointer_observations(reach_host *host)
 
 int32_t reach_host_game_mode_enabled(const reach_host *host)
 {
-    return host != nullptr && reach_runtime_policy_game_mode_enabled(&host->runtime_policy);
+    return host != nullptr && host->game_mode_enabled;
 }
 
 reach_result reach_host_update_game_mode(reach_host *host)
@@ -54,13 +54,13 @@ reach_result reach_host_update_game_mode(reach_host *host)
     }
 
     int32_t next_active = reach_host_detect_game_mode(host);
-    int32_t current_active = reach_runtime_policy_game_mode_enabled(&host->runtime_policy);
+    int32_t current_active = host->game_mode_enabled;
 
     if (next_active == current_active)
     {
         return REACH_OK;
     }
-    reach_runtime_policy_set_game_mode(&host->runtime_policy, next_active);
+    host->game_mode_enabled = next_active ? 1 : 0;
     reach_layout_set_condition(&host->layout_manager, REACH_LAYOUT_CONDITION_GAME_MODE,
                                next_active);
     reach_system_stats_set_enabled(host->system_stats, !next_active);

@@ -16,7 +16,6 @@
 #include "reach/services/surface_layout.h"
 #include "reach/features/common/popup.h"
 
-#include "reach/core/runtime_policy.h"
 #include "reach/composition/surface_runtime.h"
 #include "reach/services/app_control.h"
 #include "reach/services/clipboard.h"
@@ -704,7 +703,7 @@ struct reach_host
     std::deque<reach_host_pending_unpin> pending_unpins;
     int32_t running;
     reach_host_started_ports started_ports;
-    reach_runtime_policy_state runtime_policy;
+    int32_t game_mode_enabled;
     reach_audio_volume_port audio_volume;
     reach_system_controls_port system_controls;
     reach_media_controls_port media_controls;
