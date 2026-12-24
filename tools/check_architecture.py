@@ -658,6 +658,11 @@ def validate_imports(path: Path, text: str) -> list[str]:
             continue
         if imported_layer == source_layer:
             continue
+        if include.value.startswith("../") and source_layer not in {"tests", "tools"}:
+            violations.append(
+                f"{relative}: {include.value} is private to {imported_layer}; use its public header"
+            )
+            continue
         if imported_layer not in allowed:
             violations.append(
                 f"{relative}: {source_layer} must not include {imported_layer} "
@@ -1238,6 +1243,33 @@ def unread_theme_colors(header: str, sources: str) -> list[str]:
     ]
 
 
+def validate_unused_port_functions_warnings() -> list[str]:
+    sources = "\n".join(strip_comments(read(path)) for path in iter_source_files())
+    used = set(re.findall(r"(?:\.|->)(\w+)\b(?!\s*=[^=])", sources))
+    warnings: list[str] = []
+    for header in sorted((ROOT / "include" / "reach" / "ports").glob("*.h")):
+        text = re.sub(r"typedef [^;{]*\(\*\w+\)[^;]*;", "", strip_comments(read(header)))
+        warnings.extend(
+            f"{rel(header)}: nothing calls {name}; delete it unless planned work needs it"
+            for name in re.findall(r"(?m)(?:^|[;{])\s*[\w \*]+\(\*(\w+)\)\(", text)
+            if name not in used and not name.startswith("changed_on_")
+        )
+    return warnings
+
+
+def validate_service_only_functions_warnings() -> list[str]:
+    users: dict[str, set[str]] = {}
+    for path in iter_source_files():
+        for word in set(re.findall(r"\breach_\w+", strip_comments(read(path)))):
+            users.setdefault(word, set()).add(layer_for_path(path))
+    return [
+        f"{rel(header)}: only services call {name}; declare it in a private header in src/services"
+        for header in sorted((ROOT / "include" / "reach" / "services").glob("*.h"))
+        for name in re.findall(r"\b(reach_\w+)\([^;{}]*\)\s*;", strip_comments(read(header)))
+        if users.get(name, set()) == {"services"}
+    ]
+
+
 def validate_theme_colors_warnings() -> list[str]:
     header = ROOT / "include" / "reach" / "core" / "theme.h"
     sources = "\n".join(
@@ -1377,6 +1409,8 @@ def main() -> int:
     warnings.extend(validate_core_is_shared_warnings())
     violations.extend(validate_theme_palette())
     warnings.extend(validate_theme_colors_warnings())
+    warnings.extend(validate_unused_port_functions_warnings())
+    warnings.extend(validate_service_only_functions_warnings())
     violations.extend(validate_comments())
 
     for path in source_files:
