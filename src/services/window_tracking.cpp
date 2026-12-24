@@ -388,6 +388,37 @@ int32_t reach_window_tracking_window_matches_app(const reach_pinned_app_model *a
     return reach_application_identity_matches(&app->application.identity, &window->identity);
 }
 
+uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *service,
+                                                const reach_application_identity *app)
+{
+    if (service == nullptr || app == nullptr)
+    {
+        return 0;
+    }
+
+    const reach_window_snapshot *windows = reach_window_tracking_windows(service);
+    const size_t count = reach_window_tracking_window_count(service);
+    const reach_workspace_id active = reach_window_tracking_active_workspace(service);
+    uintptr_t elsewhere = 0;
+    for (size_t index = 0; index < count; ++index)
+    {
+        const reach_window_snapshot *window = &windows[index];
+        if (window->id == 0 || !reach_application_identity_matches(app, &window->identity))
+        {
+            continue;
+        }
+        if (reach_window_tracking_window_workspace(service, window->id) == active)
+        {
+            return window->id;
+        }
+        if (elsewhere == 0)
+        {
+            elsewhere = window->id;
+        }
+    }
+    return elsewhere;
+}
+
 void reach_window_tracking_app_display_name(const reach_window_snapshot *window, uint16_t *out_name,
                                             size_t out_name_count)
 {

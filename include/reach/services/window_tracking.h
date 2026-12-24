@@ -40,6 +40,8 @@ extern "C"
 
     int32_t reach_window_tracking_window_matches_app(const reach_pinned_app_model *app,
                                                      const reach_window_snapshot *window);
+    uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *service,
+                                                    const reach_application_identity *app);
     void reach_window_tracking_app_display_name(const reach_window_snapshot *window,
                                                 uint16_t *out_name, size_t out_name_count);
     const uint32_t *reach_window_tracking_window_group_ids(const reach_window_tracking *service);

@@ -802,59 +802,26 @@ reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id s
     }
 }
 
-static int32_t reach_host_app_launch_window_matches_app(const reach_window_snapshot *window,
-                                                        const uint16_t *path,
-                                                        const uint16_t *app_user_model_id)
-{
-
-    reach_pinned_app_model app = {};
-    if (path != nullptr)
-    {
-        (void)reach_application_identity_add_runtime_path(&app.application.identity, path);
-    }
-    if (app_user_model_id != nullptr)
-    {
-        (void)reach_copy_utf16(app.application.identity.app_user_model_id, 260, app_user_model_id);
-    }
-    return reach_window_tracking_window_matches_app(&app, window);
-}
-
 static uintptr_t reach_host_find_open_app_window(reach_host *host, const uint16_t *path,
                                                  const uint16_t *app_user_model_id)
 {
-    if (host == nullptr)
-    {
-        return 0;
-    }
-
     if (host->window_manager.ops.refresh != nullptr)
     {
         (void)host->window_manager.ops.refresh(host->window_manager.manager);
         (void)reach_host_refresh_open_windows(host, nullptr);
     }
 
-    reach_workspace_id active = reach_window_tracking_active_workspace(host->window_tracking);
-    for (size_t index = 0; index < reach_host_open_window_count(host); ++index)
+    reach_application_identity identity = {};
+    if (path != nullptr)
     {
-        const reach_window_snapshot *window = &reach_host_open_windows(host)[index];
-        if (window->id != 0 &&
-            reach_host_app_launch_window_matches_app(window, path, app_user_model_id) &&
-            reach_window_tracking_window_workspace(host->window_tracking, window->id) == active)
-        {
-            return window->id;
-        }
+        (void)reach_application_identity_add_runtime_path(&identity, path);
     }
-    for (size_t index = 0; index < reach_host_open_window_count(host); ++index)
+    if (app_user_model_id != nullptr)
     {
-        const reach_window_snapshot *window = &reach_host_open_windows(host)[index];
-        if (window->id != 0 &&
-            reach_host_app_launch_window_matches_app(window, path, app_user_model_id))
-        {
-            return window->id;
-        }
+        (void)reach_copy_utf16(identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
+                               app_user_model_id);
     }
-
-    return 0;
+    return reach_window_tracking_find_app_window(host->window_tracking, &identity);
 }
 
 static void reach_host_refresh_window_manager(reach_host *host)
