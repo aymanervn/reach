@@ -17,7 +17,6 @@ extern "C"
         reach_result (*set_wallpaper)(reach_wallpaper_service *service, const uint16_t *path);
         reach_result (*set_monitor_wallpaper)(reach_wallpaper_service *service,
                                               size_t monitor_index, const uint16_t *path);
-        reach_result (*clear_wallpaper)(reach_wallpaper_service *service);
         reach_result (*current_wallpaper)(reach_wallpaper_service *service, uint16_t *out_path,
                                           size_t out_path_count);
         reach_result (*current_monitor_wallpaper)(reach_wallpaper_service *service,

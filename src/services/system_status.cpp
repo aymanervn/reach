@@ -841,68 +841,6 @@ reach_result reach_system_status_set_brightness(reach_system_status *service, fl
     return REACH_OK;
 }
 
-reach_result reach_system_status_step_brightness(reach_system_status *service, float delta,
-                                                 reach_brightness_state *out_state)
-{
-    if (out_state != nullptr)
-    {
-        *out_state = {};
-    }
-    if (service == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (service->system_controls.set_brightness_level == nullptr)
-    {
-        return REACH_NOT_IMPLEMENTED;
-    }
-    if (reach_system_status_start_worker(service, &service->system,
-                                         reach_system_status_system_thread_main) != REACH_OK)
-    {
-        return REACH_ERROR;
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(service->system.mutex);
-        reach_brightness_state next = service->system_snapshot.brightness;
-        int32_t next_valid = service->system_snapshot.brightness_valid && next.available;
-        if (service->brightness_target_valid)
-        {
-            next.available = 1;
-            next.level = service->brightness_target;
-            next_valid = 1;
-        }
-        if (!next_valid && service->system_controls.get_brightness_state == nullptr)
-        {
-            return REACH_NOT_IMPLEMENTED;
-        }
-
-        ++service->system.generation;
-        service->system.pending_generation = service->system.generation;
-        if (next_valid)
-        {
-            service->brightness_target_valid = 1;
-            service->brightness_target =
-                reach_clamp01(next.level + delta + service->brightness_delta);
-            service->brightness_target_generation = service->system.generation;
-            service->brightness_delta = 0.0f;
-            next.level = service->brightness_target;
-            if (out_state != nullptr)
-            {
-                *out_state = next;
-            }
-        }
-        else
-        {
-            service->brightness_delta += delta;
-        }
-        service->system_pending_change_flags |= REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS;
-        service->system.pending = 1;
-    }
-    service->system.cv.notify_one();
-    return REACH_OK;
-}
-
 reach_system_status_bluetooth_outcome
 reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t enabled)
 {

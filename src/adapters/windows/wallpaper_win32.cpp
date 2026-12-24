@@ -88,27 +88,6 @@ static reach_result reach_wallpaper_set_monitor(reach_wallpaper_service *service
     return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
 }
 
-static reach_result reach_wallpaper_clear(reach_wallpaper_service *service)
-{
-    if (service == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (service->desktop != nullptr)
-    {
-        HRESULT hr = service->desktop->Enable(FALSE);
-        if (SUCCEEDED(hr) || hr == S_FALSE)
-        {
-            return REACH_OK;
-        }
-    }
-
-    wchar_t empty[] = L"";
-    BOOL ok =
-        SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, empty, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-    return ok ? REACH_OK : REACH_ERROR;
-}
-
 static reach_result reach_wallpaper_current(reach_wallpaper_service *service, uint16_t *out_path,
                                             size_t out_path_count)
 {
@@ -304,7 +283,6 @@ reach_result reach_windows_create_wallpaper_service(reach_wallpaper_service_port
     out_port->service = service;
     out_port->ops.set_wallpaper = reach_wallpaper_set;
     out_port->ops.set_monitor_wallpaper = reach_wallpaper_set_monitor;
-    out_port->ops.clear_wallpaper = reach_wallpaper_clear;
     out_port->ops.current_wallpaper = reach_wallpaper_current;
     out_port->ops.current_monitor_wallpaper = reach_wallpaper_current_monitor;
     out_port->ops.destroy = reach_wallpaper_destroy;

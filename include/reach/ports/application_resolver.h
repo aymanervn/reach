@@ -27,8 +27,6 @@ extern "C"
         reach_result (*resolve)(reach_application_resolver *resolver,
                                 const reach_application_observation *observation,
                                 reach_application *out_application);
-        reach_result (*enrich)(reach_application_resolver *resolver,
-                               reach_application *application);
         void (*destroy)(reach_application_resolver *resolver);
     } reach_application_resolver_ops;
 

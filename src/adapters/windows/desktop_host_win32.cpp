@@ -625,20 +625,6 @@ static reach_window_id reach_desktop_host_primary_surface(const reach_desktop_ho
                            : reinterpret_cast<reach_window_id>(host->primary_surface_hwnd.load());
 }
 
-static size_t reach_desktop_host_surface_count(const reach_desktop_host *host)
-{
-    return host == nullptr ? 0 : host->surfaces.size();
-}
-
-static reach_window_id reach_desktop_host_surface_at(const reach_desktop_host *host, size_t index)
-{
-    if (host == nullptr || index >= host->surfaces.size())
-    {
-        return 0;
-    }
-    return reinterpret_cast<reach_window_id>(host->surfaces[index]);
-}
-
 static void reach_desktop_host_request_sync(reach_desktop_host *host)
 {
     if (host == nullptr)
@@ -774,8 +760,6 @@ reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port
     out_port->ops.shell_window = reach_desktop_host_shell_window;
     out_port->ops.wallpaper_window = reach_desktop_host_wallpaper_window;
     out_port->ops.primary_surface = reach_desktop_host_primary_surface;
-    out_port->ops.surface_count = reach_desktop_host_surface_count;
-    out_port->ops.surface_at = reach_desktop_host_surface_at;
     out_port->ops.sync_monitors = reach_desktop_host_sync_monitors;
     out_port->ops.request_sync = reach_desktop_host_request_sync;
     out_port->ops.set_display_callback = reach_desktop_host_set_display_callback;

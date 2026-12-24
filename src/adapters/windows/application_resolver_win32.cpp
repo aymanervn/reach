@@ -491,13 +491,6 @@ reach_windows_application_resolve(reach_application_resolver *resolver,
     return out_application->launch.path[0] != 0 ? REACH_OK : REACH_ERROR;
 }
 
-static reach_result reach_windows_application_enrich(reach_application_resolver *resolver,
-                                                     reach_application *application)
-{
-    return resolver != nullptr ? reach_windows_enrich_application(application)
-                               : REACH_INVALID_ARGUMENT;
-}
-
 static void reach_windows_application_resolver_destroy(reach_application_resolver *resolver)
 {
     delete resolver;
@@ -518,7 +511,6 @@ reach_result reach_windows_create_application_resolver(reach_application_resolve
     resolver->active = 1;
     out_port->resolver = resolver;
     out_port->ops.resolve = reach_windows_application_resolve;
-    out_port->ops.enrich = reach_windows_application_enrich;
     out_port->ops.destroy = reach_windows_application_resolver_destroy;
     return REACH_OK;
 }

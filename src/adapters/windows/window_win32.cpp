@@ -1065,21 +1065,6 @@ static float reach_platform_window_dpi_scale(const reach_platform_window *window
     return dpi > 0 ? (float)dpi / 96.0f : 1.0f;
 }
 
-static reach_result reach_platform_window_set_blur_enabled(reach_platform_window *window,
-                                                           int32_t enabled)
-{
-    if (window == nullptr || window->hwnd == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    DWM_BLURBEHIND blur = {};
-    blur.dwFlags = DWM_BB_ENABLE;
-    blur.fEnable = enabled ? TRUE : FALSE;
-    HRESULT hr = DwmEnableBlurBehindWindow(window->hwnd, &blur);
-    return SUCCEEDED(hr) || hr == DWM_E_COMPOSITIONDISABLED ? REACH_OK : REACH_ERROR;
-}
-
 static reach_result
 reach_platform_window_set_event_callback(reach_platform_window *window,
                                          reach_platform_window_event_callback callback, void *user)
@@ -1509,7 +1494,6 @@ static reach_result reach_windows_create_window(uint32_t window_flags, reach_win
     out_port->ops.set_bounds = reach_platform_window_set_bounds;
     out_port->ops.get_bounds = reach_platform_window_get_bounds;
     out_port->ops.dpi_scale = reach_platform_window_dpi_scale;
-    out_port->ops.set_blur_enabled = reach_platform_window_set_blur_enabled;
     out_port->ops.set_caption = reach_platform_window_set_caption;
     out_port->ops.set_event_callback = reach_platform_window_set_event_callback;
     out_port->ops.has_pending_events = reach_platform_window_has_pending_events;
