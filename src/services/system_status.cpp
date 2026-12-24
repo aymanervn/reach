@@ -57,7 +57,6 @@ struct reach_system_status
     int32_t brightness_target_valid = 0;
     float brightness_target = 0.0f;
     uint32_t brightness_target_generation = 0;
-    float brightness_delta = 0.0f;
     reach_system_status_system_snapshot system_snapshot = {};
     int32_t power_changed = 0;
 };
@@ -217,7 +216,6 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
         int32_t brightness_target_valid = 0;
         float brightness_target = 0.0f;
         uint32_t brightness_target_generation = 0;
-        float brightness_delta = 0.0f;
         reach_system_status_system_snapshot snapshot = {};
         {
             std::unique_lock<std::mutex> lock(worker->mutex);
@@ -234,8 +232,6 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
             brightness_target_valid = service->brightness_target_valid;
             brightness_target = service->brightness_target;
             brightness_target_generation = service->brightness_target_generation;
-            brightness_delta = service->brightness_delta;
-            service->brightness_delta = 0.0f;
             snapshot = service->system_snapshot;
         }
 
@@ -265,35 +261,14 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
             }
         }
 
-        if (brightness_target_valid || brightness_delta != 0.0f)
+        if (brightness_target_valid)
         {
-            reach_brightness_state brightness = snapshot.brightness;
-            int32_t brightness_valid = snapshot.brightness_valid;
-            float target = brightness_target;
-            if (!brightness_target_valid)
-            {
-                if ((!brightness_valid || !brightness.available) &&
-                    service->system_controls.get_brightness_state != nullptr)
-                {
-                    brightness = {};
-                    brightness_valid =
-                        service->system_controls.get_brightness_state(
-                            service->system_controls.userdata, &brightness) == REACH_OK;
-                }
-                if (brightness_valid && brightness.available)
-                {
-                    target = reach_clamp01(brightness.level + brightness_delta);
-                    brightness_target_valid = 1;
-                }
-            }
-            if (brightness_target_valid &&
-                service->system_controls.set_brightness_level != nullptr &&
+            if (service->system_controls.set_brightness_level != nullptr &&
                 service->system_controls.set_brightness_level(service->system_controls.userdata,
-                                                              target) == REACH_OK)
+                                                              brightness_target) == REACH_OK)
             {
-                brightness.available = 1;
-                brightness.level = target;
-                snapshot.brightness = brightness;
+                snapshot.brightness.available = 1;
+                snapshot.brightness.level = brightness_target;
                 snapshot.brightness_valid = 1;
             }
         }
@@ -419,7 +394,6 @@ void reach_system_status_stop(reach_system_status *service)
     service->brightness_target_valid = 0;
     service->brightness_target = 0.0f;
     service->brightness_target_generation = 0;
-    service->brightness_delta = 0.0f;
 }
 
 void reach_system_status_destroy(reach_system_status *service)
@@ -833,7 +807,6 @@ reach_result reach_system_status_set_brightness(reach_system_status *service, fl
         service->brightness_target_valid = 1;
         service->brightness_target = reach_clamp01(level);
         service->brightness_target_generation = service->system.generation;
-        service->brightness_delta = 0.0f;
         service->system_pending_change_flags |= REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS;
         service->system.pending = 1;
     }
