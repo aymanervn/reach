@@ -6,7 +6,7 @@
 - Two identities match when their executable aliases intersect or their AppUserModelIDs match; transitive matches close into one deterministic group (`reach_application_identity_matches`, `reach_window_tracking_refresh`).
 - Running-window pins resolve through `reach_application_resolver_port`. Packaged apps keep packaged activation; an unpackaged helper uses its parent executable only when the parent is in the same install tree. Otherwise use the observed executable; never guess from names or publishers.
 - `reachctl` imports the Windows taskbar once, only when it creates a missing `reach.ini` (`reachctl_initialize_config`). Runtime never invents pins or overwrites config; an empty pin list is valid.
-- Capacity: 96 pins plus 96 running groups, 192 items total; a running pinned app is one item. Constants live in `include/reach/core/limits.h`, enforced by the pin service and Dock model.
+- Capacity: 96 pins plus 96 running groups, 192 items total; a running pinned app is one item. `REACH_MAX_PINNED_APPS` (`include/reach/core/limits.h`) and `REACH_MAX_DOCK_ITEMS` (`include/reach/features/dock.h`), enforced by the pin service and Dock model.
 - The Dock's native geometry is its maximum. `reach_dock_build_layout` scales everything down uniformly only as far as needed to fit the monitor; there is no minimum.
 - Monitor bounds and DPI arrive through generic layout input from `reach_monitor_port`; display, DPI and item changes trigger relayout. The Dock never reads the port.
 

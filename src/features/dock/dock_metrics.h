@@ -19,6 +19,8 @@ struct reach_dock_metrics
 
     float resize_edge_height_ratio;
     float separator_height_ratio;
+    float corner_radius_ratio;
+    float icon_box_height_ratio;
 
     double hover_reveal_delay_seconds;
     double resize_edge_dwell_seconds;
@@ -49,6 +51,8 @@ static constexpr reach_dock_metrics reach_dock_make_metrics()
 
     metrics.resize_edge_height_ratio = 6.0f / 64.0f;
     metrics.separator_height_ratio = 1.15f;
+    metrics.corner_radius_ratio = 0.355f;
+    metrics.icon_box_height_ratio = 0.60f;
 
     metrics.hover_reveal_delay_seconds = 0.2;
     metrics.resize_edge_dwell_seconds = 0.2;
@@ -64,5 +68,15 @@ static constexpr reach_dock_metrics reach_dock_make_metrics()
 }
 
 static constexpr reach_dock_metrics reach_dock_metrics_values = reach_dock_make_metrics();
+
+static inline float reach_dock_corner_radius(float dock_height)
+{
+    return dock_height * reach_dock_metrics_values.corner_radius_ratio;
+}
+
+static inline float reach_dock_icon_box_size(float dock_height)
+{
+    return dock_height * reach_dock_metrics_values.icon_box_height_ratio;
+}
 
 #endif

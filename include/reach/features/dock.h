@@ -28,6 +28,9 @@ extern "C"
 {
 #endif
 
+#define REACH_MAX_DOCK_RUNNING_APPS 96
+#define REACH_MAX_DOCK_ITEMS (REACH_MAX_PINNED_APPS + REACH_MAX_DOCK_RUNNING_APPS)
+
     typedef enum reach_dock_control_slot
     {
         REACH_DOCK_CONTROL_NONE = 0,

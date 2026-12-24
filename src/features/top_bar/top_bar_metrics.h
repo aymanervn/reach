@@ -118,6 +118,7 @@ struct reach_top_bar_metrics
     double bluetooth_absence_grace_seconds;
     double now_playing_collapse_delay_seconds;
 
+    float tray_slot_size_ratio;
     float battery_width;
     float battery_transparent_width;
     float battery_transparent_height;
@@ -180,6 +181,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.bluetooth_absence_grace_seconds = 2.0;
     metrics.now_playing_collapse_delay_seconds = 0.3;
 
+    metrics.tray_slot_size_ratio = 0.605f;
     metrics.battery_width = 46.0f;
     metrics.battery_transparent_width = 40.0f;
     metrics.battery_transparent_height = 17.0f;

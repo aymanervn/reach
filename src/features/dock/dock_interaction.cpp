@@ -8,8 +8,7 @@
 
 #include <math.h>
 
-reach_rect_f32 reach_dock_resize_edge_rect(const reach_theme *theme,
-                                           const reach_dock_layout *layout)
+reach_rect_f32 reach_dock_resize_edge_rect(const reach_dock_layout *layout)
 {
     reach_rect_f32 none = {};
     if (layout == nullptr)
@@ -32,7 +31,7 @@ reach_rect_f32 reach_dock_resize_edge_rect(const reach_theme *theme,
         height = content_top;
     }
 
-    float radius = reach_theme_dock_corner_radius(theme, layout->bounds.height);
+    float radius = reach_dock_corner_radius(layout->bounds.height);
     float width = layout->bounds.width - radius * 2.0f;
     if (height <= 0.0f || width <= 0.0f)
     {
@@ -123,7 +122,7 @@ float reach_dock_slot_box_x(const reach_theme *theme, const reach_dock_layout *l
         return 0.0f;
     }
 
-    float icon_box_size = reach_theme_icon_box_size(theme, layout->bounds.height);
+    float icon_box_size = reach_dock_icon_box_size(layout->bounds.height);
     return reach_dock_icon_box_for_slot(layout->app_slots[index], icon_box_size).x;
 }
 

@@ -2,12 +2,18 @@
 #include "top_bar_tray.h"
 
 #include "top_bar_common.h"
+#include "top_bar_metrics.h"
 
 #include "reach/core/typography.h"
 #include "reach/features/common/icon_feedback.h"
 
 #include <math.h>
 #include <new>
+
+static float reach_top_bar_tray_slot_size(float bar_height)
+{
+    return bar_height * reach_top_bar_metrics_values.tray_slot_size_ratio;
+}
 
 struct reach_top_bar_tray_popup
 {
@@ -333,7 +339,7 @@ void reach_top_bar_layout_tray_popup(reach_top_bar *top_bar, const reach_theme *
     popup->anchor = *anchor;
     reach_feature_transition_configure(&popup->popup_transition, theme, dpi_scale,
                                        anchor->direction);
-    float slot_size = reach_theme_tray_slot_size(theme, anchor->bar_height);
+    float slot_size = reach_top_bar_tray_slot_size(anchor->bar_height);
     float gap = slot_size * 0.22f;
     float padding = slot_size * 0.3f;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
@@ -696,7 +702,7 @@ reach_result reach_top_bar_append_tray_render_commands(reach_top_bar *top_bar,
     }
 
     float icon_box_radius = reach_theme_icon_box_corner_radius(
-        ctx->theme, reach_theme_tray_slot_size(ctx->theme, popup_state->anchor.bar_height));
+        ctx->theme, reach_top_bar_tray_slot_size(popup_state->anchor.bar_height));
     size_t feedback_index = reach_pressable_feedback_index(&popup_state->pressable);
     size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
     reach_render_command_buffer_set_scissor(out_commands, popup_state->item_viewport);

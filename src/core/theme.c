@@ -27,9 +27,8 @@
 
 #define REACH_THEME_METRICS                                                                        \
     .radius_min = 6.0f, .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,      \
-    .button_pressed_darken = 0.65f, .dock_corner_radius_ratio = 0.355f, .border_thickness = 1.0f,  \
-    .icon_box_height_ratio = 0.60f, .icon_box_corner_radius_ratio = 0.28f,                         \
-    .icon_box_corner_radius_max = 14.0f, .tray_slot_size_ratio = 0.605f,                           \
+    .button_pressed_darken = 0.65f, .border_thickness = 1.0f,                                      \
+    .icon_box_corner_radius_ratio = 0.28f, .icon_box_corner_radius_max = 14.0f,                    \
     .stage_animation_seconds = 0.30f, .popup_rise_distance = 10.0f, .popup_rise_scale = 0.97f
 
 #define REACH_THEME_SPRING(response, damping) {REACH_EASING_SPRING, (response), (damping), 0.0}
@@ -457,29 +456,11 @@ reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_sc
     return pad;
 }
 
-float reach_theme_dock_corner_radius(const reach_theme *theme, float dock_height)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    return dock_height * actual->dock_corner_radius_ratio;
-}
-
-float reach_theme_icon_box_size(const reach_theme *theme, float dock_height)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    return dock_height * actual->icon_box_height_ratio;
-}
-
 float reach_theme_icon_box_corner_radius(const reach_theme *theme, float icon_box_size)
 {
     const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
     return reach_theme_min(icon_box_size * actual->icon_box_corner_radius_ratio,
                            actual->icon_box_corner_radius_max);
-}
-
-float reach_theme_tray_slot_size(const reach_theme *theme, float dock_height)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    return dock_height * actual->tray_slot_size_ratio;
 }
 
 reach_motion_spec reach_theme_motion_preset(const reach_theme *theme, reach_motion_preset preset)

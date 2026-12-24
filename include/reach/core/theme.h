@@ -171,12 +171,9 @@ extern "C"
         float radius_medium;
         float radius_large;
         float button_pressed_darken;
-        float dock_corner_radius_ratio;
         float border_thickness;
-        float icon_box_height_ratio;
         float icon_box_corner_radius_ratio;
         float icon_box_corner_radius_max;
-        float tray_slot_size_ratio;
         float stage_animation_seconds;
         float popup_rise_distance;
         float popup_rise_scale;
@@ -204,10 +201,7 @@ extern "C"
     float reach_theme_shadow_extent(const reach_shadow *shadow, float dpi_scale);
     float reach_theme_shadow_visible_extent(const reach_shadow *shadow, float dpi_scale);
     reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_scale);
-    float reach_theme_dock_corner_radius(const reach_theme *theme, float dock_height);
-    float reach_theme_icon_box_size(const reach_theme *theme, float dock_height);
     float reach_theme_icon_box_corner_radius(const reach_theme *theme, float icon_box_size);
-    float reach_theme_tray_slot_size(const reach_theme *theme, float dock_height);
     reach_motion_spec reach_theme_motion_preset(const reach_theme *theme,
                                                 reach_motion_preset preset);
     float reach_theme_stage_motion_scale(const reach_theme *theme, float stage_seconds);

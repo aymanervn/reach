@@ -357,8 +357,8 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
     const reach_theme *theme = input->theme;
     const reach_dock_layout *layout = input->layout;
 
-    float dock_radius = reach_theme_dock_corner_radius(theme, layout->bounds.height);
-    float icon_box_size = reach_theme_icon_box_size(theme, layout->bounds.height);
+    float dock_radius = reach_dock_corner_radius(layout->bounds.height);
+    float icon_box_size = reach_dock_icon_box_size(layout->bounds.height);
     float icon_box_radius = reach_theme_icon_box_corner_radius(theme, icon_box_size);
 
     reach_result result = reach_dock_push_background(input, out_commands, dock_radius);

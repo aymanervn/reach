@@ -1275,7 +1275,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     }
 
     const reach_theme *theme = ctx->theme != nullptr ? ctx->theme : reach_theme_default();
-    dock->metrics.icon_size = reach_theme_icon_box_size(theme, dock->metrics.height);
+    dock->metrics.icon_size = reach_dock_icon_box_size(dock->metrics.height);
     dock->arranged_monitor_bounds = ctx->monitor_bounds;
 
     reach_ui_layout_input input = {};
@@ -2527,9 +2527,8 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
             if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
                 slot->lifecycle == REACH_DOCK_SLOT_STEADY)
             {
-                const float separator_height =
-                    reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
-                    reach_dock_metrics_values.separator_height_ratio;
+                const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
+                                               reach_dock_metrics_values.separator_height_ratio;
                 const float center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
                 layout->running_separator = reach_ui_vertical_separator_bounds(
                     center_x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
@@ -2564,16 +2563,15 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     layout->recycle_bin_separator = {};
     if (dock->recycle_bin_shown)
     {
-        const float separator_height =
-            reach_theme_icon_box_size(ctx->theme, layout->bounds.height) *
-            reach_dock_metrics_values.separator_height_ratio;
+        const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
+                                       reach_dock_metrics_values.separator_height_ratio;
         layout->recycle_bin_separator = reach_ui_vertical_separator_bounds(
             x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
         layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
         layout->recycle_bin = {x + gap, top, icon_size, icon_size};
     }
 
-    layout->resize_edge = reach_dock_resize_edge_rect(ctx->theme, layout);
+    layout->resize_edge = reach_dock_resize_edge_rect(layout);
     dock->pointer_layout = *layout;
     dock->pointer_layout_valid = 1;
 }
