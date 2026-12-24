@@ -7,7 +7,6 @@ struct reach_shell_access
 {
     BOOL(WINAPI *acquire_key)(ULONGLONG *);
     BOOL(WINAPI *enable)(ULONGLONG, BOOL);
-    BOOL(WINAPI *send_event)(HWND, UINT, WPARAM, LPARAM);
     ULONGLONG key;
 };
 

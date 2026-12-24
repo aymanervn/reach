@@ -14,8 +14,6 @@
 #include <new>
 
 static const wchar_t *REACH_UWP_HOST_EXECUTABLE = L"reachUwp.exe";
-static const UINT REACH_UWP_HOST_VISIBILITY_EVENT = 0x270;
-static const UINT REACH_UWP_HOST_CLOSED_EVENT = 0x273;
 
 static std::atomic<int32_t> g_uwp_host_gave_up{0};
 
@@ -56,7 +54,7 @@ struct reach_uwp_host_call
     const reach_uwp_host_request *request;
 };
 
-static HRESULT reach_uwp_host_run(const reach_shell_access *access, void *context)
+static HRESULT reach_uwp_host_run(const reach_shell_access *, void *context)
 {
     const reach_uwp_host_call *call = static_cast<const reach_uwp_host_call *>(context);
     const HWND window = reinterpret_cast<HWND>((uintptr_t)call->request->window);
@@ -65,12 +63,6 @@ static HRESULT reach_uwp_host_run(const reach_shell_access *access, void *contex
     {
     case REACH_UWP_HOST_COMMAND_CLOAK:
         return reach_shell_access_cloak(window, enabled);
-    case REACH_UWP_HOST_COMMAND_VISIBILITY:
-        return reach_uwp_host_last_error(
-            access->send_event(window, REACH_UWP_HOST_VISIBILITY_EVENT, 0, enabled));
-    case REACH_UWP_HOST_COMMAND_CLOSED:
-        return reach_uwp_host_last_error(
-            access->send_event(window, REACH_UWP_HOST_CLOSED_EVENT, 0, 0));
     case REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND:
         return reach_uwp_host_last_error(AllowSetForegroundWindow(call->process_id));
     default:

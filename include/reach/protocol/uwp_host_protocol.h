@@ -11,9 +11,7 @@ extern "C"
     typedef enum reach_uwp_host_command
     {
         REACH_UWP_HOST_COMMAND_CLOAK = 1,
-        REACH_UWP_HOST_COMMAND_VISIBILITY = 2,
-        REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND = 3,
-        REACH_UWP_HOST_COMMAND_CLOSED = 4
+        REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND = 2
     } reach_uwp_host_command;
 
     typedef struct reach_uwp_host_request

@@ -5,7 +5,6 @@
 static const DWORD REACH_SHELL_ACCESS_CLOAK_ATTRIBUTE = 13;
 static const WORD REACH_SHELL_ACCESS_ACQUIRE_KEY_ORDINAL = 2509;
 static const WORD REACH_SHELL_ACCESS_ENABLE_ORDINAL = 2510;
-static const WORD REACH_SHELL_ACCESS_SEND_EVENT_ORDINAL = 2537;
 static const DWORD REACH_SHELL_ACCESS_STATE_SNAPPED = 3;
 static const DWORD REACH_SHELL_ACCESS_SNAP_OPTIONS = 0x21;
 
@@ -34,10 +33,7 @@ static HRESULT reach_shell_access_take_key(reach_shell_access *access)
         GetProcAddress(user32, MAKEINTRESOURCEA(REACH_SHELL_ACCESS_ACQUIRE_KEY_ORDINAL)));
     access->enable = reinterpret_cast<BOOL(WINAPI *)(ULONGLONG, BOOL)>(
         GetProcAddress(user32, MAKEINTRESOURCEA(REACH_SHELL_ACCESS_ENABLE_ORDINAL)));
-    access->send_event = reinterpret_cast<BOOL(WINAPI *)(HWND, UINT, WPARAM, LPARAM)>(
-        GetProcAddress(user32, MAKEINTRESOURCEA(REACH_SHELL_ACCESS_SEND_EVENT_ORDINAL)));
-    if (access->acquire_key == nullptr || access->enable == nullptr ||
-        access->send_event == nullptr)
+    if (access->acquire_key == nullptr || access->enable == nullptr)
     {
         return E_NOTIMPL;
     }
