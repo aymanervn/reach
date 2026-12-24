@@ -9,7 +9,7 @@
 #include "reach/features/common/popup.h"
 #include "reach/core/render_commands.h"
 #include "reach/ports/icon_provider.h"
-#include "reach/ports/window_manager.h"
+#include "reach/core/window.h"
 #include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"
 #include "reach/features/common/reorder.h"

@@ -8,6 +8,7 @@
 #include "reach/core/process_id.h"
 #include "reach/core/theme.h"
 #include "reach/core/window_id.h"
+#include "reach/core/window.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -16,25 +17,6 @@ extern "C"
 #endif
 
     typedef struct reach_window_manager reach_window_manager;
-
-    typedef struct reach_window_snapshot
-    {
-        reach_window_id id;
-        reach_process_id process_id;
-        uint16_t title[260];
-        reach_application_identity identity;
-        uint16_t icon_ref[260];
-        int32_t visible;
-        int32_t maximized;
-        int32_t minimized;
-        int32_t fullscreen;
-        int32_t fullscreen_game;
-        int32_t system_prompt;
-        int32_t dialog;
-        reach_window_id owner_window;
-        int32_t topmost;
-        int32_t behind_desktop;
-    } reach_window_snapshot;
 
 #define REACH_WINDOW_MAX_PLACEMENTS 32
 
