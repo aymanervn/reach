@@ -58,6 +58,8 @@ static const IID REACH_UWP_SIZING_BROKER = {
     0x93a0eed6, 0xefe7, 0x4b0d, {0x81, 0xd0, 0xaa, 0x5e, 0xe7, 0x71, 0x2f, 0xe2}};
 static const IID REACH_UWP_FULL_SCREEN_BROKER = {
     0x796be4b3, 0x0fb1, 0x415d, {0x99, 0x84, 0x0b, 0xc8, 0xb7, 0x2e, 0x5f, 0xa2}};
+static const IID REACH_UWP_TITLE_BAR_BROKER = {
+    0xde7191d5, 0xdd43, 0x43d3, {0xa4, 0x7b, 0xdb, 0x4d, 0x68, 0xf4, 0x24, 0x79}};
 static const CLSID REACH_UWP_FRAME_MANAGER_CLASS = {
     0xb9b05098, 0x3e30, 0x483f, {0x87, 0xf7, 0x02, 0x7c, 0xa7, 0x8d, 0xa2, 0x87}};
 static const IID REACH_UWP_FRAME_MANAGER = {
@@ -181,8 +183,16 @@ enum reach_uwp_message
     REACH_UWP_MESSAGE_WINDOW_RESIZE,
     REACH_UWP_MESSAGE_WINDOW_MIN_SIZE,
     REACH_UWP_MESSAGE_WINDOW_FULL_SCREEN,
+    REACH_UWP_MESSAGE_WINDOW_TITLE_BAR,
     REACH_UWP_MESSAGE_FRAME_COMMAND,
     REACH_UWP_MESSAGE_FRAME_LAYOUT
+};
+
+enum reach_uwp_title_bar_update
+{
+    REACH_UWP_TITLE_BAR_UPDATE_COLORS = 1,
+    REACH_UWP_TITLE_BAR_UPDATE_DRAWN_BY_APP = 2,
+    REACH_UWP_TITLE_BAR_UPDATE_DRAG_AREA = 3
 };
 
 struct reach_uwp_app
@@ -194,12 +204,16 @@ struct reach_uwp_app
     void *frame;
     void *close_operation;
     HWINEVENTHOOK removal_hook;
+    HWINEVENTHOOK location_hook;
     RECT pushed;
+    RECT wanted;
+    RECT sent;
     POINT corner;
     SIZE size;
     RECT restore_rect;
     WINDOWPLACEMENT restore_placement;
     uint16_t close_token;
+    int32_t resize_in_flight;
     int32_t restore_maximized;
     int32_t full_screen;
     int32_t visible;
@@ -686,10 +700,55 @@ struct reach_uwp_full_screen_broker : reach_uwp_receiver
     }
 };
 
+struct reach_uwp_title_bar_broker : reach_uwp_receiver
+{
+    reach_uwp_title_bar_broker() : reach_uwp_receiver(REACH_UWP_TITLE_BAR_BROKER)
+    {
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnTitleBarColorUpdated(HWND window)
+    {
+        reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_TITLE_BAR, (WPARAM)window,
+                       REACH_UWP_TITLE_BAR_UPDATE_COLORS);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnTitleBarDrawnByAppUpdated(HWND window)
+    {
+        reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_TITLE_BAR, (WPARAM)window,
+                       REACH_UWP_TITLE_BAR_UPDATE_DRAWN_BY_APP);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE OnTitleBarHitTestVisualUpdated(HWND window)
+    {
+        reach_uwp_post(REACH_UWP_MESSAGE_WINDOW_TITLE_BAR, (WPARAM)window,
+                       REACH_UWP_TITLE_BAR_UPDATE_DRAG_AREA);
+        return S_OK;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused6()
+    {
+        return E_NOTIMPL;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused7()
+    {
+        return E_NOTIMPL;
+    }
+
+    virtual HRESULT STDMETHODCALLTYPE Unused8()
+    {
+        return E_NOTIMPL;
+    }
+};
+
 struct reach_uwp_broker : reach_uwp_receiver
 {
-    reach_uwp_broker(reach_uwp_sizing_broker *sizing, reach_uwp_full_screen_broker *full_screen)
-        : reach_uwp_receiver(REACH_UWP_BROKER), sizing(sizing), full_screen(full_screen)
+    reach_uwp_broker(reach_uwp_sizing_broker *sizing, reach_uwp_full_screen_broker *full_screen,
+                     reach_uwp_title_bar_broker *title_bar)
+        : reach_uwp_receiver(REACH_UWP_BROKER), sizing(sizing), full_screen(full_screen),
+          title_bar(title_bar)
     {
     }
 
@@ -742,6 +801,10 @@ struct reach_uwp_broker : reach_uwp_receiver
         {
             return full_screen->QueryInterface(requested, out_object);
         }
+        if (service == REACH_UWP_TITLE_BAR_BROKER)
+        {
+            return title_bar->QueryInterface(requested, out_object);
+        }
         reach_uwp_log_refused_service(service);
         return E_NOINTERFACE;
     }
@@ -754,6 +817,7 @@ struct reach_uwp_broker : reach_uwp_receiver
   private:
     reach_uwp_sizing_broker *sizing;
     reach_uwp_full_screen_broker *full_screen;
+    reach_uwp_title_bar_broker *title_bar;
 };
 
 struct reach_uwp_broker_factory : reach_uwp_receiver
@@ -978,7 +1042,8 @@ static HRESULT reach_uwp_offer_broker(void)
 {
     DWORD cookie = 0;
     auto *broker =
-        new reach_uwp_broker(new reach_uwp_sizing_broker(), new reach_uwp_full_screen_broker());
+        new reach_uwp_broker(new reach_uwp_sizing_broker(), new reach_uwp_full_screen_broker(),
+                             new reach_uwp_title_bar_broker());
     return reach_uwp_check(
         "shell broker",
         CoRegisterClassObject(REACH_UWP_BROKER_CLASS,
@@ -1421,6 +1486,60 @@ static void reach_uwp_push_bounds(HWND window, const RECT *wanted)
     }
 }
 
+static void reach_uwp_send_bounds(reach_uwp_app *app, const RECT *wanted)
+{
+    app->sent = *wanted;
+    app->resize_in_flight = app->location_hook != nullptr ? 1 : 0;
+    if (!SetWindowPos(app->window, nullptr, wanted->left, wanted->top, wanted->right - wanted->left,
+                      wanted->bottom - wanted->top,
+                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS))
+    {
+        app->resize_in_flight = 0;
+        (void)reach_uwp_check("app placement", HRESULT_FROM_WIN32(GetLastError()));
+    }
+    if (!app->resize_in_flight)
+    {
+        app->pushed = *wanted;
+        reach_uwp_push_bounds(app->window, wanted);
+    }
+}
+
+static void reach_uwp_commit_bounds(reach_uwp_app *app)
+{
+    if (!app->shown || !IsWindow(app->window) || IsIconic(app->frame_window))
+    {
+        return;
+    }
+    if (app->wanted.right <= app->wanted.left || app->wanted.bottom <= app->wanted.top)
+    {
+        return;
+    }
+    RECT current = {};
+    if (!GetWindowRect(app->window, &current))
+    {
+        return;
+    }
+    MapWindowPoints(nullptr, app->frame_window, reinterpret_cast<POINT *>(&current), 2);
+    if (current.right <= current.left || current.bottom <= current.top)
+    {
+        return;
+    }
+    if (EqualRect(&current, &app->wanted))
+    {
+        app->resize_in_flight = 0;
+        if (!EqualRect(&app->pushed, &app->wanted))
+        {
+            app->pushed = app->wanted;
+            reach_uwp_push_bounds(app->window, &app->wanted);
+        }
+        return;
+    }
+    if (!EqualRect(&app->sent, &app->wanted))
+    {
+        reach_uwp_send_bounds(app, &app->wanted);
+    }
+}
+
 static void reach_uwp_layout(reach_uwp_app *app)
 {
     if (!app->shown || !IsWindow(app->window))
@@ -1458,11 +1577,6 @@ static void reach_uwp_layout(reach_uwp_app *app)
         return;
     }
     MapWindowPoints(nullptr, app->frame_window, reinterpret_cast<POINT *>(&current), 2);
-    if (EqualRect(&current, &wanted) && EqualRect(&app->pushed, &wanted))
-    {
-        return;
-    }
-    app->pushed = wanted;
     if (!app->full_screen && !IsZoomed(app->frame_window) &&
         !reach_window_is_snapped(app->frame_window))
     {
@@ -1470,13 +1584,21 @@ static void reach_uwp_layout(reach_uwp_app *app)
         app->size = {MulDiv(wanted.right - wanted.left, USER_DEFAULT_SCREEN_DPI, dpi),
                      MulDiv(wanted.bottom, USER_DEFAULT_SCREEN_DPI, dpi)};
     }
-    if (!SetWindowPos(app->window, nullptr, wanted.left, wanted.top, wanted.right - wanted.left,
-                      wanted.bottom - wanted.top,
-                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS))
+    app->wanted = wanted;
+    if (EqualRect(&current, &wanted))
     {
-        (void)reach_uwp_check("app placement", HRESULT_FROM_WIN32(GetLastError()));
+        app->resize_in_flight = 0;
+        if (!EqualRect(&app->pushed, &wanted))
+        {
+            app->pushed = wanted;
+            reach_uwp_push_bounds(app->window, &wanted);
+        }
+        return;
     }
-    reach_uwp_push_bounds(app->window, &wanted);
+    if (!app->resize_in_flight)
+    {
+        reach_uwp_send_bounds(app, &wanted);
+    }
 }
 
 static void reach_uwp_take_foreground(HWND window)
@@ -1502,6 +1624,9 @@ static void reach_uwp_present(reach_uwp_app *app)
         reach_uwp_set_full_screen(app, 1, 0);
     }
     app->pushed = {};
+    app->wanted = {};
+    app->sent = {};
+    app->resize_in_flight = 0;
     reach_uwp_layout(app);
     (void)reach_uwp_check("app uncloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->window, 0));
@@ -1921,10 +2046,42 @@ static void reach_uwp_on_window_full_screen(reach_uwp_full_screen_request *reque
     reach_uwp_release_full_screen_request(request);
 }
 
+static void reach_uwp_on_window_title_bar(HWND window, LPARAM update)
+{
+    const auto entry = reach_uwp_apps.find(window);
+    if (entry == reach_uwp_apps.end() || entry->second.frame == nullptr)
+    {
+        return;
+    }
+    reach_uwp_app *app = &entry->second;
+    void *bar = nullptr;
+    if (FAILED(reach_uwp_check("title bar",
+                               reach_uwp_call(app->frame, REACH_UWP_FRAME_GET_TITLE_BAR, &bar))))
+    {
+        return;
+    }
+    int32_t slot = REACH_UWP_TITLE_BAR_REFRESH_COLORS;
+    if (update == REACH_UWP_TITLE_BAR_UPDATE_DRAWN_BY_APP)
+    {
+        slot = REACH_UWP_TITLE_BAR_REFRESH_DRAWN_BY_APP;
+    }
+    else if (update == REACH_UWP_TITLE_BAR_UPDATE_DRAG_AREA)
+    {
+        slot = REACH_UWP_TITLE_BAR_REFRESH_DRAG_AREA;
+    }
+    (void)reach_uwp_check("title bar update", reach_uwp_call(bar, slot));
+    reach_uwp_release(&bar);
+    if (update == REACH_UWP_TITLE_BAR_UPDATE_DRAWN_BY_APP)
+    {
+        reach_uwp_layout(app);
+    }
+}
+
 static void reach_uwp_destroy_frame(void **frame)
 {
     if (*frame != nullptr)
     {
+        (void)reach_uwp_call(*frame, REACH_UWP_FRAME_SET_PRESENTED, static_cast<HWND>(nullptr));
         (void)reach_uwp_check("frame removal",
                               reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_DESTROY, *frame));
         reach_uwp_release(frame);
@@ -1945,6 +2102,10 @@ static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
     {
         reach_uwp_hide_window(app->window);
         reach_uwp_post(REACH_UWP_MESSAGE_REPAIR, 0, 0);
+    }
+    if (app->location_hook != nullptr)
+    {
+        UnhookWinEvent(app->location_hook);
     }
     if (app->removal_hook != nullptr)
     {
@@ -1982,6 +2143,17 @@ static void CALLBACK reach_uwp_on_frame_moved(HWINEVENTHOOK, DWORD, HWND window,
     }
 }
 
+static void CALLBACK reach_uwp_on_app_moved(HWINEVENTHOOK, DWORD, HWND window, LONG object,
+                                            LONG child, DWORD, DWORD)
+{
+    const auto entry = object == OBJID_WINDOW && child == CHILDID_SELF ? reach_uwp_apps.find(window)
+                                                                       : reach_uwp_apps.end();
+    if (entry != reach_uwp_apps.end())
+    {
+        reach_uwp_commit_bounds(&entry->second);
+    }
+}
+
 static void CALLBACK reach_uwp_on_app_destroyed(HWINEVENTHOOK, DWORD, HWND window, LONG object,
                                                 LONG child, DWORD, DWORD)
 {
@@ -2009,6 +2181,17 @@ static void reach_uwp_watch_frame_process(HWND frame_window)
     {
         reach_uwp_end("frame process not watched");
     }
+}
+
+static HWINEVENTHOOK reach_uwp_watch_location(HWND window)
+{
+    DWORD process_id = 0;
+    const DWORD thread_id = GetWindowThreadProcessId(window, &process_id);
+    return process_id != 0
+               ? SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
+                                 reach_uwp_on_app_moved, process_id, thread_id,
+                                 WINEVENT_OUTOFCONTEXT)
+               : nullptr;
 }
 
 static HWINEVENTHOOK reach_uwp_watch_removal(HWND window)
@@ -2048,6 +2231,7 @@ static int32_t reach_uwp_adopt_frame(void *frame)
     {
         return 0;
     }
+    app.location_hook = reach_uwp_watch_location(app.window);
     app.shown = IsWindowVisible(app.frame_window) != 0;
     app.was_shown = app.shown;
     app.full_screen = (GetWindowLongPtrW(app.frame_window, GWL_STYLE) & WS_CAPTION) == 0 ? 1 : 0;
@@ -2174,8 +2358,14 @@ static HRESULT reach_uwp_create_frame(reach_uwp_app *app)
 static int32_t reach_uwp_add(reach_uwp_app *app)
 {
     reach_uwp_set_visible(app, 1);
+    app->location_hook = reach_uwp_watch_location(app->window);
     if (FAILED(reach_uwp_create_frame(app)))
     {
+        if (app->location_hook != nullptr)
+        {
+            UnhookWinEvent(app->location_hook);
+            app->location_hook = nullptr;
+        }
         reach_uwp_release(&app->context);
         return 0;
     }
@@ -2543,6 +2733,10 @@ static void reach_uwp_dispatch(const MSG *message)
     {
         reach_uwp_on_window_full_screen(
             reinterpret_cast<reach_uwp_full_screen_request *>(message->wParam));
+    }
+    else if (message->message == REACH_UWP_MESSAGE_WINDOW_TITLE_BAR)
+    {
+        reach_uwp_on_window_title_bar(reinterpret_cast<HWND>(message->wParam), message->lParam);
     }
     else if (message->message == REACH_UWP_MESSAGE_REPAIR)
     {
