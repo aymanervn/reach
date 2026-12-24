@@ -80,8 +80,8 @@ extern "C"
                                      reach_rect_f32 track);
     int32_t reach_scroll_view_set_position(reach_scroll_view *view, float position);
     float reach_scroll_view_position(const reach_scroll_view *view);
-    int32_t reach_scroll_view_sync(reach_scroll_view *view, const reach_theme *theme,
-                                   reach_scroll_view_mode mode, double now_seconds);
+    int32_t reach_scroll_view_sync(reach_scroll_view *view, reach_scroll_view_mode mode,
+                                   double now_seconds);
 
     int32_t reach_scroll_view_scroll_by(reach_scroll_view *view, float delta, double now_seconds);
     uint32_t reach_scroll_view_wheel(reach_scroll_view *view, float x, float y, int32_t wheel_delta,

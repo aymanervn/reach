@@ -275,7 +275,6 @@ extern "C"
 
     typedef struct reach_quick_settings_layout_context
     {
-        const reach_theme *theme;
         float dpi_scale;
         reach_rect_f32 anchor_button;
         reach_rect_f32 monitor;

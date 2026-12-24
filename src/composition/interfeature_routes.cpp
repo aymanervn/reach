@@ -244,8 +244,7 @@ static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
     reach_host *host = static_cast<reach_host *>(user);
     auto *runtime = reach_host_surface_runtime(host, reach_host_find_surface<reach_widgets>(host));
     if (runtime == nullptr ||
-        !reach_widgets_set_desktop_hidden(static_cast<reach_widgets *>(runtime->capsule), hidden,
-                                          host->theme))
+        !reach_widgets_set_desktop_hidden(static_cast<reach_widgets *>(runtime->capsule), hidden))
     {
         return;
     }

@@ -397,3 +397,9 @@ reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_sc
     pad.bottom = reach_shadow_edge(extent, -offset_y);
     return pad;
 }
+
+reach_shadow_pad reach_ambient_shadow_pad(float dpi_scale)
+{
+    static const reach_shadow ambient = REACH_SHADOW_AMBIENT;
+    return reach_theme_shadow_pad(&ambient, dpi_scale);
+}

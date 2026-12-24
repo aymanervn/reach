@@ -292,7 +292,7 @@ void reach_window_snap_picker_select(reach_window_snap *snap, int32_t layout, ui
         if (picker->pill_opacity.to != 0.0f)
         {
             reach_motion_animate_spec_to_at(&picker->pill_opacity, 0.0f,
-                                            reach_window_snap_spring(REACH_MOTION_PRESET_FADE_OUT),
+                                            reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                             now);
         }
         return;
@@ -303,14 +303,13 @@ void reach_window_snap_picker_select(reach_window_snap *snap, int32_t layout, ui
         picker->pill_layout < 0 || hidden ? REACH_SELECTION_PILL_SET
         : picker->pill_layout == layout   ? REACH_SELECTION_PILL_STEP
                                           : REACH_SELECTION_PILL_JUMP;
-    reach_selection_pill_retarget(&picker->pill, reach_theme_default(),
-                                  picker->spots[layout][spot].rect,
+    reach_selection_pill_retarget(&picker->pill, picker->spots[layout][spot].rect,
                                   (size_t)layout * REACH_SNAP_LAYOUT_MAX_SPOTS + spot, mode, now);
     picker->pill_layout = layout;
     if (picker->pill_opacity.to != 1.0f)
     {
         reach_motion_animate_spec_to_at(&picker->pill_opacity, 1.0f,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_FADE_IN), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
     }
 }
 
@@ -323,10 +322,9 @@ uint32_t reach_window_snap_picker_monitor(const void *capsule)
     return static_cast<const reach_window_snap *>(capsule)->picker.monitor;
 }
 
-int32_t reach_window_snap_picker_arrange(reach_window_snap *snap, const reach_theme *theme,
-                                         float dpi_scale)
+int32_t reach_window_snap_picker_arrange(reach_window_snap *snap, float dpi_scale)
 {
-    reach_feature_transition_configure(&snap->picker.transition, theme, dpi_scale,
+    reach_feature_transition_configure(&snap->picker.transition, dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_ABOVE);
     return 0;
 }

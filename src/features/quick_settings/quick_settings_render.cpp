@@ -1555,8 +1555,8 @@ reach_quick_settings_build_render_commands(const reach_quick_settings_render_inp
             reach_motion_affine(&input->surface_motion.height, -1, body_bounds.height);
     const reach_rect_f32 &interior = input->layout.interior;
     float interior_radius =
-        reach_nested_radius(reach_popup_radius_scaled(&input->theme, input->dpi_scale),
-                            interior.x - body_bounds.x, REACH_RADIUS_MIN * input->dpi_scale);
+        reach_nested_radius(reach_popup_radius(input->dpi_scale), interior.x - body_bounds.x,
+                            REACH_RADIUS_MIN * input->dpi_scale);
     if (reach_quick_settings_declare_group(commands, 1, 7, interior, interior, nullptr,
                                            &viewport_bottom, nullptr, true,
                                            interior_radius) != REACH_OK ||
@@ -1610,10 +1610,10 @@ reach_result reach_quick_settings_append_render_commands(
     input.theme = *theme;
     input.model = state->model;
     reach_rect_f32 source_bounds = reach_quick_settings_content_bounds_for(
-        {0, 0, state->render_bounds.width, state->render_bounds.height}, theme, dpi_scale,
+        {0, 0, state->render_bounds.width, state->render_bounds.height}, dpi_scale,
         state->drop_direction);
-    input.layout = reach_quick_settings_layout_for_sections_scaled(
-        source_bounds, theme, &state->model, 0, 0, 0, dpi_scale);
+    input.layout = reach_quick_settings_layout_for_sections_scaled(source_bounds, &state->model, 0,
+                                                                   0, 0, dpi_scale);
     input.viewport = source_bounds;
     input.surface_motion = state->surface_motion;
     input.scroll = state->scroll;

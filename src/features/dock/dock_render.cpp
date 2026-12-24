@@ -353,7 +353,6 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
     }
 
     reach_render_command_buffer_clear(out_commands);
-    const reach_theme *theme = input->theme;
     const reach_dock_layout *layout = input->layout;
 
     float dock_radius = reach_dock_corner_radius(layout->bounds.height);
@@ -384,10 +383,9 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
     return REACH_OK;
 }
 
-float reach_dock_item_current_x(reach_dock *dock, const reach_theme *theme,
-                                const reach_dock_layout *layout, size_t index)
+float reach_dock_item_current_x(reach_dock *dock, const reach_dock_layout *layout, size_t index)
 {
-    if (dock == nullptr || theme == nullptr || layout == nullptr)
+    if (dock == nullptr || layout == nullptr)
     {
         return 0.0f;
     }
@@ -400,7 +398,7 @@ float reach_dock_item_current_x(reach_dock *dock, const reach_theme *theme,
     }
 
     uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
-    const float rest = reach_dock_slot_box_x(theme, layout, index);
+    const float rest = reach_dock_slot_box_x(layout, index);
     reach_motion offset =
         reach_reorder_offset(&state->item_slides[index], &state->drag.item, key, rest);
     return rest + reach_motion_value(&offset);
@@ -426,9 +424,8 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
          ++index)
     {
         uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
-        item_motion[index] =
-            reach_reorder_offset(&state->item_slides[index], &state->drag.item, key,
-                                 reach_dock_slot_box_x(ctx->theme, ctx->layout, index));
+        item_motion[index] = reach_reorder_offset(&state->item_slides[index], &state->drag.item,
+                                                  key, reach_dock_slot_box_x(ctx->layout, index));
         item_reveal[index] = reach_dock_item_reveal(dock, index);
         item_attention[index] = reach_dock_item_attention(dock, index, &item_hop[index]);
     }

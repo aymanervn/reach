@@ -670,8 +670,8 @@ static int32_t reach_switcher_update_layout(reach_switcher *switcher,
 
 int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_arrange_context *ctx)
 {
-    if (switcher == nullptr || ctx == nullptr || ctx->theme == nullptr ||
-        ctx->monitor_bounds.width <= 0.0f || ctx->monitor_bounds.height <= 0.0f)
+    if (switcher == nullptr || ctx == nullptr || ctx->monitor_bounds.width <= 0.0f ||
+        ctx->monitor_bounds.height <= 0.0f)
     {
         return 0;
     }
@@ -718,7 +718,7 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
     }
     state->visible_count = state->window_count;
 
-    reach_feature_transition_configure(&switcher->surface_transition, ctx->theme, scale,
+    reach_feature_transition_configure(&switcher->surface_transition, scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_rect_f32 target = {};
     target.width =
@@ -814,8 +814,7 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
     {
         int32_t settle =
             cut || !ctx->transition_visible || switcher->selection.rect.width.generation == 0;
-        reach_selection_pill_retarget(&switcher->selection, ctx->theme, selection,
-                                      state->selected_index,
+        reach_selection_pill_retarget(&switcher->selection, selection, state->selected_index,
                                       settle ? REACH_SELECTION_PILL_SET
                                              : reach_selection_pill_mode_for_distance(
                                                    switcher->selection.slot, state->selected_index),

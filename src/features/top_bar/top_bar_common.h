@@ -33,7 +33,6 @@ struct reach_top_bar
     reach_reorder_position workspace_positions[REACH_MAX_WORKSPACES];
     size_t workspace_position_count;
     size_t pressed_workspace_slot;
-    reach_motion_spec snappy_spec;
     reach_top_bar_now_playing *now_playing_subfeature;
     reach_top_bar_window_push *window_push;
     reach_top_bar_tray_popup *tray_popup;

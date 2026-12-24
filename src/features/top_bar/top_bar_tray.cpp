@@ -337,8 +337,7 @@ void reach_top_bar_layout_tray_popup(reach_top_bar *top_bar, const reach_theme *
 
     reach_top_bar_tray_popup *popup = top_bar->tray_popup;
     popup->anchor = *anchor;
-    reach_feature_transition_configure(&popup->popup_transition, theme, dpi_scale,
-                                       anchor->direction);
+    reach_feature_transition_configure(&popup->popup_transition, dpi_scale, anchor->direction);
     float slot_size = reach_top_bar_tray_slot_size(anchor->bar_height);
     float gap = slot_size * 0.22f;
     float padding = slot_size * 0.3f;

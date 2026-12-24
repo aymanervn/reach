@@ -122,7 +122,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                                                       const reach_context_menu_open_context *ctx,
                                                       int32_t force_cut)
 {
-    if (ctx->theme == nullptr || ctx->monitor.width <= 0.0f || ctx->monitor.height <= 0.0f)
+    if (ctx->monitor.width <= 0.0f || ctx->monitor.height <= 0.0f)
     {
         return 0;
     }
@@ -144,7 +144,6 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         available_height = fmaxf(1.0f, fminf(available_height, ctx->monitor.height));
     }
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    reach_context_menu_load_motion_specs(menu, ctx->theme);
     int32_t label_mode = state->item_count == 0;
     float base_border = reach_border_thickness(1.0f);
     float margin_dp = reach_context_menu_screen_margin;
@@ -424,7 +423,8 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     else if (state->open && restart)
     {
         float current = reach_motion_value_at(&menu->width, now);
-        reach_motion_start_spec_at(&menu->reflow, 0, 1, 0, menu->smooth_spec, now);
+        reach_motion_start_spec_at(&menu->reflow, 0, 1, 0,
+                                   reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
         menu->width = reach_motion_affine(&menu->reflow, target_width - current, current);
         menu->layout_cleanup_pending = 1;
     }
@@ -603,7 +603,7 @@ void reach_context_menu_open_window_list(reach_context_menu *menu, size_t target
     menu->state.window_list_open = 1;
     menu->state.target_index = target_index;
     reach_context_menu_arrange_previews(menu, ctx);
-    reach_feature_transition_configure(&menu->popup_transition, ctx->theme, menu->state.dpi_scale,
+    reach_feature_transition_configure(&menu->popup_transition, menu->state.dpi_scale,
                                        ctx->drop_direction);
     reach_context_menu_anchor_presentation(menu);
     menu->state.open = 1;

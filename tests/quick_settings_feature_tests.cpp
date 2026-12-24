@@ -92,11 +92,9 @@ static void age_transition(reach_feature_transition *transition, double seconds)
 
 static void test_feature_transition_owns_presentation(void)
 {
-    const reach_theme *theme = reach_theme_default();
     reach_feature_transition transition = {};
     reach_feature_transition_init(&transition, REACH_FEATURE_TRANSITION_FROM_ABOVE);
-    reach_feature_transition_configure(&transition, theme, 1.5f,
-                                       REACH_FEATURE_TRANSITION_FROM_ABOVE);
+    reach_feature_transition_configure(&transition, 1.5f, REACH_FEATURE_TRANSITION_FROM_ABOVE);
 
     expect_true(reach_feature_transition_set_open(&transition, 1),
                 "opening starts the shared card transition");
@@ -145,8 +143,7 @@ static void test_feature_transition_reopen_is_continuous(void)
 {
     reach_feature_transition transition = {};
     reach_feature_transition_init(&transition, REACH_FEATURE_TRANSITION_FROM_BELOW);
-    reach_feature_transition_configure(&transition, reach_theme_default(), 1.25f,
-                                       REACH_FEATURE_TRANSITION_FROM_BELOW);
+    reach_feature_transition_configure(&transition, 1.25f, REACH_FEATURE_TRANSITION_FROM_BELOW);
     (void)reach_feature_transition_set_open(&transition, 1);
     age_transition(&transition, 0.02);
     reach_feature_transition before = transition;
@@ -186,8 +183,7 @@ static void test_feature_transition_scales_about_its_anchor(void)
     expect_near(reach_motion_value(&geometry.presentation.center_y), 0.0f, 0.001f,
                 "a dropdown scales from the edge facing its trigger");
 
-    reach_feature_transition_configure(&transition, reach_theme_default(), 1.0f,
-                                       REACH_FEATURE_TRANSITION_FROM_BELOW);
+    reach_feature_transition_configure(&transition, 1.0f, REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_feature_transition_set_trigger(&transition, geometry.visible_bounds, 900.0f);
     geometry = {};
     geometry.visible_bounds = {100.0f, 50.0f, 300.0f, 200.0f};
@@ -217,7 +213,6 @@ static void test_expansion_keeps_popup_anchor_position(void)
     }
 
     reach_quick_settings_layout_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.25f;
     ctx.anchor_button = {1767.75f, 8.25f, 32.0f, 24.0f};
     ctx.monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};
@@ -288,7 +283,6 @@ static void test_capsule_accepts_surface_local_pointer(void)
     }
 
     reach_quick_settings_layout_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.0f;
     ctx.anchor_button = {1200.0f, 8.0f, 32.0f, 24.0f};
     ctx.monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};

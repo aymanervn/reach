@@ -141,7 +141,6 @@ static int32_t reach_quick_settings_surface_arrange(void *capsule,
     reach_quick_settings *quick_settings = static_cast<reach_quick_settings *>(capsule);
     reach_rect_f32 before = reach_quick_settings_state_ptr(quick_settings)->bounds;
     reach_quick_settings_layout_context layout = {};
-    layout.theme = ctx->theme;
     layout.dpi_scale = ctx->dpi_scale;
     layout.anchor_button = ctx->anchor_button;
     layout.monitor = ctx->monitor_bounds;

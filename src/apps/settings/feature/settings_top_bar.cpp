@@ -307,8 +307,8 @@ void reach_settings_model_top_bar_now_playing_picker_open(reach_settings_model *
     reach_text_edit_set_text(&model->top_bar_now_playing_picker_search_edit,
                              reinterpret_cast<const uint16_t *>(u""));
     (void)reach_scroll_view_set_position(&model->top_bar_now_playing_picker_scroll, 0.0f);
-    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, nullptr,
-                                 REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
+    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, REACH_SCROLL_VIEW_SET,
+                                 reach_motion_now_seconds());
     reach_settings_model_top_bar_now_playing_picker_focus_search(model);
 }
 
@@ -357,8 +357,8 @@ int32_t reach_settings_model_top_bar_now_playing_picker_insert_char(reach_settin
         return 0;
     }
     (void)reach_scroll_view_set_position(&model->top_bar_now_playing_picker_scroll, 0.0f);
-    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, nullptr,
-                                 REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
+    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, REACH_SCROLL_VIEW_SET,
+                                 reach_motion_now_seconds());
     reach_blink_reset_at(&model->top_bar_now_playing_picker_search_caret, 0.5, 0.5,
                          reach_motion_now_seconds());
     return 1;
@@ -377,8 +377,8 @@ int32_t reach_settings_model_top_bar_now_playing_picker_paste(reach_settings_mod
         return 0;
     }
     (void)reach_scroll_view_set_position(&model->top_bar_now_playing_picker_scroll, 0.0f);
-    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, nullptr,
-                                 REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
+    (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, REACH_SCROLL_VIEW_SET,
+                                 reach_motion_now_seconds());
     reach_blink_reset_at(&model->top_bar_now_playing_picker_search_caret, 0.5, 0.5,
                          reach_motion_now_seconds());
     return 1;
@@ -401,7 +401,7 @@ int32_t reach_settings_model_top_bar_now_playing_picker_handle_edit_key(
     if (event == REACH_TEXT_EDIT_EVENT_TEXT_CHANGED)
     {
         (void)reach_scroll_view_set_position(&model->top_bar_now_playing_picker_scroll, 0.0f);
-        (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll, nullptr,
+        (void)reach_scroll_view_sync(&model->top_bar_now_playing_picker_scroll,
                                      REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
     }
     reach_blink_reset_at(&model->top_bar_now_playing_picker_search_caret, 0.5, 0.5,

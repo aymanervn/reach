@@ -72,14 +72,14 @@ reach_window_snap_context(const reach_feature_surface_context *ctx)
 static int32_t reach_window_snap_picker_surface_arrange(void *capsule,
                                                         const reach_feature_surface_context *ctx)
 {
-    return reach_window_snap_picker_arrange(static_cast<reach_window_snap *>(capsule), ctx->theme,
+    return reach_window_snap_picker_arrange(static_cast<reach_window_snap *>(capsule),
                                             ctx->dpi_scale);
 }
 
 static int32_t reach_window_snap_fill_surface_arrange(void *capsule,
                                                       const reach_feature_surface_context *ctx)
 {
-    return reach_window_snap_fill_arrange(static_cast<reach_window_snap *>(capsule), ctx->theme,
+    return reach_window_snap_fill_arrange(static_cast<reach_window_snap *>(capsule),
                                           ctx->dpi_scale);
 }
 

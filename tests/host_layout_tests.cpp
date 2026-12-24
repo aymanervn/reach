@@ -733,7 +733,6 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
     request.window_count = 1;
     request.windows[0].window = 11;
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
     ctx.anchor_button = {380.0f, 1000.0f, 40.0f, 40.0f};
@@ -1720,7 +1719,6 @@ static void test_bar_conditions_sync_once_from_host_state(void)
     expect_true(host->bars_forced_shown, "the host-level sync tracks the forced-bar condition");
 
     reach_battery_open_context battery_context = {};
-    battery_context.theme = reach_theme_default();
     battery_context.monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};
     battery_context.dpi_scale = 1.0f;
     reach_battery_open(reach_host_feature_capsule<reach_battery>(host, battery_id),
@@ -1745,7 +1743,6 @@ static void test_switcher_publishes_arranged_surface_geometry(void)
     expect_true(reach_switcher_create(&switcher) == REACH_OK, "switcher is created");
 
     reach_switcher_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {100.0f, 50.0f, 1200.0f, 800.0f};
     arrange.dpi_scale = 1.0f;
     arrange.transition_visible = 1;
@@ -2211,7 +2208,6 @@ static void test_shared_presentations_render_worst_case(void)
                     [&] { (void)reach_top_bar_set_tray_popup_open(top_bar, 0); },
                     "the tray popup renders every presentation phase");
                 reach_context_menu_open_context open = {};
-                open.theme = base.theme;
                 open.monitor = monitor;
                 open.dpi_scale = dpi;
                 open.anchor_button = anchor->anchor_button;

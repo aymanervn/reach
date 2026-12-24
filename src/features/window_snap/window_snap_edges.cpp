@@ -134,11 +134,11 @@ static void reach_window_snap_edge_view_show(reach_window_snap *snap,
         reach_motion_set(&view->grow, REACH_WINDOW_SNAP_EDGE_LINE_START);
         reach_motion_set(&view->knob, 1.0f);
         reach_motion_animate_spec_to_at(&view->opacity, 1.0f,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_FADE_IN), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
         reach_motion_animate_spec_to_at(&view->grow, 1.0f,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_BOUNCY), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY), now);
         reach_motion_animate_spec_to_at(&view->knob, REACH_WINDOW_SNAP_EDGE_KNOB_DRAGGED,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_BOUNCY), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY), now);
     }
     reach_window_snap_edge_view_refresh(snap);
 }
@@ -151,7 +151,7 @@ static void reach_window_snap_edge_view_hide(reach_window_snap *snap)
         return;
     }
     const double now = reach_motion_now_seconds();
-    const reach_motion_spec fade = reach_window_snap_spring(REACH_MOTION_PRESET_FADE_OUT);
+    const reach_motion_spec fade = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
     view->shown = 0;
     snap->edge_view_changed = 1;
     reach_motion_animate_spec_to_at(&view->opacity, 0.0f, fade, now);

@@ -77,7 +77,6 @@ static reach_result reach_dock_surface_render(void *capsule,
 static int32_t reach_dock_surface_arrange(void *capsule, const reach_feature_surface_context *ctx)
 {
     reach_dock_arrange_context arrange = {};
-    arrange.theme = ctx->theme;
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     return reach_dock_arrange(static_cast<reach_dock *>(capsule), &arrange);

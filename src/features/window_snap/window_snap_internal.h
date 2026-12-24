@@ -32,11 +32,9 @@ extern "C"
                                             reach_feature_tick_result *out);
     int32_t reach_window_snap_menu_command(reach_window_snap *snap, uint32_t command);
     uint32_t reach_window_snap_picker_monitor(const void *capsule);
-    int32_t reach_window_snap_picker_arrange(reach_window_snap *snap, const reach_theme *theme,
-                                             float dpi_scale);
+    int32_t reach_window_snap_picker_arrange(reach_window_snap *snap, float dpi_scale);
     uint32_t reach_window_snap_fill_monitor(const void *capsule);
-    int32_t reach_window_snap_fill_arrange(reach_window_snap *snap, const reach_theme *theme,
-                                           float dpi_scale);
+    int32_t reach_window_snap_fill_arrange(reach_window_snap *snap, float dpi_scale);
     reach_result
     reach_window_snap_picker_append_render_commands(reach_window_snap *snap,
                                                     const reach_window_snap_render_context *ctx,
@@ -258,11 +256,6 @@ struct reach_window_snap
     int32_t edge_view_changed;
     reach_window_snap_fill_state fill;
 };
-
-static inline reach_motion_spec reach_window_snap_spring(reach_motion_preset preset)
-{
-    return reach_motion_preset_spec(preset);
-}
 
 static inline reach_rect_f32 reach_window_snap_rect(reach_rect_i32 rect)
 {

@@ -42,8 +42,7 @@ extern "C"
     void reach_widgets_attach_services(reach_widgets *widgets, reach_system_stats *stats,
                                        reach_now_playing_service *now_playing, reach_clock *clock,
                                        reach_icon_service *icons);
-    int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
-                                             const reach_theme *theme);
+    int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden);
     const reach_feature_capsule_ops *reach_widgets_desktop_capsule_ops(void);
     const reach_feature_control_ops *reach_widgets_control_ops(void);
     const reach_feature_surface_ops *reach_widgets_desktop_surface_ops(void);

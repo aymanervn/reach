@@ -228,7 +228,6 @@ static void test_switcher_fits_variable_width_previews_and_keeps_selection_visib
     reach_capsule_event_result result = {};
     reach_switcher_capsule_ops()->handle_event(switcher, &event, &result);
     reach_switcher_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {100.0f, 50.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
     arrange.transition_visible = 1;
@@ -397,7 +396,6 @@ static void test_switcher_worst_case_navigation_and_overshoot_render_within_budg
         for (reach_rect_f32 monitor : monitors)
         {
             reach_switcher_arrange_context arrange = {};
-            arrange.theme = reach_theme_default();
             arrange.monitor_bounds = monitor;
             arrange.dpi_scale = dpi;
             arrange.transition_visible = 1;
@@ -495,7 +493,6 @@ static void test_switcher_shows_every_window_in_one_fitted_row(void)
             event.type = REACH_UI_EVENT_APP_SWITCH_PREVIOUS;
             reach_switcher_capsule_ops()->handle_event(switcher, &event, &result);
             reach_switcher_arrange_context arrange = {};
-            arrange.theme = reach_theme_default();
             arrange.monitor_bounds = monitor;
             arrange.dpi_scale = scale;
             arrange.transition_visible = 1;
@@ -588,7 +585,6 @@ static void test_switcher_label_centers_and_pins_to_the_edge(void)
     render.theme = reach_theme_default();
     render.icon_size_px = 32;
     reach_switcher_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0, 0, 1920, 1080};
     arrange.dpi_scale = 1.0f;
     arrange.transition_visible = 1;

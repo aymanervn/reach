@@ -94,15 +94,11 @@ struct reach_dock
     uint32_t next_app_key;
     reach_dock_routes routes;
     reach_dock_size_writer size_writer;
-    const reach_theme *pointer_theme;
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
     reach_bar_trespass_cache trespass;
     reach_dock_attention attention;
 };
-
-static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
-                                                  reach_motion_preset preset);
 
 static int32_t reach_dock_size_animating(const reach_dock *dock)
 {
@@ -703,7 +699,6 @@ static reach_dock_interaction_context reach_dock_capsule_interaction_context(rea
     reach_dock_interaction_context ctx = {};
     if (dock != nullptr)
     {
-        ctx.theme = dock->pointer_theme;
         ctx.layout = dock->pointer_layout_valid ? &dock->pointer_layout : nullptr;
     }
     return ctx;
@@ -1252,10 +1247,9 @@ void reach_dock_apply_config(reach_dock *dock, float height, int32_t size)
         else if (!dock->size_configured)
             reach_motion_set(&dock->size_scale, scale);
         else if (dock->size_scale.to != scale)
-            reach_motion_animate_spec_to_at(
-                &dock->size_scale, scale,
-                reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SMOOTH),
-                reach_motion_now_seconds());
+            reach_motion_animate_spec_to_at(&dock->size_scale, scale,
+                                            reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
+                                            reach_motion_now_seconds());
         dock->size_configured = 1;
     }
 }
@@ -1274,7 +1268,6 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
         return 0;
     }
 
-    const reach_theme *theme = ctx->theme != nullptr ? ctx->theme : reach_theme_default();
     dock->metrics.icon_size = reach_dock_icon_box_size(dock->metrics.height);
     dock->arranged_monitor_bounds = ctx->monitor_bounds;
 
@@ -1291,7 +1284,6 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     }
 
     reach_dock_build_context build = {};
-    build.theme = theme;
     build.dpi_scale = ctx->dpi_scale;
     build.icon_size = dock->metrics.icon_size;
     build.gap = dock->metrics.gap;
@@ -1975,16 +1967,10 @@ void reach_dock_restore_order(reach_dock *dock, const uint32_t *keys, size_t cou
     }
 }
 
-static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
-                                                  reach_motion_preset preset)
-{
-    return reach_motion_preset_spec(preset);
-}
-
 static void reach_dock_slot_animate(reach_dock *dock, size_t pool, float target)
 {
     reach_motion_animate_spec_to_at(&dock->slot_motions[pool], target,
-                                    reach_dock_motion_preset(dock, REACH_MOTION_PRESET_SMOOTH),
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
                                     reach_motion_now_seconds());
 }
 
@@ -2437,12 +2423,11 @@ reach_dock_fit_result reach_dock_fit_metrics(float native_height, float native_i
 void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *ctx,
                              reach_dock_layout *layout)
 {
-    if (dock == nullptr || ctx == nullptr || layout == nullptr || ctx->theme == nullptr)
+    if (dock == nullptr || ctx == nullptr || layout == nullptr)
     {
         return;
     }
 
-    dock->pointer_theme = ctx->theme;
     reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
 
     layout->app_slot_count = dock->state.model.item_count;
@@ -2649,10 +2634,10 @@ void reach_dock_rebuild_items(reach_dock *dock, const reach_dock_build_context *
         return;
     }
     reach_dock_item_x_snapshot snapshot = {};
-    reach_dock_item_x_snapshot_take(dock, ctx->theme,
-                                    old_layout != nullptr ? old_layout : out_layout, &snapshot);
+    reach_dock_item_x_snapshot_take(dock, old_layout != nullptr ? old_layout : out_layout,
+                                    &snapshot);
     reach_dock_build_layout(dock, ctx, out_layout);
-    reach_dock_item_x_rebind(dock, ctx->theme, out_layout, &snapshot);
+    reach_dock_item_x_rebind(dock, out_layout, &snapshot);
 }
 
 void reach_dock_clear_item_x_animations(reach_dock *dock)
@@ -2666,8 +2651,7 @@ void reach_dock_clear_item_x_animations(reach_dock *dock)
     reach_motion_set(&dock->state.running_separator_x, 0.0f);
 }
 
-void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
-                                     const reach_dock_layout *old_layout,
+void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_dock_layout *old_layout,
                                      reach_dock_item_x_snapshot *out_snapshot)
 {
     if (out_snapshot != nullptr)
@@ -2689,7 +2673,7 @@ void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
     {
         out_snapshot->items[index] = {
             reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index)),
-            reach_dock_item_current_x(dock, theme, old_layout, index)};
+            reach_dock_item_current_x(dock, old_layout, index)};
     }
     if (old_layout != nullptr && old_layout->running_separator.width > 0.0f)
     {
@@ -2699,8 +2683,7 @@ void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
     }
 }
 
-void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
-                              const reach_dock_layout *layout,
+void reach_dock_item_x_rebind(reach_dock *dock, const reach_dock_layout *layout,
                               const reach_dock_item_x_snapshot *snapshot)
 {
     if (dock == nullptr || layout == nullptr || snapshot == nullptr)
@@ -2715,14 +2698,14 @@ void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
     for (size_t index = 0; index < count; ++index)
     {
         rest[index] = {reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index)),
-                       reach_dock_slot_box_x(theme, layout, index)};
+                       reach_dock_slot_box_x(layout, index)};
     }
     double now = reach_motion_now_seconds();
     reach_reorder_slides_rebind(state->item_slides, REACH_MAX_DOCK_ITEMS, snapshot->items,
-                                snapshot->count, rest, count, &state->drag.item, theme, now);
+                                snapshot->count, rest, count, &state->drag.item, now);
     const float separator_offset =
         snapshot->running_separator_present && layout->running_separator.width > 0.0f
             ? snapshot->running_separator_x - layout->running_separator.x
             : 0.0f;
-    reach_reorder_slide_start(&state->running_separator_x, separator_offset, theme, now);
+    reach_reorder_slide_start(&state->running_separator_x, separator_offset, now);
 }

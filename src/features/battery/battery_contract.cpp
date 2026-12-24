@@ -35,7 +35,6 @@ static int32_t reach_battery_surface_arrange(void *capsule,
     reach_battery *battery = static_cast<reach_battery *>(capsule);
     reach_rect_f32 before = reach_battery_state_ptr(battery)->bounds;
     reach_battery_open_context layout = {};
-    layout.theme = ctx->theme;
     layout.monitor = ctx->monitor_bounds;
     layout.anchor_button = ctx->anchor_button;
     layout.bar_edge_y = ctx->anchor_bar_edge_y;

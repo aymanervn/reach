@@ -7,11 +7,6 @@
 static const float REACH_REORDER_MINIMUM_TRAVEL = 0.5f;
 static const float REACH_REORDER_REVEAL_THRESHOLD = 0.7f;
 
-static reach_motion_spec reach_reorder_spec(const reach_theme *theme, reach_motion_preset preset)
-{
-    return reach_motion_preset_spec(preset);
-}
-
 static reach_motion reach_reorder_still(float value)
 {
     reach_motion motion = {};
@@ -61,8 +56,7 @@ int32_t reach_reorder_drag_move(reach_reorder_drag *drag, float cursor, float mi
     return drag->position != previous;
 }
 
-int32_t reach_reorder_drag_release(reach_reorder_drag *drag, const float *rest,
-                                   const reach_theme *theme, double now_seconds)
+int32_t reach_reorder_drag_release(reach_reorder_drag *drag, const float *rest, double now_seconds)
 {
     if (drag == nullptr || !reach_draggable_tracking(&drag->gesture))
     {
@@ -74,7 +68,7 @@ int32_t reach_reorder_drag_release(reach_reorder_drag *drag, const float *rest,
     {
         reach_motion_start_spec_at(&drag->snap, drag->position, *rest,
                                    reach_drag_velocity_release(&drag->velocity, now_seconds),
-                                   reach_reorder_spec(theme, REACH_MOTION_PRESET_SNAPPY),
+                                   reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
                                    now_seconds);
     }
     else
@@ -105,8 +99,7 @@ void reach_reorder_slides_reset(reach_reorder_slide *slides, size_t capacity)
     }
 }
 
-void reach_reorder_slide_start(reach_motion *offset, float distance, const reach_theme *theme,
-                               double now_seconds)
+void reach_reorder_slide_start(reach_motion *offset, float distance, double now_seconds)
 {
     if (offset == nullptr)
     {
@@ -118,14 +111,13 @@ void reach_reorder_slide_start(reach_motion *offset, float distance, const reach
         return;
     }
     reach_motion_start_spec_at(offset, distance, 0.0f, 0.0f,
-                               reach_reorder_spec(theme, REACH_MOTION_PRESET_SMOOTH), now_seconds);
+                               reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now_seconds);
 }
 
 void reach_reorder_slides_rebind(reach_reorder_slide *slides, size_t capacity,
                                  const reach_reorder_position *previous, size_t previous_count,
                                  const reach_reorder_position *rest, size_t count,
-                                 reach_reorder_drag *drag, const reach_theme *theme,
-                                 double now_seconds)
+                                 reach_reorder_drag *drag, double now_seconds)
 {
     REACH_ASSERT(count <= capacity);
     if (slides == nullptr || count > capacity || (rest == nullptr && count > 0) ||
@@ -144,7 +136,7 @@ void reach_reorder_slides_rebind(reach_reorder_slide *slides, size_t capacity,
                 fabsf(drag->snap.to - from) >= REACH_REORDER_MINIMUM_TRAVEL)
             {
                 reach_motion_animate_spec_to_at(
-                    &drag->snap, from, reach_reorder_spec(theme, REACH_MOTION_PRESET_SNAPPY),
+                    &drag->snap, from, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
                     now_seconds);
             }
             reach_motion_set(&slides[index].offset, 0.0f);
@@ -158,8 +150,7 @@ void reach_reorder_slides_rebind(reach_reorder_slide *slides, size_t capacity,
                 break;
             }
         }
-        reach_reorder_slide_start(&slides[index].offset, from - rest[index].value, theme,
-                                  now_seconds);
+        reach_reorder_slide_start(&slides[index].offset, from - rest[index].value, now_seconds);
     }
     reach_reorder_slides_reset(slides + count, capacity - count);
 }
@@ -178,12 +169,12 @@ reach_motion reach_reorder_offset(const reach_reorder_slide *slide, const reach_
                : reach_reorder_still(0.0f);
 }
 
-void reach_reorder_open_start(reach_motion *opening, const reach_theme *theme, double now_seconds)
+void reach_reorder_open_start(reach_motion *opening, double now_seconds)
 {
     if (opening != nullptr)
     {
         reach_motion_start_spec_at(opening, 0.0f, 1.0f, 0.0f,
-                                   reach_reorder_spec(theme, REACH_MOTION_PRESET_SMOOTH),
+                                   reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
                                    now_seconds);
     }
 }

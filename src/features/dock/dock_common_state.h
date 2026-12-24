@@ -25,10 +25,8 @@ float reach_dock_item_reveal(reach_dock *dock, size_t item_index);
 float reach_dock_running_separator_reveal(reach_dock *dock);
 int32_t reach_dock_item_attention(const reach_dock *dock, size_t item_index, reach_motion *out_hop);
 
-float reach_dock_slot_box_x(const reach_theme *theme, const reach_dock_layout *layout,
-                            size_t index);
-float reach_dock_item_current_x(reach_dock *dock, const reach_theme *theme,
-                                const reach_dock_layout *layout, size_t index);
+float reach_dock_slot_box_x(const reach_dock_layout *layout, size_t index);
+float reach_dock_item_current_x(reach_dock *dock, const reach_dock_layout *layout, size_t index);
 
 typedef struct reach_dock_item_x_snapshot
 {
@@ -38,11 +36,9 @@ typedef struct reach_dock_item_x_snapshot
     int32_t running_separator_present;
 } reach_dock_item_x_snapshot;
 
-void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_theme *theme,
-                                     const reach_dock_layout *old_layout,
+void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_dock_layout *old_layout,
                                      reach_dock_item_x_snapshot *out_snapshot);
-void reach_dock_item_x_rebind(reach_dock *dock, const reach_theme *theme,
-                              const reach_dock_layout *layout,
+void reach_dock_item_x_rebind(reach_dock *dock, const reach_dock_layout *layout,
                               const reach_dock_item_x_snapshot *snapshot);
 
 void reach_dock_clear_item_x_animations(reach_dock *dock);

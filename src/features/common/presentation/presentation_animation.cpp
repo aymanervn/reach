@@ -5,10 +5,8 @@
 static const float REACH_POPUP_RISE_DISTANCE = 10.0f;
 static const float REACH_POPUP_RISE_SCALE = 0.97f;
 
-static void reach_feature_transition_apply_theme(reach_feature_transition *transition,
-                                                 const reach_theme *theme)
+static void reach_feature_transition_apply_theme(reach_feature_transition *transition)
 {
-    const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
     transition->fade_in = reach_motion_preset_spec(
         transition->rises ? REACH_MOTION_PRESET_POPUP_FADE_IN : REACH_MOTION_PRESET_CARD_FADE_IN);
     transition->fade_out = reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT);
@@ -25,7 +23,7 @@ void reach_feature_transition_enable_rise(reach_feature_transition *transition)
     if (transition == nullptr)
         return;
     transition->rises = 1;
-    reach_feature_transition_apply_theme(transition, nullptr);
+    reach_feature_transition_apply_theme(transition);
 }
 
 void reach_feature_transition_set_rise_profile(reach_feature_transition *transition, float distance,
@@ -37,7 +35,7 @@ void reach_feature_transition_set_rise_profile(reach_feature_transition *transit
     transition->has_rise_override = 1;
     transition->rise_distance = distance > 0.0f ? distance : 0.0f;
     transition->rise_scale = scale;
-    reach_feature_transition_apply_theme(transition, nullptr);
+    reach_feature_transition_apply_theme(transition);
 }
 
 void reach_feature_transition_init(reach_feature_transition *transition, int32_t direction)
@@ -47,7 +45,7 @@ void reach_feature_transition_init(reach_feature_transition *transition, int32_t
     *transition = {};
     transition->direction = direction;
     transition->dpi_scale = 1.0f;
-    reach_feature_transition_apply_theme(transition, nullptr);
+    reach_feature_transition_apply_theme(transition);
     reach_feature_transition_reset(transition);
 }
 
@@ -73,13 +71,12 @@ void reach_feature_transition_show(reach_feature_transition *transition)
     reach_motion_set(&transition->rise, 1.0f);
 }
 
-void reach_feature_transition_configure(reach_feature_transition *transition,
-                                        const reach_theme *theme, float dpi_scale,
+void reach_feature_transition_configure(reach_feature_transition *transition, float dpi_scale,
                                         int32_t direction)
 {
     if (transition == nullptr)
         return;
-    reach_feature_transition_apply_theme(transition, theme);
+    reach_feature_transition_apply_theme(transition);
     transition->dpi_scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     transition->direction = direction;
     if (!transition->visible)

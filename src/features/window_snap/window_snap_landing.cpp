@@ -297,7 +297,7 @@ static void reach_window_snap_landing_fade_placed(reach_window_snap *snap,
         if (tile->before.to > 0.0f && !reach_window_layout_placing(snap->layout, tile->window))
         {
             reach_motion_animate_spec_to_at(
-                &tile->before, 0.0f, reach_window_snap_spring(REACH_MOTION_PRESET_CARD_FADE_OUT),
+                &tile->before, 0.0f, reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT),
                 reach_motion_now_seconds());
             reach_window_snap_request_redraw(out);
         }

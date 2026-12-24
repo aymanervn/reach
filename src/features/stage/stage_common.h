@@ -43,14 +43,9 @@ static inline float reach_stage_animation_seconds_default(void)
     return REACH_PAGE_ANIMATION_SECONDS;
 }
 
-static inline reach_motion_spec reach_stage_motion_preset(reach_motion_preset preset)
-{
-    return reach_motion_preset_spec(preset);
-}
-
 static inline reach_motion_spec reach_stage_presentation_spec(float animation_seconds, float factor)
 {
-    reach_motion_spec spec = reach_stage_motion_preset(REACH_MOTION_PRESET_SMOOTH);
+    reach_motion_spec spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     float seconds =
         animation_seconds > 0.0f ? animation_seconds : reach_stage_animation_seconds_default();
     return reach_motion_spec_scaled(spec, reach_page_motion_scale(seconds * factor));

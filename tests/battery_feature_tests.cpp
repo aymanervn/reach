@@ -192,7 +192,6 @@ static void test_content_stays_in_surface_space(void)
     expect_true(reach_battery_create(&battery) == REACH_OK, "battery capsule is created");
 
     reach_battery_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0.0f, 0.0f, 1920.0f, 1080.0f};
     ctx.anchor_button = {1600.0f, 4.0f, 40.0f, 26.0f};
     ctx.bar_edge_y = 38.0f;

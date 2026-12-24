@@ -51,7 +51,6 @@ extern "C"
 
     typedef struct reach_system_hud_arrange_context
     {
-        const reach_theme *theme;
         reach_rect_f32 monitor_bounds;
         reach_rect_f32 dock_shown_bounds;
         float dpi_scale;

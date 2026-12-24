@@ -5,19 +5,14 @@
 #include <memory>
 #include <new>
 
-float reach_popup_radius(const reach_theme *theme)
-{
-    return theme != nullptr ? REACH_RADIUS_LARGE : REACH_RADIUS_LARGE;
-}
-
 static float reach_popup_scale(float value, float dpi_scale)
 {
     return value * (dpi_scale > 0.0f ? dpi_scale : 1.0f);
 }
 
-float reach_popup_radius_scaled(const reach_theme *theme, float dpi_scale)
+float reach_popup_radius(float dpi_scale)
 {
-    return reach_popup_scale(reach_popup_radius(theme), dpi_scale);
+    return reach_popup_scale(REACH_RADIUS_LARGE, dpi_scale);
 }
 
 int32_t reach_popup_notch_side(int32_t direction)
@@ -231,8 +226,7 @@ reach_result reach_popup_width_motion(const reach_popup_anchor *anchor, const re
         reach_motion_set(&result.y, narrow.bounds.y);
     else
         result.y = reach_motion_affine(&result.height, -1, narrow.bounds.y + narrow.bounds.height);
-    float clearance = reach_popup_radius_scaled(reach_theme_default(), dpi_scale) +
-                      reach_popup_notch_width_scaled(dpi_scale);
+    float clearance = reach_popup_radius(dpi_scale) + reach_popup_notch_width_scaled(dpi_scale);
     float distance =
         constrained ? fmaxf(clearance, near_left ? owner - left : right - owner) : maximum;
     reach_motion notch = {};
@@ -282,7 +276,7 @@ float reach_popup_hidden_notch_bar_offset_scaled(float dpi_scale)
 
 float reach_popup_clamp_notch_center_scaled(float notch_center_x, float width, float dpi_scale)
 {
-    float radius = reach_popup_radius_scaled(reach_theme_default(), dpi_scale);
+    float radius = reach_popup_radius(dpi_scale);
     float notch_width = reach_popup_notch_width_scaled(dpi_scale);
     float min_center = radius + notch_width;
     float max_center = width - radius - notch_width;
@@ -305,7 +299,7 @@ float reach_popup_clamp_notch_center_scaled(float notch_center_x, float width, f
 static float reach_popup_input_radius(const reach_popup_background_input *input)
 {
     return input->corner_radius > 0.0f ? input->corner_radius
-                                       : reach_popup_radius_scaled(input->theme, input->dpi_scale);
+                                       : reach_popup_radius(input->dpi_scale);
 }
 
 static reach_render_command reach_popup_shape(const reach_popup_background_input *input)
@@ -579,8 +573,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     float extent = reach_theme_shadow_extent(&input->theme->shadow, input->dpi_scale);
     float notch_width = reach_popup_notch_width_scaled(input->dpi_scale);
     float shape_notch_width = input->hide_notch ? 0.0f : notch_width;
-    float clearance =
-        reach_popup_radius_scaled(reach_theme_default(), input->dpi_scale) + notch_width;
+    float clearance = reach_popup_radius(input->dpi_scale) + notch_width;
     auto near_limit = reach_motion_affine(width, .5f, 0);
     near_limit = reach_motion_clamp(&near_limit, 0, clearance);
     reach_motion far_limit = {}, center = *notch_center;

@@ -93,7 +93,6 @@ static void test_layout_and_pointer_transparency(void)
     reach_system_hud_show_brightness(hud, &brightness);
 
     reach_system_hud_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dock_shown_bounds = {710.0f, 1000.0f, 500.0f, 64.0f};
     arrange.dpi_scale = 1.0f;

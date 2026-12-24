@@ -301,6 +301,6 @@ void reach_clipboard_confirm_restore(reach_clipboard_feature *clipboard, size_t 
     reach_clipboard_state *state = reach_clipboard_feature_state_mut(clipboard);
     (void)reach_clipboard_model_promote(&state->model, index);
     (void)reach_scroll_view_set_position(&state->model.scroll, 0.0f);
-    (void)reach_scroll_view_sync(&state->model.scroll, nullptr, REACH_SCROLL_VIEW_SET,
+    (void)reach_scroll_view_sync(&state->model.scroll, REACH_SCROLL_VIEW_SET,
                                  reach_motion_now_seconds());
 }

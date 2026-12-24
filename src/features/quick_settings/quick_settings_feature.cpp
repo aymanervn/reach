@@ -804,12 +804,9 @@ reach_quick_settings_place_wifi(reach_quick_settings_layout *layout, reach_rect_
 }
 
 reach_quick_settings_layout reach_quick_settings_layout_for_sections_scaled(
-    reach_rect_f32 content_bounds, const reach_theme *theme,
-    const reach_quick_settings_model *model, float output_devices_span, float app_volumes_span,
-    float list_scroll, float dpi_scale)
+    reach_rect_f32 content_bounds, const reach_quick_settings_model *model,
+    float output_devices_span, float app_volumes_span, float list_scroll, float dpi_scale)
 {
-    (void)theme;
-
     reach_quick_settings_layout layout = {};
     layout.content_bounds = content_bounds;
 
@@ -907,7 +904,6 @@ struct reach_quick_settings
 
     int32_t relayout_animate_pending;
     int32_t section_cleanup_pending;
-    reach_theme layout_theme;
     float layout_dpi = 1.0f;
 
     uint64_t retired_render_icons[REACH_QUICK_SETTINGS_MAX_RETIRED_RENDER_ICONS];
@@ -944,12 +940,6 @@ reach_quick_settings_state_ptr(reach_quick_settings *quick_settings)
 reach_quick_settings_state *reach_quick_settings_state_mut(reach_quick_settings *quick_settings)
 {
     return quick_settings != nullptr ? &quick_settings->state : nullptr;
-}
-
-static const reach_theme *
-reach_quick_settings_motion_theme(const reach_quick_settings *quick_settings)
-{
-    return quick_settings->layout_initialized ? &quick_settings->layout_theme : nullptr;
 }
 
 static void reach_quick_settings_fade_to(const reach_quick_settings *quick_settings,
@@ -1069,7 +1059,6 @@ static void reach_quick_settings_sync_rows(reach_quick_settings *quick_settings,
     input.same = reach_quick_settings_row_same<Item, Payload>;
     input.context = &identity;
     input.animate = animate;
-    input.theme = reach_quick_settings_motion_theme(quick_settings);
     input.now_seconds = now_seconds;
     reach_keyed_row_change changes[REACH_KEYED_ROWS_MAX_CHANGES(Capacity)];
     size_t change_count = reach_keyed_rows_sync(rows, Capacity, &input, changes,
@@ -1190,7 +1179,6 @@ static void reach_quick_settings_sync_wifi_rows(reach_quick_settings *quick_sett
     input.same = reach_quick_settings_wifi_row_same;
     input.context = quick_settings;
     input.animate = animate;
-    input.theme = reach_quick_settings_motion_theme(quick_settings);
     input.now_seconds = reach_motion_now_seconds();
     reach_keyed_row_change changes[REACH_KEYED_ROWS_MAX_CHANGES(REACH_QUICK_SETTINGS_WIFI_ROWS)];
     (void)reach_keyed_rows_sync(quick_settings->wifi_row_motions, REACH_QUICK_SETTINGS_WIFI_ROWS,
@@ -1232,7 +1220,6 @@ static void reach_quick_settings_sync_bluetooth_rows(reach_quick_settings *quick
     input.same = reach_quick_settings_bluetooth_row_same;
     input.context = quick_settings;
     input.animate = animate;
-    input.theme = reach_quick_settings_motion_theme(quick_settings);
     input.now_seconds = reach_motion_now_seconds();
     reach_keyed_row_change
         changes[REACH_KEYED_ROWS_MAX_CHANGES(REACH_QUICK_SETTINGS_BLUETOOTH_ROWS)];
@@ -1477,21 +1464,19 @@ int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
     (void)reach_scroll_view_set_position(&quick_settings->state.scroll, 0.0f);
     if (!reach_quick_settings_tiles_animate(quick_settings))
     {
-        (void)reach_scroll_view_sync(&quick_settings->state.scroll, nullptr, REACH_SCROLL_VIEW_SET,
+        (void)reach_scroll_view_sync(&quick_settings->state.scroll, REACH_SCROLL_VIEW_SET,
                                      reach_motion_now_seconds());
         reach_quick_settings_snap_pages(quick_settings);
         reach_quick_settings_set_bluetooth_scan(quick_settings,
                                                 page == REACH_QUICK_SETTINGS_PAGE_BLUETOOTH);
         return 1;
     }
-    const reach_theme *theme = reach_quick_settings_motion_theme(quick_settings);
     float shift = reach_quick_settings_metrics_for_scale(quick_settings->layout_dpi).page_shift;
     float direction = page > previous ? 1.0f : -1.0f;
     double now = reach_motion_now_seconds();
     reach_quick_settings_fade_to(quick_settings, &quick_settings->page_opacity[previous], 0, now);
     reach_quick_settings_fade_to(quick_settings, &quick_settings->page_opacity[page], 1, now);
-    (void)reach_scroll_view_sync(&quick_settings->state.scroll, theme, REACH_SCROLL_VIEW_GLIDE,
-                                 now);
+    (void)reach_scroll_view_sync(&quick_settings->state.scroll, REACH_SCROLL_VIEW_GLIDE, now);
     reach_motion_spec smooth = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     reach_motion_animate_spec_to_at(&quick_settings->page_shift[previous], -shift * direction,
                                     smooth, now);
@@ -1532,8 +1517,8 @@ static void reach_quick_settings_sample_input_layout(reach_quick_settings *quick
     state.bounds = body;
     state.bounds.x += state.render_bounds.x;
     state.bounds.y += state.render_bounds.y;
-    state.content_bounds = reach_quick_settings_content_bounds_for(
-        body, &quick_settings->layout_theme, quick_settings->layout_dpi, state.drop_direction);
+    state.content_bounds = reach_quick_settings_content_bounds_for(body, quick_settings->layout_dpi,
+                                                                   state.drop_direction);
     float output = reach_motion_value_at(&state.output_devices_span, now_seconds);
     float apps = reach_motion_value_at(&state.app_volumes_span, now_seconds);
     REACH_ASSERT(isfinite(output) && isfinite(apps));
@@ -1545,8 +1530,7 @@ static void reach_quick_settings_sample_input_layout(reach_quick_settings *quick
     float list_scroll = fminf(reach_scroll_view_value_at(&state.scroll, now_seconds),
                               fmaxf(0.0f, height - state.content_bounds.height));
     state.layout = reach_quick_settings_layout_for_sections_scaled(
-        bounds, &quick_settings->layout_theme, &state.model, output, apps, list_scroll,
-        quick_settings->layout_dpi);
+        bounds, &state.model, output, apps, list_scroll, quick_settings->layout_dpi);
     reach_rect_f32 &list = state.layout.list_viewport;
     list.height = fmaxf(0.0f, state.content_bounds.y + state.content_bounds.height - list.y);
 }
@@ -3049,8 +3033,7 @@ void reach_quick_settings_process_changes(reach_quick_settings *quick_settings,
 }
 
 reach_rect_f32 reach_quick_settings_content_bounds_for(reach_rect_f32 surface_bounds,
-                                                       const reach_theme *theme, float dpi_scale,
-                                                       int32_t drop_direction)
+                                                       float dpi_scale, int32_t drop_direction)
 {
     reach_rect_f32 bounds = reach_border_content_rect(dpi_scale, surface_bounds);
 
@@ -3075,8 +3058,7 @@ reach_rect_f32 reach_quick_settings_content_bounds_for(reach_rect_f32 surface_bo
     return bounds;
 }
 
-static void reach_quick_settings_target_size(reach_quick_settings *quick_settings,
-                                             const reach_theme *theme, float scale,
+static void reach_quick_settings_target_size(reach_quick_settings *quick_settings, float scale,
                                              float *out_width, float *out_height)
 {
     float border_thickness = reach_border_thickness(scale);
@@ -3120,8 +3102,7 @@ reach_quick_settings_placement(reach_quick_settings *quick_settings,
 {
     float width = 0.0f;
     float target_height = 0.0f;
-    reach_quick_settings_target_size(quick_settings, ctx->theme, ctx->dpi_scale, &width,
-                                     &target_height);
+    reach_quick_settings_target_size(quick_settings, ctx->dpi_scale, &width, &target_height);
 
     reach_popup_anchor anchor = reach_quick_settings_popup_anchor(ctx);
     return reach_popup_place(&anchor, width, height > 0.0f ? height : target_height,
@@ -3245,12 +3226,12 @@ static reach_motion reach_quick_settings_start_layout_progress(
 void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
                                          const reach_quick_settings_layout_context *ctx)
 {
-    if (quick_settings == nullptr || ctx == nullptr || ctx->theme == nullptr)
+    if (quick_settings == nullptr || ctx == nullptr)
         return;
     reach_quick_settings_state &state = quick_settings->state;
     double now = reach_motion_now_seconds();
-    reach_feature_transition_configure(&quick_settings->popup_transition, ctx->theme,
-                                       ctx->dpi_scale, ctx->drop_direction);
+    reach_feature_transition_configure(&quick_settings->popup_transition, ctx->dpi_scale,
+                                       ctx->drop_direction);
     bool environment_changed =
         !quick_settings->layout_initialized || quick_settings->layout_dpi != ctx->dpi_scale ||
         !reach_rect_equal(quick_settings->layout_context.monitor, ctx->monitor) ||
@@ -3274,7 +3255,7 @@ void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
     float viewport_padding =
         target.bounds.height -
         reach_quick_settings_content_bounds_for({0, 0, target.bounds.width, target.bounds.height},
-                                                ctx->theme, ctx->dpi_scale, ctx->drop_direction)
+                                                ctx->dpi_scale, ctx->drop_direction)
             .height;
     if (animate)
     {
@@ -3376,9 +3357,8 @@ void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
     reach_feature_transition_set_trigger(&quick_settings->popup_transition, state.render_bounds,
                                          target.notch_anchor_x);
     state.drop_direction = ctx->drop_direction;
-    reach_rect_f32 inset =
-        reach_quick_settings_content_bounds_for({0, 0, target.bounds.width, target.bounds.height},
-                                                ctx->theme, ctx->dpi_scale, ctx->drop_direction);
+    reach_rect_f32 inset = reach_quick_settings_content_bounds_for(
+        {0, 0, target.bounds.width, target.bounds.height}, ctx->dpi_scale, ctx->drop_direction);
     reach_quick_settings_metrics metrics = reach_quick_settings_metrics_for_scale(ctx->dpi_scale);
     float card_top = target.bounds.y - state.render_bounds.y;
     float list_top =
@@ -3390,7 +3370,6 @@ void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
                                 (metrics.content_padding + metrics.scrollbar_track_width) * 0.5f,
                             viewport.y, metrics.scrollbar_track_width, viewport.height};
     reach_scroll_view_set_frame(&state.scroll, viewport, track);
-    quick_settings->layout_theme = *ctx->theme;
     quick_settings->layout_dpi = ctx->dpi_scale;
     quick_settings->layout_context = *ctx;
     quick_settings->layout_initialized = 1;

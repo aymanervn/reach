@@ -462,7 +462,6 @@ static void test_adaptive_layout_rebuild_keeps_native_height(void)
                 "adaptive rebuild test computes native Dock layout");
 
     reach_dock_build_context context = {};
-    context.theme = reach_theme_default();
     context.dpi_scale = 1.0f;
     context.icon_size = model.icon_size;
     context.gap = model.gap;
@@ -504,7 +503,6 @@ static void test_dock_metrics_are_spaced_before_any_configuration_arrives(void)
     }
 
     reach_dock_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
 
@@ -552,7 +550,6 @@ static void test_pinned_item_pressable_release_opens_its_target(void)
     reach_dock_apply_pinned_apps(dock, &pin, 1);
 
     reach_dock_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
     (void)reach_dock_arrange(dock, &arrange);
@@ -624,7 +621,6 @@ static void test_pinned_reorder_survives_the_config_round_trip(void)
     reach_dock_apply_pinned_apps(dock, pins, 2);
 
     reach_dock_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
     (void)reach_dock_arrange(dock, &arrange);
@@ -716,7 +712,6 @@ static void test_dock_auto_hide_publishes_work_area(void)
         return;
     }
     reach_dock_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
     (void)reach_dock_arrange(dock, &arrange);
@@ -774,7 +769,6 @@ static void test_fixed_dock_reserves_settled_bounds_while_resizing(void)
     const reach_feature_capsule_ops *ops = reach_dock_capsule_ops();
     reach_feature_tick_result tick = {};
     reach_dock_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     arrange.dpi_scale = 1.0f;
 

@@ -36,7 +36,6 @@ reach_context_menu_request_context(const reach_menu_request *request,
                                    const reach_feature_menu_context *ctx)
 {
     reach_context_menu_open_context open = {};
-    open.theme = ctx->theme;
     open.dpi_scale = ctx->dpi_scale;
     open.monitor = ctx->monitor;
     open.anchor_button = request->anchor_button;
@@ -135,7 +134,6 @@ static int32_t reach_context_menu_surface_arrange(void *capsule,
     }
     reach_context_menu *menu = static_cast<reach_context_menu *>(capsule);
     reach_context_menu_open_context arrange = {};
-    arrange.theme = ctx->theme;
     arrange.monitor = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.anchor_button = ctx->anchor_button;

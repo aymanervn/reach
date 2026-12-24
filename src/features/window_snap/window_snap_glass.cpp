@@ -38,7 +38,7 @@ static void reach_window_snap_pane_show(reach_window_snap *snap, reach_window_sn
     if (pane->opacity.to != 1.0f)
     {
         reach_motion_animate_spec_to_at(&pane->opacity, 1.0f,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_SMOOTH), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
     }
 }
 
@@ -57,7 +57,7 @@ static void reach_window_snap_pane_hide(reach_window_snap *snap, reach_window_sn
                                        REACH_MOTION_PRESET_SNAPPY, now);
     }
     reach_motion_animate_spec_to_at(&pane->opacity, 0.0f,
-                                    reach_window_snap_spring(REACH_MOTION_PRESET_SNAPPY), now);
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);
 }
 
 void reach_window_snap_glass_show(reach_window_snap *snap,

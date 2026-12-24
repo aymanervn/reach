@@ -153,7 +153,6 @@ int main()
     failed += expect(state->model.query_length == 5);
 
     reach_launcher_arrange_context arrange = {};
-    arrange.theme = reach_theme_default();
     arrange.monitor_bounds = {0.0f, 0.0f, 1480.0f, 900.0f};
     arrange.dpi_scale = 1.0f;
     failed += expect(reach_launcher_arrange(capsule, &arrange) == 1);

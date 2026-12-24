@@ -141,9 +141,6 @@ struct reach_context_menu
     uint64_t next_card_id = UINT64_C(0x10000);
     reach_motion hover;
     reach_motion close_hover;
-    reach_motion_spec smooth_spec;
-    reach_motion_spec fade_in_spec;
-    reach_motion_spec fade_out_spec;
     reach_motion reflow;
     reach_feature_transition popup_transition;
     reach_pressable pressable;
@@ -211,14 +208,6 @@ static inline int32_t reach_context_menu_separator_before(const uint32_t *comman
     return group != 0 && previous != 0 && group != previous;
 }
 
-static inline void reach_context_menu_load_motion_specs(reach_context_menu *menu,
-                                                        const reach_theme *theme)
-{
-    const reach_theme *resolved = theme != nullptr ? theme : reach_theme_default();
-    menu->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
-    menu->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
-    menu->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
-}
 reach_rect_f32 reach_context_menu_preview_bounds_at(const reach_context_menu *menu,
                                                     const reach_rect_motion *bounds, double now);
 reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,

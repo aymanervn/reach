@@ -36,7 +36,6 @@ typedef struct reach_dock_item_action
 
 typedef struct reach_dock_interaction_context
 {
-    const reach_theme *theme;
     const reach_dock_layout *layout;
 } reach_dock_interaction_context;
 

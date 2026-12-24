@@ -10,8 +10,7 @@ reach_selection_pill_mode reach_selection_pill_mode_for_distance(size_t from_slo
     return distance == 1 ? REACH_SELECTION_PILL_STEP : REACH_SELECTION_PILL_JUMP;
 }
 
-void reach_selection_pill_retarget(reach_selection_pill *pill, const reach_theme *theme,
-                                   reach_rect_f32 target, size_t slot,
+void reach_selection_pill_retarget(reach_selection_pill *pill, reach_rect_f32 target, size_t slot,
                                    reach_selection_pill_mode mode, double now_seconds)
 {
     REACH_ASSERT(pill != nullptr);

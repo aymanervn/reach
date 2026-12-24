@@ -115,9 +115,9 @@ reach_dock_item_action reach_dock_item_action_for_index(const reach_dock_feature
     return action;
 }
 
-float reach_dock_slot_box_x(const reach_theme *theme, const reach_dock_layout *layout, size_t index)
+float reach_dock_slot_box_x(const reach_dock_layout *layout, size_t index)
 {
-    if (theme == nullptr || layout == nullptr || index >= layout->app_slot_count)
+    if (layout == nullptr || index >= layout->app_slot_count)
     {
         return 0.0f;
     }
@@ -137,7 +137,7 @@ static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int
         return;
     }
 
-    float box_x = reach_dock_item_current_x(dock, ctx->theme, ctx->layout, index);
+    float box_x = reach_dock_item_current_x(dock, ctx->layout, index);
     uint32_t key = reach_dock_item_key_at(&state->model, index);
     reach_reorder_drag_begin(&state->drag.item, reach_dock_reorder_key(key), x, y,
                              (float)x - ctx->layout->bounds.x, box_x, reach_motion_now_seconds());
@@ -247,8 +247,7 @@ void reach_dock_item_press(reach_dock *dock, size_t index, int32_t x, int32_t y,
                            const reach_dock_interaction_context *ctx,
                            reach_dock_interaction_result *out)
 {
-    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->theme == nullptr ||
-        ctx->layout == nullptr)
+    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->layout == nullptr)
     {
         return;
     }
@@ -260,8 +259,7 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
                             const reach_dock_interaction_context *ctx,
                             reach_dock_interaction_result *out)
 {
-    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->theme == nullptr ||
-        ctx->layout == nullptr)
+    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->layout == nullptr)
     {
         return;
     }
@@ -282,8 +280,8 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
 
     int32_t local_cursor_x = static_cast<int32_t>((float)x - ctx->layout->bounds.x);
     out->redraw |= reach_reorder_drag_move(
-        &state->drag.item, (float)local_cursor_x, reach_dock_slot_box_x(ctx->theme, ctx->layout, 0),
-        reach_dock_slot_box_x(ctx->theme, ctx->layout, ctx->layout->app_slot_count - 1),
+        &state->drag.item, (float)local_cursor_x, reach_dock_slot_box_x(ctx->layout, 0),
+        reach_dock_slot_box_x(ctx->layout, ctx->layout->app_slot_count - 1),
         reach_motion_now_seconds());
 
     float dragged_box_x = state->drag.item.position;
@@ -322,9 +320,9 @@ static int32_t reach_dock_drag_release(reach_dock_state *state,
                                        size_t target_index)
 {
     int32_t has_slot = target_index < ctx->layout->app_slot_count;
-    float rest = has_slot ? reach_dock_slot_box_x(ctx->theme, ctx->layout, target_index) : 0.0f;
+    float rest = has_slot ? reach_dock_slot_box_x(ctx->layout, target_index) : 0.0f;
     int32_t moved = reach_reorder_drag_release(&state->drag.item, has_slot ? &rest : nullptr,
-                                               ctx->theme, reach_motion_now_seconds());
+                                               reach_motion_now_seconds());
     if (!moved || !has_slot)
     {
         state->drag.target_index = REACH_MAX_DOCK_ITEMS;
@@ -335,8 +333,7 @@ static int32_t reach_dock_drag_release(reach_dock_state *state,
 void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context *ctx,
                          reach_dock_interaction_result *out)
 {
-    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->theme == nullptr ||
-        ctx->layout == nullptr)
+    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->layout == nullptr)
     {
         return;
     }
@@ -393,8 +390,7 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
 void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_context *ctx,
                             reach_dock_interaction_result *out)
 {
-    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->theme == nullptr ||
-        ctx->layout == nullptr)
+    if (dock == nullptr || ctx == nullptr || out == nullptr || ctx->layout == nullptr)
     {
         return;
     }

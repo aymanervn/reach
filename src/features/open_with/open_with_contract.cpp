@@ -28,8 +28,8 @@ const reach_feature_control_ops *reach_open_with_control_ops(void)
 static int32_t reach_open_with_surface_arrange(void *capsule,
                                                const reach_feature_surface_context *ctx)
 {
-    return reach_open_with_arrange(static_cast<reach_open_with *>(capsule), ctx->theme,
-                                   ctx->monitor_bounds, ctx->dpi_scale);
+    return reach_open_with_arrange(static_cast<reach_open_with *>(capsule), ctx->monitor_bounds,
+                                   ctx->dpi_scale);
 }
 
 static reach_result reach_open_with_surface_render(void *capsule,

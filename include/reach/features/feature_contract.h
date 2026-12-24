@@ -104,7 +104,6 @@ extern "C"
 
     typedef struct reach_feature_menu_context
     {
-        const reach_theme *theme;
         reach_rect_f32 monitor;
         float dpi_scale;
         reach_text_measure_port text_measure;

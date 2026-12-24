@@ -97,7 +97,7 @@ static int32_t reach_clipboard_surface_arrange(void *capsule,
                                                const reach_feature_surface_context *ctx)
 {
     return reach_clipboard_feature_relayout(static_cast<reach_clipboard_feature *>(capsule),
-                                            ctx->theme, ctx->monitor_bounds, ctx->anchor_bounds,
+                                            ctx->monitor_bounds, ctx->anchor_bounds,
                                             ctx->dpi_scale);
 }
 

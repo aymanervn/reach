@@ -68,7 +68,6 @@ extern "C"
     reach_quick_settings_state_mut(reach_quick_settings *quick_settings);
     void reach_quick_settings_reset(reach_quick_settings *quick_settings);
     reach_rect_f32 reach_quick_settings_content_bounds_for(reach_rect_f32 surface_bounds,
-                                                           const reach_theme *theme,
                                                            float dpi_scale, int32_t direction);
     uint64_t reach_quick_settings_press_feedback_target(const reach_quick_settings *quick_settings);
     reach_motion
@@ -108,9 +107,8 @@ extern "C"
                                              reach_rect_f32 *out_field,
                                              reach_rect_f32 *out_connect);
     reach_quick_settings_layout reach_quick_settings_layout_for_sections_scaled(
-        reach_rect_f32 content_bounds, const reach_theme *theme,
-        const reach_quick_settings_model *model, float output_devices_span, float app_volumes_span,
-        float list_scroll, float dpi_scale);
+        reach_rect_f32 content_bounds, const reach_quick_settings_model *model,
+        float output_devices_span, float app_volumes_span, float list_scroll, float dpi_scale);
     reach_quick_settings_output_device_row_layout
     reach_quick_settings_output_device_row_layout_at(reach_rect_f32 panel, float top,
                                                      float dpi_scale);

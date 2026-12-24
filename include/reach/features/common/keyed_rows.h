@@ -52,7 +52,6 @@ extern "C"
         reach_keyed_rows_same_fn same;
         const void *context;
         int32_t animate;
-        const reach_theme *theme;
         double now_seconds;
     } reach_keyed_rows_sync_input;
 

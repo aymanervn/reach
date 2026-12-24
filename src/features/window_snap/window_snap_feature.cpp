@@ -21,7 +21,7 @@ void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value)
 void reach_window_snap_animate_together(reach_motion *const *motions, const float *goals,
                                         size_t count, reach_motion_preset preset, double now)
 {
-    const reach_motion_spec spring = reach_window_snap_spring(preset);
+    const reach_motion_spec spring = reach_motion_preset_spec(preset);
     float along = 0.0f;
     float distance = 0.0f;
     for (size_t index = 0; index < count; ++index)

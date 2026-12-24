@@ -46,7 +46,6 @@ static int32_t reach_switcher_surface_arrange(void *capsule,
                                               const reach_feature_surface_context *ctx)
 {
     reach_switcher_arrange_context arrange = {};
-    arrange.theme = ctx->theme;
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.transition_visible = ctx->transition_visible;

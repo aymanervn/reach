@@ -119,7 +119,8 @@ static int32_t reach_top_bar_set_workspace_scale(reach_top_bar *top_bar, size_t 
     {
         return 0;
     }
-    reach_motion_animate_spec_to_at(motion, target, top_bar->snappy_spec,
+    reach_motion_animate_spec_to_at(motion, target,
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
                                     reach_motion_now_seconds());
     return 1;
 }
@@ -276,7 +277,7 @@ static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, 
     size_t count = reach_top_bar_tray_positions(top_bar, 1, rest);
     reach_reorder_slides_rebind(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS, previous,
                                 previous_count, rest, count, &top_bar->tray_drag,
-                                reach_theme_default(), reach_motion_now_seconds());
+                                reach_motion_now_seconds());
 }
 
 static void reach_top_bar_tray_drag_begin(reach_top_bar *top_bar, size_t index, int32_t x,
@@ -302,7 +303,7 @@ static int32_t reach_top_bar_tray_drag_end(reach_top_bar *top_bar)
     int32_t has_slot = index < top_bar->state.layout.tray_icon_count;
     float rest = has_slot ? top_bar->state.layout.tray_icons[index].x : 0.0f;
     return reach_reorder_drag_release(&top_bar->tray_drag, has_slot ? &rest : nullptr,
-                                      reach_theme_default(), reach_motion_now_seconds());
+                                      reach_motion_now_seconds());
 }
 
 static uint64_t reach_top_bar_pressable_target_at(reach_top_bar *top_bar, int32_t local_x,

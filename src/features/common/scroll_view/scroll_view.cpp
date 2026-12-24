@@ -99,8 +99,8 @@ float reach_scroll_view_position(const reach_scroll_view *view)
     return view != nullptr ? view->model.position : 0.0f;
 }
 
-int32_t reach_scroll_view_sync(reach_scroll_view *view, const reach_theme *theme,
-                               reach_scroll_view_mode mode, double now_seconds)
+int32_t reach_scroll_view_sync(reach_scroll_view *view, reach_scroll_view_mode mode,
+                               double now_seconds)
 {
     REACH_ASSERT(view != nullptr);
     REACH_ASSERT(mode == REACH_SCROLL_VIEW_SET || mode == REACH_SCROLL_VIEW_GLIDE ||
@@ -143,7 +143,7 @@ int32_t reach_scroll_view_scroll_by(reach_scroll_view *view, float delta, double
     if (view == nullptr || !isfinite(delta))
         return 0;
     int32_t changed = reach_scroll_view_set_position(view, view->model.position + delta);
-    (void)reach_scroll_view_sync(view, nullptr, REACH_SCROLL_VIEW_WHEEL, now_seconds);
+    (void)reach_scroll_view_sync(view, REACH_SCROLL_VIEW_WHEEL, now_seconds);
     return changed;
 }
 
@@ -178,7 +178,7 @@ uint32_t reach_scroll_view_pointer_down(reach_scroll_view *view, float x, float 
     float previous = view->model.position;
     reach_scrollbar_layout bar = reach_scroll_view_resting_bar(view);
     reach_scrollbar_begin_drag(&view->model, &view->drag, &bar, y, hit == 2);
-    (void)reach_scroll_view_sync(view, nullptr, REACH_SCROLL_VIEW_SET, now_seconds);
+    (void)reach_scroll_view_sync(view, REACH_SCROLL_VIEW_SET, now_seconds);
     uint32_t flags = REACH_SCROLL_VIEW_HANDLED | REACH_SCROLL_VIEW_CAPTURE;
     if (view->model.position != previous)
         flags |= REACH_SCROLL_VIEW_CHANGED;
@@ -192,7 +192,7 @@ uint32_t reach_scroll_view_pointer_move(reach_scroll_view *view, float y, double
     float previous = view->model.position;
     reach_scrollbar_layout bar = reach_scroll_view_resting_bar(view);
     reach_scrollbar_update_drag(&view->model, &view->drag, &bar, y);
-    (void)reach_scroll_view_sync(view, nullptr, REACH_SCROLL_VIEW_SET, now_seconds);
+    (void)reach_scroll_view_sync(view, REACH_SCROLL_VIEW_SET, now_seconds);
     uint32_t flags = REACH_SCROLL_VIEW_HANDLED;
     if (view->model.position != previous)
         flags |= REACH_SCROLL_VIEW_CHANGED;

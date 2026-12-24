@@ -118,7 +118,7 @@ static int32_t reach_stage_set_workspace_bar_expand(reach_stage *stage, float ta
     if (stage->workspace_bar_expand.to != target)
     {
         reach_motion_animate_spec_to_at(&stage->workspace_bar_expand, target,
-                                        reach_stage_motion_preset(REACH_MOTION_PRESET_SNAPPY), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);
         return 1;
     }
     if (!reach_motion_active_at(&stage->workspace_bar_expand, now) &&
@@ -444,7 +444,7 @@ static int32_t reach_stage_release_workspace_drag(reach_stage *stage)
     const int32_t has_slot = index < stage->workspace_count;
     const float rest = has_slot ? reach_stage_workspace_card_center(stage, index) : 0.0f;
     return reach_reorder_drag_release(&stage->workspace_drag, has_slot ? &rest : nullptr,
-                                      reach_theme_default(), reach_motion_now_seconds());
+                                      reach_motion_now_seconds());
 }
 
 void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
@@ -549,8 +549,8 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
             if (close_changed)
                 reach_motion_animate_spec_to_at(
                     &stage->close_hover, close_target,
-                    reach_stage_motion_preset(close_target > 0.0f ? REACH_MOTION_PRESET_FADE_IN
-                                                                  : REACH_MOTION_PRESET_FADE_OUT),
+                    reach_motion_preset_spec(close_target > 0.0f ? REACH_MOTION_PRESET_FADE_IN
+                                                                 : REACH_MOTION_PRESET_FADE_OUT),
                     reach_motion_now_seconds());
 
             out->redraw |= changed || close_changed;
@@ -725,7 +725,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
             out->action.window = state->tiles[index].window;
             reach_stage_depart_tile(stage, index);
             reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
-                                            reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT),
+                                            reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                             reach_motion_now_seconds());
             return;
         }
@@ -762,7 +762,7 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
         state->has_hover = 0;
         out->redraw |= stage->close_hover.to != 0.0f || reach_motion_active(&stage->close_hover);
         reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
-                                        reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT),
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                         reach_motion_now_seconds());
         if (event->kind == REACH_POINTER_EVENT_CANCEL)
         {

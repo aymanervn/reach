@@ -470,18 +470,18 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
                                  tile->target_rect.height + inset * 2.0f};
         int32_t shown = stage->hover_pill_opacity.to > 0.0f ||
                         reach_motion_value_at(&stage->hover_pill_opacity, now) > 0.0f;
-        reach_selection_pill_retarget(&stage->hover_pill, ctx->theme, target, state->hover_index,
+        reach_selection_pill_retarget(&stage->hover_pill, target, state->hover_index,
                                       shown ? REACH_SELECTION_PILL_STEP : REACH_SELECTION_PILL_SET,
                                       now);
         if (stage->hover_pill_opacity.to != 1.0f)
             reach_motion_animate_spec_to_at(&stage->hover_pill_opacity, 1.0f,
-                                            reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_IN),
+                                            reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN),
                                             now);
     }
     else if (stage->hover_pill_opacity.to != 0.0f)
     {
         reach_motion_animate_spec_to_at(&stage->hover_pill_opacity, 0.0f,
-                                        reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT),
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                         now);
     }
     return stage->hover_pill_opacity.to > 0.0f ||
@@ -610,7 +610,7 @@ static void reach_stage_fade_highlight(reach_motion *motion, int32_t on, double 
         return;
     reach_motion_animate_spec_to_at(
         motion, target,
-        reach_stage_motion_preset(on ? REACH_MOTION_PRESET_FADE_IN : REACH_MOTION_PRESET_FADE_OUT),
+        reach_motion_preset_spec(on ? REACH_MOTION_PRESET_FADE_IN : REACH_MOTION_PRESET_FADE_OUT),
         now);
 }
 

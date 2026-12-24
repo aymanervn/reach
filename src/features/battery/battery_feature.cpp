@@ -51,9 +51,9 @@ static void reach_battery_reveal_time(reach_battery *battery)
     }
     double now = reach_motion_now_seconds();
     reach_motion_start_spec_at(&battery->time_reveal_opacity, 0.0f, 1.0f, 0.0f,
-                               battery->fade_in_spec, now);
+                               reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
     reach_motion_start_spec_at(&battery->time_reveal_y, battery->time_reveal_offset, 0.0f, 0.0f,
-                               battery->smooth_spec, now);
+                               reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
 }
 
 int32_t reach_battery_set_open(reach_battery *battery, int32_t open)
@@ -420,8 +420,6 @@ static void reach_battery_configure_motion(reach_battery *battery,
                                            const reach_battery_open_context *ctx)
 {
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    battery->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
-    battery->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     battery->time_reveal_offset = reach_battery_metrics_values.time_reveal_offset * scale;
 }
 
@@ -434,7 +432,7 @@ void reach_battery_open(reach_battery *battery, const reach_battery_open_context
     reach_battery_reset_pressable(battery);
     reach_battery_place(&battery->state, ctx);
     reach_battery_configure_motion(battery, ctx);
-    reach_feature_transition_configure(&battery->popup_transition, ctx->theme, ctx->dpi_scale,
+    reach_feature_transition_configure(&battery->popup_transition, ctx->dpi_scale,
                                        ctx->drop_direction);
     reach_feature_transition_set_trigger(&battery->popup_transition, battery->state.bounds,
                                          battery->state.notch_anchor_x);
@@ -450,7 +448,7 @@ void reach_battery_relayout(reach_battery *battery, const reach_battery_open_con
     }
     reach_battery_place(&battery->state, ctx);
     reach_battery_configure_motion(battery, ctx);
-    reach_feature_transition_configure(&battery->popup_transition, ctx->theme, ctx->dpi_scale,
+    reach_feature_transition_configure(&battery->popup_transition, ctx->dpi_scale,
                                        ctx->drop_direction);
     reach_feature_transition_set_trigger(&battery->popup_transition, battery->state.bounds,
                                          battery->state.notch_anchor_x);

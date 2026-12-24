@@ -5,7 +5,6 @@ static reach_feature_menu_context reach_host_menu_context(reach_host *host,
                                                           const reach_menu_request *request)
 {
     reach_feature_menu_context ctx = {};
-    ctx.theme = host->theme != nullptr ? host->theme : reach_theme_default();
     ctx.dpi_scale = reach_host_layout_dpi_scale(host);
     if (!reach_host_primary_monitor_bounds(host, &ctx.monitor))
     {

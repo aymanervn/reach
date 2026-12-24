@@ -318,9 +318,8 @@ void reach_context_menu_anchor_presentation(reach_context_menu *menu)
 static void reach_context_menu_present(reach_context_menu *menu,
                                        const reach_context_menu_open_context *ctx)
 {
-    reach_feature_transition_configure(&menu->popup_transition, ctx->theme, ctx->dpi_scale,
+    reach_feature_transition_configure(&menu->popup_transition, ctx->dpi_scale,
                                        ctx->drop_direction);
-    reach_context_menu_load_motion_specs(menu, ctx->theme);
     reach_context_menu_anchor_presentation(menu);
     menu->state.open = 1;
     (void)reach_feature_transition_set_open(&menu->popup_transition, 1);
@@ -346,7 +345,9 @@ int32_t reach_context_menu_set_close_hovered(reach_context_menu *menu, size_t in
     menu->state.close_hovered_index = index;
     int32_t close_hovered = index < menu->state.item_count;
     reach_motion_animate_spec_to_at(&menu->close_hover, close_hovered ? 1.0f : 0.0f,
-                                    close_hovered ? menu->fade_in_spec : menu->fade_out_spec,
+                                    close_hovered
+                                        ? reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN)
+                                        : reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                     reach_motion_now_seconds());
     return 1;
 }
@@ -362,9 +363,11 @@ int32_t reach_context_menu_set_hovered(reach_context_menu *menu, size_t index)
     menu->state.hovered_index = index;
     if (is_hovered != was_hovered)
     {
-        reach_motion_animate_spec_to_at(&menu->hover, is_hovered ? 1.0f : 0.0f,
-                                        is_hovered ? menu->fade_in_spec : menu->fade_out_spec,
-                                        reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(
+            &menu->hover, is_hovered ? 1.0f : 0.0f,
+            is_hovered ? reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN)
+                       : reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
+            reach_motion_now_seconds());
     }
     return 1;
 }
@@ -723,9 +726,8 @@ int32_t reach_context_menu_reanchor(reach_context_menu *menu,
     {
         reach_context_menu_place(&menu->state, ctx, menu->state.anchor_ratio);
     }
-    reach_feature_transition_configure(&menu->popup_transition, ctx->theme, menu->state.dpi_scale,
+    reach_feature_transition_configure(&menu->popup_transition, menu->state.dpi_scale,
                                        ctx->drop_direction);
-    reach_context_menu_load_motion_specs(menu, ctx->theme);
     reach_context_menu_anchor_presentation(menu);
     return changed || !reach_rect_equal(before, menu->state.bounds);
 }
@@ -1204,11 +1206,10 @@ reach_result reach_context_menu_create(reach_context_menu **out_menu)
     }
     reach_context_menu *menu = new (std::nothrow) reach_context_menu();
     if (menu != nullptr)
-        reach_context_menu_load_motion_specs(menu, nullptr);
-    if (menu == nullptr)
-    {
-        return REACH_ERROR;
-    }
+        if (menu == nullptr)
+        {
+            return REACH_ERROR;
+        }
     reach_feature_transition_init(&menu->popup_transition, REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_pressable_init(&menu->pressable);
     reach_context_menu_reset(menu);

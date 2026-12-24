@@ -3697,7 +3697,7 @@ void reach_settings_app_open_section(reach_settings_app *app, const wchar_t *sec
         if (target_scroll > 0.0f)
         {
             (void)reach_scroll_view_set_position(&app->model.theme_scroll, target_scroll);
-            (void)reach_scroll_view_sync(&app->model.theme_scroll, nullptr, REACH_SCROLL_VIEW_SET,
+            (void)reach_scroll_view_sync(&app->model.theme_scroll, REACH_SCROLL_VIEW_SET,
                                          reach_motion_now_seconds());
         }
         reach_settings_model_top_bar_now_playing_focus(&app->model);

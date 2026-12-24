@@ -151,7 +151,6 @@ extern "C"
 
     typedef struct reach_dock_build_context
     {
-        const reach_theme *theme;
         float dpi_scale;
         float icon_size;
         float gap;
@@ -177,7 +176,6 @@ extern "C"
 
     typedef struct reach_dock_arrange_context
     {
-        const reach_theme *theme;
         reach_rect_f32 monitor_bounds;
         float dpi_scale;
     } reach_dock_arrange_context;

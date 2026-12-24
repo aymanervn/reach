@@ -33,8 +33,6 @@ struct reach_open_with
     reach_scroll_view scroll;
     reach_pressable pressable;
     reach_motion hover[REACH_OPEN_WITH_TARGET_CAPACITY];
-    reach_motion_spec fade_in;
-    reach_motion_spec fade_out;
     reach_feature_transition transition;
     reach_file_open_service *file_open;
     reach_icon_service *icons;

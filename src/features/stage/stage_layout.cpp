@@ -130,8 +130,7 @@ static void reach_stage_move_workspace_cards(reach_stage *stage,
         reach_reorder_slides_reset(stage->workspace_card_widths, REACH_MAX_WORKSPACES);
         return;
     }
-    const reach_theme *theme = reach_theme_default();
-    reach_shadow_pad pad = reach_theme_shadow_pad(&theme->shadow, reach_stage_dpi_scale(stage));
+    reach_shadow_pad pad = reach_ambient_shadow_pad(reach_stage_dpi_scale(stage));
     float right_edge = stage->state.bounds.x + stage->state.bounds.width;
     reach_reorder_position centers[REACH_MAX_WORKSPACES] = {};
     reach_reorder_position widths[REACH_MAX_WORKSPACES] = {};
@@ -146,10 +145,10 @@ static void reach_stage_move_workspace_cards(reach_stage *stage,
     }
     reach_reorder_slides_rebind(stage->workspace_card_centers, REACH_MAX_WORKSPACES,
                                 previous->centers, origin_count, centers, stage->workspace_count,
-                                &stage->workspace_drag, theme, now);
+                                &stage->workspace_drag, now);
     reach_reorder_slides_rebind(stage->workspace_card_widths, REACH_MAX_WORKSPACES,
                                 previous->widths, previous->count, widths, stage->workspace_count,
-                                nullptr, theme, now);
+                                nullptr, now);
 }
 
 void reach_stage_layout_workspace_bar(reach_stage *stage)

@@ -155,7 +155,6 @@ static void test_window_list_remove(void)
     reach_copy_utf16(request.windows[2].title, 260, (const uint16_t *)L"three");
 
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
     ctx.anchor_button = {380.0f, 960.0f, 40.0f, 40.0f};
@@ -197,7 +196,6 @@ static void test_capsule_owns_popup_pointer_policy(void)
     }
 
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
     ctx.anchor_button = {1200.0f, 8.0f, 32.0f, 24.0f};
@@ -376,7 +374,6 @@ static void test_window_list_holds_the_pointer_across_the_gap(void)
     reach_copy_utf16(request.windows[1].title, 260, (const uint16_t *)L"two");
 
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.dpi_scale = 1.0f;
     ctx.anchored = request.anchored;
     ctx.anchor_button = request.anchor_button;
@@ -429,7 +426,6 @@ static void test_window_list_holds_the_pointer_from_the_icon_to_the_preview(void
         request.windows[0].window = 11;
         reach_copy_utf16(request.windows[0].title, 260, (const uint16_t *)L"one");
         reach_context_menu_open_context ctx = {};
-        ctx.theme = reach_theme_default();
         ctx.dpi_scale = scale;
         ctx.anchored = 1;
         ctx.anchor_button = request.anchor_button;
@@ -549,7 +545,6 @@ static void test_preview_row_fits_every_window_across_dpi(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.anchored = 1;
     ctx.drop_direction = REACH_POPUP_DROP_UP;
     ctx.request = &request;
@@ -665,7 +660,6 @@ static void test_preview_membership_refresh_and_reanchor(void)
         request.windows[index].window = index + 1;
     }
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0, 0, 1920, 1080};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = request.anchored;
@@ -790,7 +784,6 @@ static void test_hovered_card_keeps_its_title_in_place(void)
     request.windows[0].window = 1;
     request.windows[1].window = 2;
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0, 0, 1920, 1080};
     ctx.anchored = 1;
     ctx.drop_direction = REACH_POPUP_DROP_UP;
@@ -870,7 +863,6 @@ static void test_preview_pagination_and_arrows(void)
     for (size_t index = 0; index < count; ++index)
         request.windows[index].window = index + 1;
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0, 0, 3840, 2160};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
@@ -995,7 +987,6 @@ static void test_preview_width_animation_retarget_and_reset(void)
         request.windows[index].window = index + 1;
     }
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {-100, 50, 1920, 1080};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
@@ -1114,7 +1105,6 @@ static void test_window_list_shape_shrinks_when_reflow_settles(void)
         request.windows[index].window = index + 1;
     }
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0, 0, 1920, 1080};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;
@@ -1203,7 +1193,6 @@ static void test_preview_reflow_preserves_surviving_sources(void)
         request.windows[index].window = index + 1;
     }
     reach_context_menu_open_context ctx = {};
-    ctx.theme = reach_theme_default();
     ctx.monitor = {0, 0, 1920, 1080};
     ctx.dpi_scale = 1.0f;
     ctx.anchored = 1;

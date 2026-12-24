@@ -85,7 +85,6 @@ extern "C"
     const reach_clipboard_state *
     reach_clipboard_feature_state_ptr(reach_clipboard_feature *clipboard);
     int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
-                                             const reach_theme *theme,
                                              reach_rect_f32 monitor_bounds,
                                              reach_rect_f32 launcher_bounds, float dpi_scale);
     int32_t reach_clipboard_is_open(reach_clipboard_feature *clipboard);

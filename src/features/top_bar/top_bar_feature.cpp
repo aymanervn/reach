@@ -192,11 +192,6 @@ int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay)
 
 static void reach_top_bar_reset_workspace_motion(reach_top_bar *top_bar);
 
-static void reach_top_bar_load_motion_specs(reach_top_bar *top_bar, const reach_theme *theme)
-{
-    top_bar->snappy_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY);
-}
-
 reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
 {
     if (out_top_bar == nullptr)
@@ -205,8 +200,6 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
     }
 
     reach_top_bar *top_bar = new (std::nothrow) reach_top_bar();
-    if (top_bar != nullptr)
-        reach_top_bar_load_motion_specs(top_bar, reach_theme_default());
     if (top_bar == nullptr)
     {
         return REACH_ERROR;
@@ -819,7 +812,7 @@ static void reach_top_bar_reset_workspace_motion(reach_top_bar *top_bar)
     top_bar->workspace_position_count = 0;
 }
 
-static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar, const reach_theme *theme)
+static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar)
 {
     const reach_top_bar_layout *layout = &top_bar->state.layout;
     const size_t count = layout->workspace_slot_count;
@@ -850,7 +843,7 @@ static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar, const reach
             }
             else
             {
-                reach_reorder_open_start(&openings[index], theme, now);
+                reach_reorder_open_start(&openings[index], now);
             }
         }
         for (size_t index = 0; index < previous_count; ++index)
@@ -861,7 +854,7 @@ static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar, const reach
             positions[index].value += reach_motion_value_at(&offset, now);
         }
         reach_reorder_slides_rebind(top_bar->workspace_slides, REACH_MAX_WORKSPACES, positions,
-                                    previous_count, rest, count, nullptr, theme, now);
+                                    previous_count, rest, count, nullptr, now);
         memcpy(top_bar->workspace_openings, openings, sizeof(openings));
     }
     memcpy(top_bar->workspace_positions, rest, sizeof(rest));
@@ -874,7 +867,6 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         return;
     }
-    reach_top_bar_load_motion_specs(top_bar, ctx->theme);
 
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     const reach_top_bar_style_profile profile =
@@ -955,7 +947,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         now_playing_width = reach_top_bar_resolve_animated_width(
             top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH, &top_bar->now_playing_target_width,
-            desired_now_playing_width, top_bar->snappy_spec);
+            desired_now_playing_width, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
     }
 
     float now_playing_height = content_height * metrics.tray_background_scale;
@@ -1057,7 +1049,8 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     float quick_settings_button_width = reach_top_bar_resolve_animated_width(
         top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
-        quick_settings_padding * 2.0f + quick_settings_content, top_bar->snappy_spec);
+        quick_settings_padding * 2.0f + quick_settings_content,
+        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
 
     float responsive_budget =
         layout->bounds.width - edge_inset * 2.0f - button_size - pill_gap * 3.0f;
@@ -1229,7 +1222,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     float tray_width = reach_top_bar_resolve_animated_width(
         top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width,
-        top_bar->snappy_spec);
+        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
     if (compact_tray)
     {
         tray_width = tray_target_width;
@@ -1338,7 +1331,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         }
     }
 
-    reach_top_bar_arrange_workspaces(top_bar, ctx->theme);
+    reach_top_bar_arrange_workspaces(top_bar);
 
     for (size_t index = 0; index < REACH_TOP_BAR_PILL_COUNT; ++index)
     {

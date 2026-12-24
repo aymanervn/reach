@@ -29,12 +29,6 @@ struct reach_launcher
     reach_motion body_height;
     reach_motion results_opacity;
     double results_deadline;
-    reach_motion_spec open_spec;
-    reach_motion_spec grow_spec;
-    reach_motion_spec shrink_spec;
-    reach_motion_spec fade_in_spec;
-    reach_motion_spec fade_out_spec;
-    reach_theme theme;
     float dpi_scale;
     float row_pitch;
     reach_keyed_row rows[REACH_LAUNCHER_ROW_CAPACITY];
@@ -98,16 +92,6 @@ reach_motion reach_launcher_results_opacity_motion(const reach_launcher *launche
     return launcher != nullptr ? launcher->results_opacity : reach_motion{};
 }
 
-static void reach_launcher_load_motion_specs(reach_launcher *launcher, const reach_theme *theme)
-{
-    launcher->open_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE);
-    launcher->grow_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_GROW_BOUNCE);
-    launcher->shrink_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE);
-    launcher->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
-    launcher->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
-    launcher->theme = *theme;
-}
-
 static int32_t reach_launcher_results_animated(const reach_launcher *launcher)
 {
     return launcher->state.model.open && launcher->pointer_layout_valid &&
@@ -131,9 +115,11 @@ static int32_t reach_launcher_fade_to(reach_launcher *launcher, reach_motion *mo
     if (!reach_launcher_results_animated(launcher))
         reach_motion_set(motion, target);
     else
-        reach_motion_animate_spec_to_at(motion, target,
-                                        visible ? launcher->fade_in_spec : launcher->fade_out_spec,
-                                        reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(
+            motion, target,
+            visible ? reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN)
+                    : reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
+            reach_motion_now_seconds());
     return 1;
 }
 
@@ -266,7 +252,7 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
         scroll_mode = REACH_SCROLL_VIEW_GLIDE;
     else if (animated && !reach_scroll_view_dragging(&launcher->state.scroll))
         scroll_mode = REACH_SCROLL_VIEW_WHEEL;
-    (void)reach_scroll_view_sync(&launcher->state.scroll, &launcher->theme, scroll_mode, now);
+    (void)reach_scroll_view_sync(&launcher->state.scroll, scroll_mode, now);
     size_t first = 0;
     size_t count = 0;
     reach_launcher_row_window_range(launcher, &first, &count);
@@ -284,7 +270,6 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
         input.same = reach_launcher_row_same;
         input.context = &match;
         input.animate = animated;
-        input.theme = &launcher->theme;
         input.now_seconds = now;
         (void)reach_keyed_rows_sync(launcher->rows, REACH_LAUNCHER_ROW_CAPACITY, &input, changes,
                                     REACH_KEYED_ROWS_MAX_CHANGES(REACH_LAUNCHER_ROW_CAPACITY));
@@ -304,8 +289,7 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
             mode = results_changed ? REACH_SELECTION_PILL_JUMP
                                    : reach_selection_pill_mode_for_distance(
                                          launcher->synced_selected, model.selected_result_index);
-        reach_selection_pill_retarget(&launcher->selection, &launcher->theme,
-                                      reach_launcher_selection_rect(launcher),
+        reach_selection_pill_retarget(&launcher->selection, reach_launcher_selection_rect(launcher),
                                       model.selected_result_index, mode, now);
         launcher->selection_valid = 1;
     }
@@ -369,9 +353,11 @@ static void reach_launcher_sync_results_opacity(reach_launcher *launcher, int32_
     if (!reach_launcher_results_animated(launcher))
         reach_motion_set(&launcher->results_opacity, target);
     else if (attached != was_attached || launcher->results_opacity.to != target)
-        reach_motion_animate_spec_to_at(&launcher->results_opacity, target,
-                                        attached ? launcher->fade_in_spec : launcher->fade_out_spec,
-                                        reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(
+            &launcher->results_opacity, target,
+            attached ? reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN)
+                     : reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
+            reach_motion_now_seconds());
     reach_launcher_refresh_results_deadline(launcher);
 }
 
@@ -384,8 +370,11 @@ static void reach_launcher_sync_body_height(reach_launcher *launcher, float targ
     {
         double now = reach_motion_now_seconds();
         int32_t grows = target > reach_motion_value_at(&launcher->body_height, now);
-        reach_motion_animate_spec_to_at(&launcher->body_height, target,
-                                        grows ? launcher->grow_spec : launcher->shrink_spec, now);
+        reach_motion_animate_spec_to_at(
+            &launcher->body_height, target,
+            grows ? reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_GROW_BOUNCE)
+                  : reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE),
+            now);
     }
     reach_launcher_refresh_results_deadline(launcher);
 }
@@ -415,10 +404,8 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     {
         return 0;
     }
-    reach_feature_transition_configure(&launcher->surface_transition, ctx->theme, ctx->dpi_scale,
+    reach_feature_transition_configure(&launcher->surface_transition, ctx->dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_ABOVE);
-    reach_launcher_load_motion_specs(launcher,
-                                     ctx->theme != nullptr ? ctx->theme : reach_theme_default());
 
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     float border = reach_border_thickness(scale);
@@ -1186,7 +1173,6 @@ reach_result reach_launcher_create(reach_launcher **out_launcher)
     }
     reach_feature_transition_init(&launcher->surface_transition,
                                   REACH_FEATURE_TRANSITION_FROM_ABOVE);
-    reach_launcher_load_motion_specs(launcher, reach_theme_default());
     reach_motion_set(&launcher->body_height, 0);
     reach_motion_set(&launcher->results_opacity, 0);
     reach_motion_set(&launcher->selection_accent, 0);
@@ -1490,7 +1476,8 @@ int32_t reach_launcher_set_open(reach_launcher *launcher, int32_t open)
     (void)reach_feature_transition_set_open(&launcher->surface_transition, open);
     reach_motion_animate_spec_to_at(
         &launcher->presentation_scale, open ? 1.0f : reach_launcher_presentation_outer_scale,
-        open ? launcher->open_spec : launcher->surface_transition.fade_out,
+        open ? reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE)
+             : launcher->surface_transition.fade_out,
         reach_motion_now_seconds());
     return 1;
 }
@@ -1516,7 +1503,7 @@ void reach_launcher_surface_hidden(reach_launcher *launcher)
     reach_motion_set(&launcher->body_height, launcher->body_height.to);
     for (reach_keyed_row &row : launcher->rows)
         row = {};
-    (void)reach_scroll_view_sync(&launcher->state.scroll, nullptr, REACH_SCROLL_VIEW_SET,
+    (void)reach_scroll_view_sync(&launcher->state.scroll, REACH_SCROLL_VIEW_SET,
                                  reach_motion_now_seconds());
     launcher->synced_first = 0;
     launcher->selection_valid = 0;

@@ -1145,8 +1145,7 @@ int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top
     return 1;
 }
 
-int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
-                                         const reach_theme *theme)
+int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden)
 {
     if (widgets == nullptr || widgets->desktop_hidden == (hidden != 0))
     {
@@ -1163,8 +1162,7 @@ int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
 }
 
 int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
-                                      reach_rect_f32 available, const reach_theme *theme,
-                                      float dpi_scale)
+                                      reach_rect_f32 available, float dpi_scale)
 {
     if (widgets == nullptr)
     {
@@ -1174,7 +1172,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     available.x -= monitor.x;
     available.y -= monitor.y;
-    const float edge = reach_bar_content_edge(widgets->top_bar_style, theme, scale);
+    const float edge = reach_bar_content_edge(widgets->top_bar_style, scale);
     const reach_rect_f32 placement_bounds = {available.x + edge, available.y + edge,
                                              std::max(0.0f, available.width - 2 * edge),
                                              std::max(0.0f, available.height - 2 * edge)};

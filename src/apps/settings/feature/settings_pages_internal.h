@@ -51,7 +51,7 @@ static inline void reach_settings_scroll_init(reach_scroll_view *view)
 static inline void reach_settings_scroll_to_top(reach_scroll_view *view)
 {
     (void)reach_scroll_view_set_position(view, 0.0f);
-    (void)reach_scroll_view_sync(view, nullptr, REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
+    (void)reach_scroll_view_sync(view, REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
 }
 
 static inline void reach_settings_layout_scroll(reach_scroll_view *view, reach_rect_f32 viewport,
@@ -64,7 +64,7 @@ static inline void reach_settings_layout_scroll(reach_scroll_view *view, reach_r
     reach_scroll_view_configure(view, &config);
     reach_scroll_view_set_extents(view, content_height, viewport.height);
     reach_scroll_view_set_frame(view, viewport, track);
-    (void)reach_scroll_view_sync(view, nullptr, REACH_SCROLL_VIEW_WHEEL, now_seconds);
+    (void)reach_scroll_view_sync(view, REACH_SCROLL_VIEW_WHEEL, now_seconds);
     *out_thumb = reach_scroll_view_thumb_at(view, now_seconds);
 }
 

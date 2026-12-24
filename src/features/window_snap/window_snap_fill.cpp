@@ -98,7 +98,7 @@ static void reach_window_snap_fill_arrange_cards(reach_window_snap_fill_state *f
     config.minimum_thumb = REACH_WINDOW_SNAP_FILL_SCROLLBAR_THUMB * scale;
     reach_scroll_view_configure(&fill->scroll, &config);
     reach_scroll_view_set_extents(&fill->scroll, content, shown_height);
-    (void)reach_scroll_view_sync(&fill->scroll, nullptr, REACH_SCROLL_VIEW_WHEEL,
+    (void)reach_scroll_view_sync(&fill->scroll, REACH_SCROLL_VIEW_WHEEL,
                                  reach_motion_now_seconds());
     const float bar = roundf(REACH_WINDOW_SNAP_FILL_SCROLLBAR * scale);
     reach_rect_f32 viewport = fill->viewport;
@@ -175,7 +175,7 @@ static void reach_window_snap_fill_select(reach_window_snap *snap, size_t index)
     const double now = reach_motion_now_seconds();
     const int32_t first = fill->selected >= fill->count;
     reach_selection_pill_retarget(
-        &fill->pill, reach_theme_default(), reach_window_snap_fill_card(fill, index), index,
+        &fill->pill, reach_window_snap_fill_card(fill, index), index,
         first ? REACH_SELECTION_PILL_SET
               : reach_selection_pill_mode_for_distance(fill->selected, index),
         now);
@@ -183,7 +183,7 @@ static void reach_window_snap_fill_select(reach_window_snap *snap, size_t index)
     if (first)
     {
         reach_motion_animate_spec_to_at(&fill->pill_opacity, 1.0f,
-                                        reach_window_snap_spring(REACH_MOTION_PRESET_FADE_IN), now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
     }
 }
 
@@ -273,7 +273,7 @@ void reach_window_snap_fill_sync(reach_window_snap *snap, reach_feature_tick_res
     {
         reach_feature_transition_reset(&fill->transition);
         (void)reach_scroll_view_set_position(&fill->scroll, 0.0f);
-        (void)reach_scroll_view_sync(&fill->scroll, nullptr, REACH_SCROLL_VIEW_SET,
+        (void)reach_scroll_view_sync(&fill->scroll, REACH_SCROLL_VIEW_SET,
                                      reach_motion_now_seconds());
     }
     reach_window_snap_fill_load(snap, offer);
@@ -598,10 +598,9 @@ uint32_t reach_window_snap_fill_monitor(const void *capsule)
     return static_cast<const reach_window_snap *>(capsule)->fill.monitor;
 }
 
-int32_t reach_window_snap_fill_arrange(reach_window_snap *snap, const reach_theme *theme,
-                                       float dpi_scale)
+int32_t reach_window_snap_fill_arrange(reach_window_snap *snap, float dpi_scale)
 {
-    reach_feature_transition_configure(&snap->fill.transition, theme, dpi_scale,
+    reach_feature_transition_configure(&snap->fill.transition, dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
     return 0;
 }

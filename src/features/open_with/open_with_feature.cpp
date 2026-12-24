@@ -76,11 +76,13 @@ static void reach_open_with_set_hovered(reach_open_with *open_with, size_t targe
     if (open_with->hovered < REACH_OPEN_WITH_TARGET_CAPACITY)
     {
         reach_motion_animate_spec_to_at(&open_with->hover[open_with->hovered], 0.0f,
-                                        open_with->fade_out, now);
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
+                                        now);
     }
     if (target < REACH_OPEN_WITH_TARGET_CAPACITY)
     {
-        reach_motion_animate_spec_to_at(&open_with->hover[target], 1.0f, open_with->fade_in, now);
+        reach_motion_animate_spec_to_at(&open_with->hover[target], 1.0f,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
     }
     open_with->hovered = target;
 }
@@ -108,7 +110,7 @@ static int32_t reach_open_with_take_request(reach_open_with *open_with)
     open_with->content_changed = 1;
     reach_open_with_clear_interaction(open_with);
     (void)reach_scroll_view_set_position(&open_with->scroll, 0.0f);
-    (void)reach_scroll_view_sync(&open_with->scroll, nullptr, REACH_SCROLL_VIEW_SET,
+    (void)reach_scroll_view_sync(&open_with->scroll, REACH_SCROLL_VIEW_SET,
                                  reach_motion_now_seconds());
     return 1;
 }
@@ -426,19 +428,16 @@ static reach_open_with_layout reach_open_with_compute_layout(size_t count, float
     return layout;
 }
 
-int32_t reach_open_with_arrange(reach_open_with *open_with, const reach_theme *theme,
-                                reach_rect_f32 monitor_bounds, float dpi_scale)
+int32_t reach_open_with_arrange(reach_open_with *open_with, reach_rect_f32 monitor_bounds,
+                                float dpi_scale)
 {
     if (open_with == nullptr)
     {
         return 0;
     }
-    const reach_theme *resolved = theme != nullptr ? theme : reach_theme_default();
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    reach_feature_transition_configure(&open_with->transition, resolved, scale,
+    reach_feature_transition_configure(&open_with->transition, scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
-    open_with->fade_in = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
-    open_with->fade_out = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
 
     const size_t count = open_with->request.handler_count;
     const reach_open_with_layout layout =
@@ -458,7 +457,7 @@ int32_t reach_open_with_arrange(reach_open_with *open_with, const reach_theme *t
     reach_scroll_view_configure(&open_with->scroll, &config);
     reach_scroll_view_set_extents(&open_with->scroll, layout.row_height * (float)count,
                                   viewport.height);
-    (void)reach_scroll_view_sync(&open_with->scroll, nullptr, REACH_SCROLL_VIEW_WHEEL,
+    (void)reach_scroll_view_sync(&open_with->scroll, REACH_SCROLL_VIEW_WHEEL,
                                  reach_motion_now_seconds());
     reach_scroll_view_set_frame(&open_with->scroll, viewport, track);
 

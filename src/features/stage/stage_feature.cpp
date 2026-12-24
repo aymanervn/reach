@@ -114,7 +114,7 @@ static void reach_stage_update_notice(reach_stage *stage, int32_t fresh)
 {
     if (fresh)
         reach_feature_transition_reset(&stage->notice);
-    reach_feature_transition_configure(&stage->notice, nullptr, stage->state.dpi_scale,
+    reach_feature_transition_configure(&stage->notice, stage->state.dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
     (void)reach_feature_transition_set_open(&stage->notice, !reach_stage_has_apps(&stage->state));
 }
@@ -275,7 +275,7 @@ void reach_stage_start_reflow(reach_stage *stage)
     if (has_departing)
     {
         reach_stage_track_start(stage, REACH_STAGE_ANIMATION_DEPARTURE, 0.0f, 1.0f,
-                                reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT));
+                                reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT));
     }
     else
     {
@@ -387,7 +387,7 @@ void reach_stage_begin_tile_drag(reach_stage *stage, size_t index, reach_point_f
                                    : 0.0f};
     reach_motion_set(&stage->drag_lift, 0.0f);
     reach_motion_start_spec_at(&stage->drag_lift, 0.0f, 1.0f, 0.0f,
-                               reach_stage_motion_preset(REACH_MOTION_PRESET_SNAPPY),
+                               reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
                                reach_motion_now_seconds());
     if (tile->desktop || tile->departing)
         return;
@@ -516,7 +516,7 @@ void reach_stage_begin_close(reach_stage *stage)
     stage->state.has_hover = 0;
     reach_stage_reset_workspace_interaction(stage);
     reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
-                                    reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT),
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                     reach_motion_now_seconds());
     reach_stage_drive_presentation(stage, 0.0f);
 }
@@ -660,7 +660,7 @@ static int32_t reach_stage_update_closing_windows(reach_stage *stage,
         state->close_aligned_committed = 0;
         state->retarget_progress = 1.0f;
         reach_stage_track_start(stage, REACH_STAGE_ANIMATION_RETARGET, 1.0f, 0.0f,
-                                reach_stage_motion_preset(REACH_MOTION_PRESET_FADE_OUT));
+                                reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT));
     }
     else if (presentation_changed && state->close_phase == REACH_STAGE_CLOSE_ALIGNED)
     {

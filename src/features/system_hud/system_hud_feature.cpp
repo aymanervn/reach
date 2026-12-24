@@ -286,7 +286,7 @@ void reach_system_hud_destroy(reach_system_hud *hud)
 
 int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_arrange_context *ctx)
 {
-    if (hud == nullptr || ctx == nullptr || ctx->theme == nullptr)
+    if (hud == nullptr || ctx == nullptr)
     {
         return 0;
     }
@@ -414,7 +414,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     int32_t changed = !reach_rect_equal(hud->state.layout.bounds, next.bounds) ||
                       !reach_rect_equal(hud->state.layout.fill, next.fill);
     hud->state.layout = next;
-    reach_feature_transition_configure(&hud->transition, ctx->theme, ctx->dpi_scale,
+    reach_feature_transition_configure(&hud->transition, ctx->dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
     return changed;
 }

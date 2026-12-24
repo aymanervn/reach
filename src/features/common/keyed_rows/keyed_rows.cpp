@@ -30,8 +30,7 @@ static void reach_keyed_rows_report(reach_keyed_row_change *changes, size_t chan
     changes[(*change_count)++] = {kind, slot, index, previous_lifecycle};
 }
 
-static void reach_keyed_rows_fade_to(const reach_theme *theme, reach_motion *motion,
-                                     int32_t visible, double now_seconds)
+static void reach_keyed_rows_fade_to(reach_motion *motion, int32_t visible, double now_seconds)
 {
     float target = visible ? 1.0f : 0.0f;
     if (motion->generation != 0 && motion->to == target)
@@ -102,7 +101,7 @@ size_t reach_keyed_rows_sync(reach_keyed_row *rows, size_t capacity,
         else if (row.lifecycle == REACH_KEYED_ROW_LIVE)
         {
             row.lifecycle = REACH_KEYED_ROW_RETIRING;
-            reach_keyed_rows_fade_to(input->theme, &row.opacity, 0, input->now_seconds);
+            reach_keyed_rows_fade_to(&row.opacity, 0, input->now_seconds);
         }
     }
     for (size_t index = 0; index < count; ++index)
@@ -134,7 +133,7 @@ size_t reach_keyed_rows_sync(reach_keyed_row *rows, size_t capacity,
             reach_motion_set(&row.opacity, 1.0f);
             continue;
         }
-        reach_keyed_rows_fade_to(input->theme, &row.opacity, 1, input->now_seconds);
+        reach_keyed_rows_fade_to(&row.opacity, 1, input->now_seconds);
         if (row.y.to != target)
             reach_motion_animate_spec_to_at(&row.y, target, smooth, input->now_seconds);
     }

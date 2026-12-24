@@ -40,7 +40,6 @@ static int32_t reach_launcher_surface_arrange(void *capsule,
                                               const reach_feature_surface_context *ctx)
 {
     reach_launcher_arrange_context arrange = {};
-    arrange.theme = ctx->theme;
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.text_measure = ctx->text_measure;

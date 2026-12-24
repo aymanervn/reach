@@ -166,7 +166,7 @@ reach_clipboard_layout reach_clipboard_compute_layout(reach_clipboard_model *mod
     scroll.minimum_thumb = metrics.thumb_size;
     reach_scroll_view_configure(&model->scroll, &scroll);
     reach_scroll_view_set_extents(&model->scroll, layout.content_height, layout.viewport.height);
-    (void)reach_scroll_view_sync(&model->scroll, nullptr, REACH_SCROLL_VIEW_WHEEL,
+    (void)reach_scroll_view_sync(&model->scroll, REACH_SCROLL_VIEW_WHEEL,
                                  reach_motion_now_seconds());
     const float scroll_offset = reach_scroll_view_position(&model->scroll);
 
@@ -250,9 +250,6 @@ struct reach_clipboard_feature
     reach_motion height;
     reach_motion item_width;
     int32_t content_follows;
-    reach_motion_spec smooth_spec;
-    reach_motion_spec fade_in_spec;
-    reach_motion_spec fade_out_spec;
     float layout_scale;
     float layout_border;
     reach_keyed_row rows[REACH_CLIPBOARD_ROW_CAPACITY];
@@ -468,14 +465,6 @@ reach_clipboard_feature_input_layout(const reach_clipboard_feature *clipboard, d
     return result;
 }
 
-static void reach_clipboard_feature_load_motion_specs(reach_clipboard_feature *clipboard,
-                                                      const reach_theme *theme)
-{
-    clipboard->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
-    clipboard->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
-    clipboard->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
-}
-
 static void reach_clipboard_feature_refresh_deadline(reach_clipboard_feature *clipboard)
 {
     double deadline = 0;
@@ -499,7 +488,8 @@ void reach_clipboard_feature_collapse_all_hover(reach_clipboard_feature *clipboa
     for (reach_motion &hover : clipboard->row_hover)
     {
         if (hover.generation != 0 && hover.to != 0.0f)
-            reach_motion_animate_spec_to_at(&hover, 0, clipboard->fade_out_spec, now);
+            reach_motion_animate_spec_to_at(
+                &hover, 0, reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT), now);
     }
 }
 
@@ -512,10 +502,12 @@ void reach_clipboard_feature_move_hover(reach_clipboard_feature *clipboard, size
     size_t from = reach_clipboard_feature_slot_for(clipboard, previous);
     size_t to = reach_clipboard_feature_slot_for(clipboard, next);
     if (from < REACH_CLIPBOARD_ROW_CAPACITY && from != to)
-        reach_motion_animate_spec_to_at(&clipboard->row_hover[from], 0, clipboard->fade_out_spec,
+        reach_motion_animate_spec_to_at(&clipboard->row_hover[from], 0,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                         now);
     if (to < REACH_CLIPBOARD_ROW_CAPACITY)
-        reach_motion_animate_spec_to_at(&clipboard->row_hover[to], 1, clipboard->fade_in_spec, now);
+        reach_motion_animate_spec_to_at(&clipboard->row_hover[to], 1,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
 }
 
 void reach_clipboard_feature_track_pointer(reach_clipboard_feature *clipboard, int32_t inside,
@@ -567,7 +559,6 @@ static int32_t reach_clipboard_row_same(const void *context, size_t slot, size_t
 }
 
 static int32_t reach_clipboard_feature_sync_rows(reach_clipboard_feature *clipboard,
-                                                 const reach_theme *theme,
                                                  int32_t constraints_changed, double now)
 {
     reach_clipboard_state *state = &clipboard->state;
@@ -612,7 +603,6 @@ static int32_t reach_clipboard_feature_sync_rows(reach_clipboard_feature *clipbo
     input.same = reach_clipboard_row_same;
     input.context = &match;
     input.animate = animate;
-    input.theme = theme;
     input.now_seconds = now;
     changed = reach_keyed_rows_sync(clipboard->rows, REACH_CLIPBOARD_ROW_CAPACITY, &input, changes,
                                     REACH_KEYED_ROWS_MAX_CHANGES(REACH_CLIPBOARD_ROW_CAPACITY));
@@ -634,7 +624,7 @@ static int32_t reach_clipboard_feature_sync_rows(reach_clipboard_feature *clipbo
 }
 
 int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
-                                         const reach_theme *theme, reach_rect_f32 monitor_bounds,
+                                         reach_rect_f32 monitor_bounds,
                                          reach_rect_f32 launcher_bounds, float dpi_scale)
 {
     if (clipboard == nullptr)
@@ -642,10 +632,8 @@ int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
         return 0;
     }
 
-    const reach_theme *resolved_theme = theme != nullptr ? theme : reach_theme_default();
-    reach_feature_transition_configure(&clipboard->surface_transition, resolved_theme, dpi_scale,
+    reach_feature_transition_configure(&clipboard->surface_transition, dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
-    reach_clipboard_feature_load_motion_specs(clipboard, resolved_theme);
     float border_thickness = reach_border_thickness(dpi_scale);
     reach_clipboard_state *state = &clipboard->state;
     reach_clipboard_layout previous_layout = state->layout;
@@ -669,17 +657,17 @@ int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
     {
         clipboard->content_follows =
             clipboard->content_follows || !reach_motion_active_at(&clipboard->height, now);
-        reach_motion_animate_spec_to_at(&clipboard->height, target_height, clipboard->smooth_spec,
-                                        now);
+        reach_motion_animate_spec_to_at(&clipboard->height, target_height,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
     }
     float target_width = state->layout.item_width;
     if (!animate || clipboard->item_width.generation == 0)
         reach_motion_set(&clipboard->item_width, target_width);
     else if (fabsf(clipboard->item_width.to - target_width) >= 0.5f)
         reach_motion_animate_spec_to_at(&clipboard->item_width, target_width,
-                                        clipboard->smooth_spec, now);
-    int32_t rows_changed = reach_clipboard_feature_sync_rows(
-        clipboard, resolved_theme, constraints_changed, reach_motion_now_seconds());
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
+    int32_t rows_changed = reach_clipboard_feature_sync_rows(clipboard, constraints_changed,
+                                                             reach_motion_now_seconds());
     return rows_changed || constraints_changed ||
            !reach_rect_equal(previous_layout.bounds, state->layout.bounds) ||
            !reach_rect_equal(previous_layout.viewport, state->layout.viewport);
@@ -988,7 +976,6 @@ reach_result reach_clipboard_feature_create(reach_clipboard_feature **out_clipbo
     {
         return REACH_ERROR;
     }
-    reach_clipboard_feature_load_motion_specs(clipboard, reach_theme_default());
     reach_feature_transition_init(&clipboard->surface_transition,
                                   REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_feature_transition_enable_rise(&clipboard->surface_transition);
@@ -1159,7 +1146,8 @@ int32_t reach_clipboard_set_open(reach_clipboard_feature *clipboard, int32_t ope
         }
         else
             reach_motion_animate_spec_to_at(&clipboard->height, layout.bounds.height,
-                                            clipboard->smooth_spec, now);
+                                            reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
+                                            now);
     }
     reach_clipboard_feature_refresh_deadline(clipboard);
     return 1;
@@ -1191,7 +1179,7 @@ void reach_clipboard_insert_captured(reach_clipboard_feature *clipboard, reach_c
     if (insertion.inserted || insertion.promoted_existing)
     {
         (void)reach_scroll_view_set_position(&state->model.scroll, 0.0f);
-        (void)reach_scroll_view_sync(&state->model.scroll, nullptr, REACH_SCROLL_VIEW_SET,
+        (void)reach_scroll_view_sync(&state->model.scroll, REACH_SCROLL_VIEW_SET,
                                      reach_motion_now_seconds());
         out->accepted = 1;
     }

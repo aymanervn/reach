@@ -23,7 +23,6 @@ extern "C"
 
     typedef struct reach_switcher_arrange_context
     {
-        const reach_theme *theme;
         reach_rect_f32 monitor_bounds;
         float dpi_scale;
         int32_t transition_visible;

@@ -166,6 +166,7 @@ extern "C"
     float reach_theme_shadow_extent(const reach_shadow *shadow, float dpi_scale);
     float reach_theme_shadow_visible_extent(const reach_shadow *shadow, float dpi_scale);
     reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_scale);
+    reach_shadow_pad reach_ambient_shadow_pad(float dpi_scale);
 
 #ifdef __cplusplus
 }

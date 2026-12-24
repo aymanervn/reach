@@ -43,8 +43,7 @@ extern "C"
                                                    float distance, float scale);
     void reach_feature_transition_reset(reach_feature_transition *transition);
     void reach_feature_transition_show(reach_feature_transition *transition);
-    void reach_feature_transition_configure(reach_feature_transition *transition,
-                                            const reach_theme *theme, float dpi_scale,
+    void reach_feature_transition_configure(reach_feature_transition *transition, float dpi_scale,
                                             int32_t direction);
     void reach_feature_transition_set_anchor(reach_feature_transition *transition, float x,
                                              float y);
