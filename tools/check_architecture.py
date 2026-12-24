@@ -856,6 +856,46 @@ def validate_public_feature_api(headers: dict[str, str]) -> list[str]:
     return violations
 
 
+def core_consumer(path: Path) -> str:
+    parts = rel(path).replace("\\", "/").split("/")
+    layer = layer_for_path(path) or parts[0]
+    if layer != "features":
+        return layer
+    owner = Path(parts[-1]).stem if parts[0] == "include" else parts[2]
+    return "features/common" if "common" in parts else f"features/{owner}"
+
+
+def validate_core_is_shared() -> list[str]:
+    core = ROOT / "include" / "reach" / "core"
+    consumers: dict[str, set[str]] = {}
+    for path in iter_source_files():
+        layer = layer_for_path(path)
+        if layer in {"core", "tests"}:
+            continue
+        for word in set(re.findall(r"\b(?:reach|REACH)_\w+", strip_comments(read(path)))):
+            consumers.setdefault(word, set()).add(core_consumer(path))
+
+    violations: list[str] = []
+    for header in sorted(core.glob("*.h")):
+        text = strip_comments(read(header))
+        declared = set(
+            re.findall(
+                r"\b(reach_\w+)\([^;{}]*\)\s*[;{]|\}\s*(reach_\w+);|#define (REACH_\w+)"
+                r"|typedef [^;{]*?\b(reach_\w+);",
+                text,
+            )
+        )
+        users = set().union(
+            *(consumers.get(name, set()) for group in declared for name in group if name)
+        )
+        if len(users) == 1:
+            violations.append(
+                f"{rel(header)}: only {next(iter(users))} uses it; move it there until "
+                "a second layer needs it"
+            )
+    return violations
+
+
 def validate_feature_ports(path: Path, text: str) -> list[str]:
     if layer_for_path(path) != "features":
         return []
@@ -1290,6 +1330,7 @@ def main() -> int:
     violations.extend(validate_feature_registry_contract())
     violations.extend(validate_generic_surface_loops())
     violations.extend(validate_public_feature_api(feature_headers))
+    violations.extend(validate_core_is_shared())
     violations.extend(validate_theme_palette())
     violations.extend(validate_comments())
 
