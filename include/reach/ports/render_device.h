@@ -23,22 +23,11 @@ extern "C"
         uint64_t generation;
     } reach_render_device_status;
 
-    typedef struct reach_render_device_diagnostics
-    {
-        uint32_t losses;
-        uint32_t recoveries;
-        int32_t software_active;
-        int32_t last_hr;
-        int32_t last_reason;
-        uint64_t generation;
-    } reach_render_device_diagnostics;
-
     typedef struct reach_render_device_ops
     {
         reach_render_device_status (*status)(reach_render_device *device);
         reach_result (*recover)(reach_render_device *device);
         void *(*wait_handle)(reach_render_device *device);
-        void (*diagnostics)(reach_render_device *device, reach_render_device_diagnostics *out);
     } reach_render_device_ops;
 
     typedef struct reach_render_device_port

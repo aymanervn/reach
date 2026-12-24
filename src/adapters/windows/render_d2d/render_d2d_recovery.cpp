@@ -241,28 +241,6 @@ static void *reach_d2d_port_wait_handle(reach_render_device *device)
     return device != nullptr ? device->removed_event : nullptr;
 }
 
-static void reach_d2d_port_diagnostics(reach_render_device *device,
-                                       reach_render_device_diagnostics *out)
-{
-    if (out == nullptr)
-    {
-        return;
-    }
-
-    *out = {};
-    if (device == nullptr)
-    {
-        return;
-    }
-
-    out->losses = device->losses;
-    out->recoveries = device->recoveries;
-    out->software_active = device->warp_active ? 1 : 0;
-    out->last_hr = (int32_t)device->lost_hr;
-    out->last_reason = (int32_t)device->lost_reason;
-    out->generation = device->generation;
-}
-
 void reach_windows_render_device_port(reach_render_device *device,
                                       reach_render_device_port *out_port)
 {
@@ -277,5 +255,4 @@ void reach_windows_render_device_port(reach_render_device *device,
     out_port->ops.status = reach_d2d_port_status;
     out_port->ops.recover = reach_d2d_port_recover;
     out_port->ops.wait_handle = reach_d2d_port_wait_handle;
-    out_port->ops.diagnostics = reach_d2d_port_diagnostics;
 }
