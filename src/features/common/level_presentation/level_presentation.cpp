@@ -1,17 +1,9 @@
 #include "reach/features/common/level_presentation.h"
-
-float reach_level_clamp01(float value)
-{
-    if (value < 0.0f)
-    {
-        return 0.0f;
-    }
-    return value > 1.0f ? 1.0f : value;
-}
+#include "reach/support/util.h"
 
 reach_vector_icon_id reach_volume_level_icon(float level, int32_t muted)
 {
-    level = reach_level_clamp01(level);
+    level = reach_clamp01(level);
     if (muted || level <= 0.0f)
     {
         return REACH_VECTOR_ICON_VOLUME_ZERO;
@@ -35,7 +27,7 @@ void reach_level_format_whole_percent(uint16_t *dst, size_t dst_count, float lev
         return;
     }
 
-    int32_t percent = (int32_t)(reach_level_clamp01(level) * 100.0f + 0.5f);
+    int32_t percent = (int32_t)(reach_clamp01(level) * 100.0f + 0.5f);
     uint16_t digits[3] = {};
     size_t digit_count = 0;
     if (percent == 0)

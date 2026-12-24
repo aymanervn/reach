@@ -1,9 +1,5 @@
 #include "reach/core/application.h"
-
-static uint16_t reach_application_ascii_lower(uint16_t value)
-{
-    return value >= 'A' && value <= 'Z' ? (uint16_t)(value + ('a' - 'A')) : value;
-}
+#include "reach/support/util.h"
 
 static int32_t reach_application_text_equal(const uint16_t *a, const uint16_t *b, int32_t path)
 {
@@ -14,8 +10,8 @@ static int32_t reach_application_text_equal(const uint16_t *a, const uint16_t *b
     size_t index = 0;
     while (a[index] != 0 && b[index] != 0)
     {
-        uint16_t left = reach_application_ascii_lower(a[index]);
-        uint16_t right = reach_application_ascii_lower(b[index]);
+        uint16_t left = reach_ascii_lower(a[index]);
+        uint16_t right = reach_ascii_lower(b[index]);
         if (path)
         {
             left = left == '/' ? '\\' : left;

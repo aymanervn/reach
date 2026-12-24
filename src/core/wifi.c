@@ -1,18 +1,5 @@
 #include "reach/core/wifi.h"
-
-static int reach_wifi_text_compare(const uint16_t *left, const uint16_t *right)
-{
-    size_t index = 0;
-    while (left[index] != 0 && left[index] == right[index])
-    {
-        ++index;
-    }
-    if (left[index] == right[index])
-    {
-        return 0;
-    }
-    return left[index] < right[index] ? -1 : 1;
-}
+#include "reach/support/util.h"
 
 int32_t reach_wifi_ssid_equal(const uint16_t *left, const uint16_t *right)
 {
@@ -20,7 +7,7 @@ int32_t reach_wifi_ssid_equal(const uint16_t *left, const uint16_t *right)
     {
         return 0;
     }
-    return reach_wifi_text_compare(left, right) == 0;
+    return reach_utf16_compare(left, right) == 0;
 }
 
 int32_t reach_wifi_security_needs_key(reach_wifi_security security)
@@ -100,7 +87,7 @@ static int reach_wifi_network_order(const reach_wifi_network *left, const reach_
     {
         return left->signal_strength > right->signal_strength ? -1 : 1;
     }
-    return reach_wifi_text_compare(left->ssid, right->ssid);
+    return reach_utf16_compare(left->ssid, right->ssid);
 }
 
 void reach_wifi_network_list_normalize(reach_wifi_network_list *list)

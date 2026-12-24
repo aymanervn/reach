@@ -713,11 +713,6 @@ reach_result reach_launcher_clear_results_state(reach_launcher_state *state)
     return REACH_OK;
 }
 
-static uint16_t reach_launcher_ascii_lower(uint16_t ch)
-{
-    return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
-}
-
 static int32_t reach_launcher_ends_with_ci(const uint16_t *text, const char *suffix)
 {
     size_t len = reach_strlen_utf16(text);
@@ -728,8 +723,7 @@ static int32_t reach_launcher_ends_with_ci(const uint16_t *text, const char *suf
         return 0;
     for (size_t i = 0; i < slen; ++i)
     {
-        if (reach_launcher_ascii_lower(text[len - slen + i]) !=
-            reach_launcher_ascii_lower((uint16_t)suffix[i]))
+        if (reach_ascii_lower(text[len - slen + i]) != reach_ascii_lower((uint16_t)suffix[i]))
             return 0;
     }
     return 1;
@@ -739,8 +733,7 @@ static int32_t reach_launcher_starts_with_ci(const uint16_t *text, const char *p
 {
     for (size_t i = 0; prefix[i] != 0; ++i)
     {
-        if (text[i] == 0 ||
-            reach_launcher_ascii_lower(text[i]) != reach_launcher_ascii_lower((uint16_t)prefix[i]))
+        if (text[i] == 0 || reach_ascii_lower(text[i]) != reach_ascii_lower((uint16_t)prefix[i]))
             return 0;
     }
     return 1;

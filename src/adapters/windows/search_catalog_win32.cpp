@@ -3,6 +3,7 @@
 
 #include "reach/support/search_catalog.h"
 #include "reach/support/search_types.h"
+#include "reach/support/util.h"
 
 #include <windows.h>
 #include <shlobj.h>
@@ -19,11 +20,6 @@ struct reach_windows_search_names
     std::vector<reach_search_name_entry> entries;
 };
 
-static uint16_t reach_catalog_lower(uint16_t ch)
-{
-    return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
-}
-
 static int32_t reach_catalog_equals_ci(const uint16_t *a, const uint16_t *b)
 {
     if (a == nullptr || b == nullptr)
@@ -33,7 +29,7 @@ static int32_t reach_catalog_equals_ci(const uint16_t *a, const uint16_t *b)
     size_t index = 0;
     while (a[index] != 0 && b[index] != 0)
     {
-        if (reach_catalog_lower(a[index]) != reach_catalog_lower(b[index]))
+        if (reach_ascii_lower(a[index]) != reach_ascii_lower(b[index]))
         {
             return 0;
         }
@@ -68,7 +64,7 @@ static int32_t reach_catalog_is_packaged_path(const uint16_t *path)
     {
         size_t index = 0;
         while (fragment[index] != 0 && path[start + index] != 0 &&
-               reach_catalog_lower(path[start + index]) == (uint16_t)fragment[index])
+               reach_ascii_lower(path[start + index]) == (uint16_t)fragment[index])
         {
             ++index;
         }
@@ -366,8 +362,8 @@ static int32_t reach_catalog_under_root(const uint16_t *path, const wchar_t *roo
     size_t index = 0;
     while (root[index] != 0)
     {
-        uint16_t a = reach_catalog_lower(path[index]);
-        uint16_t b = reach_catalog_lower((uint16_t)root[index]);
+        uint16_t a = reach_ascii_lower(path[index]);
+        uint16_t b = reach_ascii_lower((uint16_t)root[index]);
         if (a == '/')
             a = '\\';
         if (b == '/')

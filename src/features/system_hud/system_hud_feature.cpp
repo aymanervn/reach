@@ -3,6 +3,7 @@
 
 #include "reach/core/typography.h"
 #include "reach/features/common/level_presentation.h"
+#include "reach/support/util.h"
 
 #include <math.h>
 #include <new>
@@ -406,7 +407,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
                       next.value.x - 12.0f * scale - track_x, track_height};
         float level = hud->state.kind == REACH_SYSTEM_HUD_VOLUME ? hud->state.volume.level
                                                                  : hud->state.brightness.level;
-        level = reach_level_clamp01(level);
+        level = reach_clamp01(level);
         next.fill = next.track;
         next.fill.width *= level;
     }

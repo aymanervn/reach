@@ -3,6 +3,7 @@
 #include "windows_icon_handle_internal.h"
 
 #include "reach/ports/audio_volume.h"
+#include "reach/support/util.h"
 
 #include <windows.h>
 #include <mmdeviceapi.h>
@@ -52,19 +53,6 @@ static const GUID REACH_CLSID_PolicyConfigClient = {
 
 static const GUID REACH_IID_IPolicyConfig = {
     0xf8679f50, 0x850a, 0x41cf, {0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8}};
-
-static float reach_audio_volume_clamp01(float value)
-{
-    if (value < 0.0f)
-    {
-        return 0.0f;
-    }
-    if (value > 1.0f)
-    {
-        return 1.0f;
-    }
-    return value;
-}
 
 static void reach_audio_volume_copy_wide(uint16_t *dst, size_t dst_count, const wchar_t *src)
 {
@@ -406,7 +394,7 @@ static reach_result reach_audio_volume_read_session(IAudioSessionControl *contro
         BOOL muted = FALSE;
         if (SUCCEEDED(simple_volume->GetMasterVolume(&level)))
         {
-            out_session->level = reach_audio_volume_clamp01(level);
+            out_session->level = reach_clamp01(level);
         }
         if (SUCCEEDED(simple_volume->GetMute(&muted)))
         {
@@ -485,7 +473,7 @@ static reach_result reach_audio_volume_read_endpoint(void *userdata, EDataFlow f
         return REACH_ERROR;
     }
 
-    out_state->level = reach_audio_volume_clamp01(level);
+    out_state->level = reach_clamp01(level);
     out_state->muted = muted ? 1 : 0;
 
     return REACH_OK;
@@ -507,7 +495,7 @@ static reach_result reach_audio_volume_write_level(void *userdata, EDataFlow flo
         return result;
     }
 
-    HRESULT hr = endpoint->SetMasterVolumeLevelScalar(reach_audio_volume_clamp01(level), nullptr);
+    HRESULT hr = endpoint->SetMasterVolumeLevelScalar(reach_clamp01(level), nullptr);
     endpoint->Release();
     return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
 }
@@ -867,7 +855,7 @@ static reach_result reach_audio_volume_set_session_level(void *userdata,
         return result;
     }
 
-    HRESULT hr = volume->SetMasterVolume(reach_audio_volume_clamp01(level), nullptr);
+    HRESULT hr = volume->SetMasterVolume(reach_clamp01(level), nullptr);
     volume->Release();
     return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
 }

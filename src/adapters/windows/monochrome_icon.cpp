@@ -1,6 +1,7 @@
 #include "monochrome_icon.h"
 
 #include <math.h>
+#include "reach/support/util.h"
 
 static float reach_monochrome_srgb_to_linear(float channel)
 {
@@ -9,19 +10,6 @@ static float reach_monochrome_srgb_to_linear(float channel)
         return channel / 12.92f;
     }
     return powf((channel + 0.055f) / 1.055f, 2.4f);
-}
-
-static float reach_monochrome_clamp01(float value)
-{
-    if (value < 0.0f)
-    {
-        return 0.0f;
-    }
-    if (value > 1.0f)
-    {
-        return 1.0f;
-    }
-    return value;
 }
 
 static float reach_monochrome_pixel_lightness(const uint8_t *pixel, int32_t src_premultiplied,
@@ -38,14 +26,14 @@ static float reach_monochrome_pixel_lightness(const uint8_t *pixel, int32_t src_
     float r = (float)pixel[2] / 255.0f;
     if (src_premultiplied)
     {
-        r = reach_monochrome_clamp01(r / alpha);
-        g = reach_monochrome_clamp01(g / alpha);
-        b = reach_monochrome_clamp01(b / alpha);
+        r = reach_clamp01(r / alpha);
+        g = reach_clamp01(g / alpha);
+        b = reach_clamp01(b / alpha);
     }
     float y = 0.2126f * reach_monochrome_srgb_to_linear(r) +
               0.7152f * reach_monochrome_srgb_to_linear(g) +
               0.0722f * reach_monochrome_srgb_to_linear(b);
-    return cbrtf(reach_monochrome_clamp01(y));
+    return cbrtf(reach_clamp01(y));
 }
 
 void reach_monochrome_icon_mask_bgra(const uint8_t *src_bgra, uint8_t *dst_pbgra,
@@ -145,12 +133,12 @@ void reach_monochrome_icon_mask_bgra(const uint8_t *src_bgra, uint8_t *dst_pbgra
         float alpha = 0.0f;
         float lightness =
             reach_monochrome_pixel_lightness(src_bgra + i * 4, src_premultiplied, &alpha);
-        float keep = 1.0f - reach_monochrome_clamp01((lightness - (threshold - 0.06f)) / 0.12f);
+        float keep = 1.0f - reach_clamp01((lightness - (threshold - 0.06f)) / 0.12f);
         if (invert)
         {
             keep = 1.0f - keep;
         }
-        float coverage = reach_monochrome_clamp01(alpha * keep);
+        float coverage = reach_clamp01(alpha * keep);
         uint8_t value = (uint8_t)(coverage * 255.0f + 0.5f);
         dst_pbgra[i * 4 + 0] = value;
         dst_pbgra[i * 4 + 1] = value;

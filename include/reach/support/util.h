@@ -29,7 +29,19 @@ extern "C"
     void reach_log_set_sink(reach_log_sink sink);
     void reach_log_info(const char *message);
     void reach_log_error(const char *message);
+
+    static inline float reach_clamp01(float value)
+    {
+        return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+    }
+
+    static inline uint16_t reach_ascii_lower(uint16_t value)
+    {
+        return value >= 'A' && value <= 'Z' ? (uint16_t)(value - 'A' + 'a') : value;
+    }
+
     size_t reach_strlen_utf16(const uint16_t *text);
+    int32_t reach_utf16_compare(const uint16_t *a, const uint16_t *b);
     int32_t reach_utf16_equal(const uint16_t *a, const uint16_t *b);
     int32_t reach_utf16_equal_ascii_case_insensitive(const uint16_t *a, const uint16_t *b);
     int32_t reach_path_equals(const uint16_t *a, const uint16_t *b);

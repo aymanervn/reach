@@ -3,6 +3,7 @@
 #include "quick_settings_common.h"
 
 #include "reach/features/common/wifi_session.h"
+#include "reach/support/util.h"
 
 #include <math.h>
 
@@ -12,7 +13,7 @@ static float reach_quick_settings_level_for_track(reach_rect_f32 track, float x)
     {
         return 0.0f;
     }
-    return reach_quick_settings_clamp01((x - track.x) / track.width);
+    return reach_clamp01((x - track.x) / track.width);
 }
 
 static int32_t reach_quick_settings_hit_pill(const reach_quick_settings_level_pill_layout *pill,
@@ -274,7 +275,7 @@ reach_quick_settings_action reach_quick_settings_action_for_hit(reach_quick_sett
 {
     reach_quick_settings_action action = {};
     action.item_index = hit.item_index;
-    action.volume_level = reach_quick_settings_clamp01(hit.volume_level);
+    action.volume_level = reach_clamp01(hit.volume_level);
     switch (hit.type)
     {
     case REACH_QUICK_SETTINGS_HIT_MAIN_SLIDER:

@@ -1,6 +1,7 @@
 #include "windows_adapters_internal.h"
 
 #include "reach/support/search_types.h"
+#include "reach/support/util.h"
 
 #include "retriever.h"
 
@@ -44,11 +45,6 @@ static const uint16_t *reach_search_file_name(const uint16_t *path)
     return name;
 }
 
-static uint16_t reach_search_lower(uint16_t ch)
-{
-    return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
-}
-
 static int32_t reach_search_path_has_extension_ci(const uint16_t *path, const char *extension)
 {
     const uint16_t *name = reach_search_file_name(path);
@@ -73,8 +69,8 @@ static int32_t reach_search_path_has_extension_ci(const uint16_t *path, const ch
     size_t index = 0;
     while (candidate_extension[index] != 0 && extension[index] != 0)
     {
-        if (reach_search_lower(candidate_extension[index]) !=
-            reach_search_lower((uint16_t)extension[index]))
+        if (reach_ascii_lower(candidate_extension[index]) !=
+            reach_ascii_lower((uint16_t)extension[index]))
         {
             return 0;
         }

@@ -1,4 +1,5 @@
 #include "reach/core/wallpaper_luminance.h"
+#include "reach/support/util.h"
 
 #include <math.h>
 #include <string.h>
@@ -61,11 +62,6 @@ static float reach_fp16_to_float(uint16_t half)
         value = -value;
     }
     return value;
-}
-
-static float reach_clamp01(float v)
-{
-    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
 static float reach_fast_cbrt01(float x)

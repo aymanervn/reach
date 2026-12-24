@@ -1,4 +1,5 @@
 #include "reach/features/common/level_presentation.h"
+#include "reach/support/util.h"
 #include "test_utf16.h"
 #include "../src/features/system_hud/system_hud_internal.h"
 
@@ -27,8 +28,8 @@ static void expect_near(float actual, float expected, float tolerance, const cha
 
 static void test_level_presentation(void)
 {
-    expect_near(reach_level_clamp01(-0.5f), 0.0f, 0.001f, "levels clamp below zero");
-    expect_near(reach_level_clamp01(1.5f), 1.0f, 0.001f, "levels clamp above one");
+    expect_near(reach_clamp01(-0.5f), 0.0f, 0.001f, "levels clamp below zero");
+    expect_near(reach_clamp01(1.5f), 1.0f, 0.001f, "levels clamp above one");
     expect_true(reach_volume_level_icon(0.8f, 0) == REACH_VECTOR_ICON_VOLUME_HIGH,
                 "high volume uses the high-volume glyph");
     expect_true(reach_volume_level_icon(0.8f, 1) == REACH_VECTOR_ICON_VOLUME_ZERO,

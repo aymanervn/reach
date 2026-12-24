@@ -75,6 +75,16 @@ size_t reach_strlen_utf16(const uint16_t *text)
     return length;
 }
 
+int32_t reach_utf16_compare(const uint16_t *a, const uint16_t *b)
+{
+    size_t index = 0;
+    while (a[index] != 0 && a[index] == b[index])
+    {
+        ++index;
+    }
+    return a[index] == b[index] ? 0 : (a[index] < b[index] ? -1 : 1);
+}
+
 int32_t reach_utf16_equal(const uint16_t *a, const uint16_t *b)
 {
     if (a == nullptr || b == nullptr)
@@ -92,11 +102,6 @@ int32_t reach_utf16_equal(const uint16_t *a, const uint16_t *b)
         ++index;
     }
     return 1;
-}
-
-static uint16_t reach_ascii_lower(uint16_t value)
-{
-    return value >= 'A' && value <= 'Z' ? (uint16_t)(value + ('a' - 'A')) : value;
 }
 
 int32_t reach_utf16_equal_ascii_case_insensitive(const uint16_t *a, const uint16_t *b)

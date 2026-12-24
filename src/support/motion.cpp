@@ -1,19 +1,13 @@
 #include "reach/support/motion.h"
+#include "reach/support/util.h"
 
 #include <float.h>
 #include <math.h>
 #include <initializer_list>
 
-static float reach_easing_clamp01(float value)
-{
-    if (value < 0.0f)
-        return 0.0f;
-    return value > 1.0f ? 1.0f : value;
-}
-
 float reach_easing_apply(float value, reach_easing easing)
 {
-    float t = reach_easing_clamp01(value);
+    float t = reach_clamp01(value);
     switch (easing)
     {
     case REACH_EASING_EASE_IN:

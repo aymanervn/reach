@@ -1,17 +1,5 @@
 #include "host_internal.h"
-
-static float reach_host_clamp01(float value)
-{
-    if (value < 0.0f)
-    {
-        return 0.0f;
-    }
-    if (value > 1.0f)
-    {
-        return 1.0f;
-    }
-    return value;
-}
+#include "reach/support/util.h"
 
 reach_result reach_host_launch_settings_app(reach_host *host, const uint16_t *extra_arguments)
 {
@@ -71,7 +59,7 @@ reach_result reach_host_step_main_volume(reach_host *host, float delta)
         return REACH_ERROR;
     }
 
-    float level = reach_host_clamp01(state.level + delta);
+    float level = reach_clamp01(state.level + delta);
     reach_result result = host->audio_volume.set_level(host->audio_volume.userdata, level);
     if (result != REACH_OK)
     {
@@ -111,7 +99,7 @@ reach_result reach_host_toggle_main_volume_mute(reach_host *host)
     reach_feature_notification notification = {};
     notification.kind = REACH_FEATURE_NOTIFICATION_MAIN_VOLUME;
     notification.volume = state;
-    notification.volume.level = reach_host_clamp01(state.level);
+    notification.volume.level = reach_clamp01(state.level);
     notification.volume.muted = muted;
     reach_host_notify_registered_features(host, &notification);
 

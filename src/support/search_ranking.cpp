@@ -2,14 +2,9 @@
 
 #include "reach/support/util.h"
 
-static uint16_t reach_search_ascii_lower(uint16_t ch)
-{
-    return ch >= 'A' && ch <= 'Z' ? (uint16_t)(ch - 'A' + 'a') : ch;
-}
-
 static int32_t reach_search_char_equal_ci(uint16_t a, uint16_t b)
 {
-    return reach_search_ascii_lower(a) == reach_search_ascii_lower(b);
+    return reach_ascii_lower(a) == reach_ascii_lower(b);
 }
 
 static const uint16_t *reach_search_basename(const uint16_t *path)
@@ -517,8 +512,8 @@ static int32_t reach_search_compare_paths_ci(const uint16_t *a, const uint16_t *
     size_t index = 0;
     while (a[index] != 0 && b[index] != 0)
     {
-        uint16_t left = reach_search_ascii_lower(a[index]);
-        uint16_t right = reach_search_ascii_lower(b[index]);
+        uint16_t left = reach_ascii_lower(a[index]);
+        uint16_t right = reach_ascii_lower(b[index]);
         if (left != right)
         {
             return left < right ? -1 : 1;

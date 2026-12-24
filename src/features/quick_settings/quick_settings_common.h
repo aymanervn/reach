@@ -180,11 +180,6 @@ uint64_t reach_quick_settings_pressable_target(reach_quick_settings_hit_result h
 reach_quick_settings_press_target_kind reach_quick_settings_pressable_target_kind(uint64_t target);
 size_t reach_quick_settings_pressable_target_index(uint64_t target);
 
-static inline float reach_quick_settings_clamp01(float value)
-{
-    return reach_level_clamp01(value);
-}
-
 static inline float reach_quick_settings_clamp_min0(float value)
 {
     return value < 0.0f ? 0.0f : value;

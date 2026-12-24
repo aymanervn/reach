@@ -1,18 +1,5 @@
 #include "reach/core/bluetooth.h"
-
-static int reach_bluetooth_text_compare(const uint16_t *left, const uint16_t *right)
-{
-    size_t index = 0;
-    while (left[index] != 0 && left[index] == right[index])
-    {
-        ++index;
-    }
-    if (left[index] == right[index])
-    {
-        return 0;
-    }
-    return left[index] < right[index] ? -1 : 1;
-}
+#include "reach/support/util.h"
 
 int32_t reach_bluetooth_device_id_equal(const uint16_t *left, const uint16_t *right)
 {
@@ -20,7 +7,7 @@ int32_t reach_bluetooth_device_id_equal(const uint16_t *left, const uint16_t *ri
     {
         return 0;
     }
-    return reach_bluetooth_text_compare(left, right) == 0;
+    return reach_utf16_compare(left, right) == 0;
 }
 
 static void reach_bluetooth_device_merge(reach_bluetooth_device *kept,
@@ -57,7 +44,7 @@ static int reach_bluetooth_device_order(const reach_bluetooth_device *left,
     {
         return left->connected ? -1 : 1;
     }
-    return reach_bluetooth_text_compare(left->name, right->name);
+    return reach_utf16_compare(left->name, right->name);
 }
 
 void reach_bluetooth_device_list_normalize(reach_bluetooth_device_list *list)

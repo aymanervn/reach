@@ -8,6 +8,7 @@
 #include "reach/features/common/level_presentation.h"
 #include "reach/features/common/bluetooth_session.h"
 #include "reach/features/common/wifi_session.h"
+#include "reach/support/util.h"
 #include "quick_settings_metrics.h"
 
 #include <math.h>
@@ -64,21 +65,10 @@ static size_t reach_quick_settings_utf16_length(const uint16_t *text)
     return length;
 }
 
-static uint16_t reach_quick_settings_ascii_lower(uint16_t value)
-{
-    if (value >= 'A' && value <= 'Z')
-    {
-        return (uint16_t)(value - 'A' + 'a');
-    }
-    return value;
-}
-
 static int reach_quick_settings_label_has_exe_suffix(const uint16_t *text, size_t length)
 {
-    return length > 4 && text[length - 4] == '.' &&
-           reach_quick_settings_ascii_lower(text[length - 3]) == 'e' &&
-           reach_quick_settings_ascii_lower(text[length - 2]) == 'x' &&
-           reach_quick_settings_ascii_lower(text[length - 1]) == 'e';
+    return length > 4 && text[length - 4] == '.' && reach_ascii_lower(text[length - 3]) == 'e' &&
+           reach_ascii_lower(text[length - 2]) == 'x' && reach_ascii_lower(text[length - 1]) == 'e';
 }
 
 static void reach_quick_settings_copy_display_label(uint16_t *dst, size_t dst_count,
@@ -170,7 +160,7 @@ static void reach_quick_settings_format_percent(uint16_t *dst, size_t dst_count,
         return;
     }
 
-    int percent = (int)(reach_quick_settings_clamp01(volume) * 100.0f + 0.5f);
+    int percent = (int)(reach_clamp01(volume) * 100.0f + 0.5f);
     if (percent < 0)
     {
         percent = 0;
@@ -722,7 +712,7 @@ static void reach_quick_settings_push_pill(reach_render_command_buffer *commands
     reach_quick_settings_push_rounded_rect(commands, pill, radius, theme->fill.primary);
     reach_rect_f32 fill = pill;
     float rest_width = (layout->icon.x - pill.x) * 2.0f + layout->icon.width;
-    fill.width = fmaxf(rest_width, pill.width * reach_quick_settings_clamp01(level));
+    fill.width = fmaxf(rest_width, pill.width * reach_clamp01(level));
     reach_quick_settings_push_rounded_rect(commands, fill, radius,
                                            muted ? theme->text.tertiary : theme->accent.fill);
     reach_quick_settings_push_pill_icon(commands, layout->icon, vector_icon, image_icon, theme);

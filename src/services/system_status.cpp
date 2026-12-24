@@ -62,19 +62,6 @@ struct reach_system_status
     int32_t power_changed = 0;
 };
 
-static float reach_system_status_clamp01(float value)
-{
-    if (value < 0.0f)
-    {
-        return 0.0f;
-    }
-    if (value > 1.0f)
-    {
-        return 1.0f;
-    }
-    return value;
-}
-
 static int32_t
 reach_system_status_audio_writes_pending(const reach_system_status_audio_writes *writes)
 {
@@ -177,7 +164,7 @@ static void reach_system_status_audio_thread_main(reach_system_status *service)
             service->audio_volume.get_state(service->audio_volume.userdata, &snapshot.state) ==
                 REACH_OK)
         {
-            snapshot.state.level = reach_system_status_clamp01(snapshot.state.level);
+            snapshot.state.level = reach_clamp01(snapshot.state.level);
             snapshot.state.muted = snapshot.state.muted ? 1 : 0;
             snapshot.state_valid = 1;
         }
@@ -186,7 +173,7 @@ static void reach_system_status_audio_thread_main(reach_system_status *service)
             service->audio_volume.get_input_state(service->audio_volume.userdata,
                                                   &snapshot.input) == REACH_OK)
         {
-            snapshot.input.level = reach_system_status_clamp01(snapshot.input.level);
+            snapshot.input.level = reach_clamp01(snapshot.input.level);
             snapshot.input.muted = snapshot.input.muted ? 1 : 0;
             snapshot.input_valid = 1;
         }
@@ -295,7 +282,7 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
                 }
                 if (brightness_valid && brightness.available)
                 {
-                    target = reach_system_status_clamp01(brightness.level + brightness_delta);
+                    target = reach_clamp01(brightness.level + brightness_delta);
                     brightness_target_valid = 1;
                 }
             }
@@ -650,7 +637,7 @@ reach_result reach_system_status_set_main_volume(reach_system_status *service, f
     {
         std::lock_guard<std::mutex> lock(service->audio.mutex);
         service->audio_writes.main_valid = 1;
-        service->audio_writes.main_level = reach_system_status_clamp01(level);
+        service->audio_writes.main_level = reach_clamp01(level);
         service->audio_writes.main_caller_muted = in_out_muted != nullptr && *in_out_muted ? 1 : 0;
         service->audio_writes.main_mute_valid = 0;
         reach_system_status_supersede_audio_snapshot(service);
@@ -704,7 +691,7 @@ reach_result reach_system_status_set_session_volume(reach_system_status *service
             (void)reach_copy_utf16(writes->sessions[slot].session_instance_id,
                                    REACH_AUDIO_VOLUME_SESSION_KEY_CAPACITY, session_instance_id);
         }
-        writes->sessions[slot].level = reach_system_status_clamp01(level);
+        writes->sessions[slot].level = reach_clamp01(level);
         reach_system_status_supersede_audio_snapshot(service);
     }
     service->audio.cv.notify_one();
@@ -770,7 +757,7 @@ reach_result reach_system_status_set_input_volume(reach_system_status *service, 
     {
         std::lock_guard<std::mutex> lock(service->audio.mutex);
         service->audio_writes.input_valid = 1;
-        service->audio_writes.input_level = reach_system_status_clamp01(level);
+        service->audio_writes.input_level = reach_clamp01(level);
         reach_system_status_supersede_audio_snapshot(service);
     }
     service->audio.cv.notify_one();
@@ -844,7 +831,7 @@ reach_result reach_system_status_set_brightness(reach_system_status *service, fl
         ++service->system.generation;
         service->system.pending_generation = service->system.generation;
         service->brightness_target_valid = 1;
-        service->brightness_target = reach_system_status_clamp01(level);
+        service->brightness_target = reach_clamp01(level);
         service->brightness_target_generation = service->system.generation;
         service->brightness_delta = 0.0f;
         service->system_pending_change_flags |= REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS;
@@ -896,7 +883,7 @@ reach_result reach_system_status_step_brightness(reach_system_status *service, f
         {
             service->brightness_target_valid = 1;
             service->brightness_target =
-                reach_system_status_clamp01(next.level + delta + service->brightness_delta);
+                reach_clamp01(next.level + delta + service->brightness_delta);
             service->brightness_target_generation = service->system.generation;
             service->brightness_delta = 0.0f;
             next.level = service->brightness_target;

@@ -3,6 +3,7 @@
 #include "reach/features/common/popup.h"
 #include "reach/features/common/bluetooth_session.h"
 #include "reach/features/common/wifi_session.h"
+#include "reach/support/util.h"
 
 #include "quick_settings_common.h"
 #include "quick_settings_metrics.h"
@@ -115,7 +116,7 @@ void reach_quick_settings_model_set_main_volume(reach_quick_settings_model *mode
         return;
     }
 
-    model->main_volume_level = reach_quick_settings_clamp01(volume_level);
+    model->main_volume_level = reach_clamp01(volume_level);
     model->main_muted = muted ? 1 : 0;
 }
 
@@ -145,7 +146,7 @@ void reach_quick_settings_model_set_sessions(reach_quick_settings_model *model,
     {
         model->sessions.sessions[index] = sessions->sessions[index];
         model->sessions.sessions[index].level =
-            reach_quick_settings_clamp01(model->sessions.sessions[index].level);
+            reach_clamp01(model->sessions.sessions[index].level);
         model->sessions.sessions[index].muted = model->sessions.sessions[index].muted ? 1 : 0;
     }
 }
@@ -197,7 +198,7 @@ void reach_quick_settings_model_set_system_states(reach_quick_settings_model *mo
     {
         model->network.signal_strength = 100;
     }
-    model->brightness.level = reach_quick_settings_clamp01(model->brightness.level);
+    model->brightness.level = reach_clamp01(model->brightness.level);
     model->bluetooth.available = model->bluetooth.available ? 1 : 0;
     model->bluetooth.enabled = model->bluetooth.enabled ? 1 : 0;
     model->brightness.available = model->brightness.available ? 1 : 0;
@@ -1793,7 +1794,7 @@ void reach_quick_settings_apply_input(reach_quick_settings *quick_settings,
     reach_quick_settings_model &model = quick_settings->state.model;
     model.input_available = input != nullptr ? 1 : 0;
     model.input = input != nullptr ? *input : reach_audio_volume_state{};
-    model.input.level = reach_quick_settings_clamp01(model.input.level);
+    model.input.level = reach_clamp01(model.input.level);
 }
 
 void reach_quick_settings_apply_sessions(reach_quick_settings *quick_settings,
