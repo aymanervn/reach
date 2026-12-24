@@ -185,6 +185,11 @@ static void reach_host_route_quick_settings_night_light(void *user, int32_t enab
     reach_host_set_night_light(static_cast<reach_host *>(user), enabled);
 }
 
+static void reach_host_route_quick_settings_do_not_disturb(void *user, int32_t enabled)
+{
+    reach_host_set_do_not_disturb(static_cast<reach_host *>(user), enabled);
+}
+
 static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_request *request)
 {
     auto *host = static_cast<reach_host *>(user);
@@ -285,6 +290,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     quick_settings.user = host;
     quick_settings.set_light_theme = reach_host_route_quick_settings_light_theme;
     quick_settings.set_night_light = reach_host_route_quick_settings_night_light;
+    quick_settings.set_do_not_disturb = reach_host_route_quick_settings_do_not_disturb;
     reach_quick_settings_set_routes(reach_host_feature_capsule<reach_quick_settings>(
                                         host, reach_host_find_surface<reach_quick_settings>(host)),
                                     &quick_settings);

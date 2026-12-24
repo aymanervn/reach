@@ -39,6 +39,7 @@ extern "C"
         void *user;
         void (*set_light_theme)(void *user, int32_t light_theme);
         void (*set_night_light)(void *user, int32_t enabled);
+        void (*set_do_not_disturb)(void *user, int32_t enabled);
     } reach_quick_settings_routes;
 
     void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,

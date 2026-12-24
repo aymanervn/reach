@@ -96,6 +96,8 @@ extern "C"
     reach_result
     reach_config_service_set_notifications(reach_config_service *service,
                                            const reach_config_notification_settings *settings);
+    reach_result reach_config_service_set_do_not_disturb(reach_config_service *service,
+                                                         int32_t enabled);
     reach_result reach_config_service_reset_widget_positions(reach_config_service *service);
     reach_result reach_config_service_set_widget_placement(reach_config_service *service,
                                                            size_t index,

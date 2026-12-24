@@ -424,6 +424,8 @@ static reach_result reach_config_store_load(reach_config_store *store,
         GetPrivateProfileIntW(L"top_bar", L"overlay", 0, path) != 0 ? 1 : 0;
     out_snapshot->notifications_enabled =
         GetPrivateProfileIntW(L"notifications", L"enabled", 1, path) != 0 ? 1 : 0;
+    out_snapshot->do_not_disturb =
+        GetPrivateProfileIntW(L"notifications", L"do_not_disturb", 0, path) != 0 ? 1 : 0;
     wchar_t transparent_text[32] = {};
     (void)GetPrivateProfileStringW(L"top_bar", L"transparent_text", L"auto", transparent_text, 32,
                                    path);
@@ -674,6 +676,8 @@ static reach_result reach_config_store_save(reach_config_store *store,
                     : L"last");
     text.append(L"\r\n\r\n[notifications]\r\nenabled=");
     text.append(std::to_wstring(snapshot->notifications_enabled));
+    text.append(L"\r\ndo_not_disturb=");
+    text.append(std::to_wstring(snapshot->do_not_disturb ? 1 : 0));
     text.append(L"\r\n\r\n[power]\r\nscreen_off_minutes=");
     text.append(std::to_wstring(snapshot->power_screen_off_minutes));
     text.append(L"\r\nsleep_minutes=");

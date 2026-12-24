@@ -122,6 +122,8 @@ static int reach_d2d_vector_icon_resource(uint64_t icon_id)
         return 256;
     case REACH_VECTOR_ICON_BELL:
         return 258;
+    case REACH_VECTOR_ICON_BELL_OFF:
+        return 259;
     case REACH_VECTOR_ICON_NIGHT_LIGHT:
         return 257;
     default:

@@ -67,6 +67,11 @@ static void reach_top_bar_notify(void *capsule, const reach_feature_notification
         out->redraw = 1;
         out->request_update = 1;
     }
+    if (reach_top_bar_apply_do_not_disturb(top_bar, notification->config->do_not_disturb))
+    {
+        out->redraw = 1;
+        out->request_update = 1;
+    }
     (void)reach_top_bar_apply_now_playing_target(top_bar,
                                                  notification->config->top_bar_now_playing_target);
 }

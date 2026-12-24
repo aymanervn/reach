@@ -138,6 +138,7 @@ extern "C"
         int32_t battery_saver_pending;
         int32_t battery_saver_pending_enabled;
         int32_t notifications_missed;
+        int32_t do_not_disturb;
 
         reach_top_bar_tray_item tray_items[REACH_TOP_BAR_MAX_TRAY_ICONS];
         size_t tray_item_count;
@@ -153,6 +154,7 @@ extern "C"
     int32_t
     reach_top_bar_apply_transparent_text(reach_top_bar *top_bar,
                                          reach_config_top_bar_transparent_text transparent_text);
+    int32_t reach_top_bar_apply_do_not_disturb(reach_top_bar *top_bar, int32_t enabled);
     int32_t reach_top_bar_apply_now_playing_target(reach_top_bar *top_bar, const uint16_t *target);
     int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay);
     reach_rect_f32 reach_top_bar_background_bounds(const reach_top_bar *top_bar);

@@ -274,6 +274,18 @@ void reach_host_set_night_light(reach_host *host, int32_t enabled)
     }
 }
 
+void reach_host_set_do_not_disturb(reach_host *host, int32_t enabled)
+{
+    if (host == nullptr || host->config_service == nullptr)
+    {
+        return;
+    }
+    if (reach_config_service_set_do_not_disturb(host->config_service, enabled) == REACH_OK)
+    {
+        reach_host_request_update(host);
+    }
+}
+
 static void reach_host_apply_theme(reach_host *host, const reach_config_snapshot *snapshot)
 {
     if (host == nullptr)

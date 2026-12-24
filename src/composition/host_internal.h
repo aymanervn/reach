@@ -928,6 +928,7 @@ void reach_host_apply_ui_font(reach_host *host, int32_t bundled_font);
 void reach_host_apply_display_config(reach_host *host, const reach_config_snapshot *snapshot);
 void reach_host_set_light_theme(reach_host *host, int32_t light_theme);
 void reach_host_set_night_light(reach_host *host, int32_t enabled);
+void reach_host_set_do_not_disturb(reach_host *host, int32_t enabled);
 void reach_host_take_keyboard_focus(reach_host *host, reach_feature_runtime *runtime);
 
 int32_t reach_host_game_mode_enabled(const reach_host *host);
