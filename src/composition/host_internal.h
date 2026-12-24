@@ -30,12 +30,14 @@
 #include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
 #include "reach/services/monitor_topology.h"
+#include "reach/services/screen_capture.h"
 #include "reach/services/search.h"
 #include "reach/services/tray.h"
 #include "reach/services/clock.h"
 #include "reach/services/input_language.h"
 #include "reach/services/system_stats.h"
 #include "reach/services/bluetooth.h"
+#include "reach/services/power.h"
 #include "reach/services/profile.h"
 #include "reach/services/recycle_bin.h"
 #include "reach/services/system_status.h"
@@ -191,10 +193,10 @@ typedef struct reach_feature_dependencies
     reach_bluetooth_service *bluetooth;
     reach_profile_service *profile;
     reach_night_light_service *night_light;
-    const reach_power_session_port *power_session;
+    reach_power_service *power;
     reach_clipboard_service *clipboard;
     const uint16_t *terminal_icon_ref;
-    const reach_screen_capture_port *screen_capture;
+    reach_screen_capture_service *screen_capture;
     reach_config_service *config;
     reach_recycle_bin *recycle_bin;
     reach_wallpaper_tone_service *wallpaper_tone;
@@ -669,6 +671,7 @@ struct reach_host
     reach_wallpaper_service_port wallpaper_service;
     reach_wallpaper_surface_port wallpaper_surface;
     reach_power_session_port power_session;
+    reach_power_service *power;
     reach_idle_watch *idle_watch;
     const reach_theme *theme;
     reach_theme theme_storage;
@@ -690,6 +693,7 @@ struct reach_host
     reach_file_handlers_port file_handlers;
     reach_uwp_host_port uwp_host;
     reach_screen_capture_port screen_capture;
+    reach_screen_capture_service *screen_capture_service;
     reach_search_service *search_service;
     reach_app_control *app_control;
     reach_window_layout *window_layout;

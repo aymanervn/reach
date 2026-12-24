@@ -458,6 +458,8 @@ static void reach_host_cleanup(reach_host *host)
     }
     reach_idle_watch_destroy(host->idle_watch);
     host->idle_watch = nullptr;
+    reach_power_service_destroy(host->power);
+    host->power = nullptr;
     if (host->power_session.ops.destroy != nullptr)
     {
         host->power_session.ops.destroy(host->power_session.session);
@@ -484,6 +486,8 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->file_handlers.ops.destroy(host->file_handlers.provider);
     }
+    reach_screen_capture_service_destroy(host->screen_capture_service);
+    host->screen_capture_service = nullptr;
     if (host->screen_capture.ops.destroy != nullptr)
     {
         host->screen_capture.ops.destroy(host->screen_capture.capture);
@@ -675,6 +679,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->popup_capture = dependencies->popup_capture;
     host->power_session = dependencies->power_session;
+    host->power = nullptr;
+    if (reach_power_service_create(host->power_session, &host->power) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->idle_watch = nullptr;
     if (reach_idle_watch_create(host->power_session, &host->idle_watch) != REACH_OK)
     {
@@ -777,6 +786,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                          host, &host->clipboard_service);
     host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
+    host->screen_capture_service = nullptr;
+    if (reach_screen_capture_service_create(host->screen_capture, &host->screen_capture_service) !=
+        REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->now_playing_service = nullptr;
     if (reach_now_playing_service_create(host->media_controls,
                                          reach_host_on_now_playing_ready_any_thread, host,
@@ -816,15 +831,30 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         (void)host->terminal_launcher.ops.icon_ref(
             host->terminal_launcher.launcher, terminal_icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY);
     }
-    reach_feature_dependencies feature_dependencies = {
-        host->search_service,      host->icon_service,        host->window_tracking,
-        host->now_playing_service, host->system_stats,        host->clock,
-        host->input_language,      host->tray_service,        host->app_control,
-        host->system_status,       host->wifi_service,        host->bluetooth_service,
-        host->profile_service,     host->night_light_service, &host->power_session,
-        host->clipboard_service,   terminal_icon_ref,         &host->screen_capture,
-        host->config_service,      host->recycle_bin,         host->wallpaper_tone_service,
-        host->file_open_service,   host->window_layout};
+    reach_feature_dependencies feature_dependencies = {};
+    feature_dependencies.search = host->search_service;
+    feature_dependencies.icons = host->icon_service;
+    feature_dependencies.windows = host->window_tracking;
+    feature_dependencies.now_playing = host->now_playing_service;
+    feature_dependencies.system_stats = host->system_stats;
+    feature_dependencies.clock = host->clock;
+    feature_dependencies.input_language = host->input_language;
+    feature_dependencies.tray = host->tray_service;
+    feature_dependencies.app_control = host->app_control;
+    feature_dependencies.system_status = host->system_status;
+    feature_dependencies.wifi = host->wifi_service;
+    feature_dependencies.bluetooth = host->bluetooth_service;
+    feature_dependencies.profile = host->profile_service;
+    feature_dependencies.night_light = host->night_light_service;
+    feature_dependencies.power = host->power;
+    feature_dependencies.clipboard = host->clipboard_service;
+    feature_dependencies.terminal_icon_ref = terminal_icon_ref;
+    feature_dependencies.screen_capture = host->screen_capture_service;
+    feature_dependencies.config = host->config_service;
+    feature_dependencies.recycle_bin = host->recycle_bin;
+    feature_dependencies.wallpaper_tone = host->wallpaper_tone_service;
+    feature_dependencies.file_open = host->file_open_service;
+    feature_dependencies.window_layout = host->window_layout;
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

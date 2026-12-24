@@ -20,7 +20,7 @@ struct reach_screenshot
     reach_point_f32 anchor;
     reach_point_f32 current;
     std::vector<uint64_t> retired_images;
-    reach_screen_capture_port capture;
+    reach_screen_capture_service *capture;
     reach_clipboard_service *clipboard;
     reach_screenshot_routes routes;
 };

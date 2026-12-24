@@ -901,7 +901,7 @@ struct reach_quick_settings
     reach_wifi_session wifi_session;
     reach_night_light_service *night_light;
     reach_profile_service *profile;
-    const reach_power_session_port *power_session;
+    reach_power_service *power;
     double uptime_deadline;
     reach_quick_settings_routes routes;
 
@@ -2717,7 +2717,7 @@ void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
                                           reach_bluetooth_service *bluetooth,
                                           reach_profile_service *profile,
                                           reach_night_light_service *night_light,
-                                          const reach_power_session_port *power_session)
+                                          reach_power_service *power)
 {
     if (quick_settings != nullptr)
     {
@@ -2726,19 +2726,18 @@ void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
         quick_settings->bluetooth_service = bluetooth;
         quick_settings->profile = profile;
         quick_settings->night_light = night_light;
-        quick_settings->power_session = power_session;
+        quick_settings->power = power;
     }
 }
 
 static int32_t reach_quick_settings_refresh_uptime(reach_quick_settings *quick_settings)
 {
-    const reach_power_session_port *session = quick_settings->power_session;
-    if (session == nullptr || session->ops.now_milliseconds == nullptr)
+    uint64_t uptime = 0;
+    if (reach_power_service_uptime(quick_settings->power, &uptime) != REACH_OK)
     {
         quick_settings->uptime_deadline = 0;
         return 0;
     }
-    uint64_t uptime = session->ops.now_milliseconds(session->session);
     int64_t minutes = (int64_t)(uptime / 60000u);
     quick_settings->uptime_deadline =
         reach_motion_now_seconds() + (double)(60000u - uptime % 60000u) / 1000.0;

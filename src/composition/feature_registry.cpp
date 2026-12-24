@@ -109,7 +109,7 @@ reach_feature_attach_quick_settings(void *capsule, const reach_feature_dependenc
         dependencies != nullptr ? dependencies->bluetooth : nullptr,
         dependencies != nullptr ? dependencies->profile : nullptr,
         dependencies != nullptr ? dependencies->night_light : nullptr,
-        dependencies != nullptr ? dependencies->power_session : nullptr);
+        dependencies != nullptr ? dependencies->power : nullptr);
     return REACH_OK;
 }
 
@@ -179,9 +179,10 @@ static reach_result reach_feature_attach_open_with(void *capsule,
 static reach_result reach_feature_attach_screenshot(void *capsule,
                                                     const reach_feature_dependencies *dependencies)
 {
-    reach_screenshot_attach_ports(static_cast<reach_screenshot *>(capsule),
-                                  dependencies != nullptr ? dependencies->screen_capture : nullptr,
-                                  dependencies != nullptr ? dependencies->clipboard : nullptr);
+    reach_screenshot_attach_services(static_cast<reach_screenshot *>(capsule),
+                                     dependencies != nullptr ? dependencies->screen_capture
+                                                             : nullptr,
+                                     dependencies != nullptr ? dependencies->clipboard : nullptr);
     return REACH_OK;
 }
 

@@ -12,11 +12,11 @@
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
 #include "reach/ports/audio_volume.h"
-#include "reach/ports/power_session.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/bluetooth.h"
 #include "reach/services/night_light.h"
+#include "reach/services/power.h"
 #include "reach/services/profile.h"
 #include "reach/services/system_status.h"
 #include "reach/services/wifi.h"
@@ -48,7 +48,7 @@ extern "C"
                                               reach_bluetooth_service *bluetooth,
                                               reach_profile_service *profile,
                                               reach_night_light_service *night_light,
-                                              const reach_power_session_port *power_session);
+                                              reach_power_service *power);
     void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
                                          const reach_quick_settings_routes *routes);
     const reach_ui_event_type *reach_quick_settings_window_events(size_t *out_count);

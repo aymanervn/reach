@@ -211,25 +211,15 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN:
         return reach_recycle_bin_request_empty(host->recycle_bin);
     case REACH_CONTEXT_MENU_COMMAND_POWER_LOCK:
-        return host->power_session.ops.lock != nullptr
-                   ? host->power_session.ops.lock(host->power_session.session)
-                   : REACH_ERROR;
+        return reach_power_service_lock(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SLEEP:
-        return host->power_session.ops.sleep != nullptr
-                   ? host->power_session.ops.sleep(host->power_session.session)
-                   : REACH_ERROR;
+        return reach_power_service_sleep(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_RESTART:
-        return host->power_session.ops.restart != nullptr
-                   ? host->power_session.ops.restart(host->power_session.session)
-                   : REACH_ERROR;
+        return reach_power_service_restart(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SHUTDOWN:
-        return host->power_session.ops.shutdown != nullptr
-                   ? host->power_session.ops.shutdown(host->power_session.session)
-                   : REACH_ERROR;
+        return reach_power_service_shutdown(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT:
-        return host->power_session.ops.sign_out != nullptr
-                   ? host->power_session.ops.sign_out(host->power_session.session)
-                   : REACH_ERROR;
+        return reach_power_service_sign_out(host->power);
     default:
     {
         reach_feature_notification notification = {};

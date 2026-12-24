@@ -49,10 +49,7 @@ static void reach_screenshot_retire_images(reach_screenshot *screenshot)
         }
         catch (...)
         {
-            if (screenshot->capture.ops.release != nullptr)
-            {
-                screenshot->capture.ops.release(screenshot->capture.capture, image_id);
-            }
+            reach_screen_capture_service_release(screenshot->capture, image_id);
         }
         screenshot->images[index] = {};
     }
@@ -82,7 +79,7 @@ static int32_t reach_screenshot_capture_monitor(reach_screenshot *screenshot,
         return 0;
     }
     reach_screen_image image = {};
-    if (screenshot->capture.ops.capture(screenshot->capture.capture, monitor, &image) != REACH_OK ||
+    if (reach_screen_capture_service_capture(screenshot->capture, monitor, &image) != REACH_OK ||
         image.image_id == 0 || image.pixels.bgra_pixels == nullptr)
     {
         return 0;
@@ -93,10 +90,6 @@ static int32_t reach_screenshot_capture_monitor(reach_screenshot *screenshot,
 
 static int32_t reach_screenshot_capture(reach_screenshot *screenshot)
 {
-    if (screenshot->capture.ops.capture == nullptr)
-    {
-        return 0;
-    }
     const reach_display_environment *display = &screenshot->display;
     for (size_t index = 0; index < display->monitor_count; ++index)
     {
@@ -156,16 +149,15 @@ static int32_t reach_screenshot_copy_selection(reach_screenshot *screenshot)
            reach_clipboard_service_set_image(screenshot->clipboard, &cropped) == REACH_OK;
 }
 
-void reach_screenshot_attach_ports(reach_screenshot *screenshot,
-                                   const reach_screen_capture_port *capture,
-                                   reach_clipboard_service *clipboard)
+void reach_screenshot_attach_services(reach_screenshot *screenshot,
+                                      reach_screen_capture_service *capture,
+                                      reach_clipboard_service *clipboard)
 {
-    if (screenshot == nullptr)
+    if (screenshot != nullptr)
     {
-        return;
+        screenshot->capture = capture;
+        screenshot->clipboard = clipboard;
     }
-    screenshot->capture = capture != nullptr ? *capture : reach_screen_capture_port{};
-    screenshot->clipboard = clipboard;
 }
 
 void reach_screenshot_set_routes(reach_screenshot *screenshot,
@@ -257,9 +249,9 @@ uint64_t reach_screenshot_image_at(const reach_screenshot *screenshot, size_t in
 
 void reach_screenshot_release_image(reach_screenshot *screenshot, uint64_t image_id)
 {
-    if (screenshot != nullptr && image_id != 0 && screenshot->capture.ops.release != nullptr)
+    if (screenshot != nullptr && image_id != 0)
     {
-        screenshot->capture.ops.release(screenshot->capture.capture, image_id);
+        reach_screen_capture_service_release(screenshot->capture, image_id);
     }
 }
 
