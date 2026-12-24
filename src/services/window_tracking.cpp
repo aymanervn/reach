@@ -1040,8 +1040,8 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
     }
 
     int32_t connected =
-        service->window_manager.ops.privileged_control_available == nullptr ||
-        service->window_manager.ops.privileged_control_available(service->window_manager.manager);
+        service->window_manager.ops.window_control_ready == nullptr ||
+        service->window_manager.ops.window_control_ready(service->window_manager.manager);
     if (connected)
     {
         size_t write = 0;

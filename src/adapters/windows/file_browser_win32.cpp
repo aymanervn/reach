@@ -1,19 +1,19 @@
 #include "user_launch_win32.h"
 #include "windows_adapters_internal.h"
 
-#include "reach/ports/explorer_service.h"
+#include "reach/ports/file_browser.h"
 
 #include <windows.h>
 
 #include <cwchar>
 #include <new>
 
-struct reach_explorer_service
+struct reach_file_browser
 {
 };
 
-static reach_result reach_explorer_execute(const wchar_t *target,
-                                           const wchar_t *arguments = nullptr)
+static reach_result reach_file_browser_execute(const wchar_t *target,
+                                               const wchar_t *arguments = nullptr)
 {
     if (target == nullptr || target[0] == 0)
     {
@@ -27,7 +27,7 @@ static reach_result reach_explorer_execute(const wchar_t *target,
     return reach_windows_launch_for_user(&launch, nullptr);
 }
 
-static reach_result reach_explorer_open_default(reach_explorer_service *service)
+static reach_result reach_file_browser_open_default(reach_file_browser *service)
 {
     REACH_ASSERT(service != nullptr);
     if (service == nullptr)
@@ -35,10 +35,10 @@ static reach_result reach_explorer_open_default(reach_explorer_service *service)
         return REACH_INVALID_ARGUMENT;
     }
 
-    return reach_explorer_execute(L"shell:MyComputerFolder");
+    return reach_file_browser_execute(L"shell:MyComputerFolder");
 }
 
-static reach_result reach_explorer_open_path(reach_explorer_service *service, const uint16_t *path)
+static reach_result reach_file_browser_open_path(reach_file_browser *service, const uint16_t *path)
 {
     REACH_ASSERT(service != nullptr);
     REACH_ASSERT(path != nullptr);
@@ -47,11 +47,11 @@ static reach_result reach_explorer_open_path(reach_explorer_service *service, co
         return REACH_INVALID_ARGUMENT;
     }
 
-    return reach_explorer_execute(reinterpret_cast<const wchar_t *>(path));
+    return reach_file_browser_execute(reinterpret_cast<const wchar_t *>(path));
 }
 
-static reach_result reach_explorer_reveal_path(reach_explorer_service *service,
-                                               const uint16_t *path)
+static reach_result reach_file_browser_reveal_path(reach_file_browser *service,
+                                                   const uint16_t *path)
 {
     REACH_ASSERT(service != nullptr);
     REACH_ASSERT(path != nullptr);
@@ -66,11 +66,11 @@ static reach_result reach_explorer_reveal_path(reach_explorer_service *service,
         return REACH_ERROR;
     }
 
-    return reach_explorer_execute(L"explorer.exe", arguments);
+    return reach_file_browser_execute(L"explorer.exe", arguments);
 }
 
-static reach_result reach_explorer_open_shell_location(reach_explorer_service *service,
-                                                       const uint16_t *shell_location)
+static reach_result reach_file_browser_open_shell_location(reach_file_browser *service,
+                                                           const uint16_t *shell_location)
 {
     REACH_ASSERT(service != nullptr);
     REACH_ASSERT(shell_location != nullptr);
@@ -79,10 +79,10 @@ static reach_result reach_explorer_open_shell_location(reach_explorer_service *s
         return REACH_INVALID_ARGUMENT;
     }
 
-    return reach_explorer_execute(reinterpret_cast<const wchar_t *>(shell_location));
+    return reach_file_browser_execute(reinterpret_cast<const wchar_t *>(shell_location));
 }
 
-static int32_t reach_explorer_path_exists(reach_explorer_service *service, const uint16_t *path)
+static int32_t reach_file_browser_path_exists(reach_file_browser *service, const uint16_t *path)
 {
     if (service == nullptr || path == nullptr || path[0] == 0)
     {
@@ -93,12 +93,12 @@ static int32_t reach_explorer_path_exists(reach_explorer_service *service, const
     return attributes != INVALID_FILE_ATTRIBUTES;
 }
 
-static void reach_explorer_destroy(reach_explorer_service *service)
+static void reach_file_browser_destroy(reach_file_browser *service)
 {
     delete service;
 }
 
-reach_result reach_windows_create_explorer_service(reach_explorer_service_port *out_port)
+reach_result reach_windows_create_file_browser(reach_file_browser_port *out_port)
 {
     REACH_ASSERT(out_port != nullptr);
     if (out_port == nullptr)
@@ -107,18 +107,18 @@ reach_result reach_windows_create_explorer_service(reach_explorer_service_port *
     }
 
     *out_port = {};
-    reach_explorer_service *service = new (std::nothrow) reach_explorer_service();
+    reach_file_browser *service = new (std::nothrow) reach_file_browser();
     if (service == nullptr)
     {
         return REACH_ERROR;
     }
 
-    out_port->service = service;
-    out_port->ops.open_default = reach_explorer_open_default;
-    out_port->ops.open_path = reach_explorer_open_path;
-    out_port->ops.reveal_path = reach_explorer_reveal_path;
-    out_port->ops.open_shell_location = reach_explorer_open_shell_location;
-    out_port->ops.path_exists = reach_explorer_path_exists;
-    out_port->ops.destroy = reach_explorer_destroy;
+    out_port->browser = service;
+    out_port->ops.open_default = reach_file_browser_open_default;
+    out_port->ops.open_path = reach_file_browser_open_path;
+    out_port->ops.reveal_path = reach_file_browser_reveal_path;
+    out_port->ops.open_shell_location = reach_file_browser_open_shell_location;
+    out_port->ops.path_exists = reach_file_browser_path_exists;
+    out_port->ops.destroy = reach_file_browser_destroy;
     return REACH_OK;
 }

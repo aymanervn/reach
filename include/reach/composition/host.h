@@ -7,7 +7,7 @@
 #include "reach/ports/application_resolver.h"
 #include "reach/core/ui_events.h"
 #include "reach/ports/config_store.h"
-#include "reach/ports/explorer_service.h"
+#include "reach/ports/file_browser.h"
 #include "reach/ports/icon_provider.h"
 #include "reach/ports/clock.h"
 #include "reach/ports/display_tint.h"
@@ -89,7 +89,7 @@ extern "C"
         reach_terminal_launcher_port terminal_launcher;
         reach_settings_launcher_port settings_launcher;
         reach_icon_provider_port icon_provider;
-        reach_explorer_service_port explorer_service;
+        reach_file_browser_port file_browser;
         reach_wallpaper_service_port wallpaper_service;
         reach_wallpaper_surface_port wallpaper_surface;
         reach_popup_capture_port popup_capture;

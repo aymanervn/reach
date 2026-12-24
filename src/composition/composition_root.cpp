@@ -166,7 +166,7 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     }
     if (result == REACH_OK)
     {
-        result = reach_windows_create_explorer_service(&dependencies.explorer_service);
+        result = reach_windows_create_file_browser(&dependencies.file_browser);
     }
     if (result == REACH_OK)
     {
@@ -319,9 +319,9 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         {
             dependencies.icon_provider.ops.destroy(dependencies.icon_provider.provider);
         }
-        if (dependencies.explorer_service.ops.destroy != nullptr)
+        if (dependencies.file_browser.ops.destroy != nullptr)
         {
-            dependencies.explorer_service.ops.destroy(dependencies.explorer_service.service);
+            dependencies.file_browser.ops.destroy(dependencies.file_browser.browser);
         }
         if (dependencies.wallpaper_service.ops.destroy != nullptr)
         {

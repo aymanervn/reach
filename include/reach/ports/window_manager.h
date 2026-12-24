@@ -113,8 +113,8 @@ extern "C"
                                           int32_t hidden);
         reach_result (*hold_presses)(reach_window_manager *manager, const reach_rect_i32 *areas,
                                      size_t count);
-        int32_t (*privileged_control_available)(const reach_window_manager *manager);
-        reach_result (*start_privileged_control)(reach_window_manager *manager);
+        int32_t (*window_control_ready)(const reach_window_manager *manager);
+        reach_result (*start_window_control)(reach_window_manager *manager);
         reach_result (*activate)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*minimize)(reach_window_manager *manager, reach_window_id window_id);
         reach_result (*close)(reach_window_manager *manager, reach_window_id window_id);

@@ -111,7 +111,7 @@ static unsigned long long current_thread_id(void)
     return (unsigned long long)std::hash<std::thread::id>{}(std::this_thread::get_id());
 }
 
-static int32_t fake_path_exists(reach_explorer_service *service, const uint16_t *path)
+static int32_t fake_path_exists(reach_file_browser *service, const uint16_t *path)
 {
     (void)service;
     fake_explorer_thread.store(current_thread_id());
@@ -120,7 +120,7 @@ static int32_t fake_path_exists(reach_explorer_service *service, const uint16_t 
     return path != nullptr && path[0] == 'y';
 }
 
-static reach_result fake_open_path(reach_explorer_service *service, const uint16_t *path)
+static reach_result fake_open_path(reach_file_browser *service, const uint16_t *path)
 {
     (void)service;
     (void)path;
@@ -129,7 +129,7 @@ static reach_result fake_open_path(reach_explorer_service *service, const uint16
     return REACH_OK;
 }
 
-static reach_result fake_open_shell(reach_explorer_service *service, const uint16_t *location)
+static reach_result fake_open_shell(reach_file_browser *service, const uint16_t *location)
 {
     (void)service;
     (void)location;
@@ -138,7 +138,7 @@ static reach_result fake_open_shell(reach_explorer_service *service, const uint1
     return REACH_OK;
 }
 
-static reach_result fake_open_default(reach_explorer_service *service)
+static reach_result fake_open_default(reach_file_browser *service)
 {
     (void)service;
     fake_explorer_thread.store(current_thread_id());
@@ -164,8 +164,8 @@ static void test_open_location_never_touches_the_port_on_the_caller(void)
     reach_app_launcher_port launcher = {};
     reach_terminal_launcher_port terminal_launcher = {};
     reach_window_manager_port window_manager = {};
-    reach_explorer_service_port explorer = {};
-    explorer.service = reinterpret_cast<reach_explorer_service *>(1);
+    reach_file_browser_port explorer = {};
+    explorer.browser = reinterpret_cast<reach_file_browser *>(1);
     explorer.ops.path_exists = fake_path_exists;
     explorer.ops.open_path = fake_open_path;
     explorer.ops.open_shell_location = fake_open_shell;
@@ -220,11 +220,11 @@ static void test_schedule_windows_closes_every_window(void)
     window_manager.ops.close = fake_close;
     window_manager.ops.minimize = fake_minimize;
     window_manager.ops.activate = fake_activate;
-    window_manager.ops.privileged_control_available = fake_privileged_available;
+    window_manager.ops.window_control_ready = fake_privileged_available;
 
     reach_app_control *service = nullptr;
     reach_app_launcher_port launcher = {};
-    reach_explorer_service_port explorer = {};
+    reach_file_browser_port explorer = {};
     reach_terminal_launcher_port terminal_launcher = {};
     if (reach_app_control_create(launcher, terminal_launcher, explorer, window_manager, fake_notify,
                                  nullptr, &service) != REACH_OK ||
@@ -267,7 +267,7 @@ static void test_terminal_command_is_queued_unchanged(void)
     terminal_launcher.ops.launch = fake_terminal_launch;
     reach_app_control *service = nullptr;
     reach_app_launcher_port launcher = {};
-    reach_explorer_service_port explorer = {};
+    reach_file_browser_port explorer = {};
     reach_window_manager_port window_manager = {};
     if (reach_app_control_create(launcher, terminal_launcher, explorer, window_manager, nullptr,
                                  nullptr, &service) != REACH_OK ||

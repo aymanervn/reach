@@ -638,7 +638,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->terminal_launcher = dependencies->terminal_launcher;
     host->app_control = nullptr;
     if (reach_app_control_create(host->app_launcher, host->terminal_launcher,
-                                 dependencies->explorer_service, host->window_manager,
+                                 dependencies->file_browser, host->window_manager,
                                  reach_host_on_app_control_notify_any_thread, host,
                                  &host->app_control) != REACH_OK)
     {
@@ -909,9 +909,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK)
     {
         reach_host_cleanup(host);
-        if (dependencies->explorer_service.ops.destroy != nullptr)
+        if (dependencies->file_browser.ops.destroy != nullptr)
         {
-            dependencies->explorer_service.ops.destroy(dependencies->explorer_service.service);
+            dependencies->file_browser.ops.destroy(dependencies->file_browser.browser);
         }
         delete host;
         *out_shell = nullptr;

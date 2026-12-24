@@ -361,7 +361,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/window_management/reach_service_task_win32.cpp
     src/adapters/windows/window_management/window_manager_win32.cpp
     src/adapters/windows/shell_registration_win32.cpp
-    src/adapters/windows/explorer_service_win32.cpp
+    src/adapters/windows/file_browser_win32.cpp
     src/adapters/windows/open_with_dialog_win32.cpp
     src/adapters/windows/file_handlers_win32.cpp
     src/adapters/windows/wallpaper_win32.cpp

@@ -44,7 +44,7 @@ struct reach_app_control_launch_state
     std::condition_variable cv;
     reach_app_launcher_port launcher = {};
     reach_terminal_launcher_port terminal_launcher = {};
-    reach_explorer_service_port explorer = {};
+    reach_file_browser_port file_browser = {};
     reach_app_control_launch_item queue[REACH_APP_CONTROL_LAUNCH_QUEUE_CAPACITY] = {};
     size_t queue_head = 0;
     size_t queue_count = 0;
@@ -75,9 +75,9 @@ static void reach_app_control_launch_state_release(reach_app_control_launch_stat
 
 static void reach_app_control_open_default(const reach_app_control_launch_state *state)
 {
-    if (state->explorer.ops.open_default != nullptr)
+    if (state->file_browser.ops.open_default != nullptr)
     {
-        (void)state->explorer.ops.open_default(state->explorer.service);
+        (void)state->file_browser.ops.open_default(state->file_browser.browser);
     }
 }
 
@@ -88,20 +88,20 @@ static void reach_app_control_open_location(const reach_app_control_launch_state
     switch (kind)
     {
     case REACH_APP_CONTROL_LOCATION_PATH:
-        if (state->explorer.ops.path_exists != nullptr &&
-            state->explorer.ops.path_exists(state->explorer.service, path) &&
-            state->explorer.ops.open_path != nullptr)
+        if (state->file_browser.ops.path_exists != nullptr &&
+            state->file_browser.ops.path_exists(state->file_browser.browser, path) &&
+            state->file_browser.ops.open_path != nullptr)
         {
-            (void)state->explorer.ops.open_path(state->explorer.service, path);
+            (void)state->file_browser.ops.open_path(state->file_browser.browser, path);
             return;
         }
         reach_app_control_open_default(state);
         return;
 
     case REACH_APP_CONTROL_LOCATION_SHELL:
-        if (state->explorer.ops.open_shell_location != nullptr)
+        if (state->file_browser.ops.open_shell_location != nullptr)
         {
-            (void)state->explorer.ops.open_shell_location(state->explorer.service, path);
+            (void)state->file_browser.ops.open_shell_location(state->file_browser.browser, path);
             return;
         }
         reach_app_control_open_default(state);
@@ -195,9 +195,10 @@ static void reach_app_control_launch_worker_main(reach_app_control_launch_state 
         }
         else if (item.kind == REACH_APP_CONTROL_ITEM_REVEAL)
         {
-            if (state->explorer.ops.reveal_path != nullptr)
+            if (state->file_browser.ops.reveal_path != nullptr)
             {
-                (void)state->explorer.ops.reveal_path(state->explorer.service, item.launch.path);
+                (void)state->file_browser.ops.reveal_path(state->file_browser.browser,
+                                                          item.launch.path);
             }
         }
         else if (item.kind == REACH_APP_CONTROL_ITEM_TERMINAL)
@@ -272,23 +273,23 @@ static reach_result reach_app_control_window_dispatch(reach_app_control *service
     }
 }
 
-static reach_result reach_app_control_privileged_ready(reach_app_control *service)
+static reach_result reach_app_control_window_control_ready(reach_app_control *service)
 {
-    if (service->window_manager.ops.privileged_control_available != nullptr &&
-        service->window_manager.ops.privileged_control_available(service->window_manager.manager))
+    if (service->window_manager.ops.window_control_ready != nullptr &&
+        service->window_manager.ops.window_control_ready(service->window_manager.manager))
     {
         return REACH_OK;
     }
 
-    if (service->window_manager.ops.start_privileged_control == nullptr ||
-        service->window_manager.ops.start_privileged_control(service->window_manager.manager) !=
+    if (service->window_manager.ops.start_window_control == nullptr ||
+        service->window_manager.ops.start_window_control(service->window_manager.manager) !=
             REACH_OK)
     {
         return REACH_ERROR;
     }
 
-    if (service->window_manager.ops.privileged_control_available != nullptr &&
-        !service->window_manager.ops.privileged_control_available(service->window_manager.manager))
+    if (service->window_manager.ops.window_control_ready != nullptr &&
+        !service->window_manager.ops.window_control_ready(service->window_manager.manager))
     {
         return REACH_ERROR;
     }
@@ -304,7 +305,7 @@ static reach_result reach_app_control_window_execute(reach_app_control *service,
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_result ready = reach_app_control_privileged_ready(service);
+    reach_result ready = reach_app_control_window_control_ready(service);
     if (ready != REACH_OK)
     {
         return ready;
@@ -318,7 +319,7 @@ reach_app_control_placement_execute(reach_app_control *service,
                                     const reach_app_control_window_request *request,
                                     reach_window_control_completion *completion)
 {
-    reach_result ready = reach_app_control_privileged_ready(service);
+    reach_result ready = reach_app_control_window_control_ready(service);
     if (ready != REACH_OK)
     {
         return ready;
@@ -374,7 +375,7 @@ static reach_result
 reach_app_control_restack_execute(reach_app_control *service,
                                   const reach_app_control_window_request *request)
 {
-    reach_result ready = reach_app_control_privileged_ready(service);
+    reach_result ready = reach_app_control_window_control_ready(service);
     if (ready != REACH_OK)
     {
         return ready;
@@ -464,7 +465,7 @@ static reach_result reach_app_control_start_window_worker(reach_app_control *ser
 
 reach_result reach_app_control_create(reach_app_launcher_port launcher,
                                       reach_terminal_launcher_port terminal_launcher,
-                                      reach_explorer_service_port explorer,
+                                      reach_file_browser_port file_browser,
                                       reach_window_manager_port window_manager,
                                       void (*notify_any_thread)(void *user), void *notify_user,
                                       reach_app_control **out_service)
@@ -483,7 +484,7 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
     }
     launch->launcher = launcher;
     launch->terminal_launcher = terminal_launcher;
-    launch->explorer = explorer;
+    launch->file_browser = file_browser;
     launch->notify = notify_any_thread;
     launch->notify_user = notify_user;
     service->launch = launch;
@@ -691,7 +692,7 @@ reach_app_control_schedule_terminal_launch(reach_app_control *service,
 int32_t reach_app_control_reveal_available(const reach_app_control *service)
 {
     return service != nullptr && service->launch != nullptr &&
-           service->launch->explorer.ops.reveal_path != nullptr;
+           service->launch->file_browser.ops.reveal_path != nullptr;
 }
 
 reach_result reach_app_control_schedule_reveal(reach_app_control *service, const uint16_t *path)
@@ -700,7 +701,7 @@ reach_result reach_app_control_schedule_reveal(reach_app_control *service, const
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->launch->explorer.ops.reveal_path == nullptr)
+    if (service->launch->file_browser.ops.reveal_path == nullptr)
     {
         return REACH_ERROR;
     }
@@ -719,7 +720,7 @@ reach_result reach_app_control_schedule_open_location(reach_app_control *service
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->launch->explorer.service == nullptr)
+    if (service->launch->file_browser.browser == nullptr)
     {
         return REACH_ERROR;
     }

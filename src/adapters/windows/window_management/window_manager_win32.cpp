@@ -1342,8 +1342,8 @@ reach_result reach_windows_create_window_manager(reach_window_manager_port *out_
     out_port->ops.measure_windows = reach_window_manager_measure_windows;
     out_port->ops.set_window_hidden = reach_window_manager_set_window_hidden;
     out_port->ops.hold_presses = reach_window_manager_hold_presses;
-    out_port->ops.privileged_control_available = reach_window_manager_privileged_control_available;
-    out_port->ops.start_privileged_control = reach_window_manager_start_privileged_control;
+    out_port->ops.window_control_ready = reach_window_manager_privileged_control_available;
+    out_port->ops.start_window_control = reach_window_manager_start_privileged_control;
     out_port->ops.activate = reach_window_manager_activate;
     out_port->ops.is_foreground = reach_window_manager_is_foreground;
     out_port->ops.minimize = reach_window_manager_minimize;

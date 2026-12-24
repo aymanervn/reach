@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "reach/ports/app_launcher.h"
-#include "reach/ports/explorer_service.h"
+#include "reach/ports/file_browser.h"
 #include "reach/ports/terminal_launcher.h"
 #include "reach/ports/window_manager.h"
 
@@ -43,7 +43,7 @@ extern "C"
 
     reach_result reach_app_control_create(reach_app_launcher_port launcher,
                                           reach_terminal_launcher_port terminal_launcher,
-                                          reach_explorer_service_port explorer,
+                                          reach_file_browser_port file_browser,
                                           reach_window_manager_port window_manager,
                                           void (*notify_any_thread)(void *user), void *notify_user,
                                           reach_app_control **out_service);

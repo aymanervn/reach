@@ -18,7 +18,7 @@
 #include "reach/ports/desktop_host.h"
 #include "reach/ports/attention_watcher.h"
 #include "reach/ports/foreground_watcher.h"
-#include "reach/ports/explorer_service.h"
+#include "reach/ports/file_browser.h"
 #include "reach/ports/icon_provider.h"
 #include "reach/ports/input_language.h"
 #include "reach/ports/installed_apps.h"
@@ -117,7 +117,7 @@ extern "C"
                                                    reach_windows_config_watch **out_watch);
     void reach_windows_config_watch_destroy(reach_windows_config_watch *watch);
     reach_result reach_windows_create_window_manager(reach_window_manager_port *out_port);
-    reach_result reach_windows_create_explorer_service(reach_explorer_service_port *out_port);
+    reach_result reach_windows_create_file_browser(reach_file_browser_port *out_port);
     reach_result reach_windows_create_wallpaper_service(reach_wallpaper_service_port *out_port);
     reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
                                                         const reach_desktop_host_port *desktop_host,
