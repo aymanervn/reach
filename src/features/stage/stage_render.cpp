@@ -396,7 +396,7 @@ reach_stage_push_compositor_chrome(reach_stage *stage, const reach_stage_render_
     const reach_theme *theme = ctx->theme;
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
 
-    reach_color background = theme->stage_background;
+    reach_color background = theme->surface.base;
     background.a = 1.0f;
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_RECT;
@@ -1358,7 +1358,7 @@ static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
         reach_render_command backdrop = {};
         backdrop.type = REACH_RENDER_COMMAND_RECT;
         backdrop.rect = reach_stage_fill_base;
-        backdrop.color = ctx->theme->stage_background;
+        backdrop.color = ctx->theme->surface.base;
         backdrop.color.a = state->backdrop_opacity;
         reach_render_group group = {};
         group.id = reach_stage_group_id(REACH_STAGE_GROUP_BACKDROP, tile->window);

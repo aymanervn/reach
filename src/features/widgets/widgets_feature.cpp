@@ -1271,7 +1271,7 @@ static void reach_widgets_card(reach_render_command_buffer *commands, const reac
     shape.rect = rect;
     shape.radius = radius;
     shape.glass = glass;
-    (void)reach_render_push_bordered_background(commands, &shape, theme->widgets_accent_background,
+    (void)reach_render_push_bordered_background(commands, &shape, theme->accent.surface,
                                                 theme->border, border, &theme->shadow, scale);
 }
 

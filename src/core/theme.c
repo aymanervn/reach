@@ -4,7 +4,6 @@
 
 #include <math.h>
 
-#define REACH_THEME_STAGE_BACKDROP_ALPHA 1.0f
 #define REACH_THEME_GLASS_PRIMARY_CONTRAST 4.5f
 #define REACH_THEME_GLASS_SECONDARY_CONTRAST 3.0f
 
@@ -43,6 +42,10 @@ static const reach_theme reach_theme_dark = {
              .secondary = REACH_FILL(REACH_DARK_FILL_SECONDARY),
              .tertiary = REACH_FILL(REACH_DARK_FILL_TERTIARY)},
     .status = {.success = REACH_GREEN_BRIGHT(1.0f), .error = REACH_RED_BRIGHT(1.0f)},
+    .status_fill = {.success = REACH_GREEN_DEEP(1.0f),
+                    .error = REACH_RED_DEEP(1.0f),
+                    .warning = REACH_YELLOW_DEEP(1.0f),
+                    .info = REACH_BLUE_DEEP(1.0f)},
     .accent = {.fill = REACH_BLUE_DEEP(1.0f),
                .text = REACH_BLUE_BRIGHT(1.0f),
                .tint = REACH_BLUE_DEEP(REACH_ACCENT_TINT),
@@ -50,6 +53,7 @@ static const reach_theme reach_theme_dark = {
                .faint = REACH_BLUE_DEEP(REACH_ACCENT_FAINT),
                .text_tint = REACH_BLUE_BRIGHT(REACH_ACCENT_TINT),
                .text_muted = REACH_BLUE_BRIGHT(REACH_ACCENT_MUTED),
+               .surface = REACH_DARK_SURFACE_RAISED(1.0f),
                .tint_amount = REACH_ACCENT_TINT},
     .border = REACH_DARK_BORDER(1.0f),
     .divider = REACH_DARK_DIVIDER(1.0f),
@@ -61,15 +65,9 @@ static const reach_theme reach_theme_dark = {
 
     .top_bar_text_shadow = REACH_DARK_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_DARK_TEXT_TOP_BAR_SECONDARY,
-    .top_bar_battery_fill = REACH_GREEN_DEEP(1.0f),
-    .top_bar_battery_low_fill = REACH_RED_DEEP(1.0f),
-    .top_bar_battery_saver_fill = REACH_YELLOW_DEEP(1.0f),
-    .top_bar_battery_charging_fill = REACH_BLUE_DEEP(1.0f),
     .dock_fallback_icon_background = REACH_PURE_WHITE(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_DARK_SURFACE_RAISED(0.48f),
-    .widgets_accent_background = REACH_DARK_SURFACE_RAISED(1.0f),
-    .stage_background = REACH_DARK_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
     .screenshot_scrim = REACH_PURE_BLACK(0.45f),
     .screenshot_label_background = REACH_DARK_SURFACE_BASE(0.92f),
     .settings_background = REACH_DARK_SURFACE_BASE(1.0f),
@@ -95,6 +93,10 @@ static const reach_theme reach_theme_light = {
              .secondary = REACH_FILL(REACH_LIGHT_FILL_SECONDARY),
              .tertiary = REACH_FILL(REACH_LIGHT_FILL_TERTIARY)},
     .status = {.success = REACH_GREEN_INK(1.0f), .error = REACH_RED_INK(1.0f)},
+    .status_fill = {.success = REACH_GREEN_BRIGHT(1.0f),
+                    .error = REACH_RED_BRIGHT(1.0f),
+                    .warning = REACH_YELLOW_BRIGHT(1.0f),
+                    .info = REACH_BLUE_BRIGHT(1.0f)},
     .accent = {.fill = REACH_BLUE_BRIGHT(1.0f),
                .text = REACH_BLUE_DEEP(1.0f),
                .tint = REACH_BLUE_BRIGHT(REACH_ACCENT_TINT),
@@ -102,6 +104,7 @@ static const reach_theme reach_theme_light = {
                .faint = REACH_BLUE_BRIGHT(REACH_ACCENT_FAINT),
                .text_tint = REACH_BLUE_DEEP(REACH_ACCENT_TINT),
                .text_muted = REACH_BLUE_DEEP(REACH_ACCENT_MUTED),
+               .surface = REACH_LIGHT_SURFACE_BASE(1.0f),
                .tint_amount = REACH_ACCENT_TINT},
     .border = REACH_LIGHT_BORDER(1.0f),
     .divider = REACH_LIGHT_DIVIDER(1.0f),
@@ -113,15 +116,9 @@ static const reach_theme reach_theme_light = {
 
     .top_bar_text_shadow = REACH_LIGHT_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_LIGHT_TEXT_TOP_BAR_SECONDARY,
-    .top_bar_battery_fill = REACH_GREEN_BRIGHT(1.0f),
-    .top_bar_battery_low_fill = REACH_RED_BRIGHT(1.0f),
-    .top_bar_battery_saver_fill = REACH_YELLOW_BRIGHT(1.0f),
-    .top_bar_battery_charging_fill = REACH_BLUE_BRIGHT(1.0f),
     .dock_fallback_icon_background = REACH_LIGHT_SURFACE_RAISED(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_LIGHT_SURFACE_BASE(0.48f),
-    .widgets_accent_background = REACH_LIGHT_SURFACE_BASE(1.0f),
-    .stage_background = REACH_LIGHT_SURFACE_BASE(REACH_THEME_STAGE_BACKDROP_ALPHA),
     .screenshot_scrim = REACH_PURE_BLACK(0.45f),
     .screenshot_label_background = REACH_LIGHT_SURFACE_BASE(0.92f),
     .settings_background = REACH_LIGHT_SURFACE_RAISED(1.0f),
@@ -275,8 +272,7 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
     resolved->faint = reach_theme_color_alpha(fill, REACH_ACCENT_FAINT);
     resolved->text_tint = reach_theme_color_alpha(text, REACH_ACCENT_TINT);
     resolved->text_muted = reach_theme_color_alpha(text, REACH_ACCENT_MUTED);
-    out_theme->widgets_accent_background =
-        reach_theme_color_mix(out_theme->surface.raised, fill, REACH_ACCENT_FAINT);
+    resolved->surface = reach_theme_color_mix(out_theme->surface.raised, fill, REACH_ACCENT_FAINT);
     out_theme->settings_avatar_border =
         reach_theme_color_mix(out_theme->surface.card, text, REACH_ACCENT_MUTED);
     const reach_accent_pair blue = reach_accent_preset_pair(REACH_ACCENT_PRESET_BLUE);

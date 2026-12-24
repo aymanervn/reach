@@ -529,18 +529,18 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
                                      : shell;
     float fill_radius = fill_bounds.height * 0.5f;
 
-    reach_color fill_color = theme->top_bar_battery_fill;
+    reach_color fill_color = theme->status_fill.success;
     if (input->battery_charging)
     {
-        fill_color = theme->top_bar_battery_charging_fill;
+        fill_color = theme->status_fill.info;
     }
     else if ((float)percent <= metrics.battery_low_percent)
     {
-        fill_color = theme->top_bar_battery_low_fill;
+        fill_color = theme->status_fill.error;
     }
     else if (input->battery_saver_on)
     {
-        fill_color = theme->top_bar_battery_saver_fill;
+        fill_color = theme->status_fill.warning;
     }
 
     float fill_width = fill_bounds.width * (float)percent / 100.0f;

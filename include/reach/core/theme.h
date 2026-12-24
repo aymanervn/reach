@@ -100,6 +100,14 @@ extern "C"
         reach_color error;
     } reach_theme_status;
 
+    typedef struct reach_theme_status_fills
+    {
+        reach_color success;
+        reach_color error;
+        reach_color warning;
+        reach_color info;
+    } reach_theme_status_fills;
+
     typedef struct reach_theme_accent
     {
         reach_color fill;
@@ -109,6 +117,7 @@ extern "C"
         reach_color faint;
         reach_color text_tint;
         reach_color text_muted;
+        reach_color surface;
         float tint_amount;
     } reach_theme_accent;
 
@@ -127,20 +136,15 @@ extern "C"
         reach_color pressed_overlay;
         reach_color artwork_scrim;
         reach_theme_status status;
+        reach_theme_status_fills status_fill;
         reach_theme_accent accent;
         reach_shadow shadow;
 
         reach_shadow top_bar_text_shadow;
         reach_color top_bar_transparent_text_secondary;
-        reach_color top_bar_battery_fill;
-        reach_color top_bar_battery_low_fill;
-        reach_color top_bar_battery_saver_fill;
-        reach_color top_bar_battery_charging_fill;
         reach_color dock_fallback_icon_background;
         reach_color bar_fallback_icon_text;
         reach_color widgets_artwork_overlay;
-        reach_color widgets_accent_background;
-        reach_color stage_background;
         reach_color screenshot_scrim;
         reach_color screenshot_label_background;
         reach_color settings_background;
