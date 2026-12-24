@@ -1189,7 +1189,6 @@ static reach_result reach_platform_window_raise(reach_platform_window *window)
 
     int show_command = IsIconic(window->hwnd) ? SW_RESTORE : SW_SHOW;
     ShowWindow(window->hwnd, show_command);
-    // WORKAROUND: Windows can focus a covered window without raising it, so raise it afterwards.
     (void)reach_window_take_foreground_any_thread(window->hwnd, REACH_WINDOW_FOCUS_RAISE |
                                                                     REACH_WINDOW_FOCUS_KEYBOARD);
 
