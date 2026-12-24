@@ -51,6 +51,7 @@ Open items only.
 - Snapping is untested on older integrated graphics, with a real touchscreen or pen, when dragging an admin window by hand, and for Windows Snap staying off after signing out and in.
 - `reach_config_ini_tests` fails under parallel load because it waits a fixed time for file-change notifications (`wait_for_changes`).
 - Each Reach restart moves the restore position of a maximized Chromium window up by the Top Bar height (measured with Claude, 2026-12-23): the work area is briefly unreserved, and the app writes its old position back in the changed coordinates. After several restarts it restores above the Top Bar.
+- `reachctl --reset` can leave Reach running beside Explorer, holding the shell window: ending `reach.exe` makes Windows restart it before Explorer takes over (`reachctl_reset_to_windows_shell`, measured 2026-12-24).
 
 ## Architecture debt (cleanup phase)
 

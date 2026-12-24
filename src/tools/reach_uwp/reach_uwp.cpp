@@ -11,12 +11,15 @@
 #include <dwmapi.h>
 #include <roapi.h>
 #include <shellscalingapi.h>
+#include <shobjidl_core.h>
+#include <tlhelp32.h>
 #include <winstring.h>
 
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <map>
+#include <set>
 
 static const IID REACH_UWP_WINDOW_STATICS = {
     0x5e75aba7, 0xc424, 0x4076, {0x9d, 0x47, 0x40, 0x9a, 0x1e, 0xda, 0x08, 0x7f}};
@@ -125,6 +128,7 @@ enum reach_uwp_message
     REACH_UWP_MESSAGE_APP = WM_APP + 1,
     REACH_UWP_MESSAGE_APP_ACTIVATED,
     REACH_UWP_MESSAGE_APP_REMOVED,
+    REACH_UWP_MESSAGE_APP_SUSPENDED,
     REACH_UWP_MESSAGE_WINDOW_SHOW,
     REACH_UWP_MESSAGE_WINDOW_RESIZE,
     REACH_UWP_MESSAGE_FRAME_COMMAND,
@@ -144,6 +148,14 @@ struct reach_uwp_app
     SIZE size;
     int32_t visible;
     int32_t shown;
+};
+
+struct reach_uwp_ending
+{
+    HANDLE process;
+    DWORD process_id;
+    int32_t shares_package;
+    wchar_t package[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
 };
 
 struct reach_uwp_bounds
@@ -173,6 +185,9 @@ static HANDLE reach_uwp_frame_process = nullptr;
 static HWINEVENTHOOK reach_uwp_frame_hook = nullptr;
 static std::map<HWND, reach_uwp_app> reach_uwp_apps;
 static std::map<HWND, SIZE> reach_uwp_wanted_sizes;
+static IPackageDebugSettings *reach_uwp_packages = nullptr;
+static std::set<DWORD> reach_uwp_ending_processes;
+static std::atomic<int32_t> reach_uwp_waiting_launches{0};
 
 static void reach_uwp_log(int32_t error, const char *format, ...)
 {
@@ -267,6 +282,7 @@ struct reach_uwp_activation_handler : reach_uwp_receiver
         reach_uwp_release(&context);
         if (SUCCEEDED(reach_uwp_check("activation request", result)))
         {
+            ++reach_uwp_waiting_launches;
             reach_uwp_post(REACH_UWP_MESSAGE_APP_ACTIVATED, id, 0);
         }
         return S_OK;
@@ -616,6 +632,164 @@ static HANDLE reach_uwp_open_process(HWND window)
     DWORD process_id = 0;
     GetWindowThreadProcessId(window, &process_id);
     return OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, process_id);
+}
+
+static DWORD reach_uwp_process(HWND window)
+{
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    return process_id;
+}
+
+static int32_t reach_uwp_process_is_open(DWORD process_id)
+{
+    for (const auto &entry : reach_uwp_apps)
+    {
+        if (entry.second.shown && reach_uwp_process(entry.first) == process_id)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int32_t reach_uwp_is_other_app(DWORD process_id, const wchar_t *package, const wchar_t *app)
+{
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
+    if (process == nullptr)
+    {
+        return 0;
+    }
+    wchar_t other_package[PACKAGE_FULL_NAME_MAX_LENGTH + 1] = {};
+    wchar_t other_app[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    UINT32 package_length = ARRAYSIZE(other_package);
+    UINT32 app_length = ARRAYSIZE(other_app);
+    const int32_t other =
+        GetPackageFullName(process, &package_length, other_package) == ERROR_SUCCESS &&
+        _wcsicmp(package, other_package) == 0 &&
+        (GetApplicationUserModelId(process, &app_length, other_app) != ERROR_SUCCESS ||
+         _wcsicmp(app, other_app) != 0);
+    CloseHandle(process);
+    return other;
+}
+
+static int32_t reach_uwp_shares_package(const reach_uwp_ending *ending)
+{
+    wchar_t app[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    UINT32 length = ARRAYSIZE(app);
+    HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE ||
+        GetApplicationUserModelId(ending->process, &length, app) != ERROR_SUCCESS)
+    {
+        if (processes != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(processes);
+        }
+        return 1;
+    }
+    int32_t shared = 0;
+    PROCESSENTRY32W entry = {sizeof(entry)};
+    for (BOOL found = Process32FirstW(processes, &entry); found && !shared;
+         found = Process32NextW(processes, &entry))
+    {
+        shared = _wcsicmp(entry.szExeFile, L"RuntimeBroker.exe") != 0 &&
+                 reach_uwp_is_other_app(entry.th32ProcessID, ending->package, app);
+    }
+    CloseHandle(processes);
+    return shared;
+}
+
+static int32_t reach_uwp_package_is_open(const wchar_t *package)
+{
+    for (const auto &entry : reach_uwp_apps)
+    {
+        wchar_t name[PACKAGE_FULL_NAME_MAX_LENGTH + 1] = {};
+        UINT32 length = ARRAYSIZE(name);
+        HANDLE process = entry.second.shown ? reach_uwp_open_process(entry.first) : nullptr;
+        const int32_t open = process != nullptr &&
+                             GetPackageFullName(process, &length, name) == ERROR_SUCCESS &&
+                             _wcsicmp(name, package) == 0;
+        if (process != nullptr)
+        {
+            CloseHandle(process);
+        }
+        if (open)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void CALLBACK reach_uwp_suspend_on_worker(PTP_CALLBACK_INSTANCE, void *context)
+{
+    reach_uwp_ending *ending = static_cast<reach_uwp_ending *>(context);
+    ending->shares_package = reach_uwp_shares_package(ending);
+    (void)reach_uwp_check("app suspend", reach_uwp_packages->Suspend(ending->package));
+    reach_uwp_post(REACH_UWP_MESSAGE_APP_SUSPENDED, reinterpret_cast<WPARAM>(context), 0);
+}
+
+static void reach_uwp_on_app_suspended(reach_uwp_ending *ending)
+{
+    if (reach_uwp_waiting_launches > 0)
+    {
+        reach_uwp_post(REACH_UWP_MESSAGE_APP_SUSPENDED, reinterpret_cast<WPARAM>(ending), 0);
+        return;
+    }
+    if (reach_uwp_process_is_open(ending->process_id))
+    {
+        (void)reach_uwp_check("app resume", reach_uwp_packages->Resume(ending->package));
+    }
+    else if (ending->shares_package || reach_uwp_package_is_open(ending->package))
+    {
+        (void)TerminateProcess(ending->process, 0);
+        (void)reach_uwp_check("app resume", reach_uwp_packages->Resume(ending->package));
+        reach_uwp_log(0, "app ended alone process=%lu package=%ls", ending->process_id,
+                      ending->package);
+    }
+    else
+    {
+        (void)reach_uwp_check("app end",
+                              reach_uwp_packages->TerminateAllProcesses(ending->package));
+        reach_uwp_log(0, "app ended package=%ls", ending->package);
+    }
+    reach_uwp_ending_processes.erase(ending->process_id);
+    CloseHandle(ending->process);
+    delete ending;
+}
+
+static void reach_uwp_end_closed_process(DWORD process_id)
+{
+    if (process_id == 0 || reach_uwp_process_is_open(process_id) ||
+        reach_uwp_ending_processes.count(process_id) != 0)
+    {
+        return;
+    }
+    if (reach_uwp_packages == nullptr &&
+        FAILED(reach_uwp_check("package settings",
+                               CoCreateInstance(CLSID_PackageDebugSettings, nullptr, CLSCTX_ALL,
+                                                IID_PPV_ARGS(&reach_uwp_packages)))))
+    {
+        return;
+    }
+    auto *ending = new reach_uwp_ending{};
+    UINT32 length = ARRAYSIZE(ending->package);
+    ending->process_id = process_id;
+    ending->process =
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, process_id);
+    if (ending->process == nullptr ||
+        GetPackageFullName(ending->process, &length, ending->package) != ERROR_SUCCESS ||
+        !TrySubmitThreadpoolCallback(reach_uwp_suspend_on_worker, ending, nullptr))
+    {
+        reach_uwp_log(1, "closed app kept process=%lu error=%lu", process_id, GetLastError());
+        if (ending->process != nullptr)
+        {
+            CloseHandle(ending->process);
+        }
+        delete ending;
+        return;
+    }
+    reach_uwp_ending_processes.insert(process_id);
 }
 
 static int32_t reach_uwp_is_app(HWND window)
@@ -1104,9 +1278,22 @@ static void reach_uwp_destroy_frame(void **frame)
     }
 }
 
+static DWORD reach_uwp_hide_window(HWND window)
+{
+    if (!IsWindow(window))
+    {
+        return 0;
+    }
+    reach_uwp_log(0, "window without frame hidden window=%p", (void *)window);
+    (void)reach_uwp_check("app cloak",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, window, 1));
+    return reach_uwp_process(window);
+}
+
 static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
 {
     reach_uwp_app *app = &entry->second;
+    const DWORD process_id = reach_uwp_hide_window(app->window);
     if (app->removal_hook != nullptr)
     {
         UnhookWinEvent(app->removal_hook);
@@ -1114,6 +1301,7 @@ static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
     reach_uwp_destroy_frame(&app->frame);
     reach_uwp_release(&app->context);
     reach_uwp_apps.erase(entry);
+    reach_uwp_end_closed_process(process_id);
 }
 
 static reach_uwp_app *reach_uwp_find_frame(HWND frame_window)
@@ -1208,10 +1396,22 @@ static int32_t reach_uwp_adopt_frame(void *frame)
     return 1;
 }
 
+static BOOL CALLBACK reach_uwp_find_loose_window(HWND window, LPARAM processes)
+{
+    DWORD cloaked = 0;
+    (void)DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    if (IsWindowVisible(window) && !cloaked && reach_uwp_is_app(window))
+    {
+        reinterpret_cast<std::set<DWORD> *>(processes)->insert(reach_uwp_hide_window(window));
+    }
+    return TRUE;
+}
+
 static void reach_uwp_take_over_frames(void)
 {
     void *list = nullptr;
     UINT count = 0;
+    std::set<DWORD> closed;
     HRESULT result = reach_uwp_call(reach_uwp_frames, REACH_UWP_FRAMES_GET_ALL, &list);
     if (SUCCEEDED(result) && list != nullptr)
     {
@@ -1225,10 +1425,26 @@ static void reach_uwp_take_over_frames(void)
                                                               &REACH_UWP_FRAME, &frame))) &&
             !reach_uwp_adopt_frame(frame))
         {
+            HWND window = nullptr;
+            (void)reach_uwp_call(frame, REACH_UWP_FRAME_GET_PRESENTED, &window);
+            closed.insert(reach_uwp_hide_window(window));
             reach_uwp_destroy_frame(&frame);
         }
     }
     reach_uwp_release(&list);
+
+    (void)EnumWindows(reach_uwp_find_loose_window, reinterpret_cast<LPARAM>(&closed));
+    for (const auto &entry : reach_uwp_apps)
+    {
+        if (!entry.second.shown)
+        {
+            closed.insert(reach_uwp_process(entry.first));
+        }
+    }
+    for (const DWORD process_id : closed)
+    {
+        reach_uwp_end_closed_process(process_id);
+    }
 }
 
 static HRESULT reach_uwp_connect_frames(void)
@@ -1334,7 +1550,7 @@ static void reach_uwp_on_app(UINT32 id, int32_t activated)
         reach_uwp_release(&app->context);
         app->id = id;
         app->context = context;
-        if (!activated || !reach_uwp_opens_own_window(window))
+        if (activated && !reach_uwp_opens_own_window(window))
         {
             reach_uwp_show_again(app);
         }
@@ -1402,8 +1618,11 @@ static void reach_uwp_close(reach_uwp_app *app)
                           reach_uwp_call(reach_uwp_model, REACH_UWP_MODEL_SEND_CONSOLIDATED,
                                          (UINT32)(uintptr_t)app->window, 1));
     reach_uwp_set_visible(app, 0);
+    (void)reach_uwp_check("app closed message",
+                          reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOSED, app->window, 1));
     reach_uwp_activate_next(app->frame_window);
     ShowWindow(app->frame_window, SW_HIDE);
+    reach_uwp_end_closed_process(reach_uwp_process(app->window));
 }
 
 static void reach_uwp_on_frame_command(HWND frame_window, DWORD command)
@@ -1444,6 +1663,10 @@ static void reach_uwp_dispatch(const MSG *message)
     {
         reach_uwp_on_app((UINT32)message->wParam,
                          message->message == REACH_UWP_MESSAGE_APP_ACTIVATED);
+        if (message->message == REACH_UWP_MESSAGE_APP_ACTIVATED)
+        {
+            --reach_uwp_waiting_launches;
+        }
     }
     else if (message->message == REACH_UWP_MESSAGE_WINDOW_SHOW)
     {
@@ -1453,6 +1676,10 @@ static void reach_uwp_dispatch(const MSG *message)
     {
         reach_uwp_on_window_resize(reinterpret_cast<HWND>(message->wParam),
                                    {LOWORD(message->lParam), HIWORD(message->lParam)});
+    }
+    else if (message->message == REACH_UWP_MESSAGE_APP_SUSPENDED)
+    {
+        reach_uwp_on_app_suspended(reinterpret_cast<reach_uwp_ending *>(message->wParam));
     }
     else if (message->message == REACH_UWP_MESSAGE_APP_REMOVED)
     {

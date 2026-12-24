@@ -14,7 +14,7 @@
 
 static const wchar_t *REACH_UWP_HOST_EXECUTABLE = L"reachUwp.exe";
 static const UINT REACH_UWP_HOST_VISIBILITY_EVENT = 0x270;
-static const LPARAM REACH_UWP_HOST_VISIBILITY_EVENT_FLAGS = 0x10;
+static const UINT REACH_UWP_HOST_CLOSED_EVENT = 0x273;
 
 struct reach_uwp_host_process
 {
@@ -64,8 +64,10 @@ static HRESULT reach_uwp_host_run(const reach_shell_access *access, void *contex
         return reach_shell_access_cloak(window, enabled);
     case REACH_UWP_HOST_COMMAND_VISIBILITY:
         return reach_uwp_host_last_error(
-            access->send_event(window, REACH_UWP_HOST_VISIBILITY_EVENT, 0,
-                               enabled | REACH_UWP_HOST_VISIBILITY_EVENT_FLAGS));
+            access->send_event(window, REACH_UWP_HOST_VISIBILITY_EVENT, 0, enabled));
+    case REACH_UWP_HOST_COMMAND_CLOSED:
+        return reach_uwp_host_last_error(
+            access->send_event(window, REACH_UWP_HOST_CLOSED_EVENT, 0, 0));
     case REACH_UWP_HOST_COMMAND_ALLOW_FOREGROUND:
         return reach_uwp_host_last_error(AllowSetForegroundWindow(call->process_id));
     default:
