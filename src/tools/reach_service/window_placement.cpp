@@ -566,7 +566,8 @@ void reach_window_placement_keep_fronts(void)
     ReleaseSRWLockShared(&g_front_lock);
     for (const reach_front_surface &front : fronts)
     {
-        if (IsWindowVisible(front.surface) && IsWindowVisible(front.reference) &&
+        if (reach_placement_is_reach_surface(front.surface) && IsWindowVisible(front.surface) &&
+            IsWindowVisible(front.reference) &&
             !reach_placement_is_above(front.surface, front.reference))
         {
             reach_placement_stack_surface(front.surface, front.reference, 1);
