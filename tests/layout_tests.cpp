@@ -81,7 +81,7 @@ static void test_launcher_border_wraps_stable_content_geometry(void)
     expect_near(narrow_border.envelope_bounds.height,
                 66.0f + REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP +
                     REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
-                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
+                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_LAUNCHER_VISIBLE_RESULTS +
                     REACH_LAUNCHER_FOOTER_HEIGHT_DP + REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
                 0.001f, "launcher reserves one stable maximum-results envelope");
 
@@ -96,7 +96,7 @@ static void test_launcher_border_wraps_stable_content_geometry(void)
     expect_near(wide_border.envelope_bounds.height,
                 70.0f + REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP +
                     REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
-                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_VISIBLE_RESULTS +
+                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_LAUNCHER_VISIBLE_RESULTS +
                     REACH_LAUNCHER_FOOTER_HEIGHT_DP + REACH_LAUNCHER_BOUNCE_HEADROOM_DP,
                 0.001f, "launcher envelope includes arbitrary border thickness");
     expect_near(wide_border.search_text_input.x, narrow_border.search_text_input.x, 0.001f,

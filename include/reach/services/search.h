@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "reach/core/search.h"
 #include "reach/ports/search_provider.h"
 
 #ifdef __cplusplus
@@ -10,7 +11,15 @@ extern "C"
 {
 #endif
 
+#define REACH_SEARCH_MERGE_CAPACITY (REACH_SEARCH_MAX_RESULTS * 2)
+
     typedef struct reach_search_service reach_search_service;
+
+    reach_search_match_tier reach_search_match_name(const uint16_t *name, const uint16_t *query);
+    size_t reach_search_merge_candidates(const uint16_t *query, const reach_search_candidate *names,
+                                         size_t name_count, const reach_search_candidate *files,
+                                         size_t file_count,
+                                         reach_search_candidate out[REACH_SEARCH_MERGE_CAPACITY]);
 
     reach_result reach_search_service_create(reach_search_provider_port provider,
                                              void (*notify_any_thread)(void *user),

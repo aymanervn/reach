@@ -16,7 +16,7 @@ static size_t reach_visible_launcher_result_count(const reach_launcher_model *la
         return 0;
     }
     size_t capacity = launcher->visible_result_capacity > 0 ? launcher->visible_result_capacity
-                                                            : REACH_SEARCH_VISIBLE_RESULTS;
+                                                            : REACH_LAUNCHER_VISIBLE_RESULTS;
     return launcher->result_count < capacity ? launcher->result_count : capacity;
 }
 
@@ -64,7 +64,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
                                out_layout->search_box.height * 0.5f;
     size_t visible_capacity = launcher->visible_result_capacity > 0
                                   ? launcher->visible_result_capacity
-                                  : REACH_SEARCH_VISIBLE_RESULTS;
+                                  : REACH_LAUNCHER_VISIBLE_RESULTS;
     float max_visible_results_dp = REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
                                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)visible_capacity;
     float category_area_dp = REACH_LAUNCHER_CATEGORY_HEIGHT_DP + REACH_LAUNCHER_RESULTS_PADDING_DP;

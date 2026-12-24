@@ -1,5 +1,7 @@
 #include "reach/services/search.h"
 
+#include "search_internal.h"
+
 #include "reach/support/util.h"
 
 #include <condition_variable>

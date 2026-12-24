@@ -1042,7 +1042,7 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
     size_t icon_start = reach_launcher_result_scroll_offset_state(state);
     icon_start = icon_start > icon_overscan_rows ? icon_start - icon_overscan_rows : 0;
     size_t icon_end = reach_launcher_result_scroll_offset_state(state) +
-                      REACH_SEARCH_VISIBLE_RESULTS + icon_overscan_rows;
+                      REACH_LAUNCHER_VISIBLE_RESULTS + icon_overscan_rows;
 
     for (size_t index = icon_start;
          index < icon_end && index < state->model.result_count && index < REACH_SEARCH_MAX_RESULTS;

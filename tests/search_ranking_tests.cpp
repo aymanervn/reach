@@ -1,7 +1,8 @@
 #include "reach/support/util.h"
 #include "../src/adapters/windows/search_file_rules_win32.h"
 #include "../src/adapters/windows/search_tools_win32.h"
-#include "reach/support/search_types.h"
+#include "../src/services/search_internal.h"
+#include "reach/core/search.h"
 
 #include <stdio.h>
 
@@ -72,8 +73,8 @@ static void expect_order(const char *query_text, const char *const *paths, size_
         reach_windows_search_describe_file(&candidates[index]);
     }
 
-    uint16_t query[REACH_SEARCH_QUERY_CAPACITY] = {};
-    reach_copy_ascii_to_utf16(query, REACH_SEARCH_QUERY_CAPACITY, query_text);
+    uint16_t query[REACH_MAX_SEARCH_CHARS + 1] = {};
+    reach_copy_ascii_to_utf16(query, REACH_MAX_SEARCH_CHARS + 1, query_text);
     size_t count =
         reach_search_rank_candidates(query, candidates, path_count, REACH_SEARCH_MAX_RESULTS);
 

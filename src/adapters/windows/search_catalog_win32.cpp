@@ -2,8 +2,7 @@
 #include "search_file_rules_win32.h"
 #include "search_tools_win32.h"
 
-#include "reach/support/search_catalog.h"
-#include "reach/support/search_types.h"
+#include "reach/core/search.h"
 #include "reach/support/util.h"
 
 #include <windows.h>

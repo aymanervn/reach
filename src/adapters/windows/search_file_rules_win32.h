@@ -1,8 +1,7 @@
 #ifndef REACH_SEARCH_FILE_RULES_WIN32_H
 #define REACH_SEARCH_FILE_RULES_WIN32_H
 
-#include "reach/support/search_catalog.h"
-#include "reach/support/search_types.h"
+#include "reach/core/search.h"
 
 typedef enum reach_windows_launch_class
 {

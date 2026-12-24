@@ -4,8 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "reach/support/search_catalog.h"
-#include "reach/support/search_types.h"
+#include "reach/core/search.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus

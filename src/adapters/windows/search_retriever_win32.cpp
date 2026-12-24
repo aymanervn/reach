@@ -1,7 +1,7 @@
 #include "windows_adapters_internal.h"
 #include "search_file_rules_win32.h"
 
-#include "reach/support/search_types.h"
+#include "reach/core/search.h"
 #include "reach/support/util.h"
 
 #include "retriever.h"

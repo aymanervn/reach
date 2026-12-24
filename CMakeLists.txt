@@ -97,8 +97,6 @@ add_library(reach_support STATIC
     src/support/motion.cpp
     src/support/motion_clock.cpp
     src/support/workload.cpp
-    src/support/search_ranking.cpp
-    src/support/search_catalog.cpp
 )
 
 reach_configure_common(reach_support)
@@ -137,6 +135,7 @@ add_library(reach_services STATIC
     src/services/recycle_bin.cpp
     src/services/screen_capture.cpp
     src/services/search.cpp
+    src/services/search_ranking.cpp
     src/services/clock.cpp
     src/services/input_language.cpp
     src/services/installed_apps.cpp
@@ -172,6 +171,7 @@ add_library(reach_core STATIC
     src/core/render_commands.c
     src/core/render_stretch.c
     src/core/snap_layout.cpp
+    src/core/search.c
     src/core/startup_apps.c
     src/core/theme.c
     src/core/wifi.c
@@ -1300,7 +1300,7 @@ target_compile_features(reach_search_ranking_tests PRIVATE
     cxx_std_17
 )
 target_link_libraries(reach_search_ranking_tests PRIVATE
-    reach_support
+    reach_services
 )
 
 add_executable(reach_dock_model_tests

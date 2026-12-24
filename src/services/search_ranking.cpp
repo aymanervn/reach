@@ -1,45 +1,25 @@
-#include "reach/support/search_types.h"
+#include "search_internal.h"
 
+#include "reach/services/search.h"
 #include "reach/support/util.h"
+
+#define REACH_SEARCH_ALIAS_TERM_CAPACITY 96
+
+typedef struct reach_search_rank_key
+{
+    int32_t named;
+    int32_t pinned;
+    int32_t launchable;
+    int32_t match_tier;
+    int32_t display_match;
+    int32_t stem_length;
+    int32_t launch_rank;
+    int32_t location;
+} reach_search_rank_key;
 
 static int32_t reach_search_char_equal_ci(uint16_t a, uint16_t b)
 {
     return reach_ascii_lower(a) == reach_ascii_lower(b);
-}
-
-const uint16_t *reach_search_file_name(const uint16_t *path)
-{
-    const uint16_t *name = path;
-    if (path == nullptr)
-    {
-        return nullptr;
-    }
-    for (const uint16_t *scan = path; *scan != 0; ++scan)
-    {
-        if (*scan == '\\' || *scan == '/')
-        {
-            name = scan + 1;
-        }
-    }
-    return name;
-}
-
-const uint16_t *reach_search_extension(const uint16_t *path)
-{
-    const uint16_t *name = reach_search_file_name(path);
-    const uint16_t *extension = nullptr;
-    if (name == nullptr)
-    {
-        return nullptr;
-    }
-    for (const uint16_t *scan = name; *scan != 0; ++scan)
-    {
-        if (*scan == '.')
-        {
-            extension = scan;
-        }
-    }
-    return extension;
 }
 
 size_t reach_search_match_stem_length(const uint16_t *name)
@@ -54,24 +34,6 @@ size_t reach_search_match_stem_length(const uint16_t *name)
         ++length;
     }
     return length;
-}
-
-int32_t reach_search_extension_is(const uint16_t *extension, const char *expected)
-{
-    if (extension == nullptr || expected == nullptr)
-    {
-        return 0;
-    }
-    size_t index = 0;
-    while (extension[index] != 0 && expected[index] != 0)
-    {
-        if (!reach_search_char_equal_ci(extension[index], (uint16_t)expected[index]))
-        {
-            return 0;
-        }
-        ++index;
-    }
-    return extension[index] == 0 && expected[index] == 0;
 }
 
 static int32_t reach_search_equals_ci(const uint16_t *text, const uint16_t *query)
@@ -195,88 +157,9 @@ reach_search_match_tier reach_search_match_name(const uint16_t *name, const uint
     return REACH_SEARCH_MATCH_NONE;
 }
 
-static int32_t reach_search_extension_in(const uint16_t *extension, const char *const *values,
-                                         size_t count)
-{
-    for (size_t index = 0; index < count; ++index)
-    {
-        if (reach_search_extension_is(extension, values[index]))
-        {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-reach_search_result_kind reach_search_kind_from_extension(const uint16_t *path)
-{
-    static const char *const photo_extensions[] = {".png", ".jpg", ".jpeg", ".webp",
-                                                   ".gif", ".bmp", ".tif",  ".tiff"};
-    static const char *const video_extensions[] = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv"};
-    static const char *const music_extensions[] = {".mp3", ".wav", ".flac", ".aac",
-                                                   ".ogg", ".m4a", ".wma"};
-    static const char *const document_extensions[] = {".pdf", ".doc",  ".docx", ".xls", ".xlsx",
-                                                      ".ppt", ".pptx", ".txt",  ".rtf", ".md"};
-
-    const uint16_t *extension = reach_search_extension(path);
-    if (reach_search_extension_in(extension, photo_extensions,
-                                  sizeof(photo_extensions) / sizeof(photo_extensions[0])))
-    {
-        return REACH_SEARCH_RESULT_PHOTO;
-    }
-    if (reach_search_extension_in(extension, video_extensions,
-                                  sizeof(video_extensions) / sizeof(video_extensions[0])))
-    {
-        return REACH_SEARCH_RESULT_VIDEO;
-    }
-    if (reach_search_extension_in(extension, music_extensions,
-                                  sizeof(music_extensions) / sizeof(music_extensions[0])))
-    {
-        return REACH_SEARCH_RESULT_MUSIC;
-    }
-    if (reach_search_extension_in(extension, document_extensions,
-                                  sizeof(document_extensions) / sizeof(document_extensions[0])))
-    {
-        return REACH_SEARCH_RESULT_DOCUMENT;
-    }
-    return REACH_SEARCH_RESULT_FILE;
-}
-
-reach_search_category reach_search_candidate_category(const reach_search_candidate *candidate)
-{
-    REACH_ASSERT(candidate != nullptr);
-    if (candidate->source == REACH_SEARCH_SOURCE_NAME)
-    {
-        return REACH_SEARCH_CATEGORY_APPS;
-    }
-    switch (candidate->kind)
-    {
-    case REACH_SEARCH_RESULT_APP:
-        return REACH_SEARCH_CATEGORY_EXECUTABLES;
-    case REACH_SEARCH_RESULT_DOCUMENT:
-        return REACH_SEARCH_CATEGORY_DOCUMENTS;
-    case REACH_SEARCH_RESULT_PHOTO:
-        return REACH_SEARCH_CATEGORY_IMAGES;
-    case REACH_SEARCH_RESULT_VIDEO:
-        return REACH_SEARCH_CATEGORY_VIDEOS;
-    case REACH_SEARCH_RESULT_MUSIC:
-        return REACH_SEARCH_CATEGORY_MUSIC;
-    case REACH_SEARCH_RESULT_FOLDER:
-    case REACH_SEARCH_RESULT_FILE:
-    default:
-        return REACH_SEARCH_CATEGORY_FILES;
-    }
-}
-
-int32_t reach_search_category_includes(reach_search_category category,
-                                       const reach_search_candidate *candidate)
-{
-    return category == REACH_SEARCH_CATEGORY_ALL ||
-           reach_search_candidate_category(candidate) == category;
-}
-
-void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,
-                                 reach_search_rank_key *out_key)
+static void reach_search_build_rank_key(const uint16_t *query,
+                                        const reach_search_candidate *candidate,
+                                        reach_search_rank_key *out_key)
 {
     if (out_key == nullptr)
     {
@@ -321,14 +204,8 @@ void reach_search_build_rank_key(const uint16_t *query, const reach_search_candi
     }
 }
 
-int32_t reach_search_candidate_suggestable(const reach_search_candidate *candidate)
-{
-    return candidate != nullptr && candidate->source == REACH_SEARCH_SOURCE_NAME &&
-           candidate->match_tier >= REACH_SEARCH_MATCH_WORD_PREFIX;
-}
-
-int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
-                                       const reach_search_rank_key *b)
+static int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
+                                              const reach_search_rank_key *b)
 {
     if (a == nullptr || b == nullptr)
     {
@@ -485,4 +362,126 @@ size_t reach_search_merge_candidates(const uint16_t *query, const reach_search_c
         }
     }
     return reach_search_rank_candidates(query, out, count, REACH_SEARCH_MERGE_CAPACITY);
+}
+
+static size_t reach_search_alias_copy_term(const char *term, size_t length, uint16_t *out_term,
+                                           size_t capacity)
+{
+    size_t index = 0;
+    while (index < length && index + 1 < capacity)
+    {
+        out_term[index] = (uint16_t)(unsigned char)term[index];
+        ++index;
+    }
+    out_term[index] = 0;
+    return index;
+}
+
+reach_search_match_tier reach_search_alias_match(const reach_search_alias_entry *entry,
+                                                 const uint16_t *query)
+{
+    if (entry == nullptr || query == nullptr || query[0] == 0)
+    {
+        return REACH_SEARCH_MATCH_NONE;
+    }
+
+    reach_search_match_tier best = REACH_SEARCH_MATCH_NONE;
+    uint16_t term[REACH_SEARCH_ALIAS_TERM_CAPACITY] = {};
+
+    if (entry->display != nullptr)
+    {
+        size_t length = 0;
+        while (entry->display[length] != 0)
+        {
+            ++length;
+        }
+        reach_search_alias_copy_term(entry->display, length, term,
+                                     REACH_SEARCH_ALIAS_TERM_CAPACITY);
+        best = reach_search_match_name(term, query);
+    }
+
+    if (entry->aliases == nullptr)
+    {
+        return best;
+    }
+
+    const char *cursor = entry->aliases;
+    while (*cursor != 0)
+    {
+        const char *start = cursor;
+        while (*cursor != 0 && *cursor != '|')
+        {
+            ++cursor;
+        }
+        reach_search_alias_copy_term(start, (size_t)(cursor - start), term,
+                                     REACH_SEARCH_ALIAS_TERM_CAPACITY);
+        reach_search_match_tier tier = reach_search_match_name(term, query);
+        if (tier > best)
+        {
+            best = tier;
+        }
+        if (*cursor == '|')
+        {
+            ++cursor;
+        }
+    }
+
+    return best;
+}
+
+static int32_t reach_search_name_removes_app(const uint16_t *name)
+{
+    static const uint16_t uninstall[] = {'u', 'n', 'i', 'n', 's', 't', 'a', 'l', 'l', 0};
+    reach_search_match_tier tier = reach_search_match_name(name, uninstall);
+    return tier == REACH_SEARCH_MATCH_EXACT || tier == REACH_SEARCH_MATCH_PREFIX;
+}
+
+int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint16_t *query,
+                                reach_search_candidate *out_candidate)
+{
+    if (entry == nullptr || query == nullptr || out_candidate == nullptr)
+    {
+        return 0;
+    }
+
+    reach_search_match_tier tier = reach_search_match_name(entry->name, query);
+    int32_t matched_alias = 0;
+    if (entry->alias != nullptr)
+    {
+        reach_search_match_tier alias_tier = reach_search_alias_match(entry->alias, query);
+        if (alias_tier > tier)
+        {
+            tier = alias_tier;
+            matched_alias = 1;
+        }
+    }
+    if (tier == REACH_SEARCH_MATCH_NONE)
+    {
+        return 0;
+    }
+
+    int32_t suggestable =
+        entry->kind != REACH_SEARCH_NAME_SYSTEM_FILE && !reach_search_name_removes_app(entry->name);
+    *out_candidate = {};
+    reach_copy_utf16(out_candidate->name, REACH_SEARCH_RESULT_NAME_CAPACITY, entry->name);
+    reach_copy_utf16(out_candidate->path, REACH_SEARCH_RESULT_PATH_CAPACITY, entry->path);
+    reach_copy_utf16(out_candidate->arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
+                     entry->arguments);
+    reach_copy_utf16(out_candidate->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                     entry->app_user_model_id);
+    reach_copy_utf16(out_candidate->icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY,
+                     entry->icon_ref[0] != 0 ? entry->icon_ref : entry->path);
+    reach_copy_utf16(out_candidate->publisher, REACH_SEARCH_RESULT_NAME_CAPACITY, entry->publisher);
+    out_candidate->kind = entry->result_kind;
+    out_candidate->source =
+        suggestable ? REACH_SEARCH_SOURCE_NAME : REACH_SEARCH_SOURCE_SYSTEM_FILE;
+    out_candidate->match_tier = (int32_t)tier;
+    out_candidate->matched_alias = matched_alias;
+    out_candidate->can_elevate = entry->can_elevate;
+    out_candidate->packaged = entry->packaged;
+    out_candidate->system_app = entry->system_app;
+    out_candidate->launch_rank = entry->launch_rank;
+    out_candidate->location = entry->location;
+    out_candidate->pinned = suggestable && tier == REACH_SEARCH_MATCH_EXACT ? 1 : 0;
+    return 1;
 }

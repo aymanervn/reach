@@ -20,7 +20,7 @@
 #include "reach/services/search.h"
 #include "reach/services/window_layout.h"
 #include "reach/core/geometry.h"
-#include "reach/support/search_types.h"
+#include "reach/core/search.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -423,9 +423,9 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     {
         visible_capacity = 1;
     }
-    if (visible_capacity > REACH_SEARCH_VISIBLE_RESULTS)
+    if (visible_capacity > REACH_LAUNCHER_VISIBLE_RESULTS)
     {
-        visible_capacity = REACH_SEARCH_VISIBLE_RESULTS;
+        visible_capacity = REACH_LAUNCHER_VISIBLE_RESULTS;
     }
     launcher->state.model.visible_result_capacity = visible_capacity;
 
@@ -459,7 +459,7 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     reach_scroll_view_config scroll = launcher->state.scroll.config;
     scroll.unit = scale;
     scroll.step = 1.0f;
-    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_SCROLL_STEP;
+    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_LAUNCHER_SCROLL_STEP;
     scroll.minimum_thumb = 22.0f * scale;
     scroll.max_travel =
         REACH_LAUNCHER_ROW_HEIGHT_DP *
@@ -530,7 +530,7 @@ static float reach_launcher_viewport_height_dp(const reach_launcher_state *state
         return 0.0f;
     size_t capacity = state->model.visible_result_capacity > 0
                           ? state->model.visible_result_capacity
-                          : REACH_SEARCH_VISIBLE_RESULTS;
+                          : REACH_LAUNCHER_VISIBLE_RESULTS;
     float max_dp = REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP * 3.0f +
                    REACH_LAUNCHER_ROW_HEIGHT_DP * (float)capacity;
     float content_dp = state->model.content_height_dp;
@@ -637,7 +637,7 @@ void reach_launcher_state_init(reach_launcher_state *state)
     reach_scroll_view_config scroll = {};
     scroll.unit = 1.0f;
     scroll.step = 1.0f;
-    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_SEARCH_SCROLL_STEP;
+    scroll.wheel_delta = REACH_LAUNCHER_ROW_HEIGHT_DP * (float)REACH_LAUNCHER_SCROLL_STEP;
     reach_scroll_view_init(&state->scroll, &scroll);
     reach_pressable_init(&state->pressable);
     reach_text_edit_init(&state->launcher_text_edit, REACH_MAX_SEARCH_CHARS);
