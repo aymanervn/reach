@@ -56,8 +56,7 @@ static reach_point_f32 reach_window_snap_picker_cell(const reach_monitor_info *m
 
 static float reach_window_snap_picker_inset(float scale)
 {
-    return reach_theme_border_thickness(reach_theme_default(), scale) +
-           roundf(REACH_WINDOW_SNAP_PICKER_PADDING * scale);
+    return reach_border_thickness(scale) + roundf(REACH_WINDOW_SNAP_PICKER_PADDING * scale);
 }
 
 static reach_rect_f32 reach_window_snap_picker_spot_rect(const reach_snap_layout *layout,
@@ -394,10 +393,10 @@ reach_window_snap_picker_append_render_commands(reach_window_snap *snap,
     const reach_window_snap_picker *picker = &snap->picker;
     const reach_theme *theme = ctx->theme;
     const float scale = picker->scale;
-    const float border = reach_theme_border_thickness(theme, scale);
-    const float outer = theme->radius_large * scale;
-    const float radius = reach_nested_radius(outer, reach_window_snap_picker_inset(scale),
-                                             theme->radius_min * scale);
+    const float border = reach_border_thickness(scale);
+    const float outer = REACH_RADIUS_LARGE * scale;
+    const float radius =
+        reach_nested_radius(outer, reach_window_snap_picker_inset(scale), REACH_RADIUS_MIN * scale);
     reach_render_command_buffer_clear(out);
 
     reach_result result = reach_ui_motion_background_render(

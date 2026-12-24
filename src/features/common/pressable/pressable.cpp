@@ -28,8 +28,7 @@ static int32_t reach_pressable_feedback_animate(reach_pressable *pressable, int3
     }
     reach_motion_animate_spec_to_at(
         feedback->motion, pressed ? feedback->pressed_value : 0.0f,
-        reach_theme_motion_preset(nullptr, pressed ? REACH_MOTION_PRESET_PRESS
-                                                   : REACH_MOTION_PRESET_RELEASE),
+        reach_motion_preset_spec(pressed ? REACH_MOTION_PRESET_PRESS : REACH_MOTION_PRESET_RELEASE),
         reach_motion_now_seconds());
     return 1;
 }

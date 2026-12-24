@@ -167,6 +167,7 @@ add_library(reach_core STATIC
     src/core/bluetooth.c
     src/core/clipboard.c
     src/core/frame_clock.c
+    src/core/motion_presets.c
     src/core/render_commands.c
     src/core/render_stretch.c
     src/core/snap_layout.cpp

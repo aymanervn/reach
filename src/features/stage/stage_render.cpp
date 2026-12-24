@@ -201,9 +201,9 @@ static reach_result reach_stage_round_clip(reach_render_group *group,
     return reach_render_group_round_clip(
         group, {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height}, group->bounds.width,
         group->bounds.height,
-        reach_nested_radius(ctx->theme->radius_small,
+        reach_nested_radius(REACH_RADIUS_SMALL,
                             REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET,
-                            ctx->theme->radius_min) *
+                            REACH_RADIUS_MIN) *
             ctx->dpi_scale);
 }
 
@@ -275,9 +275,9 @@ static reach_result reach_stage_push_name_pill(reach_stage *stage,
     shape.rect = {0.0f, 0.0f, pill_width, pill_height};
     shape.radius = 14.0f * scale;
     shape.glass = theme->glass;
-    result = reach_render_push_bordered_background(
-        commands, &shape, theme->surface.base, theme->border,
-        reach_theme_border_thickness(theme, scale), &theme->shadow, scale);
+    result =
+        reach_render_push_bordered_background(commands, &shape, theme->surface.base, theme->border,
+                                              reach_border_thickness(scale), &theme->shadow, scale);
 
     float left_inset = 12.0f * scale;
     float close_size = 20.0f * scale;
@@ -494,8 +494,7 @@ static float reach_stage_hover_pill_radius(const reach_stage *stage,
     float width = 0.0f, height = 0.0f, unused = 0.0f;
     (void)reach_motion_range(&stage->hover_pill.rect.width, &width, &unused);
     (void)reach_motion_range(&stage->hover_pill.rect.height, &height, &unused);
-    return fminf(ctx->theme->radius_small * ctx->dpi_scale,
-                 fmaxf(0.0f, fminf(width, height) * 0.5f));
+    return fminf(REACH_RADIUS_SMALL * ctx->dpi_scale, fmaxf(0.0f, fminf(width, height) * 0.5f));
 }
 
 static reach_result reach_stage_push_compositor_hover_pill(reach_stage *stage,
@@ -921,7 +920,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             reach_render_command shape = {};
             shape.type = REACH_RENDER_COMMAND_RECT;
             shape.rect = {shadow_pad.left, shadow_pad.top, card_local.width, card_local.height};
-            shape.radius = fminf(theme->radius_small * scale, card_local.height * 0.5f);
+            shape.radius = fminf(REACH_RADIUS_SMALL * scale, card_local.height * 0.5f);
             reach_render_group fill_group = {};
             fill_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER_FILL,
                                                  stage->workspace_ids[index]);
@@ -1061,7 +1060,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
             reach_motion highlight =
                 reach_stage_presented_motion(stage, &stage->workspace_add_highlight, now);
             const float add_radius =
-                fminf(collapsed_local.width * 0.5f, theme->radius_small * scale);
+                fminf(collapsed_local.width * 0.5f, REACH_RADIUS_SMALL * scale);
             result = reach_ui_motion_background_render(
                 commands, &add, add_radius, 0.0f, theme->fill.secondary, theme->fill.secondary,
                 nullptr, scale, reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_ADD, 0),
@@ -1172,11 +1171,11 @@ static reach_result reach_stage_push_dragged_tile(reach_stage *stage,
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = local;
-    shape.radius = fminf(theme->radius_small * scale, local.height * 0.5f);
+    shape.radius = fminf(REACH_RADIUS_SMALL * scale, local.height * 0.5f);
     shape.glass = theme->glass;
-    result = reach_render_push_bordered_background(
-        commands, &shape, theme->surface.item, theme->border,
-        reach_theme_border_thickness(theme, scale), &theme->shadow, scale);
+    result =
+        reach_render_push_bordered_background(commands, &shape, theme->surface.item, theme->border,
+                                              reach_border_thickness(scale), &theme->shadow, scale);
     const int32_t has_thumbnail =
         tile->window != 0 && tile->source_rect.width > 0.0f && tile->source_rect.height > 0.0f;
     if (result == REACH_OK && !has_thumbnail && tile->icon_id != 0)

@@ -58,8 +58,8 @@ static void render_nav_selection_indicator(const reach_settings_render_input *in
     {
         return;
     }
-    reach_settings_push_rect(commands, indicator,
-                             reach_settings_scale(input, input->theme->radius_small), color);
+    reach_settings_push_rect(commands, indicator, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             color);
     reach_render_command_buffer_end_group(commands);
 }
 
@@ -110,7 +110,7 @@ static void render_account_page(const reach_settings_render_input *input,
     reach_color accent = input->theme->accent.text;
 
     reach_settings_push_rect(commands, layout->account_card,
-                             reach_settings_scale(input, input->theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
 
     const reach_rect_f32 avatar = layout->account_avatar;
@@ -155,10 +155,10 @@ static void render_account_page(const reach_settings_render_input *input,
                                    &badge_style, 1.0f);
 
     reach_settings_push_rect(commands, layout->account_password_card,
-                             reach_settings_scale(input, input->theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
     reach_settings_push_rect(commands, layout->account_password_icon,
-                             reach_settings_scale(input, input->theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
     reach_settings_push_icon(commands, layout->account_password_icon, input->theme->text.secondary,
                              REACH_VECTOR_ICON_LOCK, 0.22f);
@@ -247,10 +247,10 @@ static void render_power_page(const reach_settings_render_input *input,
         const reach_settings_power_row_style *style = &styles[timer];
         const reach_color accent = input->theme->accent.text;
         reach_settings_push_rect(commands, layout->power_cards[timer],
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.card);
         reach_settings_push_rect(commands, layout->power_icon_boxes[timer],
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.well);
         reach_settings_push_icon(commands, layout->power_icon_boxes[timer],
                                  input->theme->text.secondary, (reach_vector_icon_id)style->icon_id,
@@ -403,7 +403,7 @@ static void render_theme_toggle_card(const reach_settings_render_input *input,
                                      const reach_ui_toggle_style *toggle_style,
                                      const theme_toggle_card *card)
 {
-    float radius = reach_settings_scale(input, input->theme->radius_small);
+    float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     reach_settings_push_rect(commands, card->card, radius, input->theme->surface.card);
     if (card->icon.width > 0.0f && card->icon.height > 0.0f)
     {
@@ -439,7 +439,7 @@ static void render_card_header(const reach_settings_render_input *input,
                                reach_rect_f32 title, reach_rect_f32 subtitle,
                                const uint16_t *title_text, const uint16_t *subtitle_text)
 {
-    float radius = reach_settings_scale(input, input->theme->radius_small);
+    float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     reach_settings_push_rect(commands, card, radius, input->theme->surface.card);
     if (icon.width > 0.0f && icon.height > 0.0f)
     {
@@ -548,7 +548,7 @@ static void render_slider_card(const reach_settings_render_input *input,
                                int32_t percent)
 {
     const reach_theme *theme = input->theme;
-    float radius = reach_settings_scale(input, theme->radius_small);
+    float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     reach_settings_push_rect(commands, slider->card, radius, theme->surface.card);
     reach_settings_push_text(
         commands, slider->title, title, reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
@@ -700,15 +700,14 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
         size_t app_index = layout->top_bar_now_playing_picker_indices[row_index];
         const reach_installed_app *entry = &model->installed_apps.entries[app_index];
         reach_rect_f32 row = layout->top_bar_now_playing_picker_rows[row_index];
-        reach_settings_push_rect(commands, row,
-                                 reach_settings_scale(input, input->theme->radius_small),
+        reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.card);
 
         float icon_size = reach_settings_scale(input, 36.0f);
         reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 14.0f),
                                    row.y + (row.height - icon_size) * 0.5f, icon_size, icon_size};
         reach_settings_push_rect(commands, icon_box,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.well);
         if (model->installed_app_icons[app_index] != 0)
         {
@@ -898,7 +897,7 @@ static void render_theme_page(const reach_settings_render_input *input,
                               REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE};
     render_theme_toggle_card(input, commands, &toggle_style, &push);
     {
-        const float card_radius = reach_settings_scale(input, input->theme->radius_small);
+        const float card_radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
         reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,
                                  input->theme->surface.card);
         reach_settings_push_text(
@@ -1054,8 +1053,7 @@ static void render_startup_apps_page(const reach_settings_render_input *input,
         const reach_startup_app_entry *entry = &model->startup_apps.entries[index];
         const reach_rect_f32 row = layout->startup_rows[index];
 
-        reach_settings_push_rect(commands, row,
-                                 reach_settings_scale(input, input->theme->radius_small),
+        reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.card);
 
         float icon_box_size = reach_settings_scale(input, 36.0f);
@@ -1063,7 +1061,7 @@ static void render_startup_apps_page(const reach_settings_render_input *input,
                                    row.y + (row.height - icon_box_size) * 0.5f, icon_box_size,
                                    icon_box_size};
         reach_settings_push_rect(commands, icon_box,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.well);
         if (model->startup_icons[index] != 0)
         {
@@ -1185,15 +1183,14 @@ static void render_installed_apps_page(const reach_settings_render_input *input,
     {
         const reach_installed_app *entry = &model->installed_apps.entries[index];
         reach_rect_f32 row = layout->installed_app_rows[index];
-        reach_settings_push_rect(commands, row,
-                                 reach_settings_scale(input, input->theme->radius_small),
+        reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.card);
 
         float icon_size = reach_settings_scale(input, 36.0f);
         reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 14.0f),
                                    row.y + (row.height - icon_size) * 0.5f, icon_size, icon_size};
         reach_settings_push_rect(commands, icon_box,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.well);
         if (model->installed_app_icons[index] != 0)
         {
@@ -1293,15 +1290,14 @@ static void render_reach_section(const reach_settings_render_input *input,
                              input->theme->text.secondary, 1);
 
     const reach_rect_f32 row = layout->reach_update_row;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
 
     reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 12.0f),
                                row.y + (row.height - reach_settings_scale(input, 34.0f)) * 0.5f,
                                reach_settings_scale(input, 34.0f),
                                reach_settings_scale(input, 34.0f)};
-    reach_settings_push_rect(commands, icon_box,
-                             reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
     reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
                              REACH_VECTOR_ICON_RESTART, 0.22f);
@@ -1369,15 +1365,14 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
     const reach_settings_layout *layout = input->layout;
 
     const reach_rect_f32 row = layout->diagnostics_row;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
 
     reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 12.0f),
                                row.y + (row.height - reach_settings_scale(input, 34.0f)) * 0.5f,
                                reach_settings_scale(input, 34.0f),
                                reach_settings_scale(input, 34.0f)};
-    reach_settings_push_rect(commands, icon_box,
-                             reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
     reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
                              REACH_VECTOR_ICON_QUESTION, 0.22f);
@@ -1514,8 +1509,8 @@ static void render_update_page(const reach_settings_render_input *input,
         const reach_rect_f32 row = layout->update_rows[index];
         const reach_rect_f32 checkbox = layout->update_checkboxes[index];
         reach_color row_color = input->theme->surface.card;
-        reach_settings_push_rect(
-            commands, row, reach_settings_scale(input, input->theme->radius_small), row_color);
+        reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                                 row_color);
         if (update->state == REACH_WINDOWS_UPDATE_INSTALLED_REBOOT_REQUIRED)
             reach_settings_push_icon(commands, checkbox, input->theme->status.success,
                                      REACH_VECTOR_ICON_CHECK, 0.06f);
@@ -1571,7 +1566,7 @@ static void render_widgets_page(const reach_settings_render_input *input,
     const reach_ui_toggle_style style = {theme->text.tertiary, theme->accent.fill, theme->on_color};
     const bool reset_hover = input->model->hovered_button == REACH_SETTINGS_HIT_WIDGET_RESET;
     reach_settings_push_rect(commands, layout->widget_reset,
-                             reach_settings_scale(input, theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              reset_hover ? theme->accent.tint : theme->surface.well);
     reach_settings_push_text(commands, layout->widget_reset, (const uint16_t *)u"Reset positions",
                              reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
@@ -1593,7 +1588,7 @@ static void render_widgets_page(const reach_settings_render_input *input,
             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_SEMIBOLD,
             input->text_alignment_leading, theme->text.secondary, 1);
         reach_settings_push_rect(commands, layout->widget_section_cards[section],
-                                 reach_settings_scale(input, theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  theme->surface.card);
     }
     const float divider = reach_line_thickness(reach_settings_scale(input, 1.0f));
@@ -1650,17 +1645,16 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         return REACH_INVALID_ARGUMENT;
     reach_render_command_buffer_clear(commands);
     float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
-    float border_thickness = reach_theme_border_thickness(input->theme, scale);
+    float border_thickness = reach_border_thickness(scale);
     reach_render_command background = {};
     background.type = REACH_RENDER_COMMAND_RECT;
     background.rect = input->layout->bounds;
-    background.radius = reach_settings_scale(input, input->theme->radius_large);
+    background.radius = reach_settings_scale(input, REACH_RADIUS_LARGE);
     (void)reach_render_push_bordered_background(
         commands, &background, input->theme->settings_background, input->theme->border,
         border_thickness, nullptr, scale);
 
-    reach_rect_f32 content_bounds =
-        reach_theme_border_content_rect(input->theme, scale, input->layout->bounds);
+    reach_rect_f32 content_bounds = reach_border_content_rect(scale, input->layout->bounds);
     reach_rect_f32 nav = input->layout->nav;
     nav.x = content_bounds.x;
     nav.y = content_bounds.y;
@@ -1670,7 +1664,7 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
     {
         nav.width = 0.0f;
     }
-    float nav_radius = reach_settings_scale(input, input->theme->radius_large) - border_thickness;
+    float nav_radius = reach_settings_scale(input, REACH_RADIUS_LARGE) - border_thickness;
     if (nav_radius < 0.0f)
     {
         nav_radius = 0.0f;
@@ -1701,7 +1695,7 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         const reach_settings_nav_item *item = &items[index];
         const int32_t selected = item->page == input->model->selected_page;
         reach_settings_push_rect(commands, item_layout->icon_background,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  selected ? input->theme->accent.tint : input->theme->surface.well);
         reach_settings_push_icon(commands, item_layout->icon,
                                  selected ? input->theme->accent.text

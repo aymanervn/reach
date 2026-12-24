@@ -36,11 +36,11 @@ static void reach_keyed_rows_fade_to(const reach_theme *theme, reach_motion *mot
     float target = visible ? 1.0f : 0.0f;
     if (motion->generation != 0 && motion->to == target)
         return;
-    reach_motion_animate_spec_to_at(
-        motion, target,
-        reach_theme_motion_preset(theme, visible ? REACH_MOTION_PRESET_FADE_IN
-                                                 : REACH_MOTION_PRESET_FADE_OUT),
-        now_seconds);
+    reach_motion_animate_spec_to_at(motion, target,
+                                    reach_motion_preset_spec(visible
+                                                                 ? REACH_MOTION_PRESET_FADE_IN
+                                                                 : REACH_MOTION_PRESET_FADE_OUT),
+                                    now_seconds);
 }
 
 static size_t reach_keyed_rows_allocate(const reach_keyed_row *rows, size_t capacity,
@@ -67,7 +67,7 @@ size_t reach_keyed_rows_sync(reach_keyed_row *rows, size_t capacity,
     REACH_ASSERT(count == 0 || input->targets != nullptr);
     for (size_t index = 0; index < count; ++index)
         REACH_ASSERT(isfinite(input->targets[index]));
-    reach_motion_spec smooth = reach_theme_motion_preset(input->theme, REACH_MOTION_PRESET_SMOOTH);
+    reach_motion_spec smooth = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     size_t slots[REACH_KEYED_ROWS_MAX_CAPACITY] = {};
     bool claimed[REACH_KEYED_ROWS_MAX_CAPACITY] = {};
     size_t change_count = 0;

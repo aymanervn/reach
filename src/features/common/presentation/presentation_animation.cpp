@@ -2,19 +2,21 @@
 
 #include <math.h>
 
+static const float REACH_POPUP_RISE_DISTANCE = 10.0f;
+static const float REACH_POPUP_RISE_SCALE = 0.97f;
+
 static void reach_feature_transition_apply_theme(reach_feature_transition *transition,
                                                  const reach_theme *theme)
 {
     const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
-    transition->fade_in =
-        reach_theme_motion_preset(actual, transition->rises ? REACH_MOTION_PRESET_POPUP_FADE_IN
-                                                            : REACH_MOTION_PRESET_CARD_FADE_IN);
-    transition->fade_out = reach_theme_motion_preset(actual, REACH_MOTION_PRESET_CARD_FADE_OUT);
-    transition->rise_in = reach_theme_motion_preset(actual, REACH_MOTION_PRESET_POPUP_RISE);
+    transition->fade_in = reach_motion_preset_spec(
+        transition->rises ? REACH_MOTION_PRESET_POPUP_FADE_IN : REACH_MOTION_PRESET_CARD_FADE_IN);
+    transition->fade_out = reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT);
+    transition->rise_in = reach_motion_preset_spec(REACH_MOTION_PRESET_POPUP_RISE);
     if (!transition->has_rise_override)
     {
-        transition->rise_distance = actual->popup_rise_distance;
-        transition->rise_scale = actual->popup_rise_scale;
+        transition->rise_distance = REACH_POPUP_RISE_DISTANCE;
+        transition->rise_scale = REACH_POPUP_RISE_SCALE;
     }
 }
 

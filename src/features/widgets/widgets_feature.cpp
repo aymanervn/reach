@@ -1156,9 +1156,9 @@ int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden,
     if (widgets->desktop_hidden)
         reach_motion_set(&widgets->presence, 0.0f);
     else
-        reach_motion_animate_spec_to_at(
-            &widgets->presence, 1.0f, reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SNAPPY),
-            reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(&widgets->presence, 1.0f,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
+                                        reach_motion_now_seconds());
     return 1;
 }
 
@@ -1267,7 +1267,7 @@ static void reach_widgets_text(reach_render_command_buffer *commands, reach_rect
 static void reach_widgets_card(reach_render_command_buffer *commands, const reach_theme *theme,
                                reach_rect_f32 rect, float radius, float scale, reach_glass glass)
 {
-    float border = reach_theme_border_thickness(theme, scale);
+    float border = reach_border_thickness(scale);
     reach_render_command shape = {};
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = rect;
@@ -1778,8 +1778,8 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
     const auto layout = reach_widgets_media_layout(card, size, media, scale);
     if (media.cover_image_id != 0)
     {
-        const float card_radius = theme->radius_large * scale;
-        const float radius_min = theme->radius_min * scale;
+        const float card_radius = REACH_RADIUS_LARGE * scale;
+        const float radius_min = REACH_RADIUS_MIN * scale;
         reach_render_command cover = {};
         cover.type = REACH_RENDER_COMMAND_ICON;
         cover.rect = layout.cover;
@@ -1790,7 +1790,7 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
         cover.color.a = 1.0f;
         if (layout.cover_fills_top)
         {
-            const auto inner = reach_theme_border_content_rect(theme, scale, card);
+            const auto inner = reach_border_content_rect(scale, card);
             cover.rect = {inner.x, inner.y, inner.width, layout.cover.height - inner.y};
             cover.radius = reach_nested_radius(card_radius, inner.x - card.x, radius_min);
             cover.corner_mask = REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT;
@@ -2112,8 +2112,8 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
         const bool hour = mark % 5 == 0;
         const double degrees = mark * 6.0;
         const float outer =
-            square ? reach_widgets_square_edge(
-                         card, card_radius, theme->radius_min * widgets->dpi_scale, unit, degrees)
+            square ? reach_widgets_square_edge(card, card_radius,
+                                               REACH_RADIUS_MIN * widgets->dpi_scale, unit, degrees)
                    : 70.0f * unit;
         const float inner = square ? (hour ? 58.0f * unit : outer - 8.0f * unit) : 65.0f * unit;
         reach_widgets_stroke(commands, reach_widgets_polar(center, inner, degrees),
@@ -2361,7 +2361,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
     }
     const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    const float card_radius = actual->radius_large * scale;
+    const float card_radius = REACH_RADIUS_LARGE * scale;
     const auto shadow_pad = reach_theme_shadow_pad(&actual->shadow, scale);
     constexpr uint64_t preview_group = reach_widgets_card_group_base + REACH_MAX_DESKTOP_WIDGETS;
     for (size_t draw = 0; draw < REACH_MAX_DESKTOP_WIDGETS; ++draw)
@@ -2403,9 +2403,9 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         const reach_glass glass =
             (widgets->glass_mask & (1u << index)) != 0 ? actual->glass : reach_glass{};
         reach_widgets_card(commands, actual, rect, card_radius, scale, glass);
-        const auto inner = reach_theme_border_content_rect(actual, scale, rect);
-        const float inner_radius = reach_nested_radius(
-            card_radius, reach_theme_border_thickness(actual, scale), actual->radius_min * scale);
+        const auto inner = reach_border_content_rect(scale, rect);
+        const float inner_radius = reach_nested_radius(card_radius, reach_border_thickness(scale),
+                                                       REACH_RADIUS_MIN * scale);
         const bool has_artwork =
             index == REACH_WIDGET_NOW_PLAYING && widgets->media_snapshot.cover_image_id != 0;
         reach_render_command_buffer_set_scissor(

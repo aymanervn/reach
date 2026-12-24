@@ -355,7 +355,7 @@ static void reach_battery_place(reach_battery_state *state, const reach_battery_
 {
     const reach_battery_metrics &metrics = reach_battery_metrics_values;
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    float border_thickness = reach_theme_border_thickness(ctx->theme, scale);
+    float border_thickness = reach_border_thickness(scale);
 
     state->drop_direction = ctx->drop_direction;
 
@@ -420,8 +420,8 @@ static void reach_battery_configure_motion(reach_battery *battery,
                                            const reach_battery_open_context *ctx)
 {
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    battery->fade_in_spec = reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_FADE_IN);
-    battery->smooth_spec = reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_SMOOTH);
+    battery->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
+    battery->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     battery->time_reveal_offset = reach_battery_metrics_values.time_reveal_offset * scale;
 }
 

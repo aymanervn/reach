@@ -56,7 +56,7 @@ static void reach_settings_wifi_render_add_row(const reach_settings_render_input
         return;
     }
 
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
 
     float text_x = row.x + reach_settings_scale(input, 16.0f);
@@ -171,7 +171,7 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
 
     reach_color background =
         network->connected ? input->theme->accent.tint : input->theme->surface.card;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              background);
 
     float icon_size = reach_settings_scale(input, 22.0f);
@@ -301,10 +301,10 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
     if (layout->wifi_radio_card.width > 0.0f)
     {
         reach_settings_push_rect(commands, layout->wifi_radio_card,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.card);
         reach_settings_push_rect(commands, layout->wifi_radio_icon,
-                                 reach_settings_scale(input, input->theme->radius_small),
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL),
                                  input->theme->surface.well);
         reach_settings_push_icon(commands, layout->wifi_radio_icon, input->theme->text.secondary,
                                  model->wifi.radio == REACH_WIFI_RADIO_ON

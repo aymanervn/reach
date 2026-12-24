@@ -46,7 +46,7 @@ static reach_result reach_preview_push_nav_button(reach_render_command_buffer *o
             reach_render_command fill = {};
             fill.type = REACH_RENDER_COMMAND_RECT;
             fill.rect = {inset, inset, w, h};
-            fill.radius = fmaxf(theme->radius_min * scale, corner_radius - inset);
+            fill.radius = fmaxf(REACH_RADIUS_MIN * scale, corner_radius - inset);
             fill.color = theme->fill.secondary;
             result = reach_render_command_buffer_push(out, &fill);
         }
@@ -112,7 +112,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     popup.background_color_override = theme->surface.base;
     popup.has_background_color_override = 1;
     popup.glass = theme->glass;
-    popup.corner_radius = layout.label_mode ? 0.0f : theme->radius_medium * scale;
+    popup.corner_radius = layout.label_mode ? 0.0f : REACH_RADIUS_MEDIUM * scale;
     result = reach_popup_push_width_background(&popup, &layout.body.width, &layout.body.height,
                                                &layout.notch, body.id, 8, out);
     if (result != REACH_OK)
@@ -143,9 +143,9 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
 
     reach_shadow_pad pill_pad = reach_theme_shadow_pad(&theme->shadow, card_scale);
     float thumb_radius =
-        reach_nested_radius(theme->radius_medium, theme->border_thickness, theme->radius_min) *
+        reach_nested_radius(REACH_RADIUS_MEDIUM, REACH_BORDER_THICKNESS, REACH_RADIUS_MIN) *
         card_scale;
-    float pill_border = reach_theme_border_thickness(theme, card_scale);
+    float pill_border = reach_border_thickness(card_scale);
     for (size_t visible = 0; visible < layout.count; ++visible)
     {
         const auto &card = layout.cards[visible];

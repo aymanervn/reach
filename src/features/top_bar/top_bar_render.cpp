@@ -118,7 +118,7 @@ static reach_result reach_top_bar_push_pill_background(const reach_theme *theme,
     }
     return reach_render_push_bordered_background(
         commands, &shape, theme->surface.base, theme->border,
-        border ? reach_theme_border_thickness(theme, dpi_scale) : 0.0f, &theme->shadow, dpi_scale);
+        border ? reach_border_thickness(dpi_scale) : 0.0f, &theme->shadow, dpi_scale);
 }
 
 static reach_result reach_top_bar_push_chip_background(const reach_top_bar_render_input *input,
@@ -524,10 +524,9 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
         percent = 100;
     }
 
-    reach_rect_f32 fill_bounds =
-        input->chip_background == REACH_TOP_BAR_CHIP_SURFACE
-            ? reach_theme_border_content_rect(theme, input->dpi_scale, shell)
-            : shell;
+    reach_rect_f32 fill_bounds = input->chip_background == REACH_TOP_BAR_CHIP_SURFACE
+                                     ? reach_border_content_rect(input->dpi_scale, shell)
+                                     : shell;
     float fill_radius = fill_bounds.height * 0.5f;
 
     reach_color fill_color = theme->top_bar_battery_fill;

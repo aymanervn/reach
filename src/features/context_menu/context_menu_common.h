@@ -215,9 +215,9 @@ static inline void reach_context_menu_load_motion_specs(reach_context_menu *menu
                                                         const reach_theme *theme)
 {
     const reach_theme *resolved = theme != nullptr ? theme : reach_theme_default();
-    menu->smooth_spec = reach_theme_motion_preset(resolved, REACH_MOTION_PRESET_SMOOTH);
-    menu->fade_in_spec = reach_theme_motion_preset(resolved, REACH_MOTION_PRESET_FADE_IN);
-    menu->fade_out_spec = reach_theme_motion_preset(resolved, REACH_MOTION_PRESET_FADE_OUT);
+    menu->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
+    menu->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
+    menu->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
 }
 reach_rect_f32 reach_context_menu_preview_bounds_at(const reach_context_menu *menu,
                                                     const reach_rect_motion *bounds, double now);

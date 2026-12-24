@@ -1449,7 +1449,7 @@ static overshoot_extremes overshoot_sample(const reach_motion &motion)
 
 static reach_motion overshoot_spring(float from, float to, float push, reach_motion_preset preset)
 {
-    reach_motion_spec spec = reach_theme_motion_preset(reach_theme_default(), preset);
+    reach_motion_spec spec = reach_motion_preset_spec(preset);
     float velocity = push * (to - from) * 6.2831853f / spec.response_seconds;
     reach_motion motion = {};
     reach_motion_start_spec_at(&motion, from, to, velocity, spec, 10);

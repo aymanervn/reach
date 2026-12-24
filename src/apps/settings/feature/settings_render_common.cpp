@@ -2,6 +2,8 @@
 
 #include "reach/core/typography.h"
 
+static const float REACH_SETTINGS_PRESSED_DARKEN = 0.65f;
+
 uint64_t reach_settings_control_group_id(int32_t hit, size_t index)
 {
     return UINT64_C(0x2000000000000000) | ((uint64_t)hit << 32) | ((uint64_t)index << 2);
@@ -82,7 +84,7 @@ void reach_settings_push_checkbox(const reach_settings_render_input *input,
 {
     const reach_theme *theme = input->theme;
     reach_settings_push_bordered_background(
-        commands, rect, reach_settings_scale(input, theme->radius_small),
+        commands, rect, reach_settings_scale(input, REACH_RADIUS_SMALL),
         reach_settings_scale(input, 1.5f), checked ? theme->accent.fill : background,
         checked ? theme->accent.fill : theme->text.secondary);
     if (checked)
@@ -108,12 +110,12 @@ reach_ui_button_style reach_settings_button_style(const reach_settings_render_in
 {
     reach_ui_button_style style = {};
     style.background = background;
-    style.radius = reach_settings_scale(input, input->theme->radius_small);
+    style.radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     style.disabled_background = input->theme->surface.well;
     style.text = input->theme->text.primary;
     style.disabled_text = input->theme->text.secondary;
     style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM);
-    style.pressed_darken = input->theme->button_pressed_darken;
+    style.pressed_darken = REACH_SETTINGS_PRESSED_DARKEN;
     style.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
     return style;
 }

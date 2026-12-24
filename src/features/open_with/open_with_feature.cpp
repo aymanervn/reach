@@ -437,12 +437,12 @@ int32_t reach_open_with_arrange(reach_open_with *open_with, const reach_theme *t
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     reach_feature_transition_configure(&open_with->transition, resolved, scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
-    open_with->fade_in = reach_theme_motion_preset(resolved, REACH_MOTION_PRESET_FADE_IN);
-    open_with->fade_out = reach_theme_motion_preset(resolved, REACH_MOTION_PRESET_FADE_OUT);
+    open_with->fade_in = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
+    open_with->fade_out = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
 
     const size_t count = open_with->request.handler_count;
-    const reach_open_with_layout layout = reach_open_with_compute_layout(
-        count, reach_theme_border_thickness(resolved, scale), monitor_bounds, scale);
+    const reach_open_with_layout layout =
+        reach_open_with_compute_layout(count, reach_border_thickness(scale), monitor_bounds, scale);
     const reach_rect_f32 &viewport = layout.viewport;
     reach_rect_f32 track = {};
     if (layout.row_width < viewport.width)

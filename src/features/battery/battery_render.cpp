@@ -91,6 +91,6 @@ reach_result reach_battery_append_render_commands(const reach_battery *battery,
     reach_ui_toggle_render(out_commands, state->saver_toggle, &toggle_style,
                            reach_battery_model_saver_effective(&state->model) ? 1.0f : 0.0f);
 
-    return reach_ui_feedback_render(out_commands, 1, state->saver_row, theme->radius_small * scale,
+    return reach_ui_feedback_render(out_commands, 1, state->saver_row, REACH_RADIUS_SMALL * scale,
                                     theme->pressed_overlay, &battery->press_feedback, nullptr);
 }

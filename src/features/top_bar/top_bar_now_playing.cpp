@@ -310,9 +310,9 @@ reach_top_bar_now_playing_push_chip_bg(const reach_top_bar_now_playing_render_in
         shape.rect = input->layout->bounds;
         shape.radius = radius;
         shape.glass = theme->glass;
-        return reach_render_push_bordered_background(
-            out_commands, &shape, theme->surface.base, theme->border,
-            reach_theme_border_thickness(theme, scale), &theme->shadow, scale);
+        return reach_render_push_bordered_background(out_commands, &shape, theme->surface.base,
+                                                     theme->border, reach_border_thickness(scale),
+                                                     &theme->shadow, scale);
     }
     reach_top_bar_now_playing_push_rect(out_commands, input->layout->bounds, theme->fill.secondary,
                                         radius);

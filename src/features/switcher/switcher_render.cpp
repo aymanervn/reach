@@ -39,7 +39,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
     const auto &layout = *reach_switcher_card_layout(switcher);
     const auto *theme = ctx->theme;
     float scale = layout.scale > 0 ? layout.scale : 1;
-    float border = reach_theme_border_thickness(theme, scale);
+    float border = reach_border_thickness(scale);
     reach_render_group body = {};
     body.id = 1;
     body.bounds = {0, 0, fmaxf(1, ceilf(layout.envelope.width)),
@@ -53,7 +53,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
     reach_motion_set(&chrome.y, 0);
     if (result == REACH_OK)
         result = reach_ui_motion_background_render(
-            out_commands, &chrome, theme->radius_large * scale, border, theme->surface.base,
+            out_commands, &chrome, REACH_RADIUS_LARGE * scale, border, theme->surface.base,
             theme->border, &theme->shadow, scale, 8, body.id, theme->glass);
     if (result != REACH_OK)
         return result;
@@ -69,7 +69,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
         if (reach_motion_range(&layout.selection.width, &minimum_width, &width) != REACH_OK ||
             reach_motion_range(&layout.selection.height, &minimum_height, &height) != REACH_OK)
             return REACH_INVALID_ARGUMENT;
-        float pill_radius = fminf(theme->radius_small * card_scale,
+        float pill_radius = fminf(REACH_RADIUS_SMALL * card_scale,
                                   fmaxf(0, fminf(minimum_width, minimum_height) * .5f));
         reach_render_group anchor = {};
         anchor.id = REACH_SWITCHER_SELECTION_ANCHOR_ID;
@@ -78,7 +78,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
         anchor.x = reach_motion_affine(&layout.body.width, .5f, -layout.envelope.width * .5f);
         anchor.has_clip = 1;
         anchor.clip = anchor.bounds;
-        anchor.clip_radius = fmaxf(0, theme->radius_large * scale - border);
+        anchor.clip_radius = fmaxf(0, REACH_RADIUS_LARGE * scale - border);
         reach_motion_set(&anchor.clip_insets[REACH_RENDER_CLIP_LEFT], border);
         anchor.clip_insets[REACH_RENDER_CLIP_RIGHT] =
             reach_motion_affine(&layout.body.width, -1, anchor.bounds.width + border);
@@ -121,7 +121,7 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
             float thumb_h = card.preview.height * REACH_SWITCHER_THUMBNAIL_SCALE;
             float margin = (1.0f - REACH_SWITCHER_THUMBNAIL_SCALE) * 0.5f;
             float thumb_radius_dp = reach_nested_radius(
-                theme->radius_small, REACH_SWITCHER_SELECTION_RING, theme->radius_min);
+                REACH_RADIUS_SMALL, REACH_SWITCHER_SELECTION_RING, REACH_RADIUS_MIN);
             reach_render_group thumb = {};
             thumb.id = card.render_id + 1;
             thumb.parent_id = body.id;

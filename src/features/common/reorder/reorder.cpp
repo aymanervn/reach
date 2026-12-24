@@ -9,7 +9,7 @@ static const float REACH_REORDER_REVEAL_THRESHOLD = 0.7f;
 
 static reach_motion_spec reach_reorder_spec(const reach_theme *theme, reach_motion_preset preset)
 {
-    return reach_theme_motion_preset(theme != nullptr ? theme : reach_theme_default(), preset);
+    return reach_motion_preset_spec(preset);
 }
 
 static reach_motion reach_reorder_still(float value)

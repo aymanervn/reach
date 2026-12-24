@@ -109,10 +109,9 @@ static void test_feature_transition_owns_presentation(void)
     expect_true(reach_motion_value(&geometry.presentation.group.scale) == 1.0f &&
                     reach_motion_value(&geometry.presentation.group.y) == 0.0f,
                 "the card opens at full size in place");
-    expect_near(
-        (float)geometry.presentation.group.opacity.duration_seconds,
-        (float)reach_theme_motion_preset(theme, REACH_MOTION_PRESET_CARD_FADE_IN).duration_seconds,
-        1e-6f, "opacity uses the card fade-in preset");
+    expect_near((float)geometry.presentation.group.opacity.duration_seconds,
+                (float)reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_IN).duration_seconds,
+                1e-6f, "opacity uses the card fade-in preset");
 
     age_transition(&transition,
                    reach_motion_deadline(&transition.opacity) - transition.opacity.started_seconds);
@@ -124,10 +123,9 @@ static void test_feature_transition_owns_presentation(void)
     expect_true(reach_feature_transition_set_open(&transition, 0), "closing starts the card fade");
     reach_feature_transition_presentation(&transition, &geometry);
     expect_true(geometry.wait_for_presentation, "the close waits for presentation");
-    expect_near(
-        (float)reach_feature_transition_exit_seconds(&transition),
-        (float)reach_theme_motion_preset(theme, REACH_MOTION_PRESET_CARD_FADE_OUT).duration_seconds,
-        1e-6f, "the close fade uses the card fade-out preset");
+    expect_near((float)reach_feature_transition_exit_seconds(&transition),
+                (float)reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT).duration_seconds,
+                1e-6f, "the close fade uses the card fade-out preset");
     expect_near((float)transition.opacity.duration_seconds,
                 (float)reach_feature_transition_exit_seconds(&transition), 1e-6f,
                 "the close fade lasts the exit time");
@@ -247,19 +245,6 @@ static void test_expansion_keeps_popup_anchor_position(void)
     expect_near(opening_geometry.presentation.group.y.to, 0.0f, 0.001f,
                 "quick settings opening motion settles on its anchor");
     const reach_quick_settings_state *state = reach_quick_settings_state_ptr(quick_settings);
-    const float narrow_width = state->bounds.width;
-    const float content_width = state->content_bounds.width;
-
-    reach_theme wide_border_theme = *reach_theme_default();
-    wide_border_theme.border_thickness = 3.0f;
-    ctx.theme = &wide_border_theme;
-    reach_quick_settings_refresh_layout(quick_settings, &ctx);
-    state = reach_quick_settings_state_ptr(quick_settings);
-    expect_near(state->bounds.width - narrow_width,
-                2.0f * (reach_line_thickness(3.0f * 1.25f) - reach_line_thickness(1.25f)), 0.001f,
-                "quick settings outer width derives both whole-pixel border sides");
-    expect_near(state->content_bounds.width, content_width, 0.001f,
-                "quick settings content width stays stable across border widths");
     const float initial_y = state->bounds.y;
 
     (void)reach_quick_settings_select_page(quick_settings, REACH_QUICK_SETTINGS_PAGE_SOUND);

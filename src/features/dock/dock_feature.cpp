@@ -1282,7 +1282,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     input.monitor_bounds = ctx->monitor_bounds;
     input.work_area = ctx->monitor_bounds;
     input.dpi_scale = ctx->dpi_scale;
-    input.border_thickness = reach_theme_border_thickness(theme, ctx->dpi_scale);
+    input.border_thickness = reach_border_thickness(ctx->dpi_scale);
 
     reach_dock_layout layout = {};
     if (reach_dock_layout_compute(&dock->metrics, &input, &layout) != REACH_OK)
@@ -1978,8 +1978,7 @@ void reach_dock_restore_order(reach_dock *dock, const uint32_t *keys, size_t cou
 static reach_motion_spec reach_dock_motion_preset(const reach_dock *dock,
                                                   reach_motion_preset preset)
 {
-    return reach_theme_motion_preset(
-        dock->pointer_theme != nullptr ? dock->pointer_theme : reach_theme_default(), preset);
+    return reach_motion_preset_spec(preset);
 }
 
 static void reach_dock_slot_animate(reach_dock *dock, size_t pool, float target)
@@ -2484,7 +2483,7 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     const float dpi_scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     const float native_height =
         layout->native_height > 0.0f ? layout->native_height : layout->bounds.height;
-    const float native_border_thickness = reach_theme_border_thickness(ctx->theme, dpi_scale);
+    const float native_border_thickness = reach_border_thickness(dpi_scale);
     const reach_dock_fit_result fit = reach_dock_fit_metrics(
         native_height, ctx->icon_size * dpi_scale, ctx->gap * dpi_scale, native_border_thickness,
         layout->available_width, app_slot_units, ctx->size_scale);

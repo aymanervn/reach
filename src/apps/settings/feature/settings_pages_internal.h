@@ -70,7 +70,7 @@ static inline void reach_settings_layout_scroll(reach_scroll_view *view, reach_r
 
 static inline reach_motion_spec reach_settings_motion_preset(reach_motion_preset preset)
 {
-    return reach_theme_motion_preset(reach_theme_default(), preset);
+    return reach_motion_preset_spec(preset);
 }
 
 static inline void reach_settings_animate(reach_motion *motion, float target,

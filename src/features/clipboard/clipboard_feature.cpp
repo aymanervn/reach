@@ -471,9 +471,9 @@ reach_clipboard_feature_input_layout(const reach_clipboard_feature *clipboard, d
 static void reach_clipboard_feature_load_motion_specs(reach_clipboard_feature *clipboard,
                                                       const reach_theme *theme)
 {
-    clipboard->smooth_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SMOOTH);
-    clipboard->fade_in_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_IN);
-    clipboard->fade_out_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_OUT);
+    clipboard->smooth_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
+    clipboard->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
+    clipboard->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
 }
 
 static void reach_clipboard_feature_refresh_deadline(reach_clipboard_feature *clipboard)
@@ -646,7 +646,7 @@ int32_t reach_clipboard_feature_relayout(reach_clipboard_feature *clipboard,
     reach_feature_transition_configure(&clipboard->surface_transition, resolved_theme, dpi_scale,
                                        REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_clipboard_feature_load_motion_specs(clipboard, resolved_theme);
-    float border_thickness = reach_theme_border_thickness(resolved_theme, dpi_scale);
+    float border_thickness = reach_border_thickness(dpi_scale);
     reach_clipboard_state *state = &clipboard->state;
     reach_clipboard_layout previous_layout = state->layout;
     state->layout = reach_clipboard_compute_layout(&state->model, monitor_bounds, launcher_bounds,

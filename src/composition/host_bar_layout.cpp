@@ -272,9 +272,7 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
         geometry->bar_hold_shown &&
         !reach_window_tracking_front_non_game_fullscreen(host->window_tracking, monitor_bounds);
     request.excluded_window = host->window_manipulation.active_window;
-    request.reveal =
-        reach_theme_motion_preset(host->theme != nullptr ? host->theme : reach_theme_default(),
-                                  REACH_MOTION_PRESET_BAR_REVEAL);
+    request.reveal = reach_motion_preset_spec(REACH_MOTION_PRESET_BAR_REVEAL);
     request.reveal_span_inset = desc->definition->surface.bar_reveal.span_start_inset_dp *
                                 reach_host_layout_dpi_scale(host);
     request.protected_clearance = reach_host_bar_protected_clearance(host, desc);

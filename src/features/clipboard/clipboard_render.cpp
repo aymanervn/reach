@@ -437,8 +437,8 @@ static reach_result reach_clipboard_push_row(const reach_clipboard_render_input 
     const reach_clipboard_layout *layout = input->layout;
     const reach_keyed_row &row = input->rows[slot];
     const reach_clipboard_item *item_data = &input->row_items[slot];
-    const float border_thickness = reach_theme_border_thickness(theme, input->dpi_scale);
-    const float item_radius = reach_clipboard_scale_value(theme->radius_small, input->dpi_scale);
+    const float border_thickness = reach_border_thickness(input->dpi_scale);
+    const float item_radius = reach_clipboard_scale_value(REACH_RADIUS_SMALL, input->dpi_scale);
     reach_rect_f32 viewport = reach_clipboard_local(layout->viewport, origin);
     reach_rect_f32 card = {viewport.x, viewport.y + row.y.to, layout->item_width,
                            layout->item_large_size};
@@ -587,8 +587,7 @@ static reach_result reach_clipboard_push_row(const reach_clipboard_render_input 
     if (result != REACH_OK)
         return result;
 
-    const reach_rect_f32 content =
-        reach_theme_border_content_rect(theme, input->dpi_scale, text_card);
+    const reach_rect_f32 content = reach_border_content_rect(input->dpi_scale, text_card);
     const float padding = metrics.thumbnail_padding;
     const float text_right = content.x + content.width - metrics.close_button_size * 2.0f -
                              metrics.save_button_gap - metrics.close_button_margin * 2.0f;
@@ -661,8 +660,8 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
     const reach_theme *theme = input->theme;
     const reach_clipboard_model *model = input->model;
     const reach_clipboard_layout *layout = input->layout;
-    const float border_thickness = reach_theme_border_thickness(theme, input->dpi_scale);
-    const float radius = reach_clipboard_scale_value(theme->radius_large, input->dpi_scale);
+    const float border_thickness = reach_border_thickness(input->dpi_scale);
+    const float radius = reach_clipboard_scale_value(REACH_RADIUS_LARGE, input->dpi_scale);
     reach_render_command_buffer_clear(commands);
 
     reach_clipboard_frame frame =
@@ -696,7 +695,7 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
     interior.clip = interior.bounds;
     interior.has_clip = 1;
     interior.clip_radius =
-        reach_nested_radius(radius, border_thickness, theme->radius_min * input->dpi_scale);
+        reach_nested_radius(radius, border_thickness, REACH_RADIUS_MIN * input->dpi_scale);
     interior.clip_uniform_radius = interior.clip_radius > 0.0f ? 1 : 0;
     reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_LEFT], border_thickness);
     reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_RIGHT], border_thickness);

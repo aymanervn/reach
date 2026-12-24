@@ -2,7 +2,8 @@
 #define REACH_THEME_H
 
 #include "reach/core/geometry.h"
-#include "reach/support/motion.h"
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -57,26 +58,6 @@ extern "C"
         reach_color deep;
         reach_color bright;
     } reach_accent_pair;
-
-    typedef enum reach_motion_preset
-    {
-        REACH_MOTION_PRESET_SNAPPY = 0,
-        REACH_MOTION_PRESET_SMOOTH,
-        REACH_MOTION_PRESET_BOUNCY,
-        REACH_MOTION_PRESET_PRESS,
-        REACH_MOTION_PRESET_RELEASE,
-        REACH_MOTION_PRESET_FADE_IN,
-        REACH_MOTION_PRESET_FADE_OUT,
-        REACH_MOTION_PRESET_CARD_FADE_IN,
-        REACH_MOTION_PRESET_CARD_FADE_OUT,
-        REACH_MOTION_PRESET_BAR_REVEAL,
-        REACH_MOTION_PRESET_POPUP_RISE,
-        REACH_MOTION_PRESET_POPUP_FADE_IN,
-        REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE,
-        REACH_MOTION_PRESET_PANEL_GROW_BOUNCE,
-        REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE,
-        REACH_MOTION_PRESET_COUNT,
-    } reach_motion_preset;
 
 #define REACH_GLASS_INTENSITY_MAX 100
 #define REACH_GLASS_INTENSITY_DEFAULT 64
@@ -166,19 +147,6 @@ extern "C"
         reach_color settings_window_minimize_hover_background;
         reach_color settings_avatar_border;
 
-        float radius_min;
-        float radius_small;
-        float radius_medium;
-        float radius_large;
-        float button_pressed_darken;
-        float border_thickness;
-        float icon_box_corner_radius_ratio;
-        float icon_box_corner_radius_max;
-        float stage_animation_seconds;
-        float popup_rise_distance;
-        float popup_rise_scale;
-        reach_motion_spec motion_presets[REACH_MOTION_PRESET_COUNT];
-        float stage_motion_reference_seconds;
     } reach_theme;
 
     const reach_theme *reach_theme_default(void);
@@ -195,16 +163,9 @@ extern "C"
     }
     float reach_glass_backdrop_weight(reach_glass glass);
     reach_color reach_theme_color_mix(reach_color from, reach_color to, float t);
-    float reach_theme_border_thickness(const reach_theme *theme, float dpi_scale);
-    reach_rect_f32 reach_theme_border_content_rect(const reach_theme *theme, float dpi_scale,
-                                                   reach_rect_f32 bounds);
     float reach_theme_shadow_extent(const reach_shadow *shadow, float dpi_scale);
     float reach_theme_shadow_visible_extent(const reach_shadow *shadow, float dpi_scale);
     reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_scale);
-    float reach_theme_icon_box_corner_radius(const reach_theme *theme, float icon_box_size);
-    reach_motion_spec reach_theme_motion_preset(const reach_theme *theme,
-                                                reach_motion_preset preset);
-    float reach_theme_stage_motion_scale(const reach_theme *theme, float stage_seconds);
 
 #ifdef __cplusplus
 }

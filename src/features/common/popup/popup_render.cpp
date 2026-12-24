@@ -7,7 +7,7 @@
 
 float reach_popup_radius(const reach_theme *theme)
 {
-    return theme != nullptr ? theme->radius_large : reach_theme_default()->radius_large;
+    return theme != nullptr ? REACH_RADIUS_LARGE : REACH_RADIUS_LARGE;
 }
 
 static float reach_popup_scale(float value, float dpi_scale)
@@ -360,8 +360,7 @@ reach_result reach_popup_push_background(const reach_popup_background_input *inp
     reach_color background = reach_popup_background_color(input);
     return reach_render_push_bordered_background(
         out_commands, &shape, background, input->theme->border,
-        reach_theme_border_thickness(input->theme, input->dpi_scale), &input->theme->shadow,
-        input->dpi_scale);
+        reach_border_thickness(input->dpi_scale), &input->theme->shadow, input->dpi_scale);
 }
 
 reach_result reach_popup_push_height_background(const reach_popup_background_input *input,
@@ -392,10 +391,9 @@ reach_result reach_popup_push_height_background(const reach_popup_background_inp
         bounds.height = reach_motion_affine(height, 1, shape.rect.height - maximum);
         reach_color background = reach_popup_background_color(input);
         return reach_ui_motion_background_render(
-            out_commands, &bounds, shape.radius,
-            reach_theme_border_thickness(input->theme, input->dpi_scale), background,
-            input->theme->border, &input->theme->shadow, input->dpi_scale, first_group_id,
-            parent_id, input->glass);
+            out_commands, &bounds, shape.radius, reach_border_thickness(input->dpi_scale),
+            background, input->theme->border, &input->theme->shadow, input->dpi_scale,
+            first_group_id, parent_id, input->glass);
     }
     auto commands = std::unique_ptr<reach_render_command_buffer>(new (std::nothrow)
                                                                      reach_render_command_buffer());
@@ -571,9 +569,8 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
         reach_color background = reach_popup_background_color(input);
         return reach_ui_motion_background_render(
             out_commands, &bounds, fmaxf(0, fminf(radius, fminf(rest_width, rest_height) * .5f)),
-            reach_theme_border_thickness(input->theme, input->dpi_scale), background,
-            input->theme->border, &input->theme->shadow, input->dpi_scale, first_group_id,
-            parent_id, input->glass);
+            reach_border_thickness(input->dpi_scale), background, input->theme->border,
+            &input->theme->shadow, input->dpi_scale, first_group_id, parent_id, input->glass);
     }
     auto batch = std::unique_ptr<reach_render_command_buffer>(new (std::nothrow)
                                                                   reach_render_command_buffer());
@@ -684,7 +681,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
             }
             else
                 result = REACH_OK;
-            float border = reach_theme_border_thickness(input->theme, input->dpi_scale);
+            float border = reach_border_thickness(input->dpi_scale);
             reach_color background = reach_popup_background_color(input);
             background.a = 1;
             reach_color outer =

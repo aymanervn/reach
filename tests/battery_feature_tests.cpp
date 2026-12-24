@@ -222,20 +222,6 @@ static void test_content_stays_in_surface_space(void)
                     REACH_BATTERY_POINTER_ACTION_TOGGLE_SAVER,
                 "a surface-local press over the saver row reaches the toggle");
 
-    float narrow_width = state->bounds.width;
-    float content_width = state->percent_label.width;
-    reach_theme wide_border_theme = *reach_theme_default();
-    wide_border_theme.border_thickness = 3.0f;
-    ctx.theme = &wide_border_theme;
-    reach_battery_open(battery, &ctx);
-    state = reach_battery_state_ptr(battery);
-    expect_near(state->bounds.width - narrow_width, 4.0f, 0.001f,
-                "battery popup outer width derives both border sides");
-    expect_near(state->percent_label.width, content_width, 0.001f,
-                "battery popup content width stays stable across border widths");
-    expect_near(state->percent_label.x - wide_border_theme.border_thickness, 14.0f, 0.001f,
-                "battery row inset starts inside the runtime border");
-
     reach_battery_destroy(battery);
 }
 

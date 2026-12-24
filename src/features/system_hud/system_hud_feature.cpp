@@ -325,7 +325,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     {
         base_height = REACH_TEXT_SIZE_SMALL + REACH_SYSTEM_HUD_TOAST_PADDING_Y * 2.0f;
     }
-    float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
+    float base_border = reach_border_thickness(1.0f);
     float width_scale = ctx->monitor_bounds.width / (base_width + 48.0f + base_border * 2.0f);
     float height_scale = ctx->monitor_bounds.height / (base_height + 48.0f + base_border * 2.0f);
     if (width_scale > 0.0f && scale > width_scale)
@@ -337,7 +337,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         scale = height_scale;
     }
     hud->state.content_scale = scale;
-    float border = reach_theme_border_thickness(ctx->theme, scale);
+    float border = reach_border_thickness(scale);
     float inner_width = base_width * scale;
     float inner_height = base_height * scale;
     float width = inner_width + border * 2.0f;

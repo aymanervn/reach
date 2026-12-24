@@ -377,7 +377,7 @@ static void reach_context_menu_place(reach_context_menu_state *state,
     state->anchor_ratio = anchor_ratio;
     state->dpi_scale = ctx->dpi_scale;
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    float border_thickness = reach_theme_border_thickness(ctx->theme, scale);
+    float border_thickness = reach_border_thickness(scale);
     float item_height = reach_context_menu_row_height * scale;
     float padding = reach_context_menu_padding * scale;
     float margin = reach_context_menu_screen_margin * scale;

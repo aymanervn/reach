@@ -1046,8 +1046,7 @@ static void test_preview_width_animation_retarget_and_reset(void)
     reach_context_menu_set_open(menu, 0);
     advance_preview_layout(
         menu, &ctx,
-        reach_theme_motion_preset(ctx.theme, REACH_MOTION_PRESET_CARD_FADE_OUT).duration_seconds *
-            0.5);
+        reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT).duration_seconds * 0.5);
     expect_near(reach_context_menu_state_ptr(menu)->bounds.width, closing, 0.01f,
                 "close presentation freezes the current width");
     reach_context_menu_force_close(menu);

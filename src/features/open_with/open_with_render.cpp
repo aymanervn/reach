@@ -134,9 +134,9 @@ static reach_result reach_open_with_push_highlights(const reach_open_with_painte
                                                     uint64_t parent_id, uint64_t id)
 {
     const reach_open_with_layout &layout = painter.open_with->layout;
-    const float radius = reach_nested_radius(painter.theme->radius_large * painter.scale,
-                                             layout.viewport.x - layout.bounds.x,
-                                             painter.theme->radius_min * painter.scale);
+    const float radius =
+        reach_nested_radius(REACH_RADIUS_LARGE * painter.scale, layout.viewport.x - layout.bounds.x,
+                            REACH_RADIUS_MIN * painter.scale);
     reach_render_group placement = {};
     placement.bounds = row;
     placement.parent_id = parent_id;
@@ -260,9 +260,9 @@ reach_result reach_open_with_append_render_commands(reach_open_with *open_with,
     reach_motion_set(&background.width, bounds.width);
     reach_motion_set(&background.height, bounds.height);
     reach_result result = reach_ui_motion_background_render(
-        out_commands, &background, theme->radius_large * painter.scale,
-        reach_theme_border_thickness(theme, painter.scale), theme->surface.base, theme->border,
-        &theme->shadow, painter.scale, REACH_OPEN_WITH_BACKGROUND_ID, 0, theme->glass);
+        out_commands, &background, REACH_RADIUS_LARGE * painter.scale,
+        reach_border_thickness(painter.scale), theme->surface.base, theme->border, &theme->shadow,
+        painter.scale, REACH_OPEN_WITH_BACKGROUND_ID, 0, theme->glass);
     if (result == REACH_OK)
     {
         result = reach_open_with_push_chrome(painter);

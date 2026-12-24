@@ -261,7 +261,7 @@ struct reach_window_snap
 
 static inline reach_motion_spec reach_window_snap_spring(reach_motion_preset preset)
 {
-    return reach_theme_motion_preset(reach_theme_default(), preset);
+    return reach_motion_preset_spec(preset);
 }
 
 static inline reach_rect_f32 reach_window_snap_rect(reach_rect_i32 rect)

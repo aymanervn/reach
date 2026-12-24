@@ -185,18 +185,17 @@ static void test_press_release_retargets_preserve_velocity(void)
     reach_pressable_init(&pressable);
     reach_pressable_result result = {};
     reach_pressable_press(&pressable, REACH_POINTER_BUTTON_PRIMARY, 29, 6, &feedback, &result);
-    expect_true(
-        motion.easing == REACH_EASING_SPRING &&
-            motion.spring_response ==
-                reach_theme_motion_preset(nullptr, REACH_MOTION_PRESET_PRESS).response_seconds,
-        "press feedback uses the press spring");
+    expect_true(motion.easing == REACH_EASING_SPRING &&
+                    motion.spring_response ==
+                        reach_motion_preset_spec(REACH_MOTION_PRESET_PRESS).response_seconds,
+                "press feedback uses the press spring");
     motion.started_seconds -= 0.03;
     reach_motion pressing = motion;
     reach_pressable_release(&pressable, REACH_POINTER_BUTTON_PRIMARY, 29, &feedback, &result);
     double at = motion.started_seconds;
     expect_true(motion.easing == REACH_EASING_SPRING &&
                     motion.spring_damping ==
-                        reach_theme_motion_preset(nullptr, REACH_MOTION_PRESET_RELEASE).damping,
+                        reach_motion_preset_spec(REACH_MOTION_PRESET_RELEASE).damping,
                 "release feedback uses the release spring");
     expect_true(fabsf(motion.from - reach_motion_value_at(&pressing, at)) < 1e-4f &&
                     fabsf(reach_motion_velocity_at(&motion, at) -

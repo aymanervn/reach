@@ -708,9 +708,9 @@ reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
     reach_rect_motion panel = {};
     reach_window_snap_rect_set(&panel, {0.0f, 0.0f, fill->bounds.width, fill->bounds.height});
     reach_result result = reach_ui_motion_background_render(
-        out, &panel, REACH_WINDOW_SNAP_FILL_RADIUS * scale,
-        reach_theme_border_thickness(theme, scale), theme->surface.raised, theme->border, nullptr,
-        scale, REACH_WINDOW_SNAP_FILL_GROUP_BACKGROUND, 0, {});
+        out, &panel, REACH_WINDOW_SNAP_FILL_RADIUS * scale, reach_border_thickness(scale),
+        theme->surface.raised, theme->border, nullptr, scale,
+        REACH_WINDOW_SNAP_FILL_GROUP_BACKGROUND, 0, {});
     reach_scroll_view_group viewport = {};
     viewport.id = REACH_WINDOW_SNAP_FILL_GROUP_VIEWPORT;
     viewport.bounds = fill->viewport;

@@ -40,12 +40,12 @@
 
 static inline float reach_stage_animation_seconds_default(void)
 {
-    return reach_theme_default()->stage_animation_seconds;
+    return REACH_PAGE_ANIMATION_SECONDS;
 }
 
 static inline reach_motion_spec reach_stage_motion_preset(reach_motion_preset preset)
 {
-    return reach_theme_motion_preset(reach_theme_default(), preset);
+    return reach_motion_preset_spec(preset);
 }
 
 static inline reach_motion_spec reach_stage_presentation_spec(float animation_seconds, float factor)
@@ -53,8 +53,7 @@ static inline reach_motion_spec reach_stage_presentation_spec(float animation_se
     reach_motion_spec spec = reach_stage_motion_preset(REACH_MOTION_PRESET_SMOOTH);
     float seconds =
         animation_seconds > 0.0f ? animation_seconds : reach_stage_animation_seconds_default();
-    return reach_motion_spec_scaled(
-        spec, reach_theme_stage_motion_scale(reach_theme_default(), seconds * factor));
+    return reach_motion_spec_scaled(spec, reach_page_motion_scale(seconds * factor));
 }
 
 enum

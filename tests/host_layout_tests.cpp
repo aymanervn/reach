@@ -551,8 +551,7 @@ static void test_scaled_presentation_keeps_native_envelope_stationary(void)
 static void test_presentation_extent_covers_spring_overshoot(void)
 {
     const float dpis[] = {1.0f, 1.25f, 1.5f, 2.0f};
-    reach_motion_spec spec =
-        reach_theme_motion_preset(reach_theme_default(), REACH_MOTION_PRESET_BOUNCY);
+    reach_motion_spec spec = reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY);
     bool covered = true, overshot = false;
     for (float dpi : dpis)
     {

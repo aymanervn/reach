@@ -2,6 +2,7 @@
 
 #include "reach/core/theme.h"
 #include "../src/features/stage/stage_internal.h"
+#include "reach/features/common/page_track.h"
 
 #include <math.h>
 #include <memory>
@@ -32,13 +33,13 @@ static double stage_seconds(float configured_seconds)
 {
     reach_motion natural = {};
     reach_motion_start_spec_at(&natural, 0.0f, 1.0f, 0.0f,
-                               reach_theme_motion_preset(nullptr, REACH_MOTION_PRESET_SMOOTH), 0.0);
-    return natural.duration_seconds * reach_theme_stage_motion_scale(nullptr, configured_seconds);
+                               reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), 0.0);
+    return natural.duration_seconds * reach_page_motion_scale(configured_seconds);
 }
 
 static int stage_steps(void)
 {
-    return (int)ceil(stage_seconds(reach_theme_default()->stage_animation_seconds) / 0.016) + 2;
+    return (int)ceil(stage_seconds(REACH_PAGE_ANIMATION_SECONDS) / 0.016) + 2;
 }
 
 static reach_rect_f32 make_rect(float x, float y, float width, float height)
@@ -109,8 +110,7 @@ static void test_open_and_close_state_machine(void)
         return;
     }
 
-    expect_near(reach_stage_state_ptr(stage)->animation_seconds,
-                reach_theme_default()->stage_animation_seconds,
+    expect_near(reach_stage_state_ptr(stage)->animation_seconds, REACH_PAGE_ANIMATION_SECONDS,
                 "stage animation duration comes from the theme");
     expect_true(!reach_stage_is_open(stage), "a new stage is closed");
 
@@ -800,8 +800,7 @@ static void test_departing_tile_fades_three_times_faster_than_reflow(void)
                 "the Stage close button starts a window departure");
     reach_feature_tick_result tick = {};
     double departure_seconds =
-        reach_theme_motion_preset(reach_theme_default(), REACH_MOTION_PRESET_FADE_OUT)
-            .duration_seconds;
+        reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT).duration_seconds;
     reach_test_motion_clock_advance(departure_seconds);
     reach_stage_capsule_ops()->tick(stage, departure_seconds, &tick);
     const reach_stage_state *state = reach_stage_state_ptr(stage);
@@ -1116,8 +1115,18 @@ static void test_stage_settled_commands_match_golden(void)
     }
 }
 
+static void test_page_motion_scale(void)
+{
+    expect_true(reach_page_motion_scale(.38f) == 1 &&
+                    fabsf(reach_page_motion_scale(.345f) - .345f / .38f) < 1e-6f &&
+                    reach_page_motion_scale(0) == 1 && reach_page_motion_scale(-.2f) == 1 &&
+                    reach_page_motion_scale(.76f) == 2,
+                "the persisted Stage duration scales presets relative to its reference");
+}
+
 int main(void)
 {
+    test_page_motion_scale();
     test_stage_settled_commands_match_golden();
     test_close_hover_groups_only_while_hovered();
     test_close_requires_completion_before_teardown();

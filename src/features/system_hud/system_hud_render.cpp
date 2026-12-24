@@ -80,8 +80,7 @@ static reach_result reach_system_hud_render_media(const reach_system_hud_state *
     const reach_theme *theme = ctx->theme;
     reach_rect_f32 surface_bounds = {0.0f, 0.0f, state->layout.bounds.width,
                                      state->layout.bounds.height};
-    reach_rect_f32 artwork_bounds =
-        reach_theme_border_content_rect(theme, ctx->dpi_scale, surface_bounds);
+    reach_rect_f32 artwork_bounds = reach_border_content_rect(ctx->dpi_scale, surface_bounds);
     reach_now_playing_artwork_render_input artwork = {};
     artwork.bounds = artwork_bounds;
     artwork.cover_bounds = state->layout.media_cover;
@@ -220,7 +219,7 @@ reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud
     reach_render_command shapes[2] = {};
     size_t shape_count = reach_render_bordered_background_shapes(
         &shape, render_ctx->theme->surface.raised, render_ctx->theme->border,
-        reach_theme_border_thickness(render_ctx->theme, render_ctx->dpi_scale), shapes);
+        reach_border_thickness(render_ctx->dpi_scale), shapes);
     if (shape_count == 0)
     {
         return REACH_OK;

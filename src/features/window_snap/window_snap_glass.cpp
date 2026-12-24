@@ -210,8 +210,8 @@ static reach_result reach_window_snap_pane_render(reach_window_snap *snap,
     {
         result = reach_ui_motion_background_render(
             out, &pane->rect, REACH_WINDOW_SNAP_PREVIEW_RADIUS * scale,
-            reach_theme_border_thickness(theme, scale), theme->surface.base, theme->border, nullptr,
-            scale, group.id + 1, group.id, theme->glass);
+            reach_border_thickness(scale), theme->surface.base, theme->border, nullptr, scale,
+            group.id + 1, group.id, theme->glass);
     }
     const uint64_t icon_id =
         index > 0 ? reach_window_snap_window_icon(snap, pane->window, ctx->icon_size_px) : 0;

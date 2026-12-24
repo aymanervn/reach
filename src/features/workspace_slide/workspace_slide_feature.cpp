@@ -317,7 +317,7 @@ reach_result reach_workspace_slide_create(reach_workspace_slide **out_slide)
     {
         return REACH_ERROR;
     }
-    slide->animation_seconds = reach_theme_default()->stage_animation_seconds;
+    slide->animation_seconds = REACH_PAGE_ANIMATION_SECONDS;
     reach_motion_set(&slide->track, 0.0f);
     *out_slide = slide;
     return REACH_OK;

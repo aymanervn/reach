@@ -146,7 +146,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     reach_context_menu_load_motion_specs(menu, ctx->theme);
     int32_t label_mode = state->item_count == 0;
-    float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
+    float base_border = reach_border_thickness(1.0f);
     float margin_dp = reach_context_menu_screen_margin;
     float pad_x_dp = label_mode ? reach_context_menu_label_padding_x : 0.0f;
     float pad_y_dp = label_mode ? reach_context_menu_label_padding_y : 0.0f;
@@ -154,7 +154,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float chrome_units = 2.0f * (margin_dp + pad_y_dp + base_border) + reach_popup_notch_height() +
                          (label_mode ? reach_preview_header_dp : 0.0f);
     scale = fminf(scale, available_height / (chrome_units + 1.0f));
-    float border = reach_theme_border_thickness(ctx->theme, scale);
+    float border = reach_border_thickness(scale);
     float gap = reach_preview_gap_dp * scale;
     float nav_size = reach_preview_nav_size_dp * scale;
     float header = reach_preview_header_dp * scale;

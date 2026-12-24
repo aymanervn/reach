@@ -677,7 +677,7 @@ void reach_stage_rebuild_layout(reach_stage *stage)
     }
 
     float dpi_scale = state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
-    float border_thickness = reach_theme_border_thickness(reach_theme_default(), dpi_scale);
+    float border_thickness = reach_border_thickness(dpi_scale);
     reach_stage_tile *desktop = reach_stage_desktop_tile(state);
     if (desktop != nullptr)
     {

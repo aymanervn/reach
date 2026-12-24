@@ -958,12 +958,11 @@ static void reach_quick_settings_fade_to(const reach_quick_settings *quick_setti
     float target = visible ? 1.0f : 0.0f;
     if (motion->generation != 0 && motion->to == target)
         return;
-    reach_motion_animate_spec_to_at(
-        motion, target,
-        reach_theme_motion_preset(reach_quick_settings_motion_theme(quick_settings),
-                                  visible ? REACH_MOTION_PRESET_FADE_IN
-                                          : REACH_MOTION_PRESET_FADE_OUT),
-        now_seconds);
+    reach_motion_animate_spec_to_at(motion, target,
+                                    reach_motion_preset_spec(visible
+                                                                 ? REACH_MOTION_PRESET_FADE_IN
+                                                                 : REACH_MOTION_PRESET_FADE_OUT),
+                                    now_seconds);
 }
 
 static void reach_quick_settings_retire_render_icon(reach_quick_settings *quick_settings,
@@ -1408,21 +1407,17 @@ static void reach_quick_settings_sync_tile_states(reach_quick_settings *quick_se
         reach_motion_set(&quick_settings->bluetooth_switch, bluetooth_switch);
     else if (quick_settings->bluetooth_switch.generation == 0 ||
              quick_settings->bluetooth_switch.to != bluetooth_switch)
-        reach_motion_animate_spec_to_at(
-            &quick_settings->bluetooth_switch, bluetooth_switch,
-            reach_theme_motion_preset(reach_quick_settings_motion_theme(quick_settings),
-                                      REACH_MOTION_PRESET_BOUNCY),
-            reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(&quick_settings->bluetooth_switch, bluetooth_switch,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY),
+                                        reach_motion_now_seconds());
     float wifi_switch = active[REACH_QUICK_SETTINGS_TOGGLE_WIFI] ? 1.0f : 0.0f;
     if (!animate)
         reach_motion_set(&quick_settings->wifi_switch, wifi_switch);
     else if (quick_settings->wifi_switch.generation == 0 ||
              quick_settings->wifi_switch.to != wifi_switch)
-        reach_motion_animate_spec_to_at(
-            &quick_settings->wifi_switch, wifi_switch,
-            reach_theme_motion_preset(reach_quick_settings_motion_theme(quick_settings),
-                                      REACH_MOTION_PRESET_BOUNCY),
-            reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(&quick_settings->wifi_switch, wifi_switch,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY),
+                                        reach_motion_now_seconds());
     active[REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE] = model.light_theme ? 0 : 1;
     active[REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT] =
         model.night_light && model.night_light_available ? 1 : 0;
@@ -1497,7 +1492,7 @@ int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
     reach_quick_settings_fade_to(quick_settings, &quick_settings->page_opacity[page], 1, now);
     (void)reach_scroll_view_sync(&quick_settings->state.scroll, theme, REACH_SCROLL_VIEW_GLIDE,
                                  now);
-    reach_motion_spec smooth = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SMOOTH);
+    reach_motion_spec smooth = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
     reach_motion_animate_spec_to_at(&quick_settings->page_shift[previous], -shift * direction,
                                     smooth, now);
     reach_motion_start_spec_at(&quick_settings->page_shift[page], shift * direction, 0.0f, 0.0f,
@@ -1505,7 +1500,7 @@ int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
     reach_motion_animate_spec_to_at(
         &quick_settings->rail_marker,
         reach_quick_settings_rail_marker_offset(page, quick_settings->layout_dpi),
-        reach_theme_motion_preset(theme, REACH_MOTION_PRESET_BOUNCY), now);
+        reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY), now);
     quick_settings->relayout_animate_pending = 1;
     if (page == REACH_QUICK_SETTINGS_PAGE_WIFI)
     {
@@ -3057,7 +3052,7 @@ reach_rect_f32 reach_quick_settings_content_bounds_for(reach_rect_f32 surface_bo
                                                        const reach_theme *theme, float dpi_scale,
                                                        int32_t drop_direction)
 {
-    reach_rect_f32 bounds = reach_theme_border_content_rect(theme, dpi_scale, surface_bounds);
+    reach_rect_f32 bounds = reach_border_content_rect(dpi_scale, surface_bounds);
 
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     const float padding = reach_quick_settings_metrics_for_scale(scale).surface_padding;
@@ -3084,7 +3079,7 @@ static void reach_quick_settings_target_size(reach_quick_settings *quick_setting
                                              const reach_theme *theme, float scale,
                                              float *out_width, float *out_height)
 {
-    float border_thickness = reach_theme_border_thickness(theme, scale);
+    float border_thickness = reach_border_thickness(scale);
     const float surface_vertical_padding =
         border_thickness * 2.0f +
         reach_quick_settings_metrics_for_scale(scale).surface_padding * 2.0f +
@@ -3258,7 +3253,6 @@ void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
                                        ctx->dpi_scale, ctx->drop_direction);
     bool environment_changed =
         !quick_settings->layout_initialized || quick_settings->layout_dpi != ctx->dpi_scale ||
-        quick_settings->layout_theme.border_thickness != ctx->theme->border_thickness ||
         !reach_rect_equal(quick_settings->layout_context.monitor, ctx->monitor) ||
         !reach_rect_equal(quick_settings->layout_context.anchor_button, ctx->anchor_button) ||
         quick_settings->layout_context.bar_edge_y != ctx->bar_edge_y ||
@@ -3307,9 +3301,8 @@ void reach_quick_settings_refresh_layout(reach_quick_settings *quick_settings,
              fmaxf(app_span_from, app_span), 1},
             {current_height, target.bounds.height, height_velocity, 0, height_limit, 1}};
         reach_motion square = reach_quick_settings_start_layout_progress(
-            &quick_settings->layout_progress,
-            reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_SMOOTH), event_time, channels,
-            3);
+            &quick_settings->layout_progress, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
+            event_time, channels, 3);
         const reach_motion *progress = &quick_settings->layout_progress;
         state.output_devices_span =
             reach_quick_settings_channel_motion(progress, &square, &channels[0]);

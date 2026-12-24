@@ -177,7 +177,7 @@ int main()
     layout_input.monitor_bounds = arrange.monitor_bounds;
     layout_input.work_area = arrange.monitor_bounds;
     layout_input.dpi_scale = arrange.dpi_scale;
-    layout_input.border_thickness = reach_theme_border_thickness(arrange.theme, arrange.dpi_scale);
+    layout_input.border_thickness = reach_border_thickness(arrange.dpi_scale);
     reach_launcher_layout expansion_layout = {};
     failed += expect(
         reach_launcher_layout_compute(&state->model, &layout_input, &expansion_layout) == REACH_OK);

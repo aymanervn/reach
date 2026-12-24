@@ -100,12 +100,11 @@ reach_motion reach_launcher_results_opacity_motion(const reach_launcher *launche
 
 static void reach_launcher_load_motion_specs(reach_launcher *launcher, const reach_theme *theme)
 {
-    launcher->open_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE);
-    launcher->grow_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_GROW_BOUNCE);
-    launcher->shrink_spec =
-        reach_theme_motion_preset(theme, REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE);
-    launcher->fade_in_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_IN);
-    launcher->fade_out_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_OUT);
+    launcher->open_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE);
+    launcher->grow_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_GROW_BOUNCE);
+    launcher->shrink_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE);
+    launcher->fade_in_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN);
+    launcher->fade_out_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
     launcher->theme = *theme;
 }
 
@@ -422,8 +421,7 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
                                      ctx->theme != nullptr ? ctx->theme : reach_theme_default());
 
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    float border = reach_theme_border_thickness(
-        ctx->theme != nullptr ? ctx->theme : reach_theme_default(), scale);
+    float border = reach_border_thickness(scale);
     float available_results_height =
         ctx->monitor_bounds.height - REACH_LAUNCHER_SCREEN_MARGIN_DP * 2.0f * scale -
         (REACH_LAUNCHER_SEARCH_HEIGHT_DP * scale + border * 2.0f) -
@@ -448,8 +446,7 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     input.monitor_bounds = ctx->monitor_bounds;
     input.work_area = ctx->monitor_bounds;
     input.dpi_scale = ctx->dpi_scale;
-    input.border_thickness = reach_theme_border_thickness(
-        ctx->theme != nullptr ? ctx->theme : reach_theme_default(), ctx->dpi_scale);
+    input.border_thickness = reach_border_thickness(ctx->dpi_scale);
 
     reach_launcher_layout layout = {};
     if (reach_launcher_layout_compute(&launcher->state.model, &input, &layout) != REACH_OK)

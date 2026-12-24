@@ -30,7 +30,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     popup.notch_side = input->notch_side;
     popup.dpi_scale = input->dpi_scale;
     popup.glass = input->theme->glass;
-    popup.corner_radius = reach_context_menu_scale(input, input->theme->radius_medium);
+    popup.corner_radius = reach_context_menu_scale(input, REACH_RADIUS_MEDIUM);
     if (input->top_bar_dropdown)
     {
         popup.background_color_override = input->theme->surface.base;
@@ -47,9 +47,9 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
     float hover_radius =
         reach_nested_radius(popup.corner_radius,
-                            reach_theme_border_thickness(input->theme, input->dpi_scale) +
+                            reach_border_thickness(input->dpi_scale) +
                                 reach_context_menu_scale(input, reach_context_menu_padding),
-                            input->theme->radius_min * input->dpi_scale);
+                            REACH_RADIUS_MIN * input->dpi_scale);
 
     for (size_t index = 0; index < input->item_count; ++index)
     {

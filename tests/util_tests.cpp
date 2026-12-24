@@ -1527,28 +1527,24 @@ static void test_theme_motion_presets(void)
     expect(sizeof(table) / sizeof(table[0]) == REACH_MOTION_PRESET_COUNT,
            "every motion preset has an expected value");
     for (const expected_preset &entry : table)
-        for (reach_theme_mode mode : {REACH_THEME_MODE_DARK, REACH_THEME_MODE_LIGHT})
-        {
-            reach_motion_spec spec =
-                reach_theme_motion_preset(reach_theme_for_mode(mode), entry.preset);
-            expect(spec.easing == entry.easing && spec.response_seconds == entry.response &&
-                       spec.damping == entry.damping && spec.duration_seconds == entry.duration,
-                   "theme motion presets resolve to their named spec");
-        }
-    reach_motion_spec smooth =
-        reach_theme_motion_preset(reach_theme_default(), REACH_MOTION_PRESET_SMOOTH);
-    reach_motion_spec fallback = reach_theme_motion_preset(nullptr, REACH_MOTION_PRESET_COUNT);
+    {
+        reach_motion_spec spec = reach_motion_preset_spec(entry.preset);
+        expect(spec.easing == entry.easing && spec.response_seconds == entry.response &&
+                   spec.damping == entry.damping && spec.duration_seconds == entry.duration,
+               "motion presets resolve to their named spec");
+    }
+    reach_motion_spec smooth = reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH);
+    reach_motion_spec fallback = reach_motion_preset_spec(REACH_MOTION_PRESET_COUNT);
     expect(fallback.easing == smooth.easing &&
                fallback.response_seconds == smooth.response_seconds &&
                fallback.damping == smooth.damping,
-           "unknown presets and a missing theme fall back to smooth");
+           "unknown presets fall back to smooth");
 }
 
 static void test_motion_preset_scaling(void)
 {
-    const reach_theme *theme = reach_theme_default();
-    reach_motion_spec bouncy = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_BOUNCY);
-    reach_motion_spec fade = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_FADE_OUT);
+    reach_motion_spec bouncy = reach_motion_preset_spec(REACH_MOTION_PRESET_BOUNCY);
+    reach_motion_spec fade = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
     reach_motion_spec slow = reach_motion_spec_scaled(bouncy, 2);
     reach_motion_spec quick = reach_motion_spec_scaled(fade, .5f);
     expect(slow.easing == REACH_EASING_SPRING &&
@@ -1568,23 +1564,16 @@ static void test_motion_preset_scaling(void)
     expect(fabs(scaled.duration_seconds - 2 * base.duration_seconds) <=
                1e-6 * base.duration_seconds,
            "scaled spring settle time stays derived by the engine");
-    expect(reach_theme_stage_motion_scale(theme, theme->stage_motion_reference_seconds) == 1 &&
-               fabsf(reach_theme_stage_motion_scale(theme, .345f) - .345f / .38f) < 1e-6f &&
-               reach_theme_stage_motion_scale(theme, 0) == 1 &&
-               reach_theme_stage_motion_scale(theme, -.2f) == 1 &&
-               reach_theme_stage_motion_scale(nullptr, .76f) == 2,
-           "the persisted Stage duration scales presets relative to its reference");
 }
 
 static void test_motion_presets_compile_natively(void)
 {
-    const reach_theme *theme = reach_theme_default();
     size_t failures = 0, peak = 0;
     for (int index = 0; index < REACH_MOTION_PRESET_COUNT; ++index)
         for (float scale : {.5f, 1.f, .345f / .28f, 2.f})
         {
             reach_motion_spec spec = reach_motion_spec_scaled(
-                reach_theme_motion_preset(theme, (reach_motion_preset)index), scale);
+                reach_motion_preset_spec((reach_motion_preset)index), scale);
             for (float span : {1.f, 10.f, 72.f, 300.f, 1000.f, 2500.f, 4000.f})
                 for (int reverse : {0, 1})
                     for (float boost : {0.f, .5f})

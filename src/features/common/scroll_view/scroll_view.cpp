@@ -133,9 +133,8 @@ int32_t reach_scroll_view_sync(reach_scroll_view *view, const reach_theme *theme
             reach_motion_set(&view->offset, target);
         return 1;
     }
-    reach_motion_animate_spec_to_at(&view->offset, target,
-                                    reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SMOOTH),
-                                    now_seconds);
+    reach_motion_animate_spec_to_at(
+        &view->offset, target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now_seconds);
     return 1;
 }
 

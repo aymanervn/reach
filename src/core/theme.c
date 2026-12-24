@@ -25,36 +25,6 @@
 #define REACH_LIGHT_SHADOW_STRONG                                                                  \
     {.offset_x = 0.0f, .offset_y = 0.5f, .blur = 6.0f, .color = REACH_PURE_WHITE(0.90f)}
 
-#define REACH_THEME_METRICS                                                                        \
-    .radius_min = 6.0f, .radius_small = 12.0f, .radius_medium = 16.0f, .radius_large = 20.0f,      \
-    .button_pressed_darken = 0.65f, .border_thickness = 1.0f,                                      \
-    .icon_box_corner_radius_ratio = 0.28f, .icon_box_corner_radius_max = 14.0f,                    \
-    .stage_animation_seconds = 0.30f, .popup_rise_distance = 10.0f, .popup_rise_scale = 0.97f
-
-#define REACH_THEME_SPRING(response, damping) {REACH_EASING_SPRING, (response), (damping), 0.0}
-#define REACH_THEME_FADE(seconds) {REACH_EASING_EASE_OUT, 0.0f, 0.0f, (seconds)}
-
-#define REACH_THEME_MOTION                                                                         \
-    .motion_presets =                                                                              \
-        {                                                                                          \
-            [REACH_MOTION_PRESET_SNAPPY] = REACH_THEME_SPRING(0.24f, 1.0f),                        \
-            [REACH_MOTION_PRESET_SMOOTH] = REACH_THEME_SPRING(0.38f, 1.0f),                        \
-            [REACH_MOTION_PRESET_BOUNCY] = REACH_THEME_SPRING(0.34f, 0.78f),                       \
-            [REACH_MOTION_PRESET_PRESS] = REACH_THEME_SPRING(0.16f, 1.0f),                         \
-            [REACH_MOTION_PRESET_RELEASE] = REACH_THEME_SPRING(0.30f, 0.72f),                      \
-            [REACH_MOTION_PRESET_FADE_IN] = REACH_THEME_FADE(0.14),                                \
-            [REACH_MOTION_PRESET_FADE_OUT] = REACH_THEME_FADE(0.11),                               \
-            [REACH_MOTION_PRESET_CARD_FADE_IN] = REACH_THEME_FADE(0.05),                           \
-            [REACH_MOTION_PRESET_CARD_FADE_OUT] = REACH_THEME_FADE(0.18),                          \
-            [REACH_MOTION_PRESET_BAR_REVEAL] = REACH_THEME_SPRING(0.28f, 1.0f),                    \
-            [REACH_MOTION_PRESET_POPUP_RISE] = REACH_THEME_SPRING(0.30f, 1.0f),                    \
-            [REACH_MOTION_PRESET_POPUP_FADE_IN] = REACH_THEME_FADE(0.10),                          \
-            [REACH_MOTION_PRESET_PANEL_OPEN_BOUNCE] = REACH_THEME_SPRING(0.47f, 0.54f),            \
-            [REACH_MOTION_PRESET_PANEL_GROW_BOUNCE] = REACH_THEME_SPRING(0.47f, 0.62f),            \
-            [REACH_MOTION_PRESET_PANEL_SHRINK_BOUNCE] = REACH_THEME_SPRING(0.44f, 0.80f),          \
-        },                                                                                         \
-    .stage_motion_reference_seconds = 0.38f
-
 static const reach_theme reach_theme_dark = {
     .mode = REACH_THEME_MODE_DARK,
     .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
@@ -105,9 +75,6 @@ static const reach_theme reach_theme_dark = {
     .settings_background = REACH_DARK_SURFACE_BASE(1.0f),
     .settings_window_minimize_hover_background = REACH_YELLOW_BRIGHT(1.0f),
     .settings_avatar_border = REACH_DARK_SURFACE_ELEVATED(1.0f),
-
-    REACH_THEME_METRICS,
-    REACH_THEME_MOTION,
 };
 
 static const reach_theme reach_theme_light = {
@@ -160,9 +127,6 @@ static const reach_theme reach_theme_light = {
     .settings_background = REACH_LIGHT_SURFACE_RAISED(1.0f),
     .settings_window_minimize_hover_background = REACH_YELLOW_DEEP(1.0f),
     .settings_avatar_border = REACH_LIGHT_SURFACE_BASE(1.0f),
-
-    REACH_THEME_METRICS,
-    REACH_THEME_MOTION,
 };
 
 static float reach_theme_min(float a, float b)
@@ -370,28 +334,6 @@ reach_color reach_theme_color_mix(reach_color from, reach_color to, float t)
     return color;
 }
 
-float reach_theme_border_thickness(const reach_theme *theme, float dpi_scale)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    return reach_line_thickness(actual->border_thickness * (dpi_scale > 0.0f ? dpi_scale : 1.0f));
-}
-
-reach_rect_f32 reach_theme_border_content_rect(const reach_theme *theme, float dpi_scale,
-                                               reach_rect_f32 bounds)
-{
-    float inset = reach_theme_border_thickness(theme, dpi_scale);
-    inset = inset > 0.0f ? inset : 0.0f;
-    float width = bounds.width > 0.0f ? bounds.width : 0.0f;
-    float height = bounds.height > 0.0f ? bounds.height : 0.0f;
-    float horizontal = inset < width * 0.5f ? inset : width * 0.5f;
-    float vertical = inset < height * 0.5f ? inset : height * 0.5f;
-    bounds.x += horizontal;
-    bounds.y += vertical;
-    bounds.width = width - horizontal * 2.0f;
-    bounds.height = height - vertical * 2.0f;
-    return bounds;
-}
-
 static float reach_shadow_ceil(float value)
 {
     float truncated = (float)(int)value;
@@ -454,29 +396,4 @@ reach_shadow_pad reach_theme_shadow_pad(const reach_shadow *shadow, float dpi_sc
     pad.top = reach_shadow_edge(extent, offset_y);
     pad.bottom = reach_shadow_edge(extent, -offset_y);
     return pad;
-}
-
-float reach_theme_icon_box_corner_radius(const reach_theme *theme, float icon_box_size)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    return reach_theme_min(icon_box_size * actual->icon_box_corner_radius_ratio,
-                           actual->icon_box_corner_radius_max);
-}
-
-reach_motion_spec reach_theme_motion_preset(const reach_theme *theme, reach_motion_preset preset)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    if (preset < 0 || preset >= REACH_MOTION_PRESET_COUNT)
-    {
-        preset = REACH_MOTION_PRESET_SMOOTH;
-    }
-    return actual->motion_presets[preset];
-}
-
-float reach_theme_stage_motion_scale(const reach_theme *theme, float stage_seconds)
-{
-    const reach_theme *actual = theme != 0 ? theme : reach_theme_default();
-    float reference = actual->stage_motion_reference_seconds;
-    float scale = stage_seconds / reference;
-    return reference > 0.0f && stage_seconds > 0.0f && scale < 1e30f ? scale : 1.0f;
 }

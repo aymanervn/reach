@@ -255,7 +255,7 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
                                              (layout->search_text_input.height - height) * 0.5f,
                                          fixed_width + name_width, height});
     command.color = theme->fill.tertiary;
-    command.radius = reach_launcher_scale(input, theme->radius_small);
+    command.radius = reach_launcher_scale(input, REACH_RADIUS_SMALL);
     reach_render_command_buffer_push(out_commands, &command);
 
     command = {};
@@ -349,16 +349,16 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
     const reach_launcher_layout *layout = input->layout;
     reach_render_command_buffer_clear(out_commands);
     float launcher_radius = layout->search_box.height * 0.5f;
-    float border_thickness = reach_theme_border_thickness(theme, input->dpi_scale);
+    float border_thickness = reach_border_thickness(input->dpi_scale);
     float highlight_inset = reach_launcher_scale(input, 6.0f);
     float row_selected_radius = reach_nested_radius(
-        launcher_radius, border_thickness + highlight_inset, theme->radius_min * input->dpi_scale);
+        launcher_radius, border_thickness + highlight_inset, REACH_RADIUS_MIN * input->dpi_scale);
     float row_icon_size = reach_launcher_scale(input, 27.0f);
     float row_icon_x = reach_launcher_scale(input, 16.0f);
     float row_content_height = reach_launcher_scale(input, REACH_LAUNCHER_ROW_HEIGHT_DP);
     float row_icon_y = (row_content_height - row_icon_size) * 0.5f;
     float row_fallback_icon_padding = reach_launcher_scale(input, 2.0f);
-    float row_fallback_icon_radius = reach_launcher_scale(input, theme->radius_small);
+    float row_fallback_icon_radius = reach_launcher_scale(input, REACH_RADIUS_SMALL);
     float row_text_x = reach_launcher_scale(input, 57.0f);
     float row_text_right_padding = reach_launcher_scale(input, 16.0f);
     float row_title_height = reach_launcher_scale(input, 24.0f);
@@ -477,7 +477,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         interior.clip = interior.bounds;
         interior.has_clip = 1;
         interior.clip_radius = reach_nested_radius(launcher_radius, border_thickness,
-                                                   theme->radius_min * input->dpi_scale);
+                                                   REACH_RADIUS_MIN * input->dpi_scale);
         interior.clip_uniform_radius = interior.clip_radius > 0.0f ? 1 : 0;
         reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_LEFT], border_thickness);
         reach_motion_set(&interior.clip_insets[REACH_RENDER_CLIP_TOP], border_thickness);

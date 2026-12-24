@@ -524,7 +524,7 @@ static void test_dock_metrics_are_spaced_before_any_configuration_arrives(void)
                     "dock slots keep their icon size without configuration");
         expect_true(layout->app_slots[1].x > layout->app_slots[0].x + layout->app_slots[0].width,
                     "dock slots keep the gap between them without configuration");
-        float border = reach_theme_border_thickness(arrange.theme, arrange.dpi_scale);
+        float border = reach_border_thickness(arrange.dpi_scale);
         float left_padding = layout->trigger_button.x - border;
         const reach_rect_f32 *last = &layout->app_slots[layout->app_slot_count - 1];
         float right_padding = layout->bounds.width - border - last->x - last->width;

@@ -22,7 +22,7 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
 
     reach_color background =
         device->connected ? input->theme->accent.tint : input->theme->surface.card;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              background);
 
     float header_height = reach_settings_scale(input, 58.0f);
@@ -30,8 +30,7 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
     reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 14.0f),
                                row.y + (header_height - icon_box_size) * 0.5f, icon_box_size,
                                icon_box_size};
-    reach_settings_push_rect(commands, icon_box,
-                             reach_settings_scale(input, input->theme->radius_small),
+    reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
     if (model->bluetooth_icons[index] != 0)
     {
@@ -123,10 +122,10 @@ void reach_settings_render_bluetooth_page(const reach_settings_render_input *inp
     int32_t enabled = model->bluetooth.radio.available && model->bluetooth.radio.enabled;
 
     reach_settings_push_rect(commands, layout->bluetooth_radio_card,
-                             reach_settings_scale(input, input->theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.card);
     reach_settings_push_rect(commands, layout->bluetooth_radio_icon,
-                             reach_settings_scale(input, input->theme->radius_small),
+                             reach_settings_scale(input, REACH_RADIUS_SMALL),
                              input->theme->surface.well);
     reach_settings_push_icon(
         commands, layout->bluetooth_radio_icon, input->theme->text.secondary,

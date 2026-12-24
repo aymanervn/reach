@@ -17,6 +17,12 @@ extern "C"
                                                        const reach_motion *opacity,
                                                        const reach_render_group *placement);
 
+    static inline float reach_icon_box_corner_radius(float icon_box_size)
+    {
+        const float radius = icon_box_size * 0.28f;
+        return radius < 14.0f ? radius : 14.0f;
+    }
+
 #ifdef __cplusplus
 }
 #endif

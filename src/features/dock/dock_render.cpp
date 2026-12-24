@@ -245,8 +245,7 @@ static reach_result reach_dock_push_background(const reach_dock_render_input *in
     shape.glass = theme->glass;
     return reach_render_push_bordered_background(
         commands, &shape, theme->surface.base, theme->border,
-        reach_line_thickness(reach_theme_border_thickness(theme, input->dpi_scale) *
-                             layout->content_scale),
+        reach_line_thickness(reach_border_thickness(input->dpi_scale) * layout->content_scale),
         &theme->shadow, input->dpi_scale);
 }
 
@@ -359,7 +358,7 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
 
     float dock_radius = reach_dock_corner_radius(layout->bounds.height);
     float icon_box_size = reach_dock_icon_box_size(layout->bounds.height);
-    float icon_box_radius = reach_theme_icon_box_corner_radius(theme, icon_box_size);
+    float icon_box_radius = reach_icon_box_corner_radius(icon_box_size);
 
     reach_result result = reach_dock_push_background(input, out_commands, dock_radius);
     if (result != REACH_OK)

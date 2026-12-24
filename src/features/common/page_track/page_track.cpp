@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+static const float REACH_PAGE_MOTION_REFERENCE_SECONDS = 0.38f;
+
 static const float REACH_PAGE_TRACK_SETTLED_PIXELS = 1.999f;
 
 static void reach_page_track_start(reach_motion *track, float distance, float impulse,
@@ -17,13 +19,18 @@ static void reach_page_track_start(reach_motion *track, float distance, float im
                                velocity + impulse * angular * 2.7182818f, spec, now_seconds);
 }
 
+float reach_page_motion_scale(float animation_seconds)
+{
+    float scale = animation_seconds / REACH_PAGE_MOTION_REFERENCE_SECONDS;
+    return animation_seconds > 0.0f && scale < 1e30f ? scale : 1.0f;
+}
+
 reach_motion_spec reach_page_track_spec(float animation_seconds)
 {
-    const reach_theme *theme = reach_theme_default();
     const float seconds =
-        animation_seconds > 0.0f ? animation_seconds : theme->stage_animation_seconds;
-    return reach_motion_spec_scaled(reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SMOOTH),
-                                    reach_theme_stage_motion_scale(theme, seconds));
+        animation_seconds > 0.0f ? animation_seconds : REACH_PAGE_ANIMATION_SECONDS;
+    return reach_motion_spec_scaled(reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
+                                    reach_page_motion_scale(seconds));
 }
 
 void reach_page_track_turn(reach_motion *track, float distance, reach_motion_spec spec,

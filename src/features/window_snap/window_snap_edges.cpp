@@ -692,9 +692,9 @@ static reach_result reach_window_snap_edge_label_render(const reach_window_snap 
     if (result == REACH_OK)
     {
         result = reach_ui_motion_background_render(
-            out, &bounds, height * 0.5f, reach_theme_border_thickness(theme, scale),
-            theme->surface.base, theme->border, &theme->shadow, scale,
-            REACH_WINDOW_SNAP_EDGE_GROUP_LABEL, REACH_WINDOW_SNAP_EDGE_GROUP_DETAIL, theme->glass);
+            out, &bounds, height * 0.5f, reach_border_thickness(scale), theme->surface.base,
+            theme->border, &theme->shadow, scale, REACH_WINDOW_SNAP_EDGE_GROUP_LABEL,
+            REACH_WINDOW_SNAP_EDGE_GROUP_DETAIL, theme->glass);
     }
     if (result == REACH_OK)
     {
@@ -805,7 +805,7 @@ static reach_result reach_window_snap_edge_line_render(const reach_window_snap *
     {
         return result;
     }
-    const float ring = reach_theme_border_thickness(theme, scale);
+    const float ring = reach_border_thickness(scale);
     const float knob_short = roundf(REACH_WINDOW_SNAP_EDGE_KNOB_SHORT * scale) + ring * 2.0f;
     const float knob_long = REACH_WINDOW_SNAP_EDGE_KNOB_LONG * scale;
     reach_rect_motion knob = {};

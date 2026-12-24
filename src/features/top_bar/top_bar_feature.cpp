@@ -194,7 +194,7 @@ static void reach_top_bar_reset_workspace_motion(reach_top_bar *top_bar);
 
 static void reach_top_bar_load_motion_specs(reach_top_bar *top_bar, const reach_theme *theme)
 {
-    top_bar->snappy_spec = reach_theme_motion_preset(theme, REACH_MOTION_PRESET_SNAPPY);
+    top_bar->snappy_spec = reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY);
 }
 
 reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
@@ -938,8 +938,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     float clock_width = time_advance + clock_gap + date_advance;
 
     const float section_gap = metrics.section_gap * scale;
-    const float border_thickness =
-        profile.border ? reach_theme_border_thickness(ctx->theme, scale) : 0.0f;
+    const float border_thickness = profile.border ? reach_border_thickness(scale) : 0.0f;
 
     float desired_now_playing_width = reach_top_bar_now_playing_desired_width(
         top_bar->now_playing_subfeature, ctx->theme, scale, &ctx->text_measure);
@@ -1306,7 +1305,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         current_app_width = reach_top_bar_resolve_animated_width(
             top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
-            current_app_target, reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_SMOOTH));
+            current_app_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH));
     }
     if (current_app_width > current_app_available)
     {

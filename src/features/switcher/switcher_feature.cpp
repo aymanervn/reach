@@ -616,9 +616,8 @@ static void reach_switcher_retarget_width(reach_switcher *switcher,
     }
     else if (switcher->state.open && fabsf(switcher->width.to - target) >= .5f)
     {
-        reach_motion_animate_spec_to_at(
-            &switcher->width, target,
-            reach_theme_motion_preset(ctx->theme, REACH_MOTION_PRESET_SMOOTH), now);
+        reach_motion_animate_spec_to_at(&switcher->width, target,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
         switcher->width_cleanup_pending = 1;
     }
     else if (switcher->state.open && !reach_motion_active_at(&switcher->width, now) &&
@@ -679,14 +678,14 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
 
     reach_switcher_state *state = &switcher->state;
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    float base_border = reach_theme_border_thickness(ctx->theme, 1.0f);
+    float base_border = reach_border_thickness(1.0f);
     float height_units = REACH_SWITCHER_PREVIEW_HEIGHT + REACH_SWITCHER_PADDING * 4.0f +
                          REACH_SWITCHER_LABEL_GAP + REACH_SWITCHER_LABEL_HEIGHT +
                          base_border * 2.0f;
     scale = fminf(scale, ctx->monitor_bounds.height / height_units);
     scale = fminf(scale, ctx->monitor_bounds.width /
                              (REACH_SWITCHER_PADDING * 4.0f + base_border * 2.0f + 1.0f));
-    float border = reach_theme_border_thickness(ctx->theme, scale);
+    float border = reach_border_thickness(scale);
     float padding = REACH_SWITCHER_PADDING * scale;
     float gap = REACH_SWITCHER_GAP * scale;
     float room = fmaxf(0.0f, ctx->monitor_bounds.width - padding * 4.0f - border * 2.0f);

@@ -24,9 +24,9 @@ void reach_selection_pill_retarget(reach_selection_pill *pill, const reach_theme
     reach_motion *channels[] = {&pill->rect.x, &pill->rect.y, &pill->rect.width,
                                 &pill->rect.height};
     const float targets[] = {target.x, target.y, target.width, target.height};
-    reach_motion_spec spring = reach_theme_motion_preset(theme, mode == REACH_SELECTION_PILL_STEP
-                                                                    ? REACH_MOTION_PRESET_BOUNCY
-                                                                    : REACH_MOTION_PRESET_SMOOTH);
+    reach_motion_spec spring =
+        reach_motion_preset_spec(mode == REACH_SELECTION_PILL_STEP ? REACH_MOTION_PRESET_BOUNCY
+                                                                   : REACH_MOTION_PRESET_SMOOTH);
     pill->slot = slot;
     for (size_t index = 0; index < 4; ++index)
     {
