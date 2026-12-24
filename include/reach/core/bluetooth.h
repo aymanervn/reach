@@ -68,6 +68,12 @@ extern "C"
                                             const uint16_t *device_id);
     size_t reach_bluetooth_paired_count(const reach_bluetooth_device_list *list);
 
+    typedef struct reach_bluetooth_state
+    {
+        int32_t available;
+        int32_t enabled;
+    } reach_bluetooth_state;
+
 #ifdef __cplusplus
 }
 #endif

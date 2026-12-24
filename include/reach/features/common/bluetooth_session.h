@@ -6,7 +6,6 @@
 
 #include "reach/core/bluetooth.h"
 #include "reach/core/render_commands.h"
-#include "reach/ports/system_controls.h"
 #include "reach/services/bluetooth.h"
 
 #ifdef __cplusplus

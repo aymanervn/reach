@@ -2,6 +2,8 @@
 #define REACH_PORTS_SYSTEM_CONTROLS_H
 
 #include "reach/core/theme.h"
+#include "reach/core/system_state.h"
+#include "reach/core/bluetooth.h"
 #include "reach/support/util.h"
 
 #include <stdint.h>
@@ -10,8 +12,6 @@
 extern "C"
 {
 #endif
-
-#define REACH_SYSTEM_NETWORK_LABEL_CAPACITY 128
 
 #define REACH_SYSTEM_CONTROLS_CHANGE_NETWORK (1u << 0)
 #define REACH_SYSTEM_CONTROLS_CHANGE_BLUETOOTH (1u << 1)
@@ -25,42 +25,6 @@ extern "C"
 
     typedef void (*reach_system_controls_change_callback_any_thread)(void *user,
                                                                      uint32_t change_flags);
-
-    typedef enum reach_network_kind
-    {
-        REACH_NETWORK_KIND_NONE = 0,
-        REACH_NETWORK_KIND_ETHERNET,
-        REACH_NETWORK_KIND_WIFI
-    } reach_network_kind;
-
-    typedef struct reach_network_state
-    {
-        reach_network_kind kind;
-        int32_t connected;
-        uint16_t label[REACH_SYSTEM_NETWORK_LABEL_CAPACITY];
-        int32_t signal_strength;
-    } reach_network_state;
-
-    typedef struct reach_bluetooth_state
-    {
-        int32_t available;
-        int32_t enabled;
-    } reach_bluetooth_state;
-
-    typedef struct reach_power_state
-    {
-        int32_t has_battery;
-        int32_t battery_percent;
-        int32_t battery_saver_on;
-        int32_t battery_charging;
-        int32_t battery_seconds_remaining;
-    } reach_power_state;
-
-    typedef struct reach_brightness_state
-    {
-        int32_t available;
-        float level;
-    } reach_brightness_state;
 
     typedef struct reach_system_controls_port
     {

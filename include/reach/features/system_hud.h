@@ -5,8 +5,6 @@
 #include "reach/core/theme.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
-#include "reach/ports/audio_volume.h"
-#include "reach/ports/system_controls.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/now_playing.h"
 #include "reach/support/util.h"
