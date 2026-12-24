@@ -34,12 +34,14 @@ int32_t reach_window_identity_is_explorer_dialog(const uint16_t *process_path,
     int32_t explorer =
         filename != nullptr && reach_utf16_equal_ascii_case_insensitive(
                                    filename, reinterpret_cast<const uint16_t *>(u"explorer.exe"));
-    int32_t dialog_class =
-        reach_utf16_equal_ascii_case_insensitive(
-            class_name, reinterpret_cast<const uint16_t *>(u"OperationStatusWindow")) ||
-        reach_utf16_equal_ascii_case_insensitive(class_name,
-                                                 reinterpret_cast<const uint16_t *>(u"#32770"));
-    return explorer && dialog_class;
+    int32_t rundll =
+        filename != nullptr && reach_utf16_equal_ascii_case_insensitive(
+                                   filename, reinterpret_cast<const uint16_t *>(u"rundll32.exe"));
+    int32_t operation_status = reach_utf16_equal_ascii_case_insensitive(
+        class_name, reinterpret_cast<const uint16_t *>(u"OperationStatusWindow"));
+    int32_t standard_dialog = reach_utf16_equal_ascii_case_insensitive(
+        class_name, reinterpret_cast<const uint16_t *>(u"#32770"));
+    return (explorer && (operation_status || standard_dialog)) || (rundll && operation_status);
 }
 
 int32_t reach_window_explorer_dialog_in_switcher(HWND owner, const uint16_t *title,

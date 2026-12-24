@@ -57,6 +57,10 @@ typedef struct reach_context_menu_preview_card
     reach_window_id window;
     size_t index;
     float slot_width;
+    float clip_x;
+    float clip_width;
+    float clip_height;
+    float thumb_y;
     float source_width;
     float source_height;
     float pill_width;
@@ -69,6 +73,7 @@ typedef struct reach_context_menu_preview_card
     reach_motion size;
     uint64_t render_id;
     int32_t live;
+    int32_t plate;
 } reach_context_menu_preview_card;
 
 typedef struct reach_context_menu_preview_placement

@@ -1234,6 +1234,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                 old_windows[index].visible != service->open_windows[index].visible ||
                 old_windows[index].behind_desktop != service->open_windows[index].behind_desktop ||
                 old_windows[index].topmost != service->open_windows[index].topmost ||
+                old_windows[index].dialog != service->open_windows[index].dialog ||
                 old_windows[index].owner_window != service->open_windows[index].owner_window ||
                 !reach_utf16_equal(old_windows[index].title, service->open_windows[index].title))
             {

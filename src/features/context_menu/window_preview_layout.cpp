@@ -5,6 +5,8 @@
 #include <math.h>
 
 static constexpr float reach_preview_height_dp = 80.0f;
+static constexpr float reach_preview_min_slot_aspect = 1.2f;
+static constexpr float reach_preview_dialog_max_aspect = 1.85f;
 static constexpr float reach_preview_gap_dp = 10.0f;
 static constexpr size_t reach_preview_max_page_items = 20;
 static constexpr float reach_preview_pill_height_dp = 24.0f;
@@ -165,6 +167,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float max_card_height = fmaxf(1.0f, available_height - 2.0f * (margin + border) - notch);
     float aspects[REACH_MENU_MAX_WINDOWS] = {};
     int32_t live[REACH_MENU_MAX_WINDOWS] = {};
+    int32_t dialogs[REACH_MENU_MAX_WINDOWS] = {};
     for (size_t index = 0; index < state->item_count; ++index)
     {
         reach_rect_f32 frame = {};
@@ -175,6 +178,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         const reach_window_snapshot *window =
             reach_window_tracking_window_by_id(menu->windows, state->item_windows[index]);
         live[index] = valid && window != nullptr;
+        dialogs[index] = window != nullptr && window->dialog != 0;
         if (window != nullptr)
         {
             if (window->title[0] != 0)
@@ -194,8 +198,13 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float base_height = fminf(reach_preview_height_dp * scale, max_card_height);
     for (size_t index = 0; index < state->item_count; ++index)
     {
-        slot_aspects[index] = fmaxf(aspects[index], 1.2f);
-        natural_slot_widths[index] = slot_aspects[index] * base_height;
+        float slot_aspect = fmaxf(aspects[index], reach_preview_min_slot_aspect);
+        if (dialogs[index])
+        {
+            slot_aspect = fminf(slot_aspect, reach_preview_dialog_max_aspect);
+        }
+        slot_aspects[index] = slot_aspect;
+        natural_slot_widths[index] = slot_aspect * base_height;
     }
     size_t page_start = 0;
     size_t page_len = state->item_count;
@@ -328,8 +337,42 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.index = index;
         card.live = live[index];
         card.slot_width = slot_widths[visible];
-        card.source_width = widths[visible];
-        card.source_height = height;
+        card.clip_height = height;
+        if (dialogs[index])
+        {
+            card.clip_width = card.slot_width;
+            card.clip_x = 0.0f;
+            if (aspects[index] < reach_preview_min_slot_aspect)
+            {
+                card.source_width = card.clip_width;
+                card.source_height = card.clip_width / aspects[index];
+                card.thumb_y = 0.0f;
+                card.plate = 0;
+            }
+            else if (aspects[index] > reach_preview_dialog_max_aspect)
+            {
+                card.source_width = card.clip_width;
+                card.source_height = card.clip_width / aspects[index];
+                card.thumb_y = (height - card.source_height) * 0.5f;
+                card.plate = 1;
+            }
+            else
+            {
+                card.source_width = widths[visible];
+                card.source_height = height;
+                card.thumb_y = 0.0f;
+                card.plate = 0;
+            }
+        }
+        else
+        {
+            card.source_width = widths[visible];
+            card.source_height = height;
+            card.clip_width = card.source_width;
+            card.clip_x = (card.slot_width - card.clip_width) * 0.5f;
+            card.thumb_y = 0.0f;
+            card.plate = 0;
+        }
         const uint16_t *label =
             state->item_titles[index][0] ? state->item_titles[index] : (const uint16_t *)L"App";
         float text_width = reach_text_width_or_estimate(
@@ -347,8 +390,13 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.close_local = {close_x, close_y, pill_close, pill_close};
         source_geometry_changed |=
             card.slot_width != menu->previews.cards[visible].slot_width ||
+            card.clip_x != menu->previews.cards[visible].clip_x ||
+            card.clip_width != menu->previews.cards[visible].clip_width ||
+            card.clip_height != menu->previews.cards[visible].clip_height ||
+            card.thumb_y != menu->previews.cards[visible].thumb_y ||
             card.source_width != menu->previews.cards[visible].source_width ||
-            card.source_height != menu->previews.cards[visible].source_height;
+            card.source_height != menu->previews.cards[visible].source_height ||
+            card.plate != menu->previews.cards[visible].plate;
         sources_changed |= card.window != menu->previews.cards[visible].window;
         membership_changed |= card.window != menu->previews.cards[visible].window ||
                               card.live != menu->previews.cards[visible].live;
@@ -484,8 +532,11 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         const auto &card = layout.cards[index];
         const auto &old = menu->previews.cards[index];
         changed |= card.index != old.index ||
-                   (card.slot_width != old.slot_width || card.source_width != old.source_width ||
-                    card.source_height != old.source_height || card.pill_width != old.pill_width) ||
+                   (card.slot_width != old.slot_width || card.clip_x != old.clip_x ||
+                    card.clip_width != old.clip_width || card.clip_height != old.clip_height ||
+                    card.thumb_y != old.thumb_y || card.source_width != old.source_width ||
+                    card.source_height != old.source_height || card.plate != old.plate ||
+                    card.pill_width != old.pill_width) ||
                    !reach_motion_equal(&card.motion.x, &old.motion.x) ||
                    !reach_motion_equal(&card.motion.y, &old.motion.y) ||
                    !reach_motion_equal(&card.motion.width, &old.motion.width) ||

@@ -47,6 +47,24 @@ reach_window_manager_is_store_frame_helper(const reach_service_window_snapshot &
     return lstrcmpiW(helper.class_name, L"ApplicationFrameWindow") == 0;
 }
 
+static int32_t reach_window_manager_explorer_path(uint16_t *out_path, size_t out_count)
+{
+    if (out_path == nullptr || out_count == 0)
+    {
+        return 0;
+    }
+
+    out_path[0] = 0;
+    wchar_t path[MAX_PATH] = {};
+    UINT length = GetWindowsDirectoryW(path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || !PathAppendW(path, L"explorer.exe"))
+    {
+        return 0;
+    }
+    return reach_copy_utf16(out_path, out_count, reinterpret_cast<const uint16_t *>(path)) ==
+           REACH_OK;
+}
+
 static void reach_window_manager_icon_ref_for_helper(const reach_service_window_snapshot &helper,
                                                      uint16_t *out_icon_ref,
                                                      size_t out_icon_ref_count)
@@ -68,6 +86,11 @@ static void reach_window_manager_icon_ref_for_helper(const reach_service_window_
             return;
         }
         out_icon_ref[0] = 0;
+    }
+    if (helper.kind == REACH_SERVICE_WINDOW_DIALOG &&
+        reach_window_manager_explorer_path(out_icon_ref, out_icon_ref_count))
+    {
+        return;
     }
     if (reach_window_manager_is_store_frame_helper(helper))
     {
@@ -807,8 +830,17 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
     (void)reach_copy_utf16(snapshot.title, 260, reinterpret_cast<const uint16_t *>(helper.title));
     if (!reach_window_manager_is_store_frame_helper(helper))
     {
-        (void)reach_application_identity_add_runtime_path(
-            &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
+        uint16_t runtime_path[260] = {};
+        if (helper.kind == REACH_SERVICE_WINDOW_DIALOG &&
+            reach_window_manager_explorer_path(runtime_path, 260))
+        {
+            (void)reach_application_identity_add_runtime_path(&snapshot.identity, runtime_path);
+        }
+        else
+        {
+            (void)reach_application_identity_add_runtime_path(
+                &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
+        }
     }
     reach_window_manager_icon_ref_for_helper(helper, snapshot.icon_ref, 260);
     snapshot.visible = helper.visible;
@@ -817,6 +849,8 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
     snapshot.fullscreen = helper.fullscreen;
     snapshot.fullscreen_game = helper.fullscreen_game;
     snapshot.system_prompt = helper.kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT;
+    snapshot.dialog =
+        helper.kind == REACH_SERVICE_WINDOW_DIALOG || lstrcmpiW(helper.class_name, L"#32770") == 0;
     snapshot.owner_window = static_cast<reach_window_id>(helper.owner_window);
     snapshot.topmost = helper.topmost;
     snapshot.behind_desktop = helper.behind_desktop;

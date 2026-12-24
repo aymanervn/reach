@@ -98,8 +98,7 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
             reach_motion_max(&far, &layout->viewport.x, &far) != REACH_OK ||
             reach_motion_max(&card.motion.x, &layout->viewport.x, &card.motion.x) != REACH_OK ||
             reach_motion_min(&card.motion.x, &far, &card.motion.x) != REACH_OK ||
-            reach_motion_combine(&card.motion.x, 1, &card.size,
-                                 (card.slot_width - card.source_width) * 0.5f, 0,
+            reach_motion_combine(&card.motion.x, 1, &card.size, card.clip_x, 0,
                                  &card.thumbnail_x) != REACH_OK)
             return REACH_INVALID_ARGUMENT;
     }
