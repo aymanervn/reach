@@ -104,6 +104,20 @@ static size_t reach_search_service_match(const reach_search_name_list &list, con
     return count;
 }
 
+static int32_t reach_search_service_add_file(void *user, const reach_search_candidate *file)
+{
+    auto *files = static_cast<std::vector<reach_search_candidate> *>(user);
+    for (const reach_search_candidate &listed : *files)
+    {
+        if (reach_path_equals(listed.path, file->path))
+        {
+            return 1;
+        }
+    }
+    files->push_back(*file);
+    return files->size() < REACH_SEARCH_RANK_CANDIDATE_CAP;
+}
+
 static void reach_search_service_query_files(reach_search_service *service, const uint16_t *query,
                                              reach_search_category category,
                                              reach_search_candidate *out_results, size_t *out_count,
@@ -112,54 +126,32 @@ static void reach_search_service_query_files(reach_search_service *service, cons
     *out_count = 0;
     *out_error = 0;
     if (query[0] == 0 || category == REACH_SEARCH_CATEGORY_APPS ||
-        service->provider.ops.query == nullptr || service->provider.ops.result_count == nullptr ||
-        service->provider.ops.result_at == nullptr)
+        service->provider.ops.query == nullptr || service->provider.ops.fill_details == nullptr)
     {
         return;
     }
 
-    if (service->provider.ops.query(service->provider.provider, query, category) != REACH_OK)
+    std::vector<reach_search_candidate> files;
+    files.reserve(REACH_SEARCH_RANK_CANDIDATE_CAP / 2);
+    if (service->provider.ops.query(service->provider.provider, query, category,
+                                    reach_search_service_add_file, &files) != REACH_OK)
     {
         *out_error = 1;
         return;
     }
 
-    size_t count = service->provider.ops.result_count(service->provider.provider);
-    if (count > REACH_SEARCH_MAX_RESULTS)
-    {
-        count = REACH_SEARCH_MAX_RESULTS;
-    }
-
+    size_t count =
+        reach_search_rank_candidates(query, files.data(), files.size(), REACH_SEARCH_MAX_RESULTS);
     size_t write_index = 0;
     for (size_t index = 0; index < count; ++index)
     {
-        reach_search_result result = {};
-        if (service->provider.ops.result_at(service->provider.provider, index, &result) == REACH_OK)
+        reach_search_candidate *out = &out_results[write_index];
+        *out = files[index];
+        service->provider.ops.fill_details(service->provider.provider, out);
+        reach_copy_utf16(out->icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY, out->path);
+        if (reach_search_category_includes(category, out))
         {
-            reach_search_candidate *out = &out_results[write_index];
-            reach_copy_utf16(out->name, REACH_SEARCH_RESULT_NAME_CAPACITY, result.title);
-            reach_copy_utf16(out->path, REACH_SEARCH_RESULT_PATH_CAPACITY, result.path);
-            reach_copy_utf16(out->icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY, result.path);
-            reach_copy_utf16(out->arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
-                             result.arguments);
-            reach_copy_utf16(out->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                             result.app_user_model_id);
-            reach_copy_utf16(out->type_name, REACH_SEARCH_RESULT_NAME_CAPACITY, result.type_name);
-            out->kind = result.kind;
-            out->is_directory = result.is_directory;
-            out->can_elevate = result.can_elevate;
-            out->system_app = result.system_app;
-            out->launch_rank = result.launch_rank;
-            out->location = result.location;
-            out->score = result.score;
-            if (reach_search_category_includes(category, out))
-            {
-                ++write_index;
-            }
-            else
-            {
-                *out = {};
-            }
+            ++write_index;
         }
     }
     *out_count = write_index;

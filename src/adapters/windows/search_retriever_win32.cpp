@@ -16,7 +16,6 @@
 
 static const uint32_t REACH_RETRIEVER_REQUEST_CAP = 512;
 static const uint32_t REACH_RETRIEVER_CATEGORY_REQUEST_CAP = 8192;
-static const size_t REACH_RETRIEVER_CANDIDATE_CAP = 1024;
 static const uint64_t REACH_RETRIEVER_QUERY_BUDGET_MS = 3000;
 static const DWORD REACH_RETRIEVER_BUSY_WAIT_MS = 1000;
 static const size_t REACH_RETRIEVER_RESPONSE_CAP = 4 * 1024 * 1024;
@@ -25,8 +24,14 @@ struct reach_search_provider
 {
     HANDLE pipe;
     HANDLE io_event;
-    reach_search_candidate results[REACH_SEARCH_MAX_RESULTS];
-    size_t result_count;
+};
+
+struct reach_retriever_sink
+{
+    reach_search_category category;
+    reach_search_file_visit visit;
+    void *user;
+    int32_t full;
 };
 
 static int32_t reach_retriever_is_shape_class(uint16_t ch)
@@ -160,43 +165,27 @@ static int32_t reach_retriever_read_chunk(reach_search_provider *provider, char 
            *out_transferred > 0;
 }
 
-static void reach_search_add_candidate(std::vector<reach_search_candidate> *candidates,
-                                       const uint16_t *path, reach_search_category category)
+static void reach_retriever_report_file(reach_retriever_sink *sink, const uint16_t *path)
 {
-    if (path == nullptr || path[0] == 0 || candidates->size() >= REACH_RETRIEVER_CANDIDATE_CAP)
+    if (sink->full || path[0] == 0 ||
+        reach_search_extension_is(reach_search_extension(path), ".lnk"))
     {
         return;
     }
 
-    if (reach_search_extension_is(reach_search_extension(path), ".lnk"))
+    reach_search_candidate file = {};
+    file.kind = reach_windows_search_file_kind(path, 0);
+    if (!reach_search_category_includes(sink->category, &file))
     {
         return;
     }
-
-    reach_search_candidate candidate = {};
-    reach_copy_utf16(candidate.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
-    reach_copy_utf16(candidate.name, REACH_SEARCH_RESULT_NAME_CAPACITY,
-                     reach_search_file_name(path));
-    candidate.kind = reach_windows_search_file_kind(candidate.path, 0);
-    if (!reach_search_category_includes(category, &candidate))
-    {
-        return;
-    }
-    reach_windows_search_describe_file(&candidate);
-
-    for (const reach_search_candidate &listed : *candidates)
-    {
-        if (reach_path_equals(listed.path, path) && listed.arguments[0] == 0)
-        {
-            return;
-        }
-    }
-    candidates->push_back(candidate);
+    reach_copy_utf16(file.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
+    reach_copy_utf16(file.name, REACH_SEARCH_RESULT_NAME_CAPACITY, reach_search_file_name(path));
+    reach_windows_search_describe_file(&file);
+    sink->full = !sink->visit(sink->user, &file);
 }
 
-static void reach_retriever_accept_line(const char *line, size_t length,
-                                        reach_search_category category,
-                                        std::vector<reach_search_candidate> *candidates)
+static void reach_retriever_accept_line(const char *line, size_t length, reach_retriever_sink *sink)
 {
     if (length == 0 || line[0] == '*' || line[0] == '!')
     {
@@ -212,13 +201,12 @@ static void reach_retriever_accept_line(const char *line, size_t length,
         return;
     }
     path[converted] = 0;
-    reach_search_add_candidate(candidates, path, category);
+    reach_retriever_report_file(sink, path);
 }
 
 static reach_result reach_retriever_collect(reach_search_provider *provider, const char *mode,
-                                            const char *query_utf8, reach_search_category category,
-                                            uint64_t deadline_ms,
-                                            std::vector<reach_search_candidate> *candidates)
+                                            const char *query_utf8, uint64_t deadline_ms,
+                                            reach_retriever_sink *sink)
 {
     if (!reach_retriever_connect(provider))
     {
@@ -226,7 +214,7 @@ static reach_result reach_retriever_collect(reach_search_provider *provider, con
     }
 
     char request[RTV_MAX_LINE] = {};
-    uint32_t request_cap = category == REACH_SEARCH_CATEGORY_ALL
+    uint32_t request_cap = sink->category == REACH_SEARCH_CATEGORY_ALL
                                ? REACH_RETRIEVER_REQUEST_CAP
                                : REACH_RETRIEVER_CATEGORY_REQUEST_CAP;
     int request_length =
@@ -279,21 +267,20 @@ static reach_result reach_retriever_collect(reach_search_provider *provider, con
             {
                 return REACH_OK;
             }
-            reach_retriever_accept_line(line_start, line_length, category, candidates);
+            reach_retriever_accept_line(line_start, line_length, sink);
         }
     }
 }
 
 static reach_result reach_search_retriever_query(reach_search_provider *provider,
                                                  const uint16_t *query,
-                                                 reach_search_category category)
+                                                 reach_search_category category,
+                                                 reach_search_file_visit visit, void *user)
 {
-    if (provider == nullptr || query == nullptr)
+    if (provider == nullptr || query == nullptr || visit == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-
-    provider->result_count = 0;
     if (query[0] == 0)
     {
         return REACH_OK;
@@ -307,8 +294,7 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
         return REACH_INVALID_ARGUMENT;
     }
 
-    std::vector<reach_search_candidate> candidates;
-    candidates.reserve(REACH_RETRIEVER_REQUEST_CAP);
+    reach_retriever_sink sink = {category, visit, user, 0};
 
     uint64_t deadline_ms = GetTickCount64() + REACH_RETRIEVER_QUERY_BUDGET_MS;
     uint32_t modes = reach_retriever_select_modes(query);
@@ -316,102 +302,56 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
 
     if (modes & REACH_RETRIEVER_MODE_NAME)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "name", query_utf8, category, deadline_ms,
-                                               &candidates) == REACH_OK;
+        any_pass_ok |=
+            reach_retriever_collect(provider, "name", query_utf8, deadline_ms, &sink) == REACH_OK;
     }
     if (modes & REACH_RETRIEVER_MODE_PATH)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "path", query_utf8, category, deadline_ms,
-                                               &candidates) == REACH_OK;
+        any_pass_ok |=
+            reach_retriever_collect(provider, "path", query_utf8, deadline_ms, &sink) == REACH_OK;
     }
     if (modes & REACH_RETRIEVER_MODE_REGEX)
     {
-        any_pass_ok |= reach_retriever_collect(provider, "regex", query_utf8, category, deadline_ms,
-                                               &candidates) == REACH_OK;
+        any_pass_ok |=
+            reach_retriever_collect(provider, "regex", query_utf8, deadline_ms, &sink) == REACH_OK;
     }
 
-    if (!any_pass_ok)
-    {
-        return REACH_ERROR;
-    }
+    return any_pass_ok ? REACH_OK : REACH_ERROR;
+}
 
-    size_t count = reach_search_rank_candidates(query, candidates.data(), candidates.size(),
-                                                REACH_SEARCH_MAX_RESULTS);
+static void reach_search_retriever_fill_details(reach_search_provider *,
+                                                reach_search_candidate *file)
+{
+    LPCWSTR path = reinterpret_cast<LPCWSTR>(file->path);
+    DWORD attributes = GetFileAttributesW(path);
+    file->is_directory =
+        attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    reach_windows_search_describe_file(file);
+
     wchar_t windows_directory[MAX_PATH] = {};
     (void)GetWindowsDirectoryW(windows_directory, MAX_PATH);
     size_t win_len = wcslen(windows_directory);
-    provider->result_count = count;
-    for (size_t index = 0; index < count; ++index)
+    if (win_len > 0 && _wcsnicmp(path, windows_directory, win_len) == 0 &&
+        (path[win_len] == 0 || path[win_len] == L'\\' || path[win_len] == L'/'))
     {
-        provider->results[index] = candidates[index];
-        DWORD attributes =
-            GetFileAttributesW(reinterpret_cast<LPCWSTR>(provider->results[index].path));
-        provider->results[index].is_directory =
-            attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        reach_windows_search_describe_file(&provider->results[index]);
-        if (win_len > 0 &&
-            _wcsnicmp(reinterpret_cast<LPCWSTR>(provider->results[index].path), windows_directory,
-                      win_len) == 0 &&
-            (provider->results[index].path[win_len] == 0 ||
-             provider->results[index].path[win_len] == '\\' ||
-             provider->results[index].path[win_len] == '/'))
-        {
-            provider->results[index].system_app = 1;
-        }
-        SHFILEINFOW shfi = {};
-        DWORD file_attrs = provider->results[index].is_directory ? FILE_ATTRIBUTE_DIRECTORY
-                                                                 : FILE_ATTRIBUTE_NORMAL;
-        if (SHGetFileInfoW(reinterpret_cast<LPCWSTR>(provider->results[index].path), file_attrs,
-                           &shfi, sizeof(shfi), SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES) != 0 &&
-            shfi.szTypeName[0] != 0)
-        {
-            reach_copy_utf16(provider->results[index].type_name, REACH_SEARCH_RESULT_NAME_CAPACITY,
-                             reinterpret_cast<const uint16_t *>(shfi.szTypeName));
-        }
+        file->system_app = 1;
     }
 
-    return REACH_OK;
+    SHFILEINFOW shfi = {};
+    DWORD file_attrs = file->is_directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+    if (SHGetFileInfoW(path, file_attrs, &shfi, sizeof(shfi),
+                       SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES) != 0 &&
+        shfi.szTypeName[0] != 0)
+    {
+        reach_copy_utf16(file->type_name, REACH_SEARCH_RESULT_NAME_CAPACITY,
+                         reinterpret_cast<const uint16_t *>(shfi.szTypeName));
+    }
 }
 
 static reach_result reach_search_retriever_list_names(reach_search_provider *,
                                                       reach_search_name_visit visit, void *user)
 {
     return reach_windows_list_search_names(visit, user);
-}
-
-static size_t reach_search_retriever_result_count(const reach_search_provider *provider)
-{
-    return provider != nullptr ? provider->result_count : 0;
-}
-
-static reach_result reach_search_retriever_result_at(const reach_search_provider *provider,
-                                                     size_t index, reach_search_result *out_result)
-{
-    if (provider == nullptr || out_result == nullptr || index >= provider->result_count)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    const reach_search_candidate *candidate = &provider->results[index];
-    *out_result = {};
-    out_result->id = (uint32_t)(index + 1);
-    reach_copy_utf16(out_result->title, REACH_SEARCH_RESULT_NAME_CAPACITY, candidate->name);
-    reach_copy_utf16(out_result->subtitle, REACH_SEARCH_RESULT_PATH_CAPACITY, candidate->path);
-    reach_copy_utf16(out_result->path, REACH_SEARCH_RESULT_PATH_CAPACITY, candidate->path);
-    reach_copy_utf16(out_result->arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
-                     candidate->arguments);
-    reach_copy_utf16(out_result->app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY,
-                     candidate->app_user_model_id);
-    reach_copy_utf16(out_result->type_name, REACH_SEARCH_RESULT_NAME_CAPACITY,
-                     candidate->type_name);
-    out_result->kind = candidate->kind;
-    out_result->is_directory = candidate->is_directory;
-    out_result->can_elevate = candidate->can_elevate;
-    out_result->system_app = candidate->system_app;
-    out_result->launch_rank = candidate->launch_rank;
-    out_result->location = candidate->location;
-    out_result->score = candidate->score;
-    return REACH_OK;
 }
 
 static void reach_search_retriever_destroy(reach_search_provider *provider)
@@ -452,8 +392,7 @@ reach_result reach_windows_create_search_provider(reach_search_provider_port *ou
     out_port->provider = provider;
     out_port->ops.list_names = reach_search_retriever_list_names;
     out_port->ops.query = reach_search_retriever_query;
-    out_port->ops.result_count = reach_search_retriever_result_count;
-    out_port->ops.result_at = reach_search_retriever_result_at;
+    out_port->ops.fill_details = reach_search_retriever_fill_details;
     out_port->ops.destroy = reach_search_retriever_destroy;
     return REACH_OK;
 }
