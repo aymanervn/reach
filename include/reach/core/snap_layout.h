@@ -15,7 +15,6 @@ extern "C"
 #define REACH_SNAP_LAYOUT_MAX_TRACKS 4
 #define REACH_SNAP_LAYOUT_MAX_CELLS 4
 #define REACH_SNAP_LAYOUT_MAX_SPOTS 4
-#define REACH_SNAP_LAYOUT_MAX_EDGES 4
 #define REACH_SNAP_LAYOUT_TRACK_EDGE (-1)
 
     typedef enum reach_snap_preset

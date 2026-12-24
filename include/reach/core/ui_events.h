@@ -2,7 +2,6 @@
 #define REACH_CORE_UI_EVENTS_H
 
 #include "reach/core/geometry.h"
-#include "reach/support/search_types.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -116,7 +115,6 @@ extern "C"
         int32_t y;
         int32_t wheel_delta;
         reach_pointer_button button;
-        uint16_t text[REACH_MAX_SEARCH_CHARS + 1];
     } reach_ui_event;
 
 #ifdef __cplusplus
