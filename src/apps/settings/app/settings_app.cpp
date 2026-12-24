@@ -3185,7 +3185,7 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     app->notify = notify;
     app->notify_user = notify_user;
     reach_ui_thread_bind();
-    app->theme = *reach_theme_default();
+    app->theme = *reach_theme_for_mode(REACH_THEME_MODE_DARK);
     reach_settings_model_init(&app->model);
 
     reach_result result = reach_windows_create_render_device(&app->render_device);

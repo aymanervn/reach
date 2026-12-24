@@ -392,9 +392,23 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
     host->layout_targets[participant].runtime = runtime;
 }
 
+static void init_host_theme(reach_host *host)
+{
+    if (host->theme == nullptr)
+    {
+        expect_true(reach_theme_service_create(&host->theme) == REACH_OK, "host theme is created");
+    }
+}
+
+static void init_host_registry(reach_host *host)
+{
+    init_host_theme(host);
+    reach_host_init_feature_registry(host);
+}
+
 static void initialize_host(reach_host *host)
 {
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     host->surface_stack.ops.commit = fake_commit_surface_stack;
     attach_window(host, reach_host_find_surface<reach_top_bar>(host),
                   REACH_WINDOW_COMPOSITION_BACKED, 101, REACH_SURFACE_PLANE_SHELL, 130);
@@ -465,7 +479,7 @@ static void test_app_band_surface_does_not_invalidate_topmost_order(void)
 static void test_window_manipulation_relevance_survives_unavailable_pointer(void)
 {
     reach_host *host = &manipulation_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     host->input_source.ops.get_window_manipulation = fake_get_window_manipulation;
     host->window_manipulation.manual = {501, 1};
     host->window_manipulation.manual_relevant = 1;
@@ -490,7 +504,7 @@ static void test_window_manipulation_relevance_survives_unavailable_pointer(void
 static void test_window_manipulation_tracks_pointer_monitor_membership(void)
 {
     reach_host *host = &monitor_entry_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
     host->input_source.ops.get_window_manipulation = fake_get_window_manipulation;
     host->monitors.list = reinterpret_cast<reach_monitor_list *>(&primary_monitor);
@@ -678,7 +692,7 @@ static void test_popup_activation_uses_owner_identity(void)
 static void test_power_popup_resolves_its_exact_top_bar_owner(void)
 {
     reach_host *host = &popup_owner_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
     const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
     const auto created = reach_host_create_registered_features(host);
@@ -691,7 +705,7 @@ static void test_power_popup_resolves_its_exact_top_bar_owner(void)
     host->has_layout = 1;
     auto *top_bar = reach_host_feature_capsule<reach_top_bar>(host, top_bar_id);
     reach_top_bar_build_context layout_context = {};
-    layout_context.theme = reach_theme_default();
+    layout_context.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     layout_context.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     layout_context.dpi_scale = 1.0f;
     reach_top_bar_build_layout(top_bar, &layout_context);
@@ -751,7 +765,7 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
     reach_point_i32 above = {inside.x, (int32_t)(popup.y - 200.0f)};
 
     reach_host *host = &window_list_region_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto context_menu_id = reach_host_find_surface<reach_window_preview>(host);
     host->feature_runtimes[context_menu_id].capsule = menu;
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
@@ -788,7 +802,7 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
 static void test_captured_release_precedes_exclusive_popup(void)
 {
     reach_host *host = &pointer_release_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto dock_id = reach_host_find_surface<reach_dock>(host);
     const auto context_menu_id = reach_host_find_surface<reach_context_menu>(host);
     host->has_layout = 1;
@@ -829,7 +843,7 @@ static void test_captured_release_precedes_exclusive_popup(void)
 static void test_popup_trigger_press_bypasses_unrelated_open_popup(void)
 {
     reach_host *host = &popup_trigger_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
     const auto quick_settings_id = reach_host_find_surface<reach_quick_settings>(host);
     host->has_layout = 1;
@@ -866,7 +880,7 @@ static void test_popup_trigger_press_bypasses_unrelated_open_popup(void)
 static void test_focus_restore_follows_the_close_intent(void)
 {
     reach_host *host = &focus_restore_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto launcher_id = reach_host_find_surface<reach_launcher>(host);
     const auto switcher_id = reach_host_find_surface<reach_switcher>(host);
     const auto dock_id = reach_host_find_surface<reach_dock>(host);
@@ -905,7 +919,7 @@ static void test_focus_restore_follows_the_close_intent(void)
 static void test_foreground_reconciles_after_window_discovery(void)
 {
     reach_host *host = &foreground_reconciliation_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
 
     reach_window_manager_port window_manager = {};
     window_manager.ops.window_count = fake_foreground_window_count;
@@ -940,7 +954,7 @@ static void test_foreground_reconciles_after_window_discovery(void)
 static void test_every_dismissable_surface_reaches_the_shared_close_path(void)
 {
     reach_host *host = &closable_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto launcher_id = reach_host_find_surface<reach_launcher>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered feature factories create every capsule");
@@ -974,7 +988,7 @@ static void test_every_dismissable_surface_reaches_the_shared_close_path(void)
 static void test_every_popup_names_the_control_that_holds_it_open(void)
 {
     reach_host *host = &dismiss_guard_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto dock_id = reach_host_find_surface<reach_dock>(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
 
@@ -1029,7 +1043,7 @@ static void test_every_popup_names_the_control_that_holds_it_open(void)
 static void test_registered_feature_lifecycle(void)
 {
     reach_host *host = &registry_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto launcher_id = reach_host_find_surface<reach_launcher>(host);
     const auto stage_id = reach_host_find_surface<reach_stage>(host);
     const auto tray_id = reach_host_find_surface<reach_top_bar_tray_popup>(host);
@@ -1125,7 +1139,7 @@ static void test_registered_feature_lifecycle(void)
 static void test_registered_surface_input_passthrough(void)
 {
     reach_host *host = &input_passthrough_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
 
     reach_host_dependencies dependencies = {};
     uintptr_t next_window = 1;
@@ -1184,6 +1198,7 @@ static void test_frame_scheduling_does_not_present_a_closed_surface(void)
 static void test_popup_surface_retains_presentation(void)
 {
     reach_host *host = &popup_render_host;
+    init_host_theme(host);
     host->layout_dpi_scale = 1.0f;
 
     reach_surface_runtime surface = {};
@@ -1215,7 +1230,7 @@ static void test_popup_surface_retains_presentation(void)
 static void test_registered_surface_frame_uses_declared_anchor(void)
 {
     reach_host *host = &generic_frame_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto system_hud_id = reach_host_find_surface<reach_system_hud>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available to the generic frame");
@@ -1267,7 +1282,7 @@ static void test_registered_surface_frame_uses_declared_anchor(void)
 static void test_forced_bars_hold_through_a_closing_stage(void)
 {
     reach_host *host = &closing_stage_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto stage_id = reach_host_find_surface<reach_stage>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered Stage feature is available");
@@ -1400,7 +1415,7 @@ static void bar_enter_setup_with_port(bar_enter_fixture *fixture, reach_window_m
     bar_hotspot_created = 0;
     bar_hotspot_callback = nullptr;
     bar_hotspot_user = nullptr;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
     host->screen_hotspots.ops.create = fake_hotspot_create;
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
@@ -1690,7 +1705,7 @@ static void test_top_bar_overlay_releases_an_active_push(void)
 static void test_bar_conditions_sync_once_from_host_state(void)
 {
     reach_host *host = &bar_conditions_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto battery_id = reach_host_find_surface<reach_battery>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered popup and Stage features are available");
@@ -1789,7 +1804,7 @@ static void stats_notify(reach_host *host, float cpu, uint64_t received, int32_t
 static void stats_settle(reach_host *host, reach_top_bar *top_bar)
 {
     reach_top_bar_build_context build = {};
-    build.theme = reach_theme_default();
+    build.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     build.monitor_bounds = {0.0f, 0.0f, 1920.0f, 1080.0f};
     build.dpi_scale = 1.0f;
     build.text_measure = {reinterpret_cast<void *>(1), fake_stats_measure_text};
@@ -1801,7 +1816,7 @@ static void stats_settle(reach_host *host, reach_top_bar *top_bar)
 static void test_system_stats_change_repaints_without_relayout(void)
 {
     reach_host *host = &stats_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered top bar is available for the stats scenario");
@@ -1858,7 +1873,7 @@ static reach_host tick_scope_host;
 static void test_feature_tick_redraw_marks_only_its_own_surface(void)
 {
     reach_host *host = &tick_scope_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available to the tick scenario");
@@ -2071,7 +2086,7 @@ static presentation_contexts make_presentation_contexts(float dpi, reach_rect_f3
 {
     presentation_contexts contexts = {};
     reach_feature_surface_context &base = contexts.base;
-    base.theme = reach_theme_default();
+    base.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     base.monitor_bounds = monitor;
     base.available_bounds = monitor;
     base.dpi_scale = dpi;
@@ -2107,7 +2122,7 @@ static void test_shared_presentations_render_worst_case(void)
 {
     reach_host *host = &presentation_render_host;
     presentation_render_count = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto quick_settings_id = reach_host_find_surface<reach_quick_settings>(host);
     const auto battery_id = reach_host_find_surface<reach_battery>(host);
     const auto tray_id = reach_host_find_surface<reach_top_bar_tray_popup>(host);
@@ -2499,7 +2514,7 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
     reach_host *host = &presentation_render_host;
     presentation_render_count = 0;
     presentation_render_failures = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto tray_id = reach_host_find_surface<reach_top_bar_tray_popup>(host);
     const auto clipboard_id = reach_host_find_surface<reach_clipboard_feature>(host);
     const auto launcher_id = reach_host_find_surface<reach_launcher>(host);
@@ -2707,7 +2722,7 @@ static void test_quick_settings_section_motion_renders_worst_case(void)
     presentation_render_count = 0;
     presentation_render_failures = 0;
     presentation_max_groups = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto quick_settings_id = reach_host_find_surface<reach_quick_settings>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for Quick Settings section motion");
@@ -3147,7 +3162,7 @@ static void test_launcher_result_motion_renders_worst_case(void)
     presentation_render_count = 0;
     presentation_render_failures = 0;
     presentation_max_groups = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     const auto launcher_id = reach_host_find_surface<reach_launcher>(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for Launcher result motion");
@@ -3272,7 +3287,7 @@ static void test_clipboard_card_motion_renders_worst_case(void)
     presentation_render_count = 0;
     presentation_render_failures = 0;
     presentation_max_groups = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for Clipboard card motion");
     reach_host_init_layout(host);
@@ -3437,7 +3452,7 @@ static void test_open_with_renders_worst_case(void)
     presentation_render_count = 0;
     presentation_render_failures = 0;
     presentation_max_groups = 0;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for Open With");
     reach_host_init_layout(host);
@@ -3693,7 +3708,7 @@ static reach_host stage_render_host;
 static void test_stage_compositor_tiles_render_worst_case(void)
 {
     reach_host *host = &stage_render_host;
-    reach_host_init_feature_registry(host);
+    init_host_registry(host);
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for Stage tiles");
     reach_host_init_layout(host);

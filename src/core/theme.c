@@ -131,11 +131,6 @@ static float reach_theme_min(float a, float b)
     return a < b ? a : b;
 }
 
-const reach_theme *reach_theme_default(void)
-{
-    return &reach_theme_dark;
-}
-
 const reach_theme *reach_theme_for_mode(reach_theme_mode mode)
 {
     return mode == REACH_THEME_MODE_LIGHT ? &reach_theme_light : &reach_theme_dark;

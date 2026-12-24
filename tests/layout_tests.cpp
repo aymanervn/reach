@@ -1292,7 +1292,7 @@ static void test_width_text_source_ownership(void)
     shadow.id = 99;
     shadow.bounds = text.rect;
     shadow.has_shadow = 1;
-    shadow.shadow = reach_theme_default()->shadow;
+    shadow.shadow = reach_theme_for_mode(REACH_THEME_MODE_DARK)->shadow;
     expect_true(reach_render_command_buffer_begin_group(buffer.get(), &shadow) == REACH_OK,
                 "width text preflight starts from a valid shadow owner");
     reach_render_command_buffer_end_group(buffer.get());
@@ -1319,7 +1319,7 @@ static void test_narrow_popup_background_keeps_its_full_height(void)
     auto &buffer = *storage;
     reach_render_command_buffer_clear(&buffer);
     reach_popup_background_input input = {};
-    input.theme = reach_theme_default();
+    input.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     input.bounds = {0, 0, 88.75f, 182.5f};
     input.dpi_scale = 1.25f;
     input.notch_side = REACH_NOTCH_SIDE_BOTTOM;
@@ -1348,7 +1348,7 @@ static void test_popup_width_background_preflight(void)
     auto &buffer = *storage;
     reach_render_command_buffer_clear(&buffer);
     reach_popup_background_input input = {};
-    input.theme = reach_theme_default();
+    input.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     input.bounds = {0, 0, 180, 120};
     input.dpi_scale = 1;
     input.notch_side = REACH_NOTCH_SIDE_BOTTOM;
@@ -1398,7 +1398,7 @@ static void test_popup_width_background_preflight(void)
     for (size_t index = 0; index < buffer.group_count; ++index)
         shadow = shadow || buffer.groups[index].has_shadow;
     expect_true(!shadow, "disabled shadow allocates no retained filter source");
-    input.theme = reach_theme_default();
+    input.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     reach_render_command_buffer_clear(&buffer);
     reach_rect_f32 scissor = {10, 10, 50, 50};
     reach_render_command_buffer_set_scissor(&buffer, scissor);
@@ -1587,7 +1587,7 @@ static void test_overshoot_render_envelopes(void)
                 anchor.bar_edge_y = 32 * dpi;
                 anchor.direction = REACH_POPUP_DROP_DOWN;
                 reach_popup_background_input input = {};
-                input.theme = reach_theme_default();
+                input.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
                 input.dpi_scale = dpi;
                 input.notch_side = REACH_NOTCH_SIDE_TOP;
                 const float spans[][2] = {{20, 180}, {220, 400}, {900, 40}, {40, 900}};

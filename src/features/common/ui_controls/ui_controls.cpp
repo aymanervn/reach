@@ -114,8 +114,7 @@ reach_rect_f32 reach_ui_vertical_separator_bounds(float x, float y, float height
 
 reach_color reach_ui_separator_color(const reach_theme *theme)
 {
-    const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
-    return actual->border;
+    return theme->border;
 }
 
 reach_result reach_ui_separator_render(reach_render_command_buffer *commands, reach_rect_f32 bounds,

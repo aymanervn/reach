@@ -406,41 +406,6 @@ int32_t reach_host_frame_rate_hz(const reach_host *host)
                                     power.power_valid && power.power.battery_saver_on);
 }
 
-reach_theme_mode reach_host_theme_mode(const reach_host *host)
-{
-    const reach_theme *theme =
-        host != nullptr && host->theme != nullptr ? host->theme : reach_theme_default();
-    return theme->mode;
-}
-
-void reach_host_set_theme(reach_host *host, reach_theme_mode mode, const reach_accent_pair *accent)
-{
-    if (host == nullptr)
-    {
-        return;
-    }
-
-    reach_theme resolved = {};
-    reach_theme_resolve(mode, accent, &resolved);
-    const reach_theme *current = host->theme;
-    if (current != nullptr)
-        resolved.glass.intensity = current->glass.intensity;
-    if (current == &host->theme_storage && current->mode == resolved.mode &&
-        current->accent.fill.r == resolved.accent.fill.r &&
-        current->accent.fill.g == resolved.accent.fill.g &&
-        current->accent.fill.b == resolved.accent.fill.b)
-    {
-        return;
-    }
-
-    host->theme_storage = resolved;
-    host->theme = &host->theme_storage;
-    ++host->theme_revision;
-    reach_window_layout_set_edge_color(host->window_layout, host->theme->surface.base);
-    host->dirty.layout = 1;
-    host->dirty.render = 1;
-}
-
 int32_t reach_host_needs_frame(const reach_host *host)
 {
     if (host == nullptr)

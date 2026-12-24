@@ -44,7 +44,7 @@ static size_t reach_context_menu_thumbnail_count(const reach_context_menu *menu)
         return 0;
     auto buf = std::make_unique<reach_render_command_buffer>();
     reach_context_menu_render_context ctx = {};
-    ctx.theme = reach_theme_default();
+    ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.icon_size_px = 48;
     if (reach_context_menu_append_render_commands(const_cast<reach_context_menu *>(menu), &ctx,
                                                   buf.get()) != REACH_OK)
@@ -66,7 +66,7 @@ static reach_result reach_context_menu_thumbnail_at(const reach_context_menu *me
     *out_destination = {};
     auto buf = std::make_unique<reach_render_command_buffer>();
     reach_context_menu_render_context ctx = {};
-    ctx.theme = reach_theme_default();
+    ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.icon_size_px = 48;
     if (reach_context_menu_append_render_commands(const_cast<reach_context_menu *>(menu), &ctx,
                                                   buf.get()) != REACH_OK)
@@ -742,7 +742,7 @@ static void expect_window_list_renders(reach_context_menu *menu, const char *mes
 {
     static reach_render_command_buffer buffer;
     reach_context_menu_render_context render = {};
-    render.theme = reach_theme_default();
+    render.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     render.dpi_scale = 1.0f;
     render.icon_size_px = 32;
     reach_result result = reach_context_menu_append_render_commands(menu, &render, &buffer);
@@ -792,7 +792,7 @@ static void test_hovered_card_keeps_its_title_in_place(void)
     ctx.request = &request;
     static reach_render_command_buffer buffer;
     reach_context_menu_render_context render = {};
-    render.theme = reach_theme_default();
+    render.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     render.dpi_scale = 1.0f;
     render.icon_size_px = 32;
     const float scales[] = {1.0f, 1.5f};

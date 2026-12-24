@@ -132,6 +132,7 @@ add_library(reach_services STATIC
     src/services/pin_config.cpp
     src/services/saved_layout_config.cpp
     src/services/power.cpp
+    src/services/theme.cpp
     src/services/profile.cpp
     src/services/recycle_bin.cpp
     src/services/screen_capture.cpp

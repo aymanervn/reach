@@ -274,20 +274,17 @@ static void reach_host_apply_theme(reach_host *host, const reach_config_snapshot
     {
         return;
     }
-    const uint32_t previous = host->theme_revision;
-    const reach_accent_pair accent =
-        reach_accent_preset_pair(reach_accent_preset_clamp(snapshot->accent_preset));
-    reach_host_set_theme(
-        host, snapshot->light_theme ? REACH_THEME_MODE_LIGHT : REACH_THEME_MODE_DARK, &accent);
-    int32_t intensity = snapshot->glass.enabled ? snapshot->glass.intensity : 0;
-    if (host->theme_storage.glass.intensity != intensity)
-    {
-        host->theme_storage.glass.intensity = intensity;
-        ++host->theme_revision;
-    }
-    if (host->theme_revision == previous)
+    const reach_theme_change change = reach_theme_service_apply_config(host->theme, snapshot);
+    if (change == REACH_THEME_CHANGE_NONE)
     {
         return;
+    }
+    if (change == REACH_THEME_CHANGE_COLORS)
+    {
+        reach_window_layout_set_edge_color(host->window_layout,
+                                           reach_theme_service_theme(host->theme)->surface.base);
+        host->dirty.layout = 1;
+        host->dirty.render = 1;
     }
     for (size_t index = 0; index < host->surface_count; ++index)
     {
@@ -332,7 +329,7 @@ void reach_host_apply_display_config(reach_host *host, const reach_config_snapsh
     {
         return;
     }
-    reach_theme_mode reach_mode = reach_host_theme_mode(host);
+    reach_theme_mode reach_mode = reach_theme_service_theme(host->theme)->mode;
     reach_theme_mode system_mode =
         reach_host_resolve_system_theme(snapshot->windows_system_theme, reach_mode);
     reach_theme_mode app_mode =

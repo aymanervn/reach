@@ -37,6 +37,7 @@
 #include "reach/services/system_stats.h"
 #include "reach/services/bluetooth.h"
 #include "reach/services/power.h"
+#include "reach/services/theme.h"
 #include "reach/services/profile.h"
 #include "reach/services/recycle_bin.h"
 #include "reach/services/system_status.h"
@@ -672,9 +673,7 @@ struct reach_host
     reach_power_session_port power_session;
     reach_power_service *power;
     reach_idle_watch *idle_watch;
-    const reach_theme *theme;
-    reach_theme theme_storage;
-    uint32_t theme_revision;
+    reach_theme_service *theme;
 
     reach_window_tracking *window_tracking;
     float layout_dpi_scale;

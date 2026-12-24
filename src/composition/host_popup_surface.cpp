@@ -16,7 +16,7 @@ reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id 
     reach_host_stamp_surface_content(host, surface_id, commands);
 
     reach_popup_background_input popup = {};
-    popup.theme = host->theme != nullptr ? host->theme : reach_theme_default();
+    popup.theme = reach_theme_service_theme(host->theme);
     popup.bounds = bounds;
     popup.notch_center_x = notch_anchor_x - bounds.x;
     popup.notch_side = notch_side;

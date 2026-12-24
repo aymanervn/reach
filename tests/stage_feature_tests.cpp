@@ -907,7 +907,7 @@ static void test_single_app_uses_the_available_stage_area(void)
 static size_t stage_group_count(reach_stage *stage, reach_render_command_buffer *commands)
 {
     reach_stage_render_context ctx = {};
-    ctx.theme = reach_theme_default();
+    ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.bounds = make_rect(0, 0, 1920, 1080);
     ctx.dpi_scale = 1.0f;
     expect_true(reach_stage_append_render_commands(stage, &ctx, commands) == REACH_OK,
@@ -975,7 +975,7 @@ static void append_golden_commands(reach_stage *stage, float dpi,
                                    reach_render_command_buffer *commands)
 {
     reach_stage_render_context ctx = {};
-    ctx.theme = reach_theme_default();
+    ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.bounds = make_rect(0, 0, 1920, 1080);
     ctx.dpi_scale = dpi;
     expect_true(reach_stage_append_render_commands(stage, &ctx, commands) == REACH_OK,

@@ -2353,14 +2353,13 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
                                           const reach_text_measure_port *text_measure,
                                           reach_render_command_buffer *commands)
 {
-    if (widgets == nullptr || commands == nullptr)
+    if (widgets == nullptr || theme == nullptr || commands == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    const reach_theme *actual = theme != nullptr ? theme : reach_theme_default();
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     const float card_radius = REACH_RADIUS_LARGE * scale;
-    const auto shadow_pad = reach_theme_shadow_pad(&actual->shadow, scale);
+    const auto shadow_pad = reach_theme_shadow_pad(&theme->shadow, scale);
     constexpr uint64_t preview_group = reach_widgets_card_group_base + REACH_MAX_DESKTOP_WIDGETS;
     for (size_t draw = 0; draw < REACH_MAX_DESKTOP_WIDGETS; ++draw)
     {
@@ -2386,7 +2385,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
                 return result;
             }
             reach_widgets_rect(commands, {0, 0, target.width, target.height}, card_radius,
-                               actual->accent.selection);
+                               theme->accent.selection);
             reach_render_command_buffer_end_group(commands);
         }
         reach_result result =
@@ -2399,8 +2398,8 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         rect.x = 0;
         rect.y = 0;
         const reach_glass glass =
-            (widgets->glass_mask & (1u << index)) != 0 ? actual->glass : reach_glass{};
-        reach_widgets_card(commands, actual, rect, card_radius, scale, glass);
+            (widgets->glass_mask & (1u << index)) != 0 ? theme->glass : reach_glass{};
+        reach_widgets_card(commands, theme, rect, card_radius, scale, glass);
         const auto inner = reach_border_content_rect(scale, rect);
         const float inner_radius = reach_nested_radius(card_radius, reach_border_thickness(scale),
                                                        REACH_RADIUS_MIN * scale);
@@ -2415,47 +2414,45 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             artwork.radius = inner_radius;
             artwork.blur = REACH_NOW_PLAYING_ARTWORK_BLUR;
             artwork.cover_image_id = widgets->media_snapshot.cover_image_id;
-            artwork.overlay = actual->widgets_artwork_overlay;
+            artwork.overlay = theme->widgets_artwork_overlay;
             artwork.glass = glass;
             (void)reach_now_playing_artwork_build_render_commands(&artwork, commands);
         }
         if ((widgets->glass_mask & (1u << index)) == 0)
         {
-            reach_widgets_decorate(commands, inner, inner_radius, actual->accent.tint,
-                                   actual->accent.faint, reach_glass{});
+            reach_widgets_decorate(commands, inner, inner_radius, theme->accent.tint,
+                                   theme->accent.faint, reach_glass{});
         }
         reach_render_command_buffer_clear_scissor(commands);
         const auto size = reach_widgets_layout_size(widgets, rect, scale);
         const auto chrome = reach_widgets_chrome_for((int32_t)index, size, rect, scale);
         const bool analog = index == REACH_WIDGET_ANALOG_TIME || index == REACH_WIDGET_SQUARE_TIME;
         if (analog)
-            reach_widgets_analog_face(widgets, actual, index, rect, card_radius, commands);
+            reach_widgets_analog_face(widgets, theme, index, rect, card_radius, commands);
         else
-            reach_widgets_render_body(widgets, index, rect, size, chrome, actual, scale,
+            reach_widgets_render_body(widgets, index, rect, size, chrome, theme, scale,
                                       text_measure, commands);
         const auto active = widgets->drag_index >= 0 ? widgets->drag_index : widgets->hovered_index;
         if ((int32_t)index == active && reach_widgets_resizable(widgets, index))
         {
-            reach_widgets_resize_grip(commands, actual, chrome.resize, scale);
+            reach_widgets_resize_grip(commands, theme, chrome.resize, scale);
         }
         reach_render_command_buffer_end_group(commands);
         if (analog)
         {
             result = reach_widgets_analog_hands(
-                widgets, actual, index, reach_widgets_card_group_base + index, rect, commands);
+                widgets, theme, index, reach_widgets_card_group_base + index, rect, commands);
             if (result != REACH_OK)
                 return result;
         }
         if (index == REACH_WIDGET_NOW_PLAYING)
         {
-            result = reach_widgets_media_source_icon(widgets, actual,
-                                                     reach_widgets_card_group_base + index, rect,
-                                                     size, scale, commands);
+            result = reach_widgets_media_source_icon(
+                widgets, theme, reach_widgets_card_group_base + index, rect, size, scale, commands);
             if (result != REACH_OK)
                 return result;
-            result =
-                reach_widgets_media_progress(widgets, actual, reach_widgets_card_group_base + index,
-                                             rect, size, scale, commands);
+            result = reach_widgets_media_progress(
+                widgets, theme, reach_widgets_card_group_base + index, rect, size, scale, commands);
             if (result != REACH_OK)
                 return result;
         }

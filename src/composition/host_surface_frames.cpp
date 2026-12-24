@@ -205,8 +205,8 @@ static void reach_host_fill_surface_context(reach_host *host, const reach_featur
                                             reach_feature_surface_context *out)
 {
     *out = {};
-    out->theme = host->theme != nullptr ? host->theme : reach_theme_default();
-    out->theme_revision = host->theme_revision;
+    out->theme = reach_theme_service_theme(host->theme);
+    out->theme_revision = reach_theme_service_revision(host->theme);
     out->monitor_bounds = ctx != nullptr ? ctx->monitor_bounds : reach_rect_f32{};
     out->available_bounds = out->monitor_bounds;
     if (ctx != nullptr && desc->definition != nullptr &&

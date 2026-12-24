@@ -75,7 +75,7 @@ const reach_shadow *reach_host_surface_shadow(const reach_host *host, reach_surf
     }
 
     const reach_feature_runtime *runtime = &host->feature_runtimes[id];
-    const reach_theme *theme = host->theme != nullptr ? host->theme : reach_theme_default();
+    const reach_theme *theme = reach_theme_service_theme(host->theme);
     switch (runtime->definition->surface.shadow)
     {
     case REACH_SURFACE_SHADOW_BAR:

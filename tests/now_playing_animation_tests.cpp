@@ -30,7 +30,7 @@ static size_t count_commands(const reach_render_command_buffer &commands,
 
 static void test_playing_at_rest_and_hovered()
 {
-    reach_theme theme = *reach_theme_default();
+    reach_theme theme = *reach_theme_for_mode(REACH_THEME_MODE_DARK);
     reach_top_bar_now_playing_model model = {};
     model.visible = 1;
     model.playback = REACH_MEDIA_PLAYBACK_PLAYING;
@@ -77,7 +77,7 @@ static void test_playing_at_rest_and_hovered()
 
 static void test_idle_at_rest_and_hovered()
 {
-    reach_theme theme = *reach_theme_default();
+    reach_theme theme = *reach_theme_for_mode(REACH_THEME_MODE_DARK);
     reach_top_bar_now_playing_model model = {};
     model.visible = 0;
 

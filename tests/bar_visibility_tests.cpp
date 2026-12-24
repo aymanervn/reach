@@ -62,7 +62,7 @@ static void test_top_bar_styles_publish_their_clearance(void)
     }
 
     reach_top_bar_build_context context = {};
-    context.theme = reach_theme_default();
+    context.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     context.monitor_bounds = {100.0f, 50.0f, 1200.0f, 800.0f};
     context.dpi_scale = 1.0f;
 

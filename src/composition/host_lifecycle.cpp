@@ -461,6 +461,8 @@ static void reach_host_cleanup(reach_host *host)
     host->idle_watch = nullptr;
     reach_power_service_destroy(host->power);
     host->power = nullptr;
+    reach_theme_service_destroy(host->theme);
+    host->theme = nullptr;
     if (host->power_session.ops.destroy != nullptr)
     {
         host->power_session.ops.destroy(host->power_session.session);
@@ -680,6 +682,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->popup_capture = dependencies->popup_capture;
     host->power_session = dependencies->power_session;
+    host->theme = nullptr;
+    if (reach_theme_service_create(&host->theme) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->power = nullptr;
     if (reach_power_service_create(host->power_session, &host->power) != REACH_OK)
     {
@@ -865,9 +872,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         reach_host_bind_interfeature_routes(host);
     }
     reach_system_status_refresh_system(host->system_status, 0);
-    reach_theme_resolve(REACH_THEME_MODE_DARK, nullptr, &host->theme_storage);
-    host->theme = &host->theme_storage;
-    reach_window_layout_set_edge_color(host->window_layout, host->theme->surface.base);
+    if (host->theme != nullptr)
+    {
+        reach_window_layout_set_edge_color(host->window_layout,
+                                           reach_theme_service_theme(host->theme)->surface.base);
+    }
 
     if (result == REACH_OK && host->monitors.list == nullptr)
     {

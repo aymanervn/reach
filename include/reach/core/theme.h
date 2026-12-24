@@ -153,7 +153,6 @@ extern "C"
 
     } reach_theme;
 
-    const reach_theme *reach_theme_default(void);
     const reach_theme *reach_theme_for_mode(reach_theme_mode mode);
     reach_accent_preset reach_accent_preset_clamp(int32_t preset);
     reach_accent_pair reach_accent_preset_pair(reach_accent_preset preset);

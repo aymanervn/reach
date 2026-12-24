@@ -819,10 +819,10 @@ static void test_radio_toggle_animations(void)
 static void render_settings_page(reach_settings_model *model, reach_rect_f32 bounds, float dpi,
                                  const char *message)
 {
-    reach_settings_layout layout =
-        reach_settings_layout_for_bounds(bounds, reach_theme_default(), dpi, model);
+    reach_settings_layout layout = reach_settings_layout_for_bounds(
+        bounds, reach_theme_for_mode(REACH_THEME_MODE_DARK), dpi, model);
     reach_settings_render_input input = {};
-    input.theme = reach_theme_default();
+    input.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     input.model = model;
     input.layout = &layout;
     input.dpi_scale = dpi;
