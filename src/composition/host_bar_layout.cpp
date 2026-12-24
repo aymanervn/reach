@@ -467,17 +467,6 @@ int32_t reach_host_can_move_bars_without_redraw(const reach_host *host)
                               desc->surface->last_bounds.y != animation.animated_y);
     }
 
-    for (size_t index = 0; index < host->surface_count; ++index)
-    {
-        const reach_feature_runtime *runtime = &host->feature_runtimes[index];
-        const reach_feature_control_ops *control = runtime->definition->control_ops;
-        if (control != nullptr && control->blocks_position_only_frame != nullptr &&
-            control->blocks_position_only_frame(runtime->capsule))
-        {
-            return 0;
-        }
-    }
-
     return position_animating && host->has_layout && !host->dirty.update_requested &&
            !host->dirty.layout && !host->dirty.render && !reach_host_any_surface_dirty(host);
 }

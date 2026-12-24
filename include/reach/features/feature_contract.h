@@ -107,7 +107,6 @@ extern "C"
         void (*surface_hidden)(void *capsule, reach_feature_tick_result *out);
         void (*notify)(void *capsule, const reach_feature_notification *notification,
                        reach_feature_tick_result *out);
-        int32_t (*blocks_position_only_frame)(const void *capsule);
         const reach_feature_render_resource_ops *render_resources;
         reach_feature_workspace_cover (*cover_workspace_change)(
             void *capsule, const reach_feature_workspace_change *change,
