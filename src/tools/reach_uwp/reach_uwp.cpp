@@ -10,6 +10,7 @@
 #include <appmodel.h>
 #include <dwmapi.h>
 #include <roapi.h>
+#include <rpc.h>
 #include <shellscalingapi.h>
 #include <shobjidl_core.h>
 #include <tlhelp32.h>
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 static const IID REACH_UWP_WINDOW_STATICS = {
@@ -79,6 +81,7 @@ static const int32_t REACH_UWP_SWITCH_GET_REQUESTING_WINDOW = 6;
 static const int32_t REACH_UWP_SWITCH_GET_OPTIONS = 7;
 static const int32_t REACH_UWP_SWITCH_CONSOLIDATE = 2;
 static const int32_t REACH_UWP_APP_MODEL_GET_CAN_HANDLE_CLOSE = 12;
+static const int32_t REACH_UWP_APP_MODEL_GET_FULL_SCREEN = 16;
 static const int32_t REACH_UWP_APP_MODEL_GET_OWN_ACTIVATION = 40;
 static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_SIZE = 49;
 static const int32_t REACH_UWP_APP_MODEL_GET_LAUNCH_MODE = 50;
@@ -152,6 +155,7 @@ static const DWORD REACH_UWP_COMMAND_EXIT_FULL_SCREEN = 0xdbef95bd;
 
 static const int REACH_UWP_WINDOWING_MODEL_UNIVERSAL = 1;
 static const int REACH_UWP_LAUNCH_MODE_PREFERRED_SIZE = 1;
+static const int REACH_UWP_LAUNCH_MODE_FULL_SCREEN = 2;
 static const LONG REACH_UWP_MIN_WIDTH_FLOOR = 192;
 static const LONG REACH_UWP_MIN_HEIGHT_FLOOR = 48;
 static const LONG REACH_UWP_MIN_LIMIT_CEILING = 500;
@@ -200,6 +204,7 @@ struct reach_uwp_app
     int32_t full_screen;
     int32_t visible;
     int32_t shown;
+    int32_t was_shown;
 };
 
 struct reach_uwp_ending
@@ -249,6 +254,8 @@ static std::map<HWND, SIZE> reach_uwp_wanted_sizes;
 static std::map<HWND, SIZE> reach_uwp_wanted_min_sizes;
 static SRWLOCK reach_uwp_full_screen_lock = SRWLOCK_INIT;
 static std::set<HWND> reach_uwp_full_screen_windows;
+static SRWLOCK reach_uwp_refused_services_lock = SRWLOCK_INIT;
+static std::set<std::wstring> reach_uwp_refused_services;
 static IPackageDebugSettings *reach_uwp_packages = nullptr;
 static std::set<DWORD> reach_uwp_ending_processes;
 static std::atomic<int32_t> reach_uwp_waiting_launches{0};
@@ -340,6 +347,40 @@ static void reach_uwp_request_full_screen_sync(HWND window, int32_t enabled)
         (void)WaitForSingleObject(request->done, 2000);
     }
     reach_uwp_release_full_screen_request(request);
+}
+
+static void reach_uwp_log_refused_service(REFGUID service)
+{
+    unsigned long caller_pid = 0;
+    (void)I_RpcBindingInqLocalClientPID(nullptr, &caller_pid);
+    wchar_t app_name[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = L"unknown";
+    if (caller_pid != 0)
+    {
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, caller_pid);
+        if (process != nullptr)
+        {
+            UINT32 app_length = ARRAYSIZE(app_name);
+            wchar_t path[MAX_PATH] = {};
+            DWORD path_length = ARRAYSIZE(path);
+            if (GetApplicationUserModelId(process, &app_length, app_name) != ERROR_SUCCESS &&
+                QueryFullProcessImageNameW(process, 0, path, &path_length))
+            {
+                const wchar_t *base = wcsrchr(path, L'\\');
+                wcsncpy_s(app_name, base != nullptr ? base + 1 : path, _TRUNCATE);
+            }
+            CloseHandle(process);
+        }
+    }
+    wchar_t guid[64] = {};
+    (void)StringFromGUID2(service, guid, ARRAYSIZE(guid));
+    const std::wstring key = std::wstring(app_name) + L"|" + guid;
+    AcquireSRWLockExclusive(&reach_uwp_refused_services_lock);
+    const bool inserted = reach_uwp_refused_services.insert(key).second;
+    ReleaseSRWLockExclusive(&reach_uwp_refused_services_lock);
+    if (inserted)
+    {
+        reach_uwp_log(0, "broker service refused app=%ls service=%ls", app_name, guid);
+    }
 }
 
 static HRESULT reach_uwp_ask_reach(uint32_t command, HWND window, int32_t enabled)
@@ -701,6 +742,7 @@ struct reach_uwp_broker : reach_uwp_receiver
         {
             return full_screen->QueryInterface(requested, out_object);
         }
+        reach_uwp_log_refused_service(service);
         return E_NOINTERFACE;
     }
 
@@ -1279,6 +1321,20 @@ static void reach_uwp_on_window_min_size(HWND window, SIZE size)
     }
 }
 
+static int32_t reach_uwp_launch_full_screen(HWND window)
+{
+    void *model = reach_uwp_open_model(window);
+    int mode = 0;
+    unsigned char full_screen = 0;
+    if (model != nullptr)
+    {
+        (void)reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_LAUNCH_MODE, &mode);
+        (void)reach_uwp_call(model, REACH_UWP_APP_MODEL_GET_FULL_SCREEN, &full_screen);
+        reach_uwp_release(&model);
+    }
+    return mode == REACH_UWP_LAUNCH_MODE_FULL_SCREEN || full_screen != 0 ? 1 : 0;
+}
+
 static int32_t reach_uwp_launch_size(HWND window, SIZE *out_size)
 {
     void *model = reach_uwp_open_model(window);
@@ -1437,7 +1493,14 @@ static void reach_uwp_set_full_screen(reach_uwp_app *app, int32_t enabled, int32
 
 static void reach_uwp_present(reach_uwp_app *app)
 {
+    const int32_t first_show = !app->was_shown;
     app->shown = 1;
+    app->was_shown = 1;
+    if (!app->full_screen && (reach_uwp_is_full_screen_tracked(app->window) ||
+                              (first_show && reach_uwp_launch_full_screen(app->window))))
+    {
+        reach_uwp_set_full_screen(app, 1, 0);
+    }
     app->pushed = {};
     reach_uwp_layout(app);
     (void)reach_uwp_check("app uncloak",
@@ -1445,10 +1508,6 @@ static void reach_uwp_present(reach_uwp_app *app)
     (void)reach_uwp_check("frame uncloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 0));
     reach_uwp_take_foreground(app->frame_window);
-    if (reach_uwp_is_full_screen_tracked(app->window) && !app->full_screen)
-    {
-        reach_uwp_set_full_screen(app, 1, 1);
-    }
 }
 
 static int32_t reach_uwp_application_id(HWND window, wchar_t *out_id)
@@ -1990,6 +2049,7 @@ static int32_t reach_uwp_adopt_frame(void *frame)
         return 0;
     }
     app.shown = IsWindowVisible(app.frame_window) != 0;
+    app.was_shown = app.shown;
     app.full_screen = (GetWindowLongPtrW(app.frame_window, GWL_STYLE) & WS_CAPTION) == 0 ? 1 : 0;
     if (app.full_screen)
     {
@@ -2277,6 +2337,7 @@ static void reach_uwp_close(reach_uwp_app *app, int32_t closed_by)
     ++app->close_token;
     reach_uwp_release(&app->close_operation);
     app->shown = 0;
+    app->was_shown = 0;
     reach_uwp_remember_size(app);
     (void)reach_uwp_check("frame cloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, app->frame_window, 1));

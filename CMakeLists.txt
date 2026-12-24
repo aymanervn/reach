@@ -706,6 +706,7 @@ target_link_libraries(reach_uwp PRIVATE
     reach_windows_adapters
     dwmapi
     ole32
+    rpcrt4
     runtimeobject
     shcore
     user32
