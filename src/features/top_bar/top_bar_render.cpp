@@ -604,15 +604,15 @@ static void reach_top_bar_push_quick_settings(const reach_top_bar_render_input *
         return;
     }
 
-    reach_top_bar_push_vector_icon(
-        commands, layout->network_icon, input->network_icon_id,
-        reach_top_bar_status_glyph_color(input, input->network_connected));
+    reach_color network_color = reach_top_bar_status_glyph_color(input, input->network_connected);
+    reach_top_bar_push_vector_icon(commands, layout->network_icon, input->network_icon_id,
+                                   network_color);
     if (layout->network_label.width > 0.0f)
     {
         reach_top_bar_push_text(commands, layout->network_label, input->network_name,
                                 metrics.network_name_text_size * input->dpi_scale,
                                 metrics.network_name_text_weight, REACH_TEXT_ALIGNMENT_LEADING,
-                                input->theme->text.primary);
+                                network_color);
     }
     if (input->bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
     {

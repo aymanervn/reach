@@ -137,9 +137,9 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
 
     metrics.clock_gap = 9.0f;
     metrics.clock_time_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.clock_time_text_weight = REACH_TEXT_WEIGHT_BOLD;
+    metrics.clock_time_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
     metrics.clock_date_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_BOLD;
+    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
 
     metrics.now_playing_collapsed_width = 44.0f;
     metrics.now_playing_collapsed_glyph_scale = 0.46f;
@@ -157,11 +157,11 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.tray_background_scale = 0.72f;
 
     metrics.bar_button_scale = 0.62f;
-    metrics.bar_button_glyph_scale = 0.52f;
+    metrics.bar_button_glyph_scale = 0.62f;
     metrics.quick_settings_padding = 8.0f;
     metrics.quick_settings_content_gap = 6.0f;
-    metrics.network_name_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_BOLD;
+    metrics.network_name_text_size = REACH_TEXT_SIZE_SMALL;
+    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
     metrics.network_name_max_width = 96.0f;
     metrics.volume_text_size = REACH_TEXT_SIZE_SMALL;
     metrics.volume_text_weight = REACH_TEXT_WEIGHT_BOLD;

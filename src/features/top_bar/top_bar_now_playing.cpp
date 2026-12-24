@@ -8,6 +8,7 @@
 #include <new>
 
 static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 12.0f;
+static const float REACH_NOW_PLAYING_ICON_LEFT_PAD_DP = 8.5f;
 static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 12.0f;
 static const float REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP = 22.0f;
 static const float REACH_NOW_PLAYING_ICON_TEXT_GAP_DP = 5.0f;
@@ -150,9 +151,10 @@ float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_play
     (void)theme;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
+    float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
     float icon_pad = reach_top_bar_now_playing_icon_pad(
         reach_top_bar_now_playing_default_height(scale), icon_size);
-    float text_offset = icon_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+    float text_offset = left_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
     if (model == nullptr || !model->visible)
     {
         if (!hovered)
@@ -199,10 +201,11 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
             return layout;
         }
         float glyph = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
+        float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
         float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, glyph);
         layout.cover =
-            reach_top_bar_now_playing_rect(bounds.x + icon_pad, bounds.y + icon_pad, glyph, glyph);
-        float text_offset = icon_pad + glyph + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+            reach_top_bar_now_playing_rect(bounds.x + left_pad, bounds.y + icon_pad, glyph, glyph);
+        float text_offset = left_pad + glyph + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
         float text_x = bounds.x + text_offset;
         float text_w = bounds.width - text_offset - icon_pad;
         if (text_w > 0.0f)
@@ -213,10 +216,11 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
     }
 
     float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
+    float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
     float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, icon_size);
-    layout.cover = reach_top_bar_now_playing_rect(bounds.x + icon_pad, bounds.y + icon_pad,
+    layout.cover = reach_top_bar_now_playing_rect(bounds.x + left_pad, bounds.y + icon_pad,
                                                   icon_size, icon_size);
-    float text_offset = icon_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+    float text_offset = left_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
     float artist_w = 0.0f;
     float sep_w = 0.0f;
     float title_w = 0.0f;

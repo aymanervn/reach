@@ -921,7 +921,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     const float edge_inset = profile.edge_inset * scale;
     const float pill_gap = metrics.pill_gap * scale;
     const float padding = metrics.pill_padding * scale;
-    const float power_button_size = content_height * metrics.bar_button_scale;
+    const float power_button_size = content_height * metrics.tray_background_scale;
     const float power_button_width =
         (metrics.reach_icon_size + metrics.reach_icon_padding * 2.0f) * scale;
     const float clock_gap = metrics.clock_gap * scale;
