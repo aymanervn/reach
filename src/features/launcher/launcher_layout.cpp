@@ -1,4 +1,5 @@
-#include "reach/core/ui_layout.h"
+#include "reach/features/launcher.h"
+
 #include "reach/core/typography.h"
 
 #include <math.h>
@@ -23,39 +24,6 @@ static int32_t reach_launcher_message_row_visible(const reach_launcher_model *la
 {
     return launcher != 0 && (launcher->search_error || launcher->category_empty) &&
            launcher->result_count == 0 && launcher->query_length > 0;
-}
-
-reach_result reach_dock_layout_compute(const reach_dock_model *dock,
-                                       const reach_ui_layout_input *input,
-                                       reach_dock_layout *out_layout)
-{
-    if (dock == 0 || input == 0 || out_layout == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
-    float dock_height = reach_scale(dock->height, scale);
-    float dock_x = input->work_area.x + input->work_area.width * 0.5f;
-    float dock_y = input->work_area.y + input->work_area.height - dock_height -
-                   reach_scale(REACH_DOCK_BOTTOM_MARGIN_DP, scale);
-    float available_width =
-        input->work_area.width - reach_scale(REACH_DOCK_SIDE_MARGIN_DP * 2.0f, scale);
-    if (available_width < 1.0f)
-    {
-        available_width = input->work_area.width > 0.0f ? 1.0f : 0.0f;
-    }
-
-    out_layout->bounds.x = dock_x;
-    out_layout->bounds.y = dock_y;
-    out_layout->bounds.width = 0.0f;
-    out_layout->bounds.height = dock_height;
-    out_layout->app_slot_count = 0;
-    out_layout->available_width = available_width;
-    out_layout->native_height = dock_height;
-    out_layout->content_scale = 1.0f;
-
-    return REACH_OK;
 }
 
 reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
@@ -180,10 +148,10 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
         visible_row_count > 0 ? search_results_top_padding + category_area +
                                     search_results_items_height + search_results_bottom_padding
                               : 0.0f;
-    out_layout->category_bar = (reach_rect_f32){0};
+    out_layout->category_bar = reach_rect_f32{};
     for (size_t index = 0; index < REACH_SEARCH_CATEGORY_COUNT; ++index)
     {
-        out_layout->category_pills[index] = (reach_rect_f32){0};
+        out_layout->category_pills[index] = reach_rect_f32{};
     }
     if (category_area > 0.0f)
     {
@@ -203,7 +171,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
     }
     out_layout->search_result_items.y += search_results_top_padding + category_area;
     out_layout->search_result_items.height = search_results_items_height;
-    out_layout->search_result_scrollbar_track = (reach_rect_f32){0};
+    out_layout->search_result_scrollbar_track = reach_rect_f32{};
 
     int32_t needs_scrollbar =
         launcher->content_height_dp > 0.0f
@@ -228,7 +196,7 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
         out_layout->search_result_scrollbar_track.height =
             out_layout->search_result_items.height - track_padding_y * 2.0f;
     }
-    out_layout->footer = (reach_rect_f32){0};
+    out_layout->footer = reach_rect_f32{};
     out_layout->bounds = out_layout->search_box;
 
     if (launcher->result_count > 0)
@@ -287,7 +255,7 @@ void reach_launcher_layout_place_categories(reach_launcher_layout *layout,
         {
             width = fmaxf(0.0f, right - x);
         }
-        layout->category_pills[index] = (reach_rect_f32){roundf(x), bar.y, width, bar.height};
+        layout->category_pills[index] = reach_rect_f32{roundf(x), bar.y, width, bar.height};
         x += width + gap;
     }
 }

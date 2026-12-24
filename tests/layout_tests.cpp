@@ -1,5 +1,6 @@
 #include "reach/services/surface_layout.h"
-#include "reach/core/ui_layout.h"
+#include "reach/features/dock.h"
+#include "reach/features/launcher.h"
 #include "reach/core/render_commands.h"
 #include "reach/features/common/popup.h"
 

@@ -1,7 +1,8 @@
 #ifndef REACH_CORE_UI_EVENTS_H
 #define REACH_CORE_UI_EVENTS_H
 
-#include "reach/core/ui_state.h"
+#include "reach/core/geometry.h"
+#include "reach/support/search_types.h"
 
 #ifdef __cplusplus
 extern "C"

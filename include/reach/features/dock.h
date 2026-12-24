@@ -5,15 +5,15 @@
 #include <stdint.h>
 
 #include "reach/core/menu_commands.h"
+#include "reach/core/pinned_app.h"
 #include "reach/features/common/popup.h"
-#include "reach/core/ui_layout.h"
-#include "reach/core/ui_state.h"
 #include "reach/core/render_commands.h"
 #include "reach/ports/icon_provider.h"
 #include "reach/ports/window_manager.h"
 #include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"
 #include "reach/features/common/reorder.h"
+#include "reach/features/common/layout_input.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/services/icon_service.h"
@@ -26,6 +26,40 @@
 extern "C"
 {
 #endif
+
+#define REACH_DOCK_BOTTOM_MARGIN_DP 4.0f
+#define REACH_DOCK_SIDE_MARGIN_DP 32.0f
+
+    typedef struct reach_dock_model
+    {
+        float height;
+        float icon_size;
+        float gap;
+        int32_t visible;
+    } reach_dock_model;
+
+    typedef struct reach_dock_layout
+    {
+        reach_rect_f32 bounds;
+        reach_rect_f32 trigger_button;
+        reach_rect_f32 app_slots[REACH_MAX_DOCK_ITEMS];
+        size_t app_slot_count;
+        size_t pinned_slot_count;
+        reach_rect_f32 running_separator;
+        reach_rect_f32 recycle_bin;
+        reach_rect_f32 recycle_bin_separator;
+        float available_width;
+        float native_height;
+        float content_scale;
+        float max_size_scale;
+        reach_rect_f32 resize_edge;
+    } reach_dock_layout;
+
+    void reach_dock_model_defaults(reach_dock_model *dock);
+
+    reach_result reach_dock_layout_compute(const reach_dock_model *dock,
+                                           const reach_ui_layout_input *input,
+                                           reach_dock_layout *out_layout);
 
     typedef int32_t (*reach_dock_window_matches_pinned_fn)(void *user,
                                                            const reach_pinned_app_model *pinned_app,

@@ -169,8 +169,6 @@ add_library(reach_core STATIC
     src/core/frame_clock.c
     src/core/loader.c
     src/core/scrollbar.cpp
-    src/core/ui_state.c
-    src/core/ui_layout.c
     src/core/render_commands.c
     src/core/render_stretch.c
     src/core/runtime_policy.c
@@ -227,10 +225,12 @@ add_library(reach_features STATIC
     src/features/dock/dock_attention.cpp
     src/features/dock/dock_feature.cpp
     src/features/dock/dock_interaction.cpp
+    src/features/dock/dock_layout.cpp
     src/features/dock/dock_model.cpp
     src/features/dock/dock_render.cpp
     src/features/launcher/launcher_feature.cpp
     src/features/launcher/launcher_interaction.cpp
+    src/features/launcher/launcher_layout.cpp
     src/features/launcher/launcher_render.cpp
     src/features/launcher/launcher_state.cpp
     src/features/common/presentation/presentation_animation.cpp

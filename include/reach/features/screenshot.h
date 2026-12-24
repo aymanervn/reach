@@ -7,7 +7,7 @@
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/core/ui_events.h"
-#include "reach/core/ui_layout.h"
+#include "reach/core/display_environment.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/screen_capture.h"

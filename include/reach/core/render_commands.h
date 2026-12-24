@@ -3,8 +3,9 @@
 
 #include "reach/core/theme.h"
 #include "reach/core/animated_rect.h"
-#include "reach/core/ui_layout.h"
+#include "reach/core/geometry.h"
 #include "reach/support/motion.h"
+#include "reach/support/util.h"
 
 #ifdef __cplusplus
 extern "C"

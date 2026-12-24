@@ -1,7 +1,6 @@
 #include "motion_clock_test_support.h"
 
 #include "reach/features/launcher.h"
-#include "reach/core/ui_layout.h"
 #include "test_utf16.h"
 
 #include <math.h>

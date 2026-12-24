@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 
-#include "reach/core/ui_state.h"
 #include "reach/ports/search_provider.h"
 
 #ifdef __cplusplus

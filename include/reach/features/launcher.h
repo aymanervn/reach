@@ -5,10 +5,10 @@
 #include <stdint.h>
 
 #include "reach/core/render_commands.h"
-#include "reach/core/ui_layout.h"
 #include "reach/core/theme.h"
 #include "reach/core/ui_events.h"
 #include "reach/features/common/keyed_rows.h"
+#include "reach/features/common/layout_input.h"
 #include "reach/features/common/scroll_view.h"
 #include "reach/features/common/selection_pill.h"
 #include "reach/features/common/text_edit.h"
@@ -18,11 +18,122 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/search.h"
 #include "reach/services/window_layout.h"
+#include "reach/support/layout.h"
+#include "reach/support/search_types.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+    typedef enum reach_launcher_result_action_kind
+    {
+        REACH_LAUNCHER_RESULT_OPEN_SEARCH = 0,
+        REACH_LAUNCHER_RESULT_RUN_TERMINAL_COMMAND = 1,
+        REACH_LAUNCHER_RESULT_OPEN_LAYOUT = 2
+    } reach_launcher_result_action_kind;
+
+    typedef struct reach_launcher_layout_result
+    {
+        uint32_t id;
+        reach_snap_layout shape;
+        uint16_t icons[REACH_SNAP_LAYOUT_MAX_SPOTS][REACH_SEARCH_RESULT_PATH_CAPACITY];
+    } reach_launcher_layout_result;
+
+    typedef union reach_launcher_result_payload
+    {
+        reach_search_candidate search;
+        uint16_t terminal_command[REACH_MAX_SEARCH_CHARS + 1];
+        reach_launcher_layout_result layout;
+    } reach_launcher_result_payload;
+
+    typedef enum reach_launcher_group_kind
+    {
+        REACH_LAUNCHER_GROUP_BEST_MATCH = 0,
+        REACH_LAUNCHER_GROUP_APPS = 1,
+        REACH_LAUNCHER_GROUP_FILES = 2,
+        REACH_LAUNCHER_GROUP_COUNT = 3
+    } reach_launcher_group_kind;
+
+    typedef struct reach_launcher_group_info
+    {
+        int32_t present;
+        size_t first_row;
+        size_t row_count;
+        size_t match_count;
+        int32_t match_count_open;
+        float header_y_dp;
+    } reach_launcher_group_info;
+
+    typedef struct reach_launcher_result
+    {
+        uint16_t title[REACH_SEARCH_RESULT_NAME_CAPACITY];
+        uint16_t subtitle[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t full_path[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        uint16_t icon_path[REACH_SEARCH_RESULT_PATH_CAPACITY];
+        reach_search_result_kind visual_kind;
+        reach_launcher_result_action_kind action;
+        reach_launcher_result_payload payload;
+        uint8_t group;
+        float y_dp;
+    } reach_launcher_result;
+
+    typedef struct reach_launcher_model
+    {
+        int32_t open;
+        uint16_t query[REACH_MAX_SEARCH_CHARS + 1];
+        size_t query_length;
+        reach_launcher_result results[REACH_SEARCH_MAX_RESULTS];
+        size_t result_count;
+        reach_launcher_group_info groups[REACH_LAUNCHER_GROUP_COUNT];
+        reach_search_category category;
+        int32_t categories_visible;
+        int32_t category_empty;
+        float content_height_dp;
+        size_t selected_result_index;
+        int32_t selection_moved;
+        int32_t selection_none;
+        size_t visible_result_capacity;
+        int32_t search_error;
+    } reach_launcher_model;
+
+#define REACH_LAUNCHER_BOUNCE_HEADROOM_DP 48.0f
+#define REACH_LAUNCHER_SCREEN_MARGIN_DP 24.0f
+#define REACH_LAUNCHER_WIDTH_DP 640.0f
+#define REACH_LAUNCHER_SEARCH_HEIGHT_DP 48.0f
+#define REACH_LAUNCHER_ROW_HEIGHT_DP 50.0f
+#define REACH_LAUNCHER_GROUP_HEADER_HEIGHT_DP 26.0f
+#define REACH_LAUNCHER_GROUP_ROW_LIMIT 10
+#define REACH_LAUNCHER_CATEGORY_HEIGHT_DP 22.0f
+#define REACH_LAUNCHER_CATEGORY_GAP_DP 6.0f
+#define REACH_LAUNCHER_CATEGORY_PADDING_DP 12.0f
+#define REACH_LAUNCHER_CATEGORY_INSET_DP 16.0f
+#define REACH_LAUNCHER_RESULTS_PADDING_DP 8.0f
+#define REACH_LAUNCHER_FOOTER_HEIGHT_DP 40.0f
+
+    typedef struct reach_launcher_layout
+    {
+        reach_rect_f32 bounds;
+        reach_rect_f32 envelope_bounds;
+        reach_rect_f32 search_box;
+        reach_rect_f32 search_text_input;
+        reach_rect_f32 search_icon;
+        reach_rect_f32 search_suggestion_icon;
+        reach_rect_f32 search_results;
+        reach_rect_f32 category_bar;
+        reach_rect_f32 category_pills[REACH_SEARCH_CATEGORY_COUNT];
+        reach_rect_f32 search_result_items;
+        reach_rect_f32 search_result_scrollbar_track;
+        reach_rect_f32 footer;
+    } reach_launcher_layout;
+
+    reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
+                                               const reach_ui_layout_input *input,
+                                               reach_launcher_layout *out_layout);
+    void
+    reach_launcher_layout_place_categories(reach_launcher_layout *layout,
+                                           const float label_widths[REACH_SEARCH_CATEGORY_COUNT],
+                                           float dpi_scale);
 
 #define REACH_LAUNCHER_ROW_CAPACITY 32
 
