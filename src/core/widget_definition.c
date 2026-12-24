@@ -1,4 +1,6 @@
-#include "reach/core/config.h"
+#include "reach/core/widget_definition.h"
+
+#include <stddef.h>
 
 #define REACH_WIDGET_SIZE_BIT(size) (1u << (size))
 
