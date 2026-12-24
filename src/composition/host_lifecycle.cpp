@@ -9,6 +9,7 @@
 #include "reach/services/idle_watch.h"
 #include "reach/services/input_language.h"
 #include "reach/services/night_light.h"
+#include "reach/services/notifications.h"
 #include "reach/services/power.h"
 #include "reach/services/profile.h"
 #include "reach/services/recycle_bin.h"
@@ -295,6 +296,7 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_system_status_stop(host->system_status);
         reach_wifi_service_stop(host->wifi_service);
         reach_bluetooth_service_stop(host->bluetooth_service);
+        reach_notification_service_stop(host->notification_service);
         reach_profile_service_stop(host->profile_service);
         reach_night_light_service_stop(host->night_light_service);
         reach_recycle_bin_stop(host->recycle_bin);
@@ -454,6 +456,8 @@ static void reach_host_cleanup(reach_host *host)
     host->wifi_service = nullptr;
     reach_bluetooth_service_destroy(host->bluetooth_service);
     host->bluetooth_service = nullptr;
+    reach_notification_service_destroy(host->notification_service);
+    host->notification_service = nullptr;
     reach_system_stats_destroy(host->system_stats);
     host->system_stats = nullptr;
     reach_clock_destroy(host->clock);
@@ -823,6 +827,24 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->notification_service = nullptr;
+    if (result != REACH_OK ||
+        reach_notification_service_create(dependencies->notification_listener,
+                                          dependencies->system_sound, &host->application_resolver,
+                                          reach_host_on_system_status_ready_any_thread, host,
+                                          &host->notification_service) != REACH_OK)
+    {
+        if (REACH_FLAT_PORT_PRESENT(dependencies->notification_listener, start))
+        {
+            dependencies->notification_listener.destroy(
+                dependencies->notification_listener.userdata);
+        }
+        if (REACH_FLAT_PORT_PRESENT(dependencies->system_sound, play))
+        {
+            dependencies->system_sound.destroy(dependencies->system_sound.userdata);
+        }
+        result = REACH_ERROR;
+    }
     host->recycle_bin = nullptr;
     if (result != REACH_OK || reach_recycle_bin_create(dependencies->recycle_bin,
                                                        reach_host_on_system_status_ready_any_thread,
@@ -969,6 +991,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.wallpaper_tone = host->wallpaper_tone_service;
     feature_dependencies.file_open = host->file_open_service;
     feature_dependencies.window_layout = host->window_layout;
+    feature_dependencies.notifications = host->notification_service;
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

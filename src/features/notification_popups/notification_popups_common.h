@@ -1,0 +1,49 @@
+#ifndef REACH_FEATURES_NOTIFICATION_POPUPS_COMMON_H
+#define REACH_FEATURES_NOTIFICATION_POPUPS_COMMON_H
+
+#include "reach/features/common/pressable.h"
+#include "notification_popups_internal.h"
+
+static const float REACH_NOTIFICATION_POPUPS_SLIDE_DISTANCE = 24.0f;
+static const float REACH_NOTIFICATION_POPUPS_CLOSE_SIZE = 20.0f;
+static const float REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE = 9.0f;
+static const double REACH_NOTIFICATION_POPUPS_MOVED_GUARD_SECONDS = 0.5;
+
+struct reach_notification_popups
+{
+    reach_notification_popups_state state;
+    reach_notification_batch batch;
+    reach_notification_service *notifications;
+    reach_icon_service *icons;
+    reach_window_tracking *windows;
+    uint64_t next_render_id;
+    reach_pressable pressable;
+    double pressed_seconds;
+    reach_point_i32 pointer;
+    int32_t pointer_inside;
+    double settle_seconds;
+    reach_rect_f32 monitor_bounds;
+    int32_t game_mode;
+    int32_t held;
+};
+
+static inline int32_t reach_notification_card_exiting(const reach_notification_card *card)
+{
+    return card->exit_progress.to > 0.0f;
+}
+
+void reach_notification_popups_dismiss(reach_notification_card *card, double now);
+void reach_notification_popups_mark_showing_missed(reach_notification_popups *popups);
+int32_t reach_notification_popups_refresh_hover(reach_notification_popups *popups, double now);
+
+void reach_notification_popups_capsule_on_game_mode(void *capsule, int32_t enabled);
+int32_t reach_notification_popups_capsule_wants_pointer_move(const void *capsule);
+int32_t reach_notification_popups_capsule_pointer_sequence_active(const void *capsule);
+void reach_notification_popups_capsule_handle_pointer(void *capsule,
+                                                      const reach_pointer_event *event,
+                                                      reach_capsule_pointer_result *out);
+size_t reach_notification_popups_capsule_input_regions_at(const void *capsule, double now_seconds,
+                                                          reach_rect_f32 *out_regions,
+                                                          size_t max_regions);
+
+#endif

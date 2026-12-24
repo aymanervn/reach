@@ -13,11 +13,18 @@ Open items only.
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
 - Validate that attention raised during a game bounces the icon after the game ends.
+- Validate notification identity setup on a deployed build: fresh install, update from 1.23.0, declined prompt, moved folder (`reach_windows_start_identity_setup`, `reachctl --install`).
+- Validate notification popups on a deployed build: a first start after identity setup, an app that asks for a silent toast, a second monitor, the Top Bar auto-hidden (`src/features/notification_popups/`).
+- Validate the notification list where it was not tried by hand: game mode, a second monitor, a bottom Top Bar, the light theme, an app without an icon, and more than 200 saved notifications (`src/features/notification_list/`).
+- Check the notification subscribe on release Windows builds, with and without an app that uses push notifications. On 10.0.26300 `NotificationChanged` crashes `WpnUserService` (`wpncore.dll+0xd21db`) until another client has made the service create its Global Interface Table, so the listener tries once after 30 seconds and once more after 5 minutes (`notification_listener_winrt.cpp`). The list needs this subscribe even with popups switched off, so those users are now exposed to the crash too.
 - Flashing a `ShowInTaskbar = false` owned dialog emits no `HSHELL_FLASH` to `RegisterShellHookWindow` on Windows 11, so its root owner's Dock icon is not marked (measured 2026-12-25; parent-window flashes work via `attention_watcher_win32.cpp`).
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result.
+- `reach_frame_wait_tests` crashes in up to half of its runs, alone or in the suite: an access violation in `Windows.Devices.Radios.dll`, `WlanRadioManager.dll` after unload, or the test itself, so the system controls teardown (`test_power_notification_lifecycle`) is the suspect.
+- `reach_host_find_open_app_window` refreshes window tracking and drops the `changed` result, so a change first seen there sends no window-change notify (`host_app_control.cpp:788`).
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
 - The Top Bar's edge-reveal window starts 1 px above the primary and takes the bottom row of a monitor stacked above (`reach_bar_reveal_edge_bounds`).
+- When a full-screen game starts over a notification list that was clicked, the window that was in front before the click can jump to the front once, when game mode ends or on Alt+Tab out of the game: closing the list for the game arms the focus restore, and the host runs it only then.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - The Launcher keeps a faint selection highlight on an empty tab.
 - With no other window up, a new window that Windows refuses the foreground opens below `ReachDesktopSurface`: it is visible, but clicks go to the desktop (Notepad started by a background process, 3 of 3 first launches, measured 2026-12-24).
@@ -63,6 +70,7 @@ Open items only.
 
 ## GPU migration (remaining)
 
+- Notification list height to GPU: it shrinks on the CPU while a short list closes up (`reach_notification_list_sync_height`), because the host draws the popup background from `visible_bounds` (`reach_host_render_popup_surface`).
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Top Bar, Switcher, Clipboard, Launcher, Settings controls, caret, loaders, marquee.
 - Won't do (2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:717`, and the renderer keeps old groups at `render_d2d_retained.cpp:1742`), ending on exact layout values, with a sampled fallback for the segment cap.
 

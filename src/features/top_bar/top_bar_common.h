@@ -71,6 +71,7 @@ struct reach_top_bar
     reach_input_language_service *input_language;
     reach_system_status *status;
     reach_tray_service *tray;
+    reach_notification_service *notifications;
     reach_wallpaper_tone_service *wallpaper_tone;
     uint32_t wallpaper_tone_target;
     reach_top_bar_routes routes;

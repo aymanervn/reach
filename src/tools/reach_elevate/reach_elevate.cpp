@@ -1,3 +1,4 @@
+#include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/watchdog_retirement.h"
 
 #include <windows.h>
@@ -103,6 +104,17 @@ static int reach_elevate_startup_set_enabled(const wchar_t *scope, const wchar_t
     return result == ERROR_SUCCESS ? 0 : 5;
 }
 
+static int reach_elevate_identity_setup(void)
+{
+    wchar_t install_dir[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, install_dir, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(install_dir))
+    {
+        return 5;
+    }
+    return reach_windows_identity_sign_and_trust(install_dir) == REACH_OK ? 0 : 5;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t *, int)
 {
     int argc = 0;
@@ -120,6 +132,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t *, int)
     else if (argc == 2 && lstrcmpW(argv[1], L"retire-watchdog") == 0)
     {
         result = reach_windows_delete_watchdog_task_elevated() == REACH_OK ? 0 : 5;
+    }
+    else if (argc == 2 && lstrcmpW(argv[1], L"identity-setup") == 0)
+    {
+        result = reach_elevate_identity_setup();
     }
 
     LocalFree(argv);

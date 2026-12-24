@@ -15,6 +15,8 @@
 #include "../src/features/context_menu/context_menu_internal.h"
 #include "../src/features/dock/dock_internal.h"
 #include "../src/features/launcher/launcher_internal.h"
+#include "../src/features/notification_list/notification_list_internal.h"
+#include "../src/features/notification_popups/notification_popups_internal.h"
 #include "../src/features/open_with/open_with_internal.h"
 #include "../src/features/quick_settings/quick_settings_internal.h"
 #include "../src/features/stage/stage_internal.h"
@@ -3827,6 +3829,231 @@ static void test_stage_compositor_tiles_render_worst_case(void)
     }
 }
 
+static reach_result fake_notification_start(void *userdata,
+                                            const reach_notification_listener_callbacks *callbacks)
+{
+    *static_cast<reach_notification_listener_callbacks *>(userdata) = *callbacks;
+    return REACH_OK;
+}
+
+static void fake_notification_sound(void *userdata, reach_system_sound sound)
+{
+    (void)userdata;
+    (void)sound;
+}
+
+static reach_result fake_notification_request_list(void *userdata)
+{
+    (void)userdata;
+    return REACH_OK;
+}
+
+static reach_result fake_notification_request_remove(void *userdata, const uint32_t *ids,
+                                                     uint32_t count)
+{
+    (void)userdata;
+    (void)ids;
+    (void)count;
+    return REACH_OK;
+}
+
+static void fake_notification_release(void *userdata)
+{
+    (void)userdata;
+}
+
+static reach_notification_listener_port
+fake_notification_listener(reach_notification_listener_callbacks *callbacks)
+{
+    reach_notification_listener_port port = {};
+    port.userdata = callbacks;
+    port.start = fake_notification_start;
+    port.request_list = fake_notification_request_list;
+    port.request_remove = fake_notification_request_remove;
+    port.stop = fake_notification_release;
+    port.destroy = fake_notification_release;
+    return port;
+}
+
+static reach_system_sound_port fake_notification_sound_port(void)
+{
+    reach_system_sound_port port = {};
+    port.play = fake_notification_sound;
+    port.destroy = fake_notification_release;
+    return port;
+}
+
+static void fill_wide_text(uint16_t *text, size_t capacity)
+{
+    for (size_t at = 0; at + 1 < capacity; ++at)
+        text[at] = 'W';
+    text[capacity - 1] = 0;
+}
+
+static void test_notification_popups_render_worst_case(void)
+{
+    reach_host *host = &presentation_render_host;
+    reach_host_init_feature_registry(host);
+    const auto id = reach_host_find_surface<reach_notification_popups>(host);
+
+    auto change = std::make_unique<reach_notification_change>();
+    change->kind = REACH_NOTIFICATION_ADDED;
+    fill_wide_text(change->record.app_name, REACH_NOTIFICATION_APP_NAME_CAPACITY);
+    for (auto &line : change->record.lines)
+        fill_wide_text(line, REACH_NOTIFICATION_LINE_CAPACITY);
+    change->record.line_count = REACH_NOTIFICATION_LINE_COUNT;
+
+    for (float dpi : {1.0f, 1.25f, 1.5f, 2.0f})
+    {
+        char label[96] = {};
+        snprintf(label, sizeof(label), "worst-case notification cards render at %.2fx", dpi);
+        expect_true(reach_host_create_registered_features(host) == REACH_OK, label);
+        reach_host_init_layout(host);
+        host->layout_dpi_scale = dpi;
+        reach_notification_popups *popups =
+            reach_host_feature_capsule<reach_notification_popups>(host, id);
+
+        reach_notification_listener_callbacks callbacks = {};
+        reach_notification_service *service = nullptr;
+        expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
+                                                      fake_notification_sound_port(), nullptr,
+                                                      nullptr, nullptr, &service) == REACH_OK,
+                    label);
+        reach_notification_service_set_enabled(service, 1);
+        for (uint32_t added = 1; added <= REACH_NOTIFICATION_POPUPS_CARD_CAPACITY + 999; ++added)
+        {
+            change->record.id = added;
+            callbacks.changed_any_thread(callbacks.user, change.get());
+        }
+        reach_notification_popups_attach_services(popups, service, nullptr, nullptr);
+
+        tick_presented_surface(host, id, 0.05);
+        const reach_notification_popups_state *state = reach_notification_popups_state_ptr(popups);
+        expect_true(state->card_count == REACH_NOTIFICATION_POPUPS_CARD_CAPACITY &&
+                        state->folded_count == 999,
+                    label);
+        (void)reach_notification_popups_set_hovered(popups, 0, 1);
+
+        const auto contexts =
+            make_presentation_contexts(dpi, {0.0f, 0.0f, 1920.0f * dpi, 1080.0f * dpi});
+        render_flat_surface(host, id, contexts.top, label);
+        for (double seconds : {0.05, 0.6, 4.5, 0.05})
+        {
+            render_presented_surface(host, id, contexts.top, label);
+            tick_presented_surface(host, id, seconds);
+        }
+        render_presented_surface(host, id, contexts.base, label);
+
+        reach_notification_popups_attach_services(popups, nullptr, nullptr, nullptr);
+        reach_notification_service_destroy(service);
+        reach_host_destroy_registered_features(host);
+    }
+}
+
+static void scroll_notification_list_to(reach_host *host, reach_surface_id id, float target)
+{
+    reach_feature_runtime *runtime = &host->feature_runtimes[id];
+    const auto *panel = static_cast<const reach_notification_list_panel *>(runtime->capsule);
+    const reach_notification_list_state *state = reach_notification_list_panel_state_ptr(panel);
+    for (int step = 0; step < 2000 && reach_scroll_view_position(&state->scroll) < target; ++step)
+    {
+        reach_pointer_event wheel = {};
+        wheel.kind = REACH_POINTER_EVENT_WHEEL;
+        wheel.coordinate_space = REACH_POINTER_COORDINATE_SURFACE_LOCAL;
+        wheel.surface_relation = REACH_POINTER_SURFACE_INSIDE;
+        wheel.wheel_delta = -120;
+        wheel.x = (int32_t)(state->viewport.x + state->viewport.width * 0.5f);
+        wheel.y = (int32_t)(state->viewport.y + state->viewport.height * 0.5f);
+        reach_capsule_pointer_result result = {};
+        runtime->definition->capsule_ops->handle_pointer(runtime->capsule, &wheel, &result);
+    }
+    expect_true(reach_scroll_view_position(&state->scroll) >= target,
+                "the notification list scrolls through all of its rows");
+}
+
+static void test_notification_list_render_worst_case(void)
+{
+    reach_host *host = &presentation_render_host;
+    reach_host_init_feature_registry(host);
+    const auto id = reach_host_find_surface<reach_notification_list_panel>(host);
+
+    auto change = std::make_unique<reach_notification_change>();
+    change->kind = REACH_NOTIFICATION_ADDED;
+    fill_wide_text(change->record.aumid, REACH_NOTIFICATION_AUMID_CAPACITY);
+    fill_wide_text(change->record.app_name, REACH_NOTIFICATION_APP_NAME_CAPACITY);
+    for (auto &line : change->record.lines)
+        fill_wide_text(line, REACH_NOTIFICATION_LINE_CAPACITY);
+    change->record.line_count = REACH_NOTIFICATION_LINE_COUNT;
+
+    for (float dpi : {1.0f, 1.25f, 1.5f, 2.0f})
+    {
+        for (int32_t one_app : {0, 1})
+        {
+            char label[96] = {};
+            snprintf(label, sizeof(label), "worst-case notification list (%s) renders at %.2fx",
+                     one_app ? "one app" : "200 apps", dpi);
+            expect_true(reach_host_create_registered_features(host) == REACH_OK, label);
+            reach_host_init_layout(host);
+            host->layout_dpi_scale = dpi;
+            auto *panel = reach_host_feature_capsule<reach_notification_list_panel>(host, id);
+
+            reach_notification_listener_callbacks callbacks = {};
+            reach_notification_service *service = nullptr;
+            expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
+                                                          fake_notification_sound_port(), nullptr,
+                                                          nullptr, nullptr, &service) == REACH_OK,
+                        label);
+            for (uint32_t added = 1; added <= REACH_NOTIFICATION_LIST_CAPACITY; ++added)
+            {
+                change->record.id = added;
+                change->record.aumid[0] = one_app ? 'W' : (uint16_t)(0x4E00 + added);
+                callbacks.changed_any_thread(callbacks.user, change.get());
+            }
+            reach_notification_list_panel_attach_services(panel, service, nullptr, nullptr);
+            (void)reach_notification_list_panel_set_open(panel, 1);
+
+            const auto contexts =
+                make_presentation_contexts(dpi, {0.0f, 0.0f, 1920.0f * dpi, 1080.0f * dpi});
+            const reach_notification_list_state *state =
+                reach_notification_list_panel_state_ptr(panel);
+            render_presented_surface(host, id, contexts.top, label);
+            if (one_app)
+            {
+                expect_true(state->row_count == 5 &&
+                                reach_notification_list_panel_expand(panel, state->rows[0].app_key),
+                            label);
+                render_presented_surface(host, id, contexts.top, label);
+                expect_true(state->row_count == REACH_NOTIFICATION_LIST_CAPACITY + 1, label);
+            }
+            else
+            {
+                expect_true(state->row_count == REACH_NOTIFICATION_LIST_CAPACITY * 2, label);
+            }
+
+            const float end = state->content_height - state->viewport.height;
+            expect_true(state->viewport.height > 0.0f && end > 0.0f, label);
+            scroll_notification_list_to(host, id, end * 0.5f);
+            render_presented_surface(host, id, contexts.top, label);
+            tick_presented_surface(host, id, 0.6);
+            render_flat_surface(host, id, contexts.top, label);
+            scroll_notification_list_to(host, id, end - 1.0f);
+            render_presented_surface(host, id, contexts.top, label);
+            tick_presented_surface(host, id, 0.6);
+            render_flat_surface(host, id, contexts.top, label);
+
+            (void)reach_notification_list_panel_set_open(panel, 0);
+            tick_presented_surface(host, id, 0.01);
+            render_presented_surface(host, id, contexts.top, label);
+            tick_presented_surface(host, id, 0.6);
+            expect_true(state->rows == nullptr && state->row_count == 0, label);
+
+            reach_notification_list_panel_attach_services(panel, nullptr, nullptr, nullptr);
+            reach_notification_service_destroy(service);
+            reach_host_destroy_registered_features(host);
+        }
+    }
+}
+
 int main(void)
 {
     test_work_area_claims_merge_per_monitor();
@@ -3871,6 +4098,8 @@ int main(void)
     test_clipboard_card_motion_renders_worst_case();
     test_open_with_renders_worst_case();
     test_desktop_widgets_render_worst_case();
+    test_notification_popups_render_worst_case();
+    test_notification_list_render_worst_case();
     test_stage_compositor_tiles_render_worst_case();
 
     if (failures != 0)

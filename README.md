@@ -87,6 +87,8 @@ Run as admin:
 
 This configures Windows to launch Reach instead of Explorer. Sign out and back in to start Reach, or, if Explorer is already closed, just open `reach.exe`.
 
+It also sets up notification access: it signs Reach's identity package with a certificate made on this PC, trusts that certificate on this PC only, and deletes its private key. `--reset` removes both.
+
 You also need the retriever service installed and running to use the launcher feature.
 
 In case of a problem, you can reset Windows Explorer as the shell by running this as admin:

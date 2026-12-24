@@ -55,6 +55,7 @@ typedef struct reach_top_bar_render_input
     int32_t battery_percent;
     int32_t battery_saver_on;
     int32_t battery_charging;
+    int32_t notifications_missed;
     size_t click_feedback_index;
     const reach_motion *click_feedback;
     reach_motion workspace_motion[REACH_MAX_WORKSPACES];
@@ -760,6 +761,32 @@ static void reach_top_bar_push_quick_settings(const reach_top_bar_render_input *
         input, commands, button, REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON, feedback_parent_id);
 }
 
+static void reach_top_bar_push_notifications(const reach_top_bar_render_input *input,
+                                             reach_render_command_buffer *commands,
+                                             uint64_t feedback_parent_id)
+{
+    const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
+    reach_rect_f32 button = input->layout->notifications_button;
+    if (button.width <= 0.0f)
+    {
+        return;
+    }
+
+    reach_rect_f32 glyph =
+        reach_top_bar_center_square(button, metrics.notifications_icon_size * input->dpi_scale);
+    reach_top_bar_push_vector_icon(commands, glyph, REACH_VECTOR_ICON_BELL,
+                                   input->theme->text.primary);
+    if (input->notifications_missed)
+    {
+        float size = roundf(metrics.notification_dot_size * input->dpi_scale);
+        reach_rect_f32 dot = reach_top_bar_rect(roundf(glyph.x + glyph.width - size * 0.5f),
+                                                roundf(glyph.y - size * 0.5f), size, size);
+        reach_top_bar_push_rect(commands, dot, input->theme->danger, size * 0.5f);
+    }
+    reach_top_bar_push_button_feedback(
+        input, commands, button, REACH_TOP_BAR_FEEDBACK_NOTIFICATIONS_BUTTON, feedback_parent_id);
+}
+
 static void reach_top_bar_now_playing_render_context_for(
     const reach_top_bar_render_input *input, const reach_theme *theme,
     const reach_theme *idle_theme, int32_t surface_chip_background, uint64_t app_icon_id,
@@ -859,6 +886,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     input.battery_saver_on = state->battery_saver_pending ? state->battery_saver_pending_enabled
                                                           : state->battery_saver_on;
     input.battery_charging = state->battery_charging;
+    input.notifications_missed = state->notifications_missed;
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);
     input.click_feedback = &top_bar->press_feedback;
     input.transparent_bare = transparent_bare;
@@ -944,6 +972,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                 {
                     reach_top_bar_push_stats(&shadow_input, out_commands);
                     reach_top_bar_push_language(&shadow_input, out_commands, 0);
+                    reach_top_bar_push_notifications(&shadow_input, out_commands, 0);
                     reach_top_bar_push_quick_settings(&shadow_input, out_commands, 0);
                 }
                 if (!tray_animating)
@@ -993,6 +1022,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             {
                 reach_top_bar_push_stats(&shadow_input, out_commands);
                 reach_top_bar_push_language(&shadow_input, out_commands, 0);
+                reach_top_bar_push_notifications(&shadow_input, out_commands, 0);
                 reach_render_command_buffer_end_group(out_commands);
             }
             if (result == REACH_OK && layout->quick_settings_button.width > 0.0f)
@@ -1131,6 +1161,14 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         group.parent_id = qs_left_parent_id;
         reach_render_command_buffer_begin_group(out_commands, &group);
         reach_top_bar_push_battery(&battery_input, out_commands, qs_left_parent_id);
+        reach_render_command_buffer_end_group(out_commands);
+    }
+    {
+        reach_render_group group = {};
+        group.id = UINT64_C(0x10000000000) + 8;
+        group.parent_id = qs_left_parent_id;
+        reach_render_command_buffer_begin_group(out_commands, &group);
+        reach_top_bar_push_notifications(&input, out_commands, qs_left_parent_id);
         reach_render_command_buffer_end_group(out_commands);
     }
     {

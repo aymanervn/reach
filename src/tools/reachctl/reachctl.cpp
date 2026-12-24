@@ -2,8 +2,39 @@
 #include "reachctl_config_commands.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
+#include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
+#include <shlwapi.h>
+
+static const wchar_t *reachctl_install_identity(const uint16_t *reach_exe)
+{
+    wchar_t install_dir[MAX_PATH] = {};
+    if (lstrcpynW(install_dir, reinterpret_cast<const wchar_t *>(reach_exe), MAX_PATH) == nullptr ||
+        !PathRemoveFileSpecW(install_dir))
+    {
+        return L"the install folder could not be read";
+    }
+    if (reach_windows_identity_registered(install_dir))
+    {
+        return nullptr;
+    }
+    if (reach_windows_identity_sign_and_trust(install_dir) != REACH_OK)
+    {
+        return L"signing the identity package failed";
+    }
+    if (reachctl_reach_is_running() && reach_windows_identity_registered_elsewhere(install_dir))
+    {
+        reachctl_print(L"Notifications will turn on after Reach has been started twice from this "
+                       L"folder.");
+        return nullptr;
+    }
+    if (reach_windows_identity_register(install_dir) != REACH_OK)
+    {
+        return L"registering the identity package failed";
+    }
+    return nullptr;
+}
 
 int wmain(int argc, wchar_t **argv)
 {
@@ -34,6 +65,16 @@ int wmain(int argc, wchar_t **argv)
                            : reach_windows_other_shell_running()
                                ? L"Reach installed. Sign out and back in to start it."
                                : L"Reach installed. Open reach.exe to start it.");
+            if (ok)
+            {
+                const wchar_t *identity_failure = reachctl_install_identity(reach_exe);
+                if (identity_failure != nullptr)
+                {
+                    wchar_t message[256] = {};
+                    wsprintfW(message, L"Notifications are unavailable: %ls.", identity_failure);
+                    reachctl_print(message);
+                }
+            }
             return ok ? 0 : 1;
         }
 
@@ -97,7 +138,8 @@ int wmain(int argc, wchar_t **argv)
                 return 1;
             }
 
-            int ok = reachctl_reset_to_windows_shell() == REACH_OK;
+            int shell_ok = reachctl_reset_to_windows_shell() == REACH_OK;
+            int ok = reach_windows_identity_remove() == REACH_OK && shell_ok;
             reachctl_print(ok ? L"Reach reset complete. Windows shell restored."
                               : L"Reach reset attempted, but one or more steps failed.");
             return ok ? 0 : 1;

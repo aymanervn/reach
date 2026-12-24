@@ -64,6 +64,7 @@ extern "C"
         reach_rect_f32 language_button;
         reach_rect_f32 battery_button;
         reach_rect_f32 battery_shell;
+        reach_rect_f32 notifications_button;
         reach_rect_f32 stats_cpu;
         reach_rect_f32 stats_memory;
         reach_rect_f32 stats_download;
@@ -79,7 +80,8 @@ extern "C"
             REACH_TOP_BAR_MAX_TRAY_ICONS,
         REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON,
         REACH_TOP_BAR_FEEDBACK_LANGUAGE_BUTTON,
-        REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON
+        REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON,
+        REACH_TOP_BAR_FEEDBACK_NOTIFICATIONS_BUTTON
     };
 
     typedef enum reach_top_bar_pointer_region
@@ -92,7 +94,8 @@ extern "C"
         REACH_TOP_BAR_POINTER_REGION_QUICK_SETTINGS_BUTTON = 5,
         REACH_TOP_BAR_POINTER_REGION_LANGUAGE_BUTTON = 6,
         REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON = 7,
-        REACH_TOP_BAR_POINTER_REGION_WORKSPACE = 8
+        REACH_TOP_BAR_POINTER_REGION_WORKSPACE = 8,
+        REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON = 9
     } reach_top_bar_pointer_region;
 
     typedef struct reach_top_bar_state
@@ -134,6 +137,7 @@ extern "C"
         int32_t battery_charging;
         int32_t battery_saver_pending;
         int32_t battery_saver_pending_enabled;
+        int32_t notifications_missed;
 
         reach_top_bar_tray_item tray_items[REACH_TOP_BAR_MAX_TRAY_ICONS];
         size_t tray_item_count;

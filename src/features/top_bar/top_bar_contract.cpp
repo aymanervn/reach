@@ -226,6 +226,10 @@ int32_t reach_top_bar_resolve_anchor(const void *capsule, uint32_t slot, size_t 
     {
         button = state->layout.battery_button;
     }
+    else if (slot == REACH_TOP_BAR_CONTROL_NOTIFICATIONS)
+    {
+        button = state->layout.notifications_button;
+    }
     else if (slot == REACH_TOP_BAR_CONTROL_POWER)
     {
         button = state->layout.power_button;

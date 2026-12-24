@@ -13,6 +13,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/input_language.h"
 #include "reach/services/now_playing.h"
+#include "reach/services/notifications.h"
 #include "reach/services/system_status.h"
 #include "reach/services/tray.h"
 #include "reach/services/wallpaper_tone.h"
@@ -29,7 +30,8 @@ extern "C"
         REACH_TOP_BAR_CONTROL_TRAY = 1,
         REACH_TOP_BAR_CONTROL_QUICK_SETTINGS = 2,
         REACH_TOP_BAR_CONTROL_BATTERY = 3,
-        REACH_TOP_BAR_CONTROL_POWER = 4
+        REACH_TOP_BAR_CONTROL_POWER = 4,
+        REACH_TOP_BAR_CONTROL_NOTIFICATIONS = 5
     } reach_top_bar_control_slot;
 
     typedef struct reach_top_bar reach_top_bar;
@@ -47,6 +49,8 @@ extern "C"
                                        reach_input_language_service *input_language,
                                        reach_tray_service *tray);
     void reach_top_bar_attach_app_control(reach_top_bar *top_bar, reach_app_control *apps);
+    void reach_top_bar_attach_notifications(reach_top_bar *top_bar,
+                                            reach_notification_service *notifications);
     void reach_top_bar_attach_status(reach_top_bar *top_bar, reach_system_status *status);
     void reach_top_bar_attach_wallpaper_tone(reach_top_bar *top_bar,
                                              reach_wallpaper_tone_service *wallpaper_tone);
@@ -58,6 +62,7 @@ extern "C"
         void (*power_menu)(void *user, const reach_menu_request *request);
         void (*quick_settings_activated)(void *user);
         void (*battery_activated)(void *user);
+        void (*notifications_activated)(void *user);
         void (*tray_overflow_activated)(void *user);
     } reach_top_bar_routes;
 

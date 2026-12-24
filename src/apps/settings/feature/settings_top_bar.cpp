@@ -136,6 +136,33 @@ int32_t reach_settings_model_toggle_top_bar_overlay(reach_settings_model *model)
     return 1;
 }
 
+void reach_settings_model_set_notifications_enabled(reach_settings_model *model, int32_t enabled)
+{
+    if (model == nullptr || enabled < 0 || enabled > 1)
+    {
+        return;
+    }
+    model->notifications_enabled = enabled;
+    reach_motion_set(&model->notifications_toggle, enabled ? 1.0f : 0.0f);
+}
+
+int32_t reach_settings_model_notifications_enabled(const reach_settings_model *model)
+{
+    return model == nullptr || model->notifications_enabled;
+}
+
+int32_t reach_settings_model_toggle_notifications_enabled(reach_settings_model *model)
+{
+    if (model == nullptr)
+    {
+        return 0;
+    }
+    model->notifications_enabled = model->notifications_enabled ? 0 : 1;
+    reach_settings_animate(&model->notifications_toggle, model->notifications_enabled ? 1.0f : 0.0f,
+                           REACH_MOTION_PRESET_BOUNCY);
+    return 1;
+}
+
 void reach_settings_model_set_top_bar_now_playing_target(reach_settings_model *model,
                                                          const uint16_t *target)
 {

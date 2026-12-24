@@ -308,6 +308,11 @@ static size_t reach_updater_install_files(const std::wstring &source_dir,
         std::wstring source = source_dir + L"\\" + relative;
         std::wstring target = target_dir + L"\\" + relative;
         std::wstring backup = backup_dir + L"\\" + relative;
+        if (lstrcmpiW(relative.c_str(), L"reach_identity.msix") == 0 &&
+            reach_updater_path_exists(target))
+        {
+            continue;
+        }
         if (reach_updater_path_exists(target))
         {
             reach_updater_ensure_parent(backup);
