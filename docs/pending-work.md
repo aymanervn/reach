@@ -65,7 +65,6 @@ Open items only.
 - Consumers that read `.to` on composed motions need review.
 - Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the maintainer is sure of the new one.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
-- `reach_helper_enum_windows_proc` decides whether a window is parked inside a Windows callback (`reach_service.cpp`).
 
 ## GPU migration (remaining)
 

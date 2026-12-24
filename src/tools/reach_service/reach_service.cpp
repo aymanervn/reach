@@ -686,58 +686,28 @@ static void reach_helper_publish_game_mode(void)
     (void)reach_service_shared_publish_game_mode(game_mode_active);
 }
 
-struct reach_helper_snapshot_builder
-{
-    reach_service_window_snapshot *windows;
-    uint32_t capacity;
-    uint32_t count;
-    HWND shell_window;
-    DWORD shell_pid;
-    int32_t passed_desktop;
-};
 static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
 {
-    reach_helper_snapshot_builder *builder =
-        reinterpret_cast<reach_helper_snapshot_builder *>(param);
-    if (builder == nullptr || builder->windows == nullptr)
-    {
-        return FALSE;
-    }
-
-    if (!builder->passed_desktop)
-    {
-        if (hwnd == builder->shell_window)
-        {
-            builder->passed_desktop = 1;
-        }
-        else if (builder->shell_pid != 0)
-        {
-            DWORD process_id = 0;
-            (void)GetWindowThreadProcessId(hwnd, &process_id);
-            wchar_t class_name[64] = {};
-            if (process_id == builder->shell_pid && GetClassNameW(hwnd, class_name, 64) > 0 &&
-                lstrcmpiW(class_name, L"WorkerW") == 0 &&
-                FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) == nullptr)
-            {
-                builder->passed_desktop = 1;
-            }
-        }
-    }
-
-    reach_service_window_snapshot snapshot = reach_helper_inspect_window(hwnd);
-    snapshot.behind_desktop = builder->passed_desktop ? 1 : 0;
-    if (!snapshot.include_in_switcher)
-    {
-        return TRUE;
-    }
-
-    if (builder->count >= builder->capacity)
-    {
-        return FALSE;
-    }
-
-    builder->windows[builder->count++] = snapshot;
+    reinterpret_cast<std::vector<HWND> *>(param)->push_back(hwnd);
     return TRUE;
+}
+
+static int32_t reach_helper_window_is_desktop(HWND hwnd, HWND shell_window, DWORD shell_pid)
+{
+    if (hwnd == shell_window)
+    {
+        return 1;
+    }
+    if (shell_pid == 0)
+    {
+        return 0;
+    }
+    DWORD process_id = 0;
+    (void)GetWindowThreadProcessId(hwnd, &process_id);
+    wchar_t class_name[64] = {};
+    return process_id == shell_pid && GetClassNameW(hwnd, class_name, 64) > 0 &&
+           lstrcmpiW(class_name, L"WorkerW") == 0 &&
+           FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) == nullptr;
 }
 
 static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot *windows,
@@ -748,18 +718,37 @@ static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot 
         return 0;
     }
 
-    reach_helper_snapshot_builder builder = {};
-    builder.windows = windows;
-    builder.capacity = capacity;
-    builder.shell_window = GetShellWindow();
-    if (builder.shell_window != nullptr)
+    HWND shell_window = GetShellWindow();
+    DWORD shell_pid = 0;
+    if (shell_window != nullptr)
     {
-        (void)GetWindowThreadProcessId(builder.shell_window, &builder.shell_pid);
+        (void)GetWindowThreadProcessId(shell_window, &shell_pid);
     }
     ++g_metadata_generation;
-    EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&builder));
+
+    std::vector<HWND> front_to_back;
+    EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&front_to_back));
+
+    uint32_t count = 0;
+    int32_t behind_desktop = 0;
+    for (HWND hwnd : front_to_back)
+    {
+        behind_desktop =
+            behind_desktop || reach_helper_window_is_desktop(hwnd, shell_window, shell_pid);
+        reach_service_window_snapshot snapshot = reach_helper_inspect_window(hwnd);
+        snapshot.behind_desktop = behind_desktop;
+        if (!snapshot.include_in_switcher)
+        {
+            continue;
+        }
+        if (count >= capacity)
+        {
+            break;
+        }
+        windows[count++] = snapshot;
+    }
     reach_helper_prune_window_metadata(g_metadata_generation);
-    return builder.count;
+    return count;
 }
 
 static void reach_helper_store_window_state(const reach_service_window_snapshot *windows,
