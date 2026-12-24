@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_DOCK_COMMON_STATE_H
 #define REACH_FEATURES_DOCK_COMMON_STATE_H
 
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 reach_dock_state *reach_dock_state_mut(reach_dock *dock);
 

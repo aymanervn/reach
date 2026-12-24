@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/context_menu.h"
+#include "context_menu_internal.h"
 
 static int32_t reach_context_menu_control_open(void *capsule, int32_t open,
                                                reach_feature_tick_result *out)

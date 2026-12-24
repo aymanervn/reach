@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_LAUNCHER_COMMON_H
 #define REACH_FEATURES_LAUNCHER_COMMON_H
 
-#include "reach/features/launcher.h"
+#include "launcher_internal.h"
 
 reach_launcher_state *reach_launcher_state_mut(reach_launcher *launcher);
 void reach_launcher_set_pointer_context(reach_launcher *launcher,

@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_TOP_BAR_TRAY_H
 #define REACH_FEATURES_TOP_BAR_TRAY_H
 
-#include "reach/features/top_bar.h"
+#include "top_bar_internal.h"
 
 typedef struct reach_top_bar_tray_popup reach_top_bar_tray_popup;
 

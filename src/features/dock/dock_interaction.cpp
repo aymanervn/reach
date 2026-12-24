@@ -1,4 +1,4 @@
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 #include "dock_common_state.h"
 #include "dock_interaction.h"

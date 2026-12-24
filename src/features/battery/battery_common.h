@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_BATTERY_COMMON_H
 #define REACH_FEATURES_BATTERY_COMMON_H
 
-#include "reach/features/battery.h"
+#include "battery_internal.h"
 #include "reach/features/common/popup.h"
 #include "reach/features/common/pressable.h"
 

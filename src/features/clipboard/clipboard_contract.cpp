@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/clipboard.h"
+#include "clipboard_internal.h"
 
 static int32_t reach_clipboard_control_open(void *capsule, int32_t open,
                                             reach_feature_tick_result *out)

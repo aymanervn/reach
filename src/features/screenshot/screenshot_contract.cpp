@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/screenshot.h"
+#include "screenshot_internal.h"
 
 static int32_t reach_screenshot_control_open(void *capsule, int32_t open,
                                              reach_feature_tick_result *out)

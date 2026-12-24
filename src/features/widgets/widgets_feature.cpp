@@ -1,4 +1,4 @@
-#include "reach/features/widgets.h"
+#include "widgets_internal.h"
 #include "widgets_layout.h"
 #include "widgets_chrome.h"
 #include "widgets_timers.h"

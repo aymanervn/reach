@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/top_bar.h"
+#include "top_bar_internal.h"
 
 static void reach_top_bar_notify(void *capsule, const reach_feature_notification *notification,
                                  reach_feature_tick_result *out)

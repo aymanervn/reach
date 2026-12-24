@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_SWITCHER_COMMON_H
 #define REACH_FEATURES_SWITCHER_COMMON_H
 
-#include "reach/features/switcher.h"
+#include "switcher_internal.h"
 
 typedef struct reach_switcher_card
 {

@@ -4,7 +4,7 @@
 #include "reach/features/common/presentation.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/common/scroll_view.h"
-#include "reach/features/open_with.h"
+#include "open_with_internal.h"
 
 static constexpr size_t REACH_OPEN_WITH_TARGET_CAPACITY = REACH_FILE_HANDLER_CAPACITY + 1;
 static constexpr size_t REACH_OPEN_WITH_NO_TARGET = REACH_OPEN_WITH_TARGET_CAPACITY;

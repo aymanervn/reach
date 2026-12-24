@@ -1,6 +1,6 @@
 #include "reach/features/common/level_presentation.h"
 #include "test_utf16.h"
-#include "reach/features/system_hud.h"
+#include "../src/features/system_hud/system_hud_internal.h"
 
 #include <math.h>
 #include <stdio.h>

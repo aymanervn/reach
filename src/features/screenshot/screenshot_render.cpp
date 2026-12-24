@@ -1,3 +1,4 @@
+#include "screenshot_internal.h"
 #include "screenshot_common.h"
 
 #include "reach/core/typography.h"

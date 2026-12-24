@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/quick_settings.h"
+#include "quick_settings_internal.h"
 
 static int32_t reach_quick_settings_control_open(void *capsule, int32_t open,
                                                  reach_feature_tick_result *out)

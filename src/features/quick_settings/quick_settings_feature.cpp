@@ -1,5 +1,5 @@
 #include "reach/features/common/ui_controls.h"
-#include "reach/features/quick_settings.h"
+#include "quick_settings_internal.h"
 #include "reach/features/common/popup.h"
 #include "reach/features/common/bluetooth_session.h"
 #include "reach/features/common/wifi_session.h"

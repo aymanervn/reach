@@ -1,3 +1,4 @@
+#include "dock_internal.h"
 #include "dock_attention.h"
 
 #include "dock_metrics.h"

@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/window_snap.h"
+#include "window_snap_internal.h"
 
 static void reach_window_snap_notify(void *capsule, const reach_feature_notification *notification,
                                      reach_feature_tick_result *out)

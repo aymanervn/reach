@@ -1,5 +1,5 @@
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/top_bar.h"
+#include "../src/features/top_bar/top_bar_internal.h"
 
 #include <stdio.h>
 

@@ -1,4 +1,4 @@
-#include "reach/features/battery.h"
+#include "../src/features/battery/battery_internal.h"
 #include "test_utf16.h"
 
 #include <stdio.h>

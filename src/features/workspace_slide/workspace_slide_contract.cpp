@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/workspace_slide.h"
+#include "workspace_slide_internal.h"
 
 static void reach_workspace_slide_notify(void *capsule,
                                          const reach_feature_notification *notification,

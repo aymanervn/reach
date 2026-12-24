@@ -1,6 +1,6 @@
 #include "reach/support/util.h"
 #include "reach/core/config.h"
-#include "reach/features/dock.h"
+#include "../src/features/dock/dock_internal.h"
 #include "test_utf16.h"
 #include "motion_clock_test_support.h"
 

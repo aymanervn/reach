@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_STAGE_COMMON_H
 #define REACH_FEATURES_STAGE_COMMON_H
 
-#include "reach/features/stage.h"
+#include "stage_internal.h"
 
 #include "reach/core/theme.h"
 #include "reach/features/common/page_track.h"

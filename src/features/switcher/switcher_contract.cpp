@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/switcher.h"
+#include "switcher_internal.h"
 
 static int32_t reach_switcher_control_open(void *capsule, int32_t open,
                                            reach_feature_tick_result *out)

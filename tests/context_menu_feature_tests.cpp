@@ -1,6 +1,6 @@
 #include "motion_clock_test_support.h"
 
-#include "reach/features/context_menu.h"
+#include "../src/features/context_menu/context_menu_internal.h"
 #include "reach/features/common/window_preview_layout.h"
 #include "test_utf16.h"
 

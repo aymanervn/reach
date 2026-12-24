@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_SCREENSHOT_COMMON_H
 #define REACH_FEATURES_SCREENSHOT_COMMON_H
 
-#include "reach/features/screenshot.h"
+#include "screenshot_internal.h"
 
 #include <vector>
 

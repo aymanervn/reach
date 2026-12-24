@@ -1,4 +1,4 @@
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 void reach_dock_model_defaults(reach_dock_model *dock)
 {

@@ -1,4 +1,4 @@
-#include "reach/features/switcher.h"
+#include "switcher_internal.h"
 
 #include "switcher_common.h"
 

@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_CLIPBOARD_COMMON_H
 #define REACH_FEATURES_CLIPBOARD_COMMON_H
 
-#include "reach/features/clipboard.h"
+#include "clipboard_internal.h"
 
 reach_clipboard_state *reach_clipboard_feature_state_mut(reach_clipboard_feature *clipboard);
 

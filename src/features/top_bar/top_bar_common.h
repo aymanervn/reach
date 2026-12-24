@@ -2,7 +2,7 @@
 #define REACH_FEATURES_TOP_BAR_COMMON_H
 
 #include "reach/features/common/reorder.h"
-#include "reach/features/top_bar.h"
+#include "top_bar_internal.h"
 
 #include "top_bar_metrics.h"
 #include "top_bar_now_playing.h"

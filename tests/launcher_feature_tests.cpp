@@ -1,6 +1,6 @@
 #include "motion_clock_test_support.h"
 
-#include "reach/features/launcher.h"
+#include "../src/features/launcher/launcher_internal.h"
 #include "test_utf16.h"
 
 #include <math.h>

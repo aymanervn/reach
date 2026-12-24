@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/launcher.h"
+#include "launcher_internal.h"
 
 static int32_t reach_launcher_control_open(void *capsule, int32_t open,
                                            reach_feature_tick_result *out)

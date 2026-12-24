@@ -1,3 +1,4 @@
+#include "top_bar_internal.h"
 #include "top_bar_now_playing.h"
 
 #include "top_bar_metrics.h"

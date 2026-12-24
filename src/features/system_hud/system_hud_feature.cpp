@@ -1,3 +1,4 @@
+#include "system_hud_internal.h"
 #include "system_hud_common.h"
 
 #include "reach/core/typography.h"

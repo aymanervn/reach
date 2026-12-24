@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/system_hud.h"
+#include "system_hud_internal.h"
 
 static void reach_system_hud_notify(void *capsule, const reach_feature_notification *notification,
                                     reach_feature_tick_result *out)

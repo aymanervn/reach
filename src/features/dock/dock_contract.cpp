@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 static void reach_dock_notify(void *capsule, const reach_feature_notification *notification,
                               reach_feature_tick_result *out)

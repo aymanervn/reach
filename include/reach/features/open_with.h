@@ -19,21 +19,11 @@ extern "C"
 
     reach_result reach_open_with_create(reach_open_with **out_open_with);
     void reach_open_with_destroy(reach_open_with *open_with);
-
     const reach_feature_capsule_ops *reach_open_with_capsule_ops(void);
     const reach_ui_event_type *reach_open_with_window_events(size_t *out_count);
     const reach_ui_event_type *reach_open_with_request_events(size_t *out_count);
-
     void reach_open_with_attach(reach_open_with *open_with, reach_file_open_service *file_open,
                                 reach_icon_service *icons);
-
-    int32_t reach_open_with_set_open(reach_open_with *open_with, int32_t open);
-    int32_t reach_open_with_arrange(reach_open_with *open_with, const reach_theme *theme,
-                                    reach_rect_f32 monitor_bounds, float dpi_scale);
-    reach_result reach_open_with_append_render_commands(reach_open_with *open_with,
-                                                        const reach_theme *theme, float dpi_scale,
-                                                        reach_render_command_buffer *out_commands);
-
     const reach_feature_control_ops *reach_open_with_control_ops(void);
     const reach_feature_surface_ops *reach_open_with_surface_ops(void);
 

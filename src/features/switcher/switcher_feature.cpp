@@ -1,4 +1,4 @@
-#include "reach/features/switcher.h"
+#include "switcher_internal.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/presentation.h"
 #include "reach/features/common/selection_pill.h"

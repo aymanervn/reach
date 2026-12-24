@@ -1,3 +1,4 @@
+#include "battery_internal.h"
 #include "battery_common.h"
 
 reach_battery_pointer_action_kind reach_battery_hit_test(const reach_battery_state *state,

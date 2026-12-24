@@ -1,4 +1,4 @@
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 #include "reach/core/config.h"
 

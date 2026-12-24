@@ -2,7 +2,7 @@
 #define REACH_FEATURES_DOCK_ATTENTION_H
 
 #include "reach/core/theme.h"
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 #include "reach/services/window_tracking.h"
 #include "reach/support/motion.h"
 

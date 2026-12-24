@@ -1,3 +1,4 @@
+#include "top_bar_internal.h"
 #include "top_bar_window_push.h"
 
 #include <new>

@@ -1,3 +1,4 @@
+#include "open_with_internal.h"
 #include "open_with_common.h"
 
 #include <math.h>

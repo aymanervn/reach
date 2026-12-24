@@ -1,3 +1,4 @@
+#include "battery_internal.h"
 #include "battery_common.h"
 
 #include "reach/features/common/ui_controls.h"

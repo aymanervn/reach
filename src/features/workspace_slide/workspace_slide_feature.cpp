@@ -1,4 +1,4 @@
-#include "reach/features/workspace_slide.h"
+#include "workspace_slide_internal.h"
 
 #include "reach/features/common/page_track.h"
 #include "reach/features/common/window_thumbnail.h"

@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "reach/features/open_with.h"
+#include "open_with_internal.h"
 
 static int32_t reach_open_with_control_open(void *capsule, int32_t open,
                                             reach_feature_tick_result *out)

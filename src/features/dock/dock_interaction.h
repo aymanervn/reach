@@ -1,7 +1,7 @@
 #ifndef REACH_FEATURES_DOCK_INTERACTION_H
 #define REACH_FEATURES_DOCK_INTERACTION_H
 
-#include "reach/features/dock.h"
+#include "dock_internal.h"
 
 typedef enum reach_dock_hit_type
 {

@@ -2,7 +2,7 @@
 #define REACH_FEATURES_CONTEXT_MENU_COMMON_H
 
 #include "context_menu_metrics.h"
-#include "reach/features/context_menu.h"
+#include "context_menu_internal.h"
 #include "reach/features/common/pressable.h"
 
 typedef struct reach_context_menu_render_input

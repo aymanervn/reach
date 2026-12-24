@@ -10,6 +10,54 @@
 
 #include <vector>
 
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    typedef struct reach_window_snap_render_context
+    {
+        const reach_theme *theme;
+        float dpi_scale;
+        int32_t icon_size_px;
+    } reach_window_snap_render_context;
+
+    void reach_window_snap_note_manipulation(reach_window_snap *snap,
+                                             const reach_window_manipulation *manipulation,
+                                             reach_feature_tick_result *out);
+    void reach_window_snap_note_layout_changed(reach_window_snap *snap,
+                                               reach_feature_tick_result *out);
+    void reach_window_snap_fill_sync(reach_window_snap *snap, reach_feature_tick_result *out);
+    int32_t reach_window_snap_fill_set_open(reach_window_snap *snap, int32_t open,
+                                            reach_feature_tick_result *out);
+    int32_t reach_window_snap_menu_command(reach_window_snap *snap, uint32_t command);
+    uint32_t reach_window_snap_picker_monitor(const void *capsule);
+    int32_t reach_window_snap_picker_arrange(reach_window_snap *snap, const reach_theme *theme,
+                                             float dpi_scale);
+    uint32_t reach_window_snap_fill_monitor(const void *capsule);
+    int32_t reach_window_snap_fill_arrange(reach_window_snap *snap, const reach_theme *theme,
+                                           float dpi_scale);
+    reach_result
+    reach_window_snap_picker_append_render_commands(reach_window_snap *snap,
+                                                    const reach_window_snap_render_context *ctx,
+                                                    reach_render_command_buffer *out);
+    reach_result
+    reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
+                                                   const reach_window_snap_render_context *ctx,
+                                                   reach_render_command_buffer *out);
+    reach_result
+    reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
+                                                     const reach_window_snap_render_context *ctx,
+                                                     reach_render_command_buffer *out);
+    reach_result
+    reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
+                                                  const reach_window_snap_render_context *ctx,
+                                                  reach_render_command_buffer *out);
+
+#ifdef __cplusplus
+}
+#endif
+
 enum
 {
     REACH_WINDOW_SNAP_PICKER_COLUMNS = 5,

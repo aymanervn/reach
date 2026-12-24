@@ -1,4 +1,4 @@
-#include "reach/features/quick_settings.h"
+#include "quick_settings_internal.h"
 #include "reach/features/common/popup.h"
 #include "reach/features/common/progress_bar_render.h"
 

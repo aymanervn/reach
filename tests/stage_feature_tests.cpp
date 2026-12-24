@@ -1,7 +1,7 @@
 #include "motion_clock_test_support.h"
 
 #include "reach/core/theme.h"
-#include "reach/features/stage.h"
+#include "../src/features/stage/stage_internal.h"
 
 #include <math.h>
 #include <memory>

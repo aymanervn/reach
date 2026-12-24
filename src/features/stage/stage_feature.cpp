@@ -1,4 +1,4 @@
-#include "reach/features/stage.h"
+#include "stage_internal.h"
 
 #include "stage_common.h"
 
