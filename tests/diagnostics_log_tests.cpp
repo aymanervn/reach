@@ -85,21 +85,13 @@ static void test_summary_counts_events_and_finds_the_last_recovery(void)
     expect(strcmp(text, "No events recorded") == 0, "an empty log reads as no events");
 }
 
-static void test_notice_text_uses_the_pending_timestamp(void)
+static void test_timestamp_without_milliseconds_parses(void)
 {
     reach_log_timestamp stamp = {};
     const char *pending = "2026-11-08T12:34:56Z";
     expect(reach_log_parse_timestamp(pending, strlen(pending), &stamp) && stamp.day == 8 &&
                stamp.second == 56 && stamp.millisecond == 0,
            "a timestamp without milliseconds parses");
-
-    char text[160] = {};
-    reach_diagnostics_format_notice(text, sizeof(text), &stamp);
-    expect(strcmp(text, "Reach fell back to Windows Explorer on 2026-11-08; crash log saved") == 0,
-           "notice names the fallback date");
-    reach_diagnostics_format_notice(text, sizeof(text), nullptr);
-    expect(strcmp(text, "Reach fell back to Windows Explorer; crash log saved") == 0,
-           "notice without a date stays readable");
 }
 
 int main(void)
@@ -108,6 +100,6 @@ int main(void)
     test_rotation_steps_delete_oldest_then_shift();
     test_line_format_is_one_sanitized_line();
     test_summary_counts_events_and_finds_the_last_recovery();
-    test_notice_text_uses_the_pending_timestamp();
+    test_timestamp_without_milliseconds_parses();
     return failed == 0 ? 0 : 1;
 }

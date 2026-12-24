@@ -205,24 +205,3 @@ size_t reach_diagnostics_format_summary(char *out, size_t capacity,
     }
     return (size_t)written;
 }
-
-size_t reach_diagnostics_format_notice(char *out, size_t capacity, const reach_log_timestamp *stamp)
-{
-    if (out == nullptr || capacity == 0)
-    {
-        return 0;
-    }
-
-    int written =
-        stamp != nullptr
-            ? snprintf(out, capacity,
-                       "Reach fell back to Windows Explorer on %04u-%02u-%02u; crash log saved",
-                       (unsigned)stamp->year, (unsigned)stamp->month, (unsigned)stamp->day)
-            : snprintf(out, capacity, "Reach fell back to Windows Explorer; crash log saved");
-    if (written < 0 || (size_t)written >= capacity)
-    {
-        out[0] = 0;
-        return 0;
-    }
-    return (size_t)written;
-}

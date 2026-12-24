@@ -434,6 +434,19 @@ static void reach_settings_log_time_to_local(reach_log_timestamp *stamp)
     stamp->second = local.wSecond;
 }
 
+static void reach_settings_format_fallback_notice(char *out, size_t capacity,
+                                                  const reach_log_timestamp *stamp)
+{
+    if (stamp != nullptr)
+    {
+        snprintf(out, capacity,
+                 "Reach fell back to Windows Explorer on %04u-%02u-%02u; crash log saved",
+                 (unsigned)stamp->year, (unsigned)stamp->month, (unsigned)stamp->day);
+        return;
+    }
+    snprintf(out, capacity, "Reach fell back to Windows Explorer; crash log saved");
+}
+
 static void reach_settings_load_diagnostics(reach_settings_app *app)
 {
     if (app == nullptr)
@@ -476,7 +489,7 @@ static void reach_settings_load_diagnostics(reach_settings_app *app)
     {
         reach_settings_log_time_to_local(&stamp);
     }
-    reach_diagnostics_format_notice(text, sizeof(text), has_stamp ? &stamp : nullptr);
+    reach_settings_format_fallback_notice(text, sizeof(text), has_stamp ? &stamp : nullptr);
     reach_settings_model_set_diagnostics_notice(&app->model, text);
     app->diagnostics_notice_pending = 1;
 }

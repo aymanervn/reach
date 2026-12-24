@@ -52,8 +52,6 @@ extern "C"
                                      reach_diagnostics_summary *out);
     size_t reach_diagnostics_format_summary(char *out, size_t capacity,
                                             const reach_diagnostics_summary *summary);
-    size_t reach_diagnostics_format_notice(char *out, size_t capacity,
-                                           const reach_log_timestamp *stamp);
 
 #ifdef __cplusplus
 }
