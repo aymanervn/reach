@@ -918,6 +918,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
                                               const reach_config_snapshot *snapshot,
                                               int32_t apply_pins, int32_t apply_wallpaper);
 void reach_host_apply_power_config(reach_host *host, const reach_config_snapshot *snapshot);
+void reach_host_apply_notification_config(reach_host *host, const reach_config_snapshot *snapshot);
 
 void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot *snapshot);
 

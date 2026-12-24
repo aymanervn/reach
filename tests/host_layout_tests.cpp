@@ -3836,10 +3836,12 @@ static reach_result fake_notification_start(void *userdata,
     return REACH_OK;
 }
 
-static void fake_notification_sound(void *userdata, reach_system_sound sound)
+static void fake_notification_sound(void *userdata, reach_system_sound sound,
+                                    const uint16_t *custom_path)
 {
     (void)userdata;
     (void)sound;
+    (void)custom_path;
 }
 
 static reach_result fake_notification_request_list(void *userdata)

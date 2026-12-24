@@ -14,6 +14,7 @@
 #include "reach/ports/popup_capture.h"
 #include "reach/ports/power_session.h"
 #include "reach/ports/recycle_bin.h"
+#include "reach/ports/sound_file_picker.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/system_sound.h"
 #include "reach/ports/system_stats.h"
@@ -36,6 +37,7 @@ extern "C"
     reach_result
     reach_windows_create_notification_listener(reach_notification_listener_port *out_port);
     reach_result reach_windows_create_system_sound(reach_system_sound_port *out_port);
+    reach_result reach_windows_create_sound_file_picker(reach_sound_file_picker_port *out_port);
     reach_result reach_windows_create_power_session(reach_power_session_port *out_port);
     reach_result reach_windows_create_media_controls(reach_media_controls_port *out_port);
     reach_result reach_windows_create_clock(reach_clock_port *out_port);

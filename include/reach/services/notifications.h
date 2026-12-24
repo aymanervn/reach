@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "reach/core/config.h"
 #include "reach/core/notification.h"
 #include "reach/ports/application_resolver.h"
 #include "reach/ports/notification_listener.h"
@@ -56,6 +57,9 @@ extern "C"
                                                 int32_t enabled);
     void reach_notification_service_set_held(reach_notification_service *service, int32_t held);
 
+    void reach_notification_service_set_sound(reach_notification_service *service,
+                                              reach_config_notification_sound sound,
+                                              const uint16_t *custom_path);
     int32_t reach_notification_service_take(reach_notification_service *service,
                                             reach_notification_batch *out_batch);
     void reach_notification_service_resolve_identity(reach_notification_service *service,

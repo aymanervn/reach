@@ -478,6 +478,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/bluetooth_winrt.cpp
     src/adapters/windows/notification_listener_winrt.cpp
     src/adapters/windows/system_sound_win32.cpp
+    src/adapters/windows/sound_file_picker_win32.cpp
     src/adapters/windows/clock_win32.cpp
     src/adapters/windows/system_stats_win32.cpp
     src/adapters/windows/image_loader_win32.cpp

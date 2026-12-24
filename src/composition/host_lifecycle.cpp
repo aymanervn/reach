@@ -1043,6 +1043,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
             }
             reach_host_apply_power_config(host, snapshot.get());
             reach_host_apply_display_config(host, snapshot.get());
+            reach_host_apply_notification_config(host, snapshot.get());
         }
     }
     if (result != REACH_OK)
