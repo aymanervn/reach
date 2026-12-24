@@ -112,9 +112,6 @@ extern "C"
     reach_result reach_clipboard_append_render_commands(reach_clipboard_feature *clipboard,
                                                         const reach_theme *theme, float dpi_scale,
                                                         reach_render_command_buffer *out_commands);
-    void reach_clipboard_feature_request_refresh(reach_clipboard_feature *clipboard);
-    void reach_clipboard_feature_clear_refresh(reach_clipboard_feature *clipboard);
-    int32_t reach_clipboard_feature_take_refresh(reach_clipboard_feature *clipboard);
 
     typedef struct reach_clipboard_retired_resource
     {

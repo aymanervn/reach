@@ -157,16 +157,13 @@ static reach_result reach_feature_attach_system_hud(void *capsule,
 static reach_result reach_feature_attach_clipboard(void *capsule,
                                                    const reach_feature_dependencies *dependencies)
 {
-    if (dependencies != nullptr &&
-        (dependencies->clipboard == nullptr || dependencies->clipboard->provider == nullptr))
+    if (dependencies != nullptr && dependencies->clipboard == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_clipboard_feature_attach_port(
-        static_cast<reach_clipboard_feature *>(capsule),
-        dependencies != nullptr ? dependencies->clipboard : nullptr,
-        dependencies != nullptr ? dependencies->request_update : nullptr,
-        dependencies != nullptr ? dependencies->request_update_user : nullptr);
+    reach_clipboard_feature_attach_service(static_cast<reach_clipboard_feature *>(capsule),
+                                           dependencies != nullptr ? dependencies->clipboard
+                                                                   : nullptr);
     return REACH_OK;
 }
 

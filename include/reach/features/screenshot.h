@@ -10,8 +10,8 @@
 #include "reach/core/display_environment.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
-#include "reach/ports/clipboard.h"
 #include "reach/ports/screen_capture.h"
+#include "reach/services/clipboard.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -32,7 +32,7 @@ extern "C"
     const reach_feature_capsule_ops *reach_screenshot_capsule_ops(void);
     void reach_screenshot_attach_ports(reach_screenshot *screenshot,
                                        const reach_screen_capture_port *capture,
-                                       const reach_clipboard_port *clipboard);
+                                       reach_clipboard_service *clipboard);
     void reach_screenshot_set_routes(reach_screenshot *screenshot,
                                      const reach_screenshot_routes *routes);
     const reach_ui_event_type *reach_screenshot_activation_events(size_t *out_count);

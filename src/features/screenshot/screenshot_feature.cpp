@@ -143,8 +143,7 @@ static int32_t reach_screenshot_copy_selection(reach_screenshot *screenshot)
     reach_rect_f32 selection = {};
     if (active == nullptr || !reach_screenshot_selection_rect(screenshot, &selection) ||
         selection.width < REACH_SCREENSHOT_MIN_SELECTION_PX ||
-        selection.height < REACH_SCREENSHOT_MIN_SELECTION_PX ||
-        screenshot->clipboard.ops.set_image == nullptr)
+        selection.height < REACH_SCREENSHOT_MIN_SELECTION_PX)
     {
         return 0;
     }
@@ -154,20 +153,19 @@ static int32_t reach_screenshot_copy_selection(reach_screenshot *screenshot)
                               (uint32_t)(selection.y - image_bounds.y), (uint32_t)selection.width,
                               (uint32_t)selection.height);
     return cropped.bgra_pixels != nullptr &&
-           screenshot->clipboard.ops.set_image(screenshot->clipboard.provider, &cropped) ==
-               REACH_OK;
+           reach_clipboard_service_set_image(screenshot->clipboard, &cropped) == REACH_OK;
 }
 
 void reach_screenshot_attach_ports(reach_screenshot *screenshot,
                                    const reach_screen_capture_port *capture,
-                                   const reach_clipboard_port *clipboard)
+                                   reach_clipboard_service *clipboard)
 {
     if (screenshot == nullptr)
     {
         return;
     }
     screenshot->capture = capture != nullptr ? *capture : reach_screen_capture_port{};
-    screenshot->clipboard = clipboard != nullptr ? *clipboard : reach_clipboard_port{};
+    screenshot->clipboard = clipboard;
 }
 
 void reach_screenshot_set_routes(reach_screenshot *screenshot,

@@ -19,6 +19,7 @@
 #include "reach/core/runtime_policy.h"
 #include "reach/composition/surface_runtime.h"
 #include "reach/services/app_control.h"
+#include "reach/services/clipboard.h"
 #include "reach/services/config.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
@@ -191,9 +192,7 @@ typedef struct reach_feature_dependencies
     reach_profile_service *profile;
     reach_night_light_service *night_light;
     const reach_power_session_port *power_session;
-    const reach_clipboard_port *clipboard;
-    void (*request_update)(void *user);
-    void *request_update_user;
+    reach_clipboard_service *clipboard;
     const uint16_t *terminal_icon_ref;
     const reach_screen_capture_port *screen_capture;
     reach_config_service *config;
@@ -687,6 +686,7 @@ struct reach_host
     reach_host_window_manipulation_state window_manipulation;
     int32_t pointer_move_initialized;
     reach_clipboard_port clipboard;
+    reach_clipboard_service *clipboard_service;
     reach_file_handlers_port file_handlers;
     reach_uwp_host_port uwp_host;
     reach_screen_capture_port screen_capture;

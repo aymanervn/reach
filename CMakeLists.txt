@@ -123,6 +123,7 @@ target_link_libraries(reach_protocol PUBLIC
 add_library(reach_services STATIC
     src/services/app_control.cpp
     src/services/bluetooth.cpp
+    src/services/clipboard.cpp
     src/services/config.cpp
     src/services/icon_service.cpp
     src/services/idle_watch.cpp

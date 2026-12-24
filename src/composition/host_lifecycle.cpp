@@ -474,6 +474,8 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->media_controls.destroy(host->media_controls.userdata);
     }
+    reach_clipboard_service_destroy(host->clipboard_service);
+    host->clipboard_service = nullptr;
     if (host->clipboard.ops.destroy != nullptr)
     {
         host->clipboard.ops.destroy(host->clipboard.provider);
@@ -770,6 +772,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->media_controls = dependencies->media_controls;
     host->clipboard = dependencies->clipboard;
+    host->clipboard_service = nullptr;
+    (void)reach_clipboard_service_create(host->clipboard, reach_host_on_feature_update_requested,
+                                         host, &host->clipboard_service);
     host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
     host->now_playing_service = nullptr;
@@ -811,31 +816,15 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         (void)host->terminal_launcher.ops.icon_ref(
             host->terminal_launcher.launcher, terminal_icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY);
     }
-    reach_feature_dependencies feature_dependencies = {host->search_service,
-                                                       host->icon_service,
-                                                       host->window_tracking,
-                                                       host->now_playing_service,
-                                                       host->system_stats,
-                                                       host->clock,
-                                                       host->input_language,
-                                                       host->tray_service,
-                                                       host->app_control,
-                                                       host->system_status,
-                                                       host->wifi_service,
-                                                       host->bluetooth_service,
-                                                       host->profile_service,
-                                                       host->night_light_service,
-                                                       &host->power_session,
-                                                       &host->clipboard,
-                                                       reach_host_on_feature_update_requested,
-                                                       host,
-                                                       terminal_icon_ref,
-                                                       &host->screen_capture,
-                                                       host->config_service,
-                                                       host->recycle_bin,
-                                                       host->wallpaper_tone_service,
-                                                       host->file_open_service,
-                                                       host->window_layout};
+    reach_feature_dependencies feature_dependencies = {
+        host->search_service,      host->icon_service,        host->window_tracking,
+        host->now_playing_service, host->system_stats,        host->clock,
+        host->input_language,      host->tray_service,        host->app_control,
+        host->system_status,       host->wifi_service,        host->bluetooth_service,
+        host->profile_service,     host->night_light_service, &host->power_session,
+        host->clipboard_service,   terminal_icon_ref,         &host->screen_capture,
+        host->config_service,      host->recycle_bin,         host->wallpaper_tone_service,
+        host->file_open_service,   host->window_layout};
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

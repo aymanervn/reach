@@ -5,7 +5,6 @@
 #include "clipboard_common.h"
 #include "clipboard_metrics.h"
 
-#include <atomic>
 #include <initializer_list>
 #include <math.h>
 #include <new>
@@ -272,11 +271,7 @@ struct reach_clipboard_feature
     size_t held_removed_count;
     reach_feature_transition surface_transition;
     reach_clipboard_state state;
-    std::atomic<int32_t> refresh_requested;
-    reach_clipboard_port port;
-    int32_t started;
-    void (*request_update)(void *user);
-    void *request_update_user;
+    reach_clipboard_service *service;
     reach_clipboard_retired_resource retired[REACH_CLIPBOARD_MAX_ITEMS * 2];
     size_t retired_count;
 };
@@ -364,13 +359,12 @@ static void reach_clipboard_feature_capture(reach_clipboard_feature *clipboard,
                                             reach_feature_tick_result *out)
 {
     if (clipboard == nullptr || out == nullptr ||
-        !reach_clipboard_feature_take_refresh(clipboard) ||
-        clipboard->port.ops.capture_current == nullptr)
+        !reach_clipboard_service_take_changed(clipboard->service))
     {
         return;
     }
     reach_clipboard_item item = {};
-    if (clipboard->port.ops.capture_current(clipboard->port.provider, &item) != REACH_OK ||
+    if (reach_clipboard_service_capture_current(clipboard->service, &item) != REACH_OK ||
         item.id == 0)
     {
         return;
@@ -745,7 +739,10 @@ static void reach_clipboard_capsule_reset(void *capsule)
 {
     reach_clipboard_feature *clipboard = static_cast<reach_clipboard_feature *>(capsule);
     reach_clipboard_feature_reset(clipboard);
-    reach_clipboard_feature_clear_refresh(clipboard);
+    if (clipboard != nullptr)
+    {
+        (void)reach_clipboard_service_take_changed(clipboard->service);
+    }
 }
 
 static int32_t reach_clipboard_capsule_is_open(const void *capsule)
@@ -832,9 +829,7 @@ reach_clipboard_capsule_apply_event_result(const reach_clipboard_event_result *e
     }
     else if (event_result->action == REACH_CLIPBOARD_ACTION_SAVE_ITEM)
     {
-        if (clipboard->port.ops.save_item != nullptr &&
-            clipboard->port.ops.save_item(clipboard->port.provider, event_result->item_id) ==
-                REACH_OK)
+        if (reach_clipboard_service_save(clipboard->service, event_result->item_id) == REACH_OK)
         {
             out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
             out->redraw = 1;
@@ -843,9 +838,7 @@ reach_clipboard_capsule_apply_event_result(const reach_clipboard_event_result *e
     }
     else if (event_result->action == REACH_CLIPBOARD_ACTION_RESTORE_ITEM)
     {
-        if (clipboard->port.ops.restore != nullptr &&
-            clipboard->port.ops.restore(clipboard->port.provider, event_result->item_id) ==
-                REACH_OK)
+        if (reach_clipboard_service_restore(clipboard->service, event_result->item_id) == REACH_OK)
         {
             reach_clipboard_confirm_restore(clipboard, event_result->item_index);
             out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
@@ -984,27 +977,6 @@ const reach_feature_capsule_ops *reach_clipboard_feature_capsule_ops(void)
     return &ops;
 }
 
-void reach_clipboard_feature_request_refresh(reach_clipboard_feature *clipboard)
-{
-    if (clipboard != nullptr)
-    {
-        clipboard->refresh_requested.store(1);
-    }
-}
-
-void reach_clipboard_feature_clear_refresh(reach_clipboard_feature *clipboard)
-{
-    if (clipboard != nullptr)
-    {
-        clipboard->refresh_requested.store(0);
-    }
-}
-
-int32_t reach_clipboard_feature_take_refresh(reach_clipboard_feature *clipboard)
-{
-    return clipboard != nullptr ? clipboard->refresh_requested.exchange(0) : 0;
-}
-
 reach_result reach_clipboard_feature_create(reach_clipboard_feature **out_clipboard)
 {
     if (out_clipboard == nullptr)
@@ -1021,8 +993,7 @@ reach_result reach_clipboard_feature_create(reach_clipboard_feature **out_clipbo
                                   REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_feature_transition_enable_rise(&clipboard->surface_transition);
     reach_pressable_init(&clipboard->state.pressable);
-    clipboard->refresh_requested.store(0);
-    clipboard->port = {};
+    clipboard->service = nullptr;
     clipboard->retired_count = 0;
     reach_clipboard_model_init(&clipboard->state.model);
     for (reach_motion &hover : clipboard->row_hover)
@@ -1036,57 +1007,26 @@ void reach_clipboard_feature_destroy(reach_clipboard_feature *clipboard)
     delete clipboard;
 }
 
-static void reach_clipboard_feature_on_changed(void *user)
-{
-    reach_clipboard_feature *clipboard = static_cast<reach_clipboard_feature *>(user);
-    reach_clipboard_feature_request_refresh(clipboard);
-    if (clipboard != nullptr && clipboard->request_update != nullptr)
-    {
-        clipboard->request_update(clipboard->request_update_user);
-    }
-}
-
-void reach_clipboard_feature_attach_port(reach_clipboard_feature *clipboard,
-                                         const reach_clipboard_port *port,
-                                         void (*request_update)(void *user), void *user)
+void reach_clipboard_feature_attach_service(reach_clipboard_feature *clipboard,
+                                            reach_clipboard_service *service)
 {
     if (clipboard != nullptr)
     {
-        clipboard->port = port != nullptr ? *port : reach_clipboard_port{};
-        clipboard->request_update = request_update;
-        clipboard->request_update_user = user;
+        clipboard->service = service;
     }
 }
 
 reach_result reach_clipboard_feature_start(reach_clipboard_feature *clipboard)
 {
-    if (clipboard == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (clipboard->started)
-    {
-        return REACH_OK;
-    }
-    reach_clipboard_feature_request_refresh(clipboard);
-    reach_result result =
-        clipboard->port.ops.start != nullptr
-            ? clipboard->port.ops.start(clipboard->port.provider,
-                                        reach_clipboard_feature_on_changed, clipboard)
-            : REACH_OK;
-    clipboard->started = result == REACH_OK;
-    return result;
+    return clipboard != nullptr ? reach_clipboard_service_start(clipboard->service)
+                                : REACH_INVALID_ARGUMENT;
 }
 
 void reach_clipboard_feature_stop(reach_clipboard_feature *clipboard)
 {
-    if (clipboard != nullptr && clipboard->started)
+    if (clipboard != nullptr)
     {
-        if (clipboard->port.ops.stop != nullptr)
-        {
-            (void)clipboard->port.ops.stop(clipboard->port.provider);
-        }
-        clipboard->started = 0;
+        reach_clipboard_service_stop(clipboard->service);
     }
 }
 
@@ -1114,10 +1054,9 @@ size_t reach_clipboard_feature_take_retired_resources(reach_clipboard_feature *c
 void reach_clipboard_feature_release_resource(reach_clipboard_feature *clipboard,
                                               const reach_clipboard_retired_resource *resource)
 {
-    if (clipboard != nullptr && resource != nullptr && resource->item_id != 0 &&
-        clipboard->port.ops.release != nullptr)
+    if (clipboard != nullptr && resource != nullptr && resource->item_id != 0)
     {
-        clipboard->port.ops.release(clipboard->port.provider, resource->item_id);
+        reach_clipboard_service_release(clipboard->service, resource->item_id);
     }
 }
 

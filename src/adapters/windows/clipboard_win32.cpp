@@ -12,14 +12,11 @@
 #include <limits.h>
 #include <new>
 #include <string>
-#include <thread>
 #include <vector>
 #include <shellapi.h>
 #include <shlobj_core.h>
 #include <shobjidl_core.h>
 #include <wchar.h>
-
-struct reach_clipboard_save_request;
 
 struct reach_clipboard_payload
 {
@@ -920,6 +917,8 @@ struct reach_clipboard_save_request
     UINT format;
     std::vector<uint8_t> bytes;
     std::wstring path;
+    reach_clipboard_save_ready_callback ready;
+    void *ready_user;
 };
 
 static int32_t reach_clipboard_write_file_bytes(const std::wstring &path, const uint8_t *bytes,
@@ -1399,7 +1398,7 @@ static void reach_clipboard_log_save_failure(const std::wstring &path)
     reach_diagnostics_log_write("warn", message);
 }
 
-static void reach_clipboard_save_worker_main(reach_clipboard_save_request *request)
+static void reach_clipboard_write_save_on_worker(reach_clipboard_save_request *request)
 {
     int32_t ok = 0;
     if (request != nullptr)
@@ -1512,20 +1511,22 @@ static void reach_clipboard_process_pending_save(reach_clipboard_provider *provi
         return;
     }
     request->path.swap(path);
-    try
-    {
-        std::thread(reach_clipboard_save_worker_main, request).detach();
-    }
-    catch (...)
+    request->ready(request->ready_user, request);
+}
+
+static void reach_clipboard_discard_save(reach_clipboard_save_request *request)
+{
+    if (request != nullptr)
     {
         reach_clipboard_log_save_failure(request->path);
         delete request;
     }
 }
 
-static reach_result reach_clipboard_save_item(reach_clipboard_provider *provider, uint64_t item_id)
+static reach_result reach_clipboard_save_item(reach_clipboard_provider *provider, uint64_t item_id,
+                                              reach_clipboard_save_ready_callback ready, void *user)
 {
-    if (provider == nullptr || item_id == 0)
+    if (provider == nullptr || item_id == 0 || ready == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -1548,6 +1549,8 @@ static reach_result reach_clipboard_save_item(reach_clipboard_provider *provider
         request->kind = payload->kind;
         request->format = payload->format;
         request->bytes = payload->bytes;
+        request->ready = ready;
+        request->ready_user = user;
     }
     catch (...)
     {
@@ -1621,5 +1624,7 @@ extern "C" reach_result reach_windows_create_clipboard_provider(reach_clipboard_
     out_port->ops.destroy = reach_clipboard_destroy;
     out_port->ops.set_image = reach_clipboard_set_image;
     out_port->ops.save_item = reach_clipboard_save_item;
+    out_port->ops.write_save_on_worker = reach_clipboard_write_save_on_worker;
+    out_port->ops.discard_save = reach_clipboard_discard_save;
     return REACH_OK;
 }

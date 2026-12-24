@@ -11,7 +11,10 @@ extern "C"
 #endif
 
     typedef struct reach_clipboard_provider reach_clipboard_provider;
+    typedef struct reach_clipboard_save_request reach_clipboard_save_request;
     typedef void (*reach_clipboard_changed_callback)(void *user);
+    typedef void (*reach_clipboard_save_ready_callback)(void *user,
+                                                        reach_clipboard_save_request *request);
 
     typedef struct reach_clipboard_provider_ops
     {
@@ -25,7 +28,10 @@ extern "C"
         void (*destroy)(reach_clipboard_provider *provider);
         reach_result (*set_image)(reach_clipboard_provider *provider,
                                   const reach_image_view *image);
-        reach_result (*save_item)(reach_clipboard_provider *provider, uint64_t item_id);
+        reach_result (*save_item)(reach_clipboard_provider *provider, uint64_t item_id,
+                                  reach_clipboard_save_ready_callback ready, void *user);
+        void (*write_save_on_worker)(reach_clipboard_save_request *request);
+        void (*discard_save)(reach_clipboard_save_request *request);
     } reach_clipboard_provider_ops;
 
     typedef struct reach_clipboard_port

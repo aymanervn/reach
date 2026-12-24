@@ -94,7 +94,11 @@ static void test_capsule_owns_capture_and_resource_retirement()
     reach_clipboard_feature *clipboard = nullptr;
     expect_true(reach_clipboard_feature_create(&clipboard) == REACH_OK,
                 "clipboard capsule is created");
-    reach_clipboard_feature_attach_port(clipboard, &port, fake_clipboard_request_update, &fake);
+    reach_clipboard_service *service = nullptr;
+    expect_true(reach_clipboard_service_create(port, fake_clipboard_request_update, &fake,
+                                               &service) == REACH_OK,
+                "clipboard service is created");
+    reach_clipboard_feature_attach_service(clipboard, service);
     expect_true(reach_clipboard_feature_start(clipboard) == REACH_OK,
                 "clipboard capsule starts its provider");
     expect_true(fake.start_count == 1, "provider starts exactly once");
@@ -128,6 +132,7 @@ static void test_capsule_owns_capture_and_resource_retirement()
     reach_clipboard_feature_stop(clipboard);
     expect_true(fake.stop_count == 1, "provider stops exactly once");
     reach_clipboard_feature_destroy(clipboard);
+    reach_clipboard_service_destroy(service);
 }
 
 static void test_capacity_and_order()
