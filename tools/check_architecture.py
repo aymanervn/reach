@@ -899,7 +899,12 @@ def validate_core_is_shared_warnings() -> list[str]:
 def validate_feature_ports(path: Path, text: str) -> list[str]:
     if layer_for_path(path) != "features":
         return []
-    return [
+    headers = set(re.findall(r'#include "reach/ports/(\w+)\.h"', text)) - {"text_measure"}
+    violations = [
+        f"{rel(path)}: features must not include reach/ports/{found}.h; describe shared data in core"
+        for found in sorted(headers)
+    ]
+    return violations + [
         f"{rel(path)}: features must not use {found}; ask a service, or return an action"
         for found in sorted(set(FEATURE_PORT_RE.findall(strip_comments(text))))
     ]

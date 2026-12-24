@@ -97,7 +97,7 @@ extern "C"
 
     typedef struct reach_dock_render_item
     {
-        reach_icon_handle icon;
+        uint64_t icon_id;
         uint16_t fallback_initial;
     } reach_dock_render_item;
 

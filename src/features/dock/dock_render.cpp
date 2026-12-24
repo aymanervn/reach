@@ -141,11 +141,11 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         return;
     }
     uint16_t fallback_initial = '?';
-    reach_icon_handle icon = {};
+    uint64_t icon_id = 0;
     if (input->render_items != nullptr && index < input->render_item_count)
     {
         const reach_dock_render_item *item = &input->render_items[index];
-        icon = item->icon;
+        icon_id = item->icon_id;
         fallback_initial = item->fallback_initial != 0 ? item->fallback_initial : '?';
     }
     reach_rect_f32 icon_box = reach_dock_icon_box_for_slot(layout->app_slots[index], icon_box_size);
@@ -182,11 +182,11 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         icon_box.height -= inset * 2.0f;
     }
 
-    if (icon.id != 0)
+    if (icon_id != 0)
     {
         reach_color color = {};
         color.a = reveal;
-        reach_dock_push_icon(commands, icon_box, icon.id, color);
+        reach_dock_push_icon(commands, icon_box, icon_id, color);
     }
     else
     {
@@ -226,7 +226,7 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         reach_render_command_buffer_end_group(commands);
     if (input->click_feedback_index == index)
         (void)reach_push_icon_press_feedback_motion(
-            commands, REACH_DOCK_FEEDBACK_GROUP_ID, icon_box, icon_box_radius, icon.id,
+            commands, REACH_DOCK_FEEDBACK_GROUP_ID, icon_box, icon_box_radius, icon_id,
             theme->surface.base, input->click_feedback,
             input->item_motion != nullptr ? &group : nullptr);
 }
@@ -451,7 +451,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
         render_items[index].fallback_initial = initial;
         if (icon_path != nullptr && icon_path[0] != 0)
         {
-            render_items[index].icon.id =
+            render_items[index].icon_id =
                 reach_icon_service_get(reach_dock_icons(dock), icon_path, ctx->icon_size_px);
         }
     }
