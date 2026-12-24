@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <map>
 #include <set>
+#include <vector>
 
 static const IID REACH_UWP_WINDOW_STATICS = {
     0x5e75aba7, 0xc424, 0x4076, {0x9d, 0x47, 0x40, 0x9a, 0x1e, 0xda, 0x08, 0x7f}};
@@ -129,6 +130,7 @@ enum reach_uwp_message
     REACH_UWP_MESSAGE_APP_ACTIVATED,
     REACH_UWP_MESSAGE_APP_REMOVED,
     REACH_UWP_MESSAGE_APP_SUSPENDED,
+    REACH_UWP_MESSAGE_REPAIR,
     REACH_UWP_MESSAGE_WINDOW_SHOW,
     REACH_UWP_MESSAGE_WINDOW_RESIZE,
     REACH_UWP_MESSAGE_FRAME_COMMAND,
@@ -899,6 +901,17 @@ static int32_t reach_uwp_launch_size(HWND window, SIZE *out_size)
     return 1;
 }
 
+static void reach_uwp_find_context(reach_uwp_app *app)
+{
+    HRESULT result = reach_uwp_call(reach_uwp_manager, REACH_UWP_MANAGER_GET_WINDOW_CONTEXT,
+                                    (INT64)(intptr_t)app->window, &app->context);
+    if (SUCCEEDED(result) && app->context != nullptr)
+    {
+        result = reach_uwp_call(app->context, REACH_UWP_CONTEXT_GET_ID, &app->id);
+    }
+    (void)reach_uwp_check("app context", result);
+}
+
 static void reach_uwp_set_visible(reach_uwp_app *app, int32_t visible)
 {
     if (app->visible == visible)
@@ -906,6 +919,10 @@ static void reach_uwp_set_visible(reach_uwp_app *app, int32_t visible)
         return;
     }
     app->visible = visible;
+    if (app->context == nullptr)
+    {
+        reach_uwp_find_context(app);
+    }
     if (app->context != nullptr)
     {
         (void)reach_uwp_check(
@@ -1278,22 +1295,21 @@ static void reach_uwp_destroy_frame(void **frame)
     }
 }
 
-static DWORD reach_uwp_hide_window(HWND window)
+static void reach_uwp_hide_window(HWND window)
 {
-    if (!IsWindow(window))
-    {
-        return 0;
-    }
     reach_uwp_log(0, "window without frame hidden window=%p", (void *)window);
     (void)reach_uwp_check("app cloak",
                           reach_uwp_ask_reach(REACH_UWP_HOST_COMMAND_CLOAK, window, 1));
-    return reach_uwp_process(window);
 }
 
 static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
 {
     reach_uwp_app *app = &entry->second;
-    const DWORD process_id = reach_uwp_hide_window(app->window);
+    if (IsWindow(app->window))
+    {
+        reach_uwp_hide_window(app->window);
+        reach_uwp_post(REACH_UWP_MESSAGE_REPAIR, 0, 0);
+    }
     if (app->removal_hook != nullptr)
     {
         UnhookWinEvent(app->removal_hook);
@@ -1301,7 +1317,6 @@ static void reach_uwp_drop(std::map<HWND, reach_uwp_app>::iterator entry)
     reach_uwp_destroy_frame(&app->frame);
     reach_uwp_release(&app->context);
     reach_uwp_apps.erase(entry);
-    reach_uwp_end_closed_process(process_id);
 }
 
 static reach_uwp_app *reach_uwp_find_frame(HWND frame_window)
@@ -1356,15 +1371,11 @@ static void reach_uwp_watch_frame_process(HWND frame_window)
     }
 }
 
-static void reach_uwp_find_context(reach_uwp_app *app)
+static HWINEVENTHOOK reach_uwp_watch_removal(HWND window)
 {
-    HRESULT result = reach_uwp_call(reach_uwp_manager, REACH_UWP_MANAGER_GET_WINDOW_CONTEXT,
-                                    (INT64)(intptr_t)app->window, &app->context);
-    if (SUCCEEDED(result) && app->context != nullptr)
-    {
-        result = reach_uwp_call(app->context, REACH_UWP_CONTEXT_GET_ID, &app->id);
-    }
-    (void)reach_uwp_check("app context", result);
+    return SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, nullptr,
+                           reach_uwp_on_app_destroyed, reach_uwp_process(window), 0,
+                           WINEVENT_OUTOFCONTEXT);
 }
 
 static int32_t reach_uwp_adopt_frame(void *frame)
@@ -1379,11 +1390,7 @@ static int32_t reach_uwp_adopt_frame(void *frame)
         return 0;
     }
 
-    DWORD process_id = 0;
-    GetWindowThreadProcessId(app.window, &process_id);
-    app.removal_hook =
-        SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, nullptr,
-                        reach_uwp_on_app_destroyed, process_id, 0, WINEVENT_OUTOFCONTEXT);
+    app.removal_hook = reach_uwp_watch_removal(app.window);
     if (app.removal_hook == nullptr)
     {
         return 0;
@@ -1391,20 +1398,19 @@ static int32_t reach_uwp_adopt_frame(void *frame)
     app.shown = IsWindowVisible(app.frame_window) != 0;
     reach_uwp_find_context(&app);
     reach_uwp_watch_frame_process(app.frame_window);
-    reach_uwp_layout(&(reach_uwp_apps[app.window] = app));
+    DWORD cloaked = 0;
+    (void)DwmGetWindowAttribute(app.window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    reach_uwp_app *added = &(reach_uwp_apps[app.window] = app);
+    if (app.shown && (cloaked & DWM_CLOAKED_SHELL) != 0)
+    {
+        reach_uwp_present(added);
+    }
+    else
+    {
+        reach_uwp_layout(added);
+    }
     reach_uwp_log(0, "app taken over open=%d context=%d", app.shown, app.context != nullptr);
     return 1;
-}
-
-static BOOL CALLBACK reach_uwp_find_loose_window(HWND window, LPARAM processes)
-{
-    DWORD cloaked = 0;
-    (void)DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
-    if (IsWindowVisible(window) && !cloaked && reach_uwp_is_app(window))
-    {
-        reinterpret_cast<std::set<DWORD> *>(processes)->insert(reach_uwp_hide_window(window));
-    }
-    return TRUE;
 }
 
 static void reach_uwp_take_over_frames(void)
@@ -1427,13 +1433,15 @@ static void reach_uwp_take_over_frames(void)
         {
             HWND window = nullptr;
             (void)reach_uwp_call(frame, REACH_UWP_FRAME_GET_PRESENTED, &window);
-            closed.insert(reach_uwp_hide_window(window));
+            if (IsWindow(window))
+            {
+                reach_uwp_hide_window(window);
+            }
             reach_uwp_destroy_frame(&frame);
         }
     }
     reach_uwp_release(&list);
 
-    (void)EnumWindows(reach_uwp_find_loose_window, reinterpret_cast<LPARAM>(&closed));
     for (const auto &entry : reach_uwp_apps)
     {
         if (!entry.second.shown)
@@ -1505,6 +1513,56 @@ static HRESULT reach_uwp_create_frame(reach_uwp_app *app)
     return S_OK;
 }
 
+static int32_t reach_uwp_add(reach_uwp_app *app)
+{
+    reach_uwp_set_visible(app, 1);
+    if (FAILED(reach_uwp_create_frame(app)))
+    {
+        reach_uwp_release(&app->context);
+        return 0;
+    }
+    reach_uwp_present(&(reach_uwp_apps[app->window] = *app));
+    return 1;
+}
+
+static BOOL CALLBACK reach_uwp_find_loose_window(HWND window, LPARAM windows)
+{
+    if (IsWindowVisible(window) && reach_uwp_apps.count(window) == 0 && reach_uwp_is_app(window))
+    {
+        reinterpret_cast<std::vector<HWND> *>(windows)->push_back(window);
+    }
+    return TRUE;
+}
+
+static void reach_uwp_repair(void)
+{
+    std::vector<HWND> loose;
+    (void)EnumWindows(reach_uwp_find_loose_window, reinterpret_cast<LPARAM>(&loose));
+    for (const HWND window : loose)
+    {
+        const DWORD process_id = reach_uwp_process(window);
+        if (reach_uwp_process_is_open(process_id) ||
+            reach_uwp_ending_processes.count(process_id) != 0)
+        {
+            reach_uwp_hide_window(window);
+            continue;
+        }
+        reach_uwp_app app = {};
+        app.window = window;
+        app.visible = -1;
+        app.removal_hook = reach_uwp_watch_removal(window);
+        reach_uwp_find_context(&app);
+        reach_uwp_log(0, "window without frame repaired window=%p context=%d", (void *)window,
+                      app.context != nullptr);
+        if (!reach_uwp_add(&app))
+        {
+            UnhookWinEvent(app.removal_hook);
+            reach_uwp_hide_window(window);
+            reach_uwp_end_closed_process(process_id);
+        }
+    }
+}
+
 static void reach_uwp_show_again(reach_uwp_app *app)
 {
     if (!IsWindowVisible(app->frame_window))
@@ -1567,13 +1625,11 @@ static void reach_uwp_on_app(UINT32 id, int32_t activated)
     app.window = window;
     app.context = context;
     app.visible = -1;
-    reach_uwp_set_visible(&app, 1);
-    if (FAILED(reach_uwp_create_frame(&app)))
+    if (!reach_uwp_add(&app))
     {
-        reach_uwp_release(&app.context);
-        return;
+        reach_uwp_hide_window(window);
+        reach_uwp_end_closed_process(reach_uwp_process(window));
     }
-    reach_uwp_present(&(reach_uwp_apps[window] = app));
 }
 
 static void reach_uwp_on_app_removed(UINT32 id)
@@ -1582,7 +1638,17 @@ static void reach_uwp_on_app_removed(UINT32 id)
     {
         if (entry->second.context != nullptr && entry->second.id == id)
         {
-            reach_uwp_drop(entry);
+            reach_uwp_app *app = &entry->second;
+            reach_uwp_release(&app->context);
+            app->id = 0;
+            if (app->removal_hook == nullptr)
+            {
+                app->removal_hook = reach_uwp_watch_removal(app->window);
+            }
+            if (app->removal_hook == nullptr || !IsWindow(app->window))
+            {
+                reach_uwp_drop(entry);
+            }
             return;
         }
     }
@@ -1677,6 +1743,10 @@ static void reach_uwp_dispatch(const MSG *message)
         reach_uwp_on_window_resize(reinterpret_cast<HWND>(message->wParam),
                                    {LOWORD(message->lParam), HIWORD(message->lParam)});
     }
+    else if (message->message == REACH_UWP_MESSAGE_REPAIR)
+    {
+        reach_uwp_repair();
+    }
     else if (message->message == REACH_UWP_MESSAGE_APP_SUSPENDED)
     {
         reach_uwp_on_app_suspended(reinterpret_cast<reach_uwp_ending *>(message->wParam));
@@ -1730,6 +1800,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     {
         reach_uwp_end("start failed");
     }
+    reach_uwp_repair();
     reach_log_info("ready");
 
     for (;;)
