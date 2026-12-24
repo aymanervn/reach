@@ -1,5 +1,5 @@
 #include "reach/support/util.h"
-#include "reach/support/search_catalog.h"
+#include "../src/adapters/windows/search_tools_win32.h"
 #include "reach/support/search_types.h"
 
 #include <stdio.h>
@@ -200,9 +200,9 @@ static void test_catalog_alias_matching()
     const reach_search_alias_entry *environment = nullptr;
     const reach_search_alias_entry *scheduler = nullptr;
 
-    for (size_t index = 0; index < reach_search_alias_count(); ++index)
+    for (size_t index = 0; index < reach_windows_tool_count(); ++index)
     {
-        const reach_search_alias_entry *entry = reach_search_alias_at(index);
+        const reach_search_alias_entry *entry = reach_windows_tool_at(index);
         if (ascii_equals(entry->display, "Environment Variables"))
         {
             environment = entry;

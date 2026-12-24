@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "search_tools_win32.h"
 
 #include "reach/support/search_catalog.h"
 #include "reach/support/search_types.h"
@@ -82,8 +83,9 @@ static int32_t reach_catalog_is_packaged_path(const uint16_t *path)
 static void reach_catalog_append(reach_windows_search_names *names, const uint16_t *name,
                                  const uint16_t *path, const uint16_t *arguments,
                                  const uint16_t *app_user_model_id, const uint16_t *icon_ref,
-                                 reach_search_name_kind kind, size_t alias_index = 0,
-                                 int32_t has_alias = 0, int32_t can_elevate = 0)
+                                 reach_search_name_kind kind,
+                                 const reach_search_alias_entry *alias = nullptr,
+                                 int32_t can_elevate = 0)
 {
     if (names->entries.size() >= REACH_CATALOG_ENTRY_CAP)
     {
@@ -97,8 +99,7 @@ static void reach_catalog_append(reach_windows_search_names *names, const uint16
     reach_copy_utf16(entry.app_user_model_id, REACH_SEARCH_RESULT_PATH_CAPACITY, app_user_model_id);
     reach_copy_utf16(entry.icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY, icon_ref);
     entry.kind = kind;
-    entry.alias_index = alias_index;
-    entry.has_alias = has_alias;
+    entry.alias = alias;
     entry.can_elevate = can_elevate;
 
     for (reach_search_name_entry &existing : names->entries)
@@ -126,10 +127,10 @@ static void reach_catalog_append(reach_windows_search_names *names, const uint16
 static void reach_catalog_build_aliases(reach_windows_search_names *names,
                                         const wchar_t *system_directory)
 {
-    size_t count = reach_search_alias_count();
+    size_t count = reach_windows_tool_count();
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_search_alias_entry *alias = reach_search_alias_at(index);
+        const reach_search_alias_entry *alias = reach_windows_tool_at(index);
         if (alias == nullptr || alias->target == nullptr)
         {
             continue;
@@ -170,7 +171,7 @@ static void reach_catalog_build_aliases(reach_windows_search_names *names,
         reach_copy_ascii_to_utf16(arguments, REACH_SEARCH_RESULT_ARGUMENTS_CAPACITY,
                                   alias->arguments);
         reach_catalog_append(names, name, path, arguments, nullptr, nullptr, REACH_SEARCH_NAME_TOOL,
-                             index, 1);
+                             alias);
     }
 }
 
@@ -410,8 +411,8 @@ reach_result reach_windows_list_search_names(reach_search_name_visit visit, void
             const reach_installed_app *app = &apps->entries[index];
             size_t before = names.entries.size();
             reach_catalog_append(&names, app->display_name, app->launch_path, nullptr,
-                                 app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP, 0, 0,
-                                 app->can_elevate);
+                                 app->app_user_model_id, app->icon_ref, REACH_SEARCH_NAME_APP,
+                                 nullptr, app->can_elevate);
             if (names.entries.size() > before)
             {
                 reach_search_name_entry &added = names.entries.back();

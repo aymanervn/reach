@@ -334,6 +334,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/recycle_bin_win32.cpp
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
+    src/adapters/windows/search_tools_win32.cpp
     src/adapters/windows/app_execution_alias_win32.cpp
     src/adapters/windows/app_manifest_win32.cpp
     src/adapters/windows/app_launcher_win32.cpp
@@ -1288,6 +1289,7 @@ target_link_libraries(reach_text_edit_tests PRIVATE reach_features)
 
 add_executable(reach_search_ranking_tests
     tests/search_ranking_tests.cpp
+    src/adapters/windows/search_tools_win32.cpp
 )
 
 reach_configure_common(reach_search_ranking_tests)

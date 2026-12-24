@@ -36,8 +36,7 @@ extern "C"
         uint16_t icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t publisher[REACH_SEARCH_RESULT_NAME_CAPACITY];
         reach_search_name_kind kind;
-        size_t alias_index;
-        int32_t has_alias;
+        const reach_search_alias_entry *alias;
         int32_t can_elevate;
         int32_t packaged;
         int32_t system_app;
@@ -46,8 +45,6 @@ extern "C"
     int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint16_t *query,
                                     reach_search_candidate *out_candidate);
 
-    size_t reach_search_alias_count(void);
-    const reach_search_alias_entry *reach_search_alias_at(size_t index);
     reach_search_match_tier reach_search_alias_match(const reach_search_alias_entry *entry,
                                                      const uint16_t *query);
 
