@@ -122,6 +122,14 @@ extern "C"
         return rect.right <= rect.left || rect.bottom <= rect.top;
     }
 
+    static inline reach_rect_f32 reach_rect_i32_to_f32(reach_rect_i32 rect)
+    {
+        reach_rect_f32 result = {(float)rect.left, (float)rect.top,
+                                 (float)reach_rect_i32_width(rect),
+                                 (float)reach_rect_i32_height(rect)};
+        return result;
+    }
+
     static inline int32_t reach_near_i32(int32_t a, int32_t b, int32_t tolerance)
     {
         int32_t delta = a < b ? b - a : a - b;

@@ -115,7 +115,6 @@ struct reach_window_layout
 void reach_window_layout_changed(reach_window_layout *service);
 int32_t reach_window_layout_can_hold(const reach_window_layout *service,
                                      const reach_window_snapshot *window);
-int32_t reach_window_layout_portrait(const reach_monitor_info *monitor);
 reach_window_layout_entry *reach_window_layout_find_member(reach_window_layout *service,
                                                            reach_window_id window,
                                                            uint32_t *out_spot);

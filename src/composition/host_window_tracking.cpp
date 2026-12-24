@@ -270,10 +270,7 @@ void reach_host_notify_display_changed(reach_host *host)
             }
             reach_rect_f32 *bounds =
                 &notification.display.monitors[notification.display.monitor_count++];
-            bounds->x = (float)monitor->bounds.left;
-            bounds->y = (float)monitor->bounds.top;
-            bounds->width = (float)(monitor->bounds.right - monitor->bounds.left);
-            bounds->height = (float)(monitor->bounds.bottom - monitor->bounds.top);
+            *bounds = reach_rect_i32_to_f32(monitor->bounds);
         }
     }
 

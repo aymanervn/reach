@@ -102,7 +102,7 @@ static void reach_window_snap_edge_view_refresh(reach_window_snap *snap)
             continue;
         }
         reach_window_snap_edge_mark *mark = &view->marks[view->mark_count++];
-        mark->rect = reach_window_snap_rect(bounds);
+        mark->rect = reach_rect_i32_to_f32(bounds);
         mark->limited =
             snap->edges.dragged != 0 && ((before & bit) != 0 ? view->at_low : view->at_high);
     }
@@ -677,7 +677,7 @@ static reach_result reach_window_snap_edge_label_render(const reach_window_snap 
     {
         return REACH_OK;
     }
-    const reach_rect_f32 area = reach_window_snap_rect(monitor->work_area);
+    const reach_rect_f32 area = reach_rect_i32_to_f32(monitor->work_area);
     const float left = area.x - snap->glass.bounds.x + margin;
     const float right = left - margin * 2.0f + area.width - width;
     const float top = area.y - snap->glass.bounds.y + margin;

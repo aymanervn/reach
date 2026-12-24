@@ -41,17 +41,12 @@ void reach_window_snap_picker_init(reach_window_snap_picker *picker)
     picker->scale = 1.0f;
 }
 
-static int32_t reach_window_snap_picker_portrait(const reach_monitor_info *monitor)
-{
-    return reach_rect_i32_height(monitor->bounds) > reach_rect_i32_width(monitor->bounds);
-}
-
 static reach_point_f32 reach_window_snap_picker_cell(const reach_monitor_info *monitor, float scale)
 {
     const float wide = roundf(REACH_WINDOW_SNAP_PICKER_CELL_LONG * scale);
     const float narrow = roundf(REACH_WINDOW_SNAP_PICKER_CELL_SHORT * scale);
-    return reach_window_snap_picker_portrait(monitor) ? reach_point_f32{narrow, wide}
-                                                      : reach_point_f32{wide, narrow};
+    return reach_monitor_portrait(monitor) ? reach_point_f32{narrow, wide}
+                                           : reach_point_f32{wide, narrow};
 }
 
 static float reach_window_snap_picker_inset(float scale)
@@ -180,7 +175,7 @@ void reach_window_snap_picker_open(reach_window_snap *snap, const reach_monitor_
         (void)reach_window_snap_picker_expand(snap, 0);
     }
 
-    const int32_t portrait = reach_window_snap_picker_portrait(monitor);
+    const int32_t portrait = reach_monitor_portrait(monitor);
     const reach_window_layout_group *current =
         reach_window_layout_current_group(snap->layout, monitor->id);
     const int32_t shown =

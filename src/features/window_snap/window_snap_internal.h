@@ -257,12 +257,6 @@ struct reach_window_snap
     reach_window_snap_fill_state fill;
 };
 
-static inline reach_rect_f32 reach_window_snap_rect(reach_rect_i32 rect)
-{
-    return {(float)rect.left, (float)rect.top, (float)reach_rect_i32_width(rect),
-            (float)reach_rect_i32_height(rect)};
-}
-
 static inline float reach_window_snap_scale(const reach_monitor_info *monitor)
 {
     return monitor != nullptr && monitor->dpi_x > 0 ? (float)monitor->dpi_x / 96.0f : 1.0f;

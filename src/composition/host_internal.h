@@ -799,10 +799,7 @@ static inline int32_t reach_host_primary_monitor_bounds(const reach_host *host,
         return 0;
     }
 
-    out_bounds->x = (float)monitor->bounds.left;
-    out_bounds->y = (float)monitor->bounds.top;
-    out_bounds->width = (float)(monitor->bounds.right - monitor->bounds.left);
-    out_bounds->height = (float)(monitor->bounds.bottom - monitor->bounds.top);
+    *out_bounds = reach_rect_i32_to_f32(monitor->bounds);
     return out_bounds->width > 0.0f && out_bounds->height > 0.0f ? 1 : 0;
 }
 

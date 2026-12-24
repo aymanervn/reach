@@ -35,7 +35,7 @@ static reach_snap_layout reach_window_layout_shown(const reach_snap_layout *stor
                                                    const reach_monitor_info *monitor)
 {
     reach_snap_layout layout = *stored;
-    layout.rows_first = (layout.rows_first != 0) != (reach_window_layout_portrait(monitor) != 0);
+    layout.rows_first = (layout.rows_first != 0) != (reach_monitor_portrait(monitor) != 0);
     return layout;
 }
 

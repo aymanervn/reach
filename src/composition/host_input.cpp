@@ -1,4 +1,5 @@
 #include "host_internal.h"
+#include "reach/core/surface_plane.h"
 
 int32_t reach_host_get_pointer_position(reach_host *host, reach_point_i32 *out_pointer)
 {
@@ -232,16 +233,6 @@ static const reach_feature_runtime *reach_host_event_source(const reach_host *ho
     return runtime->definition->capsule_ops != nullptr ? runtime : nullptr;
 }
 
-static int32_t reach_host_surface_outranks(const reach_surface_spec *left,
-                                           const reach_surface_spec *right)
-{
-    if (left->plane != right->plane)
-    {
-        return left->plane > right->plane;
-    }
-    return left->layer > right->layer;
-}
-
 static size_t reach_host_pointer_order(reach_host *host,
                                        reach_surface_id out[REACH_HOST_SURFACE_CAPACITY])
 {
@@ -255,9 +246,10 @@ static size_t reach_host_pointer_order(reach_host *host,
             continue;
         }
         size_t at = count;
-        while (at > 0 && reach_host_surface_outranks(
-                             &desc->definition->surface,
-                             &host->feature_runtimes[out[at - 1]].definition->surface))
+        while (at > 0 && reach_surface_outranks(
+                             desc->definition->surface.plane, desc->definition->surface.layer,
+                             host->feature_runtimes[out[at - 1]].definition->surface.plane,
+                             host->feature_runtimes[out[at - 1]].definition->surface.layer))
         {
             out[at] = out[at - 1];
             --at;
@@ -494,7 +486,9 @@ static const reach_feature_runtime *reach_host_pointer_capture_owner(reach_host 
             continue;
         }
         if (owner == nullptr ||
-            reach_host_surface_outranks(&desc->definition->surface, &owner->definition->surface))
+            reach_surface_outranks(desc->definition->surface.plane, desc->definition->surface.layer,
+                                   owner->definition->surface.plane,
+                                   owner->definition->surface.layer))
         {
             owner = desc;
         }

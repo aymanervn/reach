@@ -1,4 +1,5 @@
 #include "reach/services/surface_layout.h"
+#include "reach/core/surface_plane.h"
 
 static uint32_t reach_layout_condition_bit(reach_layout_condition condition)
 {
@@ -24,16 +25,6 @@ reach_layout_participant_at(reach_layout *layout, reach_layout_participant parti
         return nullptr;
     }
     return &layout->participants[participant];
-}
-
-static int32_t reach_layout_entry_outranks(const reach_layout_entry *left,
-                                           const reach_layout_entry *right)
-{
-    if (left->plane != right->plane)
-    {
-        return left->plane > right->plane;
-    }
-    return left->layer > right->layer;
 }
 
 reach_result reach_layout_register(reach_layout *layout, reach_surface_plane plane, int32_t layer,
@@ -159,7 +150,9 @@ void reach_layout_resolve(const reach_layout *layout, reach_layout_plan *out_pla
         reach_layout_entry entry = reach_layout_resolve_participant(layout, index);
 
         size_t at = out_plan->count;
-        while (at > 0 && reach_layout_entry_outranks(&entry, &out_plan->entries[at - 1]))
+        while (at > 0 &&
+               reach_surface_outranks(entry.plane, entry.layer, out_plan->entries[at - 1].plane,
+                                      out_plan->entries[at - 1].layer))
         {
             out_plan->entries[at] = out_plan->entries[at - 1];
             --at;

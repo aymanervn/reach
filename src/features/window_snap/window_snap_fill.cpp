@@ -194,7 +194,7 @@ static void reach_window_snap_fill_load(reach_window_snap *snap,
     const reach_monitor_info *monitor = reach_window_layout_monitor(snap->layout, offer->monitor);
     const float scale = reach_window_snap_scale(monitor);
     const float inset = roundf(REACH_WINDOW_SNAP_FILL_INSET * scale);
-    const reach_rect_f32 spot = reach_window_snap_rect(offer->bounds);
+    const reach_rect_f32 spot = reach_rect_i32_to_f32(offer->bounds);
     fill->group = offer->group;
     fill->spot = offer->spot;
     fill->monitor = offer->monitor;

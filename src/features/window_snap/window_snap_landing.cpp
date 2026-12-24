@@ -42,7 +42,7 @@ static int32_t reach_window_snap_landing_add(reach_window_snap *snap, reach_wind
     reach_window_snap_tile *tile = &landing->tiles[landing->tile_count++];
     *tile = {};
     tile->window = window;
-    tile->goal = reach_window_snap_landing_local(snap, reach_window_snap_rect(goal));
+    tile->goal = reach_window_snap_landing_local(snap, reach_rect_i32_to_f32(goal));
     const reach_rect_f32 start = reach_window_snap_landing_local(snap, frame);
     tile->area = reach_window_snap_landing_union(start, tile->goal);
     reach_window_snap_rect_set(&tile->rect, start);
@@ -200,7 +200,7 @@ void reach_window_snap_landing_retarget(reach_window_snap *snap)
             continue;
         }
         const reach_rect_f32 goal =
-            reach_window_snap_landing_local(snap, reach_window_snap_rect(bounds));
+            reach_window_snap_landing_local(snap, reach_rect_i32_to_f32(bounds));
         if (!reach_rect_equal(goal, tile->goal))
         {
             tile->goal = goal;

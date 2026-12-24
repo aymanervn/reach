@@ -227,9 +227,7 @@ static reach_result reach_host_frame_surfaces(reach_host *host, const reach_moni
                                               int32_t game_mode)
 {
     reach_host_frame_context frame = {};
-    frame.monitor_bounds = {(float)monitor->bounds.left, (float)monitor->bounds.top,
-                            (float)(monitor->bounds.right - monitor->bounds.left),
-                            (float)(monitor->bounds.bottom - monitor->bounds.top)};
+    frame.monitor_bounds = reach_rect_i32_to_f32(monitor->bounds);
     host->layout_dpi_scale = reach_host_monitor_dpi_scale(monitor);
     if (!game_mode)
     {

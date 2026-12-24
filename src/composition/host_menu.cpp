@@ -18,9 +18,7 @@ static reach_feature_menu_context reach_host_menu_context(reach_host *host,
                               : nullptr;
     if (monitor != nullptr)
     {
-        ctx.monitor = {(float)monitor->bounds.left, (float)monitor->bounds.top,
-                       (float)(monitor->bounds.right - monitor->bounds.left),
-                       (float)(monitor->bounds.bottom - monitor->bounds.top)};
+        ctx.monitor = reach_rect_i32_to_f32(monitor->bounds);
         ctx.dpi_scale = reach_host_monitor_dpi_scale(monitor);
     }
     return ctx;

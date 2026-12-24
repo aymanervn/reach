@@ -33,7 +33,7 @@ static void reach_window_snap_pane_show(reach_window_snap *snap, reach_window_sn
     pane->shown = 1;
     pane->window = from;
     reach_window_snap_rect_animate(
-        &pane->rect, reach_window_snap_glass_local(snap, reach_window_snap_rect(target)),
+        &pane->rect, reach_window_snap_glass_local(snap, reach_rect_i32_to_f32(target)),
         REACH_MOTION_PRESET_SMOOTH, now);
     if (pane->opacity.to != 1.0f)
     {

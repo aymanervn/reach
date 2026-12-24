@@ -242,11 +242,6 @@ static const reach_monitor_info *reach_monitor_primary(const reach_monitor_list 
     return &list->monitors[0];
 }
 
-static int32_t reach_monitor_rect_valid(reach_rect_i32 rect)
-{
-    return rect.right > rect.left && rect.bottom > rect.top;
-}
-
 static RECT reach_monitor_win32_rect(reach_rect_i32 rect)
 {
     return {rect.left, rect.top, rect.right, rect.bottom};
@@ -363,8 +358,8 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
                                                 reach_rect_i32 monitor_bounds,
                                                 reach_rect_i32 work_area)
 {
-    if (list == nullptr || !reach_monitor_rect_valid(monitor_bounds) ||
-        !reach_monitor_rect_valid(work_area) || work_area.left < monitor_bounds.left ||
+    if (list == nullptr || reach_rect_i32_empty(monitor_bounds) ||
+        reach_rect_i32_empty(work_area) || work_area.left < monitor_bounds.left ||
         work_area.top < monitor_bounds.top || work_area.right > monitor_bounds.right ||
         work_area.bottom > monitor_bounds.bottom)
     {

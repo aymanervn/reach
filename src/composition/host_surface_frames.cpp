@@ -450,9 +450,7 @@ static void reach_host_resolve_surface_monitor(const reach_host *host, reach_fea
         const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
         if (monitor != nullptr && monitor->id == id)
         {
-            ctx->monitor_bounds = {(float)monitor->bounds.left, (float)monitor->bounds.top,
-                                   (float)(monitor->bounds.right - monitor->bounds.left),
-                                   (float)(monitor->bounds.bottom - monitor->bounds.top)};
+            ctx->monitor_bounds = reach_rect_i32_to_f32(monitor->bounds);
             desc->dpi_scale = reach_host_monitor_dpi_scale(monitor);
             return;
         }

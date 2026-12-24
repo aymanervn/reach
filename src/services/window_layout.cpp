@@ -31,17 +31,6 @@ static reach_rect_i32 reach_window_layout_rect(reach_rect_f32 rect)
             (int32_t)(rect.y + rect.height)};
 }
 
-static reach_rect_f32 reach_window_layout_rect_f32(reach_rect_i32 rect)
-{
-    return {(float)rect.left, (float)rect.top, (float)reach_rect_i32_width(rect),
-            (float)reach_rect_i32_height(rect)};
-}
-
-int32_t reach_window_layout_portrait(const reach_monitor_info *monitor)
-{
-    return reach_rect_i32_height(monitor->bounds) > reach_rect_i32_width(monitor->bounds);
-}
-
 static reach_window_layout_entry *reach_window_layout_find(reach_window_layout *service,
                                                            uint32_t id)
 {
@@ -375,7 +364,7 @@ static int32_t reach_window_layout_spot_placement(const reach_window_layout *ser
     }
     *out = {};
     out->window = group->members[spot];
-    out->bounds = reach_window_layout_rect_f32(bounds);
+    out->bounds = reach_rect_i32_to_f32(bounds);
     out->flags = REACH_WINDOW_PLACE_SPOT;
     out->edge_color = service->edge_color;
     return 1;
@@ -624,7 +613,7 @@ void reach_window_layout_set_monitors(reach_window_layout *service,
             entry.group.monitor = primary->id;
             monitor = primary;
         }
-        int32_t portrait = reach_window_layout_portrait(monitor);
+        int32_t portrait = reach_monitor_portrait(monitor);
         if (portrait != entry.portrait)
         {
             entry.group.layout.rows_first = !entry.group.layout.rows_first;
@@ -918,8 +907,8 @@ static int32_t reach_window_layout_plan_drop(const reach_window_layout *service,
     {
         reach_snap_layout nearest = {};
         reach_snap_preset preset = reach_snap_layout_nearest_preset(
-            &current->group.layout, reach_window_layout_portrait(monitor));
-        int32_t shown = reach_snap_layout_preset(preset, reach_window_layout_portrait(monitor),
+            &current->group.layout, reach_monitor_portrait(monitor));
+        int32_t shown = reach_snap_layout_preset(preset, reach_monitor_portrait(monitor),
                                                  &nearest) == REACH_OK &&
                         reach_snap_layout_equal(&nearest, &target->layout);
         plan.join = current;
@@ -988,7 +977,7 @@ static reach_result reach_window_layout_maximize(reach_window_layout *service,
     reach_window_layout_drop_empty(service);
     reach_window_placement placement = {};
     placement.window = window;
-    placement.bounds = reach_window_layout_rect_f32(work_area);
+    placement.bounds = reach_rect_i32_to_f32(work_area);
     placement.flags =
         REACH_WINDOW_PLACE_MAXIMIZE | reach_window_layout_dropped_flag(service, window);
     return reach_window_layout_place(service, 0, 0, 0, &placement, 1);
@@ -1004,7 +993,7 @@ reach_window_layout_entry *reach_window_layout_add_group(reach_window_layout *se
     entry.group.monitor = monitor->id;
     entry.group.workspace = workspace;
     entry.group.layout = *layout;
-    entry.portrait = reach_window_layout_portrait(monitor);
+    entry.portrait = reach_monitor_portrait(monitor);
     service->groups.push_back(entry);
     reach_window_layout_changed(service);
     return &service->groups.back();
@@ -1123,7 +1112,7 @@ static reach_result reach_window_layout_apply(reach_window_layout *service, reac
     else if (plan.occupant != 0 && plan.occupant_free)
     {
         placements[count].window = plan.occupant;
-        placements[count].bounds = reach_window_layout_rect_f32(plan.occupant_bounds);
+        placements[count].bounds = reach_rect_i32_to_f32(plan.occupant_bounds);
         placements[count].flags = REACH_WINDOW_PLACE_FREE;
         ++count;
         reach_window_layout_forget_own(service, plan.occupant);
@@ -1202,7 +1191,7 @@ reach_snap_target reach_window_layout_side_target(const reach_monitor_info *moni
     reach_snap_target target = {};
     target.monitor = monitor->id;
     int32_t rows = side == REACH_SNAP_SIDE_TOP || side == REACH_SNAP_SIDE_BOTTOM;
-    int32_t portrait = reach_window_layout_portrait(monitor);
+    int32_t portrait = reach_monitor_portrait(monitor);
     (void)reach_snap_layout_preset(rows != portrait ? REACH_SNAP_PRESET_STACKED
                                                     : REACH_SNAP_PRESET_HALVES,
                                    portrait, &target.layout);

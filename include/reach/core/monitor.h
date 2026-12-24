@@ -20,6 +20,11 @@ extern "C"
         int32_t refresh_rate_hz;
     } reach_monitor_info;
 
+    static inline int32_t reach_monitor_portrait(const reach_monitor_info *monitor)
+    {
+        return reach_rect_i32_height(monitor->bounds) > reach_rect_i32_width(monitor->bounds);
+    }
+
 #ifdef __cplusplus
 }
 #endif

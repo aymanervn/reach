@@ -70,7 +70,7 @@ reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap)
         all.right = bounds.right > all.right ? bounds.right : all.right;
         all.bottom = bounds.bottom > all.bottom ? bounds.bottom : all.bottom;
     }
-    return reach_window_snap_rect(all);
+    return reach_rect_i32_to_f32(all);
 }
 
 int32_t reach_window_snap_window_frame(const reach_window_snap *snap, reach_window_id window,
