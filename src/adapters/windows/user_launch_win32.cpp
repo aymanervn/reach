@@ -1,6 +1,8 @@
 #include "user_launch_win32.h"
 
 #include "app_execution_alias_win32.h"
+#include "app_manifest_win32.h"
+#include "windows_adapters_internal.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
 
@@ -197,8 +199,17 @@ reach_result reach_windows_launch_for_user(const reach_windows_user_launch *laun
 
     HRESULT com_result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     int32_t packaged = reach_windows_is_packaged(launch);
-    HRESULT result = packaged ? reach_windows_activate_package(launch) : E_FAIL;
-    if (!packaged || FAILED(result))
+    HRESULT result = E_FAIL;
+    if (packaged && reach_windows_uwp_host_gave_up_any_thread() &&
+        reach_app_needs_window_host(launch->app_user_model_id))
+    {
+        result = HRESULT_FROM_WIN32(ERROR_SERVICE_NOT_ACTIVE);
+    }
+    else if (packaged)
+    {
+        result = reach_windows_activate_package(launch);
+    }
+    if (!packaged || (FAILED(result) && !reach_app_needs_window_host(launch->app_user_model_id)))
     {
         result = reach_windows_shell_execute(launch);
     }

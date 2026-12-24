@@ -140,6 +140,7 @@ extern "C"
     reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_port *out_port);
     reach_result reach_windows_create_attention_watcher(reach_attention_watcher_port *out_port);
     reach_result reach_windows_create_uwp_host(reach_uwp_host_port *out_port);
+    int32_t reach_windows_uwp_host_gave_up_any_thread(void);
     reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port);
 
     typedef enum reach_render_device_hint

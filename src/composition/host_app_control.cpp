@@ -15,12 +15,11 @@ static reach_result reach_host_schedule_app_launch_from(reach_host *host,
         reach_app_control_schedule_launch(host->app_control, request, &request_id);
     if (result == REACH_OK)
     {
-        if (pin_id != 0 || request->run_as_admin)
+        if (pin_id != 0 || request->run_as_admin || (app_name != nullptr && app_name[0] != 0))
         {
             reach_host_app_launch_context context = {};
             context.request_id = request_id;
             context.pin_id = pin_id;
-            context.run_as_admin = request->run_as_admin;
             reach_copy_utf16(context.app_name, REACH_APPLICATION_TEXT_CAPACITY, app_name);
             host->app_launch_contexts.push_back(context);
         }
@@ -87,8 +86,7 @@ void reach_host_apply_app_launch_results(reach_host *host)
         const int32_t unpins =
             context.pin_id != 0 && completion.failure == REACH_APP_LAUNCH_FAILURE_NOT_FOUND;
         if (!has_context || completion.result == REACH_OK ||
-            completion.failure == REACH_APP_LAUNCH_FAILURE_CANCELLED ||
-            (!unpins && !context.run_as_admin))
+            completion.failure == REACH_APP_LAUNCH_FAILURE_CANCELLED)
         {
             continue;
         }

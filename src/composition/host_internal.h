@@ -691,7 +691,6 @@ typedef struct reach_host_app_launch_context
 {
     uint64_t request_id;
     uint32_t pin_id;
-    int32_t run_as_admin;
     uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
 } reach_host_app_launch_context;
 

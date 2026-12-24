@@ -1,11 +1,9 @@
 #include "app_execution_alias_win32.h"
+#include "app_manifest_win32.h"
 #include "package_store_path.h"
 
 #include <windows.h>
-#include <appxpackaging.h>
-#include <shlwapi.h>
 #include <winioctl.h>
-#include <wrl/client.h>
 
 #include <string.h>
 #include <wchar.h>
@@ -28,52 +26,6 @@ enum reach_alias_string
 static const wchar_t *REACH_ALIAS_TERMINAL_PROGRAM = L"WindowsTerminal.exe";
 static const wchar_t *REACH_ALIAS_TERMINAL_STARTER = L"wt.exe";
 
-static int32_t reach_app_manifest_program(const std::wstring &manifest_path,
-                                          const wchar_t *app_user_model_id,
-                                          std::wstring *out_program)
-{
-    Microsoft::WRL::ComPtr<IStream> stream;
-    Microsoft::WRL::ComPtr<IAppxFactory> factory;
-    Microsoft::WRL::ComPtr<IAppxManifestReader> reader;
-    Microsoft::WRL::ComPtr<IAppxManifestApplicationsEnumerator> apps;
-    if (FAILED(SHCreateStreamOnFileEx(manifest_path.c_str(), STGM_READ | STGM_SHARE_DENY_NONE, 0,
-                                      FALSE, nullptr, &stream)) ||
-        FAILED(CoCreateInstance(__uuidof(AppxFactory), nullptr, CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->CreateManifestReader(stream.Get(), &reader)) ||
-        FAILED(reader->GetApplications(&apps)))
-    {
-        return 0;
-    }
-
-    BOOL has_app = FALSE;
-    for (HRESULT hr = apps->GetHasCurrent(&has_app); SUCCEEDED(hr) && has_app;
-         hr = apps->MoveNext(&has_app))
-    {
-        Microsoft::WRL::ComPtr<IAppxManifestApplication> app;
-        PWSTR id = nullptr;
-        PWSTR program = nullptr;
-        if (FAILED(apps->GetCurrent(&app)))
-        {
-            return 0;
-        }
-        int32_t matches = SUCCEEDED(app->GetAppUserModelId(&id)) && id != nullptr &&
-                          _wcsicmp(id, app_user_model_id) == 0;
-        if (matches && SUCCEEDED(app->GetStringValue(L"Executable", &program)) &&
-            program != nullptr)
-        {
-            *out_program = program;
-        }
-        CoTaskMemFree(id);
-        CoTaskMemFree(program);
-        if (matches)
-        {
-            return !out_program->empty();
-        }
-    }
-    return 0;
-}
-
 static int32_t reach_app_execution_alias_target_is_app(const wchar_t *target,
                                                        const wchar_t *app_user_model_id)
 {
@@ -81,8 +33,8 @@ static int32_t reach_app_execution_alias_target_is_app(const wchar_t *target,
     const wchar_t *relative = nullptr;
     std::wstring program;
     if (!reach_package_store_path_split(target, family, ARRAYSIZE(family), &relative) ||
-        !reach_app_manifest_program(std::wstring(target, relative) + L"AppxManifest.xml",
-                                    app_user_model_id, &program))
+        !reach_app_manifest_value(std::wstring(target, relative) + L"AppxManifest.xml",
+                                  app_user_model_id, L"Executable", &program))
     {
         return 0;
     }
