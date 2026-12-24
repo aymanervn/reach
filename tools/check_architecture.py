@@ -361,6 +361,8 @@ PUBLIC_INNER_FORBIDDEN_INCLUDE_PATTERNS = [
 
 INTERFEATURE_ROUTES_SEAM = "src/composition/interfeature_routes.cpp"
 
+CALLED_SYMBOL_RE = re.compile(r"\b(reach_[a-z0-9_]+)\s*\(")
+
 FEATURE_PORT_RE = re.compile(r"\breach_(?!text_measure_port\b)\w+_port\b(?!\.h)")
 
 POSITIONAL_TABLE_RE = re.compile(r"\b(reach_\w+_ops)\s+\w+(?:\[\w*\])?\s*=\s*\{\s*[^}\s]")
@@ -805,8 +807,9 @@ def validate_feature_peer_dependencies(
             )
 
     scan_text = strip_comments(text)
+    called = set(CALLED_SYMBOL_RE.findall(scan_text))
     for symbol, peer in symbols.items():
-        if peer != owner and re.search(rf"\b{re.escape(symbol)}\s*\(", scan_text):
+        if peer != owner and symbol in called:
             violations.append(
                 f"{relative}: feature {owner} must not call peer feature {peer} symbol {symbol}"
             )
@@ -897,8 +900,9 @@ def validate_composition_feature_boundary(
             )
 
     scan_text = strip_comments(text)
+    called = set(CALLED_SYMBOL_RE.findall(scan_text))
     for symbol in symbols:
-        if re.search(rf"\b{re.escape(symbol)}\s*\(", scan_text) is not None:
+        if symbol in called:
             violations.append(
                 f"{relative}: {symbol} is a concrete feature API and is allowed only in "
                 f"{FEATURE_REGISTRY_SEAM} and {INTERFEATURE_ROUTES_SEAM}"
