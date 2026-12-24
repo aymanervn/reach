@@ -1910,6 +1910,13 @@ static int32_t reach_settings_hit_is_window_button(reach_settings_hit_type type)
     return type == REACH_SETTINGS_HIT_CLOSE || type == REACH_SETTINGS_HIT_MINIMIZE;
 }
 
+static int32_t reach_settings_hit_shows_hover(reach_settings_hit_type type)
+{
+    return reach_settings_hit_is_window_button(type) ||
+           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN ||
+           type == REACH_SETTINGS_HIT_RESET_TO_EXPLORER;
+}
+
 static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
 {
     uint32_t detail = 0;
@@ -2949,8 +2956,8 @@ static void reach_settings_handle_pointer_move(reach_settings_app *app, const re
     reach_pressable_update(&app->model.button_pressable, reach_settings_pressable_target(hover),
                            &result);
     reach_settings_apply_pressable_result(app, &result);
-    int32_t hovered = reach_settings_hit_is_window_button(hover.type) ? (int32_t)hover.type
-                                                                      : REACH_SETTINGS_HIT_NONE;
+    int32_t hovered =
+        reach_settings_hit_shows_hover(hover.type) ? (int32_t)hover.type : REACH_SETTINGS_HIT_NONE;
     if (reach_settings_model_set_hovered_button(&app->model, hovered))
     {
         app->dirty = 1;

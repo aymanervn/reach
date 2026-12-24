@@ -1406,6 +1406,17 @@ static void render_reach_section_row(const reach_settings_render_input *input,
                              input->theme->text.secondary, 1);
 }
 
+static reach_ui_button_style reach_section_button_style(const reach_settings_render_input *input,
+                                                        reach_settings_hit_type type)
+{
+    reach_ui_button_style style = reach_settings_muted_button_style(input);
+    if (input->model->hovered_button == type)
+    {
+        style.background = input->theme->accent.tint;
+    }
+    return style;
+}
+
 static void render_diagnostics_row(const reach_settings_render_input *input,
                                    reach_render_command_buffer *commands)
 {
@@ -1416,7 +1427,8 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
                              REACH_VECTOR_ICON_QUESTION, (const uint16_t *)u"Diagnostics",
                              model->diagnostics_summary);
 
-    reach_ui_button_style style = reach_settings_button_style(input, input->theme->surface.card);
+    reach_ui_button_style style =
+        reach_section_button_style(input, REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN);
     reach_ui_button_render(
         commands, layout->diagnostics_button, (const uint16_t *)u"Open folder", &style, 1, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN));
@@ -1441,8 +1453,9 @@ static void render_reset_row(const reach_settings_render_input *input,
                              (const uint16_t *)u"Use it as your shell again");
 
     reach_ui_button_style style =
-        model->reset_armed ? reach_settings_danger_button_style(input)
-                           : reach_settings_button_style(input, input->theme->surface.card);
+        model->reset_armed
+            ? reach_settings_danger_button_style(input)
+            : reach_section_button_style(input, REACH_SETTINGS_HIT_RESET_TO_EXPLORER);
     reach_ui_button_render(
         commands, layout->reset_button,
         model->reset_armed ? (const uint16_t *)u"Click again" : (const uint16_t *)u"Reset\u2026",
