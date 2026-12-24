@@ -116,6 +116,7 @@ struct reach_top_bar_metrics
     float reach_icon_padding;
     float reach_icon_size;
     double bluetooth_absence_grace_seconds;
+    double now_playing_collapse_delay_seconds;
 
     float battery_width;
     float battery_transparent_width;
@@ -177,6 +178,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.reach_icon_padding = 6.0f;
     metrics.reach_icon_size = 20.0f;
     metrics.bluetooth_absence_grace_seconds = 2.0;
+    metrics.now_playing_collapse_delay_seconds = 0.3;
 
     metrics.battery_width = 46.0f;
     metrics.battery_transparent_width = 40.0f;

@@ -72,6 +72,7 @@ struct reach_dock
     uint32_t hover_owner_key;
     double hover_deadline;
     int32_t hover_warm;
+    int32_t hover_yielding;
     reach_dock_model metrics;
     reach_motion size_scale;
     int32_t size_configured;
@@ -524,6 +525,7 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;
         dock->hover_warm = 0;
+        dock->hover_yielding = 0;
         reach_reorder_drag_reset(&dock->state.drag.item);
         dock->state.drag.target_index = REACH_MAX_DOCK_ITEMS;
         dock->state.drag.preview_active = 0;
@@ -745,29 +747,38 @@ static void reach_dock_notify_item_hovered(reach_dock *dock, size_t item_index)
     dock->routes.item_hovered(dock->routes.user, &dock->hover_request);
 }
 
-static int32_t reach_dock_item_has_windows(reach_dock *dock, size_t item_index)
-{
-    return reach_dock_build_menu_request(dock, item_index, 0.0f, 0.0f, &dock->hover_request) &&
-           dock->hover_request.window_count > 0;
-}
-
 static void reach_dock_hover_item(reach_dock *dock, size_t item_index)
 {
     dock->state.hovered_item = item_index;
     dock->hover_deadline = 0.0;
-    if (item_index == REACH_MAX_DOCK_ITEMS ||
-        (dock->hover_warm && !reach_dock_item_has_windows(dock, item_index)))
+    dock->hover_yielding = 0;
+    if (item_index == REACH_MAX_DOCK_ITEMS)
     {
         reach_dock_notify_item_hovered(dock, item_index);
         return;
     }
-    dock->hover_deadline =
-        reach_motion_now_seconds() + reach_dock_metrics_values.hover_reveal_delay_seconds;
+    const double takeover = dock->routes.hover_takeover_seconds != nullptr
+                                ? dock->routes.hover_takeover_seconds(dock->routes.user)
+                                : 0.0;
+    const double now = reach_motion_now_seconds();
+    if (takeover > now)
+    {
+        dock->hover_deadline = takeover;
+        dock->hover_yielding = 1;
+        return;
+    }
+    if (takeover > 0.0 || dock->hover_warm)
+    {
+        reach_dock_notify_item_hovered(dock, item_index);
+        return;
+    }
+    dock->hover_deadline = now + reach_dock_metrics_values.hover_reveal_delay_seconds;
 }
 
 static void reach_dock_end_hover(reach_dock *dock)
 {
     dock->hover_warm = 0;
+    dock->hover_yielding = 0;
     if (dock->state.hovered_item != REACH_MAX_DOCK_ITEMS)
     {
         reach_dock_hover_item(dock, REACH_MAX_DOCK_ITEMS);
@@ -782,8 +793,16 @@ static void reach_dock_reveal_due_hover(reach_dock *dock, double now_seconds)
         return;
     }
     dock->hover_deadline = 0.0;
-    if (!reach_draggable_tracking(&dock->state.drag.item.gesture) &&
-        dock->state.hovered_item != REACH_MAX_DOCK_ITEMS)
+    if (reach_draggable_tracking(&dock->state.drag.item.gesture) ||
+        dock->state.hovered_item == REACH_MAX_DOCK_ITEMS)
+    {
+        return;
+    }
+    if (dock->hover_yielding)
+    {
+        reach_dock_hover_item(dock, dock->state.hovered_item);
+    }
+    else
     {
         reach_dock_notify_item_hovered(dock, dock->state.hovered_item);
     }
@@ -1126,7 +1145,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
                         (hit.type == REACH_DOCK_HIT_ITEM && hit.index < state->model.item_count)
                     ? hit.index
                     : REACH_MAX_DOCK_ITEMS;
-            if (hovered_item != state->hovered_item)
+            if (hovered_item != state->hovered_item || dock->hover_yielding)
             {
                 reach_dock_hover_item(dock, hovered_item);
             }

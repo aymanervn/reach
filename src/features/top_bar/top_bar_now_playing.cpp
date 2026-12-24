@@ -31,6 +31,7 @@ struct reach_top_bar_now_playing
     reach_top_bar_now_playing_layout layout;
     uint64_t observed_generation;
     int32_t hovered;
+    double collapse_deadline;
     reach_motion marquee;
 };
 
@@ -500,6 +501,7 @@ void reach_top_bar_now_playing_reset(reach_top_bar_now_playing *now_playing)
     now_playing->layout = {};
     now_playing->observed_generation = 0;
     now_playing->hovered = 0;
+    now_playing->collapse_deadline = 0.0;
     reach_motion_set(&now_playing->marquee, 0);
 }
 
@@ -557,7 +559,28 @@ int32_t reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing *now_pla
         return 0;
     }
     now_playing->hovered = hovered;
+    now_playing->collapse_deadline =
+        hovered ? 0.0
+                : reach_motion_now_seconds() +
+                      reach_top_bar_metrics_values.now_playing_collapse_delay_seconds;
     return 1;
+}
+
+int32_t reach_top_bar_now_playing_collapse_due(reach_top_bar_now_playing *now_playing,
+                                               double now_seconds)
+{
+    if (now_playing == nullptr || now_playing->collapse_deadline <= 0.0 ||
+        now_seconds < now_playing->collapse_deadline)
+    {
+        return 0;
+    }
+    now_playing->collapse_deadline = 0.0;
+    return 1;
+}
+
+double reach_top_bar_now_playing_collapse_deadline(const reach_top_bar_now_playing *now_playing)
+{
+    return now_playing != nullptr ? now_playing->collapse_deadline : 0.0;
 }
 
 int32_t reach_top_bar_now_playing_is_hovered(const reach_top_bar_now_playing *now_playing)
@@ -578,8 +601,9 @@ float reach_top_bar_now_playing_desired_width(const reach_top_bar_now_playing *n
     {
         return 0.0f;
     }
+    const int32_t expanded = now_playing->hovered || now_playing->collapse_deadline > 0.0;
     return reach_top_bar_now_playing_model_desired_width(&now_playing->model, theme, dpi_scale,
-                                                         now_playing->hovered, text_measure);
+                                                         expanded, text_measure);
 }
 
 void reach_top_bar_now_playing_relayout(reach_top_bar_now_playing *now_playing,

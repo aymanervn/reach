@@ -1760,6 +1760,12 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
             }
         }
     }
+    if (reach_top_bar_now_playing_collapse_due(top_bar->now_playing_subfeature, now_seconds) &&
+        out != nullptr)
+    {
+        out->redraw = 1;
+        out->relayout = 1;
+    }
     int32_t width_was_active = reach_top_bar_width_animation_active(top_bar);
     int32_t scale_was_active = reach_top_bar_workspace_scale_animation_active(top_bar);
     top_bar->sampled_seconds = now_seconds;
@@ -1840,6 +1846,10 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
         int32_t static_mode = top_bar->state.mode == REACH_CONFIG_TOP_BAR_MODE_STATIC;
         out->visible_bounds = top_bar->state.layout.bounds;
         out->deadline_seconds = top_bar->state.bluetooth_absence_deadline;
+        const double collapse =
+            reach_top_bar_now_playing_collapse_deadline(top_bar->now_playing_subfeature);
+        if (collapse > 0.0 && (out->deadline_seconds <= 0.0 || collapse < out->deadline_seconds))
+            out->deadline_seconds = collapse;
         out->manage_monitor_work_area = 1;
         out->reserve_monitor_work_area = static_mode;
         out->work_area_clearance = top_bar->state.layout.app_clearance;

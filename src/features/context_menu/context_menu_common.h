@@ -110,6 +110,23 @@ typedef struct reach_context_menu_preview_origin
     float screen_x;
 } reach_context_menu_preview_origin;
 
+typedef struct reach_context_menu_aim_sample
+{
+    float x;
+    float y;
+    double seconds;
+} reach_context_menu_aim_sample;
+
+typedef struct reach_context_menu_aim
+{
+    reach_context_menu_aim_sample samples[reach_context_menu_aim_sample_count];
+    size_t sample_count;
+    reach_context_menu_aim_sample pointer;
+    float popup_distance;
+    float anchor_distance;
+    double deadline;
+} reach_context_menu_aim;
+
 struct reach_context_menu
 {
     reach_context_menu_state state;
@@ -129,6 +146,8 @@ struct reach_context_menu
     reach_menu_request request;
     uintptr_t request_windows[REACH_MENU_MAX_WINDOWS];
     float hover_margin;
+    reach_context_menu_routes routes;
+    reach_context_menu_aim aim;
     reach_window_tracking *windows;
     reach_icon_service *icons;
     reach_context_menu_preview_layout previews;

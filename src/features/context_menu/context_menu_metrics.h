@@ -25,5 +25,10 @@ static constexpr float reach_context_menu_separator_gap = 10.0f;
 static constexpr float reach_context_menu_power_width_ratio = 1.15f;
 static constexpr float reach_context_menu_power_anchor_ratio = 0.72f;
 static constexpr float reach_context_menu_item_anchor_ratio = 0.30f;
+static constexpr float reach_context_menu_aim_progress = 2.0f;
+static constexpr double reach_context_menu_aim_hold_seconds = 0.2;
+static constexpr double reach_context_menu_aim_heading_seconds = 0.08;
+static constexpr double reach_context_menu_aim_sample_seconds = 0.008;
+static constexpr size_t reach_context_menu_aim_sample_count = 12;
 
 #endif

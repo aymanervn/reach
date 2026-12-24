@@ -185,6 +185,44 @@ static void reach_host_route_dock_windows_changed(void *user, const reach_menu_r
     reach_host_watch_window_list_pointer(host, runtime);
 }
 
+static int32_t reach_host_window_list_keeps_pointer(reach_host *host, reach_context_menu *menu,
+                                                    reach_point_i32 point)
+{
+    const auto *dock = reach_host_surface_runtime(host, reach_host_find_surface<reach_dock>(host));
+    if (dock != nullptr && dock->definition->capsule_ops->pointer_sequence_active(dock->capsule))
+    {
+        return reach_context_menu_window_list_holds_pointer(menu, (float)point.x, (float)point.y);
+    }
+    return reach_context_menu_window_list_track_pointer(menu, (float)point.x, (float)point.y);
+}
+
+static double reach_host_route_dock_hover_takeover_seconds(void *user)
+{
+    auto *host = static_cast<reach_host *>(user);
+    const auto *runtime =
+        reach_host_surface_runtime(host, reach_host_find_surface<reach_window_preview>(host));
+    return runtime != nullptr ? reach_context_menu_window_list_takeover_seconds(
+                                    static_cast<const reach_context_menu *>(runtime->capsule))
+                              : 0.0;
+}
+
+static void reach_host_route_window_list_aim_expired(void *user)
+{
+    auto *host = static_cast<reach_host *>(user);
+    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
+    auto *runtime = reach_host_surface_runtime(host, menu_id);
+    reach_point_i32 pointer = {};
+    if (runtime == nullptr || (reach_host_get_pointer_position(host, &pointer) &&
+                               reach_context_menu_window_list_holds_pointer(
+                                   static_cast<const reach_context_menu *>(runtime->capsule),
+                                   (float)pointer.x, (float)pointer.y)))
+    {
+        return;
+    }
+    reach_host_close_registered_surface(host, menu_id, REACH_SURFACE_CLOSE_SUPERSEDED);
+    reach_host_watch_window_list_pointer(host, runtime);
+}
+
 static void reach_host_route_pointer_region(void *user, uint32_t region_id,
                                             const reach_point_i32 *observed)
 {
@@ -208,7 +246,7 @@ static void reach_host_route_pointer_region(void *user, uint32_t region_id,
     {
         return;
     }
-    if (reach_context_menu_window_list_holds_pointer(menu, (float)pointer.x, (float)pointer.y))
+    if (reach_host_window_list_keeps_pointer(host, menu, pointer))
     {
         return;
     }
@@ -228,7 +266,7 @@ static void reach_host_route_pointer_moved(void *user, reach_point_i32 point)
     }
     auto *menu = static_cast<reach_context_menu *>(runtime->capsule);
     if (reach_context_menu_window_list_target(menu) == REACH_CONTEXT_MENU_NO_TARGET ||
-        reach_context_menu_window_list_holds_pointer(menu, (float)point.x, (float)point.y))
+        reach_host_window_list_keeps_pointer(host, menu, point))
     {
         return;
     }
@@ -425,11 +463,23 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     dock.user = host;
     dock.item_context_menu = reach_host_route_dock_item_context_menu;
     dock.item_hovered = reach_host_route_dock_item_hovered;
+    dock.hover_takeover_seconds = reach_host_route_dock_hover_takeover_seconds;
     dock.item_windows_changed = reach_host_route_dock_windows_changed;
     dock.trigger_activated = reach_host_route_dock_trigger_activated;
     reach_dock_set_routes(
         reach_host_feature_capsule<reach_dock>(host, reach_host_find_surface<reach_dock>(host)),
         &dock);
+
+    reach_context_menu_routes window_preview = {};
+    window_preview.user = host;
+    window_preview.aim_expired = reach_host_route_window_list_aim_expired;
+    auto *preview_runtime =
+        reach_host_surface_runtime(host, reach_host_find_surface<reach_window_preview>(host));
+    if (preview_runtime != nullptr)
+    {
+        reach_context_menu_set_routes(static_cast<reach_context_menu *>(preview_runtime->capsule),
+                                      &window_preview);
+    }
 
     reach_top_bar_routes top_bar = {};
     top_bar.user = host;
@@ -488,6 +538,13 @@ void reach_host_clear_interfeature_routes(reach_host *host)
         reach_dock_set_routes(
             reach_host_feature_capsule<reach_dock>(host, reach_host_find_surface<reach_dock>(host)),
             nullptr);
+        auto *preview_runtime =
+            reach_host_surface_runtime(host, reach_host_find_surface<reach_window_preview>(host));
+        if (preview_runtime != nullptr)
+        {
+            reach_context_menu_set_routes(
+                static_cast<reach_context_menu *>(preview_runtime->capsule), nullptr);
+        }
         reach_top_bar_set_routes(reach_host_feature_capsule<reach_top_bar>(
                                      host, reach_host_find_surface<reach_top_bar>(host)),
                                  nullptr);

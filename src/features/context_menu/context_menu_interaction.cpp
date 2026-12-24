@@ -99,3 +99,113 @@ reach_context_menu_hit_result reach_context_menu_hit_test_menu_items(const reach
     }
     return hit;
 }
+
+static float reach_context_menu_rect_distance(reach_rect_f32 rect, float x, float y)
+{
+    const float outside_x = fmaxf(fmaxf(rect.x - x, x - rect.x - rect.width), 0.0f);
+    const float outside_y = fmaxf(fmaxf(rect.y - y, y - rect.y - rect.height), 0.0f);
+    return hypotf(outside_x, outside_y);
+}
+
+static void reach_context_menu_aim_record(reach_context_menu_aim *aim, float x, float y,
+                                          double now_seconds)
+{
+    aim->pointer = {x, y, now_seconds};
+    if (aim->sample_count > 0 && now_seconds - aim->samples[aim->sample_count - 1].seconds <
+                                     reach_context_menu_aim_sample_seconds)
+    {
+        return;
+    }
+    if (aim->sample_count == reach_context_menu_aim_sample_count)
+    {
+        for (size_t index = 1; index < aim->sample_count; ++index)
+        {
+            aim->samples[index - 1] = aim->samples[index];
+        }
+        --aim->sample_count;
+    }
+    aim->samples[aim->sample_count++] = aim->pointer;
+}
+
+static int32_t reach_context_menu_heads_for_window_list(const reach_context_menu *menu,
+                                                        double now_seconds)
+{
+    const reach_context_menu_aim *aim = &menu->aim;
+    size_t first = 0;
+    while (first < aim->sample_count &&
+           now_seconds - aim->samples[first].seconds > reach_context_menu_aim_heading_seconds)
+    {
+        ++first;
+    }
+    if (menu->state.item_count == 0 || first == aim->sample_count)
+    {
+        return 0;
+    }
+    const reach_rect_f32 popup = menu->previews.envelope;
+    const int32_t drops_down = menu->state.drop_direction == REACH_POPUP_DROP_DOWN;
+    const float approach = drops_down ? aim->pointer.y - aim->samples[first].y
+                                      : aim->samples[first].y - aim->pointer.y;
+    if (approach < reach_context_menu_aim_progress * menu->state.dpi_scale)
+    {
+        return 0;
+    }
+    const float remaining =
+        drops_down ? popup.y - aim->pointer.y : aim->pointer.y - popup.y - popup.height;
+    const float arrival_x = aim->pointer.x + (aim->pointer.x - aim->samples[first].x) *
+                                                 fmaxf(remaining, 0.0f) / approach;
+    return arrival_x >= popup.x - menu->hover_margin &&
+           arrival_x <= popup.x + popup.width + menu->hover_margin;
+}
+
+int32_t reach_context_menu_window_list_track_pointer(reach_context_menu *menu, float screen_x,
+                                                     float screen_y)
+{
+    if (menu == nullptr || !menu->state.open || !menu->state.window_list_open)
+    {
+        return 0;
+    }
+    reach_context_menu_aim *aim = &menu->aim;
+    const double now = reach_motion_now_seconds();
+    reach_context_menu_aim_record(aim, screen_x, screen_y, now);
+    if (reach_context_menu_window_list_holds_pointer(menu, screen_x, screen_y))
+    {
+        aim->deadline = 0.0;
+        return 1;
+    }
+    if (menu->state.item_count == 0)
+    {
+        aim->deadline = 0.0;
+        return 0;
+    }
+    const float popup_distance =
+        reach_context_menu_rect_distance(menu->previews.envelope, screen_x, screen_y);
+    const float anchor_distance =
+        reach_context_menu_rect_distance(menu->request.anchor_button, screen_x, screen_y);
+    const float progress = reach_context_menu_aim_progress * menu->state.dpi_scale;
+    if (aim->deadline <= 0.0)
+    {
+        aim->popup_distance = popup_distance;
+        aim->anchor_distance = anchor_distance;
+        aim->deadline = now + reach_context_menu_aim_hold_seconds;
+    }
+    else if (popup_distance <= aim->popup_distance - progress ||
+             anchor_distance <= aim->anchor_distance - progress)
+    {
+        aim->popup_distance = fminf(aim->popup_distance, popup_distance);
+        aim->anchor_distance = fminf(aim->anchor_distance, anchor_distance);
+        aim->deadline = now + reach_context_menu_aim_hold_seconds;
+    }
+    return 1;
+}
+
+double reach_context_menu_window_list_takeover_seconds(const reach_context_menu *menu)
+{
+    if (menu == nullptr || !menu->state.open || !menu->state.window_list_open)
+    {
+        return 0.0;
+    }
+    const double now = reach_motion_now_seconds();
+    return reach_context_menu_heads_for_window_list(menu, now)
+               ? now + reach_context_menu_aim_heading_seconds
+               : now;
+}

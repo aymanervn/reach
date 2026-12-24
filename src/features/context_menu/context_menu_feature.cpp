@@ -199,6 +199,7 @@ void reach_context_menu_force_close(reach_context_menu *menu)
 {
     if (menu != nullptr)
     {
+        menu->aim = {};
         reach_pressable_reset(&menu->pressable, nullptr);
         menu->pressable_identity = 0;
         menu->state.open = 0;
@@ -257,6 +258,7 @@ int32_t reach_context_menu_set_open(reach_context_menu *menu, int32_t open)
         return 0;
     }
     menu->state.open = 0;
+    menu->aim = {};
     if (menu->state.window_list_open)
     {
         (void)reach_context_menu_state_ptr(menu);
@@ -276,6 +278,7 @@ void reach_context_menu_reset(reach_context_menu *menu)
         return;
     }
     menu->state.open = 0;
+    menu->aim = {};
     reach_pressable_reset(&menu->pressable, nullptr);
     menu->pressable_identity = 0;
     menu->state.power_open = 0;
@@ -1099,6 +1102,14 @@ static void reach_context_menu_capsule_tick(void *capsule, double delta_seconds,
     {
         return;
     }
+    if (menu->aim.deadline > 0.0 && reach_motion_now_seconds() >= menu->aim.deadline)
+    {
+        menu->aim.deadline = 0.0;
+        if (menu->routes.aim_expired != nullptr)
+        {
+            menu->routes.aim_expired(menu->routes.user);
+        }
+    }
     if (menu->layout_cleanup_pending && !reach_motion_active(&menu->reflow))
     {
         reach_context_menu_stop_preview_reflow(menu);
@@ -1159,6 +1170,9 @@ static void reach_context_menu_capsule_surface_geometry(const void *capsule,
         if (menu->layout_cleanup_pending)
             out->deadline_seconds =
                 fmax(out->deadline_seconds, reach_motion_deadline(&menu->reflow));
+        if (menu->aim.deadline > 0.0 &&
+            (out->deadline_seconds <= 0.0 || menu->aim.deadline < out->deadline_seconds))
+            out->deadline_seconds = menu->aim.deadline;
     }
 }
 
@@ -1206,4 +1220,13 @@ reach_result reach_context_menu_create(reach_context_menu **out_menu)
 void reach_context_menu_destroy(reach_context_menu *menu)
 {
     delete menu;
+}
+
+void reach_context_menu_set_routes(reach_context_menu *menu,
+                                   const reach_context_menu_routes *routes)
+{
+    if (menu != nullptr)
+    {
+        menu->routes = routes != nullptr ? *routes : reach_context_menu_routes{};
+    }
 }

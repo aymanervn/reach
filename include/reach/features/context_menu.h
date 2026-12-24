@@ -52,10 +52,19 @@ extern "C"
     typedef struct reach_context_menu reach_context_menu;
     typedef struct reach_window_preview reach_window_preview;
 
+    typedef struct reach_context_menu_routes
+    {
+        void *user;
+        void (*aim_expired)(void *user);
+    } reach_context_menu_routes;
+
     reach_result reach_context_menu_create(reach_context_menu **out_menu);
     void reach_context_menu_destroy(reach_context_menu *menu);
 
     const reach_feature_capsule_ops *reach_context_menu_capsule_ops(void);
+
+    void reach_context_menu_set_routes(reach_context_menu *menu,
+                                       const reach_context_menu_routes *routes);
 
     void reach_context_menu_attach_services(reach_context_menu *menu,
                                             reach_window_tracking *windows,
@@ -113,6 +122,10 @@ extern "C"
                                                          float screen_x, float screen_y);
     int32_t reach_context_menu_window_list_hold_shape(const reach_context_menu *menu,
                                                       reach_rect_union *out_shape);
+
+    int32_t reach_context_menu_window_list_track_pointer(reach_context_menu *menu, float screen_x,
+                                                         float screen_y);
+    double reach_context_menu_window_list_takeover_seconds(const reach_context_menu *menu);
 
     size_t reach_context_menu_window_list_remove(reach_context_menu *menu, uintptr_t window);
 

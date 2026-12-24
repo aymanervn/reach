@@ -546,6 +546,7 @@ void reach_context_menu_open_window_list(reach_context_menu *menu, size_t target
     {
         return;
     }
+    menu->aim = {};
     menu->state.power_open = 0;
     menu->state.window_list_open = 1;
     menu->state.target_index = target_index;

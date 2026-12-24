@@ -773,8 +773,14 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
     crossing.y = above.y;
     observed_pointer = inside;
     (void)reach_host_handle_event(host, &crossing);
+    expect_true(reach_context_menu_window_list_is_open(menu),
+                "a crossing observed outside holds the list for a moment");
+    observed_pointer = above;
+    reach_test_motion_clock_advance(0.25);
+    reach_feature_tick_result tick = {};
+    reach_context_menu_capsule_ops()->tick(menu, 0.25, &tick);
     expect_true(!reach_context_menu_window_list_is_open(menu),
-                "a crossing observed outside closes the list even when the cursor read lags");
+                "a crossing observed outside closes the list even when the cursor read lagged");
 
     reach_host_clear_interfeature_routes(host);
     host->feature_runtimes[context_menu_id].capsule = nullptr;

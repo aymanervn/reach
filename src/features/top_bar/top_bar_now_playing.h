@@ -95,6 +95,9 @@ void reach_top_bar_now_playing_sync(reach_top_bar_now_playing *now_playing,
                                     reach_top_bar_now_playing_update_result *out);
 int32_t reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing *now_playing,
                                               int32_t hovered);
+int32_t reach_top_bar_now_playing_collapse_due(reach_top_bar_now_playing *now_playing,
+                                               double now_seconds);
+double reach_top_bar_now_playing_collapse_deadline(const reach_top_bar_now_playing *now_playing);
 int32_t reach_top_bar_now_playing_is_hovered(const reach_top_bar_now_playing *now_playing);
 int32_t reach_top_bar_now_playing_is_playing(const reach_top_bar_now_playing *now_playing);
 float reach_top_bar_now_playing_desired_width(const reach_top_bar_now_playing *now_playing,

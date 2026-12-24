@@ -138,6 +138,7 @@ extern "C"
         void (*item_context_menu)(void *user, const reach_menu_request *request);
 
         void (*item_hovered)(void *user, const reach_menu_request *request);
+        double (*hover_takeover_seconds)(void *user);
         void (*trigger_activated)(void *user, size_t trigger);
         void (*item_windows_changed)(void *user, const reach_menu_request *request);
     } reach_dock_routes;
