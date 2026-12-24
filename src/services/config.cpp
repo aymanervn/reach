@@ -63,6 +63,7 @@ struct reach_config_operation
     reach_config_display_settings display;
     int32_t glass_intensity;
     int32_t night_light;
+    int32_t night_light_kelvin;
     reach_config_top_bar_settings top_bar;
     int32_t dock_size;
     int32_t dock_auto_hide;
@@ -166,8 +167,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         snapshot->glass.intensity = operation->glass_intensity;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT:
-        *out_changed = snapshot->night_light != operation->night_light;
+        *out_changed = snapshot->night_light != operation->night_light ||
+                       snapshot->night_light_kelvin != operation->night_light_kelvin;
         snapshot->night_light = operation->night_light;
+        snapshot->night_light_kelvin = operation->night_light_kelvin;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_TOP_BAR:
     {
@@ -797,12 +800,19 @@ reach_result reach_config_service_set_glass_intensity(reach_config_service *serv
     return reach_config_service_commit(service, &operation);
 }
 
-reach_result reach_config_service_set_night_light(reach_config_service *service, int32_t enabled)
+reach_result reach_config_service_set_night_light(reach_config_service *service, int32_t enabled,
+                                                  int32_t kelvin)
 {
     REACH_ASSERT_UI_THREAD();
+    if (kelvin < REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN ||
+        kelvin > REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT;
     operation.night_light = enabled ? 1 : 0;
+    operation.night_light_kelvin = kelvin;
     return reach_config_service_commit(service, &operation);
 }
 

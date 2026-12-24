@@ -64,6 +64,7 @@ extern "C"
         int32_t light_theme;
         int32_t night_light;
         int32_t night_light_available;
+        int32_t night_light_kelvin;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;
@@ -118,6 +119,7 @@ extern "C"
         reach_rect_f32 sound_page_button;
         reach_quick_settings_level_pill_layout overview_brightness;
         reach_quick_settings_toggle_layout toggles[REACH_QUICK_SETTINGS_TOGGLE_COUNT];
+        reach_quick_settings_level_pill_layout overview_warmth;
 
         reach_quick_settings_level_pill_layout sound_volume;
 
@@ -309,7 +311,8 @@ extern "C"
                                                   int32_t bluetooth_valid, uint32_t change_flags,
                                                   reach_quick_settings_system_apply_result *out);
     int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
-                                              int32_t light_theme, int32_t night_light);
+                                              int32_t light_theme, int32_t night_light,
+                                              int32_t night_light_kelvin);
     int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
                                              reach_quick_settings_page page);
     void reach_quick_settings_refresh_audio(reach_quick_settings *quick_settings);

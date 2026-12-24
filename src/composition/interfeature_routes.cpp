@@ -169,9 +169,9 @@ static void reach_host_route_quick_settings_light_theme(void *user, int32_t ligh
     reach_host_set_light_theme(static_cast<reach_host *>(user), light_theme);
 }
 
-static void reach_host_route_quick_settings_night_light(void *user, int32_t enabled)
+static void reach_host_route_quick_settings_night_light(void *user, int32_t enabled, int32_t kelvin)
 {
-    reach_host_set_night_light(static_cast<reach_host *>(user), enabled);
+    reach_host_set_night_light(static_cast<reach_host *>(user), enabled, kelvin);
 }
 
 static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_request *request)

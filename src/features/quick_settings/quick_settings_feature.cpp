@@ -1,3 +1,4 @@
+#include "reach/core/config.h"
 #include "reach/features/common/ui_controls.h"
 #include "quick_settings_internal.h"
 #include "reach/features/common/popup.h"
@@ -66,6 +67,21 @@ reach_quick_settings_visible_output_device_count(const reach_quick_settings_mode
                : REACH_AUDIO_VOLUME_MAX_OUTPUT_DEVICES;
 }
 
+float reach_quick_settings_warmth_level(int32_t kelvin)
+{
+    return reach_clamp01(
+        (float)(REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX - kelvin) /
+        (float)(REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX - REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN));
+}
+
+static int32_t reach_quick_settings_warmth_kelvin(float level)
+{
+    return REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX -
+           (int32_t)(reach_clamp01(level) * (float)(REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX -
+                                                    REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN) +
+                     0.5f);
+}
+
 void reach_quick_settings_model_init(reach_quick_settings_model *model)
 {
     if (model == nullptr)
@@ -103,6 +119,7 @@ void reach_quick_settings_model_init(reach_quick_settings_model *model)
     model->light_theme = 0;
     model->night_light = 0;
     model->night_light_available = 1;
+    model->night_light_kelvin = REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT;
     model->display_name[0] = 0;
     model->picture_image_id = 0;
     model->uptime_minutes = -1;
@@ -277,7 +294,10 @@ static float reach_quick_settings_overview_height(const reach_quick_settings_mod
     float brightness = model != nullptr && model->brightness.available
                            ? metrics->overview_row_gap + metrics->overview_pill_height
                            : 0.0f;
-    return metrics->content_padding * 2.0f + metrics->overview_pill_height + brightness +
+    float warmth = model != nullptr && model->night_light
+                       ? metrics->toggle_gap + metrics->overview_pill_height
+                       : 0.0f;
+    return metrics->content_padding * 2.0f + metrics->overview_pill_height + brightness + warmth +
            metrics->toggle_grid_gap +
            reach_quick_settings_stacked_rows_height((REACH_QUICK_SETTINGS_TOGGLE_COUNT + 1) / 2,
                                                     metrics->toggle_height, metrics->toggle_gap);
@@ -562,17 +582,28 @@ static void reach_quick_settings_place_overview(reach_quick_settings_layout *lay
     reach_rect_f32 grid = reach_quick_settings_content_line(
         page_bounds, next_y + metrics->toggle_grid_gap, metrics->toggle_height, metrics);
     float toggle_width = reach_quick_settings_clamp_min0((grid.width - metrics->toggle_gap) * 0.5f);
+    const size_t warmth_line = REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT / 2;
+    float warmth_span = 0.0f;
+    if (model != nullptr && model->night_light)
+    {
+        float warmth_y =
+            grid.y + (float)(warmth_line + 1) * (metrics->toggle_height + metrics->toggle_gap);
+        layout->overview_warmth = reach_quick_settings_level_pill_at(
+            reach_quick_settings_content_line(page_bounds, warmth_y, pill, metrics), 1, metrics);
+        warmth_span = pill + metrics->toggle_gap;
+    }
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
         float column = (float)(index % 2);
         float line = (float)(index / 2);
+        float shift = index / 2 > warmth_line ? warmth_span : 0.0f;
         int32_t alone = index % 2 == 0 && index + 1 == REACH_QUICK_SETTINGS_TOGGLE_COUNT;
         reach_quick_settings_place_toggle(
             &layout->toggles[index],
-            reach_quick_settings_rect(grid.x + column * (toggle_width + metrics->toggle_gap),
-                                      grid.y +
-                                          line * (metrics->toggle_height + metrics->toggle_gap),
-                                      alone ? grid.width : toggle_width, metrics->toggle_height),
+            reach_quick_settings_rect(
+                grid.x + column * (toggle_width + metrics->toggle_gap),
+                grid.y + line * (metrics->toggle_height + metrics->toggle_gap) + shift,
+                alone ? grid.width : toggle_width, metrics->toggle_height),
             metrics);
     }
 }
@@ -1671,6 +1702,23 @@ int32_t reach_quick_settings_is_open(const reach_quick_settings *quick_settings)
            reach_quick_settings_state_ptr(const_cast<reach_quick_settings *>(quick_settings))->open;
 }
 
+static int32_t reach_quick_settings_warmth_dragging(const reach_quick_settings *quick_settings)
+{
+    return quick_settings->state.drag.active &&
+           quick_settings->state.drag.type == REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER;
+}
+
+static void reach_quick_settings_save_warmth(reach_quick_settings *quick_settings)
+{
+    const reach_quick_settings_state &state = quick_settings->state;
+    if (reach_quick_settings_warmth_dragging(quick_settings) &&
+        quick_settings->routes.set_night_light != nullptr)
+    {
+        quick_settings->routes.set_night_light(quick_settings->routes.user, state.model.night_light,
+                                               state.model.night_light_kelvin);
+    }
+}
+
 int32_t reach_quick_settings_set_open(reach_quick_settings *quick_settings, int32_t open)
 {
     if (quick_settings == nullptr)
@@ -1693,6 +1741,7 @@ int32_t reach_quick_settings_set_open(reach_quick_settings *quick_settings, int3
     quick_settings->bluetooth_selected_id[0] = 0;
     if (!next_open)
         reach_quick_settings_set_bluetooth_scan(quick_settings, 0);
+    reach_quick_settings_save_warmth(quick_settings);
     state->drag.active = 0;
     state->drag.type = REACH_QUICK_SETTINGS_HIT_NONE;
     state->drag.level_valid = 0;
@@ -1734,6 +1783,7 @@ void reach_quick_settings_force_close(reach_quick_settings *quick_settings)
     quick_settings->relayout_animate_pending = 0;
     quick_settings->pending_motion_seconds = 0;
 
+    reach_quick_settings_save_warmth(quick_settings);
     state->drag.active = 0;
     state->drag.type = REACH_QUICK_SETTINGS_HIT_NONE;
     reach_quick_settings_reset_pressable(quick_settings);
@@ -1746,11 +1796,14 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
         return;
     }
     reach_quick_settings_state *state = reach_quick_settings_state_mut(quick_settings);
+    reach_quick_settings_save_warmth(quick_settings);
     const int32_t night_light = state->model.night_light;
     const int32_t night_light_available = state->model.night_light_available;
+    const int32_t night_light_kelvin = state->model.night_light_kelvin;
     reach_quick_settings_model_init(&state->model);
     state->model.night_light = night_light;
     state->model.night_light_available = night_light_available;
+    state->model.night_light_kelvin = night_light_kelvin;
     reach_motion_set(&quick_settings->height, 0);
     reach_motion_set(&quick_settings->layout_progress, 1);
     reach_motion_set(&quick_settings->scroll_maximum, 0);
@@ -2324,6 +2377,15 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
         out->redraw = 1;
         break;
 
+    case REACH_QUICK_SETTINGS_ACTION_SET_WARMTH:
+    {
+        const int32_t kelvin = reach_quick_settings_warmth_kelvin(action->volume_level);
+        quick_settings->state.model.night_light_kelvin = kelvin;
+        reach_night_light_service_set_temperature(quick_settings->night_light, kelvin);
+        out->redraw = 1;
+        break;
+    }
+
     case REACH_QUICK_SETTINGS_ACTION_SELECT_PAGE:
         if (reach_quick_settings_select_page(quick_settings,
                                              (reach_quick_settings_page)action->item_index))
@@ -2407,8 +2469,11 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
             int32_t enabled = quick_settings->state.model.night_light ? 0 : 1;
             quick_settings->state.model.night_light = enabled;
             reach_quick_settings_sync_tile_states(quick_settings, 1);
-            quick_settings->routes.set_night_light(quick_settings->routes.user, enabled);
+            quick_settings->routes.set_night_light(quick_settings->routes.user, enabled,
+                                                   quick_settings->state.model.night_light_kelvin);
+            quick_settings->relayout_animate_pending = 1;
             out->redraw = 1;
+            out->relayout = 1;
         }
         break;
 
@@ -2622,6 +2687,7 @@ static void reach_quick_settings_capsule_handle_pointer(void *capsule,
          event->kind == REACH_POINTER_EVENT_CANCEL) &&
         reach_quick_settings_drag_active(quick_settings))
     {
+        reach_quick_settings_save_warmth(quick_settings);
         reach_quick_settings_end_drag(quick_settings);
         out->handled = 1;
         out->capture = -1;
@@ -2740,7 +2806,7 @@ void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
 }
 
 int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, int32_t light_theme,
-                                          int32_t night_light)
+                                          int32_t night_light, int32_t night_light_kelvin)
 {
     if (quick_settings == nullptr)
     {
@@ -2750,10 +2816,19 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, 
     reach_quick_settings_model *model = &quick_settings->state.model;
     int32_t next_light_theme = light_theme ? 1 : 0;
     int32_t next_night_light = night_light ? 1 : 0;
-    if (model->light_theme != next_light_theme || model->night_light != next_night_light)
+    int32_t next_kelvin = reach_quick_settings_warmth_dragging(quick_settings)
+                              ? model->night_light_kelvin
+                              : night_light_kelvin;
+    if (model->light_theme != next_light_theme || model->night_light != next_night_light ||
+        model->night_light_kelvin != next_kelvin)
     {
+        if (model->night_light != next_night_light && quick_settings->state.open)
+        {
+            quick_settings->relayout_animate_pending = 1;
+        }
         model->light_theme = next_light_theme;
         model->night_light = next_night_light;
+        model->night_light_kelvin = next_kelvin;
         reach_quick_settings_sync_tile_states(quick_settings,
                                               reach_quick_settings_tiles_animate(quick_settings));
         changed = 1;

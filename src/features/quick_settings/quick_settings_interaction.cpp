@@ -62,6 +62,12 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
     {
         return result;
     }
+    if (model->night_light &&
+        reach_quick_settings_hit_pill(&layout->overview_warmth, x, y,
+                                      REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER, 0, 0, &result))
+    {
+        return result;
+    }
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
         if (!reach_rect_contains_inclusive(layout->toggles[index].bounds, x, y))
@@ -291,6 +297,9 @@ reach_quick_settings_action reach_quick_settings_action_for_hit(reach_quick_sett
     case REACH_QUICK_SETTINGS_HIT_BRIGHTNESS_SLIDER:
         action.type = REACH_QUICK_SETTINGS_ACTION_SET_BRIGHTNESS;
         break;
+    case REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER:
+        action.type = REACH_QUICK_SETTINGS_ACTION_SET_WARMTH;
+        break;
     case REACH_QUICK_SETTINGS_HIT_INPUT_SLIDER:
         action.type = REACH_QUICK_SETTINGS_ACTION_SET_INPUT_VOLUME;
         break;
@@ -367,6 +376,7 @@ static int32_t reach_quick_settings_hit_is_slider(reach_quick_settings_hit_type 
            type == REACH_QUICK_SETTINGS_HIT_OVERVIEW_VOLUME_SLIDER ||
            type == REACH_QUICK_SETTINGS_HIT_SESSION_SLIDER ||
            type == REACH_QUICK_SETTINGS_HIT_BRIGHTNESS_SLIDER ||
+           type == REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER ||
            type == REACH_QUICK_SETTINGS_HIT_INPUT_SLIDER;
 }
 
@@ -500,6 +510,10 @@ reach_quick_settings_action reach_quick_settings_drag_move(reach_quick_settings 
     case REACH_QUICK_SETTINGS_HIT_BRIGHTNESS_SLIDER:
         track = layout.overview_brightness.bounds;
         action.type = REACH_QUICK_SETTINGS_ACTION_SET_BRIGHTNESS;
+        break;
+    case REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER:
+        track = layout.overview_warmth.bounds;
+        action.type = REACH_QUICK_SETTINGS_ACTION_SET_WARMTH;
         break;
     case REACH_QUICK_SETTINGS_HIT_OVERVIEW_VOLUME_SLIDER:
         track = layout.overview_volume.bounds;
