@@ -54,9 +54,8 @@ Open items only.
 
 ## Architecture debt (cleanup phase)
 
-- `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography`, `ui_layout`, `ui_state` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
+- `core` holds presentation code beside neutral data: `scrollbar`, `theme`, `typography` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
 - Workspaces and window parking have no rules in `features.md`, and its touchpad section still says any contact beyond three abandons the gesture, while four fingers now switch workspaces (`touchpad_swipe.cpp`).
-- Dock and Launcher internals live in `core`.
 - Idle Watch rechecks every 30 s, but only while a due timer waits for an app that keeps the PC awake (`REACH_IDLE_WATCH_RECHECK_MILLISECONDS` in `idle_watch.cpp`): Windows has no known event for that, so it needs the maintainer's approval as a polling exception.
 - On the UI thread: power commands and the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
