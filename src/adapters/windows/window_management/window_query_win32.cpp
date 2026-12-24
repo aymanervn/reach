@@ -42,6 +42,13 @@ int32_t reach_window_identity_is_explorer_dialog(const uint16_t *process_path,
     return explorer && dialog_class;
 }
 
+int32_t reach_window_explorer_dialog_in_switcher(HWND owner, const uint16_t *title,
+                                                 LONG_PTR ex_style)
+{
+    return owner == nullptr && title != nullptr && title[0] != 0 &&
+           (ex_style & WS_EX_TOOLWINDOW) == 0;
+}
+
 int32_t reach_window_is_store_frame(HWND hwnd)
 {
     wchar_t class_name[64] = {};

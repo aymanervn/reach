@@ -23,6 +23,8 @@ int32_t reach_window_query_process_image_path(DWORD process_id, uint16_t *out_pa
 int32_t reach_window_identity_is_system_prompt(const uint16_t *class_name);
 int32_t reach_window_identity_is_explorer_dialog(const uint16_t *process_path,
                                                  const uint16_t *class_name);
+int32_t reach_window_explorer_dialog_in_switcher(HWND owner, const uint16_t *title,
+                                                 LONG_PTR ex_style);
 int32_t reach_window_is_explorer_dialog(HWND hwnd);
 int32_t reach_window_is_store_frame(HWND hwnd);
 int32_t reach_window_is_snapped(HWND hwnd);

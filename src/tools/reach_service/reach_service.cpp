@@ -549,12 +549,16 @@ static void reach_helper_classify_window(reach_service_window_snapshot *snapshot
         return;
     }
 
-    if (snapshot->visible && !snapshot->iconic && GetAncestor(hwnd, GA_ROOT) == hwnd &&
+    if (snapshot->visible && GetAncestor(hwnd, GA_ROOT) == hwnd &&
         reach_window_identity_is_explorer_dialog(
             reinterpret_cast<const uint16_t *>(snapshot->process_path),
             reinterpret_cast<const uint16_t *>(snapshot->class_name)))
     {
         snapshot->kind = REACH_SERVICE_WINDOW_DIALOG;
+        snapshot->include_in_switcher = reach_window_explorer_dialog_in_switcher(
+            reinterpret_cast<HWND>(static_cast<uintptr_t>(snapshot->owner_window)),
+            reinterpret_cast<const uint16_t *>(snapshot->title),
+            GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
         reach_helper_copy_wide(snapshot->classification_reason, 160, L"explorer dialog");
         return;
     }
