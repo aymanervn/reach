@@ -171,7 +171,9 @@ static reach_result reach_host_finish_update(reach_host *host)
 {
     const int32_t restack = host->dirty.z_order;
     reach_host_apply_layout(host);
+    reach_host_sync_input_areas(host);
     reach_host_stack_surfaces_among_apps(host, restack);
+    reach_host_show_input_areas(host);
 
     host->dirty.layout = 0;
     host->dirty.render = 0;

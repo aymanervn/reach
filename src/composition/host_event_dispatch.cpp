@@ -63,7 +63,7 @@ int32_t reach_host_has_pending_events(const reach_host *host)
             return 1;
         }
     }
-    return 0;
+    return reach_host_input_areas_have_pending_events(host);
 }
 
 reach_result reach_host_dispatch_events(reach_host *host)
@@ -83,6 +83,7 @@ reach_result reach_host_dispatch_events(reach_host *host)
     {
         reach_host_dispatch_edge_reveal_events(&host->edge_reveals[index].port);
     }
+    reach_host_dispatch_input_area_events(host);
 
     host->dirty.events_dispatched_this_cycle = 1;
     return REACH_OK;

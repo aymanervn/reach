@@ -66,6 +66,8 @@ extern "C"
                                              reach_window_id owner,
                                              reach_platform_window_port *window,
                                              reach_render_backend_port *renderer);
+        reach_result (*create_input_window)(void *user, uint32_t window_flags,
+                                            reach_platform_window_port *window);
         reach_screen_hotspot_factory_port screen_hotspots;
         reach_surface_stack_port surface_stack;
         reach_desktop_host_port desktop_host;

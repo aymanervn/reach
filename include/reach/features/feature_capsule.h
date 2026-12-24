@@ -70,6 +70,7 @@ extern "C"
         reach_pointer_button button;
         reach_pointer_surface_relation surface_relation;
         int32_t owner_trigger;
+        uint64_t area;
     } reach_pointer_event;
 
     typedef struct reach_capsule_action
@@ -147,6 +148,14 @@ extern "C"
         int32_t stack_in_front;
     } reach_feature_surface_geometry;
 
+    typedef struct reach_feature_input_area
+    {
+        uint64_t id;
+        reach_rect_f32 bounds;
+        reach_window_id stack_window;
+        reach_cursor_kind cursor_kind;
+    } reach_feature_input_area;
+
     typedef struct reach_feature_capsule_ops
     {
 
@@ -186,6 +195,8 @@ extern "C"
                                           reach_feature_tick_result *out);
         size_t (*input_regions_at)(const void *capsule, double now_seconds,
                                    reach_rect_f32 *out_regions, size_t max_regions);
+        size_t (*input_areas)(const void *capsule, reach_feature_input_area *out_areas,
+                              size_t max_areas);
     } reach_feature_capsule_ops;
 
 #ifdef __cplusplus

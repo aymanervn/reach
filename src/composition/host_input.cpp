@@ -187,6 +187,7 @@ reach_host_dispatch_pointer_with_owner(reach_host *host, reach_surface_id surfac
 
     reach_pointer_event pointer = reach_host_surface_pointer_event(desc, event, kind);
     pointer.owner_trigger = owner_trigger;
+    pointer.area = reach_host_event_area_id(host, desc);
     ops->handle_pointer(desc->capsule, &pointer, &result);
     if (result.redraw && desc->surface != nullptr)
     {
@@ -202,11 +203,9 @@ reach_host_dispatch_pointer_with_owner(reach_host *host, reach_surface_id surfac
             desc->surface->dirty_flags = 1;
         }
     }
-    if (result.capture != 0 && desc->surface != nullptr &&
-        desc->surface->window.ops.set_pointer_capture != nullptr)
+    if (result.capture != 0)
     {
-        (void)desc->surface->window.ops.set_pointer_capture(desc->surface->window.window,
-                                                            result.capture > 0 ? 1 : 0);
+        reach_host_set_pointer_capture(host, desc, result.capture > 0 ? 1 : 0);
     }
     if (result.sync_pointer_subscriptions)
     {
@@ -377,7 +376,7 @@ static int32_t reach_host_surface_sequence_active(const reach_feature_runtime *d
            desc->definition->capsule_ops->pointer_sequence_active(desc->capsule);
 }
 
-static void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id)
+void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id)
 {
     if (!reach_host_surface_sequence_active(&host->feature_runtimes[id]))
     {
@@ -532,8 +531,9 @@ static reach_result reach_host_handle_secondary_pointer_up(reach_host *host,
     for (size_t index = 0; index < order_count; ++index)
     {
         const reach_feature_runtime *desc = &host->feature_runtimes[order[index]];
-        if (!reach_host_surface_presented(desc) || (reach_host_surface_source_gated(desc) &&
-                                                    !reach_host_surface_owns_pointer(desc, source)))
+        if (!reach_host_surface_takes_pointer(desc) ||
+            (reach_host_surface_source_gated(desc) &&
+             !reach_host_surface_owns_pointer(desc, source)))
         {
             continue;
         }
@@ -587,7 +587,7 @@ static reach_result reach_host_handle_pointer_up(reach_host *host, const reach_u
         const reach_feature_runtime *desc = &host->feature_runtimes[order[index]];
         if ((desc->definition->surface.pointer_flags &
              REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN) != 0 ||
-            !reach_host_surface_presented(desc))
+            !reach_host_surface_takes_pointer(desc))
         {
             continue;
         }
@@ -655,7 +655,7 @@ static reach_result reach_host_handle_pointer_down(reach_host *host, const reach
     reach_host_notify_popups_closed(host);
 
     const reach_feature_runtime *source_runtime = reach_host_event_source(host, source);
-    if (source_runtime != nullptr && !reach_host_surface_presented(source_runtime))
+    if (source_runtime != nullptr && !reach_host_surface_takes_pointer(source_runtime))
     {
         source_runtime = nullptr;
     }
@@ -742,7 +742,7 @@ static reach_result reach_host_handle_pointer_move(reach_host *host, const reach
         const reach_feature_runtime *desc = &host->feature_runtimes[order[index]];
         int32_t wants = desc->definition->capsule_ops->wants_pointer_move != nullptr &&
                         desc->definition->capsule_ops->wants_pointer_move(desc->capsule);
-        if ((desc->definition->id != source && !wants) || !reach_host_surface_presented(desc) ||
+        if ((desc->definition->id != source && !wants) || !reach_host_surface_takes_pointer(desc) ||
             (reach_host_surface_source_gated(desc) &&
              !reach_host_surface_owns_pointer(desc, source)))
         {

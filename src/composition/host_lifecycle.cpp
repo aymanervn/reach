@@ -249,6 +249,7 @@ void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     host->started_ports = {};
 
     reach_host_stop_registered_features(host);
+    reach_host_destroy_input_areas(host);
     reach_host_stop_edge_reveals(host);
     if (stop_workers)
     {
@@ -547,6 +548,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = reach_host_create_registered_surface_ports(host, owned_dependencies);
     }
     host->screen_hotspots = owned_dependencies->screen_hotspots;
+    host->input_window_factory = {owned_dependencies->surface_factory_user,
+                                  owned_dependencies->create_input_window};
     if (result == REACH_OK)
     {
         result = reach_host_create_edge_reveals(host);

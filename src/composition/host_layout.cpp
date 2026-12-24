@@ -171,8 +171,7 @@ void reach_host_apply_layout(reach_host *host)
 
 void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack)
 {
-    reach_window_placement placements[REACH_HOST_SURFACE_CAPACITY] = {};
-    size_t count = 0;
+    std::vector<reach_window_placement> placements;
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_feature_runtime *runtime = &host->feature_runtimes[index];
@@ -196,16 +195,18 @@ void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack)
         }
         runtime->stack_window = geometry.stack_window;
         runtime->stack_in_front = geometry.stack_in_front;
-        placements[count].window =
-            runtime->surface->window.ops.native_id(runtime->surface->window.window);
-        placements[count].reference = geometry.stack_window;
-        placements[count].flags = geometry.stack_in_front ? REACH_WINDOW_PLACE_STACK_FRONT
-                                                          : REACH_WINDOW_PLACE_STACK_BEHIND;
-        ++count;
+        reach_window_placement placement = {};
+        placement.window = runtime->surface->window.ops.native_id(runtime->surface->window.window);
+        placement.reference = geometry.stack_window;
+        placement.flags = geometry.stack_in_front ? REACH_WINDOW_PLACE_STACK_FRONT
+                                                  : REACH_WINDOW_PLACE_STACK_BEHIND;
+        placements.push_back(placement);
     }
-    if (count > 0)
+    reach_host_stack_input_areas(host, restack, &placements);
+    if (!placements.empty())
     {
-        (void)reach_app_control_stream_windows(host->app_control, placements, count);
+        (void)reach_app_control_stream_windows(host->app_control, placements.data(),
+                                               placements.size());
     }
 }
 

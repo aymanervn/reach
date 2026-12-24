@@ -128,6 +128,7 @@ static void reach_window_snap_glass_capsule_tick(void *capsule, double delta_sec
     }
     (void)delta_seconds;
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
+    reach_window_snap_edges_tick(snap, out);
     if (!snap->glass.open)
     {
         return;
@@ -179,6 +180,11 @@ const reach_feature_capsule_ops *reach_window_snap_glass_capsule_ops(void)
         reach_feature_capsule_ops value = {};
         value.tick = reach_window_snap_glass_capsule_tick;
         value.is_open = reach_window_snap_glass_capsule_is_open;
+        value.handle_pointer = reach_window_snap_edges_pointer;
+        value.pointer_sequence_active = reach_window_snap_edges_sequence;
+        value.pointer_capture_active = reach_window_snap_edges_captured;
+        value.handle_event = reach_window_snap_edges_event;
+        value.input_areas = reach_window_snap_edges_areas;
         value.surface_geometry = reach_window_snap_glass_capsule_geometry;
         value.presentation_visible = reach_window_snap_glass_capsule_is_open;
         return value;

@@ -349,7 +349,7 @@ static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_
         return;
     }
     const reach_feature_layout_anchor owner = {
-        reach_host_find_surface<reach_window_snap_edges>(host), 0, 0, 0};
+        reach_host_find_surface<reach_window_snap_glass>(host), 0, 0, 0};
     if (reach_host_prepare_registered_popup(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE) !=
         REACH_POPUP_ACTIVATION_PRESENT)
     {

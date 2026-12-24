@@ -19,7 +19,6 @@ extern "C"
     typedef struct reach_window_snap reach_window_snap;
     typedef struct reach_window_snap_glass reach_window_snap_glass;
     typedef struct reach_window_snap_landing reach_window_snap_landing;
-    typedef struct reach_window_snap_edges reach_window_snap_edges;
     typedef struct reach_window_snap_fill reach_window_snap_fill;
 
     typedef struct reach_window_snap_routes
@@ -59,9 +58,8 @@ extern "C"
     const reach_feature_capsule_ops *reach_window_snap_picker_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_glass_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_landing_capsule_ops(void);
-    const reach_feature_capsule_ops *reach_window_snap_edges_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_fill_capsule_ops(void);
-    const reach_ui_event_type *reach_window_snap_edges_events(size_t *out_count);
+    const reach_ui_event_type *reach_window_snap_glass_events(size_t *out_count);
     const reach_ui_event_type *reach_window_snap_landing_events(size_t *out_count);
     const reach_ui_event_type *reach_window_snap_fill_events(size_t *out_count);
 
@@ -84,10 +82,6 @@ extern "C"
     reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
                                                      const reach_window_snap_render_context *ctx,
                                                      reach_render_command_buffer *out);
-    reach_result
-    reach_window_snap_edges_append_render_commands(reach_window_snap *snap,
-                                                   const reach_window_snap_render_context *ctx,
-                                                   reach_render_command_buffer *out);
     reach_result
     reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
                                                   const reach_window_snap_render_context *ctx,

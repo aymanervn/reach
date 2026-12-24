@@ -46,8 +46,10 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #define REACH_HOST_MAX_ITEM_WINDOWS 16
 #define REACH_SURFACE_NATIVE_OVERLAY_CAPACITY (REACH_MAX_OPEN_WINDOWS + 1)
@@ -486,6 +488,24 @@ typedef struct reach_host_surface_event_binding
     reach_feature_runtime *runtime;
 } reach_host_surface_event_binding;
 
+struct reach_host_input_area
+{
+    reach_host *host;
+    reach_feature_runtime *runtime;
+    reach_feature_input_area placed;
+    reach_window_id stacked_on;
+    reach_platform_window_port window;
+    int32_t wanted;
+    int32_t visible;
+    int32_t pressed;
+};
+
+struct reach_host_input_window_factory
+{
+    void *user;
+    reach_result (*create)(void *user, uint32_t window_flags, reach_platform_window_port *window);
+};
+
 struct reach_host_started_ports
 {
     bool window_manager;
@@ -602,6 +622,17 @@ void reach_host_notify_registered_features(reach_host *host,
 reach_result reach_host_init_layout(reach_host *host);
 void reach_host_apply_layout(reach_host *host);
 void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack);
+void reach_host_sync_input_areas(reach_host *host);
+void reach_host_stack_input_areas(reach_host *host, int32_t restack,
+                                  std::vector<reach_window_placement> *placements);
+void reach_host_show_input_areas(reach_host *host);
+void reach_host_destroy_input_areas(reach_host *host);
+int32_t reach_host_input_areas_have_pending_events(const reach_host *host);
+void reach_host_dispatch_input_area_events(reach_host *host);
+uint64_t reach_host_event_area_id(const reach_host *host, const reach_feature_runtime *runtime);
+void reach_host_set_pointer_capture(reach_host *host, reach_feature_runtime *runtime,
+                                    int32_t enabled);
+int32_t reach_host_surface_takes_pointer(const reach_feature_runtime *runtime);
 void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id);
 void reach_host_hide_all_surfaces(reach_host *host);
 reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *host,
@@ -712,6 +743,12 @@ struct reach_host
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
+    reach_host_input_window_factory input_window_factory;
+    std::vector<std::unique_ptr<reach_host_input_area>> input_areas;
+    std::vector<reach_feature_input_area> wanted_input_areas;
+    reach_host_input_area *event_area;
+    reach_host_input_area *captured_area;
+    int32_t input_area_failed;
     reach_surface_stack_port surface_stack;
     reach_desktop_host_port desktop_host;
     reach_image_loader_port image_loader;
@@ -928,6 +965,7 @@ int32_t reach_host_resolve_popup_owner(const reach_feature_runtime *popup,
 
 void reach_host_request_update(reach_host *host);
 void reach_host_on_registered_surface_event(void *user, const reach_ui_event *event);
+void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id);
 
 reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id surface_id,
                                              reach_surface_runtime *surface, reach_rect_f32 bounds,

@@ -37,13 +37,17 @@ enum
     REACH_WINDOW_SNAP_EDGE_GROUP_TEXT = 90
 };
 
-static uint32_t reach_window_snap_edge_spots_with_members(const reach_window_layout_group *group,
-                                                          uint32_t spots)
+static uint32_t reach_window_snap_edge_spots_shown(const reach_window_snap *snap,
+                                                   const reach_window_layout_group *group,
+                                                   uint32_t spots)
 {
     uint32_t taken = 0;
     for (uint32_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
     {
-        taken |= (spots & (1u << spot)) != 0 && group->members[spot] != 0 ? 1u << spot : 0;
+        taken |= (spots & (1u << spot)) != 0 &&
+                         reach_window_tracking_window_shown(snap->windows, group->members[spot])
+                     ? 1u << spot
+                     : 0;
     }
     return taken;
 }
@@ -100,32 +104,32 @@ static void reach_window_snap_edge_view_refresh(reach_window_snap *snap)
         reach_window_snap_edge_mark *mark = &view->marks[view->mark_count++];
         mark->rect = reach_window_snap_rect(bounds);
         mark->limited =
-            snap->edges.dragging && ((before & bit) != 0 ? view->at_low : view->at_high);
+            snap->edges.dragged != 0 && ((before & bit) != 0 ? view->at_low : view->at_high);
     }
 }
 
-static void reach_window_snap_edge_view_show(reach_window_snap *snap, size_t index)
+static void reach_window_snap_edge_view_show(reach_window_snap *snap,
+                                             const reach_window_snap_line *line)
 {
     const double now = reach_motion_now_seconds();
     reach_window_snap_glass_state *glass = &snap->glass;
-    const reach_window_snap_edge_strip_view *strip = &snap->edges.strips[index];
     if (!glass->open)
     {
         *glass = {};
         glass->open = 1;
         glass->bounds = reach_window_snap_all_monitors(snap);
     }
-    glass->window = snap->edges.window;
+    glass->window = line->window;
     glass->in_front = 1;
     reach_window_snap_edge_view *view = &glass->edge;
-    const int32_t same = view->shown && view->group == snap->edges.group &&
-                         reach_window_snap_edge_equal(view->edge, strip->edge);
+    const int32_t same = view->shown && view->group == line->group &&
+                         reach_window_snap_edge_equal(view->edge, line->edge);
     if (!same)
     {
         *view = {};
-        view->group = snap->edges.group;
-        view->edge = strip->edge;
-        view->scale = snap->edges.scale;
+        view->group = line->group;
+        view->edge = line->edge;
+        view->scale = line->scale;
         view->shown = 1;
         reach_motion_set(&view->grow, REACH_WINDOW_SNAP_EDGE_LINE_START);
         reach_motion_set(&view->knob, 1.0f);
@@ -163,11 +167,24 @@ double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *v
     return view->shown ? 0.0 : reach_motion_deadline(&view->opacity);
 }
 
+static const reach_window_snap_line *
+reach_window_snap_edges_find_line(const reach_window_snap *snap, uint64_t id)
+{
+    for (const reach_window_snap_line &line : snap->edges.lines)
+    {
+        if (id != 0 && line.id == id)
+        {
+            return &line;
+        }
+    }
+    return nullptr;
+}
+
 static void reach_window_snap_edges_end_drag(reach_window_snap *snap, int32_t cancelled)
 {
-    if (snap->edges.dragging)
+    if (snap->edges.dragged != 0)
     {
-        snap->edges.dragging = 0;
+        snap->edges.dragged = 0;
         reach_window_layout_edge_end(snap->layout, cancelled);
         reach_window_snap_edge_view_hide(snap);
     }
@@ -175,137 +192,165 @@ static void reach_window_snap_edges_end_drag(reach_window_snap *snap, int32_t ca
 
 void reach_window_snap_edges_close(reach_window_snap *snap)
 {
-    reach_window_snap_edges_state *edges = &snap->edges;
     reach_window_snap_edges_end_drag(snap, 1);
-    const int32_t captured = edges->captured;
-    *edges = {};
-    edges->captured = captured;
-    edges->hovered = -1;
-    reach_pressable_init(&edges->pressable);
+    snap->edges.lines.clear();
 }
 
-static reach_window_id reach_window_snap_edges_find_window(const reach_window_snap *snap)
+static void reach_window_snap_edges_add_group(const reach_window_snap *snap,
+                                              const reach_window_layout_group *group,
+                                              reach_window_id front, uint32_t front_spot,
+                                              std::vector<reach_window_snap_line> *lines)
 {
+    const reach_monitor_info *monitor = reach_window_layout_monitor(snap->layout, group->monitor);
+    if (monitor == nullptr)
+    {
+        return;
+    }
+    const float scale = reach_window_snap_scale(monitor);
+    const size_t count = reach_snap_layout_edge_count(&group->layout);
+    for (size_t index = 0; index < count; ++index)
+    {
+        reach_window_snap_line line = {};
+        reach_window_layout_edge_state state = {};
+        uint32_t before = 0;
+        uint32_t after = 0;
+        if (reach_snap_layout_edge_at(&group->layout, index, &line.edge) != REACH_OK ||
+            reach_snap_layout_edge_spots(&group->layout, line.edge, &before, &after) != REACH_OK ||
+            reach_window_snap_edge_spots_shown(snap, group, before) == 0 ||
+            reach_window_snap_edge_spots_shown(snap, group, after) == 0 ||
+            reach_window_layout_edge_state_get(snap->layout, group->id, line.edge, &state) !=
+                REACH_OK)
+        {
+            continue;
+        }
+        line.id = ((uint64_t)group->id << 32) | (index + 1);
+        line.group = group->id;
+        line.vertical = state.geometry.vertical;
+        line.rect = reach_window_snap_edge_strip(&state.geometry,
+                                                 (before & (1u << front_spot)) == 0, scale);
+        line.window = front;
+        line.scale = scale;
+        lines->push_back(line);
+    }
+}
+
+static void reach_window_snap_edges_offer(const reach_window_snap *snap, reach_window_id window,
+                                          std::vector<uint32_t> *seen,
+                                          std::vector<reach_window_snap_line> *lines)
+{
+    uint32_t spot = 0;
+    const reach_window_layout_group *group =
+        window != 0 ? reach_window_layout_group_of(snap->layout, window, &spot) : nullptr;
+    if (group == nullptr || !reach_window_tracking_window_shown(snap->windows, window))
+    {
+        return;
+    }
+    for (uint32_t id : *seen)
+    {
+        if (id == group->id)
+        {
+            return;
+        }
+    }
+    seen->push_back(group->id);
+    reach_window_snap_edges_add_group(snap, group, window, spot, lines);
+}
+
+static void reach_window_snap_edges_find(const reach_window_snap *snap,
+                                         std::vector<reach_window_snap_line> *lines)
+{
+    lines->clear();
     if (snap->drag.active || snap->game_mode ||
         snap->landing.phase != REACH_WINDOW_SNAP_LANDING_CLOSED)
     {
-        return 0;
+        return;
     }
-    uint32_t spot = 0;
-    const reach_window_id candidates[] = {reach_window_tracking_foreground(snap->windows),
-                                          snap->edges_window};
-    for (reach_window_id window : candidates)
+    std::vector<uint32_t> seen;
+    reach_window_snap_edges_offer(snap, reach_window_tracking_foreground(snap->windows), &seen,
+                                  lines);
+    const uintptr_t *history = reach_window_tracking_focus_history(snap->windows);
+    const size_t history_count = reach_window_tracking_focus_history_count(snap->windows);
+    for (size_t index = 0; index < history_count; ++index)
     {
-        if (window != 0 && reach_window_tracking_window_shown(snap->windows, window) &&
-            reach_window_layout_group_of(snap->layout, window, &spot) != nullptr)
+        reach_window_snap_edges_offer(snap, history[index], &seen, lines);
+    }
+    const reach_window_snapshot *windows = reach_window_tracking_windows(snap->windows);
+    const size_t window_count = reach_window_tracking_window_count(snap->windows);
+    for (size_t index = 0; index < window_count; ++index)
+    {
+        reach_window_snap_edges_offer(snap, windows[index].id, &seen, lines);
+    }
+}
+
+static int32_t reach_window_snap_edges_changed(const reach_window_snap_edges_state *edges)
+{
+    if (edges->lines.size() != edges->found.size())
+    {
+        return 1;
+    }
+    for (size_t index = 0; index < edges->lines.size(); ++index)
+    {
+        const reach_window_snap_line &line = edges->lines[index];
+        const reach_window_snap_line &found = edges->found[index];
+        if (line.id != found.id || line.window != found.window ||
+            !reach_rect_equal(line.rect, found.rect))
         {
-            return window;
+            return 1;
         }
     }
     return 0;
 }
 
-void reach_window_snap_edges_sync(reach_window_snap *snap)
+static int32_t reach_window_snap_edges_refresh(reach_window_snap *snap)
 {
     reach_window_snap_edges_state *edges = &snap->edges;
-    uint32_t spot = 0;
-    const reach_window_id window = reach_window_snap_edges_find_window(snap);
-    const reach_window_layout_group *group =
-        window != 0 ? reach_window_layout_group_of(snap->layout, window, &spot) : nullptr;
-    const reach_monitor_info *monitor =
-        group != nullptr ? reach_window_layout_monitor(snap->layout, group->monitor) : nullptr;
-    if (monitor == nullptr || (edges->count > 0 && edges->group != group->id))
+    reach_window_snap_edges_find(snap, &edges->found);
+    if (!reach_window_snap_edges_changed(edges))
     {
-        reach_window_snap_edges_close(snap);
+        return 0;
     }
-    if (monitor == nullptr)
-    {
-        return;
-    }
-    const size_t previous = edges->count;
-    edges->group = group->id;
-    edges->window = window;
-    snap->edges_window = window;
-    edges->scale = reach_window_snap_scale(monitor);
-    edges->count = 0;
-    const size_t count = reach_snap_layout_edge_count(&group->layout);
-    for (size_t index = 0; index < count && edges->count < REACH_SNAP_LAYOUT_MAX_EDGES; ++index)
-    {
-        reach_window_snap_edge_strip_view strip = {};
-        reach_window_layout_edge_state state = {};
-        uint32_t before = 0;
-        uint32_t after = 0;
-        if (reach_snap_layout_edge_at(&group->layout, index, &strip.edge) != REACH_OK ||
-            reach_snap_layout_edge_spots(&group->layout, strip.edge, &before, &after) != REACH_OK ||
-            reach_window_snap_edge_spots_with_members(group, before) == 0 ||
-            reach_window_snap_edge_spots_with_members(group, after) == 0 ||
-            reach_window_layout_edge_state_get(snap->layout, group->id, strip.edge, &state) !=
-                REACH_OK)
-        {
-            continue;
-        }
-        strip.vertical = state.geometry.vertical;
-        strip.rect = reach_window_snap_edge_strip(&state.geometry, (after & (1u << spot)) != 0,
-                                                  edges->scale);
-        const reach_rect_f32 bounds = edges->bounds;
-        if (edges->count == 0)
-        {
-            edges->bounds = strip.rect;
-        }
-        else
-        {
-            const float right = fmaxf(bounds.x + bounds.width, strip.rect.x + strip.rect.width);
-            const float bottom = fmaxf(bounds.y + bounds.height, strip.rect.y + strip.rect.height);
-            edges->bounds.x = fminf(bounds.x, strip.rect.x);
-            edges->bounds.y = fminf(bounds.y, strip.rect.y);
-            edges->bounds.width = right - edges->bounds.x;
-            edges->bounds.height = bottom - edges->bounds.y;
-        }
-        edges->strips[edges->count++] = strip;
-    }
-    if (previous != edges->count && edges->hovered >= 0)
+    edges->lines.swap(edges->found);
+    if (edges->dragged != 0 && reach_window_snap_edges_find_line(snap, edges->dragged) == nullptr)
     {
         reach_window_snap_edges_end_drag(snap, 1);
-        edges->hovered = -1;
     }
-    if (snap->glass.edge.shown)
+    return 1;
+}
+
+void reach_window_snap_edges_sync(reach_window_snap *snap)
+{
+    (void)reach_window_snap_edges_refresh(snap);
+    const reach_window_snap_line *dragged =
+        reach_window_snap_edges_find_line(snap, snap->edges.dragged);
+    if (dragged != nullptr)
     {
-        snap->glass.window = window;
+        snap->glass.window = dragged->window;
         reach_window_snap_edge_view_refresh(snap);
     }
 }
 
-static int32_t reach_window_snap_edges_hit(const reach_window_snap_edges_state *edges, float x,
-                                           float y)
-{
-    for (size_t index = 0; index < edges->count; ++index)
-    {
-        if (reach_rect_contains(edges->strips[index].rect, x, y))
-        {
-            return (int32_t)index;
-        }
-    }
-    return -1;
-}
-
-static int32_t reach_window_snap_edge_along(const reach_window_snap_edge_strip_view *strip,
+static int32_t reach_window_snap_edge_along(const reach_window_snap_line *line,
                                             const reach_pointer_event *event)
 {
-    return strip->vertical ? event->x : event->y;
+    return line->vertical ? event->x : event->y;
 }
 
 static void reach_window_snap_edges_drag_to(reach_window_snap *snap,
                                             const reach_pointer_event *event)
 {
-    reach_window_snap_edges_state *edges = &snap->edges;
-    const reach_window_snap_edge_strip_view *strip = &edges->strips[edges->hovered];
+    const reach_window_snap_edges_state *edges = &snap->edges;
+    const reach_window_snap_line *line = reach_window_snap_edges_find_line(snap, edges->dragged);
+    if (line == nullptr)
+    {
+        return;
+    }
     const reach_window_layout_edge_state *state = &snap->glass.edge.state;
-    int32_t position = reach_window_snap_edge_along(strip, event) - edges->grab;
+    int32_t position = reach_window_snap_edge_along(line, event) - edges->grab;
     const float track = (float)(state->track_end - state->track_start);
     for (float stop : REACH_WINDOW_SNAP_EDGE_STOPS)
     {
         const int32_t at = state->track_start + (int32_t)lroundf(track * stop);
-        if (fabsf((float)(position - at)) < REACH_WINDOW_SNAP_EDGE_MAGNET * edges->scale)
+        if (fabsf((float)(position - at)) < REACH_WINDOW_SNAP_EDGE_MAGNET * line->scale)
         {
             position = at;
             break;
@@ -315,7 +360,8 @@ static void reach_window_snap_edges_drag_to(reach_window_snap *snap,
     reach_window_snap_edges_sync(snap);
 }
 
-static void reach_window_snap_edges_request_menu(reach_window_snap *snap, int32_t index,
+static void reach_window_snap_edges_request_menu(reach_window_snap *snap,
+                                                 const reach_window_snap_line *line,
                                                  const reach_pointer_event *event)
 {
     if (snap->routes.edge_menu == nullptr)
@@ -326,7 +372,7 @@ static void reach_window_snap_edges_request_menu(reach_window_snap *snap, int32_
                                         REACH_CONTEXT_MENU_COMMAND_SWAP_WINDOW_SIDES,
                                         REACH_CONTEXT_MENU_COMMAND_SEPARATE_WINDOWS};
     const reach_window_layout_group *group =
-        reach_window_layout_group_by_id(snap->layout, snap->edges.group);
+        reach_window_layout_group_by_id(snap->layout, line->group);
     reach_menu_request request = {};
     for (uint32_t command : commands)
     {
@@ -335,8 +381,8 @@ static void reach_window_snap_edges_request_menu(reach_window_snap *snap, int32_
     request.monitor = group != nullptr ? group->monitor : 0;
     request.pointer_x = (float)event->x;
     request.pointer_y = (float)event->y;
-    snap->menu_group = snap->edges.group;
-    snap->menu_edge = snap->edges.strips[index].edge;
+    snap->menu_group = line->group;
+    snap->menu_edge = line->edge;
     snap->routes.edge_menu(snap->routes.user, &request);
 }
 
@@ -348,45 +394,45 @@ static void reach_window_snap_edges_apply_press(const reach_pressable_result *pr
     out->sync_pointer_subscriptions |= press->sync_pointer_subscriptions;
 }
 
-static void reach_window_snap_edges_press(reach_window_snap *snap, const reach_pointer_event *event,
+static void reach_window_snap_edges_press(reach_window_snap *snap,
+                                          const reach_window_snap_line *line,
+                                          const reach_pointer_event *event,
                                           reach_capsule_pointer_result *out)
 {
     reach_window_snap_edges_state *edges = &snap->edges;
-    const int32_t index = reach_window_snap_edges_hit(edges, (float)event->x, (float)event->y);
-    if (index < 0 || edges->dragging)
+    if (line == nullptr || edges->dragged != 0)
     {
         return;
     }
-    edges->hovered = index;
     out->handled = 1;
-    out->redraw = 1;
     if (event->button == REACH_POINTER_BUTTON_SECONDARY)
     {
         reach_pressable_result press = {};
-        reach_pressable_press(&edges->pressable, event->button, (uint64_t)index,
+        reach_pressable_press(&edges->pressable, event->button, line->id,
                               REACH_PRESSABLE_FEEDBACK_NONE, nullptr, &press);
         reach_window_snap_edges_apply_press(&press, out);
         out->control.valid = 1;
-        out->control.index = (size_t)index;
+        out->control.index = (size_t)(line - edges->lines.data());
         out->control.popup_trigger = 1;
         return;
     }
+    const reach_window_snap_line pressed = *line;
     if (event->button != REACH_POINTER_BUTTON_PRIMARY ||
-        reach_window_layout_edge_begin(snap->layout, edges->group, edges->strips[index].edge) !=
-            REACH_OK)
+        reach_window_layout_edge_begin(snap->layout, pressed.group, pressed.edge) != REACH_OK)
     {
         return;
     }
-    edges->dragging = 1;
+    edges->dragged = pressed.id;
     edges->captured = 1;
-    reach_window_snap_edge_view_show(snap, (size_t)index);
-    edges->grab = reach_window_snap_edge_along(&edges->strips[index], event) -
-                  snap->glass.edge.state.geometry.position;
+    reach_window_snap_edge_view_show(snap, &pressed);
+    edges->grab =
+        reach_window_snap_edge_along(&pressed, event) - snap->glass.edge.state.geometry.position;
+    out->redraw = 1;
     out->capture = 1;
 }
 
-static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_pointer_event *event,
-                                                    reach_capsule_pointer_result *out)
+void reach_window_snap_edges_pointer(void *capsule, const reach_pointer_event *event,
+                                     reach_capsule_pointer_result *out)
 {
     if (capsule == nullptr)
     {
@@ -395,33 +441,28 @@ static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_p
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
     reach_window_snap_edges_state *edges = &snap->edges;
     *out = {};
-    const int32_t index = reach_window_snap_edges_hit(edges, (float)event->x, (float)event->y);
+    const reach_window_snap_line *line = reach_window_snap_edges_find_line(snap, event->area);
+    const uint64_t target =
+        line != nullptr && reach_rect_contains(line->rect, (float)event->x, (float)event->y)
+            ? line->id
+            : REACH_PRESSABLE_TARGET_NONE;
     reach_pressable_result press = {};
     switch (event->kind)
     {
     case REACH_POINTER_EVENT_DOWN:
-        reach_window_snap_edges_press(snap, event, out);
+        reach_window_snap_edges_press(snap, line, event, out);
         return;
     case REACH_POINTER_EVENT_MOVE:
-        if (edges->dragging)
+        if (edges->dragged != 0)
         {
             reach_window_snap_edges_drag_to(snap, event);
-            out->handled = 1;
-            out->redraw = 1;
-            return;
-        }
-        if (reach_pressable_tracking(&edges->pressable))
-        {
-            reach_pressable_update(&edges->pressable,
-                                   index >= 0 ? (uint64_t)index : REACH_PRESSABLE_TARGET_NONE,
-                                   &press);
-        }
-        if (index != edges->hovered)
-        {
-            edges->hovered = index;
             out->redraw = 1;
         }
-        out->handled = index >= 0;
+        else if (reach_pressable_tracking(&edges->pressable))
+        {
+            reach_pressable_update(&edges->pressable, target, &press);
+        }
+        out->handled = edges->dragged != 0 || line != nullptr;
         return;
     case REACH_POINTER_EVENT_UP:
         if (event->button == REACH_POINTER_BUTTON_SECONDARY)
@@ -430,13 +471,11 @@ static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_p
             {
                 return;
             }
-            reach_pressable_release(&edges->pressable, event->button,
-                                    index >= 0 ? (uint64_t)index : REACH_PRESSABLE_TARGET_NONE,
-                                    nullptr, &press);
+            reach_pressable_release(&edges->pressable, event->button, target, nullptr, &press);
             reach_window_snap_edges_apply_press(&press, out);
-            if (press.activated && index >= 0)
+            if (press.activated && line != nullptr)
             {
-                reach_window_snap_edges_request_menu(snap, index, event);
+                reach_window_snap_edges_request_menu(snap, line, event);
             }
             return;
         }
@@ -444,16 +483,8 @@ static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_p
         {
             edges->captured = 0;
             reach_window_snap_edges_end_drag(snap, 0);
-            edges->hovered = index;
             out->capture = -1;
             out->handled = 1;
-            out->redraw = 1;
-        }
-        return;
-    case REACH_POINTER_EVENT_LEAVE:
-        if (!edges->dragging && edges->hovered >= 0)
-        {
-            edges->hovered = -1;
             out->redraw = 1;
         }
         return;
@@ -464,7 +495,6 @@ static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_p
             out->capture = edges->captured ? -1 : 0;
             edges->captured = 0;
             reach_window_snap_edges_end_drag(snap, 1);
-            edges->hovered = -1;
             out->redraw = 1;
         }
         return;
@@ -473,8 +503,8 @@ static void reach_window_snap_edges_capsule_pointer(void *capsule, const reach_p
     }
 }
 
-static void reach_window_snap_edges_capsule_event(void *capsule, const reach_ui_event *event,
-                                                  reach_capsule_event_result *out)
+void reach_window_snap_edges_event(void *capsule, const reach_ui_event *event,
+                                   reach_capsule_event_result *out)
 {
     if (capsule == nullptr)
     {
@@ -482,53 +512,31 @@ static void reach_window_snap_edges_capsule_event(void *capsule, const reach_ui_
     }
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
     *out = {};
-    if (event->type != REACH_UI_EVENT_DRAG_CANCEL || !snap->edges.dragging)
+    if (event->type != REACH_UI_EVENT_DRAG_CANCEL || snap->edges.dragged == 0)
     {
         return;
     }
     reach_window_snap_edges_end_drag(snap, 1);
-    snap->edges.hovered = -1;
     out->handled = 1;
     out->redraw = 1;
     out->request_update = 1;
 }
 
-static void reach_window_snap_edges_capsule_tick(void *capsule, double delta_seconds,
-                                                 reach_feature_tick_result *out)
+void reach_window_snap_edges_tick(reach_window_snap *snap, reach_feature_tick_result *out)
 {
-    if (capsule == nullptr)
-    {
-        return;
-    }
-    (void)delta_seconds;
-    reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
-    const reach_window_id window = snap->edges.window;
-    if (window != reach_window_snap_edges_find_window(snap))
-    {
-        reach_window_snap_edges_sync(snap);
-        if (window != snap->edges.window)
-        {
-            reach_window_snap_request_redraw(out);
-        }
-    }
-    if (snap->edge_view_changed)
+    if (reach_window_snap_edges_refresh(snap) || snap->edge_view_changed)
     {
         snap->edge_view_changed = 0;
         reach_window_snap_request_redraw(out);
     }
 }
 
-static int32_t reach_window_snap_edges_capsule_is_open(const void *capsule)
-{
-    return capsule != nullptr && static_cast<const reach_window_snap *>(capsule)->edges.count > 0;
-}
-
-static int32_t reach_window_snap_edges_capsule_captured(const void *capsule)
+int32_t reach_window_snap_edges_captured(const void *capsule)
 {
     return capsule != nullptr && static_cast<const reach_window_snap *>(capsule)->edges.captured;
 }
 
-static int32_t reach_window_snap_edges_capsule_sequence(const void *capsule)
+int32_t reach_window_snap_edges_sequence(const void *capsule)
 {
     if (capsule == nullptr)
     {
@@ -539,77 +547,25 @@ static int32_t reach_window_snap_edges_capsule_sequence(const void *capsule)
     return edges->captured || reach_pressable_tracking(&edges->pressable);
 }
 
-static reach_rect_f32 reach_window_snap_edges_local(const reach_window_snap_edges_state *edges,
-                                                    size_t index)
-{
-    reach_rect_f32 rect = edges->strips[index].rect;
-    rect.x -= edges->bounds.x;
-    rect.y -= edges->bounds.y;
-    return rect;
-}
-
-static size_t reach_window_snap_edges_capsule_regions(const void *capsule, reach_rect_f32 *out,
-                                                      size_t max_regions)
+size_t reach_window_snap_edges_areas(const void *capsule, reach_feature_input_area *out,
+                                     size_t max_areas)
 {
     if (capsule == nullptr)
     {
         return 0;
     }
-    const reach_window_snap_edges_state *edges =
-        &static_cast<const reach_window_snap *>(capsule)->edges;
-    size_t count = 0;
-    while (count < edges->count && count < max_regions)
+    const std::vector<reach_window_snap_line> &lines =
+        static_cast<const reach_window_snap *>(capsule)->edges.lines;
+    for (size_t index = 0; index < lines.size() && index < max_areas; ++index)
     {
-        out[count] = reach_window_snap_edges_local(edges, count);
-        ++count;
+        out[index] = {lines[index].id, lines[index].rect, lines[index].window,
+                      lines[index].vertical ? REACH_CURSOR_RESIZE_HORIZONTAL
+                                            : REACH_CURSOR_RESIZE_VERTICAL};
     }
-    return count;
+    return lines.size();
 }
 
-static void reach_window_snap_edges_capsule_geometry(const void *capsule,
-                                                     reach_feature_surface_geometry *out)
-{
-    if (capsule == nullptr)
-    {
-        return;
-    }
-    const reach_window_snap_edges_state *edges =
-        &static_cast<const reach_window_snap *>(capsule)->edges;
-    *out = {};
-    if (edges->count == 0)
-    {
-        return;
-    }
-    out->visible_bounds = edges->bounds;
-    out->stack_window = edges->window;
-    out->stack_in_front = 1;
-    const size_t cursor = edges->hovered >= 0 ? (size_t)edges->hovered : 0;
-    out->cursor_region = reach_window_snap_edges_local(edges, cursor);
-    out->cursor_kind = edges->strips[cursor].vertical ? REACH_CURSOR_RESIZE_HORIZONTAL
-                                                      : REACH_CURSOR_RESIZE_VERTICAL;
-}
-
-const reach_feature_capsule_ops *reach_window_snap_edges_capsule_ops(void)
-{
-    static const reach_feature_capsule_ops ops = []
-    {
-        reach_feature_capsule_ops value = {};
-        value.tick = reach_window_snap_edges_capsule_tick;
-        value.is_open = reach_window_snap_edges_capsule_is_open;
-        value.wants_pointer_move = reach_window_snap_edges_capsule_is_open;
-        value.handle_pointer = reach_window_snap_edges_capsule_pointer;
-        value.pointer_sequence_active = reach_window_snap_edges_capsule_sequence;
-        value.input_regions = reach_window_snap_edges_capsule_regions;
-        value.surface_geometry = reach_window_snap_edges_capsule_geometry;
-        value.pointer_capture_active = reach_window_snap_edges_capsule_captured;
-        value.handle_event = reach_window_snap_edges_capsule_event;
-        value.presentation_visible = reach_window_snap_edges_capsule_is_open;
-        return value;
-    }();
-    return &ops;
-}
-
-const reach_ui_event_type *reach_window_snap_edges_events(size_t *out_count)
+const reach_ui_event_type *reach_window_snap_glass_events(size_t *out_count)
 {
     static const reach_ui_event_type events[] = {REACH_UI_EVENT_DRAG_CANCEL};
     *out_count = sizeof(events) / sizeof(events[0]);
@@ -645,17 +601,6 @@ int32_t reach_window_snap_menu_command(reach_window_snap *snap, uint32_t command
     default:
         return 0;
     }
-}
-
-reach_result
-reach_window_snap_edges_append_render_commands(reach_window_snap *snap,
-                                               const reach_window_snap_render_context *ctx,
-                                               reach_render_command_buffer *out)
-{
-    (void)snap;
-    (void)ctx;
-    reach_render_command_buffer_clear(out);
-    return REACH_OK;
 }
 
 static reach_result reach_window_snap_edge_rect(reach_render_command_buffer *out,

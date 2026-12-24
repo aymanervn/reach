@@ -8,6 +8,8 @@
 #include "reach/features/common/scroll_view.h"
 #include "reach/features/common/selection_pill.h"
 
+#include <vector>
+
 enum
 {
     REACH_WINDOW_SNAP_PICKER_COLUMNS = 5,
@@ -82,23 +84,22 @@ struct reach_window_snap_edge_view
     reach_motion knob;
 };
 
-struct reach_window_snap_edge_strip_view
+struct reach_window_snap_line
 {
+    uint64_t id;
+    uint32_t group;
     reach_snap_edge edge;
     int32_t vertical;
     reach_rect_f32 rect;
+    reach_window_id window;
+    float scale;
 };
 
 struct reach_window_snap_edges_state
 {
-    uint32_t group;
-    reach_window_id window;
-    float scale;
-    reach_rect_f32 bounds;
-    reach_window_snap_edge_strip_view strips[REACH_SNAP_LAYOUT_MAX_EDGES];
-    size_t count;
-    int32_t hovered = -1;
-    int32_t dragging;
+    std::vector<reach_window_snap_line> lines;
+    std::vector<reach_window_snap_line> found;
+    uint64_t dragged;
     int32_t captured;
     int32_t grab;
     reach_pressable pressable;
@@ -204,7 +205,6 @@ struct reach_window_snap
     reach_window_snap_landing_state landing;
     reach_window_snap_press_hold press_hold;
     reach_window_snap_edges_state edges;
-    reach_window_id edges_window;
     int32_t edge_view_changed;
     reach_window_snap_fill_state fill;
 };
@@ -272,6 +272,15 @@ void reach_window_snap_landing_close(reach_window_snap *snap);
 
 void reach_window_snap_edges_close(reach_window_snap *snap);
 void reach_window_snap_edges_sync(reach_window_snap *snap);
+void reach_window_snap_edges_tick(reach_window_snap *snap, reach_feature_tick_result *out);
+void reach_window_snap_edges_pointer(void *capsule, const reach_pointer_event *event,
+                                     reach_capsule_pointer_result *out);
+void reach_window_snap_edges_event(void *capsule, const reach_ui_event *event,
+                                   reach_capsule_event_result *out);
+int32_t reach_window_snap_edges_captured(const void *capsule);
+int32_t reach_window_snap_edges_sequence(const void *capsule);
+size_t reach_window_snap_edges_areas(const void *capsule, reach_feature_input_area *out,
+                                     size_t max_areas);
 int32_t reach_window_snap_edge_view_visible(const reach_window_snap_edge_view *view);
 double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *view);
 reach_result reach_window_snap_edge_view_render(const reach_window_snap *snap,

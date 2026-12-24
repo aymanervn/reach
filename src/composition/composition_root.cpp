@@ -29,6 +29,13 @@ static reach_result reach_app_create_surface_ports(void *user, uint32_t window_f
                               : result;
 }
 
+static reach_result reach_app_create_input_window(void *user, uint32_t window_flags,
+                                                  reach_platform_window_port *window)
+{
+    (void)user;
+    return reach_windows_create_platform_window(window_flags, 0, window);
+}
+
 reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 {
     REACH_ASSERT(out_app != nullptr);
@@ -47,6 +54,7 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     reach_host_dependencies dependencies = {};
     dependencies.surface_factory_user = app;
     dependencies.create_surface_ports = reach_app_create_surface_ports;
+    dependencies.create_input_window = reach_app_create_input_window;
     reach_result result = reach_windows_create_render_device(&app->render_device);
     reach_windows_render_device_port(app->render_device, &app->render_device_port);
 

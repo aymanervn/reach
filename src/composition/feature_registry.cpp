@@ -1142,7 +1142,6 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_WORKSPACE_SLIDE = 55,
     REACH_HOST_LAYER_STAGE = 50,
     REACH_HOST_LAYER_WIDGETS = 10,
-    REACH_HOST_LAYER_WINDOW_SNAP_EDGES = 6,
     REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
 };
 
@@ -1165,7 +1164,6 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_PICKER = 69,
     REACH_HOST_LAYOUT_PRIORITY_CONTEXT_MENU = 70,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_PREVIEW = 72,
-    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_EDGES = 74,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_FILL = 75,
     REACH_HOST_LAYOUT_PRIORITY_SYSTEM_HUD = 80,
     REACH_HOST_LAYOUT_PRIORITY_SCREENSHOT = 85,
@@ -1457,10 +1455,6 @@ static const reach_feature_surface_ops reach_window_snap_picker_surface_ops = {
 static const reach_feature_surface_ops reach_window_snap_glass_surface_ops = {
     reach_window_snap_surface_arrange,
     reach_window_snap_surface_render<reach_window_snap_glass_append_render_commands>};
-
-static const reach_feature_surface_ops reach_window_snap_edges_surface_ops = {
-    reach_window_snap_surface_arrange,
-    reach_window_snap_surface_render<reach_window_snap_edges_append_render_commands>};
 
 static const reach_feature_surface_ops reach_window_snap_fill_surface_ops = {
     reach_window_snap_fill_surface_arrange,
@@ -2348,10 +2342,14 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.plane = REACH_SURFACE_PLANE_APPS;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_GLASS;
             definition.surface.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
+                                               REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
+                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
             definition.surface.window_flags =
                 REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_CLICK_THROUGH;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_GLASS;
+            definition.routed_events =
+                reach_window_snap_glass_events(&definition.routed_event_count);
             return definition;
         }(),
         []
@@ -2370,25 +2368,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_LANDING;
             definition.routed_events =
                 reach_window_snap_landing_events(&definition.routed_event_count);
-            return definition;
-        }(),
-        []
-        {
-            reach_feature_definition definition = {};
-            definition.key = &reach_surface_key_for<reach_window_snap_edges>();
-            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
-            definition.capsule_ops = reach_window_snap_edges_capsule_ops();
-            definition.surface_ops = &reach_window_snap_edges_surface_ops;
-            definition.surface.plane = REACH_SURFACE_PLANE_APPS;
-            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_EDGES;
-            definition.surface.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
-                                               REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
-                                               REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
-            definition.surface.window_flags =
-                REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_SHAPED_BY_INPUT;
-            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_EDGES;
-            definition.routed_events =
-                reach_window_snap_edges_events(&definition.routed_event_count);
             return definition;
         }(),
         []
