@@ -14,14 +14,15 @@ extern "C"
 
     reach_result reach_power_service_create(reach_power_session_port port,
                                             reach_power_service **out_service);
+    void reach_power_service_stop(reach_power_service *service);
     void reach_power_service_destroy(reach_power_service *service);
     reach_result reach_power_service_uptime(const reach_power_service *service,
                                             uint64_t *out_milliseconds);
-    reach_result reach_power_service_lock(reach_power_service *service);
-    reach_result reach_power_service_sleep(reach_power_service *service);
-    reach_result reach_power_service_restart(reach_power_service *service);
-    reach_result reach_power_service_shutdown(reach_power_service *service);
-    reach_result reach_power_service_sign_out(reach_power_service *service);
+    reach_result reach_power_service_request_lock(reach_power_service *service);
+    reach_result reach_power_service_request_sleep(reach_power_service *service);
+    reach_result reach_power_service_request_restart(reach_power_service *service);
+    reach_result reach_power_service_request_shutdown(reach_power_service *service);
+    reach_result reach_power_service_request_sign_out(reach_power_service *service);
 
 #ifdef __cplusplus
 }

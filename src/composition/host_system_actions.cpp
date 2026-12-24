@@ -211,15 +211,15 @@ reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN:
         return reach_recycle_bin_request_empty(host->recycle_bin);
     case REACH_CONTEXT_MENU_COMMAND_POWER_LOCK:
-        return reach_power_service_lock(host->power);
+        return reach_power_service_request_lock(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SLEEP:
-        return reach_power_service_sleep(host->power);
+        return reach_power_service_request_sleep(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_RESTART:
-        return reach_power_service_restart(host->power);
+        return reach_power_service_request_restart(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SHUTDOWN:
-        return reach_power_service_shutdown(host->power);
+        return reach_power_service_request_shutdown(host->power);
     case REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT:
-        return reach_power_service_sign_out(host->power);
+        return reach_power_service_request_sign_out(host->power);
     default:
     {
         reach_feature_notification notification = {};

@@ -1,11 +1,42 @@
 #include "reach/services/power.h"
 
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <new>
+#include <thread>
+
+typedef reach_result (*reach_power_command)(reach_power_session *session);
 
 struct reach_power_service
 {
     reach_power_session_port port = {};
+    std::thread worker;
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<reach_power_command> commands;
+    int32_t stop = 0;
 };
+
+static void reach_power_service_main(reach_power_service *service)
+{
+    for (;;)
+    {
+        reach_power_command command = nullptr;
+        {
+            std::unique_lock<std::mutex> lock(service->mutex);
+            service->cv.wait(lock,
+                             [service] { return service->stop || !service->commands.empty(); });
+            if (service->stop)
+            {
+                return;
+            }
+            command = service->commands.front();
+            service->commands.pop_front();
+        }
+        (void)command(service->port.session);
+    }
+}
 
 reach_result reach_power_service_create(reach_power_session_port port,
                                         reach_power_service **out_service)
@@ -14,12 +45,34 @@ reach_result reach_power_service_create(reach_power_session_port port,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    *out_service = new (std::nothrow) reach_power_service{port};
-    return *out_service != nullptr ? REACH_OK : REACH_ERROR;
+    *out_service = new (std::nothrow) reach_power_service();
+    if (*out_service == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    (*out_service)->port = port;
+    return REACH_OK;
+}
+
+void reach_power_service_stop(reach_power_service *service)
+{
+    if (service == nullptr || !service->worker.joinable())
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stop = 1;
+    }
+    service->cv.notify_one();
+    service->worker.join();
+    service->commands.clear();
+    service->stop = 0;
 }
 
 void reach_power_service_destroy(reach_power_service *service)
 {
+    reach_power_service_stop(service);
     delete service;
 }
 
@@ -35,38 +88,56 @@ reach_result reach_power_service_uptime(const reach_power_service *service,
     return REACH_OK;
 }
 
-static reach_result reach_power_service_run(reach_power_service *service,
-                                            reach_result (*command)(reach_power_session *session))
+static reach_result reach_power_service_request(reach_power_service *service,
+                                                reach_power_command command)
 {
-    return command != nullptr ? command(service->port.session) : REACH_ERROR;
+    if (command == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    try
+    {
+        if (!service->worker.joinable())
+        {
+            service->worker = std::thread(reach_power_service_main, service);
+        }
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->commands.push_back(command);
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    service->cv.notify_one();
+    return REACH_OK;
 }
 
-reach_result reach_power_service_lock(reach_power_service *service)
+reach_result reach_power_service_request_lock(reach_power_service *service)
 {
-    return service != nullptr ? reach_power_service_run(service, service->port.ops.lock)
+    return service != nullptr ? reach_power_service_request(service, service->port.ops.lock)
                               : REACH_ERROR;
 }
 
-reach_result reach_power_service_sleep(reach_power_service *service)
+reach_result reach_power_service_request_sleep(reach_power_service *service)
 {
-    return service != nullptr ? reach_power_service_run(service, service->port.ops.sleep)
+    return service != nullptr ? reach_power_service_request(service, service->port.ops.sleep)
                               : REACH_ERROR;
 }
 
-reach_result reach_power_service_restart(reach_power_service *service)
+reach_result reach_power_service_request_restart(reach_power_service *service)
 {
-    return service != nullptr ? reach_power_service_run(service, service->port.ops.restart)
+    return service != nullptr ? reach_power_service_request(service, service->port.ops.restart)
                               : REACH_ERROR;
 }
 
-reach_result reach_power_service_shutdown(reach_power_service *service)
+reach_result reach_power_service_request_shutdown(reach_power_service *service)
 {
-    return service != nullptr ? reach_power_service_run(service, service->port.ops.shutdown)
+    return service != nullptr ? reach_power_service_request(service, service->port.ops.shutdown)
                               : REACH_ERROR;
 }
 
-reach_result reach_power_service_sign_out(reach_power_service *service)
+reach_result reach_power_service_request_sign_out(reach_power_service *service)
 {
-    return service != nullptr ? reach_power_service_run(service, service->port.ops.sign_out)
+    return service != nullptr ? reach_power_service_request(service, service->port.ops.sign_out)
                               : REACH_ERROR;
 }
