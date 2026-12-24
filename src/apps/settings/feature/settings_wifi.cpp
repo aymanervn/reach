@@ -206,6 +206,25 @@ reach_wifi_security reach_settings_wifi_security_option(size_t option)
     }
 }
 
+static const uint16_t *reach_wifi_security_label(reach_wifi_security security)
+{
+    switch (security)
+    {
+    case REACH_WIFI_SECURITY_OPEN:
+        return (const uint16_t *)u"Open";
+    case REACH_WIFI_SECURITY_WEP:
+        return (const uint16_t *)u"WEP";
+    case REACH_WIFI_SECURITY_WPA2_PERSONAL:
+        return (const uint16_t *)u"WPA2";
+    case REACH_WIFI_SECURITY_WPA3_PERSONAL:
+        return (const uint16_t *)u"WPA3";
+    case REACH_WIFI_SECURITY_ENTERPRISE:
+        return (const uint16_t *)u"Enterprise";
+    default:
+        return (const uint16_t *)u"Secured";
+    }
+}
+
 const uint16_t *reach_settings_wifi_security_option_label(size_t option)
 {
     return reach_wifi_security_label(reach_settings_wifi_security_option(option));

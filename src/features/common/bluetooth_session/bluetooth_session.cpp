@@ -200,6 +200,29 @@ int32_t reach_bluetooth_session_device_is_pairing(const reach_bluetooth_session 
                                            session->pairing.device_id);
 }
 
+static const uint16_t *reach_bluetooth_device_kind_label(reach_bluetooth_device_kind kind)
+{
+    switch (kind)
+    {
+    case REACH_BLUETOOTH_DEVICE_AUDIO:
+        return (const uint16_t *)u"Audio";
+    case REACH_BLUETOOTH_DEVICE_KEYBOARD:
+        return (const uint16_t *)u"Keyboard";
+    case REACH_BLUETOOTH_DEVICE_MOUSE:
+        return (const uint16_t *)u"Mouse";
+    case REACH_BLUETOOTH_DEVICE_PHONE:
+        return (const uint16_t *)u"Phone";
+    case REACH_BLUETOOTH_DEVICE_COMPUTER:
+        return (const uint16_t *)u"Computer";
+    case REACH_BLUETOOTH_DEVICE_WEARABLE:
+        return (const uint16_t *)u"Wearable";
+    case REACH_BLUETOOTH_DEVICE_PRINTER:
+        return (const uint16_t *)u"Printer";
+    default:
+        return (const uint16_t *)u"Device";
+    }
+}
+
 const uint16_t *reach_bluetooth_session_device_detail(const reach_bluetooth_device *device)
 {
     if (device == nullptr)

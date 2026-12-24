@@ -40,7 +40,6 @@ extern "C"
         size_t count;
     } reach_startup_app_list;
 
-    const uint16_t *reach_startup_app_source_label(reach_startup_app_source source);
     int32_t reach_startup_app_source_is_machine(reach_startup_app_source source);
     size_t reach_startup_app_enabled_count(const reach_startup_app_list *list);
 

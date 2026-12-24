@@ -79,7 +79,6 @@ extern "C"
 
     int32_t reach_wifi_security_needs_key(reach_wifi_security security);
     int32_t reach_wifi_security_is_supported(reach_wifi_security security);
-    const uint16_t *reach_wifi_security_label(reach_wifi_security security);
     int32_t reach_wifi_key_length_valid(reach_wifi_security security, size_t length);
     int32_t reach_wifi_ssid_equal(const uint16_t *left, const uint16_t *right);
 

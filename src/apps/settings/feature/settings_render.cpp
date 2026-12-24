@@ -1004,6 +1004,21 @@ static void build_startup_summary(const reach_settings_model *model, uint16_t *t
     append_text(text, capacity, (const uint16_t *)u" enabled");
 }
 
+static const uint16_t *reach_startup_app_source_label(reach_startup_app_source source)
+{
+    switch (source)
+    {
+    case REACH_STARTUP_APP_SOURCE_USER_RUN:
+    case REACH_STARTUP_APP_SOURCE_USER_FOLDER:
+        return (const uint16_t *)u"This user";
+    case REACH_STARTUP_APP_SOURCE_MACHINE_RUN:
+    case REACH_STARTUP_APP_SOURCE_MACHINE_FOLDER:
+        return (const uint16_t *)u"All users";
+    default:
+        return (const uint16_t *)u"";
+    }
+}
+
 static void render_startup_apps_page(const reach_settings_render_input *input,
                                      reach_render_command_buffer *commands)
 {

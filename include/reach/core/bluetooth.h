@@ -61,7 +61,6 @@ extern "C"
         int32_t needs_confirmation;
     } reach_bluetooth_pairing_request;
 
-    const uint16_t *reach_bluetooth_device_kind_label(reach_bluetooth_device_kind kind);
     int32_t reach_bluetooth_device_id_equal(const uint16_t *left, const uint16_t *right);
 
     void reach_bluetooth_device_list_normalize(reach_bluetooth_device_list *list);

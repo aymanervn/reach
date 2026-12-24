@@ -23,29 +23,6 @@ int32_t reach_bluetooth_device_id_equal(const uint16_t *left, const uint16_t *ri
     return reach_bluetooth_text_compare(left, right) == 0;
 }
 
-const uint16_t *reach_bluetooth_device_kind_label(reach_bluetooth_device_kind kind)
-{
-    switch (kind)
-    {
-    case REACH_BLUETOOTH_DEVICE_AUDIO:
-        return (const uint16_t *)u"Audio";
-    case REACH_BLUETOOTH_DEVICE_KEYBOARD:
-        return (const uint16_t *)u"Keyboard";
-    case REACH_BLUETOOTH_DEVICE_MOUSE:
-        return (const uint16_t *)u"Mouse";
-    case REACH_BLUETOOTH_DEVICE_PHONE:
-        return (const uint16_t *)u"Phone";
-    case REACH_BLUETOOTH_DEVICE_COMPUTER:
-        return (const uint16_t *)u"Computer";
-    case REACH_BLUETOOTH_DEVICE_WEARABLE:
-        return (const uint16_t *)u"Wearable";
-    case REACH_BLUETOOTH_DEVICE_PRINTER:
-        return (const uint16_t *)u"Printer";
-    default:
-        return (const uint16_t *)u"Device";
-    }
-}
-
 static void reach_bluetooth_device_merge(reach_bluetooth_device *kept,
                                          const reach_bluetooth_device *other)
 {
