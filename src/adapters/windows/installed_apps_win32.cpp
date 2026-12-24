@@ -1,8 +1,8 @@
 #include "user_launch_win32.h"
 #include "windows_adapters_internal.h"
+#include "search_file_rules_win32.h"
 
 #include "reach/core/installed_apps.h"
-#include "reach/support/search_types.h"
 
 #include <windows.h>
 #include <propsys.h>
@@ -207,7 +207,7 @@ static int32_t reach_windows_shell_app_can_elevate(IShellItem2 *item)
     uint16_t target[REACH_INSTALLED_APP_TEXT_CAPACITY] = {};
     return reach_windows_shell_item_string(item, PKEY_Link_TargetParsingPath, target,
                                            REACH_INSTALLED_APP_TEXT_CAPACITY) &&
-           reach_search_path_can_elevate(target);
+           reach_windows_path_can_elevate(target);
 }
 
 static void reach_windows_fill_package_fields(

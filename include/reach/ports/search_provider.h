@@ -26,7 +26,10 @@ extern "C"
         uint16_t type_name[REACH_SEARCH_RESULT_NAME_CAPACITY];
         reach_search_result_kind kind;
         int32_t is_directory;
+        int32_t can_elevate;
         int32_t system_app;
+        int32_t launch_rank;
+        int32_t location;
         int32_t score;
     } reach_search_result;
 

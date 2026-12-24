@@ -7,7 +7,7 @@ static int32_t reach_search_char_equal_ci(uint16_t a, uint16_t b)
     return reach_ascii_lower(a) == reach_ascii_lower(b);
 }
 
-static const uint16_t *reach_search_basename(const uint16_t *path)
+const uint16_t *reach_search_file_name(const uint16_t *path)
 {
     const uint16_t *name = path;
     if (path == nullptr)
@@ -26,7 +26,7 @@ static const uint16_t *reach_search_basename(const uint16_t *path)
 
 const uint16_t *reach_search_extension(const uint16_t *path)
 {
-    const uint16_t *name = reach_search_basename(path);
+    const uint16_t *name = reach_search_file_name(path);
     const uint16_t *extension = nullptr;
     if (name == nullptr)
     {
@@ -56,7 +56,7 @@ size_t reach_search_match_stem_length(const uint16_t *name)
     return length;
 }
 
-static int32_t reach_search_extension_is(const uint16_t *extension, const char *expected)
+int32_t reach_search_extension_is(const uint16_t *extension, const char *expected)
 {
     if (extension == nullptr || expected == nullptr)
     {
@@ -72,19 +72,6 @@ static int32_t reach_search_extension_is(const uint16_t *extension, const char *
         ++index;
     }
     return extension[index] == 0 && expected[index] == 0;
-}
-
-static int32_t reach_search_extension_in(const uint16_t *extension, const char *const *values,
-                                         size_t count)
-{
-    for (size_t index = 0; index < count; ++index)
-    {
-        if (reach_search_extension_is(extension, values[index]))
-        {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 static int32_t reach_search_equals_ci(const uint16_t *text, const uint16_t *query)
@@ -208,13 +195,21 @@ reach_search_match_tier reach_search_match_name(const uint16_t *name, const uint
     return REACH_SEARCH_MATCH_NONE;
 }
 
-reach_search_result_kind reach_search_classify_result(const uint16_t *path, int32_t is_directory)
+static int32_t reach_search_extension_in(const uint16_t *extension, const char *const *values,
+                                         size_t count)
 {
-    if (is_directory)
+    for (size_t index = 0; index < count; ++index)
     {
-        return REACH_SEARCH_RESULT_FOLDER;
+        if (reach_search_extension_is(extension, values[index]))
+        {
+            return 1;
+        }
     }
+    return 0;
+}
 
+reach_search_result_kind reach_search_kind_from_extension(const uint16_t *path)
+{
     static const char *const photo_extensions[] = {".png", ".jpg", ".jpeg", ".webp",
                                                    ".gif", ".bmp", ".tif",  ".tiff"};
     static const char *const video_extensions[] = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv"};
@@ -222,11 +217,6 @@ reach_search_result_kind reach_search_classify_result(const uint16_t *path, int3
                                                    ".ogg", ".m4a", ".wma"};
     static const char *const document_extensions[] = {".pdf", ".doc",  ".docx", ".xls", ".xlsx",
                                                       ".ppt", ".pptx", ".txt",  ".rtf", ".md"};
-
-    if (reach_search_classify_launch(path, is_directory) != REACH_SEARCH_LAUNCH_NONE)
-    {
-        return REACH_SEARCH_RESULT_APP;
-    }
 
     const uint16_t *extension = reach_search_extension(path);
     if (reach_search_extension_in(extension, photo_extensions,
@@ -250,62 +240,6 @@ reach_search_result_kind reach_search_classify_result(const uint16_t *path, int3
         return REACH_SEARCH_RESULT_DOCUMENT;
     }
     return REACH_SEARCH_RESULT_FILE;
-}
-
-reach_search_launch_class reach_search_classify_launch(const uint16_t *path, int32_t is_directory)
-{
-    if (is_directory)
-    {
-        return REACH_SEARCH_LAUNCH_NONE;
-    }
-
-    static const char *const script_extensions[] = {".bat", ".cmd"};
-
-    const uint16_t *extension = reach_search_extension(path);
-    if (reach_search_extension_is(extension, ".exe"))
-    {
-        return REACH_SEARCH_LAUNCH_EXE;
-    }
-    if (reach_search_extension_is(extension, ".msc"))
-    {
-        return REACH_SEARCH_LAUNCH_MSC;
-    }
-    if (reach_search_extension_is(extension, ".msi"))
-    {
-        return REACH_SEARCH_LAUNCH_MSI;
-    }
-    if (reach_search_extension_is(extension, ".cpl"))
-    {
-        return REACH_SEARCH_LAUNCH_CPL;
-    }
-    if (reach_search_extension_in(extension, script_extensions,
-                                  sizeof(script_extensions) / sizeof(script_extensions[0])))
-    {
-        return REACH_SEARCH_LAUNCH_SCRIPT;
-    }
-    return REACH_SEARCH_LAUNCH_NONE;
-}
-
-static int32_t reach_search_path_contains_ascii_ci(const uint16_t *path, const char *fragment)
-{
-    if (path == nullptr || fragment == nullptr)
-    {
-        return 0;
-    }
-    for (size_t start = 0; path[start] != 0; ++start)
-    {
-        size_t index = 0;
-        while (fragment[index] != 0 && path[start + index] != 0 &&
-               reach_search_char_equal_ci(path[start + index], (uint16_t)fragment[index]))
-        {
-            ++index;
-        }
-        if (fragment[index] == 0)
-        {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 reach_search_category reach_search_candidate_category(const reach_search_candidate *candidate)
@@ -341,47 +275,6 @@ int32_t reach_search_category_includes(reach_search_category category,
            reach_search_candidate_category(candidate) == category;
 }
 
-reach_search_location_rank reach_search_classify_location(const uint16_t *path)
-{
-    static const char *const transient_fragments[] = {
-        "\\temp\\",   "\\$recycle.bin\\", "\\node_modules\\", "\\.cache\\",
-        "\\winsxs\\", "\\packagecache\\", "\\installer\\",    "\\package cache\\",
-        "\\.git\\",   "\\obj\\",          "\\.nuget\\"};
-    static const char *const system_fragments[] = {"\\windows\\system32\\",
-                                                   "\\windows\\syswow64\\"};
-    static const char *const program_fragments[] = {"\\program files\\", "\\program files (x86)\\"};
-
-    if (path == nullptr)
-    {
-        return REACH_SEARCH_LOCATION_OTHER;
-    }
-
-    for (size_t index = 0; index < sizeof(transient_fragments) / sizeof(transient_fragments[0]);
-         ++index)
-    {
-        if (reach_search_path_contains_ascii_ci(path, transient_fragments[index]))
-        {
-            return REACH_SEARCH_LOCATION_TRANSIENT;
-        }
-    }
-    for (size_t index = 0; index < sizeof(system_fragments) / sizeof(system_fragments[0]); ++index)
-    {
-        if (reach_search_path_contains_ascii_ci(path, system_fragments[index]))
-        {
-            return REACH_SEARCH_LOCATION_SYSTEM;
-        }
-    }
-    for (size_t index = 0; index < sizeof(program_fragments) / sizeof(program_fragments[0]);
-         ++index)
-    {
-        if (reach_search_path_contains_ascii_ci(path, program_fragments[index]))
-        {
-            return REACH_SEARCH_LOCATION_PROGRAMS;
-        }
-    }
-    return REACH_SEARCH_LOCATION_OTHER;
-}
-
 void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,
                                  reach_search_rank_key *out_key)
 {
@@ -397,7 +290,7 @@ void reach_search_build_rank_key(const uint16_t *query, const reach_search_candi
     }
 
     const uint16_t *name =
-        candidate->name[0] != 0 ? candidate->name : reach_search_basename(candidate->path);
+        candidate->name[0] != 0 ? candidate->name : reach_search_file_name(candidate->path);
 
     reach_search_match_tier tier = reach_search_match_name(name, query);
     if (tier == REACH_SEARCH_MATCH_NONE && reach_search_contains_ci(candidate->path, query))
@@ -409,24 +302,21 @@ void reach_search_build_rank_key(const uint16_t *query, const reach_search_candi
         tier = (reach_search_match_tier)candidate->match_tier;
     }
 
-    reach_search_launch_class launch_class =
-        reach_search_classify_launch(candidate->path, candidate->is_directory);
-
     out_key->named =
         candidate->source == REACH_SEARCH_SOURCE_NAME && tier >= REACH_SEARCH_MATCH_WORD_PREFIX ? 1
                                                                                                 : 0;
     out_key->pinned = candidate->pinned != 0 && tier != REACH_SEARCH_MATCH_NONE ? 1 : 0;
     out_key->launchable =
-        launch_class != REACH_SEARCH_LAUNCH_NONE && tier >= REACH_SEARCH_MATCH_WORD_PREFIX ? 1 : 0;
+        candidate->launch_rank != 0 && tier >= REACH_SEARCH_MATCH_WORD_PREFIX ? 1 : 0;
     out_key->match_tier = (int32_t)tier;
     out_key->display_match = candidate->matched_alias ? 0 : 1;
     out_key->stem_length = (int32_t)reach_search_match_stem_length(name);
-    out_key->launch_class = (int32_t)launch_class;
-    out_key->location = (int32_t)reach_search_classify_location(candidate->path);
+    out_key->launch_rank = candidate->launch_rank;
+    out_key->location = candidate->location;
     if (out_key->named)
     {
         out_key->launchable = 1;
-        out_key->launch_class = (int32_t)REACH_SEARCH_LAUNCH_EXE;
+        out_key->launch_rank = REACH_SEARCH_LAUNCH_RANK_BEST;
         out_key->location = (int32_t)REACH_SEARCH_LOCATION_SYSTEM;
     }
 }
@@ -435,30 +325,6 @@ int32_t reach_search_candidate_suggestable(const reach_search_candidate *candida
 {
     return candidate != nullptr && candidate->source == REACH_SEARCH_SOURCE_NAME &&
            candidate->match_tier >= REACH_SEARCH_MATCH_WORD_PREFIX;
-}
-
-int32_t reach_search_path_can_elevate(const uint16_t *path)
-{
-    if (path == nullptr)
-    {
-        return 0;
-    }
-    switch (reach_search_classify_launch(path, 0))
-    {
-    case REACH_SEARCH_LAUNCH_EXE:
-    case REACH_SEARCH_LAUNCH_MSC:
-    case REACH_SEARCH_LAUNCH_SCRIPT:
-        return !reach_search_path_contains_ascii_ci(path, "\\control.exe") &&
-               !reach_search_path_contains_ascii_ci(path, "\\explorer.exe");
-    default:
-        return 0;
-    }
-}
-
-int32_t reach_search_candidate_can_elevate(const reach_search_candidate *candidate)
-{
-    return candidate != nullptr && !candidate->is_directory &&
-           (candidate->can_elevate || reach_search_path_can_elevate(candidate->path));
 }
 
 int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
@@ -492,9 +358,9 @@ int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
     {
         return a->stem_length < b->stem_length ? -1 : 1;
     }
-    if (a->launch_class != b->launch_class)
+    if (a->launch_rank != b->launch_rank)
     {
-        return a->launch_class > b->launch_class ? -1 : 1;
+        return a->launch_rank > b->launch_rank ? -1 : 1;
     }
     if (a->location != b->location)
     {

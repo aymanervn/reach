@@ -147,7 +147,10 @@ static void reach_search_service_query_files(reach_search_service *service, cons
             reach_copy_utf16(out->type_name, REACH_SEARCH_RESULT_NAME_CAPACITY, result.type_name);
             out->kind = result.kind;
             out->is_directory = result.is_directory;
+            out->can_elevate = result.can_elevate;
             out->system_app = result.system_app;
+            out->launch_rank = result.launch_rank;
+            out->location = result.location;
             out->score = result.score;
             if (reach_search_category_includes(category, out))
             {

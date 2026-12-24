@@ -1,4 +1,5 @@
 #include "reach/support/util.h"
+#include "../src/adapters/windows/search_file_rules_win32.h"
 #include "../src/adapters/windows/search_tools_win32.h"
 #include "reach/support/search_types.h"
 
@@ -68,7 +69,7 @@ static void expect_order(const char *query_text, const char *const *paths, size_
             }
         }
         reach_copy_ascii_to_utf16(candidates[index].name, REACH_SEARCH_RESULT_NAME_CAPACITY, name);
-        candidates[index].kind = reach_search_classify_result(candidates[index].path, 0);
+        reach_windows_search_describe_file(&candidates[index]);
     }
 
     uint16_t query[REACH_SEARCH_QUERY_CAPACITY] = {};
@@ -154,12 +155,14 @@ static void test_system_location_beats_transient()
     reach_copy_ascii_to_utf16(candidates[1].path, REACH_SEARCH_RESULT_PATH_CAPACITY,
                               "C:\\Windows\\System32\\mstsc.exe");
     reach_copy_ascii_to_utf16(candidates[1].name, REACH_SEARCH_RESULT_NAME_CAPACITY, "mstsc.exe");
+    reach_windows_search_describe_file(&candidates[0]);
+    reach_windows_search_describe_file(&candidates[1]);
 
     uint16_t query[16] = {};
     reach_copy_ascii_to_utf16(query, 16, "mstsc");
     size_t count = reach_search_rank_candidates(query, candidates, 2, REACH_SEARCH_MAX_RESULTS);
     expect(count == 2, "both copies of mstsc are returned");
-    expect(reach_search_classify_location(candidates[0].path) == REACH_SEARCH_LOCATION_SYSTEM,
+    expect(candidates[0].location == REACH_SEARCH_LOCATION_SYSTEM,
            "system32 copy ranks above the winsxs copy");
 }
 
@@ -181,6 +184,8 @@ static void test_pinned_candidate_leads()
                               "Environment Variables");
     reach_copy_ascii_to_utf16(candidates[1].path, REACH_SEARCH_RESULT_PATH_CAPACITY,
                               "C:\\Windows\\System32\\rundll32.exe");
+    reach_windows_search_describe_file(&candidates[0]);
+    reach_windows_search_describe_file(&candidates[1]);
     candidates[1].source = REACH_SEARCH_SOURCE_NAME;
     candidates[1].match_tier = REACH_SEARCH_MATCH_EXACT;
     candidates[1].pinned = 1;
@@ -246,29 +251,33 @@ static void test_launch_classification()
     uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\tool.exe");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_EXE, "exe launch class");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_APP, "exe is an app");
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_EXE, "exe launch class");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_APP, "exe is an app");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\snap.msc");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_MSC, "msc launch class");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_APP, "msc is an app");
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_MSC, "msc launch class");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_APP, "msc is an app");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\setup.msi");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_MSI, "msi launch class");
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_MSI, "msi launch class");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\applet.cpl");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_CPL, "cpl launch class");
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_CPL, "cpl launch class");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\run.bat");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_SCRIPT, "bat launch class");
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_SCRIPT,
+           "bat launch class");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\notes.txt");
-    expect(reach_search_classify_launch(path, 0) == REACH_SEARCH_LAUNCH_NONE,
+    expect(reach_windows_path_launch_class(path) == REACH_WINDOWS_LAUNCH_NONE,
            "txt is not launchable");
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\a\\tool.exe");
-    expect(reach_search_classify_launch(path, 1) == REACH_SEARCH_LAUNCH_NONE,
-           "directories are not launchable");
+    reach_search_candidate directory = {};
+    reach_copy_utf16(directory.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
+    directory.is_directory = 1;
+    reach_windows_search_describe_file(&directory);
+    expect(directory.launch_rank == 0, "directories are not launchable");
 }
 
 static void test_stem_length_uses_first_dot()
@@ -290,18 +299,19 @@ static void test_media_classification_unchanged()
     uint16_t path[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
 
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\Users\\me\\photo.jpg");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_PHOTO, "photo kind");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_PHOTO, "photo kind");
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\Users\\me\\movie.mp4");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_VIDEO, "video kind");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_VIDEO, "video kind");
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\Users\\me\\song.flac");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_MUSIC, "music kind");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_MUSIC, "music kind");
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\Users\\me\\doc.pdf");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_DOCUMENT, "document kind");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_DOCUMENT,
+           "document kind");
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY, "C:\\Users\\me\\folder");
-    expect(reach_search_classify_result(path, 1) == REACH_SEARCH_RESULT_FOLDER, "folder kind");
+    expect(reach_windows_search_file_kind(path, 1) == REACH_SEARCH_RESULT_FOLDER, "folder kind");
     reach_copy_ascii_to_utf16(path, REACH_SEARCH_RESULT_PATH_CAPACITY,
                               "C:\\Users\\me\\shortcut.lnk");
-    expect(reach_search_classify_result(path, 0) == REACH_SEARCH_RESULT_FILE, "lnk stays a file");
+    expect(reach_windows_search_file_kind(path, 0) == REACH_SEARCH_RESULT_FILE, "lnk stays a file");
 }
 
 static void test_result_cap_is_respected()

@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "search_file_rules_win32.h"
 #include "search_tools_win32.h"
 
 #include "reach/support/search_catalog.h"
@@ -36,19 +37,6 @@ static int32_t reach_catalog_equals_ci(const uint16_t *a, const uint16_t *b)
         ++index;
     }
     return a[index] == 0 && b[index] == 0;
-}
-
-static const uint16_t *reach_catalog_file_name(const uint16_t *path)
-{
-    const uint16_t *name = path;
-    for (const uint16_t *scan = path; *scan != 0; ++scan)
-    {
-        if (*scan == '\\' || *scan == '/')
-        {
-            name = scan + 1;
-        }
-    }
-    return name;
 }
 
 static int32_t reach_catalog_path_exists(const uint16_t *path)
@@ -281,7 +269,7 @@ static void reach_catalog_build_app_paths(reach_windows_search_names *names, HKE
             continue;
         }
 
-        reach_catalog_append(names, reach_catalog_file_name(path), path, nullptr, nullptr, nullptr,
+        reach_catalog_append(names, reach_search_file_name(path), path, nullptr, nullptr, nullptr,
                              REACH_SEARCH_NAME_SYSTEM_FILE);
     }
 
@@ -424,6 +412,7 @@ reach_result reach_windows_list_search_names(reach_search_name_visit visit, void
         {
             entry.system_app = 1;
         }
+        reach_windows_search_describe_name(&entry);
         visit(user, &entry);
     }
     return REACH_OK;

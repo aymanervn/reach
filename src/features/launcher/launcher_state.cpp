@@ -1253,7 +1253,7 @@ int32_t reach_launcher_completion_replaces_query(const reach_launcher *launcher)
 int32_t reach_launcher_suggestion_elevates(const reach_launcher *launcher)
 {
     return launcher != nullptr && launcher->shift_down && launcher->suggestion_valid &&
-           reach_search_candidate_can_elevate(&launcher->suggestion);
+           launcher->suggestion.can_elevate;
 }
 
 static int32_t reach_launcher_set_shift_down(reach_launcher *launcher, uint32_t modifiers)
@@ -2011,7 +2011,7 @@ static void reach_launcher_set_candidate_action(const reach_launcher *launcher,
                                                 reach_capsule_action *out)
 {
     reach_launcher_set_target_action(launcher, reach_launcher_candidate_target(candidate), out);
-    if (launcher->shift_down && reach_search_candidate_can_elevate(candidate))
+    if (launcher->shift_down && candidate->can_elevate)
     {
         out->flags |=
             REACH_FEATURE_ACTION_FLAG_RUN_AS_ADMIN | REACH_FEATURE_ACTION_FLAG_NEW_INSTANCE;

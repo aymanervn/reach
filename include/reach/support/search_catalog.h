@@ -36,10 +36,13 @@ extern "C"
         uint16_t icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
         uint16_t publisher[REACH_SEARCH_RESULT_NAME_CAPACITY];
         reach_search_name_kind kind;
+        reach_search_result_kind result_kind;
         const reach_search_alias_entry *alias;
         int32_t can_elevate;
         int32_t packaged;
         int32_t system_app;
+        int32_t launch_rank;
+        int32_t location;
     } reach_search_name_entry;
 
     int32_t reach_search_name_match(const reach_search_name_entry *entry, const uint16_t *query,

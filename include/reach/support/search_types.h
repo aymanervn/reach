@@ -18,6 +18,7 @@ extern "C"
 #define REACH_SEARCH_SCROLL_STEP 4
 #define REACH_SEARCH_MAX_RESULTS 50
 #define REACH_SEARCH_RANK_CANDIDATE_CAP 1024
+#define REACH_SEARCH_LAUNCH_RANK_BEST 5
 #define REACH_SEARCH_MERGE_CAPACITY (REACH_SEARCH_MAX_RESULTS * 2)
 
     typedef enum reach_search_result_kind
@@ -47,16 +48,6 @@ extern "C"
         REACH_SEARCH_MATCH_PREFIX = 4,
         REACH_SEARCH_MATCH_EXACT = 5
     } reach_search_match_tier;
-
-    typedef enum reach_search_launch_class
-    {
-        REACH_SEARCH_LAUNCH_NONE = 0,
-        REACH_SEARCH_LAUNCH_SCRIPT = 1,
-        REACH_SEARCH_LAUNCH_CPL = 2,
-        REACH_SEARCH_LAUNCH_MSI = 3,
-        REACH_SEARCH_LAUNCH_MSC = 4,
-        REACH_SEARCH_LAUNCH_EXE = 5
-    } reach_search_launch_class;
 
     typedef enum reach_search_category
     {
@@ -98,6 +89,8 @@ extern "C"
         int32_t can_elevate;
         int32_t packaged;
         int32_t system_app;
+        int32_t launch_rank;
+        int32_t location;
         int32_t score;
     } reach_search_candidate;
 
@@ -109,28 +102,24 @@ extern "C"
         int32_t match_tier;
         int32_t display_match;
         int32_t stem_length;
-        int32_t launch_class;
+        int32_t launch_rank;
         int32_t location;
     } reach_search_rank_key;
 
-    reach_search_result_kind reach_search_classify_result(const uint16_t *path,
-                                                          int32_t is_directory);
+    const uint16_t *reach_search_file_name(const uint16_t *path);
+    int32_t reach_search_extension_is(const uint16_t *extension, const char *expected);
+    reach_search_result_kind reach_search_kind_from_extension(const uint16_t *path);
 
     const uint16_t *reach_search_extension(const uint16_t *path);
     size_t reach_search_match_stem_length(const uint16_t *name);
-    reach_search_launch_class reach_search_classify_launch(const uint16_t *path,
-                                                           int32_t is_directory);
     reach_search_match_tier reach_search_match_name(const uint16_t *name, const uint16_t *query);
     reach_search_category reach_search_candidate_category(const reach_search_candidate *candidate);
     int32_t reach_search_category_includes(reach_search_category category,
                                            const reach_search_candidate *candidate);
-    reach_search_location_rank reach_search_classify_location(const uint16_t *path);
 
     void reach_search_build_rank_key(const uint16_t *query, const reach_search_candidate *candidate,
                                      reach_search_rank_key *out_key);
     int32_t reach_search_candidate_suggestable(const reach_search_candidate *candidate);
-    int32_t reach_search_candidate_can_elevate(const reach_search_candidate *candidate);
-    int32_t reach_search_path_can_elevate(const uint16_t *path);
     int32_t reach_search_compare_rank_keys(const reach_search_rank_key *a,
                                            const reach_search_rank_key *b);
 

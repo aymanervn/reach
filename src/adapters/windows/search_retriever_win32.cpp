@@ -1,4 +1,5 @@
 #include "windows_adapters_internal.h"
+#include "search_file_rules_win32.h"
 
 #include "reach/support/search_types.h"
 #include "reach/support/util.h"
@@ -27,57 +28,6 @@ struct reach_search_provider
     reach_search_candidate results[REACH_SEARCH_MAX_RESULTS];
     size_t result_count;
 };
-
-static const uint16_t *reach_search_file_name(const uint16_t *path)
-{
-    const uint16_t *name = path;
-    if (path == nullptr)
-    {
-        return nullptr;
-    }
-    for (const uint16_t *scan = path; *scan != 0; ++scan)
-    {
-        if (*scan == '\\' || *scan == '/')
-        {
-            name = scan + 1;
-        }
-    }
-    return name;
-}
-
-static int32_t reach_search_path_has_extension_ci(const uint16_t *path, const char *extension)
-{
-    const uint16_t *name = reach_search_file_name(path);
-    if (name == nullptr || extension == nullptr)
-    {
-        return 0;
-    }
-
-    const uint16_t *candidate_extension = nullptr;
-    for (const uint16_t *scan = name; *scan != 0; ++scan)
-    {
-        if (*scan == '.')
-        {
-            candidate_extension = scan;
-        }
-    }
-    if (candidate_extension == nullptr)
-    {
-        return 0;
-    }
-
-    size_t index = 0;
-    while (candidate_extension[index] != 0 && extension[index] != 0)
-    {
-        if (reach_ascii_lower(candidate_extension[index]) !=
-            reach_ascii_lower((uint16_t)extension[index]))
-        {
-            return 0;
-        }
-        ++index;
-    }
-    return candidate_extension[index] == 0 && extension[index] == 0;
-}
 
 static int32_t reach_retriever_is_shape_class(uint16_t ch)
 {
@@ -218,7 +168,7 @@ static void reach_search_add_candidate(std::vector<reach_search_candidate> *cand
         return;
     }
 
-    if (reach_search_path_has_extension_ci(path, ".lnk"))
+    if (reach_search_extension_is(reach_search_extension(path), ".lnk"))
     {
         return;
     }
@@ -227,12 +177,12 @@ static void reach_search_add_candidate(std::vector<reach_search_candidate> *cand
     reach_copy_utf16(candidate.path, REACH_SEARCH_RESULT_PATH_CAPACITY, path);
     reach_copy_utf16(candidate.name, REACH_SEARCH_RESULT_NAME_CAPACITY,
                      reach_search_file_name(path));
-    candidate.is_directory = 0;
-    candidate.kind = reach_search_classify_result(candidate.path, 0);
+    candidate.kind = reach_windows_search_file_kind(candidate.path, 0);
     if (!reach_search_category_includes(category, &candidate))
     {
         return;
     }
+    reach_windows_search_describe_file(&candidate);
 
     for (const reach_search_candidate &listed : *candidates)
     {
@@ -398,8 +348,7 @@ static reach_result reach_search_retriever_query(reach_search_provider *provider
             GetFileAttributesW(reinterpret_cast<LPCWSTR>(provider->results[index].path));
         provider->results[index].is_directory =
             attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        provider->results[index].kind = reach_search_classify_result(
-            provider->results[index].path, provider->results[index].is_directory);
+        reach_windows_search_describe_file(&provider->results[index]);
         if (win_len > 0 &&
             _wcsnicmp(reinterpret_cast<LPCWSTR>(provider->results[index].path), windows_directory,
                       win_len) == 0 &&
@@ -457,7 +406,10 @@ static reach_result reach_search_retriever_result_at(const reach_search_provider
                      candidate->type_name);
     out_result->kind = candidate->kind;
     out_result->is_directory = candidate->is_directory;
+    out_result->can_elevate = candidate->can_elevate;
     out_result->system_app = candidate->system_app;
+    out_result->launch_rank = candidate->launch_rank;
+    out_result->location = candidate->location;
     out_result->score = candidate->score;
     return REACH_OK;
 }
