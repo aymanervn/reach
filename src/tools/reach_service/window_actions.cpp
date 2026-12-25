@@ -544,15 +544,17 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
                 return REACH_ERROR;
             }
         }
-        if ((flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) != 0 &&
-            GetForegroundWindow() == lower_reference &&
-            (GetWindowLongPtrW(lower_reference, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0 &&
+        const int32_t keep_focus = (flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) != 0;
+        const int32_t reference_topmost =
+            (GetWindowLongPtrW(lower_reference, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (keep_focus && GetForegroundWindow() == lower_reference && !reference_topmost &&
             !IsHungAppWindow(lower_reference))
         {
             (void)SetWindowPos(lower_reference, HWND_TOP, 0, 0, 0, 0,
                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
         }
         (void)ClipCursor(nullptr);
+        HWND insert_after = reference_topmost ? HWND_TOP : lower_reference;
         for (size_t index = 0; index < lower_count; ++index)
         {
             HWND hwnd = lower_windows[index];
@@ -573,17 +575,26 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
                 }
                 continue;
             }
+            if (reference_topmost && !keep_focus)
+            {
+                continue;
+            }
             UINT position_flags =
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
-            if (IsHungAppWindow(hwnd))
+            int32_t hung = IsHungAppWindow(hwnd);
+            if (hung)
             {
                 position_flags |= SWP_ASYNCWINDOWPOS;
             }
-            if (!SetWindowPos(hwnd, lower_reference, 0, 0, 0, 0, position_flags))
+            if (!SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, position_flags))
             {
                 DWORD error = GetLastError();
                 reach_window_management_log_position_failure("restack", hwnd, error);
                 continue;
+            }
+            if (reference_topmost && !hung)
+            {
+                insert_after = hwnd;
             }
             lowered_any = 1;
         }
