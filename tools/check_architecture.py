@@ -1480,7 +1480,7 @@ def validate_comments() -> list[str]:
                 allowed_line = line
             else:
                 violations.append(
-                    f"{relative}:{line}: comment without a WORKAROUND: or WIP: tag (docs/index.md)"
+                    f"{relative}:{line}: comment without a WORKAROUND: or WIP: tag (CONTRIBUTING.md)"
                 )
     return violations
 
@@ -1650,8 +1650,9 @@ def validate_port_rule_3(path: Path, text: str) -> list[str]:
     violations: list[str] = []
     for match in PORT_RULE_3_OPS_RE.finditer(strip_comments(text)):
         violations.append(
-            f"{relative}: per-function port null check '{match.group(0)}' violates Port Rule 3; "
-            "use REACH_PORT_PRESENT or REACH_FLAT_PORT_PRESENT from reach/ports/port_contract.h"
+            f"{relative}: per-function port null check '{match.group(0)}' violates whole-port "
+            "presence (docs/architecture.md); use REACH_PORT_PRESENT or REACH_FLAT_PORT_PRESENT "
+            "from reach/ports/port_contract.h"
         )
     return violations
 

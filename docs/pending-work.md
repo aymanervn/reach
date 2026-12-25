@@ -2,12 +2,12 @@
 
 Open items only.
 
-## Needs the maintainer's decision
+## Open decisions
 
 - Should Stage cover every monitor? Today it covers only the primary, so windows on other monitors stay in place while it is open. Low priority.
 - Energy Saver still repairs a battery threshold that older builds overwrote (`REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE` in `system_controls_win32.cpp`): keep it like the watchdog cleanup, or delete it as a legacy path.
 
-## Planned by the maintainer
+## Planned
 
 - Show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
 - A renderer-backed scroll container (`rendering.md`, Scrolling).
@@ -54,12 +54,11 @@ Open items only.
 ## Architecture debt (cleanup phase)
 
 - `core` holds presentation code beside neutral data: `theme`, `typography` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
-- Workspaces and window parking have no rules in `features.md`, and its touchpad section still says any contact beyond three abandons the gesture, while four fingers now switch workspaces (`touchpad_swipe.cpp`).
 - On the UI thread: the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
 - Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1330-1456`).
 - Consumers that read `.to` on composed motions need review.
-- Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the maintainer is sure of the new one.
+- Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the new ending is verified in daily use.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
 - Port struct shapes vary across flat, ops-nested, and stateless ports; unify incrementally when touching a port family.
 - Broad structural hubs to split when touched: `feature_contract.h`, `feature_capsule.h`, `host_lifecycle.cpp`, `host_surface_frames.cpp`, and `quick_settings_feature.cpp`.
@@ -71,7 +70,7 @@ Open items only.
 ## GPU migration (remaining)
 
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Top Bar, Switcher, Clipboard, Launcher, Settings controls, caret, loaders, marquee.
-- Won't do (maintainer decision 2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
+- Won't do (2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
 
 ## Not important
 

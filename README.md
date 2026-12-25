@@ -97,7 +97,7 @@ In case of a problem, you can reset Windows Explorer as the shell by running thi
 
 ## Contributing
 
-Read [docs/index.md](./docs/index.md) before changing Reach. It describes the architecture, the working rules and which docs to read for each area.
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) before changing Reach. It describes the working rules, verification and which docs under `docs/` to read for each area.
 
 ## License
 

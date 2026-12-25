@@ -2,7 +2,7 @@
 
 ## GPU and CPU
 
-- Every surface defaults to retained GPU-composited presentation (`retained_presentation` in `include/reach/composition/surface_runtime.h`). One shared WUC `Compositor` (`reach_d2d_device`) is required for all non-thumbnail surfaces with no broken-compositor fallback; one shared `IDCompositionDesktopDevice` serves only `REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS` surfaces because live thumbnails need `dwmapi` ordinal 147 (`render_d2d_wuc.cpp`, `render_d2d_dcomp.cpp`).
+- Every surface defaults to retained GPU-composited presentation (`retained_presentation` in `include/reach/composition/surface_runtime.h`). One shared Windows.UI.Composition (WUC) `Compositor` (`reach_d2d_device`) is required for all non-thumbnail surfaces with no broken-compositor fallback; one shared `IDCompositionDesktopDevice` serves only `REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS` surfaces because live thumbnails need `dwmapi` ordinal 147 (`render_d2d_wuc.cpp`, `render_d2d_dcomp.cpp`).
 - Prefer compositor-driven visual animation when appearance holds and total cost, latency, power and memory do not regress. Small gains count when the change is simple or helps several consumers.
 - Resizable cards, fixed-height bars/pills, loader bars and notchless popups use `CompositionNineGridBrush` (`has_nine_grid` in `render_commands.h`, `reach_ui_motion_background_render` in `ui_controls.cpp`, `render_d2d_retained.cpp`), with `nine_grid_hollow` and `REACH_RENDER_FILL_BORDER_RING` separating border/shadow chrome from glass interiors; sliding-notch popups keep the narrow stretched path (`popup_render.cpp`).
 - Layout decisions, input policy and native operations stay on the CPU. Each CPU-driven visual animation needs an explicit reason.
@@ -15,7 +15,7 @@
 
 - On a composed or mapped motion (`reach_motion_affine` on a mapped motion, `reach_motion_combine`, `reach_motion_min`/`max`, `reach_motion_clamp`, layout-progress channels), `.from`/`.to` are the underlying progress, not the output. Read the settled value with `reach_motion_value_at(m, reach_motion_deadline(m))`. Use `.to` only on plain motions.
 - Fixed positions come from metrics, DPI and page only. Positions that adapt to content or runtime size are allowed when they are computed from the current inputs in the same frame: never defaulted to 0 and corrected later, never clamped to hide a wrong value, never fed back from their own measured result.
-- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity, except where the maintainer names one. Exceptions: Launcher open and height changes, and the Stage page slide at the first and last workspace.
+- Bounce only on small physical elements; no bounce on popups, panels, Stage, the Top Bar or any opacity unless approved in review. Exceptions: Launcher open and height changes, and the Stage page slide at the first and last workspace.
 
 ## Scrolling
 
@@ -32,7 +32,7 @@
 - Every color is authored in OKLCH in `tools/theme_palette.py`, which generates `src/core/theme_palette.h`; the architecture check fails when the header is stale. Features, apps and adapters take colors only from `reach_theme` tokens and never write literal colors, alphas or mix amounts. White tint bases for retained color feedback and image modulation are not colors.
 - Grays share one tint (`NEUTRAL_TINT`) and come only from the per-mode steps in `NEUTRALS` (`tools/theme_palette.py`): surface base, raised and elevated, plus divider and an opaque border. Accents never tint grays.
 - Text and glyph-like shapes are solid colors at full opacity at rest: one OKLCH lightness per level per mode in `TEXT_LEVELS`, never an alpha. Opacity changes only as a transition (fades, reveals), never as a resting color.
-- A new color is discussed with the maintainer first; the theme stays small.
+- Adding a new theme color requires review approval; the theme stays small.
 - Areas behind content use `FILL` at a per-mode strength from `FILL_STRENGTHS` (`fill` roles). Knobs are pure white.
 - Separators are the opaque `border` role at 1 display pixel (`reach_ui_separator_color`, `reach_ui_horizontal_separator_bounds`, `reach_ui_vertical_separator_bounds`).
 - Exception: Analog time's and Square time's minute ticks use the opaque `border` role instead of a text strength; their hour ticks stay `text.primary` (`reach_widgets_analog_face`).
