@@ -72,7 +72,7 @@ Open items only.
 ## GPU migration (remaining)
 
 - Resizable cards, loader bars, and notchless popups are on `CompositionNineGridBrush`; sliding-notch popups stay on their narrow stretched path (maintainer decision 2026-12-25).
-- Dock to GPU: size fit and slot insertion/removal (`dock_feature.cpp`, `size_scale` and `slot_motions`). Reveal and reorder are done.
+- Dock slot insertion/removal, size scaling, and pill chrome are on GPU (`dock_feature.cpp`, `dock_render.cpp`); multi-epoch overlaps, live edge-drag resize, and overflow-clamping transitions fall back to CPU sampling (maintainer decision 2026-12-25).
 - Top Bar pill widths to GPU: Now Playing, current app, tray (`reach_top_bar_resolve_animated_width`). The reveal slide stays on the CPU.
 - Remaining consumers: Launcher results and resize, Settings expandable rows.
 - Separate bar visuals from HWND movement and window push on one physical timeline.

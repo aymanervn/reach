@@ -98,6 +98,7 @@ struct reach_dock
     reach_dock_size_writer size_writer;
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
+    reach_dock_gpu_motion gpu;
     reach_bar_trespass_cache trespass;
     reach_dock_attention attention;
 };
@@ -237,6 +238,11 @@ const reach_motion *reach_dock_press_feedback(const reach_dock *dock)
     return dock != nullptr ? &dock->press_feedback : nullptr;
 }
 
+const reach_dock_gpu_motion *reach_dock_gpu_motion_ptr(const reach_dock *dock)
+{
+    return dock != nullptr ? &dock->gpu : nullptr;
+}
+
 static reach_pressable_feedback_style reach_dock_pressable_feedback(reach_dock *dock)
 {
     reach_pressable_feedback_style feedback = {};
@@ -313,8 +319,15 @@ static void reach_dock_sample_at(reach_dock *animations, double now_seconds,
     reach_pressable_settle_feedback(&state->pressable, &feedback);
 
     reach_dock_settle_slots(animations);
-    if (slots_were_animating || reach_dock_slots_animating(animations) ||
-        reach_dock_size_animating(animations))
+    const int32_t slots_now = reach_dock_slots_animating(animations);
+    const int32_t size_now = reach_dock_size_animating(animations);
+    const int32_t still_animating = slots_now || size_now;
+    const reach_dock_gpu_mode mode = animations->gpu.mode;
+    const int32_t gpu_active = mode == REACH_DOCK_GPU_SLOTS || mode == REACH_DOCK_GPU_SIZE_SCALE;
+    const int32_t gpu_mismatched = (mode == REACH_DOCK_GPU_SLOTS && size_now) ||
+                                   (mode == REACH_DOCK_GPU_SIZE_SCALE && slots_now);
+    if ((!gpu_active && (slots_were_animating || still_animating)) ||
+        (gpu_active && (!still_animating || gpu_mismatched)))
     {
         redraw = 1;
         if (out != nullptr)
@@ -539,6 +552,7 @@ static void reach_dock_capsule_reset(void *capsule)
         reach_dock_resize_cancel(dock);
         (void)reach_dock_resize_edge_disarm(dock);
         dock->pointer_layout_valid = 0;
+        dock->gpu = {};
         dock->state.hovered_item = REACH_MAX_DOCK_ITEMS;
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;
@@ -629,10 +643,8 @@ static int32_t reach_dock_capsule_needs_frame(const void *capsule)
     const reach_dock *dock = static_cast<const reach_dock *>(capsule);
     if (dock == nullptr)
         return 0;
-    for (const reach_motion &motion : dock->slot_motions)
-        if (reach_motion_active_at(&motion, dock->sampled_seconds))
-            return 1;
-    return reach_dock_size_animating(dock);
+    return dock->gpu.mode == REACH_DOCK_GPU_CPU_FALLBACK &&
+           (reach_dock_slots_animating(dock) || reach_dock_size_animating(dock));
 }
 
 static int32_t reach_dock_capsule_pointer_sequence_active(const void *capsule)
@@ -701,8 +713,26 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
         out->work_area_bounds = dock->settled_bounds;
         out->work_area_clearance = gap_below > 0.0f ? gap_below : 0.0f;
     }
+    const int32_t gpu_animating =
+        dock->gpu.mode == REACH_DOCK_GPU_SLOTS || dock->gpu.mode == REACH_DOCK_GPU_SIZE_SCALE;
+    if (gpu_animating && dock->pointer_layout_valid)
+    {
+        out->envelope_bounds = dock->gpu.envelope_bounds;
+        out->has_input_bounds = 1;
+        out->input_bounds = dock->gpu.body_motion;
+        if (dock->gpu.deadline_seconds > 0.0 &&
+            (out->deadline_seconds <= 0.0 || dock->gpu.deadline_seconds < out->deadline_seconds))
+            out->deadline_seconds = dock->gpu.deadline_seconds;
+    }
     if (!dock->state.visibility.animation_initialized || !(dock->reveal_travel > 0.0f))
     {
+        if (gpu_animating)
+        {
+            out->presentation.retained = 1;
+            out->presentation.max_scale = 1.0f;
+            reach_motion_set(&out->presentation.group.opacity, 1.0f);
+            reach_motion_set(&out->presentation.group.scale, 1.0f);
+        }
         return;
     }
     out->presentation.retained = 1;
@@ -1463,7 +1493,8 @@ static reach_bar_reveal_animation reach_dock_bar_animation(const void *capsule)
     animation.position_animating = reach_motion_active_at(&dock->y_motion, dock->sampled_seconds);
     animation.animated_y = reach_motion_value_at(&dock->y_motion, dock->sampled_seconds);
     animation.content_animating =
-        reach_dock_slots_animating(dock) || reach_dock_size_animating(dock);
+        dock->gpu.mode == REACH_DOCK_GPU_CPU_FALLBACK &&
+        (reach_dock_slots_animating(dock) || reach_dock_size_animating(dock));
     return animation;
 }
 
@@ -1994,11 +2025,12 @@ void reach_dock_restore_order(reach_dock *dock, const uint32_t *keys, size_t cou
     }
 }
 
-static void reach_dock_slot_animate(reach_dock *dock, size_t pool, float target)
+static void reach_dock_slot_animate_at(reach_dock *dock, size_t pool, float target,
+                                       double now_seconds)
 {
     reach_motion_animate_spec_to_at(&dock->slot_motions[pool], target,
                                     reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
-                                    reach_motion_now_seconds());
+                                    now_seconds);
 }
 
 static float reach_dock_slot_reveal(const reach_dock *dock, size_t pool_index)
@@ -2180,6 +2212,7 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
         return;
     }
 
+    const double sync_now = reach_motion_now_seconds();
     for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
     {
         reach_dock_slot *slot = &dock->slots[pool];
@@ -2201,7 +2234,7 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
         if (!found)
         {
             slot->lifecycle = REACH_DOCK_SLOT_DYING;
-            reach_dock_slot_animate(dock, pool, 0.0f);
+            reach_dock_slot_animate_at(dock, pool, 0.0f, sync_now);
         }
     }
 
@@ -2242,7 +2275,7 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
             {
                 if (dock->slot_motions[pool].to != 1.0f)
                 {
-                    reach_dock_slot_animate(dock, pool, 1.0f);
+                    reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
                 }
             }
         }
@@ -2257,7 +2290,7 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
             dock->slots[pool].kind = kind;
             dock->slots[pool].key = key;
             reach_motion_set(&dock->slot_motions[pool], 0.0f);
-            reach_dock_slot_animate(dock, pool, 1.0f);
+            reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
         }
         new_order[new_count++] = (uint16_t)pool;
         reach_dock_append_dying_for_anchor(dock, dying_anchor, pool, new_order, &new_count);
@@ -2447,33 +2480,12 @@ reach_dock_fit_result reach_dock_fit_metrics(float native_height, float native_i
     return result;
 }
 
-void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *ctx,
-                             reach_dock_layout *layout)
+static void reach_dock_populate_layout(const reach_dock *dock, const reach_dock_build_context *ctx,
+                                       const reach_dock_layout *base_layout,
+                                       const float *slot_reveals, float size_scale,
+                                       reach_dock_layout *layout)
 {
-    if (dock == nullptr || ctx == nullptr || layout == nullptr)
-    {
-        return;
-    }
-
-    reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
-
-    layout->app_slot_count = dock->state.model.item_count;
-    size_t pinned_count = 0;
-    size_t running_count = 0;
-    for (size_t index = 0; index < dock->state.model.item_count; ++index)
-    {
-        if (dock->state.model.items[index].pinned)
-        {
-            ++pinned_count;
-        }
-        else
-        {
-            ++running_count;
-        }
-    }
-    layout->pinned_slot_count = pinned_count;
-    reach_dock_sync_slots(dock, pinned_count, running_count);
-
+    *layout = *base_layout;
     const float native_slot_width = ctx->icon_size + ctx->gap;
     const float separator_slot_units =
         native_slot_width > 0.0f ? ctx->gap / native_slot_width : 0.0f;
@@ -2484,7 +2496,7 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         float weight = dock->slots[pool].kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR
                            ? separator_slot_units
                            : 1.0f;
-        app_slot_units += reach_dock_slot_reveal(dock, pool) * weight;
+        app_slot_units += slot_reveals[pool] * weight;
     }
 
     if (dock->recycle_bin_shown && native_slot_width > 0.0f)
@@ -2498,7 +2510,7 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     const float native_border_thickness = reach_border_thickness(dpi_scale);
     const reach_dock_fit_result fit = reach_dock_fit_metrics(
         native_height, ctx->icon_size * dpi_scale, ctx->gap * dpi_scale, native_border_thickness,
-        layout->available_width, app_slot_units, ctx->size_scale);
+        layout->available_width, app_slot_units, size_scale);
     const reach_dock_fit_result full_fit = reach_dock_fit_metrics(
         native_height, ctx->icon_size * dpi_scale, ctx->gap * dpi_scale, native_border_thickness,
         layout->available_width, app_slot_units, 1.0f);
@@ -2532,7 +2544,7 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     {
         size_t pool = dock->slot_order[at];
         const reach_dock_slot *slot = &dock->slots[pool];
-        const float slot_reveal = reach_dock_slot_reveal(dock, pool);
+        const float slot_reveal = slot_reveals[pool];
         if (slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
         {
             if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
@@ -2540,9 +2552,10 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
             {
                 const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
                                                reach_dock_metrics_values.separator_height_ratio;
-                const float center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
+                const float sep_center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
                 layout->running_separator = reach_ui_vertical_separator_bounds(
-                    center_x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
+                    sep_center_x, (layout->bounds.height - separator_height) * 0.5f,
+                    separator_height);
                 layout->running_separator.x -= layout->running_separator.width * 0.5f;
             }
             x += slot_reveal * gap;
@@ -2583,6 +2596,310 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     }
 
     layout->resize_edge = reach_dock_resize_edge_rect(layout);
+}
+
+static int32_t reach_dock_same_slot_epoch(const reach_motion &a, const reach_motion &b)
+{
+    const float span_a = a.to - a.from;
+    const float span_b = b.to - b.from;
+    if (fabsf(span_a) <= 0.0001f || fabsf(span_b) <= 0.0001f || a.repeating || b.repeating ||
+        a.has_mapping || b.has_mapping || a.has_limits || b.has_limits)
+    {
+        return 0;
+    }
+    if (a.started_seconds != b.started_seconds || a.duration_seconds != b.duration_seconds ||
+        a.easing != b.easing || a.spring_response != b.spring_response ||
+        a.spring_damping != b.spring_damping || a.spring_brake_seconds != b.spring_brake_seconds)
+    {
+        return 0;
+    }
+    const float vel_a = a.spring_velocity / span_a;
+    const float vel_b = b.spring_velocity / span_b;
+    return fabsf(vel_a - vel_b) <= 0.0001f;
+}
+
+static int32_t reach_dock_item_slides_active(const reach_dock *dock)
+{
+    if (reach_motion_active_at(&dock->state.running_separator_x, dock->sampled_seconds))
+    {
+        return 1;
+    }
+    for (const reach_reorder_slide &slide : dock->state.item_slides)
+    {
+        if (slide.key != REACH_REORDER_KEY_NONE &&
+            reach_motion_active_at(&slide.offset, dock->sampled_seconds))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_dock_set_static_gpu(reach_dock *dock, const reach_dock_layout *layout)
+{
+    dock->gpu = {};
+    dock->gpu.mode = REACH_DOCK_GPU_STATIC;
+    reach_motion_set(&dock->gpu.body_motion.x, 0.0f);
+    reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
+    reach_motion_set(&dock->gpu.body_motion.width, layout->bounds.width);
+    reach_motion_set(&dock->gpu.body_motion.height, layout->bounds.height);
+}
+
+static int32_t reach_dock_try_build_gpu_size_scale(reach_dock *dock,
+                                                   const reach_dock_build_context *ctx,
+                                                   const reach_dock_layout *base_layout,
+                                                   const float *sampled_reveals,
+                                                   reach_dock_layout *out_layout)
+{
+    float s_min = 0.0f, s_max = 0.0f;
+    if (reach_motion_range(&dock->size_scale, &s_min, &s_max) != REACH_OK || s_min <= 0.0f ||
+        s_max > 1.0f || dock->size_scale.to <= 0.0f || dock->size_scale.to > 1.0f)
+    {
+        return 0;
+    }
+    const float s_raster = fmaxf(s_min, s_max);
+    reach_dock_layout raster_layout = {};
+    reach_dock_populate_layout(dock, ctx, base_layout, sampled_reveals, s_raster, &raster_layout);
+    if (fabsf(raster_layout.content_scale - s_raster) > 0.0001f ||
+        raster_layout.bounds.width <= 0.0f || raster_layout.bounds.height <= 0.0f)
+    {
+        return 0;
+    }
+    reach_dock_layout end_layout = {};
+    reach_dock_populate_layout(dock, ctx, base_layout, sampled_reveals, dock->size_scale.to,
+                               &end_layout);
+    if (fabsf(end_layout.content_scale - dock->size_scale.to) > 0.0001f ||
+        end_layout.bounds.width <= 0.0f || end_layout.bounds.height <= 0.0f)
+    {
+        return 0;
+    }
+
+    const float s1 = dock->size_scale.to;
+    const float end_w = end_layout.bounds.width;
+    const float end_h = end_layout.bounds.height;
+    const float w_per_scale = end_w / s1;
+    const float h_per_scale = end_layout.native_height;
+    const float env_w = fmaxf(w_per_scale * s_max, raster_layout.bounds.width);
+    const float env_h = fmaxf(h_per_scale * s_max, raster_layout.bounds.height);
+    const float center_x = end_layout.bounds.x + end_w * 0.5f;
+    const float bottom = end_layout.bounds.y + end_h;
+
+    dock->gpu = {};
+    dock->gpu.mode = REACH_DOCK_GPU_SIZE_SCALE;
+    dock->gpu.envelope_bounds = {center_x - env_w * 0.5f, bottom - env_h, env_w, env_h};
+    dock->gpu.body_motion.width = reach_motion_affine(&dock->size_scale, w_per_scale, 0.0f);
+    dock->gpu.body_motion.height = reach_motion_affine(&dock->size_scale, h_per_scale, 0.0f);
+    dock->gpu.body_motion.x =
+        reach_motion_affine(&dock->size_scale, -w_per_scale * 0.5f, end_w * 0.5f);
+    dock->gpu.body_motion.y = reach_motion_affine(&dock->size_scale, -h_per_scale, end_h);
+    dock->gpu.deadline_seconds = reach_motion_deadline(&dock->size_scale);
+    dock->gpu.raster_layout = raster_layout;
+    dock->gpu.content_scale = reach_motion_affine(&dock->size_scale, 1.0f / s_raster, 0.0f);
+    dock->gpu.content_x = reach_motion_affine(&dock->gpu.content_scale,
+                                              -raster_layout.bounds.width * 0.5f, end_w * 0.5f);
+    dock->gpu.content_y =
+        reach_motion_affine(&dock->gpu.content_scale, -raster_layout.bounds.height, end_h);
+    *out_layout = end_layout;
+    return 1;
+}
+
+static int32_t reach_dock_try_build_gpu_slots(reach_dock *dock, const reach_dock_build_context *ctx,
+                                              const reach_dock_layout *base_layout,
+                                              reach_dock_layout *out_layout)
+{
+    if (reach_reorder_drag_active(&dock->state.drag.item) || reach_dock_item_slides_active(dock))
+    {
+        return 0;
+    }
+
+    size_t canonical_pool = REACH_DOCK_SLOT_CAPACITY;
+    for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
+    {
+        if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_EMPTY ||
+            !reach_motion_active_at(&dock->slot_motions[pool], dock->sampled_seconds))
+        {
+            continue;
+        }
+        if (canonical_pool == REACH_DOCK_SLOT_CAPACITY)
+        {
+            canonical_pool = pool;
+        }
+        if (!reach_dock_same_slot_epoch(dock->slot_motions[canonical_pool],
+                                        dock->slot_motions[pool]))
+        {
+            return 0;
+        }
+    }
+    if (canonical_pool == REACH_DOCK_SLOT_CAPACITY)
+    {
+        return 0;
+    }
+
+    const reach_motion &canonical = dock->slot_motions[canonical_pool];
+    const float span = canonical.to - canonical.from;
+    const reach_motion p = reach_motion_affine(&canonical, 1.0f / span, -canonical.from / span);
+    float p_min = 0.0f, p_max = 0.0f;
+    if (reach_motion_range(&p, &p_min, &p_max) != REACH_OK || p_min < -0.0001f || p_max > 1.0001f)
+    {
+        return 0;
+    }
+
+    float start_reveals[REACH_DOCK_SLOT_CAPACITY] = {};
+    float end_reveals[REACH_DOCK_SLOT_CAPACITY] = {};
+    for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
+    {
+        if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_EMPTY)
+        {
+            continue;
+        }
+        if (reach_motion_active_at(&dock->slot_motions[pool], dock->sampled_seconds))
+        {
+            float f = dock->slot_motions[pool].from;
+            float t = dock->slot_motions[pool].to;
+            start_reveals[pool] = f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
+            end_reveals[pool] = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+        }
+        else
+        {
+            float v = reach_dock_slot_reveal(dock, pool);
+            start_reveals[pool] = v;
+            end_reveals[pool] = v;
+        }
+    }
+
+    reach_dock_layout start_layout = {};
+    reach_dock_layout end_layout = {};
+    reach_dock_populate_layout(dock, ctx, base_layout, start_reveals, ctx->size_scale,
+                               &start_layout);
+    reach_dock_populate_layout(dock, ctx, base_layout, end_reveals, ctx->size_scale, &end_layout);
+    if (fabsf(start_layout.content_scale - end_layout.content_scale) > 0.0001f ||
+        start_layout.bounds.width <= 0.0f || end_layout.bounds.width <= 0.0f ||
+        fabsf(start_layout.bounds.height - end_layout.bounds.height) > 0.0001f)
+    {
+        return 0;
+    }
+
+    const float w0 = start_layout.bounds.width;
+    const float w1 = end_layout.bounds.width;
+    const float w_min = fminf(w0 + (w1 - w0) * p_min, w0 + (w1 - w0) * p_max);
+    const float w_max = fmaxf(fmaxf(w0, w1), fmaxf(w0 + (w1 - w0) * p_min, w0 + (w1 - w0) * p_max));
+    if (w_min <= 0.0f ||
+        (base_layout->available_width > 0.0f && w_max > base_layout->available_width + 0.5f))
+    {
+        return 0;
+    }
+
+    const float pill_x0 = start_layout.bounds.x - end_layout.bounds.x;
+    const float center_x = end_layout.bounds.x + w1 * 0.5f;
+    auto slot_dx_motion = [&](float start_x, float end_x)
+    {
+        const float dx0 = (pill_x0 + start_x) - end_x;
+        return reach_motion_affine(&p, -dx0, dx0);
+    };
+
+    dock->gpu = {};
+    dock->gpu.mode = REACH_DOCK_GPU_SLOTS;
+    dock->gpu.envelope_bounds = {center_x - w_max * 0.5f, end_layout.bounds.y, w_max,
+                                 end_layout.bounds.height};
+    dock->gpu.body_motion.width = reach_motion_affine(&p, w1 - w0, w0);
+    reach_motion_set(&dock->gpu.body_motion.height, end_layout.bounds.height);
+    dock->gpu.body_motion.x = reach_motion_affine(&p, -pill_x0, pill_x0);
+    reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
+    dock->gpu.deadline_seconds = reach_motion_deadline(&canonical);
+    dock->gpu.trigger_x =
+        slot_dx_motion(start_layout.trigger_button.x, end_layout.trigger_button.x);
+    dock->gpu.recycle_bin_x = slot_dx_motion(start_layout.recycle_bin.x, end_layout.recycle_bin.x);
+    dock->gpu.recycle_sep_x =
+        slot_dx_motion(start_layout.recycle_bin_separator.x, end_layout.recycle_bin_separator.x);
+    dock->gpu.running_sep_x =
+        slot_dx_motion(start_layout.running_separator.x, end_layout.running_separator.x);
+
+    size_t running_sep_pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR,
+                                                   REACH_DOCK_RUNNING_SEPARATOR_KEY);
+    if (running_sep_pool < REACH_DOCK_SLOT_CAPACITY &&
+        dock->slots[running_sep_pool].lifecycle == REACH_DOCK_SLOT_APPEARING)
+    {
+        dock->gpu.running_sep_reveal =
+            reach_reorder_open_reveal(&dock->slot_motions[running_sep_pool]);
+    }
+
+    for (size_t index = 0; index < end_layout.app_slot_count && index < REACH_MAX_DOCK_ITEMS;
+         ++index)
+    {
+        dock->gpu.item_x[index] =
+            slot_dx_motion(start_layout.app_slots[index].x, end_layout.app_slots[index].x);
+        const uint32_t key = reach_dock_item_key_at(&dock->state.model, index);
+        const size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, key);
+        if (pool < REACH_DOCK_SLOT_CAPACITY &&
+            dock->slots[pool].lifecycle == REACH_DOCK_SLOT_APPEARING)
+        {
+            dock->gpu.item_reveal[index] = reach_reorder_open_reveal(&dock->slot_motions[pool]);
+        }
+    }
+
+    *out_layout = end_layout;
+    return 1;
+}
+
+void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *ctx,
+                             reach_dock_layout *layout)
+{
+    if (dock == nullptr || ctx == nullptr || layout == nullptr)
+    {
+        return;
+    }
+
+    reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
+
+    layout->app_slot_count = dock->state.model.item_count;
+    size_t pinned_count = 0;
+    size_t running_count = 0;
+    for (size_t index = 0; index < dock->state.model.item_count; ++index)
+    {
+        if (dock->state.model.items[index].pinned)
+        {
+            ++pinned_count;
+        }
+        else
+        {
+            ++running_count;
+        }
+    }
+    layout->pinned_slot_count = pinned_count;
+    reach_dock_sync_slots(dock, pinned_count, running_count);
+
+    const reach_dock_layout base_layout = *layout;
+    float sampled_reveals[REACH_DOCK_SLOT_CAPACITY] = {};
+    for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
+    {
+        sampled_reveals[pool] = reach_dock_slot_reveal(dock, pool);
+    }
+
+    const int32_t slots_animating = reach_dock_slots_animating(dock);
+    const int32_t size_animating = reach_dock_size_animating(dock);
+
+    if (!slots_animating && !size_animating)
+    {
+        reach_dock_populate_layout(dock, ctx, &base_layout, sampled_reveals, ctx->size_scale,
+                                   layout);
+        reach_dock_set_static_gpu(dock, layout);
+    }
+    else if (size_animating && !slots_animating && !dock->resize_active &&
+             reach_dock_try_build_gpu_size_scale(dock, ctx, &base_layout, sampled_reveals, layout))
+    {
+    }
+    else if (slots_animating && !size_animating && !dock->resize_active &&
+             reach_dock_try_build_gpu_slots(dock, ctx, &base_layout, layout))
+    {
+    }
+    else
+    {
+        reach_dock_populate_layout(dock, ctx, &base_layout, sampled_reveals, ctx->size_scale,
+                                   layout);
+        reach_dock_set_static_gpu(dock, layout);
+        dock->gpu.mode = REACH_DOCK_GPU_CPU_FALLBACK;
+    }
+
     dock->pointer_layout = *layout;
     dock->pointer_layout_valid = 1;
 }
@@ -2664,7 +2981,10 @@ void reach_dock_rebuild_items(reach_dock *dock, const reach_dock_build_context *
     reach_dock_item_x_snapshot_take(dock, old_layout != nullptr ? old_layout : out_layout,
                                     &snapshot);
     reach_dock_build_layout(dock, ctx, out_layout);
-    reach_dock_item_x_rebind(dock, out_layout, &snapshot);
+    if (dock->gpu.mode != REACH_DOCK_GPU_SLOTS && dock->gpu.mode != REACH_DOCK_GPU_SIZE_SCALE)
+    {
+        reach_dock_item_x_rebind(dock, out_layout, &snapshot);
+    }
 }
 
 void reach_dock_clear_item_x_animations(reach_dock *dock)

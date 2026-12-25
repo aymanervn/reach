@@ -109,6 +109,33 @@ extern "C"
         uint16_t fallback_initial;
     } reach_dock_render_item;
 
+    typedef enum reach_dock_gpu_mode
+    {
+        REACH_DOCK_GPU_STATIC = 0,
+        REACH_DOCK_GPU_SLOTS = 1,
+        REACH_DOCK_GPU_SIZE_SCALE = 2,
+        REACH_DOCK_GPU_CPU_FALLBACK = 3
+    } reach_dock_gpu_mode;
+
+    typedef struct reach_dock_gpu_motion
+    {
+        reach_dock_gpu_mode mode;
+        reach_rect_f32 envelope_bounds;
+        reach_rect_motion body_motion;
+        double deadline_seconds;
+        reach_dock_layout raster_layout;
+        reach_motion content_scale;
+        reach_motion content_x;
+        reach_motion content_y;
+        reach_motion trigger_x;
+        reach_motion recycle_bin_x;
+        reach_motion recycle_sep_x;
+        reach_motion running_sep_x;
+        reach_motion running_sep_reveal;
+        reach_motion item_x[REACH_MAX_DOCK_ITEMS];
+        reach_motion item_reveal[REACH_MAX_DOCK_ITEMS];
+    } reach_dock_gpu_motion;
+
     typedef struct reach_dock_render_input
     {
         const reach_theme *theme;
@@ -121,6 +148,7 @@ extern "C"
         const int32_t *item_attention;
         const reach_motion *running_separator_motion;
         const float *running_separator_reveal;
+        const reach_dock_gpu_motion *gpu_motion;
 
         const float *item_reveal;
         size_t item_reveal_count;

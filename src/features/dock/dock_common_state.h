@@ -20,6 +20,7 @@ reach_window_tracking *reach_dock_windows(reach_dock *dock);
 
 reach_recycle_bin *reach_dock_recycle_bin(reach_dock *dock);
 const reach_motion *reach_dock_press_feedback(const reach_dock *dock);
+const reach_dock_gpu_motion *reach_dock_gpu_motion_ptr(const reach_dock *dock);
 
 float reach_dock_item_reveal(reach_dock *dock, size_t item_index);
 float reach_dock_running_separator_reveal(reach_dock *dock);
