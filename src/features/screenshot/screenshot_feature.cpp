@@ -305,6 +305,12 @@ static int32_t reach_screenshot_capsule_pointer_sequence_active(const void *caps
     return screenshot != nullptr && screenshot->selecting;
 }
 
+static int32_t reach_screenshot_capsule_pointer_capture_active(const void *capsule)
+{
+    const reach_screenshot *screenshot = static_cast<const reach_screenshot *>(capsule);
+    return screenshot != nullptr && screenshot->pointer_captured;
+}
+
 static void reach_screenshot_hold_pointer(reach_screenshot *screenshot,
                                           reach_capsule_pointer_result *out)
 {
@@ -476,7 +482,7 @@ const reach_feature_capsule_ops *reach_screenshot_capsule_ops(void)
         value.handle_pointer = reach_screenshot_capsule_handle_pointer;
         value.pointer_sequence_active = reach_screenshot_capsule_pointer_sequence_active;
         value.surface_geometry = reach_screenshot_capsule_surface_geometry;
-        value.pointer_capture_active = reach_screenshot_capsule_pointer_sequence_active;
+        value.pointer_capture_active = reach_screenshot_capsule_pointer_capture_active;
         value.handle_event = reach_screenshot_capsule_handle_event;
         return value;
     }();

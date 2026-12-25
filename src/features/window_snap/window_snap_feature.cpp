@@ -117,8 +117,21 @@ reach_result reach_window_snap_create(reach_window_snap **out_snap)
     return REACH_OK;
 }
 
+static void reach_window_snap_release_press_hold_immediately(reach_window_snap *snap)
+{
+    if (snap != nullptr && snap->press_hold != REACH_WINDOW_SNAP_PRESSES_FREE)
+    {
+        snap->press_hold = REACH_WINDOW_SNAP_PRESSES_FREE;
+        if (snap->apps != nullptr)
+        {
+            (void)reach_app_control_hold_presses(snap->apps, nullptr, 0);
+        }
+    }
+}
+
 void reach_window_snap_destroy(reach_window_snap *snap)
 {
+    reach_window_snap_release_press_hold_immediately(snap);
     delete snap;
 }
 
@@ -155,6 +168,7 @@ void reach_window_snap_force_close(reach_window_snap *snap)
     {
         return;
     }
+    reach_window_snap_release_press_hold_immediately(snap);
     snap->drag = {};
     reach_window_snap_clear_target(snap);
     reach_feature_transition_reset(&snap->picker.transition);

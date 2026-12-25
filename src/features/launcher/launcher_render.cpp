@@ -1036,14 +1036,14 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_launcher_set_retained_supported(launcher, ctx->retained_supported);
     reach_launcher_state *state = reach_launcher_state_mut(launcher);
 
     const size_t icon_overscan_rows = 4;
-    size_t icon_start = reach_launcher_result_scroll_offset_state(state);
-    icon_start = icon_start > icon_overscan_rows ? icon_start - icon_overscan_rows : 0;
-    size_t icon_end = reach_launcher_result_scroll_offset_state(state) +
-                      REACH_LAUNCHER_VISIBLE_RESULTS + icon_overscan_rows;
+    size_t window_first = 0;
+    size_t window_count = 0;
+    reach_launcher_result_window(launcher, &window_first, &window_count);
+    size_t icon_start = window_first > icon_overscan_rows ? window_first - icon_overscan_rows : 0;
+    size_t icon_end = window_first + window_count + icon_overscan_rows;
 
     for (size_t index = icon_start;
          index < icon_end && index < state->model.result_count && index < REACH_SEARCH_MAX_RESULTS;

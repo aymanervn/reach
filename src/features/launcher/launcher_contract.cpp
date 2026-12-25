@@ -1,4 +1,5 @@
 #include "reach/features/feature_contract.h"
+#include "launcher_common.h"
 #include "launcher_internal.h"
 
 static int32_t reach_launcher_control_open(void *capsule, int32_t open,
@@ -39,11 +40,13 @@ const reach_feature_control_ops *reach_launcher_control_ops(void)
 static int32_t reach_launcher_surface_arrange(void *capsule,
                                               const reach_feature_surface_context *ctx)
 {
+    reach_launcher *launcher = static_cast<reach_launcher *>(capsule);
+    reach_launcher_set_retained_supported(launcher, ctx->retained_supported);
     reach_launcher_arrange_context arrange = {};
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.text_measure = ctx->text_measure;
-    return reach_launcher_arrange(static_cast<reach_launcher *>(capsule), &arrange);
+    return reach_launcher_arrange(launcher, &arrange);
 }
 
 static reach_result reach_launcher_surface_render(void *capsule,

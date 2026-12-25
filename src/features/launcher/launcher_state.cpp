@@ -2436,6 +2436,32 @@ reach_motion reach_launcher_caret_opacity(const reach_launcher *launcher)
     return reach_blink_opacity(launcher != nullptr ? &launcher->caret : nullptr);
 }
 
+void reach_launcher_result_window(const reach_launcher *launcher, size_t *out_first,
+                                  size_t *out_count)
+{
+    if (out_first == nullptr || out_count == nullptr)
+    {
+        return;
+    }
+    *out_first = 0;
+    *out_count = 0;
+    if (launcher == nullptr)
+    {
+        return;
+    }
+    if (launcher->pointer_layout_valid && launcher->row_pitch > 0.0f)
+    {
+        reach_launcher_row_window_range(launcher, out_first, out_count);
+        return;
+    }
+    size_t count = launcher->state.model.result_count;
+    if (count > REACH_LAUNCHER_VISIBLE_RESULTS)
+    {
+        count = REACH_LAUNCHER_VISIBLE_RESULTS;
+    }
+    *out_count = count;
+}
+
 void reach_launcher_set_retained_supported(reach_launcher *launcher, int32_t supported)
 {
     if (launcher != nullptr)
