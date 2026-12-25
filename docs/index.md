@@ -40,6 +40,7 @@ support ← core ← protocol ← ports ← services ← features
 | rendering, motion, GPU/CPU, scrolling, theme, typography, borders | `docs/rendering.md` |
 | pointer input, popups, edge reveals, bar visibility | `docs/interaction.md` |
 | Dock, Stage, Switcher, activation, game mode, HUD, tray | `docs/features.md` |
+| Windows adapters, UWP, `reachService`, `reachctl`, OS workarounds | `docs/windows-workarounds.md` |
 | planning, or "what is left" | `docs/pending-work.md` |
 
 ## Working rules
@@ -70,7 +71,7 @@ support ← core ← protocol ← ports ← services ← features
 
 ## Keeping these docs
 
-- `boundaries.md`, `rendering.md`, `interaction.md` and `features.md` hold only rules the maintainer confirmed. Existing code never adds a rule.
+- `boundaries.md`, `rendering.md`, `interaction.md`, `features.md` and `windows-workarounds.md` hold only rules and workarounds the maintainer confirmed. Existing code never adds a rule.
 - A new rule needs the maintainer's approval and is one line that points to symbols or paths instead of copying code.
 - Do not add migration or change-log docs. Record behavior to validate in `pending-work.md` and history in the commit message.
 - `pending-work.md` holds open work only: one line per item, with `file:line` evidence when useful. Delete an item when it is done.
