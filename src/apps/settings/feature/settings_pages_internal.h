@@ -169,23 +169,6 @@ static inline int32_t reach_settings_settle_expired_motions(reach_motion *motion
     return settled;
 }
 
-static inline int32_t reach_settings_advance_motions(reach_motion *motions, size_t count,
-                                                     double now_seconds)
-{
-    int32_t pending = 0;
-    for (size_t index = 0; index < count; ++index)
-        pending |= reach_motion_advance_at(&motions[index], now_seconds);
-    return pending;
-}
-
-static inline int32_t reach_settings_motions_pending(const reach_motion *motions, size_t count)
-{
-    for (size_t index = 0; index < count; ++index)
-        if (reach_motion_pending(&motions[index]))
-            return 1;
-    return 0;
-}
-
 const uint16_t *reach_settings_wifi_page_title(void);
 const uint16_t *reach_settings_bluetooth_page_title(void);
 const uint16_t *reach_settings_account_page_title(void);

@@ -72,11 +72,9 @@ Open items only.
 
 - Resizable cards, loader bars, and notchless popups are on `CompositionNineGridBrush`; sliding-notch popups stay on their narrow stretched path (maintainer decision 2026-12-25).
 - Dock slot insertion/removal, size scaling, and pill chrome are on GPU (`dock_feature.cpp`, `dock_render.cpp`); multi-epoch overlaps, live edge-drag resize, and overflow-clamping transitions fall back to CPU sampling (maintainer decision 2026-12-25).
-- Top Bar pill widths (Now Playing, Quick Settings button, Tray, Current App) and workspace press scale are on GPU (`top_bar_feature.cpp`, `top_bar_render.cpp`, `top_bar_now_playing.cpp`); tight-monitor shedding, clamped center pills, and simultaneous Tray+Quick Settings overlaps fall back to CPU sampling. The reveal slide stays on the CPU.
+- Top Bar pill widths (Now Playing, Quick Settings button, Tray, Current App) and workspace press scale are on GPU (`top_bar_feature.cpp`, `top_bar_render.cpp`, `top_bar_now_playing.cpp`); tight-monitor shedding, clamped center pills, and simultaneous Tray+Quick Settings overlaps fall back to CPU sampling. The reveal slide stays on the CPU (`rendering.md`).
 - Launcher results/resize and Settings Wi-Fi/Bluetooth expandable rows are on GPU (`launcher_state.cpp`, `settings_wifi_layout.cpp`, `settings_bluetooth_layout.cpp`); multi-epoch overlaps and scroll-clamping collapses fall back to CPU sampling.
-- Separate bar visuals from HWND movement and window push on one physical timeline.
-- Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Switcher, Clipboard, Settings controls, caret, loaders, marquee.
-- Remove obsolete APIs, tracks, timers and sampled render state as each consumer completes.
+- Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Top Bar, Switcher, Clipboard, Launcher, Settings controls, caret, loaders, marquee.
 - Won't do (maintainer decision 2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
 
 ## Not important

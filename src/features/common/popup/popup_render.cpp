@@ -565,7 +565,6 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     reach_render_command_buffer_storage batch;
     float extent = reach_theme_shadow_extent(&input->theme->shadow, input->dpi_scale);
     float notch_width = reach_popup_notch_width_scaled(input->dpi_scale);
-    float shape_notch_width = input->hide_notch ? 0.0f : notch_width;
     float clearance = reach_popup_radius(input->dpi_scale) + notch_width;
     auto near_limit = reach_motion_affine(width, .5f, 0);
     near_limit = reach_motion_clamp(&near_limit, 0, clearance);
@@ -659,7 +658,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
                 if (result == REACH_OK)
                     result = reach_popup_motion_shape(
                         batch.get(), source.id, first_group_id + 1, *width, center,
-                        input->bounds.height, 0, radius, shape_notch_width, notch_height,
+                        input->bounds.height, 0, radius, notch_width, notch_height,
                         input->notch_side, {1, 1, 1, 1}, input->bounds.width);
             }
             else
@@ -673,13 +672,13 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
             if (result == REACH_OK)
                 result = reach_popup_motion_shape(batch.get(), 0, first_group_id + 4, *width,
                                                   center, input->bounds.height, 0, radius,
-                                                  shape_notch_width, notch_height,
-                                                  input->notch_side, outer, input->bounds.width);
+                                                  notch_width, notch_height, input->notch_side,
+                                                  outer, input->bounds.width);
             if (result == REACH_OK && border > 0 && input->theme->border.a > 0)
-                result = reach_popup_motion_shape(
-                    batch.get(), 0, first_group_id + 7, *width, center, input->bounds.height,
-                    border, radius, shape_notch_width, notch_height, input->notch_side, background,
-                    input->bounds.width);
+                result = reach_popup_motion_shape(batch.get(), 0, first_group_id + 7, *width,
+                                                  center, input->bounds.height, border, radius,
+                                                  notch_width, notch_height, input->notch_side,
+                                                  background, input->bounds.width);
         }
     }
     if (result != REACH_OK)
