@@ -325,5 +325,13 @@ reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)
         return context_result;
     }
 
+    reach_result touch_keyboard_result = reach_windows_touch_keyboard_turn_off();
+    if (touch_keyboard_result != REACH_OK)
+    {
+        return touch_keyboard_result;
+    }
+    (void)reachctl_terminate_processes_by_name(L"TabTip.exe");
+    (void)reachctl_terminate_processes_by_name(L"TabTip32.exe");
+
     return reach_windows_shell_install_current_user(reach_exe);
 }
