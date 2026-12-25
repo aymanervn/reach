@@ -208,14 +208,14 @@ static reach_result reach_recycle_bin_win32_sample(reach_recycle_bin_source *,
 }
 
 static reach_result reach_recycle_bin_win32_start_watch(reach_recycle_bin_source *source,
-                                                        void (*changed_on_watch_thread)(void *user),
+                                                        void (*changed_on_worker)(void *user),
                                                         void *user)
 {
-    if (source == nullptr || changed_on_watch_thread == nullptr || source->thread.joinable())
+    if (source == nullptr || changed_on_worker == nullptr || source->thread.joinable())
     {
         return REACH_INVALID_ARGUMENT;
     }
-    source->changed = changed_on_watch_thread;
+    source->changed = changed_on_worker;
     source->user = user;
     ResetEvent(source->stop_event);
     try

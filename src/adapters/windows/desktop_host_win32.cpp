@@ -549,7 +549,8 @@ static void reach_desktop_host_request_sync(reach_desktop_host *host)
 }
 
 static void reach_desktop_host_set_display_callback(
-    reach_desktop_host *host, reach_desktop_host_display_callback callback_on_worker, void *user)
+    reach_desktop_host *host, reach_desktop_host_display_callback_on_worker callback_on_worker,
+    void *user)
 {
     if (host == nullptr)
     {
@@ -566,8 +567,8 @@ static void reach_desktop_host_set_display_callback(
 }
 
 static void reach_desktop_host_set_wallpaper_child_callback(
-    reach_desktop_host *host, reach_desktop_host_wallpaper_child_callback callback_on_worker,
-    void *user)
+    reach_desktop_host *host,
+    reach_desktop_host_wallpaper_child_callback_on_worker callback_on_worker, void *user)
 {
     if (host == nullptr)
     {

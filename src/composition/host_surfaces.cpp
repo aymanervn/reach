@@ -636,10 +636,10 @@ void reach_host_close_registered_surface(reach_host *host, reach_surface_id id,
 
 void reach_host_post_feature_work_ready(reach_host *host)
 {
-    reach_host_post_event(host, REACH_UI_EVENT_FEATURE_WORK_READY);
+    reach_host_post_event_any_thread(host, REACH_UI_EVENT_FEATURE_WORK_READY);
 }
 
-void reach_host_post_event(reach_host *host, reach_ui_event_type event)
+void reach_host_post_event_any_thread(reach_host *host, reach_ui_event_type event)
 {
     if (host == nullptr)
     {
@@ -648,8 +648,8 @@ void reach_host_post_event(reach_host *host, reach_ui_event_type event)
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         const reach_surface_runtime *surface = host->feature_runtimes[index].surface;
-        if (surface != nullptr && surface->window.ops.post_event != nullptr &&
-            surface->window.ops.post_event(surface->window.window, event) == REACH_OK)
+        if (surface != nullptr && surface->window.ops.post_event_any_thread != nullptr &&
+            surface->window.ops.post_event_any_thread(surface->window.window, event) == REACH_OK)
         {
             return;
         }

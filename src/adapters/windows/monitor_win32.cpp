@@ -213,32 +213,37 @@ static size_t reach_monitor_count(const reach_monitor_list *list)
     return list == nullptr ? 0 : list->monitors.size();
 }
 
-static const reach_monitor_info *reach_monitor_get(const reach_monitor_list *list, size_t index)
+static int32_t reach_monitor_get(const reach_monitor_list *list, size_t index,
+                                 reach_monitor_info *out_monitor)
 {
-    if (list == nullptr || index >= list->monitors.size())
+    if (list == nullptr || out_monitor == nullptr || index >= list->monitors.size())
     {
-        return nullptr;
+        return 0;
     }
 
-    return &list->monitors[index];
+    *out_monitor = list->monitors[index];
+    return 1;
 }
 
-static const reach_monitor_info *reach_monitor_primary(const reach_monitor_list *list)
+static int32_t reach_monitor_primary(const reach_monitor_list *list,
+                                     reach_monitor_info *out_monitor)
 {
-    if (list == nullptr || list->monitors.empty())
+    if (list == nullptr || out_monitor == nullptr || list->monitors.empty())
     {
-        return nullptr;
+        return 0;
     }
 
     for (const reach_monitor_info &monitor : list->monitors)
     {
         if (monitor.primary)
         {
-            return &monitor;
+            *out_monitor = monitor;
+            return 1;
         }
     }
 
-    return &list->monitors[0];
+    *out_monitor = list->monitors[0];
+    return 1;
 }
 
 static RECT reach_monitor_win32_rect(reach_rect_i32 rect)

@@ -150,10 +150,10 @@ void reach_host_sync_window_layout(reach_host *host)
                            count < REACH_DISPLAY_MAX_MONITORS;
          ++index)
     {
-        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
-        if (monitor != nullptr)
+        reach_monitor_info monitor = {};
+        if (host->monitors.ops.get(host->monitors.list, index, &monitor))
         {
-            monitors[count++] = *monitor;
+            monitors[count++] = monitor;
         }
     }
     reach_window_layout_set_monitors(host->window_layout, monitors, count);
@@ -248,11 +248,12 @@ void reach_host_notify_display_changed(reach_host *host)
 
     reach_feature_notification notification = {};
     notification.kind = REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED;
-    const reach_monitor_info *primary =
-        host->monitors.list != nullptr && host->monitors.ops.primary != nullptr
-            ? host->monitors.ops.primary(host->monitors.list)
-            : nullptr;
-    notification.display.dpi_scale = reach_host_monitor_dpi_scale(primary);
+    reach_monitor_info primary_info = {};
+    const int32_t has_primary = host->monitors.list != nullptr &&
+                                host->monitors.ops.primary != nullptr &&
+                                host->monitors.ops.primary(host->monitors.list, &primary_info);
+    notification.display.dpi_scale =
+        reach_host_monitor_dpi_scale(has_primary ? &primary_info : nullptr);
     notification.display.icon_size_px =
         reach_host_icon_size_px_for_scale(notification.display.dpi_scale);
     notification.display.desktop_window =
@@ -267,14 +268,14 @@ void reach_host_notify_display_changed(reach_host *host)
         size_t count = host->monitors.ops.count(host->monitors.list);
         for (size_t index = 0; index < count && index < REACH_DISPLAY_MAX_MONITORS; ++index)
         {
-            const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
-            if (monitor == nullptr)
+            reach_monitor_info monitor = {};
+            if (!host->monitors.ops.get(host->monitors.list, index, &monitor))
             {
                 continue;
             }
             reach_rect_f32 *bounds =
                 &notification.display.monitors[notification.display.monitor_count++];
-            *bounds = reach_rect_i32_to_f32(monitor->bounds);
+            *bounds = reach_rect_i32_to_f32(monitor.bounds);
         }
     }
 

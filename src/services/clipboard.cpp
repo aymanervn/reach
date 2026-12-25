@@ -52,9 +52,9 @@ static void reach_clipboard_service_run_saves_on_worker(void *user)
         {
             service->port.ops.write_save_on_worker(request);
         }
-        else if (service->port.ops.discard_save != nullptr)
+        if (service->port.ops.destroy_save_any_thread != nullptr)
         {
-            service->port.ops.discard_save(request);
+            service->port.ops.destroy_save_any_thread(request);
         }
     }
 }
@@ -92,9 +92,9 @@ static void reach_clipboard_service_save_ready(void *user, reach_clipboard_save_
                 service->pending_saves.pop_back();
             }
         }
-        if (service->port.ops.discard_save != nullptr)
+        if (service->port.ops.destroy_save_any_thread != nullptr)
         {
-            service->port.ops.discard_save(request);
+            service->port.ops.destroy_save_any_thread(request);
         }
     }
 }
@@ -190,9 +190,9 @@ void reach_clipboard_service_stop(reach_clipboard_service *service)
     reach_lazy_worker_stop(service->save_worker);
     for (reach_clipboard_save_request *request : leftover)
     {
-        if (service->port.ops.discard_save != nullptr)
+        if (service->port.ops.destroy_save_any_thread != nullptr)
         {
-            service->port.ops.discard_save(request);
+            service->port.ops.destroy_save_any_thread(request);
         }
     }
 }

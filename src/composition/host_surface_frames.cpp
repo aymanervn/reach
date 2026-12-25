@@ -425,11 +425,11 @@ static void reach_host_resolve_surface_monitor(const reach_host *host, reach_fea
     const size_t count = id != 0 ? host->monitors.ops.count(host->monitors.list) : 0;
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
-        if (monitor != nullptr && monitor->id == id)
+        reach_monitor_info monitor = {};
+        if (host->monitors.ops.get(host->monitors.list, index, &monitor) && monitor.id == id)
         {
-            ctx->monitor_bounds = reach_rect_i32_to_f32(monitor->bounds);
-            desc->dpi_scale = reach_host_monitor_dpi_scale(monitor);
+            ctx->monitor_bounds = reach_rect_i32_to_f32(monitor.bounds);
+            desc->dpi_scale = reach_host_monitor_dpi_scale(&monitor);
             return;
         }
     }

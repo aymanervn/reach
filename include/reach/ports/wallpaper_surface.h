@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "reach/core/geometry.h"
+#include "reach/core/wallpaper_luminance.h"
 #include "reach/core/window_id.h"
 #include "reach/support/util.h"
 
@@ -14,15 +15,6 @@ extern "C"
 #endif
 
     typedef struct reach_wallpaper_surface reach_wallpaper_surface;
-
-    typedef struct reach_wallpaper_frame
-    {
-        reach_rect_i32 monitor_bounds;
-        uint32_t width;
-        uint32_t height;
-        const uint8_t *pixels;
-        int32_t hdr;
-    } reach_wallpaper_frame;
 
     typedef void (*reach_wallpaper_frame_on_worker)(void *user, const reach_wallpaper_frame *frame);
 

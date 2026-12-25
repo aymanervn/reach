@@ -34,8 +34,6 @@ extern "C"
 
         reach_result (*get_bluetooth_state)(void *userdata, reach_bluetooth_state *out_state);
 
-        reach_result (*set_bluetooth_enabled)(void *userdata, int32_t enabled);
-
         reach_result (*request_bluetooth_enabled)(void *userdata, int32_t enabled);
 
         reach_result (*get_power_state)(void *userdata, reach_power_state *out_state);

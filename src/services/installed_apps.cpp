@@ -197,14 +197,6 @@ void reach_installed_apps_service_destroy(reach_installed_apps_service *service)
     {
         service->thread.join();
     }
-    if (service->port.ops.destroy != nullptr)
-    {
-        service->port.ops.destroy(service->port.apps);
-    }
-    if (service->launcher.ops.destroy != nullptr)
-    {
-        service->launcher.ops.destroy(service->launcher.launcher);
-    }
     delete service;
 }
 

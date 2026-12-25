@@ -141,6 +141,8 @@ struct reach_settings_app
     reach_system_status *system_status;
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
+    reach_installed_apps_port installed_apps_port;
+    reach_app_launcher_port installed_apps_launcher;
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
@@ -221,42 +223,48 @@ static float reach_settings_app_scale(const reach_settings_app *app)
         return 1.0f;
     }
 
-    const reach_monitor_info *best = nullptr;
+    reach_monitor_info best = {};
+    int32_t has_best = 0;
     float best_area = 0.0f;
     size_t count = app->monitors.ops.count(app->monitors.list);
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_monitor_info *monitor = app->monitors.ops.get(app->monitors.list, index);
-        float area = reach_settings_intersection_area(app->bounds, monitor);
+        reach_monitor_info monitor = {};
+        if (!app->monitors.ops.get(app->monitors.list, index, &monitor))
+        {
+            continue;
+        }
+        float area = reach_settings_intersection_area(app->bounds, &monitor);
         if (area > best_area)
         {
             best = monitor;
+            has_best = 1;
             best_area = area;
         }
     }
-    if (best == nullptr && app->monitors.ops.primary != nullptr)
+    if (!has_best && app->monitors.ops.primary != nullptr)
     {
-        best = app->monitors.ops.primary(app->monitors.list);
+        has_best = app->monitors.ops.primary(app->monitors.list, &best);
     }
-    return reach_settings_monitor_scale(best);
+    return reach_settings_monitor_scale(has_best ? &best : nullptr);
 }
 
 static reach_rect_f32 reach_settings_default_bounds(const reach_settings_app *app)
 {
-    const reach_monitor_info *monitor =
-        app != nullptr && app->monitors.list != nullptr && app->monitors.ops.primary != nullptr
-            ? app->monitors.ops.primary(app->monitors.list)
-            : nullptr;
+    reach_monitor_info monitor = {};
+    const int32_t has_monitor = app != nullptr && app->monitors.list != nullptr &&
+                                app->monitors.ops.primary != nullptr &&
+                                app->monitors.ops.primary(app->monitors.list, &monitor);
     reach_rect_f32 monitor_bounds = {0.0f, 0.0f, 1280.0f, 720.0f};
-    if (monitor != nullptr)
+    if (has_monitor)
     {
-        monitor_bounds.x = (float)monitor->bounds.left;
-        monitor_bounds.y = (float)monitor->bounds.top;
-        monitor_bounds.width = (float)(monitor->bounds.right - monitor->bounds.left);
-        monitor_bounds.height = (float)(monitor->bounds.bottom - monitor->bounds.top);
+        monitor_bounds.x = (float)monitor.bounds.left;
+        monitor_bounds.y = (float)monitor.bounds.top;
+        monitor_bounds.width = (float)(monitor.bounds.right - monitor.bounds.left);
+        monitor_bounds.height = (float)(monitor.bounds.bottom - monitor.bounds.top);
     }
 
-    float scale = reach_settings_monitor_scale(monitor);
+    float scale = reach_settings_monitor_scale(has_monitor ? &monitor : nullptr);
     float available_width = monitor_bounds.width - 48.0f * scale;
     float available_height = monitor_bounds.height - 48.0f * scale;
     if (available_width < 1.0f)
@@ -316,34 +324,40 @@ static void reach_settings_constrain_to_displays(reach_settings_app *app)
         return;
     }
 
-    const reach_monitor_info *best = nullptr;
+    reach_monitor_info best = {};
+    int32_t has_best = 0;
     float best_area = 0.0f;
     size_t count = app->monitors.ops.count(app->monitors.list);
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_monitor_info *monitor = app->monitors.ops.get(app->monitors.list, index);
-        float area = reach_settings_intersection_area(app->bounds, monitor);
+        reach_monitor_info monitor = {};
+        if (!app->monitors.ops.get(app->monitors.list, index, &monitor))
+        {
+            continue;
+        }
+        float area = reach_settings_intersection_area(app->bounds, &monitor);
         if (area > best_area)
         {
             best = monitor;
+            has_best = 1;
             best_area = area;
         }
     }
-    if (best == nullptr && app->monitors.ops.primary != nullptr)
+    if (!has_best && app->monitors.ops.primary != nullptr)
     {
-        best = app->monitors.ops.primary(app->monitors.list);
+        has_best = app->monitors.ops.primary(app->monitors.list, &best);
     }
-    if (best == nullptr)
+    if (!has_best)
     {
         return;
     }
 
-    reach_rect_i32 available = best->work_area;
+    reach_rect_i32 available = best.work_area;
     if (available.right <= available.left || available.bottom <= available.top)
     {
-        available = best->bounds;
+        available = best.bounds;
     }
-    float scale = reach_settings_monitor_scale(best);
+    float scale = reach_settings_monitor_scale(&best);
     float margin = 16.0f * scale;
     reach_rect_f32 constrained = app->bounds;
     float left = (float)available.left + margin;
@@ -2123,8 +2137,7 @@ static void reach_settings_handle_bluetooth_action(reach_settings_app *app,
             int32_t enabled = model->bluetooth.radio.enabled ? 0 : 1;
             reach_system_status_bluetooth_outcome outcome =
                 reach_system_status_set_bluetooth_enabled(app->system_status, enabled);
-            if (outcome == REACH_SYSTEM_STATUS_BLUETOOTH_PENDING ||
-                outcome == REACH_SYSTEM_STATUS_BLUETOOTH_APPLIED)
+            if (outcome == REACH_SYSTEM_STATUS_BLUETOOTH_PENDING)
             {
                 (void)reach_settings_model_toggle_bluetooth_radio(model);
                 if (!enabled)
@@ -3252,29 +3265,30 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
             icon_provider.ops.destroy(icon_provider.provider);
         }
     }
-    reach_installed_apps_port installed_apps_port = {};
-    reach_app_launcher_port installed_apps_launcher = {};
-    reach_result installed_apps_result = reach_windows_create_installed_apps(&installed_apps_port);
+    reach_result installed_apps_result =
+        reach_windows_create_installed_apps(&app->installed_apps_port);
     if (installed_apps_result == REACH_OK)
     {
-        installed_apps_result = reach_windows_create_app_launcher(&installed_apps_launcher);
+        installed_apps_result = reach_windows_create_app_launcher(&app->installed_apps_launcher);
     }
     if (installed_apps_result == REACH_OK)
     {
         installed_apps_result = reach_installed_apps_service_create(
-            installed_apps_port, installed_apps_launcher, reach_settings_async_notify_any_thread,
-            app, &app->installed_apps_service);
+            app->installed_apps_port, app->installed_apps_launcher,
+            reach_settings_async_notify_any_thread, app, &app->installed_apps_service);
     }
     if (installed_apps_result != REACH_OK)
     {
-        if (installed_apps_port.ops.destroy != nullptr)
+        if (app->installed_apps_port.ops.destroy != nullptr)
         {
-            installed_apps_port.ops.destroy(installed_apps_port.apps);
+            app->installed_apps_port.ops.destroy(app->installed_apps_port.apps);
         }
-        if (installed_apps_launcher.ops.destroy != nullptr)
+        if (app->installed_apps_launcher.ops.destroy != nullptr)
         {
-            installed_apps_launcher.ops.destroy(installed_apps_launcher.launcher);
+            app->installed_apps_launcher.ops.destroy(app->installed_apps_launcher.launcher);
         }
+        app->installed_apps_port = {};
+        app->installed_apps_launcher = {};
     }
     (void)reach_windows_create_system_controls(&app->system_controls);
     reach_audio_volume_port settings_audio_volume = {};
@@ -3637,12 +3651,12 @@ int32_t reach_settings_app_frame_rate_hz(const reach_settings_app *app)
     }
     reach_system_status_system_snapshot power = {};
     reach_system_status_read_system(app->system_status, &power);
-    const reach_monitor_info *primary =
-        app->monitors.list != nullptr && app->monitors.ops.primary != nullptr
-            ? app->monitors.ops.primary(app->monitors.list)
-            : nullptr;
+    reach_monitor_info primary = {};
+    const int32_t has_primary = app->monitors.list != nullptr &&
+                                app->monitors.ops.primary != nullptr &&
+                                app->monitors.ops.primary(app->monitors.list, &primary);
     return reach_frame_rate_resolve(reach_settings_model_high_refresh_rate(&app->model),
-                                    primary != nullptr ? primary->refresh_rate_hz : 0,
+                                    has_primary ? primary.refresh_rate_hz : 0,
                                     power.power_valid && power.power.battery_saver_on);
 }
 
@@ -3804,6 +3818,16 @@ void reach_settings_app_destroy(reach_settings_app *app)
     }
     reach_installed_apps_service_destroy(app->installed_apps_service);
     app->installed_apps_service = nullptr;
+    if (app->installed_apps_port.ops.destroy != nullptr)
+    {
+        app->installed_apps_port.ops.destroy(app->installed_apps_port.apps);
+    }
+    if (app->installed_apps_launcher.ops.destroy != nullptr)
+    {
+        app->installed_apps_launcher.ops.destroy(app->installed_apps_launcher.launcher);
+    }
+    app->installed_apps_port = {};
+    app->installed_apps_launcher = {};
     if (app->startup_apps.ops.destroy != nullptr)
     {
         app->startup_apps.ops.destroy(app->startup_apps.apps);

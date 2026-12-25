@@ -1824,29 +1824,38 @@ static void reach_wallpaper_luminance_on_workerw_child_event(void *user, int32_t
     }
 }
 
-static void reach_wallpaper_luminance_on_wallpaper_frame(void *raw, reach_rect_i32 monitor_bounds,
-                                                         uint32_t width, uint32_t height,
-                                                         const uint8_t *pixels, int32_t hdr)
+static void
+reach_wallpaper_luminance_on_wallpaper_frame_any_thread(void *raw,
+                                                        const reach_wallpaper_frame *frame)
 {
     reach_wallpaper_luminance_impl *impl = static_cast<reach_wallpaper_luminance_impl *>(raw);
-    if (impl == nullptr || pixels == nullptr || width == 0 || height == 0)
+    if (impl == nullptr || frame == nullptr || frame->pixels == nullptr || frame->width == 0 ||
+        frame->height == 0)
+    {
+        return;
+    }
+    const size_t min_stride =
+        static_cast<size_t>(frame->width) * (frame->format == REACH_PIXEL_FORMAT_RGBA16F ? 8u : 4u);
+    if (frame->stride_bytes < min_stride)
     {
         return;
     }
 
+    const reach_rect_i32 monitor_bounds = frame->monitor_bounds;
+    const uint32_t width = frame->width;
+    const uint32_t height = frame->height;
     uint32_t row_count =
         height < REACH_WALLPAPER_MAX_CACHED_ROWS ? height : REACH_WALLPAPER_MAX_CACHED_ROWS;
     std::vector<reach_wallpaper_row_histogram> rows(row_count);
-    if (hdr)
+    if (frame->format == REACH_PIXEL_FORMAT_RGBA16F)
     {
-        reach_wallpaper_row_histograms_fp16(reinterpret_cast<const uint16_t *>(pixels), width,
-                                            row_count, static_cast<size_t>(width) * 8u,
+        reach_wallpaper_row_histograms_fp16(reinterpret_cast<const uint16_t *>(frame->pixels),
+                                            width, row_count, frame->stride_bytes,
                                             REACH_WALLPAPER_SAMPLE_STEP_X, rows.data());
     }
     else
     {
-        reach_wallpaper_row_histograms_bgra(pixels, width, row_count,
-                                            static_cast<size_t>(width) * 4u,
+        reach_wallpaper_row_histograms_bgra(frame->pixels, width, row_count, frame->stride_bytes,
                                             REACH_WALLPAPER_SAMPLE_STEP_X, rows.data());
     }
 
@@ -2036,7 +2045,8 @@ reach_windows_create_wallpaper_luminance(const reach_desktop_host_port *desktop_
     out_port->ops.set_targets = reach_wallpaper_luminance_set_targets;
     out_port->ops.set_enabled = reach_wallpaper_luminance_set_enabled;
     out_port->ops.request_measure = reach_wallpaper_luminance_request_measure;
-    out_port->ops.on_wallpaper_frame = reach_wallpaper_luminance_on_wallpaper_frame;
+    out_port->ops.on_wallpaper_frame_any_thread =
+        reach_wallpaper_luminance_on_wallpaper_frame_any_thread;
     out_port->ops.destroy = reach_wallpaper_luminance_destroy;
     return REACH_OK;
 }

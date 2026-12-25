@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "reach/core/geometry.h"
+#include "reach/core/wallpaper_luminance.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -43,8 +44,7 @@ extern "C"
         void (*set_targets)(void *impl, const reach_wallpaper_target *targets, size_t count);
         void (*set_enabled)(void *impl, int32_t enabled);
         void (*request_measure)(void *impl, uint32_t delay_ms);
-        void (*on_wallpaper_frame)(void *impl, reach_rect_i32 monitor_bounds, uint32_t width,
-                                   uint32_t height, const uint8_t *pixels, int32_t hdr);
+        void (*on_wallpaper_frame_any_thread)(void *impl, const reach_wallpaper_frame *frame);
         void (*destroy)(void *impl);
     } reach_wallpaper_luminance_ops;
 

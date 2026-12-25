@@ -15,8 +15,9 @@ extern "C"
 
     typedef struct reach_desktop_host reach_desktop_host;
 
-    typedef void (*reach_desktop_host_display_callback)(void *user);
-    typedef void (*reach_desktop_host_wallpaper_child_callback)(void *user, int32_t created);
+    typedef void (*reach_desktop_host_display_callback_on_worker)(void *user);
+    typedef void (*reach_desktop_host_wallpaper_child_callback_on_worker)(void *user,
+                                                                          int32_t created);
 
     typedef struct reach_desktop_host_ops
     {
@@ -26,12 +27,12 @@ extern "C"
         reach_result (*sync_monitors)(reach_desktop_host *host, const reach_rect_i32 *monitors,
                                       size_t count, size_t primary_index);
         void (*request_sync)(reach_desktop_host *host);
-        void (*set_display_callback)(reach_desktop_host *host,
-                                     reach_desktop_host_display_callback callback_on_worker,
-                                     void *user);
+        void (*set_display_callback)(
+            reach_desktop_host *host,
+            reach_desktop_host_display_callback_on_worker callback_on_worker, void *user);
         void (*set_wallpaper_child_callback)(
             reach_desktop_host *host,
-            reach_desktop_host_wallpaper_child_callback callback_on_worker, void *user);
+            reach_desktop_host_wallpaper_child_callback_on_worker callback_on_worker, void *user);
         void (*destroy)(reach_desktop_host *host);
     } reach_desktop_host_ops;
 

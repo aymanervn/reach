@@ -434,7 +434,7 @@ void reach_host_flush_focus_restore(reach_host *host, reach_surface_id id);
 void reach_host_toggle_registered_surface(reach_host *host, reach_surface_id id);
 reach_result reach_host_execute_menu_command(reach_host *host, uint32_t command);
 void reach_host_post_feature_work_ready(reach_host *host);
-void reach_host_post_event(reach_host *host, reach_ui_event_type event);
+void reach_host_post_event_any_thread(reach_host *host, reach_ui_event_type event);
 void reach_host_invalidate_surface_content(reach_host *host, reach_surface_redraw_reason reason);
 void reach_host_notify_windows_changed(reach_host *host);
 void reach_host_notify_display_changed(reach_host *host);
@@ -718,13 +718,13 @@ static inline int32_t reach_host_primary_monitor_bounds(const reach_host *host,
         return 0;
     }
 
-    const reach_monitor_info *monitor = host->monitors.ops.primary(host->monitors.list);
-    if (monitor == nullptr)
+    reach_monitor_info monitor = {};
+    if (!host->monitors.ops.primary(host->monitors.list, &monitor))
     {
         return 0;
     }
 
-    *out_bounds = reach_rect_i32_to_f32(monitor->bounds);
+    *out_bounds = reach_rect_i32_to_f32(monitor.bounds);
     return out_bounds->width > 0.0f && out_bounds->height > 0.0f ? 1 : 0;
 }
 

@@ -25,7 +25,7 @@ extern "C"
         reach_result (*sample)(reach_recycle_bin_source *source,
                                reach_recycle_bin_sample *out_sample);
         reach_result (*start_watch)(reach_recycle_bin_source *source,
-                                    void (*changed_on_watch_thread)(void *user), void *user);
+                                    void (*changed_on_worker)(void *user), void *user);
         void (*stop_watch)(reach_recycle_bin_source *source);
         reach_result (*request_empty)(reach_recycle_bin_source *source);
         void (*destroy)(reach_recycle_bin_source *source);

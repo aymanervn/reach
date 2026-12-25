@@ -47,16 +47,9 @@ struct reach_file_open_service
     std::deque<reach_file_open_job> jobs;
 
     std::unique_ptr<reach_file_open_snapshot> published;
-    size_t listing_index[REACH_FILE_HANDLER_CAPACITY] = {};
 
     int32_t system_chooser_shown = 0;
     reach_file_open_clock::time_point system_chooser_at = {};
-};
-
-struct reach_file_open_listed
-{
-    reach_file_handler handler;
-    size_t listing_index;
 };
 
 static void reach_file_open_notify(reach_file_open_service *service)
@@ -135,15 +128,15 @@ static void reach_file_open_list(reach_file_open_service *service, uint64_t gene
 
     const size_t listed =
         std::min(listing->count, static_cast<size_t>(REACH_FILE_HANDLER_LIST_CAPACITY));
-    std::vector<reach_file_open_listed> entries;
+    std::vector<reach_file_handler> entries;
     entries.reserve(listed);
     for (size_t index = 0; index < listed; ++index)
     {
-        entries.push_back({listing->handlers[index], index});
+        entries.push_back(listing->handlers[index]);
     }
     std::stable_sort(entries.begin(), entries.end(),
-                     [](const reach_file_open_listed &left, const reach_file_open_listed &right)
-                     { return left.handler.recommended > right.handler.recommended; });
+                     [](const reach_file_handler &left, const reach_file_handler &right)
+                     { return left.recommended > right.recommended; });
 
     {
         std::lock_guard<std::mutex> lock(service->mutex);
@@ -160,20 +153,19 @@ static void reach_file_open_list(reach_file_open_service *service, uint64_t gene
             std::min(entries.size(), static_cast<size_t>(REACH_FILE_HANDLER_CAPACITY));
         for (size_t row = 0; row < snapshot->handler_count; ++row)
         {
-            snapshot->handlers[row] = entries[row].handler;
-            service->listing_index[row] = entries[row].listing_index;
+            snapshot->handlers[row] = entries[row];
         }
     }
     reach_file_open_notify(service);
 }
 
 static void reach_file_open_open(reach_file_open_service *service, uint64_t generation,
-                                 const std::vector<uint16_t> &path, size_t listing_index)
+                                 const std::vector<uint16_t> &path, uint64_t handler_id)
 {
-    reach_file_open_outcome outcome = service->port.ops.open_with_handler != nullptr
-                                          ? service->port.ops.open_with_handler(
-                                                service->port.provider, path.data(), listing_index)
-                                          : REACH_FILE_OPEN_FAILED;
+    reach_file_open_outcome outcome =
+        service->port.ops.open_with_handler != nullptr
+            ? service->port.ops.open_with_handler(service->port.provider, path.data(), handler_id)
+            : REACH_FILE_OPEN_FAILED;
     if (outcome == REACH_FILE_OPEN_FAILED)
     {
         reach_file_open_republish(service, generation, 1);
@@ -207,7 +199,7 @@ static void reach_file_open_worker_main(reach_file_open_service *service)
     {
         reach_file_open_job job = {};
         std::vector<uint16_t> target;
-        size_t listing_index = 0;
+        uint64_t handler_id = 0;
         {
             std::unique_lock<std::mutex> lock(service->mutex);
             service->cv.wait(lock, [service]
@@ -229,7 +221,7 @@ static void reach_file_open_worker_main(reach_file_open_service *service)
                 {
                     continue;
                 }
-                listing_index = service->listing_index[job.handler];
+                handler_id = service->published->handlers[job.handler].id;
             }
             target = service->target;
         }
@@ -240,7 +232,7 @@ static void reach_file_open_worker_main(reach_file_open_service *service)
             reach_file_open_list(service, job.generation, target);
             break;
         case REACH_FILE_OPEN_JOB_OPEN:
-            reach_file_open_open(service, job.generation, target, listing_index);
+            reach_file_open_open(service, job.generation, target, handler_id);
             break;
         case REACH_FILE_OPEN_JOB_CHOOSE_PROGRAM:
             reach_file_open_choose_program(service, job.generation, target);

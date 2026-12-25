@@ -20,6 +20,7 @@ extern "C"
 
     typedef struct reach_file_handler
     {
+        uint64_t id;
         uint16_t name[REACH_FILE_HANDLER_NAME_CAPACITY];
         uint16_t icon_ref[REACH_FILE_HANDLER_PATH_CAPACITY];
         int32_t recommended;
@@ -50,7 +51,7 @@ extern "C"
         reach_result (*list_handlers)(reach_file_handler_provider *provider, const uint16_t *path,
                                       reach_file_handler_list *out_list);
         reach_file_open_outcome (*open_with_handler)(reach_file_handler_provider *provider,
-                                                     const uint16_t *path, size_t handler_index);
+                                                     const uint16_t *path, uint64_t handler_id);
         int32_t (*pick_program)(reach_file_handler_provider *provider, uint16_t *out_program,
                                 size_t capacity);
         reach_file_open_outcome (*open_with_program)(reach_file_handler_provider *provider,

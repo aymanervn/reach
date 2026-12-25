@@ -830,49 +830,6 @@ static reach_result reach_system_controls_get_bluetooth_state(void *userdata,
     return result;
 }
 
-static reach_result reach_system_controls_set_bluetooth_enabled(void *userdata, int32_t enabled)
-{
-    reach_system_controls_adapter *adapter = static_cast<reach_system_controls_adapter *>(userdata);
-    if (adapter == nullptr || adapter->bluetooth_thread == nullptr ||
-        adapter->bluetooth_request == nullptr || adapter->bluetooth_complete == nullptr ||
-        adapter->bluetooth_stop == nullptr || !adapter->bluetooth_lock_initialized)
-    {
-        return REACH_ERROR;
-    }
-    if (WaitForSingleObject(adapter->bluetooth_thread, 0) == WAIT_OBJECT_0)
-    {
-        return REACH_ERROR;
-    }
-
-    ResetEvent(adapter->bluetooth_complete);
-    EnterCriticalSection(&adapter->bluetooth_lock);
-    if (adapter->bluetooth_request_pending)
-    {
-        LeaveCriticalSection(&adapter->bluetooth_lock);
-        return REACH_ERROR;
-    }
-    adapter->bluetooth_request_pending = 1;
-    adapter->bluetooth_request_type = REACH_BLUETOOTH_REQUEST_SET_ENABLED;
-    adapter->bluetooth_request_enabled = enabled ? 1 : 0;
-    adapter->bluetooth_request_result = REACH_ERROR;
-    LeaveCriticalSection(&adapter->bluetooth_lock);
-    SetEvent(adapter->bluetooth_request);
-
-    HANDLE waits[3] = {adapter->bluetooth_complete, adapter->bluetooth_stop,
-                       adapter->bluetooth_thread};
-    DWORD wait_result = WaitForMultipleObjects(3, waits, FALSE, INFINITE);
-    if (wait_result != WAIT_OBJECT_0)
-    {
-        return REACH_ERROR;
-    }
-
-    reach_result result = REACH_ERROR;
-    EnterCriticalSection(&adapter->bluetooth_lock);
-    result = adapter->bluetooth_request_result;
-    LeaveCriticalSection(&adapter->bluetooth_lock);
-    return result;
-}
-
 static reach_result reach_system_controls_request_bluetooth_enabled(void *userdata, int32_t enabled)
 {
     reach_system_controls_adapter *adapter = static_cast<reach_system_controls_adapter *>(userdata);
@@ -1746,7 +1703,6 @@ extern "C" reach_result reach_windows_create_system_controls(reach_system_contro
     out_port->userdata = adapter;
     out_port->get_network_state = reach_system_controls_get_network_state;
     out_port->get_bluetooth_state = reach_system_controls_get_bluetooth_state;
-    out_port->set_bluetooth_enabled = reach_system_controls_set_bluetooth_enabled;
     out_port->request_bluetooth_enabled = reach_system_controls_request_bluetooth_enabled;
     out_port->get_power_state = reach_system_controls_get_power_state;
     out_port->set_battery_saver_enabled = reach_system_controls_set_battery_saver_enabled;

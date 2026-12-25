@@ -45,13 +45,14 @@ static void reach_host_on_config_service_ready_any_thread(void *user,
     {
         return;
     }
-    reach_host_post_event(host, REACH_UI_EVENT_CONFIG_CHANGED);
+    reach_host_post_event_any_thread(host, REACH_UI_EVENT_CONFIG_CHANGED);
 }
 
 static void reach_host_on_foreground_changed(void *user)
 {
     REACH_ASSERT_UI_THREAD();
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_FOREGROUND_CHANGED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_FOREGROUND_CHANGED);
 }
 
 static void reach_host_on_window_attention(void *user, reach_window_id window,
@@ -73,7 +74,8 @@ static void reach_host_on_system_status_ready_any_thread(void *user)
 
 static void reach_host_on_system_stats_ready_any_thread(void *user)
 {
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_SYSTEM_STATS_CHANGED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_SYSTEM_STATS_CHANGED);
 }
 
 static void reach_host_on_search_service_ready_any_thread(void *user)
@@ -109,17 +111,20 @@ static void reach_host_on_feature_update_requested(void *user)
 
 static void reach_host_on_now_playing_ready_any_thread(void *user)
 {
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_NOW_PLAYING_CHANGED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_NOW_PLAYING_CHANGED);
 }
 
 static void reach_host_on_file_open_requested_any_thread(void *user)
 {
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_FILE_OPEN_REQUESTED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_FILE_OPEN_REQUESTED);
 }
 
 static void reach_host_on_wallpaper_tone_changed_any_thread(void *user)
 {
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_WALLPAPER_TONE_CHANGED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_WALLPAPER_TONE_CHANGED);
 }
 
 static void reach_host_on_wallpaper_frame_any_thread(void *user, const reach_wallpaper_frame *frame)
@@ -128,15 +133,15 @@ static void reach_host_on_wallpaper_frame_any_thread(void *user, const reach_wal
     {
         return;
     }
-    reach_wallpaper_tone_service_notify_wallpaper_frame(
-        static_cast<reach_wallpaper_tone_service *>(user), frame->monitor_bounds, frame->width,
-        frame->height, frame->pixels, frame->hdr);
+    reach_wallpaper_tone_service_notify_wallpaper_frame_any_thread(
+        static_cast<reach_wallpaper_tone_service *>(user), frame);
 }
 
 static void reach_host_on_input_language_changed(void *user)
 {
     REACH_ASSERT_UI_THREAD();
-    reach_host_post_event(static_cast<reach_host *>(user), REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED);
+    reach_host_post_event_any_thread(static_cast<reach_host *>(user),
+                                     REACH_UI_EVENT_INPUT_LANGUAGE_CHANGED);
 }
 
 void reach_host_stop_search_service(reach_host *host)
@@ -1066,13 +1071,13 @@ static void reach_host_clear_unclaimed_work_areas(reach_host *host)
     size_t count = host->monitors.ops.count(host->monitors.list);
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, index);
-        if (monitor == nullptr || monitor->primary)
+        reach_monitor_info monitor = {};
+        if (!host->monitors.ops.get(host->monitors.list, index, &monitor) || monitor.primary)
         {
             continue;
         }
-        const reach_rect_i32 bounds = monitor->bounds;
-        const reach_rect_i32 work_area = monitor->work_area;
+        const reach_rect_i32 bounds = monitor.bounds;
+        const reach_rect_i32 work_area = monitor.work_area;
         if (work_area.left != bounds.left || work_area.top != bounds.top ||
             work_area.right != bounds.right || work_area.bottom != bounds.bottom)
         {

@@ -105,12 +105,12 @@ reach_monitor_topology_result reach_monitor_topology_refresh(reach_monitor_port 
     previous.reserve(previous_count);
     for (size_t index = 0; index < previous_count; ++index)
     {
-        const reach_monitor_info *monitor = port->ops.get(port->list, index);
-        if (monitor == nullptr)
+        reach_monitor_info monitor = {};
+        if (!port->ops.get(port->list, index, &monitor))
         {
             return REACH_MONITOR_TOPOLOGY_FAILED;
         }
-        previous.push_back(*monitor);
+        previous.push_back(monitor);
     }
 
     if (port->ops.refresh(port->list) != REACH_OK)
@@ -134,12 +134,12 @@ reach_monitor_topology_result reach_monitor_topology_refresh(reach_monitor_port 
         int32_t found = 0;
         for (size_t index = 0; index < current_count; ++index)
         {
-            const reach_monitor_info *current = port->ops.get(port->list, index);
-            if (current == nullptr)
+            reach_monitor_info current = {};
+            if (!port->ops.get(port->list, index, &current))
             {
                 return REACH_MONITOR_TOPOLOGY_FAILED;
             }
-            if (!matched[index] && reach_monitor_topology_info_equal(old_monitor, *current))
+            if (!matched[index] && reach_monitor_topology_info_equal(old_monitor, current))
             {
                 matched[index] = 1;
                 found = 1;

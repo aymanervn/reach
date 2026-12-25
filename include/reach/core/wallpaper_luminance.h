@@ -1,6 +1,8 @@
 #ifndef REACH_CORE_WALLPAPER_LUMINANCE_H
 #define REACH_CORE_WALLPAPER_LUMINANCE_H
 
+#include "reach/core/geometry.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -10,6 +12,22 @@ extern "C"
 #endif
 
 #define REACH_WALLPAPER_LIGHTNESS_BINS 64u
+
+    typedef enum reach_pixel_format
+    {
+        REACH_PIXEL_FORMAT_BGRA8 = 0,
+        REACH_PIXEL_FORMAT_RGBA16F = 1
+    } reach_pixel_format;
+
+    typedef struct reach_wallpaper_frame
+    {
+        reach_rect_i32 monitor_bounds;
+        uint32_t width;
+        uint32_t height;
+        size_t stride_bytes;
+        reach_pixel_format format;
+        const uint8_t *pixels;
+    } reach_wallpaper_frame;
 
     typedef enum reach_wallpaper_tone
     {

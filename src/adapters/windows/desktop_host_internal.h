@@ -18,8 +18,9 @@ struct reach_desktop_host
     std::atomic<HWND> workerw_hwnd{nullptr};
     std::atomic<HWND> focus_barrier_hwnd{nullptr};
     std::atomic<HWND> primary_surface_hwnd{nullptr};
-    reach_callback_gate<reach_desktop_host_display_callback> display_callbacks;
-    reach_callback_gate<reach_desktop_host_wallpaper_child_callback> wallpaper_child_callbacks;
+    reach_callback_gate<reach_desktop_host_display_callback_on_worker> display_callbacks;
+    reach_callback_gate<reach_desktop_host_wallpaper_child_callback_on_worker>
+        wallpaper_child_callbacks;
     HWINEVENTHOOK wpe_create_hook = nullptr;
     HWINEVENTHOOK wpe_destroy_hook = nullptr;
     HPOWERNOTIFY power_saving_notify = nullptr;

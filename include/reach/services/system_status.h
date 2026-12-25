@@ -32,9 +32,7 @@ extern "C"
 
         REACH_SYSTEM_STATUS_BLUETOOTH_PENDING = 1,
 
-        REACH_SYSTEM_STATUS_BLUETOOTH_REJECTED = 2,
-
-        REACH_SYSTEM_STATUS_BLUETOOTH_APPLIED = 3
+        REACH_SYSTEM_STATUS_BLUETOOTH_REJECTED = 2
     } reach_system_status_bluetooth_outcome;
 
     typedef struct reach_system_status_system_snapshot

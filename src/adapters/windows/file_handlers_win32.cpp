@@ -41,7 +41,7 @@ struct reach_file_handlers_call
     reach_file_handlers_call_kind kind;
     const wchar_t *path;
     const wchar_t *program;
-    size_t handler_index;
+    uint64_t handler_id;
     reach_file_handler_list *list;
     wchar_t *out_program;
     size_t capacity;
@@ -66,13 +66,20 @@ struct reach_file_handler_provider
     HANDLE thread = nullptr;
 };
 
+struct reach_file_handler_entry
+{
+    uint64_t id;
+    ComPtr<IAssocHandler> handler;
+};
+
 struct reach_file_handlers_worker
 {
     std::shared_ptr<reach_file_handlers_state> state;
     HWND window = nullptr;
     DWORD registration = 0;
     std::wstring listed_path;
-    std::vector<ComPtr<IAssocHandler>> handlers;
+    uint64_t next_handler_id = 0;
+    std::vector<reach_file_handler_entry> handlers;
 };
 
 static thread_local reach_file_handlers_worker *g_fileHandlersWorker = nullptr;
@@ -171,8 +178,10 @@ static reach_result reach_file_handlers_list_on_worker(reach_file_handlers_worke
         reach_file_handlers_describe(handler.Get(), &description);
         if (description.name[0] != 0)
         {
+            const uint64_t id = ++worker->next_handler_id;
+            description.id = id;
             out_list->handlers[out_list->count++] = description;
-            worker->handlers.push_back(handler);
+            worker->handlers.push_back({id, handler});
         }
     }
     worker->listed_path = path;
@@ -183,13 +192,25 @@ static reach_result reach_file_handlers_list_on_worker(reach_file_handlers_worke
 
 static reach_file_open_outcome
 reach_file_handlers_open_handler_on_worker(reach_file_handlers_worker *worker, const wchar_t *path,
-                                           size_t handler_index)
+                                           uint64_t handler_id)
 {
-    if (worker->listed_path != path || handler_index >= worker->handlers.size())
+    if (worker->listed_path != path || handler_id == 0)
     {
         return REACH_FILE_OPEN_FAILED;
     }
-    ComPtr<IAssocHandler> handler = worker->handlers[handler_index];
+    ComPtr<IAssocHandler> handler;
+    for (const reach_file_handler_entry &entry : worker->handlers)
+    {
+        if (entry.id == handler_id)
+        {
+            handler = entry.handler;
+            break;
+        }
+    }
+    if (handler == nullptr)
+    {
+        return REACH_FILE_OPEN_FAILED;
+    }
     reach_app_launch_failure failure = REACH_APP_LAUNCH_FAILURE_NONE;
     reach_result result = reach_windows_open_with_handler_for_user(handler.Get(), path, &failure);
     return reach_file_handlers_outcome(result, failure);
@@ -276,7 +297,7 @@ static void reach_file_handlers_run_call(reach_file_handlers_worker *worker,
         return;
     case REACH_FILE_HANDLERS_CALL_OPEN_HANDLER:
         call->outcome =
-            reach_file_handlers_open_handler_on_worker(worker, call->path, call->handler_index);
+            reach_file_handlers_open_handler_on_worker(worker, call->path, call->handler_id);
         return;
     case REACH_FILE_HANDLERS_CALL_PICK_PROGRAM:
         call->picked =
@@ -761,7 +782,7 @@ static reach_result reach_file_handlers_list(reach_file_handler_provider *provid
 
 static reach_file_open_outcome
 reach_file_handlers_open_handler(reach_file_handler_provider *provider, const uint16_t *path,
-                                 size_t handler_index)
+                                 uint64_t handler_id)
 {
     if (path == nullptr)
     {
@@ -770,7 +791,7 @@ reach_file_handlers_open_handler(reach_file_handler_provider *provider, const ui
     reach_file_handlers_call call = {};
     call.kind = REACH_FILE_HANDLERS_CALL_OPEN_HANDLER;
     call.path = reach_file_handlers_wide(path);
-    call.handler_index = handler_index;
+    call.handler_id = handler_id;
     call.outcome = REACH_FILE_OPEN_FAILED;
     return reach_file_handlers_call_worker(provider, &call) ? call.outcome : REACH_FILE_OPEN_FAILED;
 }

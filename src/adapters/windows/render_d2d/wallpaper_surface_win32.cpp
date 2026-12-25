@@ -315,8 +315,11 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
                     frame.monitor_bounds = job.monitor_bounds;
                     frame.width = static_cast<uint32_t>(result.frame.width);
                     frame.height = static_cast<uint32_t>(result.frame.height);
+                    frame.format =
+                        result.frame.hdr ? REACH_PIXEL_FORMAT_RGBA16F : REACH_PIXEL_FORMAT_BGRA8;
+                    frame.stride_bytes =
+                        static_cast<size_t>(frame.width) * (result.frame.hdr ? 8u : 4u);
                     frame.pixels = result.frame.pixels.data();
-                    frame.hdr = result.frame.hdr;
                     surface->frame_callback(surface->frame_callback_user, &frame);
                 }
             }

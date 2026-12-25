@@ -1353,8 +1353,8 @@ static reach_result reach_platform_window_set_input_passthrough(reach_platform_w
     return REACH_OK;
 }
 
-static reach_result reach_platform_window_post_event(reach_platform_window *window,
-                                                     reach_ui_event_type type)
+static reach_result reach_platform_window_post_event_any_thread(reach_platform_window *window,
+                                                                reach_ui_event_type type)
 {
     if (window == nullptr || window->hwnd == nullptr)
     {
@@ -1502,7 +1502,7 @@ static reach_result reach_windows_create_window(uint32_t window_flags, reach_win
     out_port->ops.is_minimized = reach_platform_window_is_minimized;
     out_port->ops.is_active = reach_platform_window_is_active;
     out_port->ops.native_id = reach_platform_window_native_id;
-    out_port->ops.post_event = reach_platform_window_post_event;
+    out_port->ops.post_event_any_thread = reach_platform_window_post_event_any_thread;
     out_port->ops.set_input_passthrough = reach_platform_window_set_input_passthrough;
     out_port->ops.set_input_regions = reach_platform_window_set_input_regions;
     out_port->ops.set_input_presentation = reach_platform_window_set_input_presentation;

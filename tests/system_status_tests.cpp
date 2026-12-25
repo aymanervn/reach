@@ -105,14 +105,6 @@ static reach_result fake_request_bluetooth(void *userdata, int32_t enabled)
     return controls.request_fails ? REACH_ERROR : REACH_OK;
 }
 
-static reach_result fake_set_bluetooth(void *userdata, int32_t enabled)
-{
-    (void)userdata;
-    (void)enabled;
-    ++controls.set_calls;
-    return REACH_OK;
-}
-
 static reach_result fake_get_network(void *userdata, reach_network_state *out_state)
 {
     (void)userdata;
@@ -295,14 +287,12 @@ static void test_bluetooth_prefers_the_asynchronous_request(void)
 {
     reach_system_controls_port port = {};
     port.request_bluetooth_enabled = fake_request_bluetooth;
-    port.set_bluetooth_enabled = fake_set_bluetooth;
     reach_system_status *service = make_service({}, port);
 
     expect_true(reach_system_status_set_bluetooth_enabled(service, 1) ==
                     REACH_SYSTEM_STATUS_BLUETOOTH_PENDING,
                 "an accepted asynchronous request reports pending");
-    expect_true(controls.request_calls == 1 && controls.set_calls == 0,
-                "the synchronous path is not used when a request is available");
+    expect_true(controls.request_calls == 1, "the asynchronous request path is used");
 
     reach_system_status_destroy(service);
 }
@@ -317,20 +307,6 @@ static void test_bluetooth_reports_a_rejected_request(void)
     expect_true(reach_system_status_set_bluetooth_enabled(service, 1) ==
                     REACH_SYSTEM_STATUS_BLUETOOTH_REJECTED,
                 "a failed asynchronous request reports rejected");
-
-    reach_system_status_destroy(service);
-}
-
-static void test_bluetooth_falls_back_to_the_synchronous_set(void)
-{
-    reach_system_controls_port port = {};
-    port.set_bluetooth_enabled = fake_set_bluetooth;
-    reach_system_status *service = make_service({}, port);
-
-    expect_true(reach_system_status_set_bluetooth_enabled(service, 0) ==
-                    REACH_SYSTEM_STATUS_BLUETOOTH_APPLIED,
-                "the synchronous set reports applied");
-    expect_true(controls.set_calls == 1, "the synchronous set is used");
 
     reach_system_status_destroy(service);
 }
@@ -533,7 +509,6 @@ int main(void)
     test_set_main_volume_clamps();
     test_bluetooth_prefers_the_asynchronous_request();
     test_bluetooth_reports_a_rejected_request();
-    test_bluetooth_falls_back_to_the_synchronous_set();
     test_bluetooth_without_a_capable_port_is_unsupported();
     test_a_scoped_refresh_probes_only_what_it_names();
     test_a_failed_read_keeps_the_last_known_value();

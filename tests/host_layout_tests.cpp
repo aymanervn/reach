@@ -247,10 +247,15 @@ static size_t fake_monitor_count(const reach_monitor_list *list)
     return 1;
 }
 
-static const reach_monitor_info *fake_primary_monitor(const reach_monitor_list *list)
+static int32_t fake_primary_monitor(const reach_monitor_list *list, reach_monitor_info *out_monitor)
 {
     (void)list;
-    return &primary_monitor;
+    if (out_monitor == nullptr)
+    {
+        return 0;
+    }
+    *out_monitor = primary_monitor;
+    return 1;
 }
 
 static reach_window_id fake_window_id(const reach_platform_window *window)
@@ -3446,6 +3451,7 @@ static reach_result fake_open_with_list(reach_file_handler_provider *provider, c
     {
         reach_file_handler &handler = out_list->handlers[index];
         handler = {};
+        handler.id = index + 1;
         for (size_t at = 0; at + 1 < REACH_FILE_HANDLER_NAME_CAPACITY; ++at)
             handler.name[at] = (uint16_t)('A' + (index + at) % 26);
         handler.recommended = index % 2 == 0;

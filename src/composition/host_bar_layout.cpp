@@ -373,8 +373,8 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
 
     reach_host_notify_display_changed(host);
 
-    const reach_monitor_info *monitor = host->monitors.ops.get(host->monitors.list, 0);
-    if (monitor == nullptr)
+    reach_monitor_info monitor = {};
+    if (!host->monitors.ops.get(host->monitors.list, 0, &monitor))
     {
         return REACH_OK;
     }
@@ -383,33 +383,32 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
     size_t desktop_monitor_count = 0;
     size_t primary_desktop_index = 0;
 
-    int32_t left = monitor->bounds.left;
-    int32_t top = monitor->bounds.top;
-    int32_t right = monitor->bounds.right;
-    int32_t bottom = monitor->bounds.bottom;
+    int32_t left = monitor.bounds.left;
+    int32_t top = monitor.bounds.top;
+    int32_t right = monitor.bounds.right;
+    int32_t bottom = monitor.bounds.bottom;
     for (size_t index = 0; index < monitor_count; ++index)
     {
-        monitor = host->monitors.ops.get(host->monitors.list, index);
-        if (monitor == nullptr)
+        if (!host->monitors.ops.get(host->monitors.list, index, &monitor))
         {
             continue;
         }
         if (desktop_monitor_count < REACH_DISPLAY_MAX_MONITORS)
         {
-            if (monitor->primary)
+            if (monitor.primary)
             {
                 primary_desktop_index = desktop_monitor_count;
             }
-            desktop_monitors[desktop_monitor_count++] = monitor->bounds;
+            desktop_monitors[desktop_monitor_count++] = monitor.bounds;
         }
-        if (monitor->bounds.left < left)
-            left = monitor->bounds.left;
-        if (monitor->bounds.top < top)
-            top = monitor->bounds.top;
-        if (monitor->bounds.right > right)
-            right = monitor->bounds.right;
-        if (monitor->bounds.bottom > bottom)
-            bottom = monitor->bounds.bottom;
+        if (monitor.bounds.left < left)
+            left = monitor.bounds.left;
+        if (monitor.bounds.top < top)
+            top = monitor.bounds.top;
+        if (monitor.bounds.right > right)
+            right = monitor.bounds.right;
+        if (monitor.bounds.bottom > bottom)
+            bottom = monitor.bounds.bottom;
     }
 
     if (host->desktop_host.ops.sync_monitors != nullptr && desktop_monitor_count > 0)

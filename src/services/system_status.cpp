@@ -1042,13 +1042,6 @@ reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t 
                    : REACH_SYSTEM_STATUS_BLUETOOTH_REJECTED;
     }
 
-    if (service->system_controls.set_bluetooth_enabled != nullptr)
-    {
-        (void)service->system_controls.set_bluetooth_enabled(service->system_controls.userdata,
-                                                             enabled);
-        return REACH_SYSTEM_STATUS_BLUETOOTH_APPLIED;
-    }
-
     return REACH_SYSTEM_STATUS_BLUETOOTH_UNSUPPORTED;
 }
 

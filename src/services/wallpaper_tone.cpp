@@ -420,17 +420,15 @@ void reach_wallpaper_tone_service_request_measure(reach_wallpaper_tone_service *
     }
 }
 
-void reach_wallpaper_tone_service_notify_wallpaper_frame(reach_wallpaper_tone_service *service,
-                                                         reach_rect_i32 monitor_bounds,
-                                                         uint32_t width, uint32_t height,
-                                                         const uint8_t *pixels, int32_t hdr)
+void reach_wallpaper_tone_service_notify_wallpaper_frame_any_thread(
+    reach_wallpaper_tone_service *service, const reach_wallpaper_frame *frame)
 {
-    if (service == nullptr || service->port.ops.on_wallpaper_frame == nullptr)
+    if (service == nullptr || frame == nullptr ||
+        service->port.ops.on_wallpaper_frame_any_thread == nullptr)
     {
         return;
     }
-    service->port.ops.on_wallpaper_frame(service->port.impl, monitor_bounds, width, height, pixels,
-                                         hdr);
+    service->port.ops.on_wallpaper_frame_any_thread(service->port.impl, frame);
 }
 
 reach_wallpaper_tone reach_wallpaper_tone_service_tone(const reach_wallpaper_tone_service *service,

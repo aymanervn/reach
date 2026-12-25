@@ -1423,7 +1423,6 @@ static void reach_clipboard_write_save_on_worker(reach_clipboard_save_request *r
             reach_clipboard_log_save_failure(request->path);
         }
     }
-    delete request;
 }
 
 static int32_t reach_clipboard_prompt_save_path(int32_t is_text, std::wstring *out_path)
@@ -1515,13 +1514,9 @@ static void reach_clipboard_process_pending_save(reach_clipboard_provider *provi
     request->ready(request->ready_user, request);
 }
 
-static void reach_clipboard_discard_save(reach_clipboard_save_request *request)
+static void reach_clipboard_destroy_save_any_thread(reach_clipboard_save_request *request)
 {
-    if (request != nullptr)
-    {
-        reach_clipboard_log_save_failure(request->path);
-        delete request;
-    }
+    delete request;
 }
 
 static reach_result reach_clipboard_save_item(reach_clipboard_provider *provider, uint64_t item_id,
@@ -1629,6 +1624,6 @@ extern "C" reach_result reach_windows_create_clipboard_provider(reach_clipboard_
     out_port->ops.set_image = reach_clipboard_set_image;
     out_port->ops.save_item = reach_clipboard_save_item;
     out_port->ops.write_save_on_worker = reach_clipboard_write_save_on_worker;
-    out_port->ops.discard_save = reach_clipboard_discard_save;
+    out_port->ops.destroy_save_any_thread = reach_clipboard_destroy_save_any_thread;
     return REACH_OK;
 }

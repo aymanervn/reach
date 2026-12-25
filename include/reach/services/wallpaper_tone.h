@@ -50,10 +50,8 @@ extern "C"
     void reach_wallpaper_tone_service_set_suspended(reach_wallpaper_tone_service *service,
                                                     uint32_t reason_mask, int32_t suspended);
     void reach_wallpaper_tone_service_request_measure(reach_wallpaper_tone_service *service);
-    void reach_wallpaper_tone_service_notify_wallpaper_frame(reach_wallpaper_tone_service *service,
-                                                             reach_rect_i32 monitor_bounds,
-                                                             uint32_t width, uint32_t height,
-                                                             const uint8_t *pixels, int32_t hdr);
+    void reach_wallpaper_tone_service_notify_wallpaper_frame_any_thread(
+        reach_wallpaper_tone_service *service, const reach_wallpaper_frame *frame);
     reach_wallpaper_tone
     reach_wallpaper_tone_service_tone(const reach_wallpaper_tone_service *service,
                                       uint32_t target_id);

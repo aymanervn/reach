@@ -245,10 +245,10 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
 
     if (host->monitors.ops.primary != nullptr)
     {
-        const reach_monitor_info *monitor = host->monitors.ops.primary(host->monitors.list);
-        if (monitor != nullptr)
+        reach_monitor_info monitor = {};
+        if (host->monitors.ops.primary(host->monitors.list, &monitor))
         {
-            const reach_result result = reach_host_frame_surfaces(host, monitor, 1);
+            const reach_result result = reach_host_frame_surfaces(host, &monitor, 1);
             if (result != REACH_OK)
             {
                 return result;
@@ -342,13 +342,13 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     if (host->monitors.list != nullptr && host->monitors.ops.count != nullptr &&
         host->monitors.ops.primary != nullptr && host->monitors.ops.count(host->monitors.list) > 0)
     {
-        const reach_monitor_info *monitor = host->monitors.ops.primary(host->monitors.list);
-        if (monitor == nullptr)
+        reach_monitor_info monitor = {};
+        if (!host->monitors.ops.primary(host->monitors.list, &monitor))
         {
             return REACH_ERROR;
         }
-        REACH_ASSERT(monitor->primary || host->monitors.ops.count(host->monitors.list) == 1);
-        const reach_result result = reach_host_frame_surfaces(host, monitor, 0);
+        REACH_ASSERT(monitor.primary || host->monitors.ops.count(host->monitors.list) == 1);
+        const reach_result result = reach_host_frame_surfaces(host, &monitor, 0);
         if (result != REACH_OK)
         {
             return result;
@@ -366,12 +366,12 @@ int32_t reach_host_frame_rate_hz(const reach_host *host)
     }
     reach_system_status_system_snapshot power = {};
     reach_system_status_read_system(host->system_status, &power);
-    const reach_monitor_info *primary =
-        host->monitors.list != nullptr && host->monitors.ops.primary != nullptr
-            ? host->monitors.ops.primary(host->monitors.list)
-            : nullptr;
+    reach_monitor_info primary = {};
+    const int32_t has_primary = host->monitors.list != nullptr &&
+                                host->monitors.ops.primary != nullptr &&
+                                host->monitors.ops.primary(host->monitors.list, &primary);
     return reach_frame_rate_resolve(host->high_refresh_rate,
-                                    primary != nullptr ? primary->refresh_rate_hz : 0,
+                                    has_primary ? primary.refresh_rate_hz : 0,
                                     power.power_valid && power.power.battery_saver_on);
 }
 

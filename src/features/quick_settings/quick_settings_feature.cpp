@@ -2089,7 +2089,6 @@ static void reach_quick_settings_toggle_bluetooth(reach_quick_settings *quick_se
         reach_quick_settings_set_bluetooth_pending(quick_settings, 0, 0);
         reach_quick_settings_refresh_system(quick_settings, 0);
         break;
-    case REACH_SYSTEM_STATUS_BLUETOOTH_APPLIED:
     case REACH_SYSTEM_STATUS_BLUETOOTH_UNSUPPORTED:
     default:
         reach_quick_settings_refresh_system(quick_settings, 0);
