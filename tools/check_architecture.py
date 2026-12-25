@@ -1621,6 +1621,24 @@ def validate_dependency_cycles(source_files: list[Path]) -> list[str]:
     return violations
 
 
+PORT_RULE_3_OPS_RE = re.compile(
+    r"(?:\.ops\.\w+|\b(?:audio_volume|system_controls|wifi|bluetooth|media_controls|display_tint|popup_capture)\.\w+)\s*[!=]=\s*(?:nullptr|NULL)\b"
+)
+
+
+def validate_port_rule_3(path: Path, text: str) -> list[str]:
+    relative = rel(path)
+    if not (relative.startswith("src/services/") or relative.startswith("src/composition/")):
+        return []
+    violations: list[str] = []
+    for match in PORT_RULE_3_OPS_RE.finditer(strip_comments(text)):
+        violations.append(
+            f"{relative}: per-function port null check '{match.group(0)}' violates Port Rule 3; "
+            "use REACH_PORT_PRESENT or REACH_FLAT_PORT_PRESENT from reach/ports/port_contract.h"
+        )
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     warnings: list[str] = []
@@ -1670,6 +1688,7 @@ def main() -> int:
         violations.extend(validate_uniform_feature_runtime(path, text))
         violations.extend(validate_process_starts(path, text))
         violations.extend(validate_feature_action_vocabulary(path, text))
+        violations.extend(validate_port_rule_3(path, text))
         warnings.extend(validate_public_inner_api_warnings(path, text))
 
     if violations:
