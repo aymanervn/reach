@@ -13,7 +13,7 @@ Open items only.
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
 - Validate that attention raised during a game bounces the icon after the game ends.
-- Validate that a flashing owned dialog marks its root owner's icon (`reach_window_tracking_note_attention`), and that the separate watcher window receives `HSHELL_FLASH` (`attention_watcher_win32.cpp`).
+- Flashing a `ShowInTaskbar = false` owned dialog emits no `HSHELL_FLASH` to `RegisterShellHookWindow` on Windows 11, so its root owner's Dock icon is not marked (measured 2026-12-25; parent-window flashes work via `attention_watcher_win32.cpp`).
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
