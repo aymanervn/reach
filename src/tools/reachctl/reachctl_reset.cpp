@@ -311,15 +311,10 @@ static reach_result reachctl_reset_bring_up_taskbar(void *context)
     return reachctl_reset_finish_step(context, "bring_up_taskbar", shown);
 }
 
-static reach_result reachctl_reset_remove_service_task(void *context)
+static reach_result reachctl_reset_clean_up_as_admin(void *context)
 {
-    if (!reach_service_task_exists())
-    {
-        return REACH_OK;
-    }
-    return reachctl_reset_finish_step(context, "remove_service_task",
-                                      reach_windows_shell_remove_service_elevated() == REACH_OK &&
-                                          !reach_service_task_exists());
+    return reachctl_reset_finish_step(context, "clean_up_as_admin",
+                                      reach_windows_shell_remove_service_elevated() == REACH_OK);
 }
 
 static int32_t reachctl_reset_service_task_exists(void *)
@@ -327,17 +322,36 @@ static int32_t reachctl_reset_service_task_exists(void *)
     return reach_service_task_exists();
 }
 
+static int32_t reachctl_reset_touch_keyboard_blocked(void *)
+{
+    return reach_windows_touch_keyboard_blocked();
+}
+
+static const wchar_t *reachctl_reset_leftovers(const reach_shell_reset_result *result)
+{
+    if (result->service_task_left && result->touch_keyboard_left)
+    {
+        return L"\n\nReach's service task is still installed and the touch keyboard is still "
+               L"turned off.";
+    }
+    if (result->touch_keyboard_left)
+    {
+        return L"\n\nThe touch keyboard is still turned off.";
+    }
+    return result->service_task_left ? L"\n\nReach's service task is still installed." : L"";
+}
+
 static const wchar_t *reachctl_reset_done_message(const reach_shell_reset_result *result)
 {
     static wchar_t message[512];
     swprintf_s(message,
-               L"Windows Explorer is your shell again, now and every time you sign in.%ls%ls",
+               L"Windows Explorer is your shell again, now and every time you sign in.%ls%ls%ls",
                result->context_menus_left
                    ? L"\n\nSome Reach entries could not be removed from the right-click menus."
                    : L"",
-               result->service_task_left
-                   ? L"\n\nReach's service task was left behind. To remove it, run reachctl "
-                     L"--remove-service from an administrator terminal."
+               reachctl_reset_leftovers(result),
+               result->service_task_left || result->touch_keyboard_left
+                   ? L" To undo that, run reachctl --remove-service from an administrator terminal."
                    : L"");
     return message;
 }
@@ -346,10 +360,10 @@ static const wchar_t *reachctl_reset_unfinished_message(const reach_shell_reset_
                                                         const wchar_t *text)
 {
     static wchar_t message[512];
-    swprintf_s(message, L"%ls%ls", text,
-               result->service_task_left
-                   ? L"\n\nReach's service task is still installed. Once Explorer is back, run "
-                     L"reachctl --remove-service from an administrator terminal to remove it."
+    swprintf_s(message, L"%ls%ls%ls", text, reachctl_reset_leftovers(result),
+               result->service_task_left || result->touch_keyboard_left
+                   ? L" Once Explorer is back, run reachctl --remove-service from an "
+                     L"administrator terminal to undo that."
                    : L"");
     return message;
 }
@@ -417,8 +431,8 @@ int reachctl_reset_command(int32_t show_dialog)
         reachctl_reset_find_blocker,         reachctl_reset_save_explorer_shell,
         reachctl_reset_remove_context_menus, reachctl_reset_explorer_is_shell,
         reachctl_reset_close_explorer,       reachctl_reset_stop_reach,
-        reachctl_reset_bring_up_taskbar,     reachctl_reset_remove_service_task,
-        reachctl_reset_service_task_exists,
+        reachctl_reset_bring_up_taskbar,     reachctl_reset_clean_up_as_admin,
+        reachctl_reset_service_task_exists,  reachctl_reset_touch_keyboard_blocked,
     };
     reachctl_reset_context context = {GetTickCount64()};
     reach_shell_reset_result result = reach_shell_reset_run(&ops, &context);

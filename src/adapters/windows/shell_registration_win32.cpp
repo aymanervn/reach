@@ -226,7 +226,16 @@ static void reach_shell_delete_key_if_empty(HKEY root, const wchar_t *path)
     }
 }
 
-static void reach_shell_restore_touch_keyboard(void)
+int32_t reach_windows_touch_keyboard_blocked(void)
+{
+    wchar_t debugger[128] = {};
+    return reach_read_string_value(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
+                                   REACH_IFEO_DEBUGGER_VALUE, debugger,
+                                   ARRAYSIZE(debugger)) == REACH_OK &&
+           reach_shell_equals(debugger, REACH_TABTIP_BLOCK_DEBUGGER);
+}
+
+reach_result reach_windows_touch_keyboard_restore(void)
 {
     wchar_t saved[512] = {};
     if (reach_read_string_value(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY,
@@ -239,20 +248,14 @@ static void reach_shell_restore_touch_keyboard(void)
             (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY,
                                      REACH_TABTIP_BACKUP_VALUE);
         }
-        return;
     }
-
-    wchar_t debugger[128] = {};
-    if (reach_read_string_value(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
-                                REACH_IFEO_DEBUGGER_VALUE, debugger,
-                                ARRAYSIZE(debugger)) != REACH_OK ||
-        !reach_shell_equals(debugger, REACH_TABTIP_BLOCK_DEBUGGER))
+    else if (reach_windows_touch_keyboard_blocked())
     {
-        return;
+        (void)RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
+                                 REACH_IFEO_DEBUGGER_VALUE);
+        reach_shell_delete_key_if_empty(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY);
     }
-
-    (void)RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY, REACH_IFEO_DEBUGGER_VALUE);
-    reach_shell_delete_key_if_empty(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY);
+    return reach_windows_touch_keyboard_blocked() ? REACH_ERROR : REACH_OK;
 }
 
 reach_result reach_windows_touch_keyboard_turn_off(void)
@@ -282,7 +285,7 @@ reach_result reach_windows_shell_restore_current_user(void)
 {
     reach_shell_restore_setting(REACH_SNAP_BACKUP_VALUE, reach_shell_set_windows_snap);
     reach_shell_restore_setting(REACH_ANIMATION_BACKUP_VALUE, reach_shell_set_window_animation);
-    reach_shell_restore_touch_keyboard();
+    (void)reach_windows_touch_keyboard_restore();
     return reach_write_string_value(HKEY_CURRENT_USER, REACH_WINLOGON_KEY, REACH_SHELL_VALUE,
                                     REACH_DEFAULT_SHELL);
 }

@@ -21,6 +21,7 @@ struct fake_pc
     reach_shell_reset_blocker blocker;
     int32_t explorer_is_shell;
     int32_t service_task_missing;
+    int32_t touch_keyboard_blocked;
 };
 
 static reach_result step(void *context, char name)
@@ -38,8 +39,19 @@ static const reach_shell_reset_ops fake_ops = {
     [](void *context) { return step(context, 'E'); },
     [](void *context) { return step(context, 'R'); },
     [](void *context) { return step(context, 'T'); },
-    [](void *context) { return step(context, 'K'); },
+    [](void *context)
+    {
+        fake_pc *pc = static_cast<fake_pc *>(context);
+        reach_result result = step(context, 'K');
+        if (result == REACH_OK)
+        {
+            pc->service_task_missing = 1;
+            pc->touch_keyboard_blocked = 0;
+        }
+        return result;
+    },
     [](void *context) -> int32_t { return !static_cast<fake_pc *>(context)->service_task_missing; },
+    [](void *context) { return static_cast<fake_pc *>(context)->touch_keyboard_blocked; },
 };
 
 static void expect_run(fake_pc pc, reach_shell_reset_outcome outcome, const char *steps,
@@ -127,6 +139,44 @@ static void test_a_declined_task_removal_is_only_reported(void)
            "a declined prompt does not undo the reset");
 }
 
+static void test_a_blocked_touch_keyboard_is_restored_as_admin(void)
+{
+    fake_pc pc = {};
+    pc.service_task_missing = 1;
+    expect_run(pc, REACH_SHELL_RESET_DONE, "SMERT",
+               "nothing asks for administrator approval when nothing needs it");
+    pc.touch_keyboard_blocked = 1;
+    expect_run(pc, REACH_SHELL_RESET_DONE, "SMERTK",
+               "a blocked touch keyboard is restored even without a service task");
+    expect(!reach_shell_reset_run(&fake_ops, &pc).touch_keyboard_left,
+           "a restored touch keyboard is not reported");
+
+    pc = {};
+    pc.touch_keyboard_blocked = 1;
+    pc.failing_step = 'K';
+    reach_shell_reset_result result = reach_shell_reset_run(&fake_ops, &pc);
+    expect(result.outcome == REACH_SHELL_RESET_DONE && result.touch_keyboard_left &&
+               result.service_task_left,
+           "a declined prompt reports the touch keyboard and the service task");
+}
+
+static void test_an_unfinished_reset_reports_the_touch_keyboard(void)
+{
+    const char failing_steps[] = {'E', 'R', 'T'};
+    for (char failing_step : failing_steps)
+    {
+        fake_pc pc = {};
+        pc.failing_step = failing_step;
+        expect(!reach_shell_reset_run(&fake_ops, &pc).touch_keyboard_left,
+               "a working touch keyboard is not reported");
+        pc = {};
+        pc.failing_step = failing_step;
+        pc.touch_keyboard_blocked = 1;
+        expect(reach_shell_reset_run(&fake_ops, &pc).touch_keyboard_left,
+               "an unfinished reset reports the touch keyboard it left off");
+    }
+}
+
 static void test_an_unfinished_reset_reports_the_service_task(void)
 {
     const char failing_steps[] = {'E', 'R', 'T'};
@@ -154,6 +204,8 @@ int main(void)
     test_leftover_context_menus_do_not_stop_the_reset();
     test_a_running_explorer_shell_is_left_alone();
     test_a_declined_task_removal_is_only_reported();
+    test_a_blocked_touch_keyboard_is_restored_as_admin();
+    test_an_unfinished_reset_reports_the_touch_keyboard();
     test_an_unfinished_reset_reports_the_service_task();
     return failed == 0 ? 0 : 1;
 }
