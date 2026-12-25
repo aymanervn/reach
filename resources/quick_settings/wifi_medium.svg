@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 27 25" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <rect id="wifi_medium" x="1.006" y="0" width="25" height="25" style="fill:none;"/>
-    <path d="M21.541,15.144L17.97,18.217C16.986,16.475 15.353,15.335 13.506,15.335C11.658,15.335 10.025,16.475 9.041,18.217L5.47,15.144C7.241,12.01 10.181,9.958 13.506,9.958C16.831,9.958 19.771,12.01 21.541,15.144ZM17.077,18.985C17.077,18.985 15.148,20.644 14.125,21.524C13.753,21.845 13.258,21.845 12.886,21.524C11.863,20.644 9.934,18.985 9.934,18.985C10.721,17.592 12.028,16.68 13.506,16.68C14.983,16.68 16.29,17.592 17.077,18.985Z"/>
+svg
+<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="0 0 25 25">
+  <path d="M5.499,12.798A9.573,9.573 0 0 1 19.501,12.798A1.814,1.814 0 0 1 16.848,15.272A5.945,5.945 0 0 0 8.152,15.272A1.814,1.814 0 0 1 5.499,12.798Z"/>
+  <path d="M9.729,19.327a2.771,2.771 0 1 0 5.542,0a2.771,2.771 0 1 0 -5.542,0Z"/>
 </svg>
