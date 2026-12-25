@@ -2250,8 +2250,12 @@ static reach_result expand_dcomp_nine_grid(const reach_render_command_buffer *so
         stretch.height = group->nine_grid_height;
         int32_t saved_scissor = out->has_scissor;
         out->has_scissor = 0;
+        std::vector<reach_render_command> dcomp_cmds(source->commands + index,
+                                                     source->commands + end);
+        for (reach_render_command &cmd : dcomp_cmds)
+            cmd.glass = {};
         reach_result result = reach_render_push_stretched_chrome(
-            out, &patch_source, &stretch, source->commands + index, end - index);
+            out, &patch_source, &stretch, dcomp_cmds.data(), dcomp_cmds.size());
         out->has_scissor = saved_scissor;
         if (result != REACH_OK)
         {
