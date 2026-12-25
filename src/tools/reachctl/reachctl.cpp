@@ -102,6 +102,10 @@ int wmain(int argc, wchar_t **argv)
             {
                 reachctl_print(L"Reach's crash dump settings could not be removed.");
             }
+            if (reach_windows_touch_keyboard_restore() != REACH_OK)
+            {
+                reachctl_print(L"The touch keyboard could not be turned back on.");
+            }
             reachctl_print(ok ? L"Reach service task removed."
                               : L"Could not remove the reach service task.");
             return ok ? 0 : 1;
