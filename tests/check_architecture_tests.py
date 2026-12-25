@@ -93,6 +93,75 @@ class ArchitectureCheckerTests(unittest.TestCase):
             finally:
                 check_architecture.ROOT = original_root
 
+    def test_threading_headers_are_restricted_by_layer(self) -> None:
+        original_root = check_architecture.ROOT
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            check_architecture.ROOT = root
+            try:
+                feature_file = root / "src" / "features" / "alpha" / "alpha.cpp"
+                composition_file = root / "src" / "composition" / "host_probe.cpp"
+                service_file = root / "src" / "services" / "probe.cpp"
+                support_file = root / "src" / "support" / "probe.cpp"
+                for path in (feature_file, composition_file, service_file, support_file):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("#include <thread>\n#include <mutex>\n", encoding="utf-8")
+
+                self.assertEqual(
+                    len(
+                        check_architecture.validate_inner_includes(
+                            feature_file, feature_file.read_text(encoding="utf-8")
+                        )
+                    ),
+                    2,
+                )
+                self.assertEqual(
+                    len(
+                        check_architecture.validate_inner_includes(
+                            composition_file, composition_file.read_text(encoding="utf-8")
+                        )
+                    ),
+                    2,
+                )
+                self.assertEqual(
+                    check_architecture.validate_inner_includes(
+                        service_file, service_file.read_text(encoding="utf-8")
+                    ),
+                    [],
+                )
+                self.assertEqual(
+                    check_architecture.validate_inner_includes(
+                        support_file, support_file.read_text(encoding="utf-8")
+                    ),
+                    [],
+                )
+            finally:
+                check_architecture.ROOT = original_root
+
+    def test_port_rule_3_checks_ops_without_hardcoded_names(self) -> None:
+        original_root = check_architecture.ROOT
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            check_architecture.ROOT = root
+            try:
+                service_file = root / "src" / "services" / "probe.cpp"
+                service_file.parent.mkdir(parents=True, exist_ok=True)
+                bad_text = (
+                    "void f() {\n"
+                    "  if (port.ops.read != nullptr) {}\n"
+                    "  if (port->ops.write == 0) {}\n"
+                    "  if (wifi.pending != nullptr) {}\n"
+                    "}\n"
+                )
+                service_file.write_text(bad_text, encoding="utf-8")
+                violations = check_architecture.validate_port_rule_3(service_file, bad_text)
+                self.assertEqual(len(violations), 2)
+                self.assertTrue(any(".ops.read" in item for item in violations))
+                self.assertTrue(any("->ops.write" in item for item in violations))
+                self.assertFalse(any("wifi.pending" in item for item in violations))
+            finally:
+                check_architecture.ROOT = original_root
+
 
 if __name__ == "__main__":
     unittest.main()

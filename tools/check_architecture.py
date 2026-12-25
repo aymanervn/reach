@@ -222,7 +222,6 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "atomic",
     "chrono",
     "cmath",
-    "condition_variable",
     "cstddef",
     "cstdlib",
     "cstring",
@@ -235,7 +234,6 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "limits",
     "math.h",
     "memory",
-    "mutex",
     "new",
     "stdarg.h",
     "stddef.h",
@@ -243,10 +241,20 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "stdio.h",
     "string",
     "string.h",
-    "thread",
     "time.h",
     "utility",
     "vector",
+}
+
+THREADING_SYSTEM_HEADERS = {
+    "condition_variable",
+    "mutex",
+    "thread",
+}
+
+THREADING_ALLOWED_INNER_LAYERS = {
+    "support",
+    "services",
 }
 
 WINDOWS_TOKEN_PATTERNS = [
@@ -735,6 +743,14 @@ def validate_inner_includes(path: Path, text: str) -> list[str]:
         if layer_for_include(path, include) is not None:
             continue
         if include.value in INNER_LAYER_SYSTEM_HEADERS:
+            continue
+        if include.value in THREADING_SYSTEM_HEADERS:
+            if source_layer in THREADING_ALLOWED_INNER_LAYERS:
+                continue
+            violations.append(
+                f"{relative}: {source_layer} must not include <{include.value}>; "
+                "threading primitives belong in support, services, or adapters"
+            )
             continue
         violations.append(
             f"{relative}: {source_layer} must not include {include.value}; only Reach headers "
@@ -1622,7 +1638,7 @@ def validate_dependency_cycles(source_files: list[Path]) -> list[str]:
 
 
 PORT_RULE_3_OPS_RE = re.compile(
-    r"(?:\.ops\.\w+|\b(?:audio_volume|system_controls|wifi|bluetooth|media_controls|display_tint|popup_capture)\.\w+)\s*[!=]=\s*(?:nullptr|NULL)\b"
+    r"(?:->|\.)ops\.\w+\s*[!=]=\s*(?:nullptr|NULL|0)\b"
 )
 
 
