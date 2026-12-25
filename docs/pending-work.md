@@ -27,6 +27,7 @@ Open items only.
 - A failed Applications refresh clears its loading state without reporting the failure.
 - The Launcher window is seven times taller than what it draws.
 - The Launcher keeps a faint selection highlight on an empty tab.
+- With no other window up, a new window that Windows refuses the foreground opens below `ReachDesktopSurface`: it is visible, but clicks go to the desktop (Notepad started by a background process, 3 of 3 first launches, measured 2026-12-24).
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
@@ -40,7 +41,6 @@ Open items only.
 - With a hung app in front, the Dock still treats the previously focused app as front, so clicking that app's icon minimizes it instead of activating it (2026-12-04).
 - A launched app comes to the front only if Windows lets Reach hand over the foreground (`reach_windows_launch_for_user`); Reach never activates the new window itself. The Launcher waits until it is hidden before launching, so it no longer holds the foreground by then. Unmeasured; refusals log "the foreground could not be handed over" in events.log.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
-- Idle Watch starts during host creation. A full host stop ends its worker until the host is recreated (`host_lifecycle.cpp`, `idle_watch.cpp`).
 - HEIC, HEIF and AVIF wallpapers need the Microsoft Store codecs; without them the decode fails with only a log line (`reach_wallpaper_prepare_frame`), and the monitor stays black or keeps its previous image.
 - The wallpaper context-menu command is written only by `reachctl --install` (`reachctl_install_context_menus`); updates keep the older command, so earlier installs still break on paths with apostrophes until reinstalled.
 - `reachctl --install` approved with another admin account installs the shell value and `reach.ini` for that account, not for the signed-in user (`reachctl_install_reach_shell`).
@@ -62,6 +62,12 @@ Open items only.
 - Consumers that read `.to` on composed motions need review.
 - Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the maintainer is sure of the new one.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
+- Port struct shapes vary across flat, ops-nested, and stateless ports; unify incrementally when touching a port family.
+- Broad structural hubs to split when touched: `feature_contract.h`, `feature_capsule.h`, `host_lifecycle.cpp`, `host_surface_frames.cpp`, and `quick_settings_feature.cpp`.
+- DWM/DirectComposition choreography still sits inside Stage, Window Snap, and Switcher capsules; extract behind generic compositor contracts before a renderer swap.
+- Renderer swap seams: opaque `uint64_t` icon IDs, wallpaper frame upload, and retained-group lifecycle tie services/features to `render_d2d`.
+- `reach_render_command` is a flat union-less ~1 KB struct (~11 MB resident across buffers); convert to a tagged union during the memory pass.
+- Generalize remaining inner-layer Windows vocabulary (`aumid`, Win32 path conventions, Settings-only couplings) when adding another OS adapter.
 
 ## GPU migration (remaining)
 

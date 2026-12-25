@@ -11,25 +11,26 @@ These docs are for anyone changing Reach, human or LLM. **The maintainer** is th
 Dependencies flow inward; outer layers may include inner ones, never the reverse.
 
 ```
-core ← protocol ← ports ← services ← features
-                    ↑          ↑          ↑
-                 adapters ────────────────┘
-                    ↑
-              composition
-                    ↑
-            tools, apps (leaves)
+support ← core ← protocol ← ports ← services ← features
+                              ↑          ↑          ↑
+                           adapters ────────────────┘
+                              ↑
+                    composition (reach_composition ← composition_root)
+                              ↑
+                       tools, apps (leaves)
 ```
 
+- **support**: shared OS-neutral utilities (strings, motion, logging, lazy workers, crash-loop guards); standard library only.
 - **core**: primitives and neutral data. No state, policy or OS; standard library only.
 - **protocol**: cross-process contracts (Reach Service messages, shared memory, object names).
-- **ports**: interfaces for every external boundary.
-- **adapters**: Windows implementations of ports; the only layer that touches the OS.
+- **ports**: interfaces for every external boundary (`include/reach/ports/`).
+- **adapters**: OS-specific implementations of ports (`adapters/windows/`; future OSes add sibling adapter folders); the only layer that touches the OS.
 - **services**: shared in-process state, caches, threading and policy over ports.
 - **features**: self-contained capsules; return semantic actions instead of calling ports.
-- **composition**: wires adapters, services and features and runs the app.
-- **tools / apps**: executables; nothing depends on them.
+- **composition**: pure generic runtime (`reach_composition`, links without OS or adapters) plus outer bootstrap (`composition_root.cpp`) wiring adapters, services and features.
+- **tools / apps**: executables linking shared static libs; nothing depends on them.
 
-`tools/check_architecture.py` enforces the include rules.
+`tools/check_architecture.py` enforces layer, cycle, comment, and Port Rule 3 rules; `tools/check_inner_layers_compile.py` verifies standalone header and pure-inner compilation/linking without OS headers.
 
 ## Read before working
 
@@ -57,7 +58,7 @@ core ← protocol ← ports ← services ← features
 
 ## Verification
 
-- Build and check with `cmake -B build -G Ninja`, `cmake --build build` (it also runs `tools/check_architecture.py`), `ctest --test-dir build` and `clang-format --dry-run --Werror` (clang-format 23) on changed files.
+- Build and check with `cmake -B build -G Ninja`, `cmake --build build` (it also runs `tools/check_architecture.py`), `ctest --test-dir build`, `python tools/check_inner_layers_compile.py --build build` and `clang-format --dry-run --Werror` (clang-format 23) on changed files.
 - Run the relevant build, `ctest`, `tools/check_architecture.py` and `clang-format --dry-run --Werror`, in proportion to the change. Search for old APIs and stale paths afterwards.
 - New tests only guard fatal crashes: worst-case render-budget overflow in `tests/host_layout_tests.cpp`. No new helper, framework, motion, rendering or UI tests. Edit an existing test only when a change breaks it. Use `REACH_ASSERT` at invariants.
 - The maintainer validates visible behavior on a deployed build. Never add scripts or tests that check visible behavior automatically, such as screenshot or window-state checks.
