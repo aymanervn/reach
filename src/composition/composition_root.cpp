@@ -1,21 +1,12 @@
 #include "reach/composition/composition_root.h"
 
-#include "host_internal.h"
 #include "reach/adapters/windows/watchdog_retirement.h"
 #include "reach/core/app_update.h"
 #include "reach/platform/windows_adapters.h"
 #include "reach/protocol/version.h"
+#include "reach/services/clock.h"
 
 #include <new>
-
-static void reach_app_on_input(void *user, const reach_ui_event *event)
-{
-    reach_app *app = static_cast<reach_app *>(user);
-    if (app != nullptr && app->host != nullptr)
-    {
-        (void)reach_host_handle_event(app->host, event);
-    }
-}
 
 static reach_result reach_app_create_surface_ports(void *user, uint32_t window_flags,
                                                    reach_window_id owner,
@@ -399,10 +390,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
 
 static void reach_app_run_install_cleanup_once(reach_app *app)
 {
+    const uint16_t *start_version = reach_host_config_version_at_start(app->host);
     char previous[32] = {};
-    for (size_t index = 0; index + 1 < sizeof(previous); ++index)
+    for (size_t index = 0; start_version != nullptr && index + 1 < sizeof(previous); ++index)
     {
-        uint16_t c = app->host->config_version_at_start[index];
+        uint16_t c = start_version[index];
         if (c == 0)
         {
             break;
@@ -419,7 +411,7 @@ static void reach_app_run_install_cleanup_once(reach_app *app)
     {
         current[index] = (uint16_t)(unsigned char)REACH_VERSION_STRING[index];
     }
-    (void)reach_config_service_set_version(app->host->config_service, current);
+    (void)reach_host_set_config_version(app->host, current);
     reach_windows_start_install_cleanup();
 }
 
@@ -431,7 +423,7 @@ reach_result reach_app_start(reach_app *app)
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (app->host->running)
+    if (reach_host_is_running(app->host))
     {
         return REACH_OK;
     }
@@ -440,21 +432,6 @@ reach_result reach_app_start(reach_app *app)
     if (result != REACH_OK)
     {
         return result;
-    }
-
-    const auto &input = app->host->input_source;
-    if (input.ops.start != nullptr)
-    {
-        result = input.ops.start(input.source, reach_app_on_input, app);
-        if (result != REACH_OK)
-        {
-            if (input.ops.stop != nullptr)
-            {
-                (void)input.ops.stop(input.source);
-            }
-            reach_host_stop_runtime(app->host, false);
-            return result;
-        }
     }
 
     reach_app_launch_request startup_requests[32] = {};
@@ -474,16 +451,6 @@ reach_result reach_app_stop(reach_app *app)
     if (app == nullptr || app->host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
-    }
-    if (!app->host->running)
-    {
-        return REACH_OK;
-    }
-
-    const auto &input = app->host->input_source;
-    if (input.ops.stop != nullptr)
-    {
-        (void)input.ops.stop(input.source);
     }
     return reach_host_stop(app->host);
 }
@@ -566,7 +533,7 @@ void reach_app_destroy(reach_app *app)
         return;
     }
 
-    if (app->host != nullptr && app->host->running)
+    if (app->host != nullptr && reach_host_is_running(app->host))
     {
         (void)reach_app_stop(app);
     }

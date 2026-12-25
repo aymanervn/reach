@@ -472,11 +472,9 @@ add_library(reach_composition STATIC
     src/composition/host_update.cpp
     src/composition/host_window_tracking.cpp
     src/composition/surface_runtime.cpp
-    src/composition/composition_root.cpp
 )
 
 reach_configure_common(reach_composition)
-reach_configure_windows(reach_composition)
 target_compile_features(reach_composition PUBLIC
     c_std_11
     cxx_std_17
@@ -486,9 +484,9 @@ target_link_libraries(reach_composition PUBLIC
     reach_features
     reach_services
     reach_support
-    reach_windows_adapters
 )
 add_executable(reach WIN32
+    src/composition/composition_root.cpp
     src/tools/reach_main.cpp
     src/tools/config_commands.cpp
     src/tools/display_tint_release.cpp

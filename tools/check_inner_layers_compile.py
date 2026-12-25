@@ -76,10 +76,78 @@ def sdk_is_hidden(compiler: str, environment: dict[str, str]) -> bool:
         )
 
 
+PURE_INNER_LIBS = (
+    "reach_support.lib",
+    "reach_core.lib",
+    "reach_services.lib",
+    "reach_features.lib",
+    "reach_composition.lib",
+)
+
+
+def find_inner_lib_dir(build_dir: Path, config: str | None) -> Path | None:
+    candidates = [build_dir / config] if config else [build_dir, build_dir / "Debug", build_dir / "Release"]
+    for candidate in candidates:
+        if all((candidate / name).is_file() for name in PURE_INNER_LIBS):
+            return candidate
+    return None
+
+
+def verify_pure_inner_link(compiler: str, lib_dir: Path, environment: dict[str, str]) -> bool:
+    linker = shutil.which("link")
+    if linker is None:
+        print("link was not found; run from a Visual Studio developer prompt")
+        return False
+
+    is_debug = lib_dir.name.lower() == "debug" or (
+        (lib_dir / "CMakeCache.txt").is_file()
+        and "CMAKE_BUILD_TYPE:STRING=Debug"
+        in (lib_dir / "CMakeCache.txt").read_text(encoding="utf-8", errors="ignore")
+    )
+    crt_flag = "/MDd" if is_debug else "/MD"
+
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        stub = tmp / "stub.cpp"
+        stub.write_text("int main() { return 0; }\n", encoding="utf-8")
+        stub_obj = tmp / "stub.obj"
+        compile_res = subprocess.run(
+            [compiler, "/nologo", "/c", crt_flag, "/std:c++17", "/EHsc", str(stub), f"/Fo{stub_obj}"],
+            cwd=directory,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        if compile_res.returncode != 0:
+            print(compile_res.stdout)
+            return False
+
+        rsp = tmp / "link.rsp"
+        entries = [f'"{stub_obj}"'] + [f'/WHOLEARCHIVE:"{lib_dir / name}"' for name in PURE_INNER_LIBS]
+        rsp.write_text("\n".join(entries), encoding="utf-8")
+        link_res = subprocess.run(
+            [linker, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{tmp / 'pure_inner_smoke.exe'}", f"@{rsp}"],
+            cwd=directory,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        if link_res.returncode != 0:
+            print(link_res.stdout)
+            return False
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", type=Path, default=ROOT / "build")
-    generated = parser.parse_args().build.resolve() / "generated" / "include"
+    parser.add_argument("--config", type=str, default=None)
+    args = parser.parse_args()
+    build_dir = args.build.resolve()
+    generated = build_dir / "generated" / "include"
 
     compiler = shutil.which("cl")
     if compiler is None:
@@ -112,6 +180,15 @@ def main() -> int:
         print("The inner layers need more than the C++ standard library to compile")
         return 1
     print(f"{total} inner-layer files compile without the Windows SDK.")
+
+    lib_dir = find_inner_lib_dir(build_dir, args.config)
+    if lib_dir is None:
+        print(f"Inner-layer libraries not found under {build_dir}; build Debug or Release first")
+        return 1
+    if not verify_pure_inner_link(compiler, lib_dir, environment):
+        print("Pure inner layers failed to link without Windows/adapter libraries")
+        return 1
+    print(f"Pure inner layers ({len(PURE_INNER_LIBS)} libs) link without Windows or adapters.")
     return 0
 
 

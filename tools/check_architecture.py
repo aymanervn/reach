@@ -497,7 +497,11 @@ def iter_source_files() -> list[Path]:
     return paths
 
 def iter_cmake_files() -> list[Path]:
-    return [p for p in ROOT.rglob("CMakeLists.txt") if ".git" not in p.parts]
+    return [
+        p
+        for p in ROOT.rglob("CMakeLists.txt")
+        if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+    ]
 
 def layer_for_path(path: Path) -> str | None:
     relative = rel(path)
@@ -1204,6 +1208,8 @@ def validate_cmake_dependencies() -> list[str]:
                 continue
 
             allowed = ALLOWED_LAYER_DEPENDENCIES[target_arch_layer]
+            if target_arch_layer == "composition":
+                allowed = allowed - {"adapters", "platform"}
 
             for dep in deps:
                 dep_layer = target_layer(dep)

@@ -241,7 +241,7 @@ static void reach_host_stop_registered_features(reach_host *host)
     }
 }
 
-void reach_host_stop_runtime(reach_host *host, bool stop_workers)
+static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
 {
     host->running = 0;
     host->game_mode_enabled = 0;
@@ -1107,6 +1107,34 @@ static reach_result reach_host_start_runtime(reach_host *host)
     return REACH_OK;
 }
 
+static void reach_host_on_input_source_event(void *user, const reach_ui_event *event)
+{
+    reach_host *host = static_cast<reach_host *>(user);
+    if (host != nullptr)
+    {
+        (void)reach_host_handle_event(host, event);
+    }
+}
+
+int32_t reach_host_is_running(const reach_host *host)
+{
+    return host != nullptr && host->running ? 1 : 0;
+}
+
+const uint16_t *reach_host_config_version_at_start(const reach_host *host)
+{
+    return host != nullptr ? host->config_version_at_start : nullptr;
+}
+
+reach_result reach_host_set_config_version(reach_host *host, const uint16_t *version)
+{
+    if (host == nullptr || host->config_service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    return reach_config_service_set_version(host->config_service, version);
+}
+
 reach_result reach_host_start(reach_host *host)
 {
     REACH_ASSERT_UI_THREAD();
@@ -1118,7 +1146,16 @@ reach_result reach_host_start(reach_host *host)
     {
         return REACH_OK;
     }
-    const reach_result result = reach_host_start_runtime(host);
+    reach_result result = reach_host_start_runtime(host);
+    if (result == REACH_OK && host->input_source.ops.start != nullptr)
+    {
+        result = host->input_source.ops.start(host->input_source.source,
+                                              reach_host_on_input_source_event, host);
+        if (result != REACH_OK && host->input_source.ops.stop != nullptr)
+        {
+            (void)host->input_source.ops.stop(host->input_source.source);
+        }
+    }
     if (result != REACH_OK)
     {
         reach_host_stop_runtime(host, false);
@@ -1137,6 +1174,10 @@ reach_result reach_host_stop(reach_host *host)
     if (!host->running)
     {
         return REACH_OK;
+    }
+    if (host->input_source.ops.stop != nullptr)
+    {
+        (void)host->input_source.ops.stop(host->input_source.source);
     }
     reach_host_stop_runtime(host, true);
     return REACH_OK;

@@ -113,9 +113,15 @@ extern "C"
                                                      reach_host **out_shell);
     void reach_host_set_initial_foreground(reach_host *host, uintptr_t window);
     void reach_host_destroy(reach_host *host);
+    int32_t reach_host_is_running(const reach_host *host);
     reach_result reach_host_start(reach_host *host);
     reach_result reach_host_stop(reach_host *host);
     reach_result reach_host_handle_event(reach_host *host, const reach_ui_event *event);
+    reach_result reach_host_schedule_app_launch(reach_host *host,
+                                                const reach_app_launch_request *request);
+    void reach_host_render_device_recovered(reach_host *host);
+    const uint16_t *reach_host_config_version_at_start(const reach_host *host);
+    reach_result reach_host_set_config_version(reach_host *host, const uint16_t *version);
     int32_t reach_host_has_pending_events(const reach_host *host);
     reach_result reach_host_dispatch_events(reach_host *host);
     reach_result reach_host_update(reach_host *host, double delta_seconds);

@@ -375,7 +375,6 @@ reach_host_create_registered_surface_ports(reach_host *host,
                                            const reach_host_dependencies *dependencies);
 void reach_host_destroy_registered_surface_ports(reach_host *host);
 void reach_host_destroy_registered_features(reach_host *host);
-void reach_host_stop_runtime(reach_host *host, bool stop_workers);
 void reach_host_apply_feature_tick_result(reach_host *host, reach_feature_runtime *runtime,
                                           const reach_feature_tick_result *result);
 typedef enum reach_surface_close_intent
@@ -480,7 +479,6 @@ void reach_host_close_activating_surfaces_on_focus_loss(reach_host *host);
 int32_t reach_host_any_surface_open(reach_host *host, uint32_t class_mask);
 int32_t reach_host_any_surface_dirty(const reach_host *host);
 void reach_host_mark_all_surfaces_dirty(reach_host *host);
-void reach_host_render_device_recovered(reach_host *host);
 void reach_host_invalidate_display_geometry(reach_host *host);
 
 void reach_host_surface_opening(reach_host *host, reach_surface_id opening,
@@ -777,8 +775,6 @@ void reach_host_sync_popup_mouse_hook(reach_host *host);
 void reach_host_close_transient_surfaces(reach_host *host, int32_t restore_focus);
 void reach_host_close_surface_classes(reach_host *host, uint32_t class_mask, int32_t restore_focus);
 
-reach_result reach_host_schedule_app_launch(reach_host *host,
-                                            const reach_app_launch_request *request);
 reach_result reach_host_schedule_reveal_path(reach_host *host, const uint16_t *path);
 reach_result reach_host_launch_settings_app(reach_host *host, const uint16_t *extra_arguments);
 void reach_host_stop_app_control(reach_host *host);
