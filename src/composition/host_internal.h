@@ -474,6 +474,8 @@ void reach_host_set_edge_reveal_bounds(reach_host_edge_reveal_runtime *runtime,
 void reach_host_set_edge_reveal_visible(reach_host *host, reach_host_edge_reveal_runtime *runtime,
                                         int32_t visible);
 
+const reach_feature_runtime *reach_host_event_source(const reach_host *host,
+                                                     reach_surface_id source);
 int32_t reach_host_surface_is_open(const reach_feature_runtime *runtime);
 int32_t reach_host_surface_needs_frame(const reach_feature_runtime *runtime);
 int32_t reach_host_surface_presented(const reach_feature_runtime *runtime);
@@ -756,6 +758,15 @@ int32_t reach_host_resolve_popup_owner(const reach_feature_runtime *popup,
 void reach_host_request_update(reach_host *host);
 void reach_host_on_registered_surface_event(void *user, const reach_ui_event *event);
 void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id);
+reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_event *event);
+reach_result reach_host_handle_pointer_up(reach_host *host, const reach_ui_event *event,
+                                          reach_surface_id source);
+reach_result reach_host_handle_pointer_down(reach_host *host, const reach_ui_event *event,
+                                            reach_surface_id source);
+reach_result reach_host_handle_pointer_move(reach_host *host, const reach_ui_event *event,
+                                            reach_surface_id source);
+reach_result reach_host_handle_pointer_leave(reach_host *host, reach_surface_id source);
+reach_result reach_host_handle_pointer_cancel(reach_host *host);
 
 reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id surface_id,
                                              reach_surface_runtime *surface, reach_rect_f32 bounds,

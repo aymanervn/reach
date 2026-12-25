@@ -65,6 +65,17 @@ int32_t reach_host_get_pointer_position(reach_host *host, reach_point_i32 *out_p
                REACH_OK;
 }
 
+const reach_feature_runtime *reach_host_event_source(const reach_host *host,
+                                                     reach_surface_id source)
+{
+    if (host == nullptr || source >= host->surface_count)
+    {
+        return nullptr;
+    }
+    const auto *runtime = &host->feature_runtimes[source];
+    return runtime->definition->capsule_ops != nullptr ? runtime : nullptr;
+}
+
 int32_t reach_host_surface_is_open(const reach_feature_runtime *desc)
 {
     return desc->definition->capsule_ops->is_open == nullptr ||
