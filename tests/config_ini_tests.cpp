@@ -1,6 +1,5 @@
 #include "reach/support/util.h"
-#include "reach/platform/windows_adapters.h"
-
+#include "reach/adapters/windows/config_adapters.h"
 #include <windows.h>
 #include <shobjidl.h>
 

@@ -1,4 +1,5 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/config_adapters.h"
+#include "application_resolver_internal.h"
 #include "shortcut_win32.h"
 #include "taskbar_pin_blob.h"
 

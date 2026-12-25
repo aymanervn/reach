@@ -1,7 +1,8 @@
 #ifndef REACH_WINDOW_QUERY_WIN32_H
 #define REACH_WINDOW_QUERY_WIN32_H
 
-#include "../windows_adapters_internal.h"
+#include <stddef.h>
+#include <stdint.h>
 
 #include <windows.h>
 #include <shobjidl.h>

@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/system_adapters.h"
 #include <windows.h>
 
 struct reach_clock_source

@@ -1,8 +1,7 @@
 #ifndef REACH_ADAPTERS_WINDOWS_RENDER_D2D_INTERNAL_H
 #define REACH_ADAPTERS_WINDOWS_RENDER_D2D_INTERNAL_H
-
-#include "../windows_adapters_internal.h"
-
+#include "reach/adapters/windows/render_adapters.h"
+#include "../render_device_internal.h"
 #include "reach/ports/render_backend.h"
 #include "reach/support/render_recovery.h"
 

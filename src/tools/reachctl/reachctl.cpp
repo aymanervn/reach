@@ -2,9 +2,7 @@
 #include "reachctl_config_commands.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
-
-#include "reach/platform/shell_registration.h"
-
+#include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 
 int wmain(int argc, wchar_t **argv)

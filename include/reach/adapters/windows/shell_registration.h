@@ -1,5 +1,5 @@
-#ifndef REACH_PLATFORM_SHELL_REGISTRATION_H
-#define REACH_PLATFORM_SHELL_REGISTRATION_H
+#ifndef REACH_ADAPTERS_WINDOWS_SHELL_REGISTRATION_H
+#define REACH_ADAPTERS_WINDOWS_SHELL_REGISTRATION_H
 
 #include <stdint.h>
 
@@ -25,6 +25,7 @@ extern "C"
     reach_result
     reach_windows_shell_query_current_user(const uint16_t *exe_path,
                                            reach_shell_registration_status *out_status);
+    int32_t reach_windows_shell_value_is_reach(const uint16_t *shell, const uint16_t *exe_path);
     reach_result reach_windows_shell_launch_explorer(void);
     int32_t reach_windows_other_shell_running(void);
     int32_t reach_windows_process_elevated(void);

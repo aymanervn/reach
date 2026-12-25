@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/render_adapters.h"
 #include "reach/core/wallpaper_luminance.h"
 #include "reach/ports/wallpaper_luminance.h"
 

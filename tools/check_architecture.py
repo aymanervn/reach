@@ -65,7 +65,6 @@ ALLOWED_INCLUDE_LAYER_DIRS = {
     "tools",
     "apps",
 
-    "platform",
     "support",
 }
 
@@ -85,7 +84,6 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
 
-        "platform",
         "support",
     },
     "tools": {
@@ -97,7 +95,6 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
 
-        "platform",
         "support",
     },
 
@@ -109,11 +106,9 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
         "support",
-        "platform",
     },
 
     "support": set(),
-    "platform": {"ports", "protocol", "core", "support"},
     "tests": {
         "composition",
         "apps",
@@ -123,7 +118,6 @@ ALLOWED_LAYER_DEPENDENCIES: dict[str, set[str]] = {
         "protocol",
         "core",
         "support",
-        "platform",
         "adapters",
     },
 }
@@ -139,7 +133,6 @@ INNER_LAYERS = {
 }
 OUTER_LAYERS = {
     "apps",
-    "platform",
     "adapters",
     "tools",
     "tests",
@@ -773,7 +766,7 @@ def validate_composition_root(path: Path, text: str) -> list[str]:
         f"{relative}: {include.value} is allowed only in {COMPOSITION_ROOT_SEAM}; "
         "use the port passed through reach_host_dependencies"
         for include in includes_from(text)
-        if layer_for_include(path, include) in {"adapters", "platform"}
+        if layer_for_include(path, include) == "adapters"
     ]
 
 def validate_graphics_owners(path: Path, text: str) -> list[str]:
@@ -1237,7 +1230,7 @@ def validate_cmake_dependencies() -> list[str]:
 
             allowed = ALLOWED_LAYER_DEPENDENCIES[target_arch_layer]
             if target_arch_layer == "composition":
-                allowed = allowed - {"adapters", "platform"}
+                allowed = allowed - {"adapters"}
 
             for dep in deps:
                 dep_layer = target_layer(dep)

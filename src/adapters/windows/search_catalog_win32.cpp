@@ -1,4 +1,5 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/app_adapters.h"
+#include "search_catalog_internal.h"
 #include "search_file_rules_win32.h"
 #include "search_tools_win32.h"
 

@@ -1,7 +1,5 @@
 #include "reach/adapters/windows/install_check.h"
-
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 
 static int32_t reach_install_file_exists(const wchar_t *path)

@@ -1,4 +1,4 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/system_adapters.h"
 #include "callback_gate_win32.h"
 
 #include "reach/ports/bluetooth.h"

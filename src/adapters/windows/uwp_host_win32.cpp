@@ -1,5 +1,5 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/app_adapters.h"
+#include "uwp_host_internal.h"
 #include "shell_access_win32.h"
 #include "user_launch_win32.h"
 

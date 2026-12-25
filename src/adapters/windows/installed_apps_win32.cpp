@@ -1,5 +1,5 @@
 #include "user_launch_win32.h"
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/app_adapters.h"
 #include "search_file_rules_win32.h"
 
 #include "reach/core/installed_apps.h"

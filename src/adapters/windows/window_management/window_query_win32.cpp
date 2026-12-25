@@ -1,5 +1,7 @@
 #include "window_query_win32.h"
 
+#include "reach/support/util.h"
+
 #include <appmodel.h>
 #include <propvarutil.h>
 #include <wchar.h>

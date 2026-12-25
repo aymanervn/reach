@@ -7,8 +7,7 @@
 #include "../display_tint_release.h"
 
 #include "reach/adapters/windows/crash_dump.h"
-#include "reach/platform/shell_registration.h"
-
+#include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>

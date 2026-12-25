@@ -1,7 +1,8 @@
 #ifndef REACH_DESKTOP_HOST_INTERNAL_H
 #define REACH_DESKTOP_HOST_INTERNAL_H
 
-#include "windows_adapters_internal.h"
+#include "reach/ports/desktop_host.h"
+#include "reach/support/util.h"
 
 #include <windows.h>
 

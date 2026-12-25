@@ -1,6 +1,6 @@
 #include "../shell_access_win32.h"
-#include "../windows_adapters_internal.h"
-
+#include "reach/adapters/windows/app_adapters.h"
+#include "../render_device_internal.h"
 #include "reach_service_client_win32.h"
 #include "reach_service_shared_state_win32.h"
 #include "reach_service_task_win32.h"

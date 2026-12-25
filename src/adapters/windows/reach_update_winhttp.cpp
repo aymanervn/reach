@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/system_adapters.h"
 #include "reach_update_release.h"
 
 #include "reach/ports/app_update.h"

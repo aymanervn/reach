@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/shell_registration.h"
 #include <stdio.h>
 
 static int failed = 0;

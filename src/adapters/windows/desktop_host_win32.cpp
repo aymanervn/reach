@@ -1,4 +1,5 @@
 #include "desktop_host_internal.h"
+#include "reach/adapters/windows/render_adapters.h"
 
 #include "reach/adapters/windows/shell_session.h"
 

@@ -1,4 +1,6 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/config_adapters.h"
+#include "windows_messages_internal.h"
+#include "application_resolver_internal.h"
 #include "shortcut_win32.h"
 
 #include "reach/core/theme.h"

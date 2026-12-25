@@ -18,7 +18,7 @@
 #include "reach/adapters/windows/hang_guard.h"
 #include "reach/adapters/windows/install_check.h"
 #include "reach/adapters/windows/shell_session.h"
-#include "reach/platform/shell_registration.h"
+#include "reach/adapters/windows/shell_registration.h"
 #include "reach/protocol/build_info.h"
 #include "reach/protocol/reach_service_protocol.h"
 #include "reach/protocol/version.h"

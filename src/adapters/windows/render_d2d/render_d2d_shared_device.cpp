@@ -1,5 +1,5 @@
-#include "../windows_adapters_internal.h"
-
+#include "reach/adapters/windows/render_adapters.h"
+#include "../render_device_internal.h"
 #include "render_d2d_internal.h"
 #include "render_d2d_retained_policy.h"
 

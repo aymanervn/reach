@@ -1,6 +1,5 @@
 #include "user_launch_win32.h"
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/app_adapters.h"
 #include "reach/ports/app_launcher.h"
 #include "reach/ports/terminal_launcher.h"
 

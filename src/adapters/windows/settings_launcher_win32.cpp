@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/app_adapters.h"
 #include "reach/ports/settings_launcher.h"
 
 #include <windows.h>

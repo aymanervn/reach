@@ -1,6 +1,5 @@
 #include "config_commands.h"
-
-#include "reach/platform/windows_adapters.h"
+#include "reach/adapters/windows/config_adapters.h"
 #include "reach/services/config.h"
 #include "reach/support/util.h"
 

@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/system_adapters.h"
 #include "mouse_hook_thread_win32.h"
 
 #include <windows.h>

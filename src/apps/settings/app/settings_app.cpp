@@ -5,7 +5,10 @@
 
 #include "reach/core/theme.h"
 #include "reach/apps/settings/settings.h"
-#include "reach/platform/windows_adapters.h"
+#include "reach/adapters/windows/config_adapters.h"
+#include "reach/adapters/windows/render_adapters.h"
+#include "reach/adapters/windows/system_adapters.h"
+#include "reach/adapters/windows/app_adapters.h"
 #include "reach/services/bluetooth.h"
 #include "reach/services/config.h"
 #include "reach/services/icon_service.h"

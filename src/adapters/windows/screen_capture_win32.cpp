@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/render_adapters.h"
 #include "reach/ports/screen_capture.h"
 
 #include "windows_icon_handle_internal.h"

@@ -1,4 +1,6 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/render_adapters.h"
+#include "windows_messages_internal.h"
+#include "render_device_internal.h"
 #include "window_management/window_focus_win32.h"
 
 #include <dwmapi.h>

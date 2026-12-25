@@ -1,4 +1,5 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/system_adapters.h"
+#include "application_resolver_internal.h"
 #include "callback_gate_win32.h"
 
 #include "reach/ports/media_controls.h"

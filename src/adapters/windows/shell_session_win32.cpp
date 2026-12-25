@@ -2,8 +2,7 @@
 
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/support/crash_loop.h"
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <shlwapi.h>

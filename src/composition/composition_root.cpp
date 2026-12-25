@@ -2,7 +2,10 @@
 
 #include "reach/adapters/windows/watchdog_retirement.h"
 #include "reach/core/app_update.h"
-#include "reach/platform/windows_adapters.h"
+#include "reach/adapters/windows/config_adapters.h"
+#include "reach/adapters/windows/render_adapters.h"
+#include "reach/adapters/windows/system_adapters.h"
+#include "reach/adapters/windows/app_adapters.h"
 #include "reach/protocol/version.h"
 #include "reach/services/clock.h"
 

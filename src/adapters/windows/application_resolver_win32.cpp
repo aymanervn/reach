@@ -1,5 +1,5 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/app_adapters.h"
+#include "application_resolver_internal.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shlwapi.h>

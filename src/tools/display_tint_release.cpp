@@ -1,7 +1,5 @@
 #include "display_tint_release.h"
-
-#include "reach/platform/windows_adapters.h"
-
+#include "reach/adapters/windows/render_adapters.h"
 void reach_tool_release_display_tint(void)
 {
     reach_display_tint_port tint = {};

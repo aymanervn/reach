@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/config_adapters.h"
 #include <windows.h>
 #include <shlwapi.h>
 

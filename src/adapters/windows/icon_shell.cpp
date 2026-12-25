@@ -1,4 +1,4 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/render_adapters.h"
 #include "shortcut_win32.h"
 
 #include "monochrome_icon.h"

@@ -1,7 +1,5 @@
 #include "reachctl_common.h"
-
-#include "reach/platform/windows_adapters.h"
-
+#include "reach/adapters/windows/config_adapters.h"
 #include <shlwapi.h>
 #include <cwchar>
 #include <memory>

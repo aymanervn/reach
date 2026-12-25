@@ -1,6 +1,5 @@
 #include "reach/adapters/windows/frame_wait.h"
-#include "reach/platform/windows_adapters.h"
-
+#include "reach/adapters/windows/system_adapters.h"
 #include <windows.h>
 #include <atomic>
 #include <stdio.h>

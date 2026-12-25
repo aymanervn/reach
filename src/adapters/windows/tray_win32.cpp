@@ -1,5 +1,4 @@
-#include "windows_adapters_internal.h"
-
+#include "reach/adapters/windows/system_adapters.h"
 #include "reach/ports/tray_provider.h"
 #include "windows_icon_handle_internal.h"
 

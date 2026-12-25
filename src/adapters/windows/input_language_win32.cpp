@@ -1,4 +1,4 @@
-#include "windows_adapters_internal.h"
+#include "reach/adapters/windows/system_adapters.h"
 #include "window_management/window_focus_win32.h"
 
 #include <windows.h>

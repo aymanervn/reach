@@ -1,5 +1,5 @@
-#include "../windows_adapters_internal.h"
-
+#include "reach/adapters/windows/render_adapters.h"
+#include "../render_device_internal.h"
 #include "render_d2d_internal.h"
 
 void reach_d2d_destroy(reach_render_backend *backend)

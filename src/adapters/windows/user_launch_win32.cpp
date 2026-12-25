@@ -2,8 +2,7 @@
 
 #include "app_execution_alias_win32.h"
 #include "app_manifest_win32.h"
-#include "windows_adapters_internal.h"
-
+#include "uwp_host_internal.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 
 #include <objbase.h>
