@@ -1,10 +1,10 @@
 #include "reach/adapters/windows/app_adapters.h"
 #include "reach_service_client_win32.h"
-#include "reach_service_shared_state_win32.h"
-#include "reach_service_task_win32.h"
+#include "reach/adapters/windows/reach_service_shared_state.h"
+#include "reach/adapters/windows/reach_service_task.h"
 #include "shell_access_win32.h"
-#include "window_focus_win32.h"
-#include "window_query_win32.h"
+#include "reach/adapters/windows/window_focus.h"
+#include "reach/adapters/windows/window_query.h"
 #include "window_restored_bounds_internal.h"
 
 #include <windows.h>

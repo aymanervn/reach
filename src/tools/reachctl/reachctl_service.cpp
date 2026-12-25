@@ -1,6 +1,6 @@
 #include "reachctl_service.h"
 
-#include "../../adapters/windows/window_management/reach_service_task_win32.h"
+#include "reach/adapters/windows/reach_service_task.h"
 
 #include <windows.h>
 #include <shlwapi.h>

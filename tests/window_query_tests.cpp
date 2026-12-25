@@ -1,4 +1,4 @@
-#include "../src/adapters/windows/window_management/window_query_win32.h"
+#include "reach/adapters/windows/window_query.h"
 
 #include <stdio.h>
 

@@ -1,7 +1,7 @@
 #ifndef REACH_ADAPTERS_WINDOWS_TOUCHPAD_REPORTS_WIN32_H
 #define REACH_ADAPTERS_WINDOWS_TOUCHPAD_REPORTS_WIN32_H
 
-#include "touchpad_frame.h"
+#include "reach/adapters/windows/touchpad_frame.h"
 
 #include <stddef.h>
 #include <stdint.h>

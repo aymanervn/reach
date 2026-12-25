@@ -296,16 +296,102 @@ target_link_libraries(reach_features PUBLIC
     reach_support
 )
 
+add_library(reach_windows_support STATIC
+    src/adapters/windows/diagnostics_log_win32.cpp
+    src/adapters/windows/crash_local_dumps_win32.cpp
+    src/adapters/windows/watchdog_retirement_win32.cpp
+)
+
+reach_configure_common(reach_windows_support)
+reach_configure_windows(reach_windows_support)
+target_compile_features(reach_windows_support PUBLIC
+    cxx_std_17
+)
+target_link_libraries(reach_windows_support PUBLIC
+    reach_support
+)
+target_link_libraries(reach_windows_support PRIVATE
+    advapi32
+    ole32
+    shell32
+    shlwapi
+    user32
+)
+
+add_library(reach_windows_service_core STATIC
+    src/adapters/windows/touchpad_reports_win32.cpp
+    src/adapters/windows/mouse_hook_thread_win32.cpp
+    src/adapters/windows/window_management/reach_service_shared_state_win32.cpp
+    src/adapters/windows/window_management/window_query_win32.cpp
+    src/adapters/windows/window_management/window_focus_win32.cpp
+)
+
+reach_configure_common(reach_windows_service_core)
+reach_configure_windows(reach_windows_service_core)
+target_compile_features(reach_windows_service_core PUBLIC
+    cxx_std_17
+)
+target_link_libraries(reach_windows_service_core PUBLIC
+    reach_protocol
+    reach_support
+    reach_windows_support
+)
+target_link_libraries(reach_windows_service_core PRIVATE
+    hid
+    dwmapi
+    shcore
+    user32
+    shell32
+    shlwapi
+    advapi32
+    ole32
+    propsys
+    uuid
+)
+
+add_library(reach_windows_config STATIC
+    src/adapters/windows/window_management/reach_service_task_win32.cpp
+    src/adapters/windows/shell_registration_win32.cpp
+    src/adapters/windows/config_ini.cpp
+    src/adapters/windows/config_path_win32.cpp
+    src/adapters/windows/display_color_win32.cpp
+    src/adapters/windows/display_tint_win32.cpp
+    src/adapters/windows/taskbar_pin_blob.cpp
+    src/adapters/windows/taskbar_pins_win32.cpp
+    src/adapters/windows/application_resolver_win32.cpp
+    src/adapters/windows/shortcut_win32.cpp
+)
+
+reach_configure_common(reach_windows_config)
+reach_configure_windows(reach_windows_config)
+target_compile_features(reach_windows_config PUBLIC
+    cxx_std_17
+)
+target_link_libraries(reach_windows_config PUBLIC
+    reach_core
+    reach_protocol
+    reach_support
+    reach_windows_support
+)
+target_link_libraries(reach_windows_config PRIVATE
+    shell32
+    shlwapi
+    user32
+    advapi32
+    ole32
+    oleaut32
+    taskschd
+    uuid
+)
+
 add_library(reach_windows_adapters STATIC
     src/adapters/windows/clipboard_win32.cpp
     src/adapters/windows/crash_dump_prune_win32.cpp
     src/adapters/windows/crash_dump_win32.cpp
     src/adapters/windows/crash_report_win32.cpp
-    src/adapters/windows/diagnostics_log_win32.cpp
     src/adapters/windows/hang_guard_win32.cpp
     src/adapters/windows/install_check_win32.cpp
     src/adapters/windows/shell_session_win32.cpp
-    src/adapters/windows/watchdog_retirement_win32.cpp
     src/adapters/windows/window_win32.cpp
     src/adapters/windows/frame_wait_win32.cpp
     src/adapters/windows/desktop_host_helpers_win32.cpp
@@ -344,10 +430,6 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/app_manifest_win32.cpp
     src/adapters/windows/app_launcher_win32.cpp
     src/adapters/windows/user_launch_win32.cpp
-    src/adapters/windows/application_resolver_win32.cpp
-    src/adapters/windows/taskbar_pin_blob.cpp
-    src/adapters/windows/taskbar_pins_win32.cpp
-    src/adapters/windows/shortcut_win32.cpp
     src/adapters/windows/settings_launcher_win32.cpp
     src/adapters/windows/tray_win32.cpp
     src/adapters/windows/icon_shell.cpp
@@ -358,23 +440,15 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/installed_apps_win32.cpp
     src/adapters/windows/input_win32.cpp
     src/adapters/windows/media_controls_win32.cpp
-    src/adapters/windows/config_ini.cpp
-    src/adapters/windows/config_path_win32.cpp
     src/adapters/windows/config_watch_win32.cpp
-    src/adapters/windows/window_management/window_query_win32.cpp
-    src/adapters/windows/window_management/window_focus_win32.cpp
     src/adapters/windows/window_management/reach_service_client_win32.cpp
-    src/adapters/windows/window_management/reach_service_shared_state_win32.cpp
-    src/adapters/windows/window_management/reach_service_task_win32.cpp
     src/adapters/windows/window_management/window_manager_win32.cpp
     src/adapters/windows/window_management/window_restored_bounds_win32.cpp
     src/adapters/windows/window_management/shell_access_win32.cpp
-    src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/file_browser_win32.cpp
     src/adapters/windows/open_with_dialog_win32.cpp
     src/adapters/windows/file_handlers_win32.cpp
     src/adapters/windows/wallpaper_win32.cpp
-    src/adapters/windows/mouse_hook_thread_win32.cpp
     src/adapters/windows/popup_capture_win32.cpp
     src/adapters/windows/power_session_win32.cpp
     src/adapters/windows/audio_volume_win32.cpp
@@ -384,8 +458,6 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/wifi_wlanapi.cpp
     src/adapters/windows/bluetooth_winrt.cpp
     src/adapters/windows/clock_win32.cpp
-    src/adapters/windows/display_color_win32.cpp
-    src/adapters/windows/display_tint_win32.cpp
     src/adapters/windows/system_stats_win32.cpp
     src/adapters/windows/image_loader_win32.cpp
     src/adapters/windows/screen_capture_win32.cpp
@@ -416,6 +488,9 @@ target_link_libraries(reach_windows_adapters PUBLIC
     reach_core
     reach_protocol
     reach_support
+    reach_windows_support
+    reach_windows_service_core
+    reach_windows_config
 )
 target_link_libraries(reach_windows_adapters PRIVATE
     d2d1
@@ -632,18 +707,6 @@ add_executable(reachctl
     src/tools/reachctl/reachctl_config_commands.cpp
     src/tools/reachctl/reachctl_context_menu.cpp
     src/tools/reachctl/reachctl_service.cpp
-    src/adapters/windows/window_management/reach_service_task_win32.cpp
-    src/adapters/windows/shell_registration_win32.cpp
-    src/adapters/windows/config_ini.cpp
-    src/adapters/windows/config_path_win32.cpp
-    src/adapters/windows/display_color_win32.cpp
-    src/adapters/windows/display_tint_win32.cpp
-    src/adapters/windows/taskbar_pin_blob.cpp
-    src/adapters/windows/taskbar_pins_win32.cpp
-    src/adapters/windows/application_resolver_win32.cpp
-    src/adapters/windows/shortcut_win32.cpp
-    src/support/util.cpp
-    src/adapters/windows/crash_local_dumps_win32.cpp
 )
 
 reach_configure_common(reachctl)
@@ -652,7 +715,10 @@ target_compile_features(reachctl PRIVATE
     cxx_std_17
 )
 target_link_libraries(reachctl PRIVATE
-    reach_features
+    reach_services
+    reach_support
+    reach_windows_support
+    reach_windows_config
     shell32
     shlwapi
     user32
@@ -672,16 +738,6 @@ add_executable(reach_service WIN32
     src/tools/reach_service/window_placement.cpp
     src/tools/reach_service/touchpad.cpp
     src/tools/reach_service/touchpad_swipe.cpp
-    src/adapters/windows/touchpad_reports_win32.cpp
-    src/adapters/windows/crash_local_dumps_win32.cpp
-    src/adapters/windows/diagnostics_log_win32.cpp
-    src/support/diagnostics_log.cpp
-    src/protocol/reach_service_protocol.cpp
-    src/adapters/windows/window_management/reach_service_shared_state_win32.cpp
-    src/adapters/windows/window_management/window_query_win32.cpp
-    src/adapters/windows/window_management/window_focus_win32.cpp
-    src/adapters/windows/mouse_hook_thread_win32.cpp
-    src/support/util.cpp
 )
 set_target_properties(reach_service PROPERTIES OUTPUT_NAME "reachService")
 
@@ -701,6 +757,10 @@ target_compile_features(reach_service PRIVATE
     cxx_std_17
 )
 target_link_libraries(reach_service PRIVATE
+    reach_protocol
+    reach_support
+    reach_windows_support
+    reach_windows_service_core
     hid
     wtsapi32
     dwmapi
@@ -770,9 +830,6 @@ target_link_libraries(reach_update_helper PRIVATE
 
 add_executable(reach_updater WIN32
     src/tools/reach_updater/reach_updater.cpp
-    src/adapters/windows/diagnostics_log_win32.cpp
-    src/support/diagnostics_log.cpp
-    src/support/util.cpp
 )
 set_target_properties(reach_updater PROPERTIES OUTPUT_NAME "reachUpdater")
 
@@ -787,6 +844,8 @@ reach_configure_common(reach_updater)
 reach_configure_windows(reach_updater)
 target_compile_features(reach_updater PRIVATE cxx_std_17)
 target_link_libraries(reach_updater PRIVATE
+    reach_support
+    reach_windows_support
     ole32
     shell32
     shlwapi
@@ -796,8 +855,6 @@ target_link_libraries(reach_updater PRIVATE
 
 add_executable(reach_elevate WIN32
     src/tools/reach_elevate/reach_elevate.cpp
-    src/adapters/windows/watchdog_retirement_win32.cpp
-    src/support/util.cpp
 )
 set_target_properties(reach_elevate PROPERTIES OUTPUT_NAME "reachElevate")
 
@@ -812,6 +869,8 @@ reach_configure_common(reach_elevate)
 reach_configure_windows(reach_elevate)
 target_compile_features(reach_elevate PRIVATE cxx_std_17)
 target_link_libraries(reach_elevate PRIVATE
+    reach_support
+    reach_windows_support
     shell32
     shlwapi
     ole32

@@ -2,10 +2,10 @@
 
 #include "hotkeys.h"
 
-#include "../../adapters/windows/touchpad_reports_win32.h"
+#include "reach/adapters/windows/touchpad_reports.h"
 #include "touchpad_swipe.h"
 
-#include "../../adapters/windows/window_management/reach_service_shared_state_win32.h"
+#include "reach/adapters/windows/reach_service_shared_state.h"
 
 #include <windows.h>
 #include <wtsapi32.h>

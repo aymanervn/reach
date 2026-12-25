@@ -1,7 +1,7 @@
 #include "window_actions.h"
 #include "window_placement.h"
 #include "reach/protocol/reach_service_protocol.h"
-#include "../../adapters/windows/window_management/window_focus_win32.h"
+#include "reach/adapters/windows/window_focus.h"
 
 #include <stdio.h>
 

@@ -1,5 +1,5 @@
 #include "reach/adapters/windows/system_adapters.h"
-#include "window_management/window_focus_win32.h"
+#include "reach/adapters/windows/window_focus.h"
 
 #include <windows.h>
 

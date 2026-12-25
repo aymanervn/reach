@@ -1,4 +1,4 @@
-#include "touchpad_reports_win32.h"
+#include "reach/adapters/windows/touchpad_reports.h"
 
 // WORKAROUND: hidpi.h uses USAGE and NTSTATUS without including their definitions.
 #include <hidusage.h>

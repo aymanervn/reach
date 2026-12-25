@@ -1,7 +1,7 @@
 #include "reach/adapters/windows/render_adapters.h"
 #include "windows_messages_internal.h"
 #include "render_device_hint_internal.h"
-#include "window_management/window_focus_win32.h"
+#include "reach/adapters/windows/window_focus.h"
 
 #include <dwmapi.h>
 #include <dbt.h>

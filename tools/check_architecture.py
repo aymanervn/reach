@@ -29,6 +29,11 @@ TARGET_LINK_LIBRARIES_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+ADD_EXECUTABLE_RE = re.compile(
+    r"add_executable\s*\(\s*([A-Za-z0-9_:\-\.]+)\s+(.+?)\)",
+    re.IGNORECASE | re.DOTALL,
+)
+
 CMAKE_SCOPE_KEYWORDS = {
     "PUBLIC",
     "PRIVATE",
@@ -142,7 +147,12 @@ WINDOWS_ALLOWED_LAYERS = OUTER_LAYERS
 EXACT_TARGET_LAYERS = {
     "reach_support": "support",
     "reach_core": "core",
+    "reach_protocol": "protocol",
+    "reach_services": "services",
     "reach_features": "features",
+    "reach_windows_support": "adapters",
+    "reach_windows_service_core": "adapters",
+    "reach_windows_config": "adapters",
     "reach_windows_adapters": "adapters",
     "reach_composition": "composition",
     "reach": "tools",
@@ -150,7 +160,13 @@ EXACT_TARGET_LAYERS = {
     "reach_settings_feature": "apps",
     "reach_settings_feature_tests": "tests",
     "reachctl": "tools",
+    "reach_service": "tools",
+    "reach_uwp": "tools",
+    "reach_updater": "tools",
+    "reach_elevate": "tools",
+    "reach_update_helper": "tools",
     "reach_tray_probe": "tools",
+    "reach_desktop_probe": "tools",
 }
 
 TARGET_LAYER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
@@ -193,7 +209,7 @@ TARGET_LAYER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         re.compile(
             r"(^|::|_|-)(platform|win32|windows|linux|macos|os)(_|-|$)", re.IGNORECASE
         ),
-        "platform",
+        "adapters",
     ),
     (re.compile(r"(^|::|_|-)(tool|tools|cli)(_|-|$)", re.IGNORECASE), "tools"),
     (re.compile(r"(^|::|_|-)(test|tests|testing)(_|-|$)", re.IGNORECASE), "tests"),
@@ -675,7 +691,7 @@ def validate_imports(path: Path, text: str) -> list[str]:
             continue
         if imported_layer == source_layer:
             continue
-        if include.value.startswith("../") and source_layer not in {"tests", "tools"}:
+        if include.value.startswith("../") and source_layer != "tests":
             violations.append(
                 f"{relative}: {include.value} is private to {imported_layer}; use its public header"
             )
@@ -1238,6 +1254,22 @@ def validate_cmake_dependencies() -> list[str]:
                         f"{relative}: CMake target {target} ({target_arch_layer}) "
                         f"must not link {dep} ({dep_layer})"
                     )
+
+        for match in ADD_EXECUTABLE_RE.finditer(text):
+            target = match.group(1)
+            if target_layer(target) != "tools":
+                continue
+            for token in cmake_tokens(match.group(2)):
+                if not token.startswith("src/"):
+                    continue
+                if token.startswith("src/tools/"):
+                    continue
+                if target == "reach" and token == COMPOSITION_ROOT_SEAM:
+                    continue
+                violations.append(
+                    f"{relative}: tool target {target} must link a library instead of "
+                    f"compiling {token} directly"
+                )
 
     return violations
 

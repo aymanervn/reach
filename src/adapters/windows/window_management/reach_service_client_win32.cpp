@@ -1,6 +1,6 @@
 #include "reach_service_client_win32.h"
-#include "reach_service_shared_state_win32.h"
-#include "window_query_win32.h"
+#include "reach/adapters/windows/reach_service_shared_state.h"
+#include "reach/adapters/windows/window_query.h"
 
 #include <windows.h>
 #include <shlwapi.h>

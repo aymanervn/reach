@@ -1,6 +1,6 @@
 #include "uwp_objects.h"
 
-#include "../../adapters/windows/window_management/window_query_win32.h"
+#include "reach/adapters/windows/window_query.h"
 #include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/protocol/uwp_host_protocol.h"

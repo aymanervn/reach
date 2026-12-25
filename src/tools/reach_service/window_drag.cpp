@@ -1,8 +1,8 @@
 #include "window_drag.h"
 
 #include "window_placement.h"
-#include "../../adapters/windows/window_management/window_query_win32.h"
-#include "../../adapters/windows/mouse_hook_thread_win32.h"
+#include "reach/adapters/windows/window_query.h"
+#include "reach/adapters/windows/mouse_hook_thread.h"
 
 #include <limits.h>
 #include <windowsx.h>

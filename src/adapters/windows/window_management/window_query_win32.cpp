@@ -1,4 +1,4 @@
-#include "window_query_win32.h"
+#include "reach/adapters/windows/window_query.h"
 
 #include "reach/support/util.h"
 

@@ -1,4 +1,4 @@
-#include "mouse_hook_thread_win32.h"
+#include "reach/adapters/windows/mouse_hook_thread.h"
 
 #include <new>
 

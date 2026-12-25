@@ -1,4 +1,4 @@
-#include "reach_service_task_win32.h"
+#include "reach/adapters/windows/reach_service_task.h"
 
 #include <windows.h>
 #include <sddl.h>

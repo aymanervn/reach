@@ -1,6 +1,6 @@
 #include "reach/adapters/windows/system_adapters.h"
-#include "mouse_hook_thread_win32.h"
-#include "window_management/reach_service_shared_state_win32.h"
+#include "reach/adapters/windows/mouse_hook_thread.h"
+#include "reach/adapters/windows/reach_service_shared_state.h"
 
 #include "reach/ports/input_source.h"
 
