@@ -1435,6 +1435,160 @@ def validate_comments() -> list[str]:
                 )
     return violations
 
+def folder_key_for_path(path: Path) -> str | None:
+    relative = rel(path).replace("\\", "/")
+    parts = relative.split("/")
+    if parts[0] == "include" and len(parts) >= 3 and parts[1] == "reach":
+        layer = parts[2]
+        if layer == "features" and len(parts) >= 5 and parts[3] == "common":
+            return f"features/common/{parts[4]}"
+        if layer == "features" and len(parts) == 4:
+            stem = Path(parts[3]).stem
+            if (ROOT / "src" / "features" / stem).is_dir():
+                return f"features/{stem}"
+            return "features/_contracts"
+        if layer == "services" and len(parts) == 4:
+            stem = Path(parts[3]).stem
+            if (ROOT / "src" / "services" / stem).is_dir():
+                return f"services/{stem}"
+            return "services"
+        if layer == "adapters" and len(parts) >= 4:
+            return f"adapters/{parts[3]}/_public"
+        if layer == "apps" and len(parts) >= 4:
+            return f"apps/{parts[3]}"
+        return layer
+    if parts[0] == "src" and len(parts) >= 2:
+        layer = parts[1]
+        if layer == "features" and len(parts) >= 4 and parts[2] == "common":
+            return f"features/common/{parts[3]}"
+        if layer == "features" and len(parts) >= 3:
+            return f"features/{parts[2]}"
+        if layer == "services" and len(parts) >= 4 and (ROOT / "src" / "services" / parts[2]).is_dir():
+            return f"services/{parts[2]}"
+        if layer == "adapters" and len(parts) >= 4 and (ROOT / "src" / "adapters" / parts[2] / parts[3]).is_dir():
+            return f"adapters/{parts[2]}/{parts[3]}"
+        if layer == "adapters" and len(parts) >= 3:
+            return f"adapters/{parts[2]}"
+        if layer == "tools" and len(parts) >= 3 and (ROOT / "src" / "tools" / parts[2]).is_dir():
+            return f"tools/{parts[2]}"
+        if layer == "apps" and len(parts) >= 4:
+            return f"apps/{parts[2]}/{parts[3]}"
+        return layer
+    return None
+
+
+def flat_module_key_for_path(path: Path) -> str | None:
+    folder = folder_key_for_path(path)
+    if folder not in {"support", "core", "protocol", "ports", "services", "adapters/windows"}:
+        return None
+    stem = path.stem
+    for suffix in ("_internal", "_private"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+    return f"{folder}:{stem}"
+
+
+def find_strongly_connected_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
+    index = 0
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    cycles: list[list[str]] = []
+
+    def visit(node: str) -> None:
+        nonlocal index
+        indices[node] = index
+        lowlink[node] = index
+        index += 1
+        stack.append(node)
+        on_stack.add(node)
+        for neighbor in sorted(graph.get(node, set())):
+            if neighbor not in indices:
+                visit(neighbor)
+                lowlink[node] = min(lowlink[node], lowlink[neighbor])
+            elif neighbor in on_stack:
+                lowlink[node] = min(lowlink[node], indices[neighbor])
+        if lowlink[node] == indices[node]:
+            component: list[str] = []
+            while True:
+                member = stack.pop()
+                on_stack.remove(member)
+                component.append(member)
+                if member == node:
+                    break
+            if len(component) > 1:
+                cycles.append(sorted(component))
+
+    for node in sorted(graph):
+        if node not in indices:
+            visit(node)
+    return cycles
+
+
+def validate_dependency_cycles(source_files: list[Path]) -> list[str]:
+    file_graph: dict[str, set[str]] = {}
+    folder_graph: dict[str, set[str]] = {}
+    module_graph: dict[str, set[str]] = {}
+    violations: list[str] = []
+
+    for path in source_files:
+        relative = rel(path).replace("\\", "/")
+        if relative.startswith(("tests/", "src/apps/settings/", "include/reach/apps/settings/")):
+            continue
+        src_folder = folder_key_for_path(path)
+        src_module = flat_module_key_for_path(path)
+        file_graph.setdefault(relative, set())
+        if src_folder is not None:
+            folder_graph.setdefault(src_folder, set())
+        if src_module is not None:
+            module_graph.setdefault(src_module, set())
+
+        for include in includes_from(strip_comments(read(path))):
+            target = resolve_local_include(path, include.value)
+            if target is None:
+                continue
+            try:
+                target_rel = rel(target).replace("\\", "/")
+            except ValueError:
+                continue
+            if target_rel == relative:
+                continue
+            file_graph[relative].add(target_rel)
+            dst_folder = folder_key_for_path(target)
+            if src_folder is not None and dst_folder is not None and dst_folder != src_folder:
+                folder_graph[src_folder].add(dst_folder)
+                if (
+                    src_folder.startswith("features/common/")
+                    and dst_folder.startswith("features/")
+                    and not dst_folder.startswith("features/common/")
+                    and dst_folder != "features/_contracts"
+                ):
+                    violations.append(
+                        f"{relative}: shared control {src_folder} must not depend on concrete "
+                        f"feature {dst_folder} ({include.value})"
+                    )
+                if (
+                    target_rel.startswith("src/adapters/windows/render_d2d/")
+                    and src_folder != "adapters/windows/render_d2d"
+                ):
+                    violations.append(
+                        f"{relative}: {include.value} is private to render_d2d; keep renderer "
+                        "internals behind render_adapters.h"
+                    )
+            dst_module = flat_module_key_for_path(target)
+            if src_module is not None and dst_module is not None and dst_module != src_module:
+                module_graph[src_module].add(dst_module)
+
+    for cycle in find_strongly_connected_cycles(file_graph):
+        violations.append(f"include file cycle: {' -> '.join(cycle)}")
+    for cycle in find_strongly_connected_cycles(folder_graph):
+        violations.append(f"folder dependency cycle: {' -> '.join(cycle)}")
+    for cycle in find_strongly_connected_cycles(module_graph):
+        violations.append(f"module dependency cycle: {' -> '.join(cycle)}")
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     warnings: list[str] = []
@@ -1444,6 +1598,7 @@ def main() -> int:
     source_files = iter_source_files()
     violations.extend(validate_layer_directories())
     violations.extend(validate_cmake_dependencies())
+    violations.extend(validate_dependency_cycles(source_files))
     violations.extend(validate_feature_registry_contract())
     violations.extend(validate_surface_traits())
     violations.extend(validate_generic_surface_loops())

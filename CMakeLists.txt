@@ -147,8 +147,8 @@ add_library(reach_services STATIC
     src/services/uwp_host.cpp
     src/services/wallpaper.cpp
     src/services/wifi.cpp
-    src/services/window_layout.cpp
-    src/services/window_layout_memory.cpp
+    src/services/window_layout/window_layout.cpp
+    src/services/window_layout/window_layout_memory.cpp
     src/services/window_parking.cpp
     src/services/window_tracking.cpp
 )
