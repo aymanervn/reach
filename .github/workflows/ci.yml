@@ -63,6 +63,13 @@ jobs:
             exit 1
           }
 
+      - name: Check architecture
+        run: |
+          python tools/check_architecture.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/check_architecture_tests.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Determine version
         id: version
         shell: pwsh
@@ -109,7 +116,7 @@ jobs:
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=amd64 -no_logo
-          python tools/check_inner_layers_compile.py --build build
+          python tools/check_inner_layers_compile.py --build build --config Debug
 
       - name: Test
         run: ctest --test-dir build -C Debug --output-on-failure
