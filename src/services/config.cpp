@@ -35,6 +35,8 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_TOGGLE_GLASS,
     REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
     REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT,
+    REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT_SCHEDULE,
+    REACH_CONFIG_OPERATION_FOLLOW_NIGHT_LIGHT_SCHEDULE,
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
@@ -64,6 +66,8 @@ struct reach_config_operation
     int32_t glass_intensity;
     int32_t night_light;
     int32_t night_light_kelvin;
+    reach_config_night_light_schedule night_light_schedule;
+    int32_t night_light_next_change;
     reach_config_top_bar_settings top_bar;
     int32_t dock_size;
     int32_t dock_auto_hide;
@@ -171,6 +175,29 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
                        snapshot->night_light_kelvin != operation->night_light_kelvin;
         snapshot->night_light = operation->night_light;
         snapshot->night_light_kelvin = operation->night_light_kelvin;
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT_SCHEDULE:
+        *out_changed =
+            snapshot->night_light_schedule.enabled != operation->night_light_schedule.enabled ||
+            snapshot->night_light_schedule.from_minute !=
+                operation->night_light_schedule.from_minute ||
+            snapshot->night_light_schedule.to_minute != operation->night_light_schedule.to_minute;
+        if (*out_changed)
+        {
+            snapshot->night_light_schedule = operation->night_light_schedule;
+            snapshot->night_light_next_change = 0;
+        }
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_FOLLOW_NIGHT_LIGHT_SCHEDULE:
+        if (!snapshot->night_light_schedule.enabled)
+        {
+            *out_changed = 0;
+            return REACH_OK;
+        }
+        *out_changed = snapshot->night_light != operation->night_light ||
+                       snapshot->night_light_next_change != operation->night_light_next_change;
+        snapshot->night_light = operation->night_light;
+        snapshot->night_light_next_change = operation->night_light_next_change;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_TOP_BAR:
     {
@@ -813,6 +840,35 @@ reach_result reach_config_service_set_night_light(reach_config_service *service,
     operation.type = REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT;
     operation.night_light = enabled ? 1 : 0;
     operation.night_light_kelvin = kelvin;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result
+reach_config_service_set_night_light_schedule(reach_config_service *service,
+                                              const reach_config_night_light_schedule *schedule)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (schedule == nullptr || schedule->from_minute < 0 ||
+        schedule->from_minute >= REACH_CONFIG_MINUTES_PER_DAY || schedule->to_minute < 0 ||
+        schedule->to_minute >= REACH_CONFIG_MINUTES_PER_DAY)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT_SCHEDULE;
+    operation.night_light_schedule = *schedule;
+    operation.night_light_schedule.enabled = schedule->enabled ? 1 : 0;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_follow_night_light_schedule(reach_config_service *service,
+                                                              int32_t enabled, int32_t next_change)
+{
+    REACH_ASSERT_UI_THREAD();
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_FOLLOW_NIGHT_LIGHT_SCHEDULE;
+    operation.night_light = enabled ? 1 : 0;
+    operation.night_light_next_change = next_change;
     return reach_config_service_commit(service, &operation);
 }
 

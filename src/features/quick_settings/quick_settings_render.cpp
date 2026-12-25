@@ -272,6 +272,7 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
 
     const uint16_t *title = wifi;
     const uint16_t *status = off;
+    uint16_t night_light_status[32] = {};
     switch (toggle)
     {
     case REACH_QUICK_SETTINGS_TOGGLE_WIFI:
@@ -320,6 +321,15 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
     case REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT:
         title = night_light;
         status = !model->night_light ? off : model->night_light_available ? on : unavailable;
+        if (status == on && reach_night_light_schedule_valid(&model->night_light_schedule))
+        {
+            static const uint16_t to[] = {'T', 'o', ' ', 0};
+            (void)reach_copy_utf16(night_light_status, 32, to);
+            const size_t length = reach_strlen_utf16(to);
+            reach_format_time_utf16(night_light_status + length, 32 - length,
+                                    model->night_light_schedule.to_minute);
+            status = night_light_status;
+        }
         *out_icon = REACH_VECTOR_ICON_NIGHT_LIGHT;
         break;
     default:

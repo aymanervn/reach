@@ -1806,10 +1806,13 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
     const int32_t night_light = state->model.night_light;
     const int32_t night_light_available = state->model.night_light_available;
     const int32_t night_light_kelvin = state->model.night_light_kelvin;
+    const reach_config_night_light_schedule night_light_schedule =
+        state->model.night_light_schedule;
     reach_quick_settings_model_init(&state->model);
     state->model.night_light = night_light;
     state->model.night_light_available = night_light_available;
     state->model.night_light_kelvin = night_light_kelvin;
+    state->model.night_light_schedule = night_light_schedule;
     reach_motion_set(&quick_settings->height, 0);
     reach_motion_set(&quick_settings->layout_progress, 1);
     reach_motion_set(&quick_settings->scroll_maximum, 0);
@@ -2826,29 +2829,33 @@ void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
     }
 }
 
-int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, int32_t light_theme,
-                                          int32_t night_light, int32_t night_light_kelvin,
+int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
+                                          const reach_config_snapshot *config,
                                           int32_t *out_relayout)
 {
     if (out_relayout != nullptr)
     {
         *out_relayout = 0;
     }
-    if (quick_settings == nullptr)
+    if (quick_settings == nullptr || config == nullptr)
     {
         return 0;
     }
     int32_t changed = 0;
     reach_quick_settings_model *model = &quick_settings->state.model;
-    int32_t next_light_theme = light_theme ? 1 : 0;
-    int32_t next_night_light = night_light ? 1 : 0;
+    int32_t next_light_theme = config->light_theme ? 1 : 0;
+    int32_t next_night_light = config->night_light ? 1 : 0;
     int32_t warmth_visible_before = reach_quick_settings_warmth_visible(model);
     int32_t warmth_visible_after = next_night_light && model->night_light_available;
     int32_t keep_warmth_drag =
         warmth_visible_after && reach_quick_settings_warmth_dragging(quick_settings);
-    int32_t next_kelvin = keep_warmth_drag ? model->night_light_kelvin : night_light_kelvin;
+    int32_t next_kelvin = keep_warmth_drag ? model->night_light_kelvin : config->night_light_kelvin;
+    const reach_config_night_light_schedule *schedule = &config->night_light_schedule;
     if (model->light_theme != next_light_theme || model->night_light != next_night_light ||
-        model->night_light_kelvin != next_kelvin)
+        model->night_light_kelvin != next_kelvin ||
+        model->night_light_schedule.enabled != schedule->enabled ||
+        model->night_light_schedule.from_minute != schedule->from_minute ||
+        model->night_light_schedule.to_minute != schedule->to_minute)
     {
         int32_t relayout = warmth_visible_before != warmth_visible_after;
         if (relayout && quick_settings->state.open)
@@ -2862,6 +2869,7 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, 
         model->light_theme = next_light_theme;
         model->night_light = next_night_light;
         model->night_light_kelvin = next_kelvin;
+        model->night_light_schedule = *schedule;
         reach_quick_settings_sync_tile_states(quick_settings,
                                               reach_quick_settings_tiles_animate(quick_settings));
         changed = 1;

@@ -76,6 +76,9 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_motion_set(&model->theme_reach_selection, 0);
     const reach_config_glass_settings glass = {1, REACH_GLASS_INTENSITY_DEFAULT};
     reach_settings_model_set_glass(model, &glass);
+    const reach_config_night_light_schedule schedule = {0, REACH_CONFIG_NIGHT_LIGHT_FROM_DEFAULT,
+                                                        REACH_CONFIG_NIGHT_LIGHT_TO_DEFAULT};
+    reach_settings_model_set_night_light_schedule(model, &schedule, 0);
     reach_settings_model_set_top_bar_style(model, REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
     reach_settings_model_set_top_bar_transparent_text(model,
                                                       REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO);
@@ -251,6 +254,7 @@ void reach_settings_model_select_page(reach_settings_model *model, reach_setting
     reach_blink_stop(&model->account_caret);
     reach_blink_stop(&model->wifi_caret);
     reach_settings_model_top_bar_now_playing_picker_close(model);
+    reach_settings_model_reset_night_light_times(model);
     model->selected_page = page;
     reach_settings_model_update_caret(model, reach_motion_now_seconds());
     float nav_distance = fabsf(target_index - model->nav_selection.to);
@@ -499,6 +503,70 @@ static int32_t reach_settings_update_in_restart_section(reach_windows_update_sta
 static int32_t reach_settings_update_in_failed_section(reach_windows_update_state state)
 {
     return state == REACH_WINDOWS_UPDATE_FAILED;
+}
+
+static void reach_settings_layout_time_field(reach_settings_time_field_layout *out, float x,
+                                             float y, float label_width, float scale)
+{
+    const float height = 32.0f * scale;
+    const float hour_width = 26.0f * scale;
+    const float colon_width = 6.0f * scale;
+    const float period_width = 30.0f * scale;
+    const float step_width = 30.0f * scale;
+    const float part_height = 22.0f * scale;
+    const float part_y = y + (height - part_height) * 0.5f;
+    out->label = reach_settings_rect(x, y, label_width, height);
+    const float field_x = x + label_width;
+    float part_x = field_x + 8.0f * scale;
+    out->parts[REACH_SETTINGS_TIME_HOUR] =
+        reach_settings_rect(part_x, part_y, hour_width, part_height);
+    part_x += hour_width;
+    out->colon = reach_settings_rect(part_x, part_y, colon_width, part_height);
+    part_x += colon_width;
+    out->parts[REACH_SETTINGS_TIME_MINUTE] =
+        reach_settings_rect(part_x, part_y, hour_width, part_height);
+    part_x += hour_width + 2.0f * scale;
+    out->parts[REACH_SETTINGS_TIME_PERIOD] =
+        reach_settings_rect(part_x, part_y, period_width, part_height);
+    part_x += period_width;
+    out->up = reach_settings_rect(part_x, y, step_width, height * 0.5f);
+    out->down = reach_settings_rect(part_x, y + height * 0.5f, step_width, height * 0.5f);
+    out->field = reach_settings_rect(field_x, y, part_x + step_width - field_x, height);
+}
+
+static void reach_settings_layout_night_light(reach_settings_layout *layout,
+                                              const reach_settings_model *model, float scale)
+{
+    const float x = layout->content_title.x;
+    const float y = layout->content_title.y + layout->content_title.height + 14.0f * scale;
+    const float width = layout->content.x + layout->content.width - 33.0f * scale - x;
+    const float row_height = 72.0f * scale;
+    const reach_settings_toggle_card_rects toggle = {
+        &layout->night_light_toggle_row, nullptr, &layout->night_light_title,
+        &layout->night_light_subtitle, &layout->night_light_toggle};
+    reach_settings_layout_toggle_card(&toggle, x, y, width, row_height, scale);
+    layout->night_light_card = layout->night_light_toggle_row;
+    if (!model->night_light_schedule.enabled)
+    {
+        return;
+    }
+
+    const float padding = 16.0f * scale;
+    const float label_width = 42.0f * scale;
+    reach_settings_time_field_layout *from =
+        &layout->night_light_times[REACH_SETTINGS_NIGHT_LIGHT_FROM];
+    reach_settings_time_field_layout *to =
+        &layout->night_light_times[REACH_SETTINGS_NIGHT_LIGHT_TO];
+    const float times_y = y + row_height + padding;
+    reach_settings_layout_time_field(from, x + padding, times_y, label_width, scale);
+    const float to_x = from->field.x + from->field.width + 28.0f * scale;
+    reach_settings_layout_time_field(to, to_x, times_y, 26.0f * scale, scale);
+    if (to->field.x + to->field.width > x + width - padding)
+    {
+        reach_settings_layout_time_field(
+            to, x + padding, times_y + from->field.height + 10.0f * scale, label_width, scale);
+    }
+    layout->night_light_card.height = to->field.y + to->field.height + padding - y;
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1185,6 +1253,12 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                      &layout.theme_scrollbar_thumb);
     }
 
+    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
+    {
+        reach_settings_layout_night_light(&layout, model, scale);
+        return layout;
+    }
+
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_WIFI)
     {
         reach_settings_layout_wifi(&layout, model, scale);
@@ -1349,6 +1423,37 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
     if (layout == nullptr)
     {
         return result;
+    }
+
+    if (layout->night_light_card.width > 0.0f)
+    {
+        if (reach_settings_rect_contains(layout->night_light_toggle_row, x, y))
+        {
+            result.type = REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE;
+            return result;
+        }
+        for (int32_t time = 0; time < REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT; ++time)
+        {
+            const reach_settings_time_field_layout *field = &layout->night_light_times[time];
+            const int32_t up = reach_settings_rect_contains(field->up, x, y);
+            if (up || reach_settings_rect_contains(field->down, x, y))
+            {
+                result.type = REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP;
+                result.night_light_part = time * REACH_SETTINGS_TIME_PART_COUNT;
+                result.night_light_step = up ? 1 : -1;
+                return result;
+            }
+            if (reach_settings_rect_contains(field->field, x, y))
+            {
+                const int32_t part =
+                    x < field->colon.x + field->colon.width * 0.5f   ? REACH_SETTINGS_TIME_HOUR
+                    : x < field->parts[REACH_SETTINGS_TIME_PERIOD].x ? REACH_SETTINGS_TIME_MINUTE
+                                                                     : REACH_SETTINGS_TIME_PERIOD;
+                result.type = REACH_SETTINGS_HIT_NIGHT_LIGHT_PART;
+                result.night_light_part = time * REACH_SETTINGS_TIME_PART_COUNT + part;
+                return result;
+            }
+        }
     }
 
     if (layout->widget_reset.width > 0.0f)

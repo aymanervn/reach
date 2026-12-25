@@ -646,6 +646,7 @@ static void reach_settings_load_theme_config(reach_settings_app *app)
     reach_settings_model_set_light_theme(&app->model, snapshot->light_theme);
     reach_settings_model_set_accent_preset(&app->model, snapshot->accent_preset);
     reach_settings_model_set_glass(&app->model, &snapshot->glass);
+    reach_settings_model_set_night_light_schedule(&app->model, &snapshot->night_light_schedule, 0);
     reach_settings_model_set_windows_system_theme(&app->model, snapshot->windows_system_theme);
     reach_settings_model_set_windows_app_theme(&app->model, snapshot->windows_app_theme);
     reach_settings_apply_theme(app);
@@ -772,7 +773,10 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_dock_auto_hide(model) == snapshot->dock_auto_hide &&
            reach_settings_model_dock_recycle_bin(model) == snapshot->dock_recycle_bin &&
            model->glass.enabled == snapshot->glass.enabled &&
-           model->glass.intensity == snapshot->glass.intensity;
+           model->glass.intensity == snapshot->glass.intensity &&
+           model->night_light_schedule.enabled == snapshot->night_light_schedule.enabled &&
+           model->night_light_schedule.from_minute == snapshot->night_light_schedule.from_minute &&
+           model->night_light_schedule.to_minute == snapshot->night_light_schedule.to_minute;
 }
 
 static void reach_settings_apply_config_refresh(reach_settings_app *app)
@@ -1966,6 +1970,12 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_BLUETOOTH_ROW:
         detail = (uint32_t)hit.bluetooth_index;
         break;
+    case REACH_SETTINGS_HIT_NIGHT_LIGHT_PART:
+        detail = (uint32_t)hit.night_light_part;
+        break;
+    case REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP:
+        detail = (uint32_t)(hit.night_light_part * 2 + (hit.night_light_step > 0 ? 1 : 0));
+        break;
     case REACH_SETTINGS_HIT_NONE:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
@@ -2240,6 +2250,121 @@ static void reach_settings_end_slider_drag(reach_settings_app *app)
     }
 }
 
+static void reach_settings_save_night_light_schedule(
+    reach_settings_app *app, const reach_config_night_light_schedule *schedule, int32_t animate)
+{
+    reach_settings_model_set_night_light_schedule(&app->model, schedule, animate);
+    if (app->config_service != nullptr)
+    {
+        (void)reach_config_service_set_night_light_schedule(app->config_service, schedule);
+    }
+}
+
+static void reach_settings_focus_night_light_part(reach_settings_app *app, int32_t part)
+{
+    const int32_t previous = app->model.night_light_focused_part;
+    if (previous == part)
+    {
+        return;
+    }
+    const int32_t *times = app->model.night_light_times;
+    const bool leaves_field =
+        previous >= 0 && (part < 0 || part / REACH_SETTINGS_TIME_PART_COUNT !=
+                                          previous / REACH_SETTINGS_TIME_PART_COUNT);
+    if (leaves_field &&
+        times[REACH_SETTINGS_NIGHT_LIGHT_FROM] != times[REACH_SETTINGS_NIGHT_LIGHT_TO])
+    {
+        reach_config_night_light_schedule schedule = app->model.night_light_schedule;
+        schedule.from_minute = times[REACH_SETTINGS_NIGHT_LIGHT_FROM];
+        schedule.to_minute = times[REACH_SETTINGS_NIGHT_LIGHT_TO];
+        reach_settings_save_night_light_schedule(app, &schedule, 1);
+    }
+    reach_settings_model_focus_night_light_part(&app->model, part);
+    app->dirty = 1;
+}
+
+static void reach_settings_move_night_light_focus(reach_settings_app *app, int32_t step)
+{
+    constexpr int32_t count =
+        REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT * REACH_SETTINGS_TIME_PART_COUNT;
+    const int32_t focused = app->model.night_light_focused_part;
+    const int32_t next = focused < 0 && step < 0 ? count - 1 : focused + step;
+    reach_settings_focus_night_light_part(app, next < count ? next : -1);
+}
+
+static int32_t reach_settings_handle_night_light_input(reach_settings_app *app,
+                                                       const reach_ui_event *event)
+{
+    if (event->type == REACH_UI_EVENT_WINDOW_FOCUS_LOST ||
+        event->type == REACH_UI_EVENT_WINDOW_CLOSE_REQUESTED)
+    {
+        reach_settings_focus_night_light_part(app, -1);
+        return 0;
+    }
+    if (app->model.selected_page != REACH_SETTINGS_PAGE_DISPLAY ||
+        !app->model.night_light_schedule.enabled)
+    {
+        return 0;
+    }
+    if (event->type == REACH_UI_EVENT_TAB)
+    {
+        reach_settings_move_night_light_focus(
+            app, (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) ? -1 : 1);
+        return 1;
+    }
+    if (event->type == REACH_UI_EVENT_ESCAPE)
+    {
+        reach_settings_model_reset_night_light_times(&app->model);
+        app->dirty = 1;
+        return 1;
+    }
+    const int32_t focused = app->model.night_light_focused_part;
+    if (focused < 0)
+    {
+        return 0;
+    }
+    switch (event->type)
+    {
+    case REACH_UI_EVENT_TEXT_CHAR:
+        reach_settings_model_type_night_light_part(&app->model, event->id);
+        break;
+    case REACH_UI_EVENT_TEXT_EDIT:
+        if (event->id == REACH_UI_EDIT_KEY_LEFT && focused > 0)
+        {
+            reach_settings_move_night_light_focus(app, -1);
+        }
+        else if (event->id == REACH_UI_EDIT_KEY_RIGHT &&
+                 focused <
+                     REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT * REACH_SETTINGS_TIME_PART_COUNT - 1)
+        {
+            reach_settings_move_night_light_focus(app, 1);
+        }
+        break;
+    case REACH_UI_EVENT_ARROW_UP:
+        reach_settings_model_step_night_light_part(&app->model, 1);
+        break;
+    case REACH_UI_EVENT_ARROW_DOWN:
+        reach_settings_model_step_night_light_part(&app->model, -1);
+        break;
+    case REACH_UI_EVENT_ENTER:
+        reach_settings_focus_night_light_part(app, -1);
+        break;
+    case REACH_UI_EVENT_POINTER_WHEEL:
+        if (!reach_rect_contains(
+                app->layout.night_light_times[focused / REACH_SETTINGS_TIME_PART_COUNT].field,
+                (float)event->x - app->bounds.x, (float)event->y - app->bounds.y))
+        {
+            return 1;
+        }
+        reach_settings_model_wheel_night_light_part(&app->model, event->wheel_delta);
+        break;
+    default:
+        return 0;
+    }
+    app->dirty = 1;
+    return 1;
+}
+
 static void reach_settings_handle_pointer_up(reach_settings_app *app, const reach_ui_event *event)
 {
     if (app->model.dragging_slider != REACH_SETTINGS_HIT_NONE)
@@ -2267,6 +2392,12 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
     reach_pressable_release(&app->model.button_pressable, REACH_POINTER_BUTTON_PRIMARY,
                             reach_settings_pressable_target(hit), &feedback, &pressable_result);
     reach_settings_apply_pressable_result(app, &pressable_result);
+    if (!pressable_result.activated || (hit.type != REACH_SETTINGS_HIT_NIGHT_LIGHT_PART &&
+                                        hit.type != REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP &&
+                                        hit.type != REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE))
+    {
+        reach_settings_focus_night_light_part(app, -1);
+    }
     if (!pressable_result.activated)
     {
         if (app->model.selected_page == REACH_SETTINGS_PAGE_ACCOUNT)
@@ -2489,6 +2620,34 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         {
             (void)reach_config_service_reset_widget_positions(app->config_service);
         }
+    }
+    else if (app->model.selected_page == REACH_SETTINGS_PAGE_DISPLAY)
+    {
+        if (hit.type == REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE)
+        {
+            reach_config_night_light_schedule schedule = app->model.night_light_schedule;
+            schedule.enabled = !schedule.enabled;
+            reach_settings_save_night_light_schedule(app, &schedule, 1);
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_NIGHT_LIGHT_PART)
+        {
+            reach_settings_focus_night_light_part(app, hit.night_light_part);
+            if (hit.night_light_part % REACH_SETTINGS_TIME_PART_COUNT == REACH_SETTINGS_TIME_PERIOD)
+            {
+                reach_settings_model_step_night_light_part(&app->model, 1);
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP)
+        {
+            const int32_t focused = app->model.night_light_focused_part;
+            if (focused < 0 || focused / REACH_SETTINGS_TIME_PART_COUNT !=
+                                   hit.night_light_part / REACH_SETTINGS_TIME_PART_COUNT)
+            {
+                reach_settings_focus_night_light_part(app, hit.night_light_part);
+            }
+            reach_settings_model_step_night_light_part(&app->model, hit.night_light_step);
+        }
+        app->dirty = 1;
     }
     else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
     {
@@ -2990,7 +3149,7 @@ static int32_t reach_settings_reconcile_topology_hint(reach_settings_app *app)
 static void reach_settings_handle_event(void *user, const reach_ui_event *event)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
-    if (app == nullptr || event == nullptr)
+    if (app == nullptr || event == nullptr || reach_settings_handle_night_light_input(app, event))
     {
         return;
     }
@@ -3224,7 +3383,8 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
         result = reach_windows_create_settings_window(
             REACH_WINDOW_ACTIVATE | REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_APPLICATION |
                 REACH_WINDOW_SESSION_EVENTS | REACH_WINDOW_CLOSE_REQUEST_EVENT |
-                REACH_WINDOW_BOUNDS_EVENTS | REACH_WINDOW_TEXT_INPUT,
+                REACH_WINDOW_BOUNDS_EVENTS | REACH_WINDOW_TEXT_INPUT |
+                REACH_WINDOW_FOCUS_LOST_EVENT,
             &app->window);
     }
     if (result == REACH_OK)

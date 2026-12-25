@@ -397,6 +397,7 @@ typedef struct theme_toggle_card
     const wchar_t *subtitle_text;
     const reach_motion *position;
     int32_t hit;
+    int32_t error;
 } theme_toggle_card;
 
 static void render_theme_toggle_card(const reach_settings_render_input *input,
@@ -426,10 +427,11 @@ static void render_theme_toggle_card(const reach_settings_render_input *input,
                              reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
                              REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
                              input->theme->text.primary, 1);
-    reach_settings_push_text(commands, card->subtitle, (const uint16_t *)card->subtitle_text,
-                             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
-                             input->theme->text.secondary, 1);
+    reach_settings_push_text(
+        commands, card->subtitle, (const uint16_t *)card->subtitle_text,
+        reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_NORMAL,
+        input->text_alignment_leading,
+        card->error ? input->theme->status.error : input->theme->text.secondary, 1);
     reach_ui_toggle_motion_render(commands, card->toggle, toggle_style,
                                   reach_settings_control_group_id(card->hit, 0), card->position);
 }
@@ -987,6 +989,120 @@ static void render_theme_page(const reach_settings_render_input *input,
             &input->model->theme_scroll, {0.0f, 0.0f, 0.0f, 0.0f},
             {input->theme->fill.primary, input->theme->text.secondary}, nullptr,
             layout->scroll_time, commands);
+    }
+}
+
+static void render_time_field(const reach_settings_render_input *input,
+                              reach_render_command_buffer *commands, int32_t time, int32_t error)
+{
+    const reach_theme *theme = input->theme;
+    const reach_settings_model *model = input->model;
+    const reach_settings_time_field_layout *field = &input->layout->night_light_times[time];
+    const int32_t minute = model->night_light_times[time];
+    const float text_size = reach_settings_scale(input, REACH_TEXT_SIZE_SMALL);
+    static const uint16_t *labels[REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT] = {
+        (const uint16_t *)u"From", (const uint16_t *)u"To"};
+    reach_settings_push_text(commands, field->label, labels[time], text_size,
+                             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                             theme->text.secondary, 0);
+    reach_settings_push_bordered_background(commands, field->field, field->field.height * 0.5f,
+                                            reach_line_thickness(reach_settings_scale(input, 1.0f)),
+                                            theme->surface.item,
+                                            error ? theme->status.error : theme->border);
+
+    uint16_t parts[REACH_SETTINGS_TIME_PART_COUNT][16] = {};
+    reach_format_time_utf16(parts[REACH_SETTINGS_TIME_HOUR], 16, minute);
+    size_t colon = 0;
+    while (parts[REACH_SETTINGS_TIME_HOUR][colon] != ':')
+    {
+        ++colon;
+    }
+    (void)reach_copy_utf16(parts[REACH_SETTINGS_TIME_MINUTE], 16,
+                           parts[REACH_SETTINGS_TIME_HOUR] + colon + 1);
+    (void)reach_copy_utf16(parts[REACH_SETTINGS_TIME_PERIOD], 16,
+                           parts[REACH_SETTINGS_TIME_MINUTE] + 3);
+    parts[REACH_SETTINGS_TIME_HOUR][colon] = 0;
+    parts[REACH_SETTINGS_TIME_MINUTE][2] = 0;
+    for (int32_t part = 0; part < REACH_SETTINGS_TIME_PART_COUNT; ++part)
+    {
+        const int32_t focused =
+            model->night_light_focused_part == time * REACH_SETTINGS_TIME_PART_COUNT + part;
+        if (focused)
+        {
+            reach_settings_push_rect(commands, field->parts[part],
+                                     reach_settings_scale(input, REACH_RADIUS_MIN),
+                                     theme->accent.fill);
+        }
+        reach_settings_push_text(commands, field->parts[part], parts[part], text_size,
+                                 REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
+                                 focused ? theme->on_color : theme->text.primary, 0);
+    }
+    reach_settings_push_text(commands, field->colon, (const uint16_t *)u":", text_size,
+                             REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
+                             theme->text.secondary, 0);
+
+    const float icon_size = reach_settings_scale(input, 10.0f);
+    const reach_rect_f32 steps[] = {field->up, field->down};
+    const reach_vector_icon_id icons[] = {REACH_VECTOR_ICON_ARROW_UP, REACH_VECTOR_ICON_ARROW_DOWN};
+    for (size_t step = 0; step < 2; ++step)
+    {
+        const reach_rect_f32 icon = {steps[step].x + (steps[step].width - icon_size) * 0.5f,
+                                     steps[step].y + (steps[step].height - icon_size) * 0.5f,
+                                     icon_size, icon_size};
+        reach_settings_push_icon(commands, icon, theme->text.secondary, icons[step], 0.0f);
+    }
+}
+
+static void render_display_page(const reach_settings_render_input *input,
+                                reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    const int32_t enabled = model->night_light_schedule.enabled;
+    const int32_t from = model->night_light_times[REACH_SETTINGS_NIGHT_LIGHT_FROM];
+    const int32_t to = model->night_light_times[REACH_SETTINGS_NIGHT_LIGHT_TO];
+    const int32_t error = enabled && from == to;
+    uint16_t range[96] = {};
+    if (enabled && !error)
+    {
+        uint16_t time[16] = {};
+        append_text(range, 96, (const uint16_t *)u"Every day, ");
+        reach_format_time_utf16(time, 16, from);
+        append_text(range, 96, time);
+        append_text(range, 96, (const uint16_t *)u" to ");
+        reach_format_time_utf16(time, 16, to);
+        append_text(range, 96, time);
+    }
+    reach_ui_toggle_style toggle_style = {};
+    toggle_style.track_off = input->theme->text.tertiary;
+    toggle_style.track_on = input->theme->accent.fill;
+    toggle_style.knob = input->theme->on_color;
+    const theme_toggle_card schedule = {layout->night_light_card,
+                                        {},
+                                        layout->night_light_title,
+                                        layout->night_light_subtitle,
+                                        layout->night_light_toggle,
+                                        REACH_VECTOR_ICON_NONE,
+                                        nullptr,
+                                        L"Night light schedule",
+                                        error     ? L"From and To can't be the same time"
+                                        : enabled ? (const wchar_t *)range
+                                                  : L"Turn night light on and off at set times",
+                                        &model->night_light_schedule_toggle,
+                                        REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
+                                        error};
+    render_theme_toggle_card(input, commands, &toggle_style, &schedule);
+    if (!enabled)
+    {
+        return;
+    }
+    const reach_rect_f32 row = layout->night_light_toggle_row;
+    (void)reach_ui_separator_render(
+        commands, reach_ui_horizontal_separator_bounds(row.x, row.y + row.height, row.width),
+        reach_ui_separator_color(input->theme));
+    for (int32_t time = 0; time < REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT; ++time)
+    {
+        render_time_field(input, commands, time, error);
     }
 }
 
@@ -1748,6 +1864,8 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         render_widgets_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_THEME)
         render_theme_page(input, commands);
+    else if (input->model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
+        render_display_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_STARTUP_APPS)
         render_startup_apps_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_APPLICATIONS)

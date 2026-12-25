@@ -491,6 +491,22 @@ static reach_result reach_config_store_load(reach_config_store *store,
             : (night_light_kelvin > REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX
                    ? REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX
                    : night_light_kelvin);
+    out_snapshot->night_light_schedule.enabled =
+        (int32_t)GetPrivateProfileIntW(L"display", L"night_light_schedule", 0, path) != 0;
+    int32_t night_light_from = (int32_t)GetPrivateProfileIntW(
+        L"display", L"night_light_from", REACH_CONFIG_NIGHT_LIGHT_FROM_DEFAULT, path);
+    out_snapshot->night_light_schedule.from_minute =
+        night_light_from >= 0 && night_light_from < REACH_CONFIG_MINUTES_PER_DAY
+            ? night_light_from
+            : REACH_CONFIG_NIGHT_LIGHT_FROM_DEFAULT;
+    int32_t night_light_to = (int32_t)GetPrivateProfileIntW(
+        L"display", L"night_light_to", REACH_CONFIG_NIGHT_LIGHT_TO_DEFAULT, path);
+    out_snapshot->night_light_schedule.to_minute =
+        night_light_to >= 0 && night_light_to < REACH_CONFIG_MINUTES_PER_DAY
+            ? night_light_to
+            : REACH_CONFIG_NIGHT_LIGHT_TO_DEFAULT;
+    out_snapshot->night_light_next_change =
+        (int32_t)GetPrivateProfileIntW(L"display", L"night_light_next_change", 0, path);
     int32_t windows_system_theme =
         (int32_t)GetPrivateProfileIntW(L"display", L"windows_system_theme", 0, path);
     out_snapshot->windows_system_theme = windows_system_theme >= REACH_CONFIG_THEME_FOLLOW_REACH &&
@@ -702,6 +718,14 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->night_light ? 1 : 0));
     text.append(L"\r\nnight_light_kelvin=");
     text.append(std::to_wstring(snapshot->night_light_kelvin));
+    text.append(L"\r\nnight_light_schedule=");
+    text.append(std::to_wstring(snapshot->night_light_schedule.enabled ? 1 : 0));
+    text.append(L"\r\nnight_light_from=");
+    text.append(std::to_wstring(snapshot->night_light_schedule.from_minute));
+    text.append(L"\r\nnight_light_to=");
+    text.append(std::to_wstring(snapshot->night_light_schedule.to_minute));
+    text.append(L"\r\nnight_light_next_change=");
+    text.append(std::to_wstring(snapshot->night_light_next_change));
     text.append(L"\r\nwindows_system_theme=");
     text.append(std::to_wstring((int32_t)snapshot->windows_system_theme));
     text.append(L"\r\nwindows_app_theme=");

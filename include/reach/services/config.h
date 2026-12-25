@@ -86,6 +86,11 @@ extern "C"
                                                           int32_t intensity);
     reach_result reach_config_service_set_night_light(reach_config_service *service,
                                                       int32_t enabled, int32_t kelvin);
+    reach_result reach_config_service_set_night_light_schedule(
+        reach_config_service *service, const reach_config_night_light_schedule *schedule);
+    reach_result reach_config_service_follow_night_light_schedule(reach_config_service *service,
+                                                                  int32_t enabled,
+                                                                  int32_t next_change);
     reach_result reach_config_service_set_top_bar(reach_config_service *service,
                                                   const reach_config_top_bar_settings *settings);
     reach_result reach_config_service_reset_widget_positions(reach_config_service *service);

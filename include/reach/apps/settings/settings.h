@@ -93,6 +93,9 @@ extern "C"
         REACH_SETTINGS_HIT_THEME_ACCENT,
         REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE,
         REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY,
+        REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
+        REACH_SETTINGS_HIT_NIGHT_LIGHT_PART,
+        REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP,
         REACH_SETTINGS_HIT_THEME_WINDOWS_SYSTEM_THEME,
         REACH_SETTINGS_HIT_THEME_WINDOWS_APP_THEME,
         REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK,
@@ -221,6 +224,21 @@ extern "C"
         REACH_SETTINGS_WIFI_VIEW_KNOWN
     } reach_settings_wifi_view;
 
+    typedef enum reach_settings_night_light_time
+    {
+        REACH_SETTINGS_NIGHT_LIGHT_FROM = 0,
+        REACH_SETTINGS_NIGHT_LIGHT_TO,
+        REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT
+    } reach_settings_night_light_time;
+
+    typedef enum reach_settings_time_part
+    {
+        REACH_SETTINGS_TIME_HOUR = 0,
+        REACH_SETTINGS_TIME_MINUTE,
+        REACH_SETTINGS_TIME_PERIOD,
+        REACH_SETTINGS_TIME_PART_COUNT
+    } reach_settings_time_part;
+
     typedef struct reach_settings_model
     {
         reach_settings_page selected_page;
@@ -279,6 +297,12 @@ extern "C"
         reach_motion theme_font_toggle;
         reach_config_glass_settings glass;
         reach_motion glass_toggle;
+        reach_config_night_light_schedule night_light_schedule;
+        reach_motion night_light_schedule_toggle;
+        int32_t night_light_times[REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT];
+        int32_t night_light_focused_part;
+        int32_t night_light_typed_digit;
+        int32_t night_light_wheel;
         int32_t theme_light;
         reach_motion theme_reach_selection;
         int32_t theme_accent;
@@ -374,6 +398,16 @@ extern "C"
         reach_rect_f32 label;
     } reach_settings_nav_item_layout;
 
+    typedef struct reach_settings_time_field_layout
+    {
+        reach_rect_f32 label;
+        reach_rect_f32 field;
+        reach_rect_f32 colon;
+        reach_rect_f32 parts[REACH_SETTINGS_TIME_PART_COUNT];
+        reach_rect_f32 up;
+        reach_rect_f32 down;
+    } reach_settings_time_field_layout;
+
     typedef struct reach_settings_slider_card_layout
     {
         reach_rect_f32 card;
@@ -462,6 +496,12 @@ extern "C"
         reach_rect_f32 theme_glass_subtitle;
         reach_rect_f32 theme_glass_toggle;
         reach_settings_slider_card_layout theme_glass_intensity;
+        reach_rect_f32 night_light_card;
+        reach_rect_f32 night_light_toggle_row;
+        reach_rect_f32 night_light_title;
+        reach_rect_f32 night_light_subtitle;
+        reach_rect_f32 night_light_toggle;
+        reach_settings_time_field_layout night_light_times[REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT];
         reach_rect_f32 theme_reach_card;
         reach_rect_f32 theme_reach_icon;
         reach_rect_f32 theme_reach_title;
@@ -628,6 +668,8 @@ extern "C"
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
+        int32_t night_light_part;
+        int32_t night_light_step;
     } reach_settings_hit_result;
 
     typedef struct reach_settings_render_input
@@ -732,6 +774,16 @@ extern "C"
     void reach_settings_model_set_bundled_font(reach_settings_model *model, int32_t enabled);
     int32_t reach_settings_model_bundled_font(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_bundled_font(reach_settings_model *model);
+    void
+    reach_settings_model_set_night_light_schedule(reach_settings_model *model,
+                                                  const reach_config_night_light_schedule *schedule,
+                                                  int32_t animate);
+    void reach_settings_model_reset_night_light_times(reach_settings_model *model);
+    void reach_settings_model_focus_night_light_part(reach_settings_model *model, int32_t part);
+    void reach_settings_model_step_night_light_part(reach_settings_model *model, int32_t steps);
+    void reach_settings_model_wheel_night_light_part(reach_settings_model *model, int32_t delta);
+    void reach_settings_model_type_night_light_part(reach_settings_model *model,
+                                                    uint32_t character);
     void reach_settings_model_set_glass(reach_settings_model *model,
                                         const reach_config_glass_settings *glass);
     void reach_settings_model_set_glass_enabled(reach_settings_model *model, int32_t enabled);

@@ -20,6 +20,9 @@ struct reach_night_light_service
     bool pending = false;
     bool published = false;
     bool stopping = false;
+
+    reach_config_night_light_schedule schedule = {};
+    int32_t next_change = 0;
 };
 
 static void reach_night_light_service_main(reach_night_light_service *service)
@@ -198,5 +201,85 @@ int32_t reach_night_light_service_take(reach_night_light_service *service, int32
     }
     service->published = false;
     *out_available = service->available;
+    return 1;
+}
+
+int32_t reach_night_light_schedule_valid(const reach_config_night_light_schedule *schedule)
+{
+    return schedule->enabled && schedule->from_minute != schedule->to_minute;
+}
+
+static int32_t reach_night_light_minutes_until(int32_t minute_of_day, int32_t local_minutes)
+{
+    const int32_t minutes = (minute_of_day - local_minutes % REACH_CONFIG_MINUTES_PER_DAY +
+                             REACH_CONFIG_MINUTES_PER_DAY) %
+                            REACH_CONFIG_MINUTES_PER_DAY;
+    return minutes == 0 ? REACH_CONFIG_MINUTES_PER_DAY : minutes;
+}
+
+static int32_t reach_night_light_schedule_on(const reach_config_night_light_schedule *schedule,
+                                             int32_t local_minutes)
+{
+    return reach_night_light_minutes_until(schedule->to_minute, local_minutes) <
+           reach_night_light_minutes_until(schedule->from_minute, local_minutes);
+}
+
+static int32_t
+reach_night_light_schedule_next_change(const reach_config_night_light_schedule *schedule,
+                                       int32_t local_minutes)
+{
+    const int32_t from = reach_night_light_minutes_until(schedule->from_minute, local_minutes);
+    const int32_t to = reach_night_light_minutes_until(schedule->to_minute, local_minutes);
+    return local_minutes + (from < to ? from : to);
+}
+
+void reach_night_light_service_set_schedule(reach_night_light_service *service,
+                                            const reach_config_night_light_schedule *schedule,
+                                            int32_t next_change)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || schedule == nullptr)
+    {
+        return;
+    }
+    service->schedule = *schedule;
+    service->next_change = next_change;
+}
+
+int32_t reach_night_light_service_schedule_due(const reach_night_light_service *service,
+                                               int32_t local_minutes)
+{
+    REACH_ASSERT_UI_THREAD();
+    return service != nullptr && local_minutes > 0 &&
+           reach_night_light_schedule_valid(&service->schedule) &&
+           reach_night_light_schedule_next_change(&service->schedule, local_minutes) !=
+               service->next_change;
+}
+
+uint32_t reach_night_light_service_schedule_wait_ms(const reach_night_light_service *service,
+                                                    int32_t local_minutes, uint32_t next_minute_ms)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || !reach_night_light_schedule_valid(&service->schedule) ||
+        next_minute_ms == UINT32_MAX || local_minutes <= 0 || service->next_change <= local_minutes)
+    {
+        return UINT32_MAX;
+    }
+    return next_minute_ms + (uint32_t)(service->next_change - local_minutes - 1) * 60000u;
+}
+
+int32_t reach_night_light_service_follow_schedule(reach_night_light_service *service,
+                                                  int32_t local_minutes, int32_t *out_enabled,
+                                                  int32_t *out_next_change)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (!reach_night_light_service_schedule_due(service, local_minutes))
+    {
+        return 0;
+    }
+    service->next_change =
+        reach_night_light_schedule_next_change(&service->schedule, local_minutes);
+    *out_enabled = reach_night_light_schedule_on(&service->schedule, local_minutes);
+    *out_next_change = service->next_change;
     return 1;
 }

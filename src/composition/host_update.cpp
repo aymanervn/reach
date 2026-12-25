@@ -2,6 +2,7 @@
 #include "reach/core/frame_clock.h"
 #include "reach/services/clock.h"
 #include "reach/services/icon_service.h"
+#include "reach/services/night_light.h"
 #include "reach/services/system_status.h"
 #include "reach/support/workload.h"
 
@@ -315,6 +316,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
 
     reach_host_sync_window_layout(host);
     reach_host_process_system_status_requests(host);
+    (void)reach_host_follow_night_light_schedule(host);
     (void)reach_host_update_game_mode(host);
     if (reach_host_game_mode_enabled(host))
     {
@@ -423,7 +425,9 @@ int32_t reach_host_needs_frame(const reach_host *host)
         host->window_manager.manager != nullptr && REACH_PORT_PRESENT(host->window_manager) &&
         host->window_manager.ops.needs_refresh(host->window_manager.manager);
 
-    if (host->dirty.update_requested || window_manager_needs_refresh)
+    if (host->dirty.update_requested || window_manager_needs_refresh ||
+        reach_night_light_service_schedule_due(host->night_light_service,
+                                               reach_clock_local_minutes(host->clock)))
     {
         return 1;
     }
@@ -495,6 +499,14 @@ uint32_t reach_host_idle_wait_ms(const reach_host *host)
         {
             feature_wait = wait;
         }
+    }
+
+    const uint32_t schedule_wait = reach_night_light_service_schedule_wait_ms(
+        host->night_light_service, reach_clock_local_minutes(host->clock),
+        reach_clock_next_minute_delay_ms(host->clock));
+    if (schedule_wait < feature_wait)
+    {
+        feature_wait = schedule_wait;
     }
 
     uint32_t unpin_wait = reach_host_pending_unpin_wait_ms(host);
