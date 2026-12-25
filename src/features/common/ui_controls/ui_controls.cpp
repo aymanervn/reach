@@ -322,7 +322,7 @@ reach_result reach_ui_bordered_color_feedback_render(reach_render_command_buffer
         return REACH_INVALID_ARGUMENT;
     if (bounds.width <= 0 || bounds.height <= 0)
         return REACH_OK;
-    uint64_t parent_id = commands->current_group_id;
+    uint64_t parent_id = reach_render_command_buffer_current_group(commands);
     reach_motion hover = reach_motion_clamp(progress, 0, 1);
     from.a = to.a = 1;
     reach_render_command shape = {};
@@ -345,12 +345,13 @@ reach_result reach_ui_bordered_color_feedback_render(reach_render_command_buffer
             reach_motion weight = reach_motion_affine(&hover, outline.a, 0);
             group.tint_rgb_mix = reach_motion_clamp(&weight, 0, 1);
         }
-        commands->current_group_id = 0;
-        reach_result result = reach_render_command_buffer_begin_group(commands, &group);
+        uint64_t previous = 0;
+        reach_result result = reach_render_command_buffer_push_group(commands, &group, &previous);
         if (result == REACH_OK)
+        {
             result = reach_render_command_buffer_push(commands, &shapes[index]);
-        reach_render_command_buffer_end_group(commands);
-        commands->current_group_id = parent_id;
+            reach_render_command_buffer_pop_group(commands, previous);
+        }
         if (result != REACH_OK)
             return result;
     }
@@ -376,13 +377,13 @@ reach_result reach_ui_bordered_motion_color_feedback_render(
         return reach_ui_bordered_color_feedback_render(commands, first_id,
                                                        reach_rect_motion_value_at(bounds, 0),
                                                        radius, border, from, to, outline, progress);
-    uint64_t parent = commands->current_group_id;
-    commands->current_group_id = 0;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
+    reach_render_command_buffer_end_group(commands);
     size_t begin = commands->group_count;
     reach_result result =
         reach_ui_motion_background_render(commands, bounds, radius, border, {1, 1, 1, 1},
                                           {1, 1, 1, 1}, nullptr, 1, first_id, parent, {});
-    commands->current_group_id = parent;
+    reach_render_command_buffer_resume_group(commands, parent);
     if (result != REACH_OK)
         return result;
     from.a = to.a = 1;
@@ -556,7 +557,7 @@ reach_result reach_ui_selection_item_motion_backdrop_render(
     if (commands->group_count + count > REACH_MAX_RENDER_GROUPS ||
         commands->count + count > REACH_MAX_RENDER_COMMANDS)
         return sampled();
-    uint64_t parent = commands->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
     for (size_t index = 0; index < count; ++index)
     {
         auto group = ink;
@@ -569,12 +570,13 @@ reach_result reach_ui_selection_item_motion_backdrop_render(
             group.tint_rgb_target = style->accent;
             group.tint_rgb_mix = progress;
         }
-        commands->current_group_id = 0;
-        reach_result result = reach_render_command_buffer_begin_group(commands, &group);
+        uint64_t previous = 0;
+        reach_result result = reach_render_command_buffer_push_group(commands, &group, &previous);
         if (result == REACH_OK)
+        {
             result = reach_render_command_buffer_push(commands, &shapes[index]);
-        reach_render_command_buffer_end_group(commands);
-        commands->current_group_id = parent;
+            reach_render_command_buffer_pop_group(commands, previous);
+        }
         if (result != REACH_OK)
             return result;
     }
@@ -603,7 +605,7 @@ reach_result reach_ui_selection_item_motion_render(reach_render_command_buffer *
             commands->requires_content_sampling || reach_motion_active(selection);
         return REACH_OK;
     }
-    uint64_t parent = commands->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
     auto progress = reach_motion_clamp(selection, 0, 1);
     auto command = reach_ui_text_command(bounds, label, style->text_size, style->text_weight,
                                          REACH_TEXT_ALIGNMENT_CENTER, {1, 1, 1, 1});
@@ -629,12 +631,13 @@ reach_result reach_ui_selection_item_motion_render(reach_render_command_buffer *
     }
     auto ink = reach_ui_color_group(id + 2, source, style->text, style->accent, &progress);
     ink.parent_id = parent;
-    commands->current_group_id = 0;
-    result = reach_render_command_buffer_begin_group(commands, &ink);
+    uint64_t previous = 0;
+    result = reach_render_command_buffer_push_group(commands, &ink, &previous);
     if (result == REACH_OK)
+    {
         result = reach_render_command_buffer_push(commands, &command);
-    reach_render_command_buffer_end_group(commands);
-    commands->current_group_id = parent;
+        reach_render_command_buffer_pop_group(commands, previous);
+    }
     return result;
 }
 
@@ -674,7 +677,7 @@ reach_result reach_ui_segmented_control_motion_render(reach_render_command_buffe
     {
         return REACH_INVALID_ARGUMENT;
     }
-    uint64_t parent = commands->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
     reach_motion progress = reach_motion_clamp(position, 0, (float)(item_count - 1));
     float radius = bounds.height * 0.5f;
     reach_ui_push_rect(commands, bounds, radius, style->track);
@@ -710,8 +713,7 @@ reach_result reach_ui_segmented_control_motion_render(reach_render_command_buffe
     if (result != REACH_OK)
         return result;
     result = reach_render_command_buffer_push(commands, &shape);
-    reach_render_command_buffer_end_group(commands);
-    commands->current_group_id = parent;
+    reach_render_command_buffer_pop_group(commands, parent);
     if (result != REACH_OK)
         return result;
     for (size_t index = 0; index < item_count; ++index)
@@ -742,8 +744,7 @@ reach_result reach_ui_segmented_control_motion_render(reach_render_command_buffe
         if (result != REACH_OK)
             return result;
         result = reach_render_command_buffer_push(commands, &text);
-        reach_render_command_buffer_end_group(commands);
-        commands->current_group_id = parent;
+        reach_render_command_buffer_pop_group(commands, parent);
         if (result != REACH_OK)
             return result;
     }
@@ -796,7 +797,7 @@ reach_result reach_ui_toggle_motion_render(reach_render_command_buffer *commands
     shape.rect = knob_bounds;
     if (!reach_render_retained_command_bounds(&shape, &knob_source))
         return REACH_INVALID_ARGUMENT;
-    uint64_t parent = commands->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
     int32_t clipped = commands->has_scissor;
     reach_rect_f32 clip = commands->scissor_rect;
     reach_motion progress = reach_motion_clamp(position, 0, 1);
@@ -806,14 +807,12 @@ reach_result reach_ui_toggle_motion_render(reach_render_command_buffer *commands
     viewport.bounds = bounds;
     viewport.has_clip = clipped;
     viewport.clip = clip;
-    commands->current_group_id = 0;
-    reach_result result = reach_render_command_buffer_begin_group(commands, &viewport);
-    reach_render_command_buffer_end_group(commands);
+    reach_result result = reach_render_command_buffer_push_group(commands, &viewport, &parent);
     if (result != REACH_OK)
     {
-        commands->current_group_id = parent;
         return result;
     }
+    reach_render_command_buffer_end_group(commands);
     reach_render_command_buffer_clear_scissor(commands);
     reach_render_group track =
         reach_ui_color_group(id + 1, track_source, style->track_off, style->track_on, &progress);
@@ -835,7 +834,7 @@ reach_result reach_ui_toggle_motion_render(reach_render_command_buffer *commands
             reach_render_command_buffer_end_group(commands);
         }
     }
-    commands->current_group_id = parent;
+    reach_render_command_buffer_pop_group(commands, parent);
     if (clipped)
         reach_render_command_buffer_set_scissor(commands, clip);
     return result;

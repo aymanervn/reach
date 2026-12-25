@@ -1160,6 +1160,12 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     }
     reach_clock_snapshot_take(widgets->clock, &widgets->clock_snapshot);
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    if (widgets->media_snapshot.has_session && widgets->icons != nullptr &&
+        widgets->media_snapshot.icon_ref[0] != 0)
+    {
+        reach_icon_service_prefetch_monochrome(widgets->icons, widgets->media_snapshot.icon_ref,
+                                               reach_widgets_source_icon_size_px(scale));
+    }
     available.x -= monitor.x;
     available.y -= monitor.y;
     const float edge = 18.0f * scale;
@@ -2151,7 +2157,7 @@ static reach_result reach_widgets_media_source_icon(const reach_widgets *widgets
     const auto &media = widgets->media_snapshot;
     if (!media.has_session || widgets->icons == nullptr || media.icon_ref[0] == 0)
         return REACH_OK;
-    const uint64_t icon_id = reach_icon_service_get_monochrome(
+    const uint64_t icon_id = reach_icon_service_lookup_monochrome(
         widgets->icons, media.icon_ref, reach_widgets_source_icon_size_px(scale));
     if (icon_id == 0)
         return REACH_OK;

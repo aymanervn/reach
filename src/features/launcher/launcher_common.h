@@ -27,6 +27,7 @@ uint32_t reach_launcher_search_generation(const reach_launcher *launcher);
 void reach_launcher_set_retained_supported(reach_launcher *launcher, int32_t supported);
 void reach_launcher_result_window(const reach_launcher *launcher, size_t *out_first,
                                   size_t *out_count);
+void reach_launcher_prefetch_icons(reach_launcher *launcher);
 reach_motion reach_launcher_caret_opacity(const reach_launcher *launcher);
 reach_motion reach_launcher_body_height_motion(const reach_launcher *launcher);
 reach_motion reach_launcher_results_opacity_motion(const reach_launcher *launcher);

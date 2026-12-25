@@ -76,10 +76,13 @@ static reach_result reach_dock_surface_render(void *capsule,
 
 static int32_t reach_dock_surface_arrange(void *capsule, const reach_feature_surface_context *ctx)
 {
+    reach_dock *dock = static_cast<reach_dock *>(capsule);
     reach_dock_arrange_context arrange = {};
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
-    return reach_dock_arrange(static_cast<reach_dock *>(capsule), &arrange);
+    int32_t changed = reach_dock_arrange(dock, &arrange);
+    reach_dock_prefetch_icons(dock, ctx->icon_size_px);
+    return changed;
 }
 
 const reach_feature_surface_ops *reach_dock_surface_ops(void)

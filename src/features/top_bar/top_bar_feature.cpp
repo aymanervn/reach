@@ -336,6 +336,26 @@ void reach_top_bar_touch_icons(reach_top_bar *top_bar, int32_t icon_size_px, flo
     }
 }
 
+void reach_top_bar_prefetch_icons(reach_top_bar *top_bar, int32_t icon_size_px, float dpi_scale)
+{
+    if (top_bar == nullptr || top_bar->icons == nullptr)
+    {
+        return;
+    }
+    if (top_bar->state.current_app_icon_ref[0] != 0)
+    {
+        reach_icon_service_prefetch(top_bar->icons, top_bar->state.current_app_icon_ref,
+                                    icon_size_px);
+    }
+    const uint16_t *media_icon_ref =
+        reach_top_bar_now_playing_icon_ref(top_bar->now_playing_subfeature);
+    if (media_icon_ref != nullptr && media_icon_ref[0] != 0)
+    {
+        reach_icon_service_prefetch_monochrome(top_bar->icons, media_icon_ref,
+                                               reach_top_bar_now_playing_icon_size_px(dpi_scale));
+    }
+}
+
 int32_t reach_top_bar_build_power_menu_request(reach_top_bar *top_bar,
                                                reach_menu_request *out_request)
 {

@@ -1038,24 +1038,6 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
 
     reach_launcher_state *state = reach_launcher_state_mut(launcher);
 
-    const size_t icon_overscan_rows = 4;
-    size_t window_first = 0;
-    size_t window_count = 0;
-    reach_launcher_result_window(launcher, &window_first, &window_count);
-    size_t icon_start = window_first > icon_overscan_rows ? window_first - icon_overscan_rows : 0;
-    size_t icon_end = window_first + window_count + icon_overscan_rows;
-
-    for (size_t index = icon_start;
-         index < icon_end && index < state->model.result_count && index < REACH_SEARCH_MAX_RESULTS;
-         ++index)
-    {
-        const uint16_t *path = state->model.results[index].icon_path;
-        if (path[0] != 0)
-        {
-            (void)reach_icon_service_get(reach_launcher_icons(launcher), path, 32);
-        }
-    }
-
     reach_launcher_render_input input = {};
     input.theme = ctx->theme;
     input.model = &state->model;
@@ -1066,7 +1048,8 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
     {
         const uint16_t *path = input.row_results[slot].icon_path;
         if (input.rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY && path[0] != 0)
-            row_icon_ids[slot] = reach_icon_service_get(reach_launcher_icons(launcher), path, 32);
+            row_icon_ids[slot] =
+                reach_icon_service_lookup(reach_launcher_icons(launcher), path, 32);
     }
     input.row_icon_ids = row_icon_ids;
     uint64_t row_spot_icon_ids[REACH_LAUNCHER_ROW_CAPACITY][REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
@@ -1078,7 +1061,7 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
             if (input.rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY &&
                 row->action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT &&
                 row->payload.layout.icons[spot][0] != 0)
-                row_spot_icon_ids[slot][spot] = reach_icon_service_get(
+                row_spot_icon_ids[slot][spot] = reach_icon_service_lookup(
                     reach_launcher_icons(launcher), row->payload.layout.icons[spot], 32);
         }
     }
@@ -1103,7 +1086,7 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
         const uint16_t *icon = input.suggestion->icon_ref[0] != 0 ? input.suggestion->icon_ref
                                                                   : input.suggestion->path;
         input.suggestion_icon_id =
-            icon[0] != 0 ? reach_icon_service_get(reach_launcher_icons(launcher), icon, 32) : 0;
+            icon[0] != 0 ? reach_icon_service_lookup(reach_launcher_icons(launcher), icon, 32) : 0;
     }
 
     return reach_launcher_build_render_commands(&input, out_commands);

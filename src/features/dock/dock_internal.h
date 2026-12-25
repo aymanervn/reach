@@ -232,6 +232,7 @@ extern "C"
                                               const reach_dock_surface_render_context *ctx,
                                               reach_render_command_buffer *out_commands);
     void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px);
+    void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px);
 
     typedef struct reach_dock_drag_state
     {

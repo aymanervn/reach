@@ -2462,6 +2462,52 @@ void reach_launcher_result_window(const reach_launcher *launcher, size_t *out_fi
     *out_count = count;
 }
 
+void reach_launcher_prefetch_icons(reach_launcher *launcher)
+{
+    if (launcher == nullptr || launcher->icons == nullptr)
+    {
+        return;
+    }
+    const reach_launcher_model &model = launcher->state.model;
+    const size_t icon_overscan_rows = 4;
+    size_t window_first = 0;
+    size_t window_count = 0;
+    reach_launcher_result_window(launcher, &window_first, &window_count);
+    size_t icon_start = window_first > icon_overscan_rows ? window_first - icon_overscan_rows : 0;
+    size_t icon_end = window_first + window_count + icon_overscan_rows;
+    for (size_t index = icon_start;
+         index < icon_end && index < model.result_count && index < REACH_SEARCH_MAX_RESULTS;
+         ++index)
+    {
+        const reach_launcher_result &row = model.results[index];
+        if (row.icon_path[0] != 0)
+        {
+            reach_icon_service_prefetch(launcher->icons, row.icon_path, 32);
+        }
+        if (row.action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT)
+        {
+            for (size_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+            {
+                if (row.payload.layout.icons[spot][0] != 0)
+                {
+                    reach_icon_service_prefetch(launcher->icons, row.payload.layout.icons[spot],
+                                                32);
+                }
+            }
+        }
+    }
+    const auto *suggestion = reach_launcher_suggestion(launcher);
+    if (suggestion != nullptr)
+    {
+        const uint16_t *icon =
+            suggestion->icon_ref[0] != 0 ? suggestion->icon_ref : suggestion->path;
+        if (icon[0] != 0)
+        {
+            reach_icon_service_prefetch(launcher->icons, icon, 32);
+        }
+    }
+}
+
 void reach_launcher_set_retained_supported(reach_launcher *launcher, int32_t supported)
 {
     if (launcher != nullptr)

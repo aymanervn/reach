@@ -817,6 +817,58 @@ void reach_render_command_buffer_end_group(reach_render_command_buffer *buffer)
     }
 }
 
+uint64_t reach_render_command_buffer_current_group(const reach_render_command_buffer *buffer)
+{
+    return buffer != 0 ? buffer->current_group_id : 0;
+}
+
+reach_result reach_render_command_buffer_push_group(reach_render_command_buffer *buffer,
+                                                    const reach_render_group *group,
+                                                    uint64_t *out_previous_group)
+{
+    uint64_t previous;
+    reach_result result;
+    if (out_previous_group != 0)
+    {
+        *out_previous_group = 0;
+    }
+    if (buffer == 0 || group == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    previous = buffer->current_group_id;
+    buffer->current_group_id = 0;
+    result = reach_render_command_buffer_begin_group(buffer, group);
+    if (result != REACH_OK)
+    {
+        buffer->current_group_id = previous;
+        return result;
+    }
+    if (out_previous_group != 0)
+    {
+        *out_previous_group = previous;
+    }
+    return REACH_OK;
+}
+
+void reach_render_command_buffer_pop_group(reach_render_command_buffer *buffer,
+                                           uint64_t previous_group)
+{
+    if (buffer != 0)
+    {
+        buffer->current_group_id = previous_group;
+    }
+}
+
+void reach_render_command_buffer_resume_group(reach_render_command_buffer *buffer,
+                                              uint64_t group_id)
+{
+    if (buffer != 0)
+    {
+        buffer->current_group_id = group_id;
+    }
+}
+
 void reach_render_command_buffer_set_content_rect(reach_render_command_buffer *buffer,
                                                   reach_rect_f32 content_rect)
 {

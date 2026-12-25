@@ -729,7 +729,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     input.chip_background = profile.chip_background;
     if (state->current_app_icon_ref[0] != 0)
     {
-        input.current_app_icon_id = reach_icon_service_get(
+        input.current_app_icon_id = reach_icon_service_lookup(
             reach_top_bar_icons(top_bar), state->current_app_icon_ref, ctx->icon_size_px);
     }
 
@@ -888,7 +888,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     if (media_icon_ref != nullptr && media_icon_ref[0] != 0 &&
         reach_top_bar_icons(top_bar) != nullptr)
     {
-        now_playing.app_icon_id = reach_icon_service_get_monochrome(
+        now_playing.app_icon_id = reach_icon_service_lookup_monochrome(
             reach_top_bar_icons(top_bar), media_icon_ref,
             reach_top_bar_now_playing_icon_size_px(input.dpi_scale));
     }

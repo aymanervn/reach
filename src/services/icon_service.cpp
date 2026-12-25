@@ -35,7 +35,7 @@ struct reach_icon_service
 {
     reach_icon_provider_port provider;
 
-    std::mutex mutex;
+    mutable std::mutex mutex;
     std::condition_variable cv;
     std::vector<reach_icon_cache_entry> entries;
     std::vector<reach_icon_load_job> jobs;
@@ -360,17 +360,58 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
     return 0;
 }
 
+static uint64_t reach_icon_service_lookup_internal(const reach_icon_service *service,
+                                                   const uint16_t *path, int32_t size_px,
+                                                   int32_t monochrome)
+{
+    if (service == nullptr || path == nullptr || path[0] == 0)
+    {
+        return 0;
+    }
+
+    std::lock_guard<std::mutex> lock(service->mutex);
+    for (const reach_icon_cache_entry &entry : service->entries)
+    {
+        if (entry.size_px == size_px && entry.monochrome == monochrome &&
+            reach_icon_path_matches(entry.path, path))
+        {
+            return entry.id;
+        }
+    }
+    return 0;
+}
+
+uint64_t reach_icon_service_lookup(const reach_icon_service *service, const uint16_t *path,
+                                   int32_t size_px)
+{
+    REACH_ASSERT_UI_THREAD();
+    return reach_icon_service_lookup_internal(service, path, size_px, 0);
+}
+
+uint64_t reach_icon_service_lookup_monochrome(const reach_icon_service *service,
+                                              const uint16_t *path, int32_t size_px)
+{
+    REACH_ASSERT_UI_THREAD();
+    return reach_icon_service_lookup_internal(service, path, size_px, 1);
+}
+
+void reach_icon_service_prefetch(reach_icon_service *service, const uint16_t *path, int32_t size_px)
+{
+    REACH_ASSERT_UI_THREAD();
+    (void)reach_icon_service_get_internal(service, path, size_px, 0);
+}
+
+void reach_icon_service_prefetch_monochrome(reach_icon_service *service, const uint16_t *path,
+                                            int32_t size_px)
+{
+    REACH_ASSERT_UI_THREAD();
+    (void)reach_icon_service_get_internal(service, path, size_px, 1);
+}
+
 uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path, int32_t size_px)
 {
     REACH_ASSERT_UI_THREAD();
     return reach_icon_service_get_internal(service, path, size_px, 0);
-}
-
-uint64_t reach_icon_service_get_monochrome(reach_icon_service *service, const uint16_t *path,
-                                           int32_t size_px)
-{
-    REACH_ASSERT_UI_THREAD();
-    return reach_icon_service_get_internal(service, path, size_px, 1);
 }
 
 static void reach_icon_service_touch_internal(reach_icon_service *service, const uint16_t *path,

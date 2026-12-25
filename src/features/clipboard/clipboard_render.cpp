@@ -474,11 +474,11 @@ static reach_result reach_clipboard_push_row(const reach_clipboard_render_input 
     reach_motion_set(&card_bounds.y, card.y);
     card_bounds.width = width;
     reach_motion_set(&card_bounds.height, card.height);
-    commands->current_group_id = id;
+    reach_render_command_buffer_resume_group(commands, id);
     result = reach_ui_bordered_motion_color_feedback_render(
         commands, id + 1, &card_bounds, item_radius, border_thickness, theme->surface.item,
         theme->accent.fill, theme->accent.fill, &hover);
-    commands->current_group_id = 0;
+    reach_render_command_buffer_end_group(commands);
     if (result != REACH_OK)
         return result;
 

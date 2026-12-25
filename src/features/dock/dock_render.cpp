@@ -453,7 +453,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
         if (icon_path != nullptr && icon_path[0] != 0)
         {
             render_items[index].icon_id =
-                reach_icon_service_get(reach_dock_icons(dock), icon_path, ctx->icon_size_px);
+                reach_icon_service_lookup(reach_dock_icons(dock), icon_path, ctx->icon_size_px);
         }
     }
 
@@ -480,7 +480,7 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     reach_recycle_bin_snapshot_take(reach_dock_recycle_bin(dock), &recycle_bin);
     if (recycle_bin.sample.icon_ref[0] != 0)
     {
-        input.recycle_bin_icon_id = reach_icon_service_get(
+        input.recycle_bin_icon_id = reach_icon_service_lookup(
             reach_dock_icons(dock), recycle_bin.sample.icon_ref, ctx->icon_size_px);
     }
     input.text_alignment_center = REACH_TEXT_ALIGNMENT_CENTER;

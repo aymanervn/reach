@@ -70,33 +70,39 @@ reach_result reach_loader_build_render_commands(const reach_loader_model *model,
     if (container.width * REACH_LOADER_MINIMUM_WIDTH_RATIO < container.height ||
         reach_render_stretch_patch(&source, &stretch, 4, &probe) != REACH_OK)
         return reach_loader_push_sampled(model, container, bar_color, out);
-    uint64_t parent = out->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(out);
     reach_render_group viewport = {};
     viewport.id = id;
     viewport.parent_id = parent;
     viewport.bounds = source.bounds;
     viewport.has_clip = clipped;
     viewport.clip = scissor;
-    out->current_group_id = 0;
-    reach_result result = reach_render_command_buffer_begin_group(out, &viewport);
-    reach_render_command_buffer_end_group(out);
+    reach_result result = reach_render_command_buffer_push_group(out, &viewport, &parent);
+    if (result == REACH_OK)
+    {
+        reach_render_command_buffer_end_group(out);
+    }
     viewport.id = id + 1;
     viewport.parent_id = id;
     viewport.has_clip = 1;
     viewport.clip = container;
     viewport.clip_radius = shape.radius;
     viewport.x = reach_motion_affine(&model->x, container.width, 0);
-    out->current_group_id = 0;
     if (result == REACH_OK)
-        result = reach_render_command_buffer_begin_group(out, &viewport);
-    reach_render_command_buffer_end_group(out);
+    {
+        result = reach_render_command_buffer_push_group(out, &viewport, nullptr);
+        if (result == REACH_OK)
+        {
+            reach_render_command_buffer_end_group(out);
+        }
+    }
     if (result == REACH_OK)
     {
         reach_render_command_buffer_clear_scissor(out);
         source.parent_id = id + 1;
         result = reach_render_push_stretched_chrome(out, &source, &stretch, &shape, 1);
     }
-    out->current_group_id = parent;
+    reach_render_command_buffer_pop_group(out, parent);
     if (clipped)
         reach_render_command_buffer_set_scissor(out, scissor);
     return result;

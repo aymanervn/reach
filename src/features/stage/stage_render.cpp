@@ -658,14 +658,16 @@ static reach_result reach_stage_push_child(reach_render_command_buffer *commands
                                            reach_render_group group,
                                            const reach_render_command *content, size_t count)
 {
-    const uint64_t parent_id = commands->current_group_id;
+    uint64_t parent_id = reach_render_command_buffer_current_group(commands);
     group.parent_id = parent_id;
-    commands->current_group_id = 0;
-    reach_result result = reach_render_command_buffer_begin_group(commands, &group);
+    reach_result result = reach_render_command_buffer_push_group(commands, &group, &parent_id);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
     for (size_t index = 0; index < count && result == REACH_OK; ++index)
         result = reach_render_command_buffer_push(commands, &content[index]);
-    reach_render_command_buffer_end_group(commands);
-    commands->current_group_id = parent_id;
+    reach_render_command_buffer_pop_group(commands, parent_id);
     return result;
 }
 
@@ -948,7 +950,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
                 content.bounds = card_group.bounds;
                 reach_motion_set(&content.opacity, 1.0f);
                 reach_motion_set(&content.scale, 1.0f);
-                commands->current_group_id = 0;
+                reach_render_command_buffer_end_group(commands);
                 result = reach_render_command_buffer_begin_group(commands, &content);
             }
             uint64_t icons[REACH_STAGE_WORKSPACE_MAX_ICONS] = {};

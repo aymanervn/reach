@@ -170,6 +170,7 @@ static int32_t reach_top_bar_surface_arrange(void *capsule,
     build.dpi_scale = ctx->dpi_scale;
     build.text_measure = ctx->text_measure;
     reach_top_bar_build_layout(top_bar, &build);
+    reach_top_bar_prefetch_icons(top_bar, ctx->icon_size_px, ctx->dpi_scale);
     return !reach_rect_equal(before, reach_top_bar_state_ptr(top_bar)->layout.bounds);
 }
 

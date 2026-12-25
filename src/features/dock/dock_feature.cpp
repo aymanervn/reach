@@ -202,6 +202,31 @@ void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
     }
 }
 
+void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px)
+{
+    if (dock == nullptr || dock->icons == nullptr)
+    {
+        return;
+    }
+
+    for (size_t index = 0; index < dock->state.model.item_count; ++index)
+    {
+        const reach_dock_item_model *item = &dock->state.model.items[index];
+        const uint16_t *icon_path = item->application.icon_ref;
+        if (icon_path != nullptr && icon_path[0] != 0)
+        {
+            reach_icon_service_prefetch(dock->icons, icon_path, icon_size_px);
+        }
+    }
+
+    reach_recycle_bin_snapshot recycle_bin = {};
+    reach_recycle_bin_snapshot_take(dock->recycle_bin, &recycle_bin);
+    if (dock->recycle_bin_shown && recycle_bin.sample.icon_ref[0] != 0)
+    {
+        reach_icon_service_prefetch(dock->icons, recycle_bin.sample.icon_ref, icon_size_px);
+    }
+}
+
 reach_dock_state *reach_dock_state_mut(reach_dock *animations)
 {
     return animations != nullptr ? &animations->state : nullptr;

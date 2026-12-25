@@ -1032,16 +1032,16 @@ static void reach_quick_settings_push_wifi_key(const reach_quick_settings_render
     state.selection_color = theme.accent.selection;
     float inset = field.height * 0.5f;
     reach_rect_f32 text_rect = {field.x + inset, field.y, field.width - inset * 2.0f, field.height};
-    uint64_t parent = commands->current_group_id;
+    uint64_t parent = reach_render_command_buffer_current_group(commands);
     reach_render_group box = {};
     box.id = 750;
     box.parent_id = parent;
     box.bounds = field;
-    commands->current_group_id = 0;
-    if (reach_render_command_buffer_begin_group(commands, &box) == REACH_OK)
+    if (reach_render_command_buffer_push_group(commands, &box, &parent) == REACH_OK)
+    {
         reach_ui_textbox_render(commands, text_rect, &style, 0.0f, &state);
-    reach_render_command_buffer_end_group(commands);
-    commands->current_group_id = parent;
+        reach_render_command_buffer_pop_group(commands, parent);
+    }
 }
 
 static reach_result reach_quick_settings_push_wifi(const reach_quick_settings_render_input *input,

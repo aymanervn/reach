@@ -352,6 +352,14 @@ extern "C"
     reach_result reach_render_command_buffer_check_group(const reach_render_command_buffer *buffer,
                                                          const reach_render_group *group);
     void reach_render_command_buffer_end_group(reach_render_command_buffer *buffer);
+    uint64_t reach_render_command_buffer_current_group(const reach_render_command_buffer *buffer);
+    reach_result reach_render_command_buffer_push_group(reach_render_command_buffer *buffer,
+                                                        const reach_render_group *group,
+                                                        uint64_t *out_previous_group);
+    void reach_render_command_buffer_pop_group(reach_render_command_buffer *buffer,
+                                               uint64_t previous_group);
+    void reach_render_command_buffer_resume_group(reach_render_command_buffer *buffer,
+                                                  uint64_t group_id);
     reach_result reach_render_command_buffer_push(reach_render_command_buffer *buffer,
                                                   const reach_render_command *command);
     void reach_render_command_buffer_set_scissor(reach_render_command_buffer *buffer,

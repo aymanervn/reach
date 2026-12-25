@@ -150,6 +150,8 @@ extern "C"
     int32_t reach_top_bar_set_overlay(reach_top_bar *top_bar, int32_t overlay);
     reach_rect_f32 reach_top_bar_background_bounds(const reach_top_bar *top_bar);
     void reach_top_bar_touch_icons(reach_top_bar *top_bar, int32_t icon_size_px, float dpi_scale);
+    void reach_top_bar_prefetch_icons(reach_top_bar *top_bar, int32_t icon_size_px,
+                                      float dpi_scale);
     const reach_top_bar_state *reach_top_bar_state_ptr(const reach_top_bar *top_bar);
 
     typedef struct reach_top_bar_build_context

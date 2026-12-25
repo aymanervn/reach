@@ -46,7 +46,9 @@ static int32_t reach_launcher_surface_arrange(void *capsule,
     arrange.monitor_bounds = ctx->monitor_bounds;
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.text_measure = ctx->text_measure;
-    return reach_launcher_arrange(launcher, &arrange);
+    int32_t changed = reach_launcher_arrange(launcher, &arrange);
+    reach_launcher_prefetch_icons(launcher);
+    return changed;
 }
 
 static reach_result reach_launcher_surface_render(void *capsule,

@@ -21,10 +21,16 @@ extern "C"
     void reach_icon_service_set_notify(reach_icon_service *service,
                                        void (*notify_any_thread)(void *user), void *notify_user);
 
+    uint64_t reach_icon_service_lookup(const reach_icon_service *service, const uint16_t *path,
+                                       int32_t size_px);
+    uint64_t reach_icon_service_lookup_monochrome(const reach_icon_service *service,
+                                                  const uint16_t *path, int32_t size_px);
+    void reach_icon_service_prefetch(reach_icon_service *service, const uint16_t *path,
+                                     int32_t size_px);
+    void reach_icon_service_prefetch_monochrome(reach_icon_service *service, const uint16_t *path,
+                                                int32_t size_px);
     uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path,
                                     int32_t size_px);
-    uint64_t reach_icon_service_get_monochrome(reach_icon_service *service, const uint16_t *path,
-                                               int32_t size_px);
 
     void reach_icon_service_touch(reach_icon_service *service, const uint16_t *path,
                                   int32_t size_px);
