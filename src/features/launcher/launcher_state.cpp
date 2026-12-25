@@ -484,8 +484,7 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
         if (body_max > needed_height)
             needed_height = body_max;
     }
-    if (!reach_launcher_results_attached(&launcher->state) &&
-        !reach_motion_active(&launcher->body_height))
+    if (!reach_motion_active(&launcher->body_height))
     {
         launcher->open_envelope_height = needed_height;
     }
@@ -1869,8 +1868,7 @@ static void reach_launcher_capsule_tick(void *capsule, double, reach_feature_tic
                 reach_launcher_sync_rows(launcher, 1);
             if (launcher->state.model.result_count == 0 && !reach_launcher_rows_held(launcher))
                 launcher->selection_valid = 0;
-            if (!reach_launcher_results_attached(&launcher->state) &&
-                launcher->pointer_layout_valid)
+            if (launcher->pointer_layout_valid)
                 launcher->open_envelope_height = launcher->pointer_layout.bounds.height;
             reach_launcher_refresh_results_deadline(launcher);
             expansion_complete = 1;
