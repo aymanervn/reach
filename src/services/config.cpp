@@ -1,4 +1,6 @@
 #include "reach/services/config.h"
+
+#include "reach/ports/port_contract.h"
 #include "config_internal.h"
 
 #include "reach/core/theme.h"
@@ -303,16 +305,13 @@ reach_config_apply_operations(reach_config_snapshot *snapshot,
 static reach_result reach_config_service_load_store(reach_config_service *service,
                                                     reach_config_snapshot *out_snapshot)
 {
-    int32_t transaction_locked = 0;
-    reach_result result = service->store.ops.begin_transaction != nullptr
-                              ? service->store.ops.begin_transaction(service->store.store)
-                              : REACH_OK;
-    transaction_locked = result == REACH_OK;
+    reach_result result = service->store.ops.begin_transaction(service->store.store);
+    int32_t transaction_locked = result == REACH_OK;
     if (result == REACH_OK)
     {
         result = service->store.ops.load(service->store.store, out_snapshot);
     }
-    if (transaction_locked && service->store.ops.end_transaction != nullptr)
+    if (transaction_locked)
     {
         service->store.ops.end_transaction(service->store.store);
     }
@@ -377,16 +376,13 @@ static void reach_config_service_thread_main(reach_config_service *service)
         if (work == REACH_CONFIG_WORK_SAVE)
         {
             int32_t transaction_locked = 0;
-            result = snapshot == nullptr ? REACH_ERROR
-                     : service->store.ops.begin_transaction != nullptr
-                         ? service->store.ops.begin_transaction(service->store.store)
-                         : REACH_OK;
+            result = snapshot == nullptr
+                         ? REACH_ERROR
+                         : service->store.ops.begin_transaction(service->store.store);
             transaction_locked = result == REACH_OK;
             if (result == REACH_OK && snapshot != nullptr)
             {
-                result = service->store.ops.load != nullptr
-                             ? service->store.ops.load(service->store.store, snapshot.get())
-                             : REACH_INVALID_ARGUMENT;
+                result = service->store.ops.load(service->store.store, snapshot.get());
             }
             if (result == REACH_OK)
             {
@@ -394,11 +390,9 @@ static void reach_config_service_thread_main(reach_config_service *service)
             }
             if (result == REACH_OK)
             {
-                result = service->store.ops.save != nullptr
-                             ? service->store.ops.save(service->store.store, snapshot.get())
-                             : REACH_INVALID_ARGUMENT;
+                result = service->store.ops.save(service->store.store, snapshot.get());
             }
-            if (transaction_locked && service->store.ops.end_transaction != nullptr)
+            if (transaction_locked)
             {
                 service->store.ops.end_transaction(service->store.store);
             }
@@ -542,9 +536,7 @@ reach_result reach_config_service_create(reach_config_store_port store,
                                          void *notify_user, reach_config_service **out_service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (out_service == nullptr || store.store == nullptr || store.ops.load == nullptr ||
-        store.ops.save == nullptr ||
-        (store.ops.begin_transaction == nullptr) != (store.ops.end_transaction == nullptr))
+    if (out_service == nullptr || store.store == nullptr || !REACH_PORT_PRESENT(store))
     {
         return REACH_INVALID_ARGUMENT;
     }

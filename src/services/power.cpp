@@ -1,5 +1,7 @@
 #include "reach/services/power.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -11,6 +13,7 @@ typedef reach_result (*reach_power_command)(reach_power_session *session);
 struct reach_power_service
 {
     reach_power_session_port port = {};
+    int32_t has_port = 0;
     std::thread worker;
     std::mutex mutex;
     std::condition_variable cv;
@@ -52,6 +55,7 @@ reach_result reach_power_service_create(reach_power_session_port port,
         return REACH_ERROR;
     }
     (*out_service)->port = port;
+    (*out_service)->has_port = REACH_PORT_PRESENT((*out_service)->port);
     return REACH_OK;
 }
 
@@ -83,8 +87,7 @@ reach_result reach_power_service_uptime(const reach_power_service *service,
                                         uint64_t *out_milliseconds)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || out_milliseconds == nullptr ||
-        service->port.ops.now_milliseconds == nullptr)
+    if (service == nullptr || out_milliseconds == nullptr || !service->has_port)
     {
         return REACH_ERROR;
     }

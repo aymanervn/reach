@@ -1,10 +1,13 @@
 #include "reach/services/tray.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <new>
 
 struct reach_tray_service
 {
     reach_tray_provider_port provider;
+    int32_t has_provider;
     reach_tray_item items[REACH_MAX_TRAY_ITEMS];
     size_t item_count;
 };
@@ -24,6 +27,7 @@ reach_result reach_tray_service_create(reach_tray_provider_port provider,
         return REACH_ERROR;
     }
     service->provider = provider;
+    service->has_provider = REACH_PORT_PRESENT(service->provider);
     *out_service = service;
     return REACH_OK;
 }
@@ -35,7 +39,7 @@ void reach_tray_service_destroy(reach_tray_service *service)
     {
         return;
     }
-    if (service->provider.ops.destroy != nullptr)
+    if (service->has_provider)
     {
         service->provider.ops.destroy(service->provider.provider);
     }
@@ -45,8 +49,7 @@ void reach_tray_service_destroy(reach_tray_service *service)
 reach_result reach_tray_service_refresh(reach_tray_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->provider.ops.refresh == nullptr ||
-        service->provider.ops.item_count == nullptr || service->provider.ops.item_at == nullptr)
+    if (service == nullptr || !service->has_provider)
     {
         return REACH_OK;
     }
@@ -71,7 +74,7 @@ reach_result reach_tray_service_refresh(reach_tray_service *service)
 int32_t reach_tray_service_needs_refresh(const reach_tray_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->provider.ops.needs_refresh != nullptr
+    return service != nullptr && service->has_provider
                ? service->provider.ops.needs_refresh(service->provider.provider)
                : 0;
 }
@@ -92,7 +95,7 @@ reach_result reach_tray_service_activate(reach_tray_service *service, uint32_t i
                                          reach_tray_action action)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->provider.ops.activate != nullptr
+    return service != nullptr && service->has_provider
                ? service->provider.ops.activate(service->provider.provider, item_id, action)
                : REACH_OK;
 }
@@ -100,7 +103,7 @@ reach_result reach_tray_service_activate(reach_tray_service *service, uint32_t i
 int32_t reach_tray_service_take_retired_icon(reach_tray_service *service, uint64_t *out_icon_id)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->provider.ops.take_retired_icon != nullptr
+    return service != nullptr && service->has_provider
                ? service->provider.ops.take_retired_icon(service->provider.provider, out_icon_id)
                : 0;
 }
@@ -108,7 +111,7 @@ int32_t reach_tray_service_take_retired_icon(reach_tray_service *service, uint64
 void reach_tray_service_release_retired_icon(reach_tray_service *service, uint64_t icon_id)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->provider.ops.release_retired_icon != nullptr)
+    if (service != nullptr && service->has_provider)
     {
         service->provider.ops.release_retired_icon(service->provider.provider, icon_id);
     }
@@ -118,7 +121,7 @@ void reach_tray_service_set_changed_callback(reach_tray_service *service,
                                              reach_tray_changed_callback callback, void *user)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->provider.ops.set_changed_callback != nullptr)
+    if (service != nullptr && service->has_provider)
     {
         service->provider.ops.set_changed_callback(service->provider.provider, callback, user);
     }

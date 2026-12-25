@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include "test_port_stubs.h"
 
 static int expect(int condition)
 {
@@ -40,7 +41,7 @@ static int test_config_watch(const reach_config_snapshot *snapshot)
     std::wstring config_path = directory + L"\\reach.ini";
     std::wstring sibling_path = directory + L"\\other.ini";
 
-    reach_config_store_port store = {};
+    reach_config_store_port store = reach_test_stub_config_store_port();
     failed +=
         expect(reach_windows_create_config_store(
                    reinterpret_cast<const uint16_t *>(config_path.c_str()), &store) == REACH_OK);

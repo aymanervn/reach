@@ -2,12 +2,12 @@
 
 static reach_window_id reach_host_layout_native_id(const reach_host_layout_target *target)
 {
-    if (target->runtime != nullptr && target->runtime->surface->window.ops.native_id != nullptr)
+    if (target->runtime != nullptr && REACH_PORT_PRESENT(target->runtime->surface->window))
     {
         return target->runtime->surface->window.ops.native_id(
             target->runtime->surface->window.window);
     }
-    if (target->edge_reveal != nullptr && target->edge_reveal->ops.native_id != nullptr)
+    if (target->edge_reveal != nullptr && REACH_PORT_PTR_PRESENT(target->edge_reveal))
     {
         return target->edge_reveal->ops.native_id(target->edge_reveal->hotspot);
     }
@@ -26,11 +26,11 @@ static void reach_host_layout_apply_visibility(const reach_host_layout_target *t
         if (!visible)
         {
             surface->activated = 0;
-            if (surface->window.ops.set_input_presentation != nullptr)
+            if (REACH_PORT_PRESENT(surface->window))
                 (void)surface->window.ops.set_input_presentation(surface->window.window, nullptr);
-            if (surface->renderer.ops.suspend != nullptr)
+            if (REACH_PORT_PRESENT(surface->renderer))
                 surface->renderer.ops.suspend(surface->renderer.backend);
-            if (surface->window.ops.hide != nullptr)
+            if (REACH_PORT_PRESENT(surface->window))
             {
                 (void)surface->window.ops.hide(surface->window.window);
             }
@@ -41,7 +41,7 @@ static void reach_host_layout_apply_visibility(const reach_host_layout_target *t
         {
             return;
         }
-        if (surface->window.ops.show != nullptr)
+        if (REACH_PORT_PRESENT(surface->window))
         {
             (void)surface->window.ops.show(surface->window.window);
             surface->activated = activates;
@@ -55,12 +55,12 @@ static void reach_host_layout_apply_visibility(const reach_host_layout_target *t
     }
     if (visible)
     {
-        if (target->edge_reveal->ops.show != nullptr)
+        if (REACH_PORT_PTR_PRESENT(target->edge_reveal))
         {
             (void)target->edge_reveal->ops.show(target->edge_reveal->hotspot);
         }
     }
-    else if (target->edge_reveal->ops.hide != nullptr)
+    else if (REACH_PORT_PTR_PRESENT(target->edge_reveal))
     {
         (void)target->edge_reveal->ops.hide(target->edge_reveal->hotspot);
     }
@@ -157,7 +157,7 @@ void reach_host_apply_layout(reach_host *host)
         ++stack_count;
     }
 
-    if (stack_count > 0 && host->surface_stack.ops.commit != nullptr &&
+    if (stack_count > 0 && REACH_PORT_PRESENT(host->surface_stack) &&
         host->surface_stack.ops.commit(host->surface_stack.stack, stack_entries, stack_count) !=
             REACH_OK)
     {

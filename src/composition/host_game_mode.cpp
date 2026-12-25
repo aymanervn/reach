@@ -5,7 +5,7 @@
 
 static int32_t reach_host_detect_game_mode(const reach_host *host)
 {
-    if (host != nullptr && host->window_manager.ops.game_mode_active != nullptr)
+    if (host != nullptr && REACH_PORT_PRESENT(host->window_manager))
     {
         return host->window_manager.ops.game_mode_active(host->window_manager.manager);
     }
@@ -30,7 +30,7 @@ static void reach_host_close_transient_ui_for_game_mode(reach_host *host)
 
 static void reach_host_disable_bar_pointer_observations(reach_host *host)
 {
-    if (host == nullptr || host->input_source.ops.set_pointer_region == nullptr)
+    if (host == nullptr || !REACH_PORT_PRESENT(host->input_source))
     {
         return;
     }

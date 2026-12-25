@@ -99,7 +99,7 @@ void reach_host_sync_window_manipulation(reach_host *host)
     }
 
     reach_window_manipulation manipulation = {};
-    if (host->input_source.ops.get_window_manipulation != nullptr)
+    if (REACH_PORT_PRESENT(host->input_source))
     {
         (void)host->input_source.ops.get_window_manipulation(host->input_source.source,
                                                              &manipulation);
@@ -139,8 +139,7 @@ void reach_host_sync_window_manipulation(reach_host *host)
 
 void reach_host_sync_window_layout(reach_host *host)
 {
-    if (host == nullptr || host->monitors.list == nullptr || host->monitors.ops.count == nullptr ||
-        host->monitors.ops.get == nullptr)
+    if (host == nullptr || host->monitors.list == nullptr || !REACH_PORT_PRESENT(host->monitors))
     {
         return;
     }
@@ -200,7 +199,7 @@ void reach_host_refresh_window_world(reach_host *host)
     }
 
     reach_host_invalidate_bar_coverage(host);
-    if (host->window_manager.ops.refresh != nullptr)
+    if (REACH_PORT_PRESENT(host->window_manager))
     {
         (void)host->window_manager.ops.refresh(host->window_manager.manager);
     }
@@ -250,20 +249,19 @@ void reach_host_notify_display_changed(reach_host *host)
     notification.kind = REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED;
     reach_monitor_info primary_info = {};
     const int32_t has_primary = host->monitors.list != nullptr &&
-                                host->monitors.ops.primary != nullptr &&
+                                REACH_PORT_PRESENT(host->monitors) &&
                                 host->monitors.ops.primary(host->monitors.list, &primary_info);
     notification.display.dpi_scale =
         reach_host_monitor_dpi_scale(has_primary ? &primary_info : nullptr);
     notification.display.icon_size_px =
         reach_host_icon_size_px_for_scale(notification.display.dpi_scale);
     notification.display.desktop_window =
-        host->wallpaper_surface.ops.desktop_window != nullptr
+        REACH_PORT_PRESENT(host->wallpaper_surface)
             ? host->wallpaper_surface.ops.desktop_window(host->wallpaper_surface.surface)
             : 0;
     (void)reach_host_primary_monitor_bounds(host, &notification.display.primary_bounds);
 
-    if (host->monitors.list != nullptr && host->monitors.ops.count != nullptr &&
-        host->monitors.ops.get != nullptr)
+    if (host->monitors.list != nullptr && REACH_PORT_PRESENT(host->monitors))
     {
         size_t count = host->monitors.ops.count(host->monitors.list);
         for (size_t index = 0; index < count && index < REACH_DISPLAY_MAX_MONITORS; ++index)
@@ -364,7 +362,7 @@ static int32_t reach_host_foreground_fell_back(const reach_host *host)
 
 static void reach_host_focus_desktop(reach_host *host)
 {
-    const uintptr_t desktop = host->desktop_host.ops.shell_window != nullptr
+    const uintptr_t desktop = REACH_PORT_PRESENT(host->desktop_host)
                                   ? host->desktop_host.ops.shell_window(host->desktop_host.host)
                                   : 0;
     reach_window_tracking_note_current_foreground(host->window_tracking, 0);
@@ -378,7 +376,7 @@ static void reach_host_focus_desktop(reach_host *host)
 
 void reach_host_apply_foreground_change(reach_host *host)
 {
-    if (host == nullptr || host->foreground_watcher.ops.foreground == nullptr)
+    if (host == nullptr || !REACH_PORT_PRESENT(host->foreground_watcher))
     {
         return;
     }

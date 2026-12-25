@@ -5,7 +5,7 @@
 static void reach_host_release_render_icon_from_surface(reach_surface_runtime *surface,
                                                         uint64_t icon_id)
 {
-    if (surface == nullptr || icon_id == 0 || surface->renderer.ops.release_icon == nullptr)
+    if (surface == nullptr || icon_id == 0 || !REACH_PORT_PRESENT(surface->renderer))
     {
         return;
     }

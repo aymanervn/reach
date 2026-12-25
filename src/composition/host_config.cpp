@@ -225,7 +225,7 @@ void reach_host_apply_ui_font(reach_host *host, int32_t bundled_font)
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_surface_runtime *surface = host->feature_runtimes[index].surface;
-        if (surface == nullptr || surface->renderer.ops.set_ui_font == nullptr)
+        if (surface == nullptr || !REACH_PORT_PRESENT(surface->renderer))
         {
             continue;
         }
@@ -331,7 +331,7 @@ void reach_host_apply_display_config(reach_host *host, const reach_config_snapsh
                                               snapshot->night_light ? snapshot->night_light_kelvin
                                                                     : REACH_NIGHT_LIGHT_OFF);
 
-    if (host->system_controls.set_theme_modes == nullptr)
+    if (!REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))
     {
         return;
     }

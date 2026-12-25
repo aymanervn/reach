@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <thread>
 #include <vector>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -220,7 +221,7 @@ static void test_progressive_latest_only_publication()
     fake.blocked_cover_generation = 1;
     fake_set_state(&fake, 1, "First", 1);
 
-    reach_media_controls_port port = {};
+    reach_media_controls_port port = reach_test_stub_media_controls_port();
     port.userdata = &fake;
     port.get_state = fake_get_state;
     port.get_cover = fake_get_cover;

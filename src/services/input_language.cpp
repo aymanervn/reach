@@ -1,10 +1,13 @@
 #include "reach/services/input_language.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <new>
 
 struct reach_input_language_service
 {
     reach_input_language_port source;
+    int32_t has_source;
     reach_input_language_snapshot snapshot;
 };
 
@@ -24,6 +27,7 @@ reach_result reach_input_language_service_create(reach_input_language_port sourc
     }
 
     service->source = source;
+    service->has_source = REACH_PORT_PRESENT(service->source);
     *out_service = service;
     return REACH_OK;
 }
@@ -31,7 +35,7 @@ reach_result reach_input_language_service_create(reach_input_language_port sourc
 void reach_input_language_service_destroy(reach_input_language_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->source.ops.destroy != nullptr)
+    if (service != nullptr && service->has_source)
     {
         service->source.ops.destroy(service->source.language);
     }
@@ -44,7 +48,7 @@ reach_input_language_service_start_watching(reach_input_language_service *servic
                                             void *user)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->source.ops.start_watching == nullptr)
+    if (service == nullptr || !service->has_source)
     {
         return REACH_ERROR;
     }
@@ -54,7 +58,7 @@ reach_input_language_service_start_watching(reach_input_language_service *servic
 void reach_input_language_service_stop_watching(reach_input_language_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->source.ops.stop_watching != nullptr)
+    if (service != nullptr && service->has_source)
     {
         service->source.ops.stop_watching(service->source.language);
     }
@@ -64,7 +68,7 @@ int32_t reach_input_language_service_refresh(reach_input_language_service *servi
                                              reach_window_id foreground_window)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->source.ops.get_state == nullptr)
+    if (service == nullptr || !service->has_source)
     {
         return 0;
     }
@@ -95,7 +99,7 @@ reach_result reach_input_language_service_cycle_next(reach_input_language_servic
                                                      reach_window_id foreground_window)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->source.ops.cycle_next == nullptr)
+    if (service == nullptr || !service->has_source)
     {
         return REACH_OK;
     }

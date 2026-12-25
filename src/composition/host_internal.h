@@ -2,6 +2,7 @@
 #define REACH_HOST_INTERNAL_H
 
 #include "reach/composition/host.h"
+#include "reach/ports/port_contract.h"
 
 #include "reach/features/common/menu_commands.h"
 #include "reach/core/render_commands.h"
@@ -712,8 +713,8 @@ static inline int32_t reach_host_primary_monitor_bounds(const reach_host *host,
 
     *out_bounds = {};
 
-    if (host->monitors.list == nullptr || host->monitors.ops.primary == nullptr ||
-        host->monitors.ops.count == nullptr || host->monitors.ops.count(host->monitors.list) == 0)
+    if (host->monitors.list == nullptr || !REACH_PORT_PRESENT(host->monitors) ||
+        host->monitors.ops.count(host->monitors.list) == 0)
     {
         return 0;
     }

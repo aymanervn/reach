@@ -3,6 +3,7 @@
 #include "reach/services/wallpaper.h"
 
 #include <stdio.h>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -141,7 +142,7 @@ static reach_wallpaper_service_port service_port_for(fake_wallpaper_ports *fake,
                                                      reach_wallpaper_service *service)
 {
     service->fake = fake;
-    reach_wallpaper_service_port port = {};
+    reach_wallpaper_service_port port = reach_test_stub_wallpaper_service_port();
     port.service = service;
     port.ops.set_wallpaper = fake_service_set_wallpaper;
     port.ops.current_wallpaper = fake_service_current_wallpaper;
@@ -152,7 +153,7 @@ static reach_wallpaper_surface_port surface_port_for(fake_wallpaper_ports *fake,
                                                      reach_wallpaper_surface *surface)
 {
     surface->fake = fake;
-    reach_wallpaper_surface_port port = {};
+    reach_wallpaper_surface_port port = reach_test_stub_wallpaper_surface_port();
     port.surface = surface;
     port.ops.set_wallpaper = fake_surface_set_wallpaper;
     port.ops.set_monitor_wallpaper = fake_surface_set_monitor_wallpaper;

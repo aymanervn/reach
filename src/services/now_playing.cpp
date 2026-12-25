@@ -1,4 +1,5 @@
 #include "reach/services/now_playing.h"
+#include "reach/ports/port_contract.h"
 #include "reach/support/motion.h"
 
 #include <algorithm>
@@ -24,6 +25,7 @@ typedef std::chrono::steady_clock reach_now_playing_clock;
 struct reach_now_playing_service
 {
     reach_media_controls_port media_controls = {};
+    int32_t has_media_controls = 0;
     void (*notify)(void *user) = nullptr;
     void *notify_user = nullptr;
 
@@ -146,8 +148,7 @@ reach_now_playing_candidate(const reach_media_controls_state *state)
 static void reach_now_playing_release_port_cover(reach_now_playing_service *service,
                                                  uint64_t cover_image_id)
 {
-    if (service != nullptr && cover_image_id != 0 &&
-        service->media_controls.release_cover != nullptr)
+    if (service != nullptr && cover_image_id != 0 && service->has_media_controls)
     {
         service->media_controls.release_cover(service->media_controls.userdata, cover_image_id);
     }
@@ -217,20 +218,18 @@ static int32_t reach_now_playing_adopt_core_locked(reach_now_playing_service *se
 static reach_result reach_now_playing_execute(reach_now_playing_service *service,
                                               reach_now_playing_action action)
 {
+    if (!service->has_media_controls)
+    {
+        return REACH_ERROR;
+    }
     switch (action)
     {
     case REACH_NOW_PLAYING_ACTION_PREVIOUS:
-        return service->media_controls.previous_track != nullptr
-                   ? service->media_controls.previous_track(service->media_controls.userdata)
-                   : REACH_ERROR;
+        return service->media_controls.previous_track(service->media_controls.userdata);
     case REACH_NOW_PLAYING_ACTION_PLAY_PAUSE:
-        return service->media_controls.play_pause != nullptr
-                   ? service->media_controls.play_pause(service->media_controls.userdata)
-                   : REACH_ERROR;
+        return service->media_controls.play_pause(service->media_controls.userdata);
     case REACH_NOW_PLAYING_ACTION_NEXT:
-        return service->media_controls.next_track != nullptr
-                   ? service->media_controls.next_track(service->media_controls.userdata)
-                   : REACH_ERROR;
+        return service->media_controls.next_track(service->media_controls.userdata);
     default:
         return REACH_INVALID_ARGUMENT;
     }
@@ -378,11 +377,11 @@ static void reach_now_playing_cover_worker_main(reach_now_playing_service *servi
         }
 
         reach_media_cover cover = {};
-        reach_result result = service->media_controls.get_cover != nullptr
+        reach_result result = service->has_media_controls
                                   ? service->media_controls.get_cover(
                                         service->media_controls.userdata, media_generation, &cover)
                                   : REACH_ERROR;
-        if (service->media_controls.get_cover == nullptr)
+        if (!service->has_media_controls)
         {
             cover.media_generation = media_generation;
             cover.current = 1;
@@ -480,7 +479,7 @@ static void reach_now_playing_worker_main(reach_now_playing_service *service)
         {
             reach_media_controls_state state = {};
             reach_result result =
-                service->media_controls.get_state != nullptr
+                service->has_media_controls
                     ? service->media_controls.get_state(service->media_controls.userdata, &state)
                     : REACH_ERROR;
             reach_now_playing_apply_fetch(service, &state, result);
@@ -517,6 +516,7 @@ reach_result reach_now_playing_service_create(reach_media_controls_port media_co
         return REACH_ERROR;
     }
     service->media_controls = media_controls;
+    service->has_media_controls = REACH_FLAT_PORT_PRESENT(service->media_controls, get_state);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
@@ -577,7 +577,7 @@ reach_result reach_now_playing_service_start(reach_now_playing_service *service)
         service->stop_requested = 0;
         return REACH_ERROR;
     }
-    if (!service->watching && service->media_controls.start_watching != nullptr)
+    if (!service->watching && service->has_media_controls)
     {
         reach_result result = service->media_controls.start_watching(
             service->media_controls.userdata, reach_now_playing_on_media_changed_any_thread,
@@ -599,7 +599,7 @@ void reach_now_playing_service_stop(reach_now_playing_service *service)
     {
         return;
     }
-    if (service->watching && service->media_controls.stop_watching != nullptr)
+    if (service->watching && service->has_media_controls)
     {
         service->media_controls.stop_watching(service->media_controls.userdata);
     }

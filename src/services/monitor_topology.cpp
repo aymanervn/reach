@@ -1,5 +1,6 @@
 #include "reach/services/monitor_topology.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/services/monitor_refresh_retry.h"
 #include "reach/support/motion.h"
 
@@ -94,8 +95,7 @@ static int32_t reach_monitor_topology_info_equal(const reach_monitor_info &left,
 reach_monitor_topology_result reach_monitor_topology_refresh(reach_monitor_port *port)
 {
     REACH_ASSERT_UI_THREAD();
-    if (port == nullptr || port->list == nullptr || port->ops.refresh == nullptr ||
-        port->ops.count == nullptr || port->ops.get == nullptr)
+    if (port == nullptr || port->list == nullptr || !REACH_PORT_PTR_PRESENT(port))
     {
         return REACH_MONITOR_TOPOLOGY_FAILED;
     }

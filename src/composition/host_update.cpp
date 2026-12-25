@@ -95,7 +95,7 @@ static int32_t reach_host_presentation_ready(reach_feature_runtime *runtime)
 {
     if (runtime->surface == nullptr ||
         runtime->definition->capsule_ops->surface_geometry == nullptr ||
-        runtime->surface->renderer.ops.presentation_complete == nullptr)
+        !REACH_PORT_PRESENT(runtime->surface->renderer))
         return 1;
     reach_feature_surface_geometry geometry = {};
     runtime->definition->capsule_ops->surface_geometry(runtime->capsule, &geometry);
@@ -113,7 +113,7 @@ static int32_t reach_host_presentation_ready(reach_feature_runtime *runtime)
         return 1;
     if (result != REACH_OK)
     {
-        if (renderer->ops.suspend != nullptr)
+        if (REACH_PORT_PTR_PRESENT(renderer))
             renderer->ops.suspend(renderer->backend);
         return 1;
     }
@@ -243,7 +243,7 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
         reach_host_apply_feature_tick_result(host, desc, &tick);
     }
 
-    if (host->monitors.ops.primary != nullptr)
+    if (REACH_PORT_PRESENT(host->monitors))
     {
         reach_monitor_info monitor = {};
         if (host->monitors.ops.primary(host->monitors.list, &monitor))
@@ -295,7 +295,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     reach_host_apply_pending_workspace_change(host);
 
     int32_t window_manager_dirty =
-        host->window_manager.ops.needs_refresh != nullptr &&
+        REACH_PORT_PRESENT(host->window_manager) &&
         host->window_manager.ops.needs_refresh(host->window_manager.manager);
     if (window_manager_dirty)
     {
@@ -339,8 +339,8 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
         reach_host_invalidate_surface_content(host, REACH_SURFACE_REDRAW_CLOCK);
     }
 
-    if (host->monitors.list != nullptr && host->monitors.ops.count != nullptr &&
-        host->monitors.ops.primary != nullptr && host->monitors.ops.count(host->monitors.list) > 0)
+    if (host->monitors.list != nullptr && REACH_PORT_PRESENT(host->monitors) &&
+        host->monitors.ops.count(host->monitors.list) > 0)
     {
         reach_monitor_info monitor = {};
         if (!host->monitors.ops.primary(host->monitors.list, &monitor))
@@ -368,7 +368,7 @@ int32_t reach_host_frame_rate_hz(const reach_host *host)
     reach_system_status_read_system(host->system_status, &power);
     reach_monitor_info primary = {};
     const int32_t has_primary = host->monitors.list != nullptr &&
-                                host->monitors.ops.primary != nullptr &&
+                                REACH_PORT_PRESENT(host->monitors) &&
                                 host->monitors.ops.primary(host->monitors.list, &primary);
     return reach_frame_rate_resolve(host->high_refresh_rate,
                                     has_primary ? primary.refresh_rate_hz : 0,
@@ -416,8 +416,7 @@ int32_t reach_host_needs_frame(const reach_host *host)
     }
 
     int32_t window_manager_needs_refresh =
-        host->window_manager.manager != nullptr &&
-        host->window_manager.ops.needs_refresh != nullptr &&
+        host->window_manager.manager != nullptr && REACH_PORT_PRESENT(host->window_manager) &&
         host->window_manager.ops.needs_refresh(host->window_manager.manager);
 
     if (host->dirty.update_requested || window_manager_needs_refresh)

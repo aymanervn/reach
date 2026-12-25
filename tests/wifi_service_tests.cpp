@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <mutex>
+#include "test_port_stubs.h"
 
 struct fake_wifi_port
 {
@@ -57,7 +58,7 @@ static void fake_notify(void *user)
 int main()
 {
     fake_wifi_port fake;
-    reach_wifi_port port = {};
+    reach_wifi_port port = reach_test_stub_wifi_port();
     port.userdata = &fake;
     port.get_radio_state = fake_get_radio_state;
     port.read_networks = fake_read_networks;

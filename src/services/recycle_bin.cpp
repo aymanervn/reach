@@ -1,5 +1,7 @@
 #include "reach/services/recycle_bin.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <condition_variable>
 #include <mutex>
 #include <new>
@@ -8,6 +10,7 @@
 struct reach_recycle_bin
 {
     reach_recycle_bin_port port;
+    int32_t has_port = 0;
     void (*notify)(void *user);
     void *notify_user;
 
@@ -46,7 +49,7 @@ static void reach_recycle_bin_main(reach_recycle_bin *service)
         }
 
         reach_recycle_bin_sample sample = {};
-        if (service->port.ops.sample == nullptr ||
+        if (!service->has_port ||
             service->port.ops.sample(service->port.source, &sample) != REACH_OK)
         {
             continue;
@@ -87,6 +90,7 @@ reach_result reach_recycle_bin_create(reach_recycle_bin_port port,
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_PORT_PRESENT(service->port);
     service->notify = notify_on_worker;
     service->notify_user = notify_user;
     *out_service = service;
@@ -95,7 +99,7 @@ reach_result reach_recycle_bin_create(reach_recycle_bin_port port,
 
 static void reach_recycle_bin_stop_watch(reach_recycle_bin *service)
 {
-    if (service->watching && service->port.ops.stop_watch != nullptr)
+    if (service->watching && service->has_port)
     {
         service->port.ops.stop_watch(service->port.source);
     }
@@ -132,7 +136,7 @@ void reach_recycle_bin_destroy(reach_recycle_bin *service)
         return;
     }
     reach_recycle_bin_stop(service);
-    if (service->port.ops.destroy != nullptr)
+    if (service->has_port)
     {
         service->port.ops.destroy(service->port.source);
     }
@@ -165,7 +169,7 @@ void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
             return;
         }
     }
-    service->watching = service->port.ops.start_watch != nullptr &&
+    service->watching = service->has_port &&
                         service->port.ops.start_watch(
                             service->port.source, reach_recycle_bin_changed, service) == REACH_OK;
     reach_recycle_bin_changed(service);
@@ -190,7 +194,7 @@ void reach_recycle_bin_snapshot_take(reach_recycle_bin *service,
 reach_result reach_recycle_bin_request_empty(reach_recycle_bin *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->port.ops.request_empty != nullptr
+    return service != nullptr && service->has_port
                ? service->port.ops.request_empty(service->port.source)
                : REACH_NOT_IMPLEMENTED;
 }

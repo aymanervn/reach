@@ -1,4 +1,5 @@
 #include "reach/services/system_status.h"
+#include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
 #include <condition_variable>
@@ -53,7 +54,9 @@ typedef struct reach_system_status_audio_writes
 struct reach_system_status
 {
     reach_audio_volume_port audio_volume;
+    int32_t has_audio_volume = 0;
     reach_system_controls_port system_controls;
+    int32_t has_system_controls = 0;
 
     void (*notify)(void *user);
     void *notify_user;
@@ -96,51 +99,49 @@ static void reach_system_status_apply_audio_writes(reach_system_status *service,
                                                    const reach_system_status_audio_writes *writes)
 {
     const reach_audio_volume_port *port = &service->audio_volume;
+    if (!service->has_audio_volume)
+    {
+        return;
+    }
     if (writes->main_valid)
     {
         int32_t muted = writes->main_caller_muted;
-        if (port->get_state != nullptr)
+        reach_audio_volume_state state = {};
+        if (port->get_state(port->userdata, &state) == REACH_OK)
         {
-            reach_audio_volume_state state = {};
-            if (port->get_state(port->userdata, &state) == REACH_OK)
-            {
-                muted = state.muted ? 1 : 0;
-            }
+            muted = state.muted ? 1 : 0;
         }
-        if (muted && port->set_muted != nullptr)
+        if (muted)
         {
             (void)port->set_muted(port->userdata, 0);
         }
-        if (port->set_level != nullptr)
-        {
-            (void)port->set_level(port->userdata, writes->main_level);
-        }
+        (void)port->set_level(port->userdata, writes->main_level);
     }
-    if (writes->main_mute_valid && port->set_muted != nullptr)
+    if (writes->main_mute_valid)
     {
         (void)port->set_muted(port->userdata, writes->main_muted);
     }
-    if (writes->input_valid && port->set_input_level != nullptr)
+    if (writes->input_valid)
     {
         (void)port->set_input_level(port->userdata, writes->input_level);
     }
-    if (writes->input_mute_valid && port->set_input_muted != nullptr)
+    if (writes->input_mute_valid)
     {
         (void)port->set_input_muted(port->userdata, writes->input_muted);
     }
-    if (writes->default_output_valid && port->set_default_output_device != nullptr)
+    if (writes->default_output_valid)
     {
         (void)port->set_default_output_device(port->userdata, writes->default_output_device_id);
     }
     for (size_t index = 0; index < writes->session_count; ++index)
     {
-        if (writes->sessions[index].level_valid && port->set_session_level != nullptr)
+        if (writes->sessions[index].level_valid)
         {
             (void)port->set_session_level(port->userdata,
                                           writes->sessions[index].session_instance_id,
                                           writes->sessions[index].level);
         }
-        if (writes->sessions[index].mute_valid && port->set_session_muted != nullptr)
+        if (writes->sessions[index].mute_valid)
         {
             (void)port->set_session_muted(port->userdata,
                                           writes->sessions[index].session_instance_id,
@@ -154,7 +155,7 @@ static int32_t reach_system_status_apply_volume_keys(reach_system_status *servic
 {
     const reach_audio_volume_port *port = &service->audio_volume;
     reach_audio_volume_state state = {};
-    if (port->get_state == nullptr || port->get_state(port->userdata, &state) != REACH_OK)
+    if (!service->has_audio_volume || port->get_state(port->userdata, &state) != REACH_OK)
     {
         return 0;
     }
@@ -223,36 +224,35 @@ static void reach_system_status_audio_thread_main(reach_system_status *service)
 
         reach_system_status_audio_snapshot snapshot = {};
 
-        if (service->audio_volume.get_state != nullptr &&
-            service->audio_volume.get_state(service->audio_volume.userdata, &snapshot.state) ==
+        if (service->has_audio_volume)
+        {
+            if (service->audio_volume.get_state(service->audio_volume.userdata, &snapshot.state) ==
                 REACH_OK)
-        {
-            snapshot.state.level = reach_clamp01(snapshot.state.level);
-            snapshot.state.muted = snapshot.state.muted ? 1 : 0;
-            snapshot.state_valid = 1;
-        }
+            {
+                snapshot.state.level = reach_clamp01(snapshot.state.level);
+                snapshot.state.muted = snapshot.state.muted ? 1 : 0;
+                snapshot.state_valid = 1;
+            }
 
-        if (service->audio_volume.get_input_state != nullptr &&
-            service->audio_volume.get_input_state(service->audio_volume.userdata,
-                                                  &snapshot.input) == REACH_OK)
-        {
-            snapshot.input.level = reach_clamp01(snapshot.input.level);
-            snapshot.input.muted = snapshot.input.muted ? 1 : 0;
-            snapshot.input_valid = 1;
-        }
+            if (service->audio_volume.get_input_state(service->audio_volume.userdata,
+                                                      &snapshot.input) == REACH_OK)
+            {
+                snapshot.input.level = reach_clamp01(snapshot.input.level);
+                snapshot.input.muted = snapshot.input.muted ? 1 : 0;
+                snapshot.input_valid = 1;
+            }
 
-        if (service->audio_volume.list_sessions != nullptr &&
-            service->audio_volume.list_sessions(service->audio_volume.userdata,
-                                                &snapshot.sessions) == REACH_OK)
-        {
-            snapshot.sessions_valid = 1;
-        }
+            if (service->audio_volume.list_sessions(service->audio_volume.userdata,
+                                                    &snapshot.sessions) == REACH_OK)
+            {
+                snapshot.sessions_valid = 1;
+            }
 
-        if (service->audio_volume.list_output_devices != nullptr &&
-            service->audio_volume.list_output_devices(service->audio_volume.userdata,
-                                                      &snapshot.output_devices) == REACH_OK)
-        {
-            snapshot.output_devices_valid = 1;
+            if (service->audio_volume.list_output_devices(service->audio_volume.userdata,
+                                                          &snapshot.output_devices) == REACH_OK)
+            {
+                snapshot.output_devices_valid = 1;
+            }
         }
 
         {
@@ -301,50 +301,49 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
 
         snapshot.change_flags |= change_flags;
 
-        if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_NETWORK) != 0 &&
-            service->system_controls.get_network_state != nullptr)
+        if (service->has_system_controls)
         {
-            reach_network_state network = {};
-            if (service->system_controls.get_network_state(service->system_controls.userdata,
-                                                           &network) == REACH_OK)
+            if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_NETWORK) != 0)
             {
-                snapshot.network = network;
-                snapshot.network_valid = 1;
+                reach_network_state network = {};
+                if (service->system_controls.get_network_state(service->system_controls.userdata,
+                                                               &network) == REACH_OK)
+                {
+                    snapshot.network = network;
+                    snapshot.network_valid = 1;
+                }
             }
-        }
 
-        if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_BLUETOOTH) != 0 &&
-            service->system_controls.get_bluetooth_state != nullptr)
-        {
-            reach_bluetooth_state bluetooth = {};
-            if (service->system_controls.get_bluetooth_state(service->system_controls.userdata,
-                                                             &bluetooth) == REACH_OK)
+            if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_BLUETOOTH) != 0)
             {
-                snapshot.bluetooth = bluetooth;
-                snapshot.bluetooth_valid = 1;
+                reach_bluetooth_state bluetooth = {};
+                if (service->system_controls.get_bluetooth_state(service->system_controls.userdata,
+                                                                 &bluetooth) == REACH_OK)
+                {
+                    snapshot.bluetooth = bluetooth;
+                    snapshot.bluetooth_valid = 1;
+                }
             }
-        }
 
-        if (brightness_target_valid)
-        {
-            if (service->system_controls.set_brightness_level != nullptr &&
-                service->system_controls.set_brightness_level(service->system_controls.userdata,
-                                                              brightness_target) == REACH_OK)
+            if (brightness_target_valid)
             {
-                snapshot.brightness.available = 1;
-                snapshot.brightness.level = brightness_target;
-                snapshot.brightness_valid = 1;
+                if (service->system_controls.set_brightness_level(service->system_controls.userdata,
+                                                                  brightness_target) == REACH_OK)
+                {
+                    snapshot.brightness.available = 1;
+                    snapshot.brightness.level = brightness_target;
+                    snapshot.brightness_valid = 1;
+                }
             }
-        }
-        else if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS) != 0 &&
-                 service->system_controls.get_brightness_state != nullptr)
-        {
-            reach_brightness_state brightness = {};
-            if (service->system_controls.get_brightness_state(service->system_controls.userdata,
-                                                              &brightness) == REACH_OK)
+            else if ((change_flags & REACH_SYSTEM_CONTROLS_CHANGE_BRIGHTNESS) != 0)
             {
-                snapshot.brightness = brightness;
-                snapshot.brightness_valid = 1;
+                reach_brightness_state brightness = {};
+                if (service->system_controls.get_brightness_state(service->system_controls.userdata,
+                                                                  &brightness) == REACH_OK)
+                {
+                    snapshot.brightness = brightness;
+                    snapshot.brightness_valid = 1;
+                }
             }
         }
 
@@ -374,7 +373,7 @@ static void reach_system_status_system_thread_main(reach_system_status *service)
 static void reach_system_status_refresh_power(reach_system_status *service, int32_t publish)
 {
     reach_power_state power = {};
-    int32_t valid = service->system_controls.get_power_state != nullptr &&
+    int32_t valid = service->has_system_controls &&
                     service->system_controls.get_power_state(service->system_controls.userdata,
                                                              &power) == REACH_OK;
     {
@@ -412,7 +411,10 @@ reach_result reach_system_status_create(reach_audio_volume_port audio_volume,
         return REACH_ERROR;
     }
     service->audio_volume = audio_volume;
+    service->has_audio_volume = REACH_FLAT_PORT_PRESENT(service->audio_volume, get_state);
     service->system_controls = system_controls;
+    service->has_system_controls =
+        REACH_FLAT_PORT_PRESENT(service->system_controls, get_network_state);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     reach_system_status_refresh_power(service, 0);
@@ -675,7 +677,7 @@ reach_result reach_system_status_set_main_volume(reach_system_status *service, f
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (service->audio_volume.set_level == nullptr && service->audio_volume.set_muted == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -695,11 +697,11 @@ reach_result reach_system_status_set_main_volume(reach_system_status *service, f
     }
     service->audio.cv.notify_one();
 
-    if (in_out_muted != nullptr && service->audio_volume.set_muted != nullptr)
+    if (in_out_muted != nullptr)
     {
         *in_out_muted = 0;
     }
-    return service->audio_volume.set_level != nullptr ? REACH_OK : REACH_NOT_IMPLEMENTED;
+    return REACH_OK;
 }
 
 static reach_result reach_system_status_press_volume_key(reach_system_status *service, float step,
@@ -729,9 +731,8 @@ reach_result reach_system_status_step_main_volume(reach_system_status *service, 
     {
         return REACH_INVALID_ARGUMENT;
     }
-    return service->audio_volume.set_level != nullptr
-               ? reach_system_status_press_volume_key(service, step, 0)
-               : REACH_NOT_IMPLEMENTED;
+    return service->has_audio_volume ? reach_system_status_press_volume_key(service, step, 0)
+                                     : REACH_NOT_IMPLEMENTED;
 }
 
 reach_result reach_system_status_toggle_main_muted(reach_system_status *service)
@@ -741,9 +742,8 @@ reach_result reach_system_status_toggle_main_muted(reach_system_status *service)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    return service->audio_volume.set_muted != nullptr
-               ? reach_system_status_press_volume_key(service, 0.0f, 1)
-               : REACH_NOT_IMPLEMENTED;
+    return service->has_audio_volume ? reach_system_status_press_volume_key(service, 0.0f, 1)
+                                     : REACH_NOT_IMPLEMENTED;
 }
 
 int32_t reach_system_status_take_key_volume(reach_system_status *service,
@@ -773,7 +773,7 @@ reach_result reach_system_status_set_session_volume(reach_system_status *service
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_session_level == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -820,7 +820,7 @@ reach_result reach_system_status_set_main_muted(reach_system_status *service, in
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_muted == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -849,7 +849,7 @@ reach_result reach_system_status_set_session_muted(reach_system_status *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_session_muted == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -897,7 +897,7 @@ reach_result reach_system_status_set_input_volume(reach_system_status *service, 
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_input_level == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -924,7 +924,7 @@ reach_result reach_system_status_set_input_muted(reach_system_status *service, i
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_input_muted == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -952,7 +952,7 @@ reach_result reach_system_status_set_default_output_device(reach_system_status *
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->audio_volume.set_default_output_device == nullptr)
+    if (!service->has_audio_volume)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -984,7 +984,7 @@ reach_result reach_system_status_observed_brightness_any_thread(const reach_syst
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->system_controls.get_observed_brightness_any_thread == nullptr)
+    if (!service->has_system_controls)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -999,7 +999,7 @@ reach_result reach_system_status_set_brightness(reach_system_status *service, fl
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->system_controls.set_brightness_level == nullptr)
+    if (!service->has_system_controls)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -1034,7 +1034,7 @@ reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t 
 
     enabled = enabled ? 1 : 0;
 
-    if (service->system_controls.request_bluetooth_enabled != nullptr)
+    if (service->has_system_controls)
     {
         return service->system_controls.request_bluetooth_enabled(service->system_controls.userdata,
                                                                   enabled) == REACH_OK
@@ -1053,7 +1053,7 @@ reach_result reach_system_status_set_battery_saver_enabled(reach_system_status *
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->system_controls.set_battery_saver_enabled == nullptr)
+    if (!service->has_system_controls)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -1073,7 +1073,7 @@ reach_result reach_system_status_open_project_menu(reach_system_status *service)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->system_controls.open_project_menu == nullptr)
+    if (!service->has_system_controls)
     {
         return REACH_NOT_IMPLEMENTED;
     }

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <stdio.h>
 #include <thread>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -170,7 +171,7 @@ static reach_result fake_set_brightness(void *userdata, float level)
 
 static reach_system_controls_port readable_controls_port(void)
 {
-    reach_system_controls_port port = {};
+    reach_system_controls_port port = reach_test_stub_system_controls_port();
     port.get_network_state = fake_get_network;
     port.get_bluetooth_state = fake_get_bluetooth;
     port.get_power_state = fake_get_power;
@@ -213,7 +214,7 @@ static reach_system_status *make_service(reach_audio_volume_port audio_port,
 
 static reach_audio_volume_port full_audio_port(void)
 {
-    reach_audio_volume_port port = {};
+    reach_audio_volume_port port = reach_test_stub_audio_volume_port();
     port.get_state = fake_get_state;
     port.set_level = fake_set_level;
     port.set_muted = fake_set_muted;
@@ -255,7 +256,7 @@ static void test_set_main_volume_leaves_output_muted_when_unmute_fails(void)
 static void test_set_main_volume_keeps_caller_state_without_live_read(void)
 {
     reach_audio_volume_port port = full_audio_port();
-    port.get_state = nullptr;
+    port.get_state = reach_test_stub_audio_volume_get_state;
     reach_system_status *service = make_service(port, {});
     audio.state.muted = 0;
 
@@ -285,7 +286,7 @@ static void test_set_main_volume_clamps(void)
 
 static void test_bluetooth_prefers_the_asynchronous_request(void)
 {
-    reach_system_controls_port port = {};
+    reach_system_controls_port port = reach_test_stub_system_controls_port();
     port.request_bluetooth_enabled = fake_request_bluetooth;
     reach_system_status *service = make_service({}, port);
 
@@ -299,7 +300,7 @@ static void test_bluetooth_prefers_the_asynchronous_request(void)
 
 static void test_bluetooth_reports_a_rejected_request(void)
 {
-    reach_system_controls_port port = {};
+    reach_system_controls_port port = reach_test_stub_system_controls_port();
     port.request_bluetooth_enabled = fake_request_bluetooth;
     reach_system_status *service = make_service({}, port);
     controls.request_fails = 1;

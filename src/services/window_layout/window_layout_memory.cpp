@@ -3,6 +3,7 @@
 #include "../app_control_internal.h"
 
 #include "../saved_layout_config.h"
+#include "reach/ports/port_contract.h"
 #include "reach/support/motion.h"
 
 #include <cstring>
@@ -330,7 +331,7 @@ static void reach_window_layout_describe(const reach_window_layout *service,
                            out->app.app_user_model_id);
     (void)reach_copy_utf16(observation.icon_ref, REACH_APPLICATION_TEXT_CAPACITY, window->icon_ref);
     reach_application application = {};
-    if (service->resolver.ops.resolve != nullptr &&
+    if (REACH_PORT_PRESENT(service->resolver) &&
         service->resolver.ops.resolve(service->resolver.resolver, &observation, &application) ==
             REACH_OK)
     {

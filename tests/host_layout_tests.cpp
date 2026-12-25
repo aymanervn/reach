@@ -30,6 +30,7 @@
 #include <memory>
 #include <thread>
 #include "reach/core/motion_presets.h"
+#include "test_port_stubs.h"
 
 enum fake_window_call_kind
 {
@@ -385,6 +386,7 @@ static void attach_window(reach_host *host, reach_surface_id id, uint32_t window
                           reach_window_id window_id, reach_surface_plane plane, int32_t layer)
 {
     reach_surface_runtime *surface = host->feature_runtimes[id].surface;
+    surface->window = reach_test_stub_platform_window_port();
     surface->window.window = (reach_platform_window *)(uintptr_t)window_id;
     surface->window.ops.show = fake_show;
     surface->window.ops.hide = fake_hide;
@@ -423,6 +425,7 @@ static void init_host_registry(reach_host *host)
 static void initialize_host(reach_host *host)
 {
     init_host_registry(host);
+    host->surface_stack = reach_test_stub_surface_stack_port();
     host->surface_stack.ops.commit = fake_commit_surface_stack;
     attach_window(host, reach_host_find_surface<reach_top_bar>(host),
                   REACH_WINDOW_COMPOSITION_BACKED, 101, REACH_SURFACE_PLANE_SHELL, 130);
@@ -492,6 +495,7 @@ static void test_window_manipulation_relevance_survives_unavailable_pointer(void
 {
     reach_host *host = &manipulation_host;
     init_host_registry(host);
+    host->input_source = reach_test_stub_input_source_port();
     host->input_source.ops.get_window_manipulation = fake_get_window_manipulation;
     host->window_manipulation.manual = {501, 1};
     host->window_manipulation.manual_relevant = 1;
@@ -517,8 +521,10 @@ static void test_window_manipulation_tracks_pointer_monitor_membership(void)
 {
     reach_host *host = &monitor_entry_host;
     init_host_registry(host);
+    host->input_source = reach_test_stub_input_source_port();
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
     host->input_source.ops.get_window_manipulation = fake_get_window_manipulation;
+    host->monitors = reach_test_stub_monitor_port();
     host->monitors.list = reinterpret_cast<reach_monitor_list *>(&primary_monitor);
     host->monitors.ops.count = fake_monitor_count;
     host->monitors.ops.primary = fake_primary_monitor;
@@ -615,7 +621,7 @@ static void test_presentation_extent_covers_spring_overshoot(void)
 
 static void test_window_state_commits_terminal_subpixel_position(void)
 {
-    reach_platform_window_port window = {};
+    reach_platform_window_port window = reach_test_stub_platform_window_port();
     window.window = reinterpret_cast<reach_platform_window *>(1);
     window.ops.set_bounds = fake_set_bounds;
     reach_rect_f32 last_bounds = {};
@@ -780,6 +786,7 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
     init_host_registry(host);
     const auto context_menu_id = reach_host_find_surface<reach_window_preview>(host);
     host->feature_runtimes[context_menu_id].capsule = menu;
+    host->input_source = reach_test_stub_input_source_port();
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
     reach_host_bind_interfeature_routes(host);
 
@@ -933,7 +940,7 @@ static void test_foreground_reconciles_after_window_discovery(void)
     reach_host *host = &foreground_reconciliation_host;
     init_host_registry(host);
 
-    reach_window_manager_port window_manager = {};
+    reach_window_manager_port window_manager = reach_test_stub_window_manager_port();
     window_manager.ops.window_count = fake_foreground_window_count;
     window_manager.ops.window_at = fake_foreground_window_at;
     expect_true(reach_window_tracking_create(window_manager, &host->window_tracking) == REACH_OK,
@@ -941,6 +948,7 @@ static void test_foreground_reconciles_after_window_discovery(void)
 
     observed_foreground_window = 4242;
     foreground_window_available = 0;
+    host->foreground_watcher = reach_test_stub_foreground_watcher_port();
     host->foreground_watcher.ops.foreground = fake_current_foreground;
     reach_host_apply_foreground_change(host);
 
@@ -1161,8 +1169,10 @@ static void test_registered_surface_input_passthrough(void)
                                            reach_render_backend_port *renderer)
     {
         const auto id = (*static_cast<uintptr_t *>(user))++;
+        *window = reach_test_stub_platform_window_port();
         window->window = reinterpret_cast<reach_platform_window *>(id);
         window->ops.set_input_passthrough = fake_set_input_passthrough;
+        *renderer = reach_test_stub_render_backend_port();
         renderer->backend = reinterpret_cast<reach_render_backend *>(id);
         return REACH_OK;
     };
@@ -1214,6 +1224,7 @@ static void test_popup_surface_retains_presentation(void)
     host->layout_dpi_scale = 1.0f;
 
     reach_surface_runtime surface = {};
+    surface.renderer = reach_test_stub_render_backend_port();
     surface.renderer.backend = reinterpret_cast<reach_render_backend *>(1);
     surface.renderer.ops.begin_frame = fake_begin_frame;
     surface.renderer.ops.end_frame = fake_end_frame;
@@ -1261,8 +1272,10 @@ static void test_registered_surface_frame_uses_declared_anchor(void)
         reach_host_feature_capsule<reach_system_hud>(host, system_hud_id), &brightness);
 
     reach_feature_runtime *hud = &host->feature_runtimes[system_hud_id];
+    hud->surface->window = reach_test_stub_platform_window_port();
     hud->surface->window.window = reinterpret_cast<reach_platform_window *>(1);
     hud->surface->window.ops.set_bounds = fake_set_bounds;
+    hud->surface->renderer = reach_test_stub_render_backend_port();
     hud->surface->renderer.backend = reinterpret_cast<reach_render_backend *>(1);
     hud->surface->renderer.ops.begin_frame = fake_begin_frame;
     hud->surface->renderer.ops.end_frame = fake_end_frame;
@@ -1381,7 +1394,7 @@ static reach_result fake_hotspot_set_callback(reach_screen_hotspot *hotspot,
 static reach_result fake_hotspot_create(void *factory, reach_screen_hotspot_port *out_port)
 {
     (void)factory;
-    *out_port = {};
+    *out_port = reach_test_stub_screen_hotspot_port();
     out_port->hotspot =
         reinterpret_cast<reach_screen_hotspot *>(&bar_hotspot_tokens[bar_hotspot_created++]);
     out_port->ops.set_bounds = fake_hotspot_set_bounds;
@@ -1429,6 +1442,7 @@ static void bar_enter_setup_with_port(bar_enter_fixture *fixture, reach_window_m
     bar_hotspot_user = nullptr;
     init_host_registry(host);
     const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
+    host->screen_hotspots = reach_test_stub_screen_hotspot_factory_port();
     host->screen_hotspots.ops.create = fake_hotspot_create;
     expect_true(reach_host_create_registered_features(host) == REACH_OK,
                 "registered top bar is available for the dropped-enter scenario");
@@ -1438,6 +1452,7 @@ static void bar_enter_setup_with_port(bar_enter_fixture *fixture, reach_window_m
     expect_true(reach_host_start_edge_reveals(host) == REACH_OK,
                 "edge reveal callbacks are installed for the dropped-enter scenario");
     host->layout_dpi_scale = 1.0f;
+    host->input_source = reach_test_stub_input_source_port();
     host->input_source.ops.get_pointer_position = fake_get_pointer_position;
 
     observed_foreground_window = 126;
@@ -1463,7 +1478,7 @@ static void bar_enter_setup_with_port(bar_enter_fixture *fixture, reach_window_m
 
 static void bar_enter_setup(bar_enter_fixture *fixture)
 {
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_foreground_window_count;
     port.ops.window_at = fake_foreground_window_at;
     port.ops.outer_bounds = fake_trespassing_outer_bounds;
@@ -1556,9 +1571,11 @@ static void test_bar_visibility_request_reconciles_idle_top_bar(void)
     reach_host *host = fixture.host;
     reach_feature_runtime *top_bar =
         &host->feature_runtimes[reach_host_find_surface<reach_top_bar>(host)];
+    top_bar->surface->window = reach_test_stub_platform_window_port();
     top_bar->surface->window.window = reinterpret_cast<reach_platform_window *>(9);
     top_bar->surface->window.ops.set_bounds = fake_set_bounds;
     top_bar->surface->window.ops.native_id = fake_window_id;
+    top_bar->surface->renderer = reach_test_stub_render_backend_port();
     top_bar->surface->renderer.backend = reinterpret_cast<reach_render_backend *>(1);
     top_bar->surface->renderer.ops.begin_frame = fake_begin_frame;
     top_bar->surface->renderer.ops.end_frame = fake_end_frame;
@@ -1627,7 +1644,7 @@ static reach_result fake_record_stream_windows(reach_window_manager *manager,
 
 static void bar_push_setup(bar_enter_fixture *fixture)
 {
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_foreground_window_count;
     port.ops.window_at = fake_maximized_window_at;
     port.ops.outer_bounds = fake_trespassing_outer_bounds;
@@ -1834,6 +1851,7 @@ static void test_system_stats_change_repaints_without_relayout(void)
                 "registered top bar is available for the stats scenario");
     reach_host_init_layout(host);
     reach_feature_runtime *runtime = &host->feature_runtimes[top_bar_id];
+    runtime->surface->renderer = reach_test_stub_render_backend_port();
     runtime->surface->renderer.backend = reinterpret_cast<reach_render_backend *>(1);
     runtime->surface->renderer.ops.measure_text = fake_stats_measure_text;
     reach_top_bar *top_bar = reach_host_feature_capsule<reach_top_bar>(host, top_bar_id);
@@ -2022,6 +2040,7 @@ static void render_presented_surface(reach_host *host, reach_surface_id id,
     if (definition->surface.popup_chrome)
     {
         reach_surface_runtime surface = {};
+        surface.renderer = reach_test_stub_render_backend_port();
         surface.renderer.backend = reinterpret_cast<reach_render_backend *>(1);
         surface.renderer.ops.begin_frame = fake_begin_frame;
         surface.renderer.ops.end_frame = fake_end_frame;
@@ -2172,7 +2191,7 @@ static void test_shared_presentations_render_worst_case(void)
         reach_host_feature_capsule<reach_clipboard_feature>(host, clipboard_id);
     reach_system_hud *hud = reach_host_feature_capsule<reach_system_hud>(host, system_hud_id);
 
-    reach_window_manager_port switcher_port = {};
+    reach_window_manager_port switcher_port = reach_test_stub_window_manager_port();
     switcher_port.ops.window_count = fake_switcher_window_count;
     switcher_port.ops.window_at = fake_switcher_window_at;
     switcher_port.ops.frame_bounds = fake_preview_frame_bounds;
@@ -2336,7 +2355,7 @@ static void fake_tray_destroy(reach_tray_provider *provider)
 
 static reach_tray_provider_port fake_full_tray_port(void)
 {
-    reach_tray_provider_port port = {};
+    reach_tray_provider_port port = reach_test_stub_tray_provider_port();
     port.provider = reinterpret_cast<reach_tray_provider *>(1);
     port.ops.refresh = fake_tray_refresh;
     port.ops.needs_refresh = fake_tray_needs_refresh;
@@ -2600,7 +2619,7 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
         reach_application_identity_add_runtime_path(&pins[index].application.identity,
                                                     runtime_path);
     }
-    reach_window_manager_port dock_port = {};
+    reach_window_manager_port dock_port = reach_test_stub_window_manager_port();
     dock_port.ops.window_count = fake_dock_window_count;
     dock_port.ops.window_at = fake_dock_window_at;
     dock_port.ops.frame_bounds = fake_preview_frame_bounds;
@@ -3470,7 +3489,7 @@ static void test_open_with_renders_worst_case(void)
                 "registered features are available for Open With");
     reach_host_init_layout(host);
 
-    reach_file_handlers_port port = {};
+    reach_file_handlers_port port = reach_test_stub_file_handlers_port();
     port.ops.start_watching = fake_open_with_start;
     port.ops.stop_watching = fake_open_with_stop;
     port.ops.list_handlers = fake_open_with_list;
@@ -3574,7 +3593,7 @@ static void test_desktop_widgets_render_worst_case(void)
                     reach_host_create_registered_features(host) == REACH_OK,
                 "registered features are available for desktop widgets");
 
-    reach_clock_port clock_port = {};
+    reach_clock_port clock_port = reach_test_stub_clock_port();
     clock_port.source = reinterpret_cast<reach_clock_source *>(1);
     clock_port.ops.sample_local = fake_widgets_clock_sample;
     reach_clock *clock = nullptr;

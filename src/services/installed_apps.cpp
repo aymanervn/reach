@@ -1,5 +1,6 @@
 #include "reach/services/installed_apps.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
 #include <condition_variable>
@@ -13,7 +14,9 @@
 struct reach_installed_apps_service
 {
     reach_installed_apps_port port;
+    int32_t has_port = 0;
     reach_app_launcher_port launcher;
+    int32_t has_launcher = 0;
     void (*notify)(void *user);
     void *notify_user;
     std::thread thread;
@@ -48,7 +51,7 @@ static void reach_installed_apps_keep_manageable_packages(reach_installed_app_li
 
 static void reach_installed_apps_service_thread_main(reach_installed_apps_service *service)
 {
-    if (service->port.ops.thread_attach_on_worker != nullptr)
+    if (service->has_port)
     {
         service->port.ops.thread_attach_on_worker(service->port.apps);
     }
@@ -81,27 +84,24 @@ static void reach_installed_apps_service_thread_main(reach_installed_apps_servic
             reach_app_launch_request request = {};
             reach_copy_utf16(request.path, 260, entry.launch_path);
             reach_copy_utf16(request.app_user_model_id, 260, entry.app_user_model_id);
-            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES &&
-                        service->launcher.ops.launch != nullptr &&
+            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES && service->has_launcher &&
                         service->launcher.ops.launch(service->launcher.launcher, &request,
                                                      nullptr) == REACH_OK;
         }
         else if (command == REACH_INSTALLED_APPS_COMMAND_UNINSTALL)
         {
-            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES &&
-                        service->port.ops.uninstall != nullptr &&
+            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES && service->has_port &&
                         service->port.ops.uninstall(service->port.apps, &entry) == REACH_OK;
         }
         else if (command == REACH_INSTALLED_APPS_COMMAND_MANAGE)
         {
-            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES &&
-                        service->port.ops.manage != nullptr &&
+            succeeded = index < REACH_INSTALLED_APP_MAX_ENTRIES && service->has_port &&
                         service->port.ops.manage(service->port.apps, &entry) == REACH_OK;
         }
 
         std::unique_ptr<reach_installed_app_list> apps(new (std::nothrow)
                                                            reach_installed_app_list());
-        if (apps == nullptr || service->port.ops.enumerate == nullptr ||
+        if (apps == nullptr || !service->has_port ||
             service->port.ops.enumerate(service->port.apps, apps.get()) != REACH_OK)
         {
             succeeded = command == REACH_INSTALLED_APPS_COMMAND_REFRESH ? 0 : succeeded;
@@ -140,7 +140,7 @@ static void reach_installed_apps_service_thread_main(reach_installed_apps_servic
         }
     }
 
-    if (service->port.ops.thread_detach_on_worker != nullptr)
+    if (service->has_port)
     {
         service->port.ops.thread_detach_on_worker(service->port.apps);
     }
@@ -164,7 +164,9 @@ reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_PORT_PRESENT(service->port);
     service->launcher = launcher;
+    service->has_launcher = REACH_PORT_PRESENT(service->launcher);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     try

@@ -59,8 +59,7 @@ int32_t reach_host_game_mode_enabled(const reach_host *host)
 
 int32_t reach_host_get_pointer_position(reach_host *host, reach_point_i32 *out_pointer)
 {
-    return host != nullptr && out_pointer != nullptr &&
-           host->input_source.ops.get_pointer_position != nullptr &&
+    return host != nullptr && out_pointer != nullptr && REACH_PORT_PRESENT(host->input_source) &&
            host->input_source.ops.get_pointer_position(host->input_source.source, out_pointer) ==
                REACH_OK;
 }

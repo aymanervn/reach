@@ -8,7 +8,7 @@
 
 reach_result reach_host_launch_settings_app(reach_host *host, const uint16_t *extra_arguments)
 {
-    if (host == nullptr || host->settings_launcher.ops.resolve == nullptr)
+    if (host == nullptr || !REACH_PORT_PRESENT(host->settings_launcher))
     {
         return REACH_ERROR;
     }
@@ -119,7 +119,7 @@ reach_result reach_host_cycle_input_language(reach_host *host)
 
 static reach_result reach_host_launch_system_tool(reach_host *host, reach_system_tool tool)
 {
-    if (host->app_launcher.ops.resolve_system_tool == nullptr)
+    if (!REACH_PORT_PRESENT(host->app_launcher))
         return REACH_ERROR;
     reach_app_launch_request request = {};
     reach_result resolved =

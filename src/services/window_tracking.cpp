@@ -1,4 +1,5 @@
 #include "reach/services/window_tracking.h"
+#include "reach/ports/port_contract.h"
 #include "window_tracking_internal.h"
 
 #include "reach/support/util.h"
@@ -268,7 +269,7 @@ int32_t reach_window_tracking_any_trespassing(const reach_window_tracking *servi
                                               uintptr_t excluded_window)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->window_manager.ops.outer_bounds == nullptr)
+    if (service == nullptr || !REACH_PORT_PRESENT(service->window_manager))
     {
         return 0;
     }
@@ -322,7 +323,7 @@ int32_t reach_window_tracking_front_non_game_fullscreen(const reach_window_track
                                                         reach_rect_f32 monitor_bounds)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->window_manager.ops.outer_bounds == nullptr)
+    if (service == nullptr || !REACH_PORT_PRESENT(service->window_manager))
     {
         return 0;
     }
@@ -1023,7 +1024,7 @@ int32_t reach_window_tracking_window_is_foreground(const reach_window_tracking *
     {
         return 0;
     }
-    return service->window_manager.ops.is_foreground != nullptr
+    return REACH_PORT_PRESENT(service->window_manager)
                ? service->window_manager.ops.is_foreground(service->window_manager.manager, window)
                : service->current_foreground_window == window;
 }
@@ -1064,8 +1065,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
     {
         *out_report = {};
     }
-    if (service == nullptr || service->window_manager.ops.window_count == nullptr ||
-        service->window_manager.ops.window_at == nullptr)
+    if (service == nullptr || !REACH_PORT_PRESENT(service->window_manager))
     {
         return REACH_OK;
     }
@@ -1100,19 +1100,15 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         size_t out_index = service->open_window_count++;
         service->open_windows[out_index] = snapshot;
         reach_rect_f32 frame = {};
-        if (service->window_manager.ops.frame_bounds != nullptr)
+        if (service->window_manager.ops.frame_bounds(service->window_manager.manager, snapshot.id,
+                                                     &frame) != REACH_OK)
         {
-            if (service->window_manager.ops.frame_bounds(service->window_manager.manager,
-                                                         snapshot.id, &frame) != REACH_OK)
-            {
-                frame = {};
-            }
+            frame = {};
         }
         service->frame_sets[service->active_set][out_index] = frame;
     }
 
     int32_t connected =
-        service->window_manager.ops.window_control_ready == nullptr ||
         service->window_manager.ops.window_control_ready(service->window_manager.manager);
     if (connected)
     {

@@ -136,7 +136,7 @@ static void reach_host_sync_pointer_move_enabled(reach_platform_window_port *win
     {
         return;
     }
-    if (window->ops.set_pointer_move_enabled != nullptr &&
+    if (REACH_PORT_PTR_PRESENT(window) &&
         window->ops.set_pointer_move_enabled(window->window, desired) == REACH_OK)
     {
         *current = desired;
@@ -208,7 +208,7 @@ static void reach_host_apply_edge_reveal(reach_host *host, reach_host_edge_revea
 void reach_host_set_pointer_observation(reach_host *host, reach_surface_id id,
                                         const reach_rect_union *shape)
 {
-    if (host == nullptr || host->input_source.ops.set_pointer_region == nullptr)
+    if (host == nullptr || !REACH_PORT_PRESENT(host->input_source))
     {
         return;
     }
@@ -316,8 +316,7 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
         return REACH_OK;
     }
 
-    if (host->monitors.list == nullptr || host->monitors.ops.refresh == nullptr ||
-        host->monitors.ops.count == nullptr || host->monitors.ops.get == nullptr)
+    if (host->monitors.list == nullptr || !REACH_PORT_PRESENT(host->monitors))
     {
         return REACH_OK;
     }
@@ -411,12 +410,12 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
             bottom = monitor.bounds.bottom;
     }
 
-    if (host->desktop_host.ops.sync_monitors != nullptr && desktop_monitor_count > 0)
+    if (REACH_PORT_PRESENT(host->desktop_host) && desktop_monitor_count > 0)
     {
         (void)host->desktop_host.ops.sync_monitors(host->desktop_host.host, desktop_monitors,
                                                    desktop_monitor_count, primary_desktop_index);
     }
-    if (host->desktop_host.ops.request_sync != nullptr)
+    if (REACH_PORT_PRESENT(host->desktop_host))
     {
         host->desktop_host.ops.request_sync(host->desktop_host.host);
     }
@@ -426,7 +425,7 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
     wallpaper_bounds.y = (float)top;
     wallpaper_bounds.width = (float)(right - left);
     wallpaper_bounds.height = (float)(bottom - top);
-    if (host->wallpaper_surface.ops.set_bounds != nullptr)
+    if (REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         reach_result wallpaper_bounds_result =
             reach_wallpaper_set_bounds(host->wallpaper, wallpaper_bounds);

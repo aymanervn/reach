@@ -1,5 +1,7 @@
 #include "reach/services/idle_watch.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <string.h>
 
 #include <algorithm>
@@ -246,8 +248,7 @@ reach_result reach_idle_watch_start(reach_idle_watch *service)
     {
         return REACH_OK;
     }
-    if (service->power_session.ops.now_milliseconds == nullptr ||
-        service->power_session.ops.input_idle_milliseconds == nullptr)
+    if (!REACH_PORT_PRESENT(service->power_session))
     {
         return REACH_OK;
     }
@@ -265,11 +266,8 @@ reach_result reach_idle_watch_start(reach_idle_watch *service)
     {
         return REACH_ERROR;
     }
-    if (service->power_session.ops.start_watching_resume != nullptr)
-    {
-        (void)service->power_session.ops.start_watching_resume(
-            service->power_session.session, reach_idle_watch_resumed_on_worker, service);
-    }
+    (void)service->power_session.ops.start_watching_resume(
+        service->power_session.session, reach_idle_watch_resumed_on_worker, service);
     return REACH_OK;
 }
 
@@ -325,10 +323,7 @@ void reach_idle_watch_stop(reach_idle_watch *service)
     {
         return;
     }
-    if (service->power_session.ops.stop_watching_resume != nullptr)
-    {
-        service->power_session.ops.stop_watching_resume(service->power_session.session);
-    }
+    service->power_session.ops.stop_watching_resume(service->power_session.session);
     {
         std::unique_lock<std::mutex> lock(service->mutex);
         service->stop = 1;

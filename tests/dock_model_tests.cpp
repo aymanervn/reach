@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "reach/core/metrics.h"
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -77,7 +78,7 @@ static reach_result dock_test_outer_bounds_op(const reach_window_manager *manage
 
 static reach_window_tracking *make_dock_test_window_service(void)
 {
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = dock_test_window_count_op;
     port.ops.window_at = dock_test_window_at_op;
     port.ops.outer_bounds = dock_test_outer_bounds_op;

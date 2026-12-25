@@ -1,6 +1,7 @@
 #include "reach/services/app_control.h"
 #include "app_control_internal.h"
 #include "reach/core/limits.h"
+#include "reach/ports/port_contract.h"
 
 #include <condition_variable>
 #include <deque>
@@ -41,8 +42,11 @@ struct reach_app_control_launch_state
     std::mutex mutex;
     std::condition_variable cv;
     reach_app_launcher_port launcher = {};
+    int32_t has_launcher = 0;
     reach_terminal_launcher_port terminal_launcher = {};
+    int32_t has_terminal_launcher = 0;
     reach_file_browser_port file_browser = {};
+    int32_t has_file_browser = 0;
     reach_app_control_launch_item queue[REACH_APP_CONTROL_LAUNCH_QUEUE_CAPACITY] = {};
     size_t queue_head = 0;
     size_t queue_count = 0;
@@ -57,7 +61,7 @@ struct reach_app_control_launch_state
 
 static void reach_app_control_open_default(const reach_app_control_launch_state *state)
 {
-    if (state->file_browser.ops.open_default != nullptr)
+    if (state->has_file_browser)
     {
         (void)state->file_browser.ops.open_default(state->file_browser.browser);
     }
@@ -67,12 +71,14 @@ static void reach_app_control_open_location(const reach_app_control_launch_state
                                             reach_app_control_location_kind kind,
                                             const uint16_t *path)
 {
+    if (!state->has_file_browser)
+    {
+        return;
+    }
     switch (kind)
     {
     case REACH_APP_CONTROL_LOCATION_PATH:
-        if (state->file_browser.ops.path_exists != nullptr &&
-            state->file_browser.ops.path_exists(state->file_browser.browser, path) &&
-            state->file_browser.ops.open_path != nullptr)
+        if (state->file_browser.ops.path_exists(state->file_browser.browser, path))
         {
             (void)state->file_browser.ops.open_path(state->file_browser.browser, path);
             return;
@@ -81,21 +87,11 @@ static void reach_app_control_open_location(const reach_app_control_launch_state
         return;
 
     case REACH_APP_CONTROL_LOCATION_RECYCLE_BIN:
-        if (state->file_browser.ops.open_recycle_bin != nullptr)
-        {
-            (void)state->file_browser.ops.open_recycle_bin(state->file_browser.browser);
-            return;
-        }
-        reach_app_control_open_default(state);
+        (void)state->file_browser.ops.open_recycle_bin(state->file_browser.browser);
         return;
 
     case REACH_APP_CONTROL_LOCATION_SHELL:
-        if (state->file_browser.ops.open_shell_location != nullptr)
-        {
-            (void)state->file_browser.ops.open_shell_location(state->file_browser.browser, path);
-            return;
-        }
-        reach_app_control_open_default(state);
+        (void)state->file_browser.ops.open_shell_location(state->file_browser.browser, path);
         return;
 
     case REACH_APP_CONTROL_LOCATION_DEFAULT:
@@ -161,7 +157,7 @@ static void reach_app_control_launch_worker_main(reach_app_control_launch_state 
         }
         else if (item.kind == REACH_APP_CONTROL_ITEM_REVEAL)
         {
-            if (state->file_browser.ops.reveal_path != nullptr)
+            if (state->has_file_browser)
             {
                 (void)state->file_browser.ops.reveal_path(state->file_browser.browser,
                                                           item.launch.path);
@@ -169,13 +165,13 @@ static void reach_app_control_launch_worker_main(reach_app_control_launch_state 
         }
         else if (item.kind == REACH_APP_CONTROL_ITEM_TERMINAL)
         {
-            if (state->terminal_launcher.ops.launch != nullptr)
+            if (state->has_terminal_launcher)
             {
                 (void)state->terminal_launcher.ops.launch(state->terminal_launcher.launcher,
                                                           &item.terminal);
             }
         }
-        else if (state->launcher.ops.launch != nullptr)
+        else if (state->has_launcher)
         {
             reach_app_launch_failure failure = REACH_APP_LAUNCH_FAILURE_NONE;
             reach_result result =
@@ -201,6 +197,7 @@ struct reach_app_control
     reach_app_control_launch_state *launch = nullptr;
 
     reach_window_manager_port window_manager = {};
+    int32_t has_window_manager = 0;
     void (*notify)(void *user) = nullptr;
     void *notify_user = nullptr;
 
@@ -218,22 +215,18 @@ static reach_result reach_app_control_window_dispatch(reach_app_control *service
                                                       reach_window_control_action action,
                                                       uintptr_t window_id)
 {
+    if (!service->has_window_manager)
+    {
+        return REACH_ERROR;
+    }
     switch (action)
     {
     case REACH_WINDOW_CONTROL_ACTIVATE:
-        return service->window_manager.ops.activate != nullptr
-                   ? service->window_manager.ops.activate(service->window_manager.manager,
-                                                          window_id)
-                   : REACH_ERROR;
+        return service->window_manager.ops.activate(service->window_manager.manager, window_id);
     case REACH_WINDOW_CONTROL_MINIMIZE:
-        return service->window_manager.ops.minimize != nullptr
-                   ? service->window_manager.ops.minimize(service->window_manager.manager,
-                                                          window_id)
-                   : REACH_ERROR;
+        return service->window_manager.ops.minimize(service->window_manager.manager, window_id);
     case REACH_WINDOW_CONTROL_CLOSE:
-        return service->window_manager.ops.close != nullptr
-                   ? service->window_manager.ops.close(service->window_manager.manager, window_id)
-                   : REACH_ERROR;
+        return service->window_manager.ops.close(service->window_manager.manager, window_id);
     default:
         return REACH_INVALID_ARGUMENT;
     }
@@ -241,21 +234,22 @@ static reach_result reach_app_control_window_dispatch(reach_app_control *service
 
 static reach_result reach_app_control_window_control_ready(reach_app_control *service)
 {
-    if (service->window_manager.ops.window_control_ready != nullptr &&
-        service->window_manager.ops.window_control_ready(service->window_manager.manager))
+    if (!service->has_window_manager)
+    {
+        return REACH_ERROR;
+    }
+    if (service->window_manager.ops.window_control_ready(service->window_manager.manager))
     {
         return REACH_OK;
     }
 
-    if (service->window_manager.ops.start_window_control == nullptr ||
-        service->window_manager.ops.start_window_control(service->window_manager.manager) !=
-            REACH_OK)
+    if (service->window_manager.ops.start_window_control(service->window_manager.manager) !=
+        REACH_OK)
     {
         return REACH_ERROR;
     }
 
-    if (service->window_manager.ops.window_control_ready != nullptr &&
-        !service->window_manager.ops.window_control_ready(service->window_manager.manager))
+    if (!service->window_manager.ops.window_control_ready(service->window_manager.manager))
     {
         return REACH_ERROR;
     }
@@ -294,23 +288,19 @@ reach_app_control_placement_execute(reach_app_control *service,
     if (request->action == REACH_WINDOW_CONTROL_MEASURE)
     {
         completion->placement_count = request->windows.size();
-        return ops->measure_windows != nullptr
-                   ? ops->measure_windows(service->window_manager.manager, request->windows.data(),
-                                          request->windows.size(), completion->placements)
-                   : REACH_ERROR;
+        return ops->measure_windows(service->window_manager.manager, request->windows.data(),
+                                    request->windows.size(), completion->placements);
     }
     completion->placement_count = request->placements.size();
-    return ops->place_windows != nullptr
-               ? ops->place_windows(service->window_manager.manager, request->placements.data(),
-                                    request->placements.size(), completion->placements)
-               : REACH_ERROR;
+    return ops->place_windows(service->window_manager.manager, request->placements.data(),
+                              request->placements.size(), completion->placements);
 }
 
 static reach_result
 reach_app_control_restack_dispatch(reach_app_control *service,
                                    const reach_app_control_window_request *request)
 {
-    if (service->window_manager.ops.restack == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_ERROR;
     }
@@ -450,12 +440,16 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
         return REACH_ERROR;
     }
     launch->launcher = launcher;
+    launch->has_launcher = REACH_PORT_PRESENT(launch->launcher);
     launch->terminal_launcher = terminal_launcher;
+    launch->has_terminal_launcher = REACH_PORT_PRESENT(launch->terminal_launcher);
     launch->file_browser = file_browser;
+    launch->has_file_browser = REACH_PORT_PRESENT(launch->file_browser);
     launch->notify = notify_any_thread;
     launch->notify_user = notify_user;
     service->launch = launch;
     service->window_manager = window_manager;
+    service->has_window_manager = REACH_PORT_PRESENT(service->window_manager);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
@@ -600,7 +594,7 @@ reach_result reach_app_control_schedule_launch(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->launch->launcher.ops.launch == nullptr)
+    if (!service->launch->has_launcher)
     {
         return REACH_ERROR;
     }
@@ -645,7 +639,7 @@ reach_app_control_schedule_terminal_launch(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->launch->terminal_launcher.ops.launch == nullptr)
+    if (!service->launch->has_terminal_launcher)
     {
         return REACH_ERROR;
     }
@@ -659,8 +653,7 @@ reach_app_control_schedule_terminal_launch(reach_app_control *service,
 int32_t reach_app_control_reveal_available(const reach_app_control *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->launch != nullptr &&
-           service->launch->file_browser.ops.reveal_path != nullptr;
+    return service != nullptr && service->launch != nullptr && service->launch->has_file_browser;
 }
 
 reach_result reach_app_control_schedule_reveal(reach_app_control *service, const uint16_t *path)
@@ -670,7 +663,7 @@ reach_result reach_app_control_schedule_reveal(reach_app_control *service, const
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->launch->file_browser.ops.reveal_path == nullptr)
+    if (!service->launch->has_file_browser)
     {
         return REACH_ERROR;
     }
@@ -928,7 +921,7 @@ reach_result reach_app_control_window_bounds(const reach_app_control *service, u
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.outer_bounds == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -944,7 +937,7 @@ reach_result reach_app_control_window_frame_bounds(const reach_app_control *serv
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.frame_bounds == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -960,7 +953,7 @@ reach_result reach_app_control_set_window_hidden(reach_app_control *service, uin
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.set_window_hidden == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -976,7 +969,7 @@ reach_result reach_app_control_hold_presses(reach_app_control *service, const re
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.hold_presses == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -992,7 +985,7 @@ reach_result reach_app_control_stream_windows(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->window_manager.ops.stream_windows == nullptr)
+    if (!service->has_window_manager)
     {
         return REACH_NOT_IMPLEMENTED;
     }

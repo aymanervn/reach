@@ -1,5 +1,6 @@
 #include "reach/services/profile.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
 #include <mutex>
@@ -9,6 +10,7 @@
 struct reach_profile_service
 {
     reach_user_account_port account;
+    int32_t has_account = 0;
     void (*notify)(void *user);
     void *notify_user;
 
@@ -21,7 +23,7 @@ struct reach_profile_service
 static void reach_profile_service_main(reach_profile_service *service)
 {
     reach_profile_snapshot current = {};
-    if (service->account.ops.query != nullptr)
+    if (service->has_account)
     {
         reach_user_account_info info = {};
         if (service->account.ops.query(service->account.account, &info) == REACH_OK)
@@ -58,6 +60,7 @@ reach_result reach_profile_service_create(reach_user_account_port account,
         return REACH_ERROR;
     }
     service->account = account;
+    service->has_account = REACH_PORT_PRESENT(service->account);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     try
@@ -90,7 +93,7 @@ void reach_profile_service_destroy(reach_profile_service *service)
         return;
     }
     reach_profile_service_stop(service);
-    if (service->account.ops.destroy != nullptr)
+    if (service->has_account)
     {
         service->account.ops.destroy(service->account.account);
     }

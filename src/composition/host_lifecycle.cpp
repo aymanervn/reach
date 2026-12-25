@@ -316,16 +316,17 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_file_open_service_stop(host->file_open_service);
     }
     if (started.shell_window && host->shell_window.window != nullptr &&
-        host->shell_window.ops.set_event_callback != nullptr)
+        REACH_PORT_PRESENT(host->shell_window))
     {
         (void)host->shell_window.ops.set_event_callback(host->shell_window.window, nullptr,
                                                         nullptr);
     }
-    if (started.system_controls && host->system_controls.stop_watching != nullptr)
+    if (started.system_controls &&
+        REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))
     {
         host->system_controls.stop_watching(host->system_controls.userdata);
     }
-    if (started.audio_volume && host->audio_volume.stop_watching != nullptr)
+    if (started.audio_volume && REACH_FLAT_PORT_PRESENT(host->audio_volume, get_state))
     {
         host->audio_volume.stop_watching(host->audio_volume.userdata);
     }
@@ -343,20 +344,20 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
             (void)window.ops.set_event_callback(window.window, nullptr, nullptr);
         }
     }
-    if (started.attention_watcher && host->attention_watcher.ops.stop != nullptr)
+    if (started.attention_watcher && REACH_PORT_PRESENT(host->attention_watcher))
     {
         (void)host->attention_watcher.ops.stop(host->attention_watcher.watcher);
     }
-    if (started.foreground_watcher && host->foreground_watcher.ops.stop != nullptr)
+    if (started.foreground_watcher && REACH_PORT_PRESENT(host->foreground_watcher))
     {
         (void)host->foreground_watcher.ops.stop(host->foreground_watcher.watcher);
     }
-    if (started.window_manager && host->window_manager.ops.stop != nullptr)
+    if (started.window_manager && REACH_PORT_PRESENT(host->window_manager))
     {
         (void)host->window_manager.ops.stop(host->window_manager.manager);
     }
     reach_host_hide_all_surfaces(host);
-    if (started.wallpaper && host->wallpaper_surface.ops.hide != nullptr)
+    if (started.wallpaper && REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         (void)host->wallpaper_surface.ops.hide(host->wallpaper_surface.surface);
     }
@@ -372,12 +373,12 @@ static void reach_host_cleanup(reach_host *host)
     reach_host_stop_runtime(host, true);
     reach_host_sync_popup_mouse_hook(host);
     reach_host_release_registered_render_resources(host);
-    if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
+    if (REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface, nullptr,
                                                        nullptr);
     }
-    if (host->desktop_host.ops.set_display_callback != nullptr)
+    if (REACH_PORT_PRESENT(host->desktop_host))
     {
         host->desktop_host.ops.set_display_callback(host->desktop_host.host, nullptr, nullptr);
     }
@@ -385,18 +386,18 @@ static void reach_host_cleanup(reach_host *host)
     reach_host_detach_registered_features(host);
     reach_wallpaper_tone_service_destroy(host->wallpaper_tone_service);
     host->wallpaper_tone_service = nullptr;
-    if (host->monitors.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->monitors))
     {
         host->monitors.ops.destroy(host->monitors.list);
     }
     reach_host_destroy_registered_surface_ports(host);
     reach_host_destroy_edge_reveals(host);
-    if (host->shell_window.window != nullptr && host->shell_window.ops.destroy != nullptr)
+    if (host->shell_window.window != nullptr && REACH_PORT_PRESENT(host->shell_window))
     {
         host->shell_window.ops.destroy(host->shell_window.window);
     }
     host->shell_window = {};
-    if (host->surface_stack.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->surface_stack))
     {
         host->surface_stack.ops.destroy(host->surface_stack.stack);
     }
@@ -406,11 +407,11 @@ static void reach_host_cleanup(reach_host *host)
     host->night_light_service = nullptr;
     reach_recycle_bin_destroy(host->recycle_bin);
     host->recycle_bin = nullptr;
-    if (host->image_loader.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->image_loader))
     {
         host->image_loader.ops.destroy(host->image_loader.loader);
     }
-    if (host->input_source.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->input_source))
     {
         host->input_source.ops.destroy(host->input_source.source);
     }
@@ -420,25 +421,25 @@ static void reach_host_cleanup(reach_host *host)
     host->window_layout = nullptr;
     reach_window_tracking_destroy(host->window_tracking);
     host->window_tracking = nullptr;
-    if (host->attention_watcher.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->attention_watcher))
     {
         host->attention_watcher.ops.destroy(host->attention_watcher.watcher);
     }
-    if (host->foreground_watcher.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->foreground_watcher))
     {
         host->foreground_watcher.ops.destroy(host->foreground_watcher.watcher);
     }
-    if (host->window_manager.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->window_manager))
     {
         host->window_manager.ops.destroy(host->window_manager.manager);
     }
-    if (host->application_resolver.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->application_resolver))
     {
         host->application_resolver.ops.destroy(host->application_resolver.resolver);
     }
     reach_config_service_destroy(host->config_service);
     host->config_service = nullptr;
-    if (host->config_store.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->config_store))
     {
         host->config_store.ops.destroy(host->config_store.store);
     }
@@ -462,32 +463,32 @@ static void reach_host_cleanup(reach_host *host)
     host->now_playing_service = nullptr;
     reach_uwp_host_service_destroy(host->uwp_host_service);
     host->uwp_host_service = nullptr;
-    if (host->uwp_host.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->uwp_host))
     {
         host->uwp_host.ops.destroy(host->uwp_host.host);
     }
     host->uwp_host = {};
     reach_file_open_service_destroy(host->file_open_service);
     host->file_open_service = nullptr;
-    if (host->search_provider.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->search_provider))
     {
         host->search_provider.ops.destroy(host->search_provider.provider);
     }
     reach_app_control_destroy(host->app_control);
     host->app_control = nullptr;
-    if (host->app_launcher.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->app_launcher))
     {
         host->app_launcher.ops.destroy(host->app_launcher.launcher);
     }
-    if (host->terminal_launcher.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->terminal_launcher))
     {
         host->terminal_launcher.ops.destroy(host->terminal_launcher.launcher);
     }
-    if (host->file_browser.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->file_browser))
     {
         host->file_browser.ops.destroy(host->file_browser.browser);
     }
-    if (host->settings_launcher.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->settings_launcher))
     {
         host->settings_launcher.ops.destroy(host->settings_launcher.launcher);
     }
@@ -496,19 +497,19 @@ static void reach_host_cleanup(reach_host *host)
     reach_wallpaper_destroy(host->wallpaper);
     host->wallpaper = nullptr;
     reach_host_destroy_registered_features(host);
-    if (host->wallpaper_service.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->wallpaper_service))
     {
         host->wallpaper_service.ops.destroy(host->wallpaper_service.service);
     }
-    if (host->wallpaper_surface.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         host->wallpaper_surface.ops.destroy(host->wallpaper_surface.surface);
     }
-    if (host->desktop_host.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->desktop_host))
     {
         host->desktop_host.ops.destroy(host->desktop_host.host);
     }
-    if (host->popup_capture.destroy != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->popup_capture, sync_mouse_hook))
     {
         host->popup_capture.destroy(host->popup_capture.userdata);
     }
@@ -518,35 +519,35 @@ static void reach_host_cleanup(reach_host *host)
     host->power = nullptr;
     reach_theme_service_destroy(host->theme);
     host->theme = nullptr;
-    if (host->power_session.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->power_session))
     {
         host->power_session.ops.destroy(host->power_session.session);
     }
-    if (host->audio_volume.destroy != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->audio_volume, get_state))
     {
         host->audio_volume.destroy(host->audio_volume.userdata);
     }
-    if (host->system_controls.destroy != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))
     {
         host->system_controls.destroy(host->system_controls.userdata);
     }
-    if (host->media_controls.destroy != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->media_controls, get_state))
     {
         host->media_controls.destroy(host->media_controls.userdata);
     }
     reach_clipboard_service_destroy(host->clipboard_service);
     host->clipboard_service = nullptr;
-    if (host->clipboard.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->clipboard))
     {
         host->clipboard.ops.destroy(host->clipboard.provider);
     }
-    if (host->file_handlers.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->file_handlers))
     {
         host->file_handlers.ops.destroy(host->file_handlers.provider);
     }
     reach_screen_capture_service_destroy(host->screen_capture_service);
     host->screen_capture_service = nullptr;
-    if (host->screen_capture.ops.destroy != nullptr)
+    if (REACH_PORT_PRESENT(host->screen_capture))
     {
         host->screen_capture.ops.destroy(host->screen_capture.capture);
     }
@@ -635,7 +636,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK)
     {
         reach_host_destroy_edge_reveals(host);
-        if (host->shell_window.window != nullptr && host->shell_window.ops.destroy != nullptr)
+        if (host->shell_window.window != nullptr && REACH_PORT_PRESENT(host->shell_window))
         {
             host->shell_window.ops.destroy(host->shell_window.window);
         }
@@ -709,7 +710,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK ||
         reach_tray_service_create(dependencies->tray_provider, &host->tray_service) != REACH_OK)
     {
-        if (dependencies->tray_provider.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->tray_provider))
         {
             dependencies->tray_provider.ops.destroy(dependencies->tray_provider.provider);
         }
@@ -754,7 +755,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK ||
         reach_icon_service_create(dependencies->icon_provider, &host->icon_service) != REACH_OK)
     {
-        if (dependencies->icon_provider.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->icon_provider))
         {
             dependencies->icon_provider.ops.destroy(dependencies->icon_provider.provider);
         }
@@ -803,7 +804,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         reach_wifi_service_create(dependencies->wifi, reach_host_on_system_status_ready_any_thread,
                                   host, &host->wifi_service) != REACH_OK)
     {
-        if (dependencies->wifi.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies->wifi, thread_attach_on_worker))
         {
             dependencies->wifi.destroy(dependencies->wifi.userdata);
         }
@@ -815,7 +816,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                        reach_host_on_system_status_ready_any_thread, host,
                                        &host->bluetooth_service) != REACH_OK)
     {
-        if (dependencies->bluetooth.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies->bluetooth, thread_attach_on_worker))
         {
             dependencies->bluetooth.destroy(dependencies->bluetooth.userdata);
         }
@@ -826,7 +827,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        reach_host_on_system_status_ready_any_thread,
                                                        host, &host->recycle_bin) != REACH_OK)
     {
-        if (dependencies->recycle_bin.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->recycle_bin))
         {
             dependencies->recycle_bin.ops.destroy(dependencies->recycle_bin.source);
         }
@@ -838,7 +839,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                      reach_host_on_system_status_ready_any_thread, host,
                                      &host->profile_service) != REACH_OK)
     {
-        if (dependencies->user_account.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->user_account))
         {
             dependencies->user_account.ops.destroy(dependencies->user_account.account);
         }
@@ -857,7 +858,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                         reach_host_on_system_stats_ready_any_thread,
                                                         host, &host->system_stats) != REACH_OK)
     {
-        if (dependencies->system_stats.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->system_stats))
         {
             dependencies->system_stats.ops.destroy(dependencies->system_stats.source);
         }
@@ -870,7 +871,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->clock = nullptr;
     if (result != REACH_OK || reach_clock_create(dependencies->clock, &host->clock) != REACH_OK)
     {
-        if (dependencies->clock.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->clock))
         {
             dependencies->clock.ops.destroy(dependencies->clock.source);
         }
@@ -880,7 +881,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK || reach_input_language_service_create(
                                   dependencies->input_language, &host->input_language) != REACH_OK)
     {
-        if (dependencies->input_language.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->input_language))
         {
             dependencies->input_language.ops.destroy(dependencies->input_language.language);
         }
@@ -925,20 +926,20 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                             reach_host_on_wallpaper_tone_changed_any_thread, host,
                                             &host->wallpaper_tone_service) != REACH_OK)
     {
-        if (dependencies->wallpaper_luminance.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies->wallpaper_luminance))
         {
             dependencies->wallpaper_luminance.ops.destroy(dependencies->wallpaper_luminance.impl);
         }
         result = REACH_ERROR;
     }
-    else if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
+    else if (REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface,
                                                        reach_host_on_wallpaper_frame_any_thread,
                                                        host->wallpaper_tone_service);
     }
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
-    if (result == REACH_OK && host->terminal_launcher.ops.icon_ref != nullptr)
+    if (result == REACH_OK && REACH_PORT_PRESENT(host->terminal_launcher))
     {
         (void)host->terminal_launcher.ops.icon_ref(
             host->terminal_launcher.launcher, terminal_icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY);
@@ -1062,8 +1063,7 @@ void reach_host_set_initial_foreground(reach_host *host, uintptr_t window)
 
 static void reach_host_clear_unclaimed_work_areas(reach_host *host)
 {
-    if (!host->owns_shell || host->monitors.ops.count == nullptr ||
-        host->monitors.ops.get == nullptr || host->monitors.ops.set_work_area == nullptr)
+    if (!host->owns_shell || !REACH_PORT_PRESENT(host->monitors))
     {
         return;
     }
@@ -1091,7 +1091,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     reach_host_clear_unclaimed_work_areas(host);
 
     reach_result result = REACH_OK;
-    if (host->window_manager.ops.start != nullptr)
+    if (REACH_PORT_PRESENT(host->window_manager))
     {
         result = host->window_manager.ops.start(host->window_manager.manager);
         if (result != REACH_OK)
@@ -1101,13 +1101,13 @@ static reach_result reach_host_start_runtime(reach_host *host)
         host->started_ports.window_manager = true;
     }
 
-    if (host->foreground_watcher.ops.start != nullptr)
+    if (REACH_PORT_PRESENT(host->foreground_watcher))
     {
         host->started_ports.foreground_watcher =
             host->foreground_watcher.ops.start(host->foreground_watcher.watcher,
                                                reach_host_on_foreground_changed, host) == REACH_OK;
     }
-    if (host->attention_watcher.ops.start != nullptr)
+    if (REACH_PORT_PRESENT(host->attention_watcher))
     {
         host->started_ports.attention_watcher =
             host->attention_watcher.ops.start(host->attention_watcher.watcher,
@@ -1118,7 +1118,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     {
         reach_feature_runtime *runtime = &host->feature_runtimes[index];
         reach_surface_runtime *surface = runtime->surface;
-        if (surface == nullptr || surface->window.ops.set_event_callback == nullptr)
+        if (surface == nullptr || !REACH_PORT_PRESENT(surface->window))
         {
             continue;
         }
@@ -1148,14 +1148,14 @@ static reach_result reach_host_start_runtime(reach_host *host)
     (void)reach_bluetooth_service_start(host->bluetooth_service);
     (void)reach_system_stats_start(host->system_stats);
     reach_night_light_service_reapply(host->night_light_service);
-    if (host->system_controls.start_watching != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))
     {
         host->started_ports.system_controls =
             host->system_controls.start_watching(host->system_controls.userdata,
                                                  reach_host_on_system_controls_changed_any_thread,
                                                  host) == REACH_OK;
     }
-    if (host->audio_volume.start_watching != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->audio_volume, get_state))
     {
         host->started_ports.audio_volume =
             host->audio_volume.start_watching(host->audio_volume.userdata,
@@ -1168,8 +1168,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
             host->input_language, reach_host_on_input_language_changed, host) == REACH_OK;
     (void)reach_input_language_service_refresh(host->input_language,
                                                reach_host_foreground_window(host));
-    if (host->shell_window.window != nullptr &&
-        host->shell_window.ops.set_event_callback != nullptr)
+    if (host->shell_window.window != nullptr && REACH_PORT_PRESENT(host->shell_window))
     {
         host->started_ports.shell_window =
             host->shell_window.ops.set_event_callback(
@@ -1187,7 +1186,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
         reach_file_open_service_start(host->file_open_service) == REACH_OK;
     host->started_ports.uwp_host = reach_uwp_host_service_start(host->uwp_host_service) == REACH_OK;
 
-    if (host->wallpaper_surface.ops.show != nullptr)
+    if (REACH_PORT_PRESENT(host->wallpaper_surface))
     {
         result = host->wallpaper_surface.ops.show(host->wallpaper_surface.surface);
         if (result != REACH_OK)
@@ -1201,7 +1200,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     if (startup_foreground != 0 &&
         !reach_window_tracking_window_is_offscreen(host->window_tracking, startup_foreground))
     {
-        if (host->window_manager.ops.activate != nullptr)
+        if (REACH_PORT_PRESENT(host->window_manager))
         {
             (void)host->window_manager.ops.activate(host->window_manager.manager,
                                                     startup_foreground);
@@ -1262,11 +1261,11 @@ reach_result reach_host_start(reach_host *host)
         return REACH_OK;
     }
     reach_result result = reach_host_start_runtime(host);
-    if (result == REACH_OK && host->input_source.ops.start != nullptr)
+    if (result == REACH_OK && REACH_PORT_PRESENT(host->input_source))
     {
         result = host->input_source.ops.start(host->input_source.source,
                                               reach_host_on_input_source_event, host);
-        if (result != REACH_OK && host->input_source.ops.stop != nullptr)
+        if (result != REACH_OK && REACH_PORT_PRESENT(host->input_source))
         {
             (void)host->input_source.ops.stop(host->input_source.source);
         }
@@ -1290,7 +1289,7 @@ reach_result reach_host_stop(reach_host *host)
     {
         return REACH_OK;
     }
-    if (host->input_source.ops.stop != nullptr)
+    if (REACH_PORT_PRESENT(host->input_source))
     {
         (void)host->input_source.ops.stop(host->input_source.source);
     }

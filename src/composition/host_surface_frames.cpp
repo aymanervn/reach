@@ -11,7 +11,7 @@ void reach_host_sync_surface_input_regions(const reach_host *host,
 {
     if (desc->surface == nullptr || desc->definition->capsule_ops == nullptr ||
         desc->definition->capsule_ops->input_regions == nullptr ||
-        desc->surface->window.ops.set_input_regions == nullptr)
+        !REACH_PORT_PRESENT(desc->surface->window))
     {
         return;
     }
@@ -34,7 +34,7 @@ static void reach_host_sync_surface_cursor_region(reach_feature_runtime *desc,
                                                   const reach_feature_surface_geometry *geometry,
                                                   reach_transform_f32 transform)
 {
-    if (desc->surface == nullptr || desc->surface->window.ops.set_cursor_region == nullptr)
+    if (desc->surface == nullptr || !REACH_PORT_PRESENT(desc->surface->window))
         return;
     reach_cursor_kind kind =
         geometry->cursor_region.width > 0.0f && geometry->cursor_region.height > 0.0f
@@ -133,7 +133,7 @@ static void reach_host_sync_work_area_reservation(const reach_host *host,
 {
     if (host == nullptr || desc == nullptr || geometry == nullptr ||
         !geometry->manage_monitor_work_area || host->monitors.list == nullptr ||
-        host->monitors.ops.set_work_area == nullptr)
+        !REACH_PORT_PRESENT(host->monitors))
     {
         return;
     }
@@ -224,11 +224,10 @@ static void reach_host_fill_surface_context(reach_host *host, const reach_featur
     out->icon_size_px = reach_host_icon_size_px_for_scale(out->dpi_scale);
     out->bounds_valid = desc->surface->bounds_valid;
     out->retained_supported =
-        desc->surface->renderer.ops.retained_supported != nullptr &&
+        REACH_PORT_PRESENT(desc->surface->renderer) &&
         desc->surface->renderer.ops.retained_supported(desc->surface->renderer.backend);
     out->window_thumbnails_supported =
-        out->retained_supported &&
-        desc->surface->renderer.ops.window_thumbnails_supported != nullptr &&
+        out->retained_supported && REACH_PORT_PRESENT(desc->surface->renderer) &&
         desc->surface->renderer.ops.window_thumbnails_supported(desc->surface->renderer.backend);
     out->preferred_front_source = desc->preferred_front_source;
 }
@@ -302,7 +301,7 @@ reach_host_execute_registered_surface(reach_host *host, reach_feature_runtime *d
                                                           ctx->render_transform);
     }
 
-    if (desc->surface->renderer.ops.begin_frame == nullptr)
+    if (!REACH_PORT_PRESENT(desc->surface->renderer))
     {
         return REACH_OK;
     }
@@ -405,11 +404,11 @@ static void reach_host_cache_surface_frame(reach_feature_runtime *desc,
     desc->layout_context.bounds_valid = desc->surface->bounds_valid;
     desc->frame_geometry = *geometry;
     desc->frame_retained_supported =
-        desc->surface->renderer.ops.retained_supported != nullptr &&
+        REACH_PORT_PRESENT(desc->surface->renderer) &&
         desc->surface->renderer.ops.retained_supported(desc->surface->renderer.backend);
     desc->frame_window = desc->surface->window.window;
     desc->frame_native_target =
-        desc->surface->window.ops.native_id != nullptr
+        REACH_PORT_PRESENT(desc->surface->window)
             ? desc->surface->window.ops.native_id(desc->surface->window.window)
             : 0;
     desc->frame_context_valid = 1;
@@ -442,7 +441,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     REACH_ASSERT(desc != nullptr);
     REACH_ASSERT(primary != nullptr);
     if (host == nullptr || desc == nullptr || primary == nullptr || desc->definition == nullptr ||
-        desc->surface == nullptr || desc->surface->window.ops.set_bounds == nullptr)
+        desc->surface == nullptr || !REACH_PORT_PRESENT(desc->surface->window))
     {
         return REACH_OK;
     }
@@ -470,7 +469,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         desc->surface->commands_require_content_sampling = 0;
         desc->frame_context_valid = 0;
         desc->resolved_anchor_valid = 0;
-        if (desc->surface->window.ops.set_input_presentation != nullptr)
+        if (REACH_PORT_PRESENT(desc->surface->window))
             (void)desc->surface->window.ops.set_input_presentation(desc->surface->window.window,
                                                                    nullptr);
         reach_host_set_surface_visible(host, desc->definition->id, 0);
@@ -543,10 +542,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     reach_feature_surface_geometry current_geometry = {};
     desc->definition->capsule_ops->surface_geometry(desc->capsule, &current_geometry);
     int32_t retained_supported =
-        desc->surface->renderer.ops.retained_supported != nullptr &&
+        REACH_PORT_PRESENT(desc->surface->renderer) &&
         desc->surface->renderer.ops.retained_supported(desc->surface->renderer.backend);
     reach_window_id native_target =
-        desc->surface->window.ops.native_id != nullptr
+        REACH_PORT_PRESENT(desc->surface->window)
             ? desc->surface->window.ops.native_id(desc->surface->window.window)
             : 0;
     int32_t render_context_changed =
@@ -559,11 +558,9 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         render_context_changed ||
         !reach_rect_equal(surface_ctx.last_bounds, desc->layout_context.last_bounds);
     const auto &renderer = desc->surface->renderer;
-    int32_t renderer_sampling = !capsule_needs_frame &&
-                                !desc->surface->commands_require_content_sampling &&
-                                renderer.ops.sample_content != nullptr &&
-                                renderer.ops.content_sampling_required != nullptr &&
-                                renderer.ops.content_sampling_required(renderer.backend);
+    int32_t renderer_sampling =
+        !capsule_needs_frame && !desc->surface->commands_require_content_sampling &&
+        REACH_PORT_PRESENT(renderer) && renderer.ops.content_sampling_required(renderer.backend);
     int32_t bar_visibility_pending =
         host->dirty.bar_visibility && desc->definition->surface.bar_reveal.ops != nullptr;
     if ((!needs_frame || renderer_sampling) && !host->dirty.layout && !host->dirty.render &&
@@ -614,13 +611,13 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
                            desc->frame_geometry.presentation.translation_bounds) ||
          !reach_render_group_equal(&geometry.presentation.group,
                                    &desc->frame_geometry.presentation.group));
-    if (desc->surface->window.ops.set_input_passthrough != nullptr)
+    if (REACH_PORT_PRESENT(desc->surface->window))
         (void)desc->surface->window.ops.set_input_passthrough(
             desc->surface->window.window, (desc->definition->surface.behavior_flags &
                                            REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH) != 0 ||
                                               geometry.wait_for_presentation);
     if ((desc->definition->surface.behavior_flags & REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR) != 0 &&
-        desc->surface->window.ops.set_clip_bounds != nullptr)
+        REACH_PORT_PRESENT(desc->surface->window))
         (void)desc->surface->window.ops.set_clip_bounds(desc->surface->window.window,
                                                         &ctx->monitor_bounds);
     reach_shadow_pad shadow_pad = reach_host_surface_shadow_pad(host, desc->definition->id);
@@ -645,10 +642,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         desc->surface->render_content_rect = surface_ctx.content_rect;
         desc->surface->render_transform = surface_ctx.render_transform;
         desc->surface->retained_presentation = 1;
-        if (desc->surface->window.ops.set_input_regions != nullptr)
+        if (REACH_PORT_PRESENT(desc->surface->window))
             (void)desc->surface->window.ops.set_input_regions(desc->surface->window.window,
                                                               &surface_ctx.content_rect, 1);
-        if (desc->surface->window.ops.set_input_presentation != nullptr)
+        if (REACH_PORT_PRESENT(desc->surface->window))
         {
             reach_platform_window_input_presentation input = {};
             input.bounds = surface_ctx.content_rect;
@@ -684,8 +681,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
                                                                    &input);
         }
     }
-    if (!geometry.presentation.retained &&
-        desc->surface->window.ops.set_input_presentation != nullptr)
+    if (!geometry.presentation.retained && REACH_PORT_PRESENT(desc->surface->window))
     {
         reach_platform_window_input_presentation input = {};
         input.has_motion_bounds = geometry.has_input_bounds;
@@ -704,7 +700,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             input.motion_bounds = reach_rect_motion_transform(&geometry.input_bounds, transform);
             reach_rect_f32 region = {shadow_pad.left, shadow_pad.top, geometry.visible_bounds.width,
                                      geometry.visible_bounds.height};
-            if (desc->surface->window.ops.set_input_regions != nullptr)
+            if (REACH_PORT_PRESENT(desc->surface->window))
                 (void)desc->surface->window.ops.set_input_regions(desc->surface->window.window,
                                                                   &region, 1);
         }
@@ -747,7 +743,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     {
         if (result == REACH_OK)
         {
-            result = desc->surface->renderer.ops.synchronize != nullptr
+            result = REACH_PORT_PRESENT(desc->surface->renderer)
                          ? desc->surface->renderer.ops.synchronize(desc->surface->renderer.backend)
                          : REACH_ERROR;
         }

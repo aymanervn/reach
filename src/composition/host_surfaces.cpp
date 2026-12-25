@@ -21,7 +21,7 @@ reach_result reach_host_create_registered_surface_ports(reach_host *host,
         const auto &spec = runtime.definition->surface;
         reach_window_id owner = 0;
         if (spec.plane == REACH_SURFACE_PLANE_DESKTOP &&
-            dependencies->desktop_host.ops.primary_surface != nullptr)
+            REACH_PORT_PRESENT(dependencies->desktop_host))
         {
             owner = dependencies->desktop_host.ops.primary_surface(dependencies->desktop_host.host);
         }
@@ -38,7 +38,7 @@ reach_result reach_host_create_registered_surface_ports(reach_host *host,
         {
             return REACH_INVALID_ARGUMENT;
         }
-        if (window.ops.set_input_passthrough != nullptr)
+        if (REACH_PORT_PRESENT(window))
         {
             const int32_t enabled =
                 (spec.behavior_flags & REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH) != 0;
@@ -53,11 +53,11 @@ void reach_host_destroy_registered_surface_ports(reach_host *host)
     for (size_t index = host->surface_count; index > 0; --index)
     {
         auto *surface = host->feature_runtimes[index - 1].surface;
-        if (surface->renderer.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(surface->renderer))
         {
             surface->renderer.ops.destroy(surface->renderer.backend);
         }
-        if (surface->window.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(surface->window))
         {
             surface->window.ops.destroy(surface->window.window);
         }
@@ -155,7 +155,7 @@ reach_result reach_host_apply_window_state(reach_platform_window_port *window,
     }
 
     *out_changed = 0;
-    if (window->ops.set_bounds != nullptr &&
+    if (REACH_PORT_PTR_PRESENT(window) &&
         (!*bounds_valid || !reach_rect_identical(*last_bounds, bounds)))
     {
         reach_result result =
@@ -432,7 +432,7 @@ void reach_host_set_registered_surface_open(reach_host *host, reach_surface_id i
     {
         if (runtime->definition->surface.refresh_world_on_open)
         {
-            if (host->monitors.list != nullptr && host->monitors.ops.refresh != nullptr)
+            if (host->monitors.list != nullptr && REACH_PORT_PRESENT(host->monitors))
             {
                 (void)host->monitors.ops.refresh(host->monitors.list);
             }
@@ -527,7 +527,7 @@ reach_host_prepare_registered_popup(reach_host *host, reach_surface_id id,
         reach_host_close_registered_surface(host, id, REACH_SURFACE_CLOSE_DISMISS);
     }
     else if (decision == REACH_POPUP_ACTIVATION_PRESENT && open && runtime->surface != nullptr &&
-             runtime->surface->window.ops.hide != nullptr &&
+             REACH_PORT_PRESENT(runtime->surface->window) &&
              runtime->surface->window.ops.hide(runtime->surface->window.window) == REACH_OK)
     {
         runtime->surface->activated = 0;
@@ -648,7 +648,7 @@ void reach_host_post_event_any_thread(reach_host *host, reach_ui_event_type even
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         const reach_surface_runtime *surface = host->feature_runtimes[index].surface;
-        if (surface != nullptr && surface->window.ops.post_event_any_thread != nullptr &&
+        if (surface != nullptr && REACH_PORT_PRESENT(surface->window) &&
             surface->window.ops.post_event_any_thread(surface->window.window, event) == REACH_OK)
         {
             return;
@@ -742,7 +742,7 @@ void reach_host_close_activating_surfaces_on_focus_loss(reach_host *host)
             continue;
         }
 
-        if (desc->surface->window.ops.is_active != nullptr &&
+        if (REACH_PORT_PRESENT(desc->surface->window) &&
             desc->surface->window.ops.is_active(desc->surface->window.window))
         {
             continue;

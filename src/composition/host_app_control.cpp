@@ -298,8 +298,8 @@ static void reach_host_collect_desktop_layers(reach_host *host,
         const reach_feature_runtime *runtime = &host->feature_runtimes[index];
         const reach_surface_runtime *surface = runtime->surface;
         if (runtime->definition->surface.plane != REACH_SURFACE_PLANE_DESKTOP ||
-            surface == nullptr || !surface->bounds_valid ||
-            surface->window.ops.native_id == nullptr || !reach_host_surface_presented(runtime))
+            surface == nullptr || !surface->bounds_valid || !REACH_PORT_PRESENT(surface->window) ||
+            !reach_host_surface_presented(runtime))
         {
             continue;
         }
@@ -666,7 +666,7 @@ reach_result reach_host_defer_launch_until_surface_closed(reach_host *host, reac
     host->deferred_launch.pin_id = pin_id;
     reach_copy_utf16(host->deferred_launch.app_name, REACH_APPLICATION_TEXT_CAPACITY, app_name);
     host->deferred_launch.active = 1;
-    if (host->app_launcher.ops.allow_foreground != nullptr)
+    if (REACH_PORT_PRESENT(host->app_launcher))
     {
         (void)host->app_launcher.ops.allow_foreground(host->app_launcher.launcher);
     }
@@ -687,7 +687,7 @@ void reach_host_process_deferred_launch(reach_host *host)
         return;
     }
 
-    if (host->app_launcher.ops.allow_foreground != nullptr)
+    if (REACH_PORT_PRESENT(host->app_launcher))
     {
         (void)host->app_launcher.ops.allow_foreground(host->app_launcher.launcher);
     }
@@ -709,7 +709,7 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
     const reach_window_snapshot *window =
         window_id != 0 ? reach_window_tracking_window_by_id(host->window_tracking, window_id)
                        : nullptr;
-    if (window != nullptr && host->application_resolver.ops.resolve != nullptr)
+    if (window != nullptr && REACH_PORT_PRESENT(host->application_resolver))
     {
         reach_application_observation observation = {};
         observation.process_id = window->process_id;
@@ -809,7 +809,7 @@ reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id s
 static uintptr_t reach_host_find_open_app_window(reach_host *host, const uint16_t *path,
                                                  const uint16_t *app_user_model_id)
 {
-    if (host->window_manager.ops.refresh != nullptr)
+    if (REACH_PORT_PRESENT(host->window_manager))
     {
         (void)host->window_manager.ops.refresh(host->window_manager.manager);
         (void)reach_host_refresh_open_windows(host, nullptr);

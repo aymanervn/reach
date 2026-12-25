@@ -1,5 +1,6 @@
 #include "reach/services/bluetooth.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/lazy_worker.h"
 #include "reach/support/util.h"
 
@@ -9,6 +10,7 @@
 struct reach_bluetooth_service
 {
     reach_bluetooth_port port;
+    int32_t has_port = 0;
     void (*notify)(void *user);
     void *notify_user;
 
@@ -55,16 +57,10 @@ static void reach_bluetooth_service_on_change_any_thread(void *user, uint32_t ch
 static void reach_bluetooth_service_read_state(reach_bluetooth_service *service,
                                                reach_bluetooth_snapshot *snapshot)
 {
-    if (service->port.read_devices != nullptr)
+    if (service->has_port)
     {
         (void)service->port.read_devices(service->port.userdata, &snapshot->devices);
-    }
-    if (service->port.read_pairing_request != nullptr)
-    {
         (void)service->port.read_pairing_request(service->port.userdata, &snapshot->pairing);
-    }
-    if (service->port.take_pair_result != nullptr)
-    {
         (void)service->port.take_pair_result(service->port.userdata, snapshot->pair_device_id,
                                              REACH_BLUETOOTH_DEVICE_ID_CAPACITY,
                                              &snapshot->pair_result);
@@ -75,7 +71,7 @@ static void reach_bluetooth_service_read_state(reach_bluetooth_service *service,
 static void reach_bluetooth_service_attach_on_worker(void *user)
 {
     auto *service = static_cast<reach_bluetooth_service *>(user);
-    if (service != nullptr && service->port.thread_attach_on_worker != nullptr)
+    if (service != nullptr && service->has_port)
     {
         service->port.thread_attach_on_worker(service->port.userdata);
     }
@@ -84,7 +80,7 @@ static void reach_bluetooth_service_attach_on_worker(void *user)
 static void reach_bluetooth_service_detach_on_worker(void *user)
 {
     auto *service = static_cast<reach_bluetooth_service *>(user);
-    if (service != nullptr && service->port.thread_detach_on_worker != nullptr)
+    if (service != nullptr && service->has_port)
     {
         service->port.thread_detach_on_worker(service->port.userdata);
     }
@@ -127,7 +123,7 @@ static void reach_bluetooth_service_run_on_worker(void *user)
         {
         case REACH_BLUETOOTH_SERVICE_COMMAND_SET_SCAN:
             snapshot.command_succeeded =
-                service->port.set_scan_enabled != nullptr &&
+                service->has_port &&
                 service->port.set_scan_enabled(service->port.userdata, flag) == REACH_OK;
             if (snapshot.command_succeeded)
             {
@@ -136,17 +132,17 @@ static void reach_bluetooth_service_run_on_worker(void *user)
             break;
         case REACH_BLUETOOTH_SERVICE_COMMAND_PAIR:
             snapshot.command_succeeded =
-                service->port.pair != nullptr &&
+                service->has_port &&
                 service->port.pair(service->port.userdata, device_id) == REACH_OK;
             break;
         case REACH_BLUETOOTH_SERVICE_COMMAND_RESPOND_PAIRING:
             snapshot.command_succeeded =
-                service->port.respond_pairing != nullptr &&
+                service->has_port &&
                 service->port.respond_pairing(service->port.userdata, flag) == REACH_OK;
             break;
         case REACH_BLUETOOTH_SERVICE_COMMAND_UNPAIR:
             snapshot.command_succeeded =
-                service->port.unpair != nullptr &&
+                service->has_port &&
                 service->port.unpair(service->port.userdata, device_id) == REACH_OK;
             break;
         case REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH:
@@ -223,6 +219,7 @@ reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_FLAT_PORT_PRESENT(service->port, thread_attach_on_worker);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
@@ -254,7 +251,7 @@ reach_result reach_bluetooth_service_start(reach_bluetooth_service *service)
         service->stop = 0;
     }
     reach_lazy_worker_allow_start(service->worker);
-    if (!service->watching && service->port.start_watching != nullptr)
+    if (!service->watching && service->has_port)
     {
         if (service->port.start_watching(service->port.userdata,
                                          reach_bluetooth_service_on_change_any_thread,
@@ -273,7 +270,7 @@ void reach_bluetooth_service_stop(reach_bluetooth_service *service)
     {
         return;
     }
-    if (service->watching && service->port.stop_watching != nullptr)
+    if (service->watching && service->has_port)
     {
         service->port.stop_watching(service->port.userdata);
     }
@@ -296,7 +293,7 @@ void reach_bluetooth_service_destroy(reach_bluetooth_service *service)
     reach_bluetooth_service_stop(service);
     reach_lazy_worker_destroy(service->worker);
     service->worker = nullptr;
-    if (service->port.destroy != nullptr)
+    if (service->has_port)
     {
         service->port.destroy(service->port.userdata);
     }

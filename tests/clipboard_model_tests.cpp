@@ -1,6 +1,7 @@
 #include "../src/features/clipboard/clipboard_internal.h"
 
 #include <stdio.h>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -84,7 +85,7 @@ static void fake_clipboard_request_update(void *user)
 static void test_capsule_owns_capture_and_resource_retirement()
 {
     fake_clipboard_provider fake = {};
-    reach_clipboard_port port = {};
+    reach_clipboard_port port = reach_test_stub_clipboard_port();
     port.provider = reinterpret_cast<reach_clipboard_provider *>(&fake);
     port.ops.start = fake_clipboard_start;
     port.ops.stop = fake_clipboard_stop;

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -145,7 +146,7 @@ static void test_switcher_presents_immediately_and_closes_before_activation(void
     fake_windows[1].id = 42;
     fake_windows[1].title[0] = 'B';
 
-    reach_window_manager_port window_manager = {};
+    reach_window_manager_port window_manager = reach_test_stub_window_manager_port();
     window_manager.ops.window_count = fake_window_count;
     window_manager.ops.window_at = fake_window_at;
     reach_window_tracking *windows = nullptr;
@@ -211,7 +212,7 @@ static void test_switcher_fits_variable_width_previews_and_keeps_selection_visib
     }
     fake_frames[1] = {0.0f, 0.0f, 600.0f, 1200.0f};
     fake_frames[2] = {0.0f, 0.0f, 2400.0f, 900.0f};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_window_count;
     port.ops.window_at = fake_window_at;
     port.ops.frame_bounds = fake_frame_bounds;
@@ -360,7 +361,7 @@ static reach_result worst_case_frame_bounds(const reach_window_manager *manager,
 
 static void test_switcher_worst_case_navigation_and_overshoot_render_within_budget(void)
 {
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = worst_case_window_count;
     port.ops.window_at = worst_case_window_at;
     port.ops.frame_bounds = worst_case_frame_bounds;
@@ -468,7 +469,7 @@ static void test_switcher_shows_every_window_in_one_fitted_row(void)
         fake_frames[index] = {0.0f, 0.0f, 1600.0f, 900.0f};
     }
     fake_frames[1] = {0.0f, 0.0f, 600.0f, 1200.0f};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_window_count;
     port.ops.window_at = fake_window_at;
     port.ops.frame_bounds = fake_frame_bounds;
@@ -571,7 +572,7 @@ static void test_switcher_label_centers_and_pins_to_the_edge(void)
         fake_windows[index].id = index + 1;
         fake_frames[index] = {0.0f, 0.0f, 1600.0f, 900.0f};
     }
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_window_count;
     port.ops.window_at = fake_window_at;
     port.ops.frame_bounds = fake_frame_bounds;

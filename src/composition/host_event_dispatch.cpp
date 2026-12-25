@@ -2,12 +2,11 @@
 
 static void reach_host_dispatch_surface_events(reach_surface_runtime *surface)
 {
-    if (surface == nullptr || surface->window.ops.dispatch_events == nullptr)
+    if (surface == nullptr || !REACH_PORT_PRESENT(surface->window))
     {
         return;
     }
-    if (surface->window.ops.has_pending_events != nullptr &&
-        !surface->window.ops.has_pending_events(surface->window.window))
+    if (!surface->window.ops.has_pending_events(surface->window.window))
     {
         return;
     }
@@ -16,25 +15,24 @@ static void reach_host_dispatch_surface_events(reach_surface_runtime *surface)
 
 static int32_t reach_host_surface_has_pending_events(const reach_surface_runtime *surface)
 {
-    return surface != nullptr && surface->window.ops.has_pending_events != nullptr &&
+    return surface != nullptr && REACH_PORT_PRESENT(surface->window) &&
            surface->window.ops.has_pending_events(surface->window.window);
 }
 
 static int32_t
 reach_host_edge_reveal_has_pending_events(const reach_screen_hotspot_port *edge_reveal)
 {
-    return edge_reveal != nullptr && edge_reveal->ops.has_pending_events != nullptr &&
+    return edge_reveal != nullptr && REACH_PORT_PTR_PRESENT(edge_reveal) &&
            edge_reveal->ops.has_pending_events(edge_reveal->hotspot);
 }
 
 static void reach_host_dispatch_edge_reveal_events(reach_screen_hotspot_port *edge_reveal)
 {
-    if (edge_reveal == nullptr || edge_reveal->ops.dispatch_events == nullptr)
+    if (edge_reveal == nullptr || !REACH_PORT_PTR_PRESENT(edge_reveal))
     {
         return;
     }
-    if (edge_reveal->ops.has_pending_events != nullptr &&
-        !edge_reveal->ops.has_pending_events(edge_reveal->hotspot))
+    if (!edge_reveal->ops.has_pending_events(edge_reveal->hotspot))
     {
         return;
     }
@@ -48,8 +46,7 @@ int32_t reach_host_has_pending_events(const reach_host *host)
         return 0;
     }
 
-    if (host->shell_window.window != nullptr &&
-        host->shell_window.ops.has_pending_events != nullptr &&
+    if (host->shell_window.window != nullptr && REACH_PORT_PRESENT(host->shell_window) &&
         host->shell_window.ops.has_pending_events(host->shell_window.window))
     {
         return 1;
@@ -82,9 +79,8 @@ reach_result reach_host_dispatch_events(reach_host *host)
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (host->shell_window.window != nullptr && host->shell_window.ops.dispatch_events != nullptr &&
-        (host->shell_window.ops.has_pending_events == nullptr ||
-         host->shell_window.ops.has_pending_events(host->shell_window.window)))
+    if (host->shell_window.window != nullptr && REACH_PORT_PRESENT(host->shell_window) &&
+        host->shell_window.ops.has_pending_events(host->shell_window.window))
     {
         (void)host->shell_window.ops.dispatch_events(host->shell_window.window);
     }

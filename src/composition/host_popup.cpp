@@ -155,7 +155,7 @@ void reach_host_sync_popup_mouse_hook(reach_host *host)
         return;
     }
 
-    if (host->popup_capture.sync_mouse_hook != nullptr)
+    if (REACH_FLAT_PORT_PRESENT(host->popup_capture, sync_mouse_hook))
     {
 
         int32_t should_hook = reach_host_any_surface_open(

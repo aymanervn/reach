@@ -33,7 +33,7 @@ void reach_host_set_pointer_capture(reach_host *host, reach_feature_runtime *run
         (void)area->window.ops.set_pointer_capture(area->window.window, enabled);
         return;
     }
-    if (runtime->surface != nullptr && runtime->surface->window.ops.set_pointer_capture != nullptr)
+    if (runtime->surface != nullptr && REACH_PORT_PRESENT(runtime->surface->window))
     {
         (void)runtime->surface->window.ops.set_pointer_capture(runtime->surface->window.window,
                                                                enabled);

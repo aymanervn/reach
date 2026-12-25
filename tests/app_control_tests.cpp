@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <functional>
 #include <thread>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -164,7 +165,7 @@ static void test_open_location_never_touches_the_port_on_the_caller(void)
     reach_app_launcher_port launcher = {};
     reach_terminal_launcher_port terminal_launcher = {};
     reach_window_manager_port window_manager = {};
-    reach_file_browser_port explorer = {};
+    reach_file_browser_port explorer = reach_test_stub_file_browser_port();
     explorer.browser = reinterpret_cast<reach_file_browser *>(1);
     explorer.ops.path_exists = fake_path_exists;
     explorer.ops.open_path = fake_open_path;
@@ -216,7 +217,7 @@ static void test_schedule_windows_closes_every_window(void)
     fake_activated_count = 0;
     fake_notified.store(0);
 
-    reach_window_manager_port window_manager = {};
+    reach_window_manager_port window_manager = reach_test_stub_window_manager_port();
     window_manager.ops.close = fake_close;
     window_manager.ops.minimize = fake_minimize;
     window_manager.ops.activate = fake_activate;
@@ -263,7 +264,7 @@ static void test_terminal_command_is_queued_unchanged(void)
     fake_terminal_called.store(0);
     fake_terminal_request = {};
 
-    reach_terminal_launcher_port terminal_launcher = {};
+    reach_terminal_launcher_port terminal_launcher = reach_test_stub_terminal_launcher_port();
     terminal_launcher.ops.launch = fake_terminal_launch;
     reach_app_control *service = nullptr;
     reach_app_launcher_port launcher = {};

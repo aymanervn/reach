@@ -3,6 +3,7 @@
 #include "app_control_internal.h"
 
 #include "reach/core/limits.h"
+#include "reach/ports/port_contract.h"
 
 #include <algorithm>
 #include <new>
@@ -12,6 +13,7 @@ struct reach_window_parking
     reach_window_tracking *windows = nullptr;
     reach_app_control *apps = nullptr;
     reach_desktop_host_port desktop = {};
+    int32_t has_desktop = 0;
     uint32_t pending = 0;
 };
 
@@ -29,9 +31,8 @@ static reach_result reach_window_parking_schedule(reach_window_parking *service,
     reach_window_restack_request request = {};
     if (lower != nullptr && lower->count > 0)
     {
-        request.lower_reference = service->desktop.ops.wallpaper_window != nullptr
-                                      ? service->desktop.ops.wallpaper_window(service->desktop.host)
-                                      : 0;
+        request.lower_reference =
+            service->has_desktop ? service->desktop.ops.wallpaper_window(service->desktop.host) : 0;
         if (request.lower_reference == 0)
         {
             return REACH_ERROR;
@@ -90,6 +91,7 @@ reach_result reach_window_parking_create(reach_window_tracking *windows, reach_a
     service->windows = windows;
     service->apps = apps;
     service->desktop = desktop;
+    service->has_desktop = REACH_PORT_PRESENT(service->desktop);
     *out_service = service;
     return REACH_OK;
 }

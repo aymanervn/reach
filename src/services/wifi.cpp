@@ -1,5 +1,6 @@
 #include "reach/services/wifi.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/lazy_worker.h"
 #include "reach/support/util.h"
 
@@ -13,6 +14,7 @@
 struct reach_wifi_service
 {
     reach_wifi_port port;
+    int32_t has_port = 0;
     void (*notify)(void *user);
     void *notify_user;
 
@@ -99,11 +101,12 @@ static reach_wifi_scan_result reach_wifi_service_wait_for_scan(reach_wifi_servic
 static void reach_wifi_service_read_state(reach_wifi_service *service,
                                           reach_wifi_snapshot *snapshot)
 {
-    if (service->port.get_radio_state != nullptr)
+    if (!service->has_port)
     {
-        (void)service->port.get_radio_state(service->port.userdata, &snapshot->radio);
+        return;
     }
-    if (service->port.read_networks != nullptr && snapshot->radio != REACH_WIFI_RADIO_UNAVAILABLE)
+    (void)service->port.get_radio_state(service->port.userdata, &snapshot->radio);
+    if (snapshot->radio != REACH_WIFI_RADIO_UNAVAILABLE)
     {
         (void)service->port.read_networks(service->port.userdata, &snapshot->networks);
     }
@@ -112,7 +115,7 @@ static void reach_wifi_service_read_state(reach_wifi_service *service,
 static void reach_wifi_service_attach_on_worker(void *user)
 {
     auto *service = static_cast<reach_wifi_service *>(user);
-    if (service != nullptr && service->port.thread_attach_on_worker != nullptr)
+    if (service != nullptr && service->has_port)
     {
         service->port.thread_attach_on_worker(service->port.userdata);
     }
@@ -121,7 +124,7 @@ static void reach_wifi_service_attach_on_worker(void *user)
 static void reach_wifi_service_detach_on_worker(void *user)
 {
     auto *service = static_cast<reach_wifi_service *>(user);
-    if (service != nullptr && service->port.thread_detach_on_worker != nullptr)
+    if (service != nullptr && service->has_port)
     {
         service->port.thread_detach_on_worker(service->port.userdata);
     }
@@ -169,8 +172,7 @@ static void reach_wifi_service_run_on_worker(void *user)
             service->scan_signalled = 0;
             service->scan_signal_result = REACH_WIFI_SCAN_RESULT_NONE;
         }
-            if (service->port.start_scan != nullptr &&
-                service->port.start_scan(service->port.userdata) == REACH_OK)
+            if (service->has_port && service->port.start_scan(service->port.userdata) == REACH_OK)
             {
                 snapshot.scan_result = reach_wifi_service_wait_for_scan(service);
             }
@@ -182,7 +184,7 @@ static void reach_wifi_service_run_on_worker(void *user)
             break;
         case REACH_WIFI_SERVICE_COMMAND_CONNECT:
             reach_copy_utf16(snapshot.connect_ssid, REACH_WIFI_SSID_CAPACITY, request.ssid);
-            if (service->port.connect != nullptr)
+            if (service->has_port)
             {
                 (void)service->port.connect(service->port.userdata, &request,
                                             &snapshot.connect_result);
@@ -196,17 +198,15 @@ static void reach_wifi_service_run_on_worker(void *user)
             break;
         case REACH_WIFI_SERVICE_COMMAND_DISCONNECT:
             snapshot.command_succeeded =
-                service->port.disconnect != nullptr &&
-                service->port.disconnect(service->port.userdata) == REACH_OK;
+                service->has_port && service->port.disconnect(service->port.userdata) == REACH_OK;
             break;
         case REACH_WIFI_SERVICE_COMMAND_FORGET:
             snapshot.command_succeeded =
-                service->port.forget != nullptr &&
-                service->port.forget(service->port.userdata, ssid) == REACH_OK;
+                service->has_port && service->port.forget(service->port.userdata, ssid) == REACH_OK;
             break;
         case REACH_WIFI_SERVICE_COMMAND_SET_RADIO:
             snapshot.command_succeeded =
-                service->port.set_radio_enabled != nullptr &&
+                service->has_port &&
                 service->port.set_radio_enabled(service->port.userdata, radio_enabled) == REACH_OK;
             break;
         case REACH_WIFI_SERVICE_COMMAND_REFRESH:
@@ -287,6 +287,7 @@ reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_t
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_FLAT_PORT_PRESENT(service->port, thread_attach_on_worker);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
@@ -322,7 +323,7 @@ reach_result reach_wifi_service_start(reach_wifi_service *service)
         service->stop = 0;
     }
     reach_lazy_worker_allow_start(service->worker);
-    if (!service->watching && service->port.start_watching != nullptr)
+    if (!service->watching && service->has_port)
     {
         if (service->port.start_watching(service->port.userdata,
                                          reach_wifi_service_on_change_any_thread,
@@ -341,7 +342,7 @@ void reach_wifi_service_stop(reach_wifi_service *service)
     {
         return;
     }
-    if (service->watching && service->port.stop_watching != nullptr)
+    if (service->watching && service->has_port)
     {
         service->port.stop_watching(service->port.userdata);
     }
@@ -371,7 +372,7 @@ void reach_wifi_service_destroy(reach_wifi_service *service)
     reach_wifi_service_stop(service);
     reach_lazy_worker_destroy(service->worker);
     service->worker = nullptr;
-    if (service->port.destroy != nullptr)
+    if (service->has_port)
     {
         service->port.destroy(service->port.userdata);
     }

@@ -7,7 +7,7 @@ reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id 
                                              float notch_anchor_x, int32_t notch_side,
                                              const reach_render_command_buffer *content_commands)
 {
-    if (host == nullptr || surface == nullptr || surface->renderer.ops.begin_frame == nullptr)
+    if (host == nullptr || surface == nullptr || !REACH_PORT_PRESENT(surface->renderer))
     {
         return REACH_OK;
     }

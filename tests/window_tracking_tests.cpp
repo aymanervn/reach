@@ -3,6 +3,7 @@
 #include "reach/services/window_tracking.h"
 
 #include <stdio.h>
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -79,7 +80,7 @@ static reach_result fake_frame_bounds_op(const reach_window_manager *manager,
 
 static reach_window_tracking *make_service(void)
 {
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = fake_window_count_op;
     port.ops.window_at = fake_window_at_op;
     port.ops.outer_bounds = fake_outer_bounds_op;

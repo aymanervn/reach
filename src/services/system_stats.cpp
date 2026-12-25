@@ -1,5 +1,7 @@
 #include "reach/services/system_stats.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -11,6 +13,7 @@
 struct reach_system_stats
 {
     reach_system_stats_port source;
+    int32_t has_source = 0;
 
     void (*notify)(void *user);
     void *notify_user;
@@ -110,7 +113,7 @@ static void reach_system_stats_thread_main(reach_system_stats *service)
 
         reach_system_stats_snapshot next = published;
         reach_system_stats_sample sample = {};
-        if (service->source.ops.sample != nullptr &&
+        if (service->has_source &&
             service->source.ops.sample(service->source.source, &sample) == REACH_OK)
         {
             next.memory_percent =
@@ -141,7 +144,7 @@ static void reach_system_stats_thread_main(reach_system_stats *service)
             has_previous = 1;
         }
 
-        if (sample_monitor && service->source.ops.sample_monitor != nullptr)
+        if (sample_monitor && service->has_source)
         {
             service->source.ops.sample_monitor(service->source.source, &sample);
         }
@@ -218,6 +221,7 @@ reach_result reach_system_stats_create(reach_system_stats_port source,
     }
 
     service->source = source;
+    service->has_source = REACH_PORT_PRESENT(service->source);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
@@ -260,7 +264,7 @@ void reach_system_stats_destroy(reach_system_stats *service)
         return;
     }
     reach_system_stats_stop(service);
-    if (service->source.ops.destroy != nullptr)
+    if (service->has_source)
     {
         service->source.ops.destroy(service->source.source);
     }

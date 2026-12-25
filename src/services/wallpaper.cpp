@@ -1,5 +1,7 @@
 #include "reach/services/wallpaper.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <new>
 
 int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_service,
@@ -17,28 +19,28 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
     {
         return 0;
     }
+    const int32_t has_service = REACH_PORT_PTR_PRESENT(wallpaper_service);
+    const int32_t has_surface = REACH_PORT_PTR_PRESENT(wallpaper_surface);
     cached_wallpaper_path[0] = 0;
     if (wallpaper_path[0] != 0)
     {
         reach_copy_utf16(cached_wallpaper_path, cached_wallpaper_path_count, wallpaper_path);
-        if (wallpaper_service->ops.set_wallpaper != nullptr)
+        if (has_service)
         {
             (void)wallpaper_service->ops.set_wallpaper(wallpaper_service->service, wallpaper_path);
         }
-        if (wallpaper_surface != nullptr && wallpaper_surface->ops.set_wallpaper != nullptr)
+        if (has_surface)
         {
             (void)wallpaper_surface->ops.set_wallpaper(wallpaper_surface->surface, wallpaper_path);
-        }
-        if (wallpaper_surface != nullptr &&
-            wallpaper_surface->ops.set_monitor_wallpaper != nullptr &&
-            monitor_wallpaper_paths != nullptr)
-        {
-            for (size_t index = 0; index < monitor_wallpaper_count; ++index)
+            if (monitor_wallpaper_paths != nullptr)
             {
-                if (monitor_wallpaper_paths[index][0] != 0)
+                for (size_t index = 0; index < monitor_wallpaper_count; ++index)
                 {
-                    (void)wallpaper_surface->ops.set_monitor_wallpaper(
-                        wallpaper_surface->surface, index, monitor_wallpaper_paths[index]);
+                    if (monitor_wallpaper_paths[index][0] != 0)
+                    {
+                        (void)wallpaper_surface->ops.set_monitor_wallpaper(
+                            wallpaper_surface->surface, index, monitor_wallpaper_paths[index]);
+                    }
                 }
             }
         }
@@ -48,8 +50,7 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
     int32_t changed = 0;
     // WORKAROUND: the global wallpaper query can return the stitched multi-monitor
     // TranscodedWallpaper, so each monitor is read on its own.
-    if (wallpaper_service->ops.current_monitor_wallpaper != nullptr &&
-        monitor_wallpaper_paths != nullptr)
+    if (has_service && monitor_wallpaper_paths != nullptr)
     {
         for (size_t index = 0; index < monitor_wallpaper_count; ++index)
         {
@@ -73,7 +74,7 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
             }
         }
     }
-    if (current[0] == 0 && wallpaper_service->ops.current_wallpaper != nullptr &&
+    if (current[0] == 0 && has_service &&
         wallpaper_service->ops.current_wallpaper(wallpaper_service->service, current, 260) !=
             REACH_OK)
     {
@@ -86,13 +87,12 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
         {
             changed = 1;
         }
-        if (wallpaper_surface != nullptr && wallpaper_surface->ops.set_wallpaper != nullptr)
+        if (has_surface)
         {
             (void)wallpaper_surface->ops.set_wallpaper(wallpaper_surface->surface, current);
         }
     }
-    if (wallpaper_surface != nullptr && wallpaper_surface->ops.set_monitor_wallpaper != nullptr &&
-        monitor_wallpaper_paths != nullptr)
+    if (has_surface && monitor_wallpaper_paths != nullptr)
     {
         for (size_t index = 0; index < monitor_wallpaper_count; ++index)
         {
@@ -110,6 +110,7 @@ struct reach_wallpaper
 {
     reach_wallpaper_service_port service;
     reach_wallpaper_surface_port surface;
+    int32_t has_surface;
     uint16_t path[260];
     uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
 };
@@ -129,7 +130,9 @@ reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
         return REACH_ERROR;
     }
     wallpaper->service = service;
+    (void)REACH_PORT_PRESENT(wallpaper->service);
     wallpaper->surface = surface;
+    wallpaper->has_surface = REACH_PORT_PRESENT(wallpaper->surface);
     wallpaper->path[0] = 0;
     *out_wallpaper = wallpaper;
     return REACH_OK;
@@ -192,17 +195,16 @@ void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snaps
         reach_copy_utf16(wallpaper->monitor_paths[index], 260,
                          snapshot->monitor_wallpaper_paths[index]);
     }
-    if (new_path[0] != 0 && wallpaper->surface.ops.set_wallpaper != nullptr)
+    if (wallpaper->has_surface)
     {
-        (void)wallpaper->surface.ops.set_wallpaper(wallpaper->surface.surface, new_path);
-    }
-    else if (new_path[0] == 0 && wallpaper->surface.ops.clear != nullptr)
-    {
-        (void)wallpaper->surface.ops.clear(wallpaper->surface.surface);
-    }
-    if (wallpaper->surface.ops.set_monitor_wallpaper != nullptr &&
-        wallpaper->surface.ops.clear_monitor_wallpaper != nullptr)
-    {
+        if (new_path[0] != 0)
+        {
+            (void)wallpaper->surface.ops.set_wallpaper(wallpaper->surface.surface, new_path);
+        }
+        else
+        {
+            (void)wallpaper->surface.ops.clear(wallpaper->surface.surface);
+        }
         for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
         {
             if (snapshot->monitor_wallpaper_paths[index][0] != 0)
@@ -226,7 +228,7 @@ reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (wallpaper->surface.ops.set_bounds != nullptr)
+    if (wallpaper->has_surface)
     {
         return wallpaper->surface.ops.set_bounds(wallpaper->surface.surface, bounds);
     }
@@ -236,7 +238,7 @@ reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f
 void reach_wallpaper_recover_device(reach_wallpaper *wallpaper)
 {
     REACH_ASSERT_UI_THREAD();
-    if (wallpaper != nullptr && wallpaper->surface.ops.recover_device != nullptr)
+    if (wallpaper != nullptr && wallpaper->has_surface)
     {
         wallpaper->surface.ops.recover_device(wallpaper->surface.surface);
     }

@@ -1,5 +1,6 @@
 #include "reach/services/uwp_host.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/crash_loop.h"
 
 #include <chrono>
@@ -9,6 +10,7 @@
 struct reach_uwp_host_service
 {
     reach_uwp_host_port port = {};
+    int32_t has_port = 0;
     std::mutex mutex;
     reach_crash_loop starts = {};
 };
@@ -56,6 +58,7 @@ reach_result reach_uwp_host_service_create(reach_uwp_host_port port,
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_PORT_PRESENT(service->port);
     *out_service = service;
     return REACH_OK;
 }
@@ -67,7 +70,7 @@ reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->port.ops.start == nullptr)
+    if (!service->has_port)
     {
         return REACH_NOT_IMPLEMENTED;
     }
@@ -84,7 +87,7 @@ reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
 void reach_uwp_host_service_stop(reach_uwp_host_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->port.ops.stop != nullptr)
+    if (service != nullptr && service->has_port)
     {
         service->port.ops.stop(service->port.host);
     }

@@ -1,5 +1,7 @@
 #include "reach/services/file_open.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -32,6 +34,7 @@ struct reach_file_open_job
 struct reach_file_open_service
 {
     reach_file_handlers_port port = {};
+    int32_t has_port = 0;
     void (*notify)(void *user) = nullptr;
     void *notify_user = nullptr;
 
@@ -93,7 +96,7 @@ static void reach_file_open_show_system_chooser(reach_file_open_service *service
         service->system_chooser_shown = 1;
         service->system_chooser_at = now;
     }
-    if (service->port.ops.show_system_chooser != nullptr)
+    if (service->has_port)
     {
         (void)service->port.ops.show_system_chooser(service->port.provider, target.data());
     }
@@ -118,7 +121,7 @@ static void reach_file_open_list(reach_file_open_service *service, uint64_t gene
                                  const std::vector<uint16_t> &path)
 {
     std::unique_ptr<reach_file_handler_list> listing(new (std::nothrow) reach_file_handler_list{});
-    if (listing == nullptr || service->port.ops.list_handlers == nullptr ||
+    if (listing == nullptr || !service->has_port ||
         service->port.ops.list_handlers(service->port.provider, path.data(), listing.get()) !=
             REACH_OK)
     {
@@ -163,7 +166,7 @@ static void reach_file_open_open(reach_file_open_service *service, uint64_t gene
                                  const std::vector<uint16_t> &path, uint64_t handler_id)
 {
     reach_file_open_outcome outcome =
-        service->port.ops.open_with_handler != nullptr
+        service->has_port
             ? service->port.ops.open_with_handler(service->port.provider, path.data(), handler_id)
             : REACH_FILE_OPEN_FAILED;
     if (outcome == REACH_FILE_OPEN_FAILED)
@@ -176,17 +179,14 @@ static void reach_file_open_choose_program(reach_file_open_service *service, uin
                                            const std::vector<uint16_t> &path)
 {
     uint16_t program[REACH_FILE_HANDLER_PATH_CAPACITY] = {};
-    if (service->port.ops.pick_program == nullptr ||
-        !service->port.ops.pick_program(service->port.provider, program,
-                                        REACH_FILE_HANDLER_PATH_CAPACITY))
+    if (!service->has_port || !service->port.ops.pick_program(service->port.provider, program,
+                                                              REACH_FILE_HANDLER_PATH_CAPACITY))
     {
         reach_file_open_republish(service, generation, 0);
         return;
     }
     reach_file_open_outcome outcome =
-        service->port.ops.open_with_program != nullptr
-            ? service->port.ops.open_with_program(service->port.provider, path.data(), program)
-            : REACH_FILE_OPEN_FAILED;
+        service->port.ops.open_with_program(service->port.provider, path.data(), program);
     if (outcome == REACH_FILE_OPEN_FAILED)
     {
         reach_file_open_republish(service, generation, 1);
@@ -306,6 +306,7 @@ reach_result reach_file_open_service_create(reach_file_handlers_port file_handle
         return REACH_ERROR;
     }
     service->port = file_handlers;
+    service->has_port = REACH_PORT_PRESENT(service->port);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;
@@ -319,7 +320,7 @@ reach_result reach_file_open_service_start(reach_file_open_service *service)
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (service->port.ops.start_watching == nullptr)
+    if (!service->has_port)
     {
         return REACH_OK;
     }
@@ -370,7 +371,7 @@ void reach_file_open_service_stop(reach_file_open_service *service)
     {
         service->worker.join();
     }
-    if (service->watching && service->port.ops.stop_watching != nullptr)
+    if (service->watching && service->has_port)
     {
         service->port.ops.stop_watching(service->port.provider);
     }

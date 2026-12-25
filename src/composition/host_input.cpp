@@ -305,7 +305,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_DISPLAY_CHANGED)
     {
-        if (host->desktop_host.ops.request_sync != nullptr)
+        if (REACH_PORT_PRESENT(host->desktop_host))
         {
             host->desktop_host.ops.request_sync(host->desktop_host.host);
         }
@@ -317,7 +317,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_MONITOR_TOPOLOGY_HINT)
     {
-        if (host->desktop_host.ops.request_sync != nullptr)
+        if (REACH_PORT_PRESENT(host->desktop_host))
         {
             host->desktop_host.ops.request_sync(host->desktop_host.host);
         }

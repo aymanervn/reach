@@ -1,4 +1,5 @@
 #include "reach/composition/composition_root.h"
+#include "reach/ports/port_contract.h"
 
 #include "reach/adapters/windows/watchdog_retirement.h"
 #include "reach/core/app_update.h"
@@ -239,148 +240,148 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     }
     if (result != REACH_OK)
     {
-        if (dependencies.clipboard.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.clipboard))
         {
             dependencies.clipboard.ops.destroy(dependencies.clipboard.provider);
         }
-        if (dependencies.surface_stack.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.surface_stack))
         {
             dependencies.surface_stack.ops.destroy(dependencies.surface_stack.stack);
         }
-        if (dependencies.file_handlers.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.file_handlers))
         {
             dependencies.file_handlers.ops.destroy(dependencies.file_handlers.provider);
         }
-        if (dependencies.uwp_host.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.uwp_host))
         {
             dependencies.uwp_host.ops.destroy(dependencies.uwp_host.host);
         }
-        if (dependencies.screen_capture.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.screen_capture))
         {
             dependencies.screen_capture.ops.destroy(dependencies.screen_capture.capture);
         }
-        if (dependencies.wallpaper_luminance.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.wallpaper_luminance))
         {
             dependencies.wallpaper_luminance.ops.destroy(dependencies.wallpaper_luminance.impl);
         }
-        if (dependencies.input_source.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.input_source))
         {
             dependencies.input_source.ops.destroy(dependencies.input_source.source);
         }
-        if (dependencies.monitors.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.monitors))
         {
             dependencies.monitors.ops.destroy(dependencies.monitors.list);
         }
-        if (dependencies.window_manager.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.window_manager))
         {
             dependencies.window_manager.ops.destroy(dependencies.window_manager.manager);
         }
-        if (dependencies.attention_watcher.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.attention_watcher))
         {
             dependencies.attention_watcher.ops.destroy(dependencies.attention_watcher.watcher);
         }
-        if (dependencies.foreground_watcher.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.foreground_watcher))
         {
             dependencies.foreground_watcher.ops.destroy(dependencies.foreground_watcher.watcher);
         }
-        if (dependencies.config_store.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.config_store))
         {
             dependencies.config_store.ops.destroy(dependencies.config_store.store);
         }
-        if (dependencies.tray_provider.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.tray_provider))
         {
             dependencies.tray_provider.ops.destroy(dependencies.tray_provider.provider);
         }
-        if (dependencies.recycle_bin.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.recycle_bin))
         {
             dependencies.recycle_bin.ops.destroy(dependencies.recycle_bin.source);
         }
-        if (dependencies.search_provider.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.search_provider))
         {
             dependencies.search_provider.ops.destroy(dependencies.search_provider.provider);
         }
-        if (dependencies.app_launcher.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.app_launcher))
         {
             dependencies.app_launcher.ops.destroy(dependencies.app_launcher.launcher);
         }
-        if (dependencies.terminal_launcher.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.terminal_launcher))
         {
             dependencies.terminal_launcher.ops.destroy(dependencies.terminal_launcher.launcher);
         }
-        if (dependencies.settings_launcher.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.settings_launcher))
         {
             dependencies.settings_launcher.ops.destroy(dependencies.settings_launcher.launcher);
         }
-        if (dependencies.icon_provider.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.icon_provider))
         {
             dependencies.icon_provider.ops.destroy(dependencies.icon_provider.provider);
         }
-        if (dependencies.file_browser.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.file_browser))
         {
             dependencies.file_browser.ops.destroy(dependencies.file_browser.browser);
         }
-        if (dependencies.wallpaper_service.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.wallpaper_service))
         {
             dependencies.wallpaper_service.ops.destroy(dependencies.wallpaper_service.service);
         }
-        if (dependencies.wallpaper_surface.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.wallpaper_surface))
         {
             dependencies.wallpaper_surface.ops.destroy(dependencies.wallpaper_surface.surface);
         }
-        if (dependencies.popup_capture.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.popup_capture, sync_mouse_hook))
         {
             dependencies.popup_capture.destroy(dependencies.popup_capture.userdata);
         }
-        if (dependencies.power_session.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.power_session))
         {
             dependencies.power_session.ops.destroy(dependencies.power_session.session);
         }
-        if (dependencies.audio_volume.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.audio_volume, get_state))
         {
             dependencies.audio_volume.destroy(dependencies.audio_volume.userdata);
         }
-        if (dependencies.system_controls.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.system_controls, get_network_state))
         {
             dependencies.system_controls.destroy(dependencies.system_controls.userdata);
         }
-        if (dependencies.wifi.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.wifi, thread_attach_on_worker))
         {
             dependencies.wifi.destroy(dependencies.wifi.userdata);
         }
-        if (dependencies.bluetooth.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.bluetooth, thread_attach_on_worker))
         {
             dependencies.bluetooth.destroy(dependencies.bluetooth.userdata);
         }
-        if (dependencies.user_account.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.user_account))
         {
             dependencies.user_account.ops.destroy(dependencies.user_account.account);
         }
-        if (dependencies.media_controls.destroy != nullptr)
+        if (REACH_FLAT_PORT_PRESENT(dependencies.media_controls, get_state))
         {
             dependencies.media_controls.destroy(dependencies.media_controls.userdata);
         }
-        if (dependencies.image_loader.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.image_loader))
         {
             dependencies.image_loader.ops.destroy(dependencies.image_loader.loader);
         }
-        if (dependencies.application_resolver.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.application_resolver))
         {
             dependencies.application_resolver.ops.destroy(
                 dependencies.application_resolver.resolver);
         }
-        if (dependencies.clock.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.clock))
         {
             dependencies.clock.ops.destroy(dependencies.clock.source);
         }
-        if (dependencies.input_language.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.input_language))
         {
             dependencies.input_language.ops.destroy(dependencies.input_language.language);
         }
-        if (dependencies.system_stats.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.system_stats))
         {
             dependencies.system_stats.ops.destroy(dependencies.system_stats.source);
         }
-        if (dependencies.desktop_host.ops.destroy != nullptr)
+        if (REACH_PORT_PRESENT(dependencies.desktop_host))
         {
             dependencies.desktop_host.ops.destroy(dependencies.desktop_host.host);
         }
@@ -479,7 +480,7 @@ const reach_render_device_port *reach_app_render_device(const reach_app *app)
 reach_result reach_app_recover_render_device(reach_app *app)
 {
     REACH_ASSERT(app != nullptr);
-    if (app == nullptr || app->host == nullptr || app->render_device_port.ops.recover == nullptr)
+    if (app == nullptr || app->host == nullptr || !REACH_PORT_PRESENT(app->render_device_port))
     {
         return REACH_INVALID_ARGUMENT;
     }

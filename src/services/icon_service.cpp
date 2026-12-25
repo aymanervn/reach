@@ -1,5 +1,6 @@
 #include "reach/services/icon_service.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
 #include <chrono>
@@ -34,6 +35,7 @@ typedef struct reach_icon_load_job
 struct reach_icon_service
 {
     reach_icon_provider_port provider;
+    int32_t has_provider = 0;
 
     mutable std::mutex mutex;
     std::condition_variable cv;
@@ -111,7 +113,7 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
         request.monochrome = job.monochrome;
         reach_icon_handle handle = {};
         reach_result result =
-            service->provider.ops.load != nullptr
+            service->has_provider
                 ? service->provider.ops.load(service->provider.provider, &request, &handle)
                 : REACH_ERROR;
 
@@ -125,8 +127,7 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
             if (service->stop || entry == nullptr)
             {
 
-                if (result == REACH_OK && handle.id != 0 &&
-                    service->provider.ops.release != nullptr)
+                if (result == REACH_OK && handle.id != 0 && service->has_provider)
                 {
                     service->provider.ops.release(service->provider.provider, handle);
                 }
@@ -180,6 +181,7 @@ reach_result reach_icon_service_create(reach_icon_provider_port provider,
     }
 
     service->provider = provider;
+    service->has_provider = REACH_PORT_PRESENT(service->provider);
     *out_service = service;
     return REACH_OK;
 }
@@ -219,7 +221,7 @@ static void reach_icon_service_clear(reach_icon_service *service)
     std::lock_guard<std::mutex> lock(service->mutex);
     for (reach_icon_cache_entry &entry : service->entries)
     {
-        if (entry.id != 0 && service->provider.ops.release != nullptr)
+        if (entry.id != 0 && service->has_provider)
         {
             service->provider.ops.release(service->provider.provider, entry.handle);
         }
@@ -241,7 +243,7 @@ void reach_icon_service_destroy(reach_icon_service *service)
     reach_icon_service_stop(service);
     reach_icon_service_clear(service);
 
-    if (service->provider.ops.destroy != nullptr)
+    if (service->has_provider)
     {
         service->provider.ops.destroy(service->provider.provider);
     }
@@ -284,8 +286,7 @@ static reach_result reach_icon_service_start_worker(reach_icon_service *service)
 static uint64_t reach_icon_service_get_internal(reach_icon_service *service, const uint16_t *path,
                                                 int32_t size_px, int32_t monochrome)
 {
-    if (service == nullptr || path == nullptr || path[0] == 0 ||
-        service->provider.ops.load == nullptr)
+    if (service == nullptr || path == nullptr || path[0] == 0 || !service->has_provider)
     {
         return 0;
     }
@@ -462,7 +463,7 @@ void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds
         }
         if (entry.id != 0)
         {
-            if (service->provider.ops.release != nullptr)
+            if (service->has_provider)
             {
                 service->provider.ops.release(service->provider.provider, entry.handle);
             }

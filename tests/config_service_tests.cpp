@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
+#include "test_port_stubs.h"
 
 struct test_config_store
 {
@@ -114,7 +115,7 @@ static void test_notify(void *user, reach_config_service_event event)
 
 static reach_config_store_port test_port(test_config_store *store)
 {
-    reach_config_store_port port = {};
+    reach_config_store_port port = reach_test_stub_config_store_port();
     port.store = reinterpret_cast<reach_config_store *>(store);
     port.ops.begin_transaction = test_begin_transaction;
     port.ops.end_transaction = test_end_transaction;

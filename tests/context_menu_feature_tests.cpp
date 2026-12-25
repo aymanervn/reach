@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "reach/core/motion_presets.h"
+#include "test_port_stubs.h"
 
 static int failures;
 
@@ -535,7 +536,7 @@ static void test_preview_row_fits_every_window_across_dpi(void)
     }
     preview_frames[1] = {0, 0, 600, 1200};
     preview_frames[2] = {0, 0, 2400, 900};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -640,7 +641,7 @@ static void test_preview_row_fits_every_window_across_dpi(void)
 static void test_preview_membership_refresh_and_reanchor(void)
 {
     reset_preview_windows(3);
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -770,7 +771,7 @@ static int32_t find_title(const reach_render_command_buffer *buffer, uint64_t ca
 static void test_hovered_card_keeps_its_title_in_place(void)
 {
     reset_preview_windows(2);
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -849,7 +850,7 @@ static void test_preview_pagination_and_arrows(void)
     reset_preview_windows(count);
     for (size_t index = 0; index < count; ++index)
         preview_frames[index] = {0, 0, 900, 900};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -972,7 +973,7 @@ static void test_preview_width_animation_retarget_and_reset(void)
     reset_preview_windows(3);
     preview_frames[0] = {0, 0, 600, 1200};
     preview_frames[2] = {0, 0, 2400, 900};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -1090,7 +1091,7 @@ static void test_window_list_shape_shrinks_when_reflow_settles(void)
     reset_preview_windows(3);
     preview_frames[0] = {0, 0, 600, 1200};
     preview_frames[2] = {0, 0, 2400, 900};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;
@@ -1177,7 +1178,7 @@ static void test_preview_reflow_preserves_surviving_sources(void)
     reset_preview_windows(3);
     preview_frames[0] = {0, 0, 600, 1200};
     preview_frames[2] = {0, 0, 2400, 900};
-    reach_window_manager_port port = {};
+    reach_window_manager_port port = reach_test_stub_window_manager_port();
     port.ops.window_count = preview_count;
     port.ops.window_at = preview_at;
     port.ops.frame_bounds = preview_frame;

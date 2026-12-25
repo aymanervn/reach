@@ -2,6 +2,7 @@
 
 #include "search_internal.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
 #include <condition_variable>
@@ -32,6 +33,7 @@ struct reach_search_lane
 struct reach_search_service
 {
     reach_search_provider_port provider;
+    int32_t has_provider = 0;
 
     void (*notify)(void *user);
     void *notify_user;
@@ -69,7 +71,7 @@ static void reach_search_service_list_main(reach_search_service *service)
         }
 
         auto list = std::make_shared<reach_search_name_list>();
-        if (service->provider.ops.list_names != nullptr)
+        if (service->has_provider)
         {
             (void)service->provider.ops.list_names(service->provider.provider,
                                                    reach_search_service_add_name, list.get());
@@ -127,8 +129,7 @@ static void reach_search_service_query_files(reach_search_service *service, cons
 {
     *out_count = 0;
     *out_error = 0;
-    if (query[0] == 0 || category == REACH_SEARCH_CATEGORY_APPS ||
-        service->provider.ops.query == nullptr || service->provider.ops.fill_details == nullptr)
+    if (query[0] == 0 || category == REACH_SEARCH_CATEGORY_APPS || !service->has_provider)
     {
         return;
     }
@@ -251,6 +252,7 @@ reach_result reach_search_service_create(reach_search_provider_port provider,
         return REACH_ERROR;
     }
     service->provider = provider;
+    service->has_provider = REACH_PORT_PRESENT(service->provider);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     *out_service = service;

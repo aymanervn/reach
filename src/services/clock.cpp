@@ -1,5 +1,6 @@
 #include "reach/services/clock.h"
 
+#include "reach/ports/port_contract.h"
 #include "reach/support/motion.h"
 
 #include <new>
@@ -7,6 +8,7 @@
 struct reach_clock
 {
     reach_clock_port source;
+    int32_t has_source;
     reach_clock_snapshot snapshot;
 };
 
@@ -25,6 +27,7 @@ reach_result reach_clock_create(reach_clock_port source, reach_clock **out_servi
     }
 
     service->source = source;
+    service->has_source = REACH_PORT_PRESENT(service->source);
     *out_service = service;
     return REACH_OK;
 }
@@ -32,7 +35,7 @@ reach_result reach_clock_create(reach_clock_port source, reach_clock **out_servi
 void reach_clock_destroy(reach_clock *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service != nullptr && service->source.ops.destroy != nullptr)
+    if (service != nullptr && service->has_source)
     {
         service->source.ops.destroy(service->source.source);
     }
@@ -41,7 +44,7 @@ void reach_clock_destroy(reach_clock *service)
 
 static int32_t reach_clock_sample_now(reach_clock *service, reach_clock_sample *out_sample)
 {
-    return service != nullptr && service->source.ops.sample_local != nullptr &&
+    return service != nullptr && service->has_source &&
            service->source.ops.sample_local(service->source.source, out_sample) == REACH_OK;
 }
 

@@ -7,6 +7,7 @@
 #include <memory>
 #include <stdio.h>
 #include <string.h>
+#include "test_port_stubs.h"
 
 static int failures = 0;
 static std::mutex notify_mutex;
@@ -108,10 +109,10 @@ static void wait_for_notify(int expected)
 
 int main(void)
 {
-    reach_installed_apps_port port = {};
+    reach_installed_apps_port port = reach_test_stub_installed_apps_port();
     port.ops.enumerate = enumerate_apps;
     port.ops.uninstall = uninstall_app;
-    reach_app_launcher_port launcher = {};
+    reach_app_launcher_port launcher = reach_test_stub_app_launcher_port();
     launcher.ops.launch = launch_app;
     reach_installed_apps_service *service = nullptr;
     expect_true(reach_installed_apps_service_create(port, launcher, notify, nullptr, &service) ==

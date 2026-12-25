@@ -133,7 +133,7 @@ reach_result reach_host_create_edge_reveals(reach_host *host)
         {
             continue;
         }
-        if (host->screen_hotspots.ops.create == nullptr)
+        if (!REACH_PORT_PRESENT(host->screen_hotspots))
         {
             reach_host_destroy_edge_reveals(host);
             return REACH_INVALID_ARGUMENT;
@@ -162,7 +162,7 @@ reach_result reach_host_start_edge_reveals(reach_host *host)
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index].edge_reveal;
-        if (runtime->port.hotspot == nullptr || runtime->port.ops.set_callback == nullptr)
+        if (runtime->port.hotspot == nullptr || !REACH_PORT_PRESENT(runtime->port))
         {
             continue;
         }
@@ -201,11 +201,11 @@ void reach_host_destroy_edge_reveals(reach_host *host)
     for (size_t index = host->surface_count; index > 0; --index)
     {
         reach_host_edge_reveal_runtime *runtime = &host->feature_runtimes[index - 1].edge_reveal;
-        if (runtime->port.hotspot != nullptr && runtime->port.ops.hide != nullptr)
+        if (runtime->port.hotspot != nullptr && REACH_PORT_PRESENT(runtime->port))
         {
             (void)runtime->port.ops.hide(runtime->port.hotspot);
         }
-        if (runtime->port.hotspot != nullptr && runtime->port.ops.destroy != nullptr)
+        if (runtime->port.hotspot != nullptr && REACH_PORT_PRESENT(runtime->port))
         {
             runtime->port.ops.destroy(runtime->port.hotspot);
         }
@@ -251,7 +251,7 @@ void reach_host_set_edge_reveal_bounds(reach_host_edge_reveal_runtime *runtime,
     {
         return;
     }
-    if (runtime->port.ops.set_bounds != nullptr &&
+    if (REACH_PORT_PRESENT(runtime->port) &&
         runtime->port.ops.set_bounds(runtime->port.hotspot, bounds) == REACH_OK)
     {
         runtime->bounds = bounds;

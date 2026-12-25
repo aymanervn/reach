@@ -1,5 +1,7 @@
 #include "reach/services/wallpaper_tone.h"
 
+#include "reach/ports/port_contract.h"
+
 #include <mutex>
 #include <new>
 #include <vector>
@@ -15,6 +17,7 @@ struct reach_wallpaper_tone_target_state
 struct reach_wallpaper_tone_service
 {
     reach_wallpaper_luminance_port port;
+    int32_t has_port;
     reach_wallpaper_tone_notify_any_thread notify;
     void *notify_user;
     mutable std::mutex mutex;
@@ -139,15 +142,19 @@ reach_wallpaper_tone_prepare_sync_locked(reach_wallpaper_tone_service *service,
 static void reach_wallpaper_tone_commit_sync(reach_wallpaper_tone_service *service,
                                              const reach_wallpaper_tone_sync_plan &plan)
 {
-    if (plan.targets_changed && service->port.ops.set_targets != nullptr)
+    if (!service->has_port)
+    {
+        return;
+    }
+    if (plan.targets_changed)
     {
         service->port.ops.set_targets(service->port.impl, plan.active_targets, plan.active_count);
     }
-    if (plan.enabled_changed && service->port.ops.set_enabled != nullptr)
+    if (plan.enabled_changed)
     {
         service->port.ops.set_enabled(service->port.impl, plan.enabled);
     }
-    if (plan.request_measure && service->port.ops.request_measure != nullptr)
+    if (plan.request_measure)
     {
         service->port.ops.request_measure(service->port.impl, 0);
     }
@@ -207,13 +214,14 @@ reach_wallpaper_tone_service_create(reach_wallpaper_luminance_port port,
         return REACH_ERROR;
     }
     service->port = port;
+    service->has_port = REACH_PORT_PRESENT(service->port);
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
     service->mode = REACH_WALLPAPER_TONE_MODE_DISABLED;
     service->suspend_mask = 0;
     service->measure_enabled = 0;
     service->next_target_id = 1;
-    if (service->port.ops.set_callback != nullptr)
+    if (service->has_port)
     {
         service->port.ops.set_callback(service->port.impl, reach_wallpaper_tone_luminance_on_worker,
                                        service);
@@ -229,12 +237,9 @@ void reach_wallpaper_tone_service_destroy(reach_wallpaper_tone_service *service)
     {
         return;
     }
-    if (service->port.ops.set_callback != nullptr)
+    if (service->has_port)
     {
         service->port.ops.set_callback(service->port.impl, nullptr, nullptr);
-    }
-    if (service->port.ops.destroy != nullptr)
-    {
         service->port.ops.destroy(service->port.impl);
     }
     delete service;
@@ -414,7 +419,7 @@ void reach_wallpaper_tone_service_request_measure(reach_wallpaper_tone_service *
         std::lock_guard<std::mutex> lock(service->mutex);
         enabled = service->measure_enabled;
     }
-    if (enabled && service->port.ops.request_measure != nullptr)
+    if (enabled && service->has_port)
     {
         service->port.ops.request_measure(service->port.impl, 0);
     }
@@ -423,8 +428,7 @@ void reach_wallpaper_tone_service_request_measure(reach_wallpaper_tone_service *
 void reach_wallpaper_tone_service_notify_wallpaper_frame_any_thread(
     reach_wallpaper_tone_service *service, const reach_wallpaper_frame *frame)
 {
-    if (service == nullptr || frame == nullptr ||
-        service->port.ops.on_wallpaper_frame_any_thread == nullptr)
+    if (service == nullptr || frame == nullptr || !service->has_port)
     {
         return;
     }
