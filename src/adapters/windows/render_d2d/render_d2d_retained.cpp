@@ -1392,7 +1392,8 @@ static void localize(reach_render_command &command, reach_rect_f32 bounds)
         command.scissor_rect.x -= bounds.x;
         command.scissor_rect.y -= bounds.y;
     }
-    if (command.has_clip_rect || command.type == REACH_RENDER_COMMAND_CLIPPED_ROUNDED_RECT)
+    if (command.has_clip_rect || command.type == REACH_RENDER_COMMAND_CLIPPED_ROUNDED_RECT ||
+        command.fill_gradient == REACH_RENDER_FILL_BORDER_RING)
     {
         command.clip_rect.x -= bounds.x;
         command.clip_rect.y -= bounds.y;
