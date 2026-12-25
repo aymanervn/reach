@@ -50,31 +50,21 @@ reach_result reach_loader_build_render_commands(const reach_loader_model *model,
     }
     if (!retained_supported)
         return reach_loader_push_sampled(model, container, bar_color, out);
-    reach_render_command shape = {};
-    shape.type = REACH_RENDER_COMMAND_RECT;
-    shape.rect = container;
-    shape.radius = container.height * 0.5f;
-    shape.color = bar_color;
-    reach_render_group source = {};
-    source.id = id + 2;
-    if (!reach_render_retained_command_bounds(&shape, &source.bounds))
-        return REACH_INVALID_ARGUMENT;
-    reach_render_stretch stretch = {};
-    stretch.left = ceilf(container.x + shape.radius - source.bounds.x);
-    stretch.right = ceilf(source.bounds.x + source.bounds.width -
-                          (container.x + container.width - shape.radius));
-    stretch.width =
-        reach_motion_affine(&model->width, container.width, source.bounds.width - container.width);
-    reach_motion_set(&stretch.height, source.bounds.height);
-    reach_render_group probe = {};
+    float radius = container.height * 0.5f;
+    float cap = ceilf(radius);
+    float min_bar_width = 0.0f, max_bar_width = 0.0f;
+    reach_motion bar_width = reach_motion_affine(&model->width, container.width, 0.0f);
     if (container.width * REACH_LOADER_MINIMUM_WIDTH_RATIO < container.height ||
-        reach_render_stretch_patch(&source, &stretch, 4, &probe) != REACH_OK)
+        reach_motion_range(&bar_width, &min_bar_width, &max_bar_width) != REACH_OK ||
+        min_bar_width <= 2.0f * cap)
         return reach_loader_push_sampled(model, container, bar_color, out);
+    float src_w = 2.0f * cap + 2.0f;
+    float src_h = fmaxf(1.0f, ceilf(container.height));
     uint64_t parent = reach_render_command_buffer_current_group(out);
     reach_render_group viewport = {};
     viewport.id = id;
     viewport.parent_id = parent;
-    viewport.bounds = source.bounds;
+    viewport.bounds = {floorf(container.x), floorf(container.y), ceilf(container.width), src_h};
     viewport.has_clip = clipped;
     viewport.clip = scissor;
     reach_result result = reach_render_command_buffer_push_group(out, &viewport, &parent);
@@ -86,7 +76,7 @@ reach_result reach_loader_build_render_commands(const reach_loader_model *model,
     viewport.parent_id = id;
     viewport.has_clip = 1;
     viewport.clip = container;
-    viewport.clip_radius = shape.radius;
+    viewport.clip_radius = radius;
     viewport.x = reach_motion_affine(&model->x, container.width, 0);
     if (result == REACH_OK)
     {
@@ -99,8 +89,27 @@ reach_result reach_loader_build_render_commands(const reach_loader_model *model,
     if (result == REACH_OK)
     {
         reach_render_command_buffer_clear_scissor(out);
-        source.parent_id = id + 1;
-        result = reach_render_push_stretched_chrome(out, &source, &stretch, &shape, 1);
+        reach_render_group bar_group = {};
+        bar_group.id = id + 2;
+        bar_group.parent_id = id + 1;
+        bar_group.bounds = {container.x, container.y, src_w, src_h};
+        bar_group.has_nine_grid = 1;
+        bar_group.nine_grid_left = cap;
+        bar_group.nine_grid_right = cap;
+        bar_group.nine_grid_top = 0.0f;
+        bar_group.nine_grid_bottom = 0.0f;
+        bar_group.nine_grid_hollow = 0;
+        bar_group.nine_grid_width = bar_width;
+        reach_motion_set(&bar_group.nine_grid_height, src_h);
+        result = reach_render_command_buffer_push_group(out, &bar_group, nullptr);
+        reach_render_command shape = {};
+        shape.type = REACH_RENDER_COMMAND_RECT;
+        shape.rect = {container.x, container.y, src_w, container.height};
+        shape.radius = radius;
+        shape.color = bar_color;
+        if (result == REACH_OK)
+            result = reach_render_command_buffer_push(out, &shape);
+        reach_render_command_buffer_end_group(out);
     }
     reach_render_command_buffer_pop_group(out, parent);
     if (clipped)

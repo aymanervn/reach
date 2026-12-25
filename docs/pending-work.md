@@ -71,7 +71,7 @@ Open items only.
 
 ## GPU migration (remaining)
 
-- Migrate resizable cards to one modern nine-grid representation (`CompositionNineGridBrush`) used while resizing and at rest, replacing the clip/painted pair in `reach_ui_motion_background_render` and the stretched tiles (`reach_render_push_stretched_chrome`).
+- Resizable cards, loader bars, and notchless popups are on `CompositionNineGridBrush`; sliding-notch popups stay on their narrow stretched path (maintainer decision 2026-12-25).
 - Dock to GPU: size fit and slot insertion/removal (`dock_feature.cpp`, `size_scale` and `slot_motions`). Reveal and reorder are done.
 - Top Bar pill widths to GPU: Now Playing, current app, tray (`reach_top_bar_resolve_animated_width`). The reveal slide stays on the CPU.
 - Remaining consumers: Launcher results and resize, Settings expandable rows.

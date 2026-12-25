@@ -188,6 +188,170 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
         parent_id = clip.id;
         commands->has_scissor = 0;
     }
+    reach_rect_motion paint = *bounds;
+    auto settled = [](const reach_motion &motion)
+    { return reach_motion_value_at(&motion, reach_motion_deadline(&motion)); };
+    reach_rect_f32 rest = {settled(bounds->x), settled(bounds->y), settled(bounds->width),
+                           settled(bounds->height)};
+    auto aligned = reach_render_pixel_aligned_rect(rest);
+    auto align_axis = [](reach_motion &position, reach_motion &extent, float near, float size,
+                         float rest_near, float rest_size)
+    {
+        float near_minimum = 0, near_maximum = 0, size_minimum = 0, size_maximum = 0;
+        if (reach_motion_range(&position, &near_minimum, &near_maximum) == REACH_OK &&
+            reach_motion_range(&extent, &size_minimum, &size_maximum) == REACH_OK &&
+            near_minimum == near_maximum && size_minimum == size_maximum)
+        {
+            reach_motion_set(&position, near);
+            reach_motion_set(&extent, size);
+            return;
+        }
+        position = reach_motion_affine(&position, 1, near - rest_near);
+        extent = reach_motion_affine(&extent, 1, size - rest_size);
+    };
+    align_axis(paint.x, paint.width, aligned.x, aligned.width, rest.x, rest.width);
+    align_axis(paint.y, paint.height, aligned.y, aligned.height, rest.y, rest.height);
+    float paint_min_width = 0, paint_width = 0, paint_min_height = 0, paint_height = 0;
+    (void)reach_motion_range(&paint.width, &paint_min_width, &paint_width);
+    (void)reach_motion_range(&paint.height, &paint_min_height, &paint_height);
+    bool bordered = border > 0 && outline.a > 0;
+    bool glass_active = glass.intensity != 0;
+    background.a = outline.a = 1;
+    float pad_l = ceilf(pad.left), pad_t = ceilf(pad.top), pad_r = ceilf(pad.right),
+          pad_b = ceilf(pad.bottom);
+    float shadow_extent = casts ? reach_theme_shadow_extent(shadow, dpi_scale) : 0.0f;
+    float clamped_radius = fminf(radius, fminf(paint_min_width, paint_min_height) * 0.5f);
+    if (clamped_radius < 0.0f)
+        clamped_radius = 0.0f;
+    float corner_cap = ceilf(fmaxf(clamped_radius, bordered ? border : 0.0f));
+    float cap_x = corner_cap + ceilf(shadow_extent);
+    float cap_y = corner_cap + ceilf(shadow_extent);
+    float inner_border = bordered ? border : 0.0f;
+    float inner_radius = fmaxf(0.0f, clamped_radius - inner_border);
+    float inner_cap = fmaxf(1.0f, ceilf(inner_radius));
+    bool can_nine_grid =
+        result == REACH_OK && paint_min_width >= 2.0f * cap_x + 1.0f &&
+        paint_min_height >= 2.0f * cap_y + 1.0f &&
+        (!glass_active || (paint_min_width - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f &&
+                           paint_min_height - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f));
+    if (can_nine_grid)
+    {
+        if (!glass_active)
+        {
+            float left_inset = pad_l + cap_x;
+            float right_inset = pad_r + cap_x;
+            float top_inset = pad_t + cap_y;
+            float bottom_inset = pad_b + cap_y;
+            float source_w = left_inset + right_inset + 2.0f;
+            float source_h = top_inset + bottom_inset + 2.0f;
+            reach_render_group nine_grid = {};
+            nine_grid.id = first_id;
+            nine_grid.parent_id = parent_id;
+            nine_grid.bounds = {0.0f, 0.0f, source_w, source_h};
+            nine_grid.x = reach_motion_affine(&paint.x, 1.0f, -pad_l);
+            nine_grid.y = reach_motion_affine(&paint.y, 1.0f, -pad_t);
+            nine_grid.has_nine_grid = 1;
+            nine_grid.nine_grid_left = left_inset;
+            nine_grid.nine_grid_top = top_inset;
+            nine_grid.nine_grid_right = right_inset;
+            nine_grid.nine_grid_bottom = bottom_inset;
+            nine_grid.nine_grid_hollow = 0;
+            nine_grid.nine_grid_width = reach_motion_affine(&paint.width, 1.0f, pad_l + pad_r);
+            nine_grid.nine_grid_height = reach_motion_affine(&paint.height, 1.0f, pad_t + pad_b);
+            result = reach_render_command_buffer_begin_group(commands, &nine_grid);
+            reach_render_command shape = {};
+            shape.type = REACH_RENDER_COMMAND_RECT;
+            shape.rect = {pad_l, pad_t, source_w - pad_l - pad_r, source_h - pad_t - pad_b};
+            shape.radius = clamped_radius;
+            if (result == REACH_OK)
+                result = reach_render_push_bordered_background(commands, &shape, background,
+                                                               outline, border, shadow, dpi_scale);
+            reach_render_command_buffer_end_group(commands);
+        }
+        else
+        {
+            if (bordered || casts)
+            {
+                float left_inset = pad_l + cap_x;
+                float right_inset = pad_r + cap_x;
+                float top_inset = pad_t + cap_y;
+                float bottom_inset = pad_b + cap_y;
+                float source_w = left_inset + right_inset + 2.0f;
+                float source_h = top_inset + bottom_inset + 2.0f;
+                reach_render_group frame = {};
+                frame.id = first_id;
+                frame.parent_id = parent_id;
+                frame.bounds = {0.0f, 0.0f, source_w, source_h};
+                frame.x = reach_motion_affine(&paint.x, 1.0f, -pad_l);
+                frame.y = reach_motion_affine(&paint.y, 1.0f, -pad_t);
+                frame.has_nine_grid = 1;
+                frame.nine_grid_left = left_inset;
+                frame.nine_grid_top = top_inset;
+                frame.nine_grid_right = right_inset;
+                frame.nine_grid_bottom = bottom_inset;
+                frame.nine_grid_hollow = 1;
+                frame.nine_grid_width = reach_motion_affine(&paint.width, 1.0f, pad_l + pad_r);
+                frame.nine_grid_height = reach_motion_affine(&paint.height, 1.0f, pad_t + pad_b);
+                result = reach_render_command_buffer_begin_group(commands, &frame);
+                reach_render_command outer = {};
+                outer.type = REACH_RENDER_COMMAND_RECT;
+                outer.rect = {pad_l, pad_t, source_w - pad_l - pad_r, source_h - pad_t - pad_b};
+                outer.radius = clamped_radius;
+                if (result == REACH_OK && casts)
+                    result = reach_render_push_shadow(commands, &outer, shadow, dpi_scale);
+                if (result == REACH_OK && bordered)
+                {
+                    outer.color = outline;
+                    outer.fill_gradient = REACH_RENDER_FILL_BORDER_RING;
+                    outer.clip_rect = {outer.rect.x + border, outer.rect.y + border,
+                                       outer.rect.width - border * 2.0f,
+                                       outer.rect.height - border * 2.0f};
+                    outer.clip_radius = inner_radius;
+                    result = reach_render_command_buffer_push(commands, &outer);
+                }
+                reach_render_command_buffer_end_group(commands);
+            }
+            if (result == REACH_OK)
+            {
+                float inner_source_w = 2.0f * inner_cap + 2.0f;
+                float inner_source_h = 2.0f * inner_cap + 2.0f;
+                reach_render_group fill_group = {};
+                fill_group.id = first_id + 1;
+                fill_group.parent_id = parent_id;
+                fill_group.bounds = {0.0f, 0.0f, inner_source_w, inner_source_h};
+                fill_group.x = reach_motion_affine(&paint.x, 1.0f, inner_border);
+                fill_group.y = reach_motion_affine(&paint.y, 1.0f, inner_border);
+                fill_group.has_nine_grid = 1;
+                fill_group.nine_grid_left = inner_cap;
+                fill_group.nine_grid_top = inner_cap;
+                fill_group.nine_grid_right = inner_cap;
+                fill_group.nine_grid_bottom = inner_cap;
+                fill_group.nine_grid_hollow = 0;
+                fill_group.nine_grid_width =
+                    reach_motion_affine(&paint.width, 1.0f, -inner_border * 2.0f);
+                fill_group.nine_grid_height =
+                    reach_motion_affine(&paint.height, 1.0f, -inner_border * 2.0f);
+                result = reach_render_command_buffer_begin_group(commands, &fill_group);
+                reach_render_command fill = {};
+                fill.type = REACH_RENDER_COMMAND_RECT;
+                fill.rect = {0.0f, 0.0f, inner_source_w, inner_source_h};
+                fill.radius = inner_radius;
+                fill.color = background;
+                fill.glass = glass;
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_push(commands, &fill);
+                reach_render_command_buffer_end_group(commands);
+            }
+        }
+        commands->has_scissor = scissored;
+        if (result != REACH_OK)
+        {
+            commands->group_count = first_group;
+            commands->count = first_command;
+        }
+        return result;
+    }
+
     bool fixed = left == right && top == bottom;
     float width_minimum = 0, height_minimum = 0, ignored = 0;
     fixed = fixed && reach_motion_range(&bounds->width, &width_minimum, &ignored) == REACH_OK &&
@@ -237,36 +401,8 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
         if (result == REACH_OK)
             result = reach_render_push_rect_motion(commands, &source, bounds, radius, {1, 1, 1, 1});
     }
-    reach_rect_motion paint = *bounds;
-    auto settled = [](const reach_motion &motion)
-    { return reach_motion_value_at(&motion, reach_motion_deadline(&motion)); };
-    reach_rect_f32 rest = {settled(bounds->x), settled(bounds->y), settled(bounds->width),
-                           settled(bounds->height)};
-    auto aligned = reach_render_pixel_aligned_rect(rest);
-    auto align_axis = [](reach_motion &position, reach_motion &extent, float near, float size,
-                         float rest_near, float rest_size)
-    {
-        float near_minimum = 0, near_maximum = 0, size_minimum = 0, size_maximum = 0;
-        if (reach_motion_range(&position, &near_minimum, &near_maximum) == REACH_OK &&
-            reach_motion_range(&extent, &size_minimum, &size_maximum) == REACH_OK &&
-            near_minimum == near_maximum && size_minimum == size_maximum)
-        {
-            reach_motion_set(&position, near);
-            reach_motion_set(&extent, size);
-            return;
-        }
-        position = reach_motion_affine(&position, 1, near - rest_near);
-        extent = reach_motion_affine(&extent, 1, size - rest_size);
-    };
-    align_axis(paint.x, paint.width, aligned.x, aligned.width, rest.x, rest.width);
-    align_axis(paint.y, paint.height, aligned.y, aligned.height, rest.y, rest.height);
-    float paint_width = 0, paint_height = 0;
-    (void)reach_motion_range(&paint.width, &minimum, &paint_width);
-    (void)reach_motion_range(&paint.height, &minimum, &paint_height);
     source.bounds.width = fmaxf(1, ceilf(paint_width));
     source.bounds.height = fmaxf(1, ceilf(paint_height));
-    bool bordered = border > 0 && outline.a > 0;
-    background.a = outline.a = 1;
     source.id = first_id + 3;
     source.parent_id = parent_id;
     size_t glass_paint = commands->count;
