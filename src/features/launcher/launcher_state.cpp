@@ -76,6 +76,7 @@ struct reach_launcher
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY];
     reach_launcher_layout pointer_layout;
     int32_t pointer_layout_valid;
+    float open_envelope_height;
 };
 
 static int32_t reach_launcher_results_attached(const reach_launcher_state *state)
@@ -474,6 +475,24 @@ int32_t reach_launcher_arrange(reach_launcher *launcher, const reach_launcher_ar
     reach_scroll_view_set_frame(&launcher->state.scroll, layout.search_results,
                                 layout.search_result_scrollbar_track);
     reach_launcher_sync_body_height(launcher, layout.bounds.height, animate);
+    float needed_height = layout.bounds.height;
+    float body_min = 0.0f, body_max = 0.0f;
+    if (reach_motion_range(&launcher->body_height, &body_min, &body_max) == REACH_OK)
+    {
+        if (layout.envelope_bounds.height > 0.0f && body_max > layout.envelope_bounds.height)
+            body_max = layout.envelope_bounds.height;
+        if (body_max > needed_height)
+            needed_height = body_max;
+    }
+    if (!reach_launcher_results_attached(&launcher->state) &&
+        !reach_motion_active(&launcher->body_height))
+    {
+        launcher->open_envelope_height = needed_height;
+    }
+    else if (needed_height > launcher->open_envelope_height)
+    {
+        launcher->open_envelope_height = needed_height;
+    }
     reach_launcher_sync_rows(launcher);
     return changed;
 }
@@ -1507,6 +1526,7 @@ void reach_launcher_surface_hidden(reach_launcher *launcher)
     reach_motion_set(&launcher->hover_opacity, 0);
     launcher->synced_pitch = 0.0f;
     launcher->results_deadline = 0;
+    launcher->open_envelope_height = 0.0f;
 }
 
 reach_result reach_launcher_set_query(reach_launcher *launcher, const uint16_t *query)
@@ -1849,6 +1869,9 @@ static void reach_launcher_capsule_tick(void *capsule, double, reach_feature_tic
                 reach_launcher_sync_rows(launcher, 1);
             if (launcher->state.model.result_count == 0 && !reach_launcher_rows_held(launcher))
                 launcher->selection_valid = 0;
+            if (!reach_launcher_results_attached(&launcher->state) &&
+                launcher->pointer_layout_valid)
+                launcher->open_envelope_height = launcher->pointer_layout.bounds.height;
             reach_launcher_refresh_results_deadline(launcher);
             expansion_complete = 1;
         }
@@ -2389,10 +2412,28 @@ static void reach_launcher_capsule_surface_geometry(const void *capsule,
             out->visible_bounds.height = maximum_height;
     }
     out->envelope_bounds = out->visible_bounds;
+    if (launcher->open_envelope_height > out->envelope_bounds.height)
+    {
+        float capped = launcher->open_envelope_height;
+        if (layout->envelope_bounds.height > 0.0f && capped > layout->envelope_bounds.height)
+            capped = layout->envelope_bounds.height;
+        if (capped > out->envelope_bounds.height)
+            out->envelope_bounds.height = capped;
+    }
     out->has_input_bounds = 1;
     out->input_bounds = reach_launcher_body_motion(layout, &launcher->body_height);
     reach_feature_transition_presentation(&launcher->surface_transition, out);
     out->presentation.group.scale = launcher->presentation_scale;
+    float scale_min = 1.0f, scale_max = 1.0f;
+    if (reach_motion_range(&launcher->presentation_scale, &scale_min, &scale_max) == REACH_OK)
+        scale_max = fmaxf(1.0f, fmaxf(fabsf(scale_min), scale_max));
+    if (scale_max > 1.0f && layout->envelope_bounds.height > out->envelope_bounds.height)
+    {
+        float extra_top = (scale_max - 1.0f) * 0.5f *
+                          (layout->envelope_bounds.height - out->envelope_bounds.height);
+        out->presentation.translation_bounds.y -= extra_top;
+        out->presentation.translation_bounds.height += extra_top;
+    }
     reach_motion_set(&out->presentation.center_x, out->visible_bounds.width * 0.5f);
     reach_motion_set(&out->presentation.center_y, out->visible_bounds.height * 0.5f);
     if (launcher->results_deadline > 0 &&
