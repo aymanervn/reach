@@ -5,13 +5,15 @@
 
 enum
 {
-    REACH_TOP_BAR_PUSH_MAX_WINDOWS = 32
+    REACH_TOP_BAR_PUSH_MAX_WINDOWS = 32,
+    REACH_TOP_BAR_PUSH_MAX_TOP_INSET = 64
 };
 
 typedef struct reach_top_bar_pushed_window
 {
     uintptr_t window;
     reach_point_f32 origin;
+    float top_inset;
     float applied_y;
 } reach_top_bar_pushed_window;
 
@@ -197,7 +199,21 @@ static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_re
 
         reach_rect_f32 bounds = {};
         if (reach_app_control_window_bounds(push->apps, window->id, &bounds) != REACH_OK ||
-            !reach_top_bar_push_window_on_monitor(bounds, monitor) || bounds.y >= push->target_top)
+            !reach_top_bar_push_window_on_monitor(bounds, monitor))
+        {
+            continue;
+        }
+        float top_inset = 0.0f;
+        reach_rect_f32 frame = {};
+        if (reach_app_control_window_frame_bounds(push->apps, window->id, &frame) == REACH_OK)
+        {
+            float inset = frame.y - bounds.y;
+            if (inset > 0.0f && inset <= (float)REACH_TOP_BAR_PUSH_MAX_TOP_INSET)
+            {
+                top_inset = inset;
+            }
+        }
+        if (bounds.y + top_inset >= push->target_top)
         {
             continue;
         }
@@ -205,6 +221,7 @@ static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_re
         push->pushed[push->pushed_count].window = window->id;
         push->pushed[push->pushed_count].origin.x = bounds.x;
         push->pushed[push->pushed_count].origin.y = bounds.y;
+        push->pushed[push->pushed_count].top_inset = top_inset;
         push->pushed[push->pushed_count].applied_y = bounds.y;
         ++push->pushed_count;
     }
@@ -263,14 +280,15 @@ static void reach_top_bar_push_write(reach_top_bar_window_push *push, float curr
     for (size_t index = 0; index < push->pushed_count; ++index)
     {
         reach_top_bar_pushed_window *pushed = &push->pushed[index];
-        float desired_y = current_edge_y;
+        float target_y = push->target_top - pushed->top_inset;
+        float desired_y = current_edge_y - pushed->top_inset;
         if (desired_y < pushed->origin.y)
         {
             desired_y = pushed->origin.y;
         }
-        if (desired_y > push->target_top)
+        if (desired_y > target_y)
         {
-            desired_y = push->target_top;
+            desired_y = target_y;
         }
         if ((int)pushed->applied_y == (int)desired_y)
         {
@@ -278,9 +296,8 @@ static void reach_top_bar_push_write(reach_top_bar_window_push *push, float curr
         }
 
         reach_point_f32 position = {pushed->origin.x, desired_y};
-        moves[move_count] =
-            reach_top_bar_push_move(pushed->window, position,
-                                    desired_y == pushed->origin.y || desired_y == push->target_top);
+        moves[move_count] = reach_top_bar_push_move(
+            pushed->window, position, desired_y == pushed->origin.y || desired_y == target_y);
         pushed->applied_y = desired_y;
         ++move_count;
     }
