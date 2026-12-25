@@ -39,6 +39,7 @@ static reach_result reach_d2d_device_rebuild(reach_render_device *device, bool w
     ID3D11Device *d3d_device = nullptr;
     IDXGIDevice *dxgi_device = nullptr;
     ID2D1Device *d2d_device = nullptr;
+    ComPtr<IDCompositionDesktopDevice> dcomp_device;
     D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
 
     HRESULT hr = reach_d3d11_create_adapter_device(warp, &d3d_device, &level);
@@ -49,6 +50,10 @@ static reach_result reach_d2d_device_rebuild(reach_render_device *device, bool w
     if (SUCCEEDED(hr))
     {
         hr = device->factory->CreateDevice(dxgi_device, &d2d_device);
+    }
+    if (SUCCEEDED(hr) && device->dcomp_device != nullptr)
+    {
+        hr = DCompositionCreateDevice3(d2d_device, IID_PPV_ARGS(&dcomp_device));
     }
     if (SUCCEEDED(hr) && device->composition_graphics_device != nullptr)
     {
@@ -80,6 +85,7 @@ static reach_result reach_d2d_device_rebuild(reach_render_device *device, bool w
 
     reach_d2d_device_release_device_resources(device);
     reach_d2d_device_unregister_removed_event(device);
+    device->dcomp_device = dcomp_device;
     device->d2d_device->Release();
     device->dxgi_device->Release();
     device->d3d_device->Release();

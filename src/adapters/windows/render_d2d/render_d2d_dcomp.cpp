@@ -111,8 +111,16 @@ reach_result reach_dcomp_create_target(reach_render_backend *backend)
     }
     if (SUCCEEDED(hr))
     {
-        hr = DCompositionCreateDevice3(backend->device->d2d_device,
-                                       IID_PPV_ARGS(&backend->dcomp_device));
+        if (backend->device->dcomp_device != nullptr)
+        {
+            backend->dcomp_device = backend->device->dcomp_device.Get();
+            backend->dcomp_device->AddRef();
+        }
+        else
+        {
+            hr = DCompositionCreateDevice3(backend->device->d2d_device,
+                                           IID_PPV_ARGS(&backend->dcomp_device));
+        }
     }
     if (SUCCEEDED(hr))
     {

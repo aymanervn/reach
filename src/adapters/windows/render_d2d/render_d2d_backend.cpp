@@ -61,48 +61,6 @@ void reach_d2d_destroy(reach_render_backend *backend)
     delete backend;
 }
 
-static void reach_d2d_release_composition_target_state(reach_render_backend *backend)
-{
-    if (backend == nullptr)
-    {
-        return;
-    }
-
-    reach_d2d_release_retained(backend);
-
-    backend->composition_surface.Reset();
-    backend->composition_graphics_device.Reset();
-    backend->swap_chain_visual.Reset();
-    backend->host_backdrop_brush.Reset();
-    backend->glass_factory.Reset();
-    backend->glass_factory_glass = {};
-    backend->root_visual.Reset();
-
-    if (backend->composition_target != nullptr)
-    {
-        (void)backend->composition_target->put_Root(nullptr);
-    }
-
-    backend->composition_target.Reset();
-    backend->compositor.Reset();
-
-    if (backend->swap_chain_bitmap != nullptr)
-    {
-        backend->swap_chain_bitmap->Release();
-        backend->swap_chain_bitmap = nullptr;
-    }
-    if (backend->swap_chain != nullptr)
-    {
-        backend->swap_chain->Release();
-        backend->swap_chain = nullptr;
-    }
-    if (backend->d2d_context != nullptr)
-    {
-        backend->d2d_context->Release();
-        backend->d2d_context = nullptr;
-    }
-}
-
 static void reach_d2d_release_dcomp_target_state(reach_render_backend *backend)
 {
     reach_d2d_release_retained(backend);
@@ -222,18 +180,10 @@ reach_result reach_windows_create_dcomp_render_backend(reach_render_device *devi
     backend->device = device;
     backend->device_generation = device->generation;
 
-    HRESULT hr = (window_flags & REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS) == 0 &&
-                         reach_wuc_create_target(backend) == REACH_OK
-                     ? S_OK
-                     : E_FAIL;
-
-    if (FAILED(hr))
-    {
-        reach_d2d_release_composition_target_state(backend);
-        hr = reach_dcomp_create_blur_target(backend) == REACH_OK ? S_OK : E_FAIL;
-    }
-
-    if (FAILED(hr))
+    reach_result target_result = (window_flags & REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS) != 0
+                                     ? reach_dcomp_create_blur_target(backend)
+                                     : reach_wuc_create_target(backend);
+    if (target_result != REACH_OK)
     {
         reach_d2d_destroy(backend);
         return REACH_ERROR;

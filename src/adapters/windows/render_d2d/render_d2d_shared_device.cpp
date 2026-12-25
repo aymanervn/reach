@@ -217,9 +217,18 @@ reach_result reach_windows_create_render_device(reach_render_device **out_device
         }
         if (FAILED(compositor_hr))
         {
+            reach_diagnostics_log_write(
+                "error",
+                "Windows.UI.Composition is unavailable; Reach does not support this setup");
             device->composition_graphics_device.Reset();
             device->compositor.Reset();
+            hr = compositor_hr;
         }
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = DCompositionCreateDevice3(device->d2d_device, IID_PPV_ARGS(&device->dcomp_device));
+        reach_d2d_log_hresult(L"DCompositionCreateDevice3", hr);
     }
 
     if (FAILED(hr))
@@ -241,6 +250,7 @@ void reach_windows_destroy_render_device(reach_render_device *device)
 
     reach_d2d_device_release_device_resources(device);
     reach_d2d_device_release_fonts(device);
+    device->dcomp_device.Reset();
     device->composition_graphics_device.Reset();
     device->compositor.Reset();
     reach_winrt_shutdown_dispatcher_queue(device);

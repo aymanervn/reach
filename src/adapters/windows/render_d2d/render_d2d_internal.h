@@ -222,6 +222,7 @@ struct reach_render_device
     ID2D1Device *d2d_device = nullptr;
     ComPtr<ABI::Windows::UI::Composition::ICompositor> compositor;
     ComPtr<ABI::Windows::UI::Composition::ICompositionGraphicsDevice> composition_graphics_device;
+    ComPtr<IDCompositionDesktopDevice> dcomp_device;
     uint32_t active_surfaces = 0;
     int ro_initialized = 0;
 
