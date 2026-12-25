@@ -58,6 +58,8 @@ typedef struct reach_top_bar_now_playing_render_input
     int32_t hovered;
     uint64_t app_icon_id;
     reach_motion marquee;
+    int32_t has_width_motion;
+    reach_rect_motion width_bounds;
 } reach_top_bar_now_playing_render_input;
 
 typedef struct reach_top_bar_now_playing_render_context
@@ -68,6 +70,8 @@ typedef struct reach_top_bar_now_playing_render_context
     int32_t animate_text;
     int32_t surface_chip_background;
     uint64_t app_icon_id;
+    int32_t has_width_motion;
+    reach_rect_motion width_bounds;
 } reach_top_bar_now_playing_render_context;
 
 reach_result reach_top_bar_now_playing_create(reach_top_bar_now_playing **out_now_playing);

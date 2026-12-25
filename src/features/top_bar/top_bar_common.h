@@ -21,11 +21,37 @@ enum reach_top_bar_animation_id
     REACH_TOP_BAR_ANIM_COUNT
 };
 
+struct reach_top_bar_gpu_motion
+{
+    int32_t cpu_fallback;
+    int32_t any_active;
+    double deadline_seconds;
+
+    int32_t power_clock_active;
+    reach_rect_motion power_clock_pill;
+    reach_rect_motion now_playing_bounds;
+    float now_playing_content_width;
+
+    int32_t current_app_active;
+    reach_rect_motion current_app_pill;
+
+    int32_t right_active;
+    int32_t qs_active;
+    int32_t tray_active;
+    reach_rect_motion right_pill;
+    reach_rect_motion tray_pill;
+    reach_motion qs_left_dx;
+    reach_motion tray_dx;
+    reach_rect_motion qs_button_bounds;
+    float qs_content_width;
+};
+
 struct reach_top_bar
 {
     reach_motion motions[REACH_TOP_BAR_ANIM_COUNT];
     double sampled_seconds;
     reach_top_bar_state state;
+    reach_top_bar_gpu_motion gpu;
     reach_motion press_feedback;
     reach_motion workspace_scale[REACH_MAX_WORKSPACES];
     reach_motion workspace_openings[REACH_MAX_WORKSPACES];

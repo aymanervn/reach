@@ -793,24 +793,26 @@ int32_t reach_top_bar_apply_stats(reach_top_bar *top_bar,
     return 1;
 }
 
-static float reach_top_bar_resolve_animated_width(reach_top_bar *top_bar, size_t track,
-                                                  float *target_store, float target,
-                                                  reach_motion_spec spec)
+static void reach_top_bar_update_width_motion(reach_top_bar *top_bar, size_t track,
+                                              float *target_store, float target,
+                                              reach_motion_spec spec, double now_seconds)
 {
     if (*target_store != target)
     {
         *target_store = target;
-        reach_motion_animate_spec_to_at(&top_bar->motions[track], target, spec,
-                                        reach_motion_now_seconds());
+        reach_motion_animate_spec_to_at(&top_bar->motions[track], target, spec, now_seconds);
     }
 
-    float width = reach_motion_value_at(&top_bar->motions[track], top_bar->sampled_seconds);
-    if (width <= 0.0f)
+    if (reach_motion_value_at(&top_bar->motions[track], top_bar->sampled_seconds) <= 0.0f)
     {
-        width = target;
         reach_motion_set(&top_bar->motions[track], target);
     }
-    return width;
+}
+
+static float reach_top_bar_sampled_width(reach_top_bar *top_bar, size_t track, float fallback)
+{
+    float width = reach_motion_value_at(&top_bar->motions[track], top_bar->sampled_seconds);
+    return width > 0.0f ? width : fallback;
 }
 
 static size_t reach_top_bar_find_position(const reach_reorder_position *positions, size_t count,
@@ -883,50 +885,53 @@ static void reach_top_bar_arrange_workspaces(reach_top_bar *top_bar)
     top_bar->workspace_position_count = count;
 }
 
-void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_build_context *ctx)
+struct reach_top_bar_layout_pass_info
 {
-    if (top_bar == nullptr || ctx == nullptr || ctx->theme == nullptr)
-    {
-        return;
-    }
+    uint32_t shed_mask;
+    int32_t compact_tray;
+    int32_t current_app_clamped;
+    float responsive_budget;
+    float left;
+    float right_edge;
+    float pill_gap;
+    float padding;
+    float border_thickness;
+    float section_gap;
+    float now_playing_x;
+    float now_playing_right_padding;
+    float stats_width;
+    float language_width;
+    float language_gap;
+    float battery_width;
+    float battery_gap;
+    float tray_target_width;
+    float end_np_w;
+    float end_qs_w;
+    float end_tray_w;
+    float end_ca_w;
+    size_t slot_count;
+};
 
+static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
+                                               const reach_top_bar_build_context *ctx,
+                                               int32_t update_motions, int32_t use_sampled,
+                                               double now_seconds, reach_top_bar_layout *layout,
+                                               reach_top_bar_layout_pass_info *info)
+{
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     const reach_top_bar_style_profile profile =
         reach_top_bar_style_profile_for(top_bar->state.style);
     const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
     const float height = reach_top_bar_height(top_bar->state.style, scale);
     const float content_height = reach_top_bar_content_height(scale);
-    reach_top_bar_layout *layout = &top_bar->state.layout;
 
     *layout = {};
+    *info = {};
     layout->bounds.x = ctx->monitor_bounds.x;
     layout->bounds.width = ctx->monitor_bounds.width;
     layout->bounds.y = ctx->monitor_bounds.y + profile.screen_gap * scale;
     layout->bounds.height = height;
     layout->app_clearance = profile.app_clearance * scale;
-
-    if (top_bar->wallpaper_tone != nullptr && top_bar->wallpaper_tone_target != 0 &&
-        ctx->monitor_bounds.width > 0.0f && ctx->monitor_bounds.height > 0.0f)
-    {
-        const reach_top_bar_style_profile transparent_profile =
-            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
-        int32_t strip_top = static_cast<int32_t>(
-            lroundf(ctx->monitor_bounds.y + transparent_profile.screen_gap * scale));
-        int32_t strip_h = static_cast<int32_t>(
-            lroundf(reach_top_bar_height(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT, scale)));
-        if (strip_h < 1)
-        {
-            strip_h = 1;
-        }
-        reach_wallpaper_strip strip = {
-            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x)),
-            strip_top,
-            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x + ctx->monitor_bounds.width)),
-            strip_top + strip_h,
-        };
-        reach_wallpaper_tone_service_set_target_strip(top_bar->wallpaper_tone,
-                                                      top_bar->wallpaper_tone_target, strip);
-    }
 
     if (height <= 0.0f || layout->bounds.width <= 0.0f)
     {
@@ -956,21 +961,27 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
 
     float desired_now_playing_width = reach_top_bar_now_playing_desired_width(
         top_bar->now_playing_subfeature, ctx->theme, scale, &ctx->text_measure);
-    float now_playing_width = 0.0f;
-    if (top_bar->now_playing_snap_width)
+    if (update_motions)
     {
-        top_bar->now_playing_snap_width = 0;
-        top_bar->now_playing_target_width = desired_now_playing_width;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH],
-                         desired_now_playing_width);
-        now_playing_width = desired_now_playing_width;
+        if (top_bar->now_playing_snap_width)
+        {
+            top_bar->now_playing_snap_width = 0;
+            top_bar->now_playing_target_width = desired_now_playing_width;
+            reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH],
+                             desired_now_playing_width);
+        }
+        else
+        {
+            reach_top_bar_update_width_motion(
+                top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH, &top_bar->now_playing_target_width,
+                desired_now_playing_width, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
+                now_seconds);
+        }
     }
-    else
-    {
-        now_playing_width = reach_top_bar_resolve_animated_width(
-            top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH, &top_bar->now_playing_target_width,
-            desired_now_playing_width, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
-    }
+    float now_playing_width =
+        use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH,
+                                                  desired_now_playing_width)
+                    : top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH].to;
 
     float now_playing_height = content_height * metrics.tray_background_scale;
     float now_playing_top_inset = fmaxf(0.0f, (height - now_playing_height) * 0.5f);
@@ -997,9 +1008,13 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     layout->now_playing = reach_top_bar_rect(now_playing_x, now_playing_top_inset,
                                              now_playing_width, now_playing_height);
 
-    reach_top_bar_update_language(top_bar);
+    if (update_motions)
+    {
+        reach_top_bar_update_language(top_bar);
+    }
 
-    float right = layout->bounds.width - edge_inset;
+    float right_edge = layout->bounds.width - edge_inset;
+    float right = right_edge;
     float button_size = content_height * metrics.bar_button_scale;
     const float language_size = metrics.language_text_size * scale;
     const float language_padding = metrics.language_padding * scale;
@@ -1069,17 +1084,26 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         quick_settings_content += quick_settings_content_gap + volume_advance;
     }
-    float quick_settings_button_width = reach_top_bar_resolve_animated_width(
-        top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
-        quick_settings_padding * 2.0f + quick_settings_content,
-        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
+    float qs_target = quick_settings_padding * 2.0f + quick_settings_content;
+    if (update_motions)
+    {
+        reach_top_bar_update_width_motion(
+            top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
+            qs_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now_seconds);
+    }
+    float quick_settings_button_width =
+        use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH,
+                                                  qs_target)
+                    : top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH].to;
 
     float responsive_budget =
         layout->bounds.width - edge_inset * 2.0f - button_size - pill_gap * 3.0f;
+    uint32_t shed_mask = 0;
     if (power_clock_width + quick_settings_button_width + stats_width + language_width +
             language_gap + battery_width + battery_gap + padding >
         responsive_budget)
     {
+        shed_mask |= 1u << 0;
         show_stats = 0;
         stats_width = 0.0f;
         cpu_advance = 0.0f;
@@ -1091,6 +1115,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             battery_width + battery_gap + padding >
         responsive_budget)
     {
+        shed_mask |= 1u << 1;
         network_name_advance = 0.0f;
         quick_settings_content = glyph_size;
         if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
@@ -1110,12 +1135,14 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             battery_width + battery_gap + padding >
         responsive_budget)
     {
+        shed_mask |= 1u << 2;
         language_width = 0.0f;
         language_gap = 0.0f;
     }
     if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
         responsive_budget)
     {
+        shed_mask |= 1u << 3;
         volume_advance = 0.0f;
         quick_settings_content = glyph_size;
         if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
@@ -1131,6 +1158,7 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             responsive_budget &&
         now_playing_width > 0.0f)
     {
+        shed_mask |= 1u << 4;
         power_clock_width = roundf(clock_x + clock_width + padding + border_thickness) - left;
         now_playing_width = 0.0f;
         top_bar->now_playing_target_width = 0.0f;
@@ -1141,12 +1169,14 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
         responsive_budget)
     {
+        shed_mask |= 1u << 5;
         battery_width = 0.0f;
         battery_gap = 0.0f;
     }
     if (power_clock_width + quick_settings_button_width + padding > responsive_budget &&
         date_advance > 0.0f)
     {
+        shed_mask |= 1u << 6;
         power_clock_width -= date_advance + clock_gap;
         date_advance = 0.0f;
         layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width = power_clock_width;
@@ -1242,9 +1272,16 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
                             tray_cells_span + section_gap * 0.5f;
     }
-    float tray_width = reach_top_bar_resolve_animated_width(
-        top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width,
-        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY));
+    if (update_motions)
+    {
+        reach_top_bar_update_width_motion(
+            top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width,
+            reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now_seconds);
+    }
+    float tray_width =
+        use_sampled
+            ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, tray_target_width)
+            : top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH].to;
     if (compact_tray)
     {
         tray_width = tray_target_width;
@@ -1276,7 +1313,10 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
             tray_cells_span + tray_background_padding * 2.0f, tray_background_height);
     }
 
-    reach_top_bar_update_current_app(top_bar);
+    if (update_motions)
+    {
+        reach_top_bar_update_current_app(top_bar);
+    }
 
     const float slot_size = content_height * metrics.current_app_icon_scale;
     const float workspace_gap = metrics.workspace_gap * scale;
@@ -1299,17 +1339,22 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     {
         current_app_available = 0.0f;
     }
+    int32_t ca_clamped = 0;
     if (current_app_target > current_app_available)
     {
         current_app_target = current_app_available;
+        ca_clamped = 1;
     }
     float current_app_width = 0.0f;
     if (slot_count == 0)
     {
-        top_bar->current_app_target_width = 0.0f;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH], 0.0f);
+        if (update_motions)
+        {
+            top_bar->current_app_target_width = 0.0f;
+            reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH], 0.0f);
+        }
     }
-    else if (top_bar->current_app_target_width <= 0.0f)
+    else if (update_motions && top_bar->current_app_target_width <= 0.0f)
     {
         top_bar->current_app_target_width = current_app_target;
         reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH],
@@ -1318,22 +1363,33 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
     }
     else
     {
-        current_app_width = reach_top_bar_resolve_animated_width(
-            top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
-            current_app_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH));
+        if (update_motions)
+        {
+            reach_top_bar_update_width_motion(
+                top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
+                current_app_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
+                now_seconds);
+        }
+        current_app_width =
+            use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH,
+                                                      current_app_target)
+                        : top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH].to;
     }
     if (current_app_width > current_app_available)
     {
         current_app_width = current_app_available;
+        ca_clamped = 1;
     }
     float current_app_x = (layout->bounds.width - current_app_width) * 0.5f;
     if (current_app_x < current_app_left)
     {
         current_app_x = current_app_left;
+        ca_clamped = 1;
     }
     if (current_app_x + current_app_width > current_app_right)
     {
         current_app_x = current_app_right - current_app_width;
+        ca_clamped = 1;
     }
     layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP] =
         reach_top_bar_rect(current_app_x, 0.0f, current_app_width, height);
@@ -1353,15 +1409,293 @@ void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_buil
         }
     }
 
-    reach_top_bar_arrange_workspaces(top_bar);
-
     for (size_t index = 0; index < REACH_TOP_BAR_PILL_COUNT; ++index)
     {
         layout->pill_visible[index] = layout->pills[index].width > 0.0f ? 1 : 0;
     }
 
+    info->shed_mask = shed_mask;
+    info->compact_tray = compact_tray;
+    info->current_app_clamped = ca_clamped;
+    info->responsive_budget = responsive_budget;
+    info->left = left;
+    info->right_edge = right_edge;
+    info->pill_gap = pill_gap;
+    info->padding = padding;
+    info->border_thickness = border_thickness;
+    info->section_gap = section_gap;
+    info->now_playing_x = now_playing_x;
+    info->now_playing_right_padding = now_playing_right_padding;
+    info->stats_width = stats_width;
+    info->language_width = language_width;
+    info->language_gap = language_gap;
+    info->battery_width = battery_width;
+    info->battery_gap = battery_gap;
+    info->tray_target_width = tray_target_width;
+    info->end_np_w = now_playing_width;
+    info->end_qs_w = quick_settings_button_width;
+    info->end_tray_w = tray_width;
+    info->end_ca_w = current_app_width;
+    info->slot_count = slot_count;
+}
+
+static int32_t reach_top_bar_try_build_gpu_widths(reach_top_bar *top_bar,
+                                                  const reach_top_bar_layout *end_layout,
+                                                  const reach_top_bar_layout_pass_info *info)
+{
+    const double t = top_bar->sampled_seconds;
+    const reach_motion &np_m = top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH];
+    const reach_motion &ca_m = top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH];
+    const reach_motion &tray_m = top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH];
+    const reach_motion &qs_m = top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH];
+
+    const int32_t np_active = reach_motion_active_at(&np_m, t);
+    const int32_t ca_active = reach_motion_active_at(&ca_m, t);
+    const int32_t tray_active = reach_motion_active_at(&tray_m, t);
+    const int32_t qs_active = reach_motion_active_at(&qs_m, t);
+
+    if (!np_active && !ca_active && !tray_active && !qs_active)
+    {
+        top_bar->gpu = {};
+        return 1;
+    }
+
+    if ((qs_active && tray_active) || info->shed_mask != 0 || info->compact_tray ||
+        info->current_app_clamped)
+    {
+        return 0;
+    }
+
+    float np_min = info->end_np_w, np_max = info->end_np_w;
+    float ca_min = info->end_ca_w, ca_max = info->end_ca_w;
+    float tray_min = info->end_tray_w, tray_max = info->end_tray_w;
+    float qs_min = info->end_qs_w, qs_max = info->end_qs_w;
+
+    if (np_active && (reach_motion_range(&np_m, &np_min, &np_max) != REACH_OK || np_min <= 0.0f ||
+                      info->end_np_w <= 0.0f))
+    {
+        return 0;
+    }
+    if (ca_active && (reach_motion_range(&ca_m, &ca_min, &ca_max) != REACH_OK || ca_min <= 0.0f ||
+                      info->slot_count == 0))
+    {
+        return 0;
+    }
+    if (tray_active &&
+        (reach_motion_range(&tray_m, &tray_min, &tray_max) != REACH_OK || tray_min <= 0.0f))
+    {
+        return 0;
+    }
+    if (qs_active && (reach_motion_range(&qs_m, &qs_min, &qs_max) != REACH_OK || qs_min <= 0.0f))
+    {
+        return 0;
+    }
+
+    const float end_pc_w = end_layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width;
+    const float end_qs_pill_w = end_layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].width;
+    const float max_pc_w = end_pc_w + fmaxf(0.0f, np_max - info->end_np_w);
+    const float max_qs_pill_w = end_qs_pill_w + fmaxf(0.0f, qs_max - info->end_qs_w);
+    const float max_tray_w = fmaxf(info->end_tray_w, tray_max);
+    const float max_right_w = max_qs_pill_w + max_tray_w;
+
+    if (max_pc_w + fmaxf(info->end_qs_w, qs_max) + info->stats_width + info->language_width +
+            info->language_gap + info->battery_width + info->battery_gap + info->padding >
+        info->responsive_budget)
+    {
+        return 0;
+    }
+    if (info->tray_target_width >
+        (info->right_edge - max_qs_pill_w) - (info->left + max_pc_w + info->pill_gap))
+    {
+        return 0;
+    }
+    if (info->slot_count > 0)
+    {
+        const float max_ca = fmaxf(info->end_ca_w, ca_max);
+        const float max_ca_left = info->left + max_pc_w + info->pill_gap;
+        const float min_ca_right = info->right_edge - max_right_w - info->pill_gap;
+        if ((end_layout->bounds.width - max_ca) * 0.5f < max_ca_left ||
+            (end_layout->bounds.width + max_ca) * 0.5f > min_ca_right)
+        {
+            return 0;
+        }
+    }
+
+    reach_top_bar_gpu_motion gpu = {};
+    gpu.any_active = 1;
+    auto push_deadline = [&](const reach_motion &m)
+    {
+        double d = reach_motion_deadline(&m);
+        if (d > 0.0 && (gpu.deadline_seconds <= 0.0 || d < gpu.deadline_seconds))
+        {
+            gpu.deadline_seconds = d;
+        }
+    };
+
+    const float height = end_layout->bounds.height;
+    if (np_active)
+    {
+        gpu.power_clock_active = 1;
+        push_deadline(np_m);
+        reach_motion_set(&gpu.power_clock_pill.x, info->left);
+        reach_motion_set(&gpu.power_clock_pill.y, 0.0f);
+        gpu.power_clock_pill.width = reach_motion_affine(&np_m, 1.0f, end_pc_w - info->end_np_w);
+        reach_motion_set(&gpu.power_clock_pill.height, height);
+
+        reach_motion_set(&gpu.now_playing_bounds.x, end_layout->now_playing.x);
+        reach_motion_set(&gpu.now_playing_bounds.y, end_layout->now_playing.y);
+        gpu.now_playing_bounds.width = np_m;
+        reach_motion_set(&gpu.now_playing_bounds.height, end_layout->now_playing.height);
+        gpu.now_playing_content_width = ceilf(fmaxf(np_max, info->end_np_w));
+    }
+
+    if (ca_active)
+    {
+        gpu.current_app_active = 1;
+        push_deadline(ca_m);
+        gpu.current_app_pill.x = reach_motion_affine(&ca_m, -0.5f, end_layout->bounds.width * 0.5f);
+        reach_motion_set(&gpu.current_app_pill.y, 0.0f);
+        gpu.current_app_pill.width = ca_m;
+        reach_motion_set(&gpu.current_app_pill.height, height);
+    }
+
+    if (qs_active || tray_active)
+    {
+        gpu.right_active = 1;
+        gpu.qs_active = qs_active;
+        gpu.tray_active = tray_active;
+        const reach_rect_f32 end_tray_pill = end_layout->pills[REACH_TOP_BAR_PILL_TRAY];
+        const reach_rect_f32 end_qs_pill = end_layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS];
+        const reach_rect_f32 end_right_pill =
+            end_layout->pill_visible[REACH_TOP_BAR_PILL_TRAY]
+                ? reach_top_bar_rect(end_tray_pill.x, 0.0f,
+                                     end_qs_pill.x + end_qs_pill.width - end_tray_pill.x, height)
+                : end_qs_pill;
+        const reach_rect_f32 end_qs_btn = end_layout->quick_settings_button;
+
+        if (qs_active)
+        {
+            push_deadline(qs_m);
+            gpu.qs_left_dx = reach_motion_affine(&qs_m, -1.0f, info->end_qs_w);
+            gpu.tray_dx = gpu.qs_left_dx;
+
+            gpu.right_pill.x = reach_motion_affine(&qs_m, -1.0f, end_right_pill.x + info->end_qs_w);
+            reach_motion_set(&gpu.right_pill.y, 0.0f);
+            gpu.right_pill.width =
+                reach_motion_affine(&qs_m, 1.0f, end_right_pill.width - info->end_qs_w);
+            reach_motion_set(&gpu.right_pill.height, height);
+
+            gpu.tray_pill.x = reach_motion_affine(&qs_m, -1.0f, end_tray_pill.x + info->end_qs_w);
+            reach_motion_set(&gpu.tray_pill.y, 0.0f);
+            reach_motion_set(&gpu.tray_pill.width, end_tray_pill.width);
+            reach_motion_set(&gpu.tray_pill.height, height);
+
+            gpu.qs_button_bounds.x =
+                reach_motion_affine(&qs_m, -1.0f, end_qs_btn.x + info->end_qs_w);
+            reach_motion_set(&gpu.qs_button_bounds.y, end_qs_btn.y);
+            gpu.qs_button_bounds.width = qs_m;
+            reach_motion_set(&gpu.qs_button_bounds.height, end_qs_btn.height);
+            gpu.qs_content_width = ceilf(fmaxf(qs_max, info->end_qs_w));
+        }
+        else
+        {
+            push_deadline(tray_m);
+            reach_motion_set(&gpu.qs_left_dx, 0.0f);
+            gpu.tray_dx = reach_motion_affine(&tray_m, -1.0f, info->end_tray_w);
+
+            gpu.right_pill.x =
+                reach_motion_affine(&tray_m, -1.0f, end_right_pill.x + info->end_tray_w);
+            reach_motion_set(&gpu.right_pill.y, 0.0f);
+            gpu.right_pill.width =
+                reach_motion_affine(&tray_m, 1.0f, end_right_pill.width - info->end_tray_w);
+            reach_motion_set(&gpu.right_pill.height, height);
+
+            gpu.tray_pill.x =
+                reach_motion_affine(&tray_m, -1.0f, end_tray_pill.x + info->end_tray_w);
+            reach_motion_set(&gpu.tray_pill.y, 0.0f);
+            gpu.tray_pill.width = tray_m;
+            reach_motion_set(&gpu.tray_pill.height, height);
+
+            reach_motion_set(&gpu.qs_button_bounds.x, end_qs_btn.x);
+            reach_motion_set(&gpu.qs_button_bounds.y, end_qs_btn.y);
+            reach_motion_set(&gpu.qs_button_bounds.width, end_qs_btn.width);
+            reach_motion_set(&gpu.qs_button_bounds.height, end_qs_btn.height);
+            gpu.qs_content_width = end_qs_btn.width;
+        }
+    }
+
+    top_bar->gpu = gpu;
+    return 1;
+}
+
+void reach_top_bar_build_layout(reach_top_bar *top_bar, const reach_top_bar_build_context *ctx)
+{
+    if (top_bar == nullptr || ctx == nullptr || ctx->theme == nullptr)
+    {
+        return;
+    }
+
+    const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
+    if (top_bar->wallpaper_tone != nullptr && top_bar->wallpaper_tone_target != 0 &&
+        ctx->monitor_bounds.width > 0.0f && ctx->monitor_bounds.height > 0.0f)
+    {
+        const reach_top_bar_style_profile transparent_profile =
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
+        int32_t strip_top = static_cast<int32_t>(
+            lroundf(ctx->monitor_bounds.y + transparent_profile.screen_gap * scale));
+        int32_t strip_h = static_cast<int32_t>(
+            lroundf(reach_top_bar_height(REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT, scale)));
+        if (strip_h < 1)
+        {
+            strip_h = 1;
+        }
+        reach_wallpaper_strip strip = {
+            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x)),
+            strip_top,
+            static_cast<int32_t>(lroundf(ctx->monitor_bounds.x + ctx->monitor_bounds.width)),
+            strip_top + strip_h,
+        };
+        reach_wallpaper_tone_service_set_target_strip(top_bar->wallpaper_tone,
+                                                      top_bar->wallpaper_tone_target, strip);
+    }
+
+    const double now_seconds = reach_motion_now_seconds();
+    reach_top_bar_layout end_layout = {};
+    reach_top_bar_layout_pass_info info = {};
+    reach_top_bar_populate_layout_pass(top_bar, ctx, 1, 0, now_seconds, &end_layout, &info);
+
+    if (end_layout.bounds.height <= 0.0f || end_layout.bounds.width <= 0.0f)
+    {
+        top_bar->state.layout = end_layout;
+        top_bar->gpu = {};
+        return;
+    }
+
+    if (reach_top_bar_try_build_gpu_widths(top_bar, &end_layout, &info))
+    {
+        top_bar->state.layout = end_layout;
+    }
+    else
+    {
+        reach_top_bar_layout sampled_layout = {};
+        reach_top_bar_layout_pass_info sampled_info = {};
+        reach_top_bar_populate_layout_pass(top_bar, ctx, 0, 1, now_seconds, &sampled_layout,
+                                           &sampled_info);
+        top_bar->state.layout = sampled_layout;
+        top_bar->gpu = {};
+        top_bar->gpu.cpu_fallback = 1;
+        top_bar->gpu.any_active = 1;
+    }
+
+    reach_top_bar_arrange_workspaces(top_bar);
+
+    reach_rect_f32 np_layout_bounds = top_bar->state.layout.now_playing;
+    if (top_bar->gpu.power_clock_active && !top_bar->gpu.cpu_fallback)
+    {
+        np_layout_bounds.width = top_bar->gpu.now_playing_content_width;
+    }
     reach_top_bar_now_playing_relayout(top_bar->now_playing_subfeature, ctx->theme,
-                                       layout->now_playing, scale, &ctx->text_measure);
+                                       np_layout_bounds, scale, &ctx->text_measure);
 }
 
 reach_point_i32 reach_top_bar_local_point(const reach_top_bar_layout *layout, int32_t x, int32_t y)
@@ -1612,28 +1946,27 @@ static void reach_top_bar_bar_position_frame(void *capsule)
         reach_bar_reveal_progress(animated_y, top_bar->push_shown_bounds.y, hidden_y) <= 0.0f);
 }
 
-static int32_t reach_top_bar_workspace_scale_animation_active(const reach_top_bar *top_bar)
+static uint32_t reach_top_bar_width_active_mask(const reach_top_bar *top_bar)
 {
-    for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
-    {
-        if (reach_motion_active_at(&top_bar->workspace_scale[index], top_bar->sampled_seconds))
-        {
-            return 1;
-        }
-    }
-    return 0;
+    uint32_t mask = 0;
+    if (reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH],
+                               top_bar->sampled_seconds))
+        mask |= 1u << 0;
+    if (reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH],
+                               top_bar->sampled_seconds))
+        mask |= 1u << 1;
+    if (reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH],
+                               top_bar->sampled_seconds))
+        mask |= 1u << 2;
+    if (reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH],
+                               top_bar->sampled_seconds))
+        mask |= 1u << 3;
+    return mask;
 }
 
 static int32_t reach_top_bar_width_animation_active(const reach_top_bar *top_bar)
 {
-    return reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH],
-                                  top_bar->sampled_seconds) ||
-           reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH],
-                                  top_bar->sampled_seconds) ||
-           reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH],
-                                  top_bar->sampled_seconds) ||
-           reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH],
-                                  top_bar->sampled_seconds);
+    return reach_top_bar_width_active_mask(top_bar) != 0 ? 1 : 0;
 }
 
 static reach_bar_reveal_animation reach_top_bar_bar_animation(const void *capsule)
@@ -1649,8 +1982,8 @@ static reach_bar_reveal_animation reach_top_bar_bar_animation(const void *capsul
         reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
     animation.animated_y =
         reach_motion_value_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
-    animation.content_animating = reach_top_bar_width_animation_active(top_bar) ||
-                                  reach_top_bar_workspace_scale_animation_active(top_bar);
+    animation.content_animating =
+        top_bar->gpu.cpu_fallback && reach_top_bar_width_animation_active(top_bar);
     return animation;
 }
 
@@ -1697,6 +2030,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
     top_bar->state.bluetooth_absence_deadline = 0.0;
+    top_bar->gpu = {};
 }
 
 static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
@@ -1787,23 +2121,21 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
         out->redraw = 1;
         out->relayout = 1;
     }
-    int32_t width_was_active = reach_top_bar_width_animation_active(top_bar);
-    int32_t scale_was_active = reach_top_bar_workspace_scale_animation_active(top_bar);
+    uint32_t prev_width_mask = reach_top_bar_width_active_mask(top_bar);
     top_bar->sampled_seconds = now_seconds;
+    uint32_t curr_width_mask = reach_top_bar_width_active_mask(top_bar);
 
     int32_t redraw = 0;
 
-    if (width_was_active || reach_top_bar_width_animation_active(top_bar))
+    if ((top_bar->gpu.cpu_fallback && (prev_width_mask != 0 || curr_width_mask != 0)) ||
+        (!top_bar->gpu.cpu_fallback && (prev_width_mask != curr_width_mask ||
+                                        (curr_width_mask != 0 && !top_bar->gpu.any_active))))
     {
         redraw = 1;
         if (out != nullptr)
         {
             out->relayout = 1;
         }
-    }
-    if (scale_was_active || reach_top_bar_workspace_scale_animation_active(top_bar))
-    {
-        redraw = 1;
     }
 
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
@@ -1830,8 +2162,7 @@ static int32_t reach_top_bar_capsule_needs_frame(const void *capsule)
     }
     return reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y],
                                   top_bar->sampled_seconds) ||
-           reach_top_bar_width_animation_active(top_bar) ||
-           reach_top_bar_workspace_scale_animation_active(top_bar);
+           (top_bar->gpu.cpu_fallback && reach_top_bar_width_animation_active(top_bar));
 }
 
 static int32_t reach_top_bar_capsule_pointer_sequence_active(const void *capsule)
@@ -1871,6 +2202,10 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
             reach_top_bar_now_playing_collapse_deadline(top_bar->now_playing_subfeature);
         if (collapse > 0.0 && (out->deadline_seconds <= 0.0 || collapse < out->deadline_seconds))
             out->deadline_seconds = collapse;
+        if (top_bar->gpu.any_active && !top_bar->gpu.cpu_fallback &&
+            top_bar->gpu.deadline_seconds > 0.0 &&
+            (out->deadline_seconds <= 0.0 || top_bar->gpu.deadline_seconds < out->deadline_seconds))
+            out->deadline_seconds = top_bar->gpu.deadline_seconds;
         out->manage_monitor_work_area = 1;
         out->reserve_monitor_work_area = static_mode;
         out->work_area_clearance = top_bar->state.layout.app_clearance;
@@ -1879,8 +2214,9 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
     }
 }
 
-static size_t reach_top_bar_capsule_input_regions(const void *capsule, reach_rect_f32 *out_regions,
-                                                  size_t max_regions)
+static size_t reach_top_bar_capsule_input_regions_at(const void *capsule, double now_seconds,
+                                                     reach_rect_f32 *out_regions,
+                                                     size_t max_regions)
 {
     const reach_top_bar *top_bar = static_cast<const reach_top_bar *>(capsule);
     if (top_bar == nullptr || out_regions == nullptr)
@@ -1901,15 +2237,50 @@ static size_t reach_top_bar_capsule_input_regions(const void *capsule, reach_rec
     }
 
     size_t count = 0;
-    for (size_t pill = 0; pill < REACH_TOP_BAR_PILL_COUNT && count < max_regions; ++pill)
+    const reach_top_bar_gpu_motion *gpu = &top_bar->gpu;
+    const int32_t gpu_ok = gpu->any_active && !gpu->cpu_fallback;
+    auto push = [&](reach_rect_f32 rect)
     {
-        if (top_bar->state.layout.pill_visible[pill])
+        if (rect.width > 0.0f && rect.height > 0.0f && count < max_regions)
         {
-            out_regions[count] = top_bar->state.layout.pills[pill];
-            ++count;
+            out_regions[count++] = rect;
+        }
+    };
+    if (top_bar->state.layout.pill_visible[REACH_TOP_BAR_PILL_POWER_CLOCK])
+    {
+        push(gpu_ok && gpu->power_clock_active
+                 ? reach_rect_motion_value_at(&gpu->power_clock_pill, now_seconds)
+                 : top_bar->state.layout.pills[REACH_TOP_BAR_PILL_POWER_CLOCK]);
+    }
+    if (top_bar->state.layout.pill_visible[REACH_TOP_BAR_PILL_CURRENT_APP])
+    {
+        push(gpu_ok && gpu->current_app_active
+                 ? reach_rect_motion_value_at(&gpu->current_app_pill, now_seconds)
+                 : top_bar->state.layout.pills[REACH_TOP_BAR_PILL_CURRENT_APP]);
+    }
+    if (gpu_ok && gpu->right_active)
+    {
+        push(reach_rect_motion_value_at(&gpu->right_pill, now_seconds));
+    }
+    else
+    {
+        if (top_bar->state.layout.pill_visible[REACH_TOP_BAR_PILL_TRAY])
+        {
+            push(top_bar->state.layout.pills[REACH_TOP_BAR_PILL_TRAY]);
+        }
+        if (top_bar->state.layout.pill_visible[REACH_TOP_BAR_PILL_QUICK_SETTINGS])
+        {
+            push(top_bar->state.layout.pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS]);
         }
     }
     return count;
+}
+
+static size_t reach_top_bar_capsule_input_regions(const void *capsule, reach_rect_f32 *out_regions,
+                                                  size_t max_regions)
+{
+    return reach_top_bar_capsule_input_regions_at(capsule, reach_motion_now_seconds(), out_regions,
+                                                  max_regions);
 }
 
 static void reach_top_bar_capsule_apply_event_result(const reach_top_bar_event_result *event_result,
@@ -2012,6 +2383,7 @@ const reach_feature_capsule_ops *reach_top_bar_capsule_ops(void)
         value.handle_pointer = reach_top_bar_capsule_handle_pointer;
         value.pointer_sequence_active = reach_top_bar_capsule_pointer_sequence_active;
         value.input_regions = reach_top_bar_capsule_input_regions;
+        value.input_regions_at = reach_top_bar_capsule_input_regions_at;
         value.surface_geometry = reach_top_bar_capsule_surface_geometry;
         value.pointer_capture_active = reach_top_bar_capsule_pointer_capture_active;
         value.control_at_point = reach_top_bar_capsule_control_at_point;

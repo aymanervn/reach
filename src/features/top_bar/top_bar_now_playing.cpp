@@ -3,6 +3,7 @@
 
 #include "top_bar_metrics.h"
 #include "reach/core/typography.h"
+#include "reach/features/common/ui_controls.h"
 
 #include <math.h>
 #include <string.h>
@@ -297,6 +298,8 @@ reach_top_bar_now_playing_hit_test(const reach_top_bar_now_playing_model *model,
     return REACH_NOW_PLAYING_ACTION_NONE;
 }
 
+static const uint64_t REACH_TOP_BAR_NOW_PLAYING_BG_GROUP_ID = UINT64_C(0x4000000000000030);
+
 static reach_result
 reach_top_bar_now_playing_push_chip_bg(const reach_top_bar_now_playing_render_input *input,
                                        reach_render_command_buffer *out_commands)
@@ -304,6 +307,22 @@ reach_top_bar_now_playing_push_chip_bg(const reach_top_bar_now_playing_render_in
     const reach_theme *theme = input->theme;
     float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
     float radius = input->layout->bounds.height * 0.5f;
+    if (input->has_width_motion)
+    {
+        if (input->surface_chip_background)
+        {
+            return reach_ui_motion_background_render(
+                out_commands, &input->width_bounds, radius, reach_border_thickness(scale),
+                theme->surface.base, theme->border, &theme->shadow, scale,
+                REACH_TOP_BAR_NOW_PLAYING_BG_GROUP_ID, 0, theme->glass);
+        }
+        reach_render_group source = {};
+        source.id = REACH_TOP_BAR_NOW_PLAYING_BG_GROUP_ID;
+        source.bounds = {0.0f, 0.0f, ceilf(fmaxf(1.0f, input->layout->bounds.width)),
+                         ceilf(fmaxf(1.0f, input->layout->bounds.height))};
+        return reach_render_push_rect_motion(out_commands, &source, &input->width_bounds, radius,
+                                             theme->fill.secondary);
+    }
     if (input->surface_chip_background)
     {
         reach_render_command shape = {};
@@ -340,7 +359,7 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
     if (!input->model->visible)
     {
         float expanded_threshold = REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP * scale;
-        if (input->layout->bounds.width <= expanded_threshold)
+        if (!input->has_width_motion && input->layout->bounds.width <= expanded_threshold)
         {
             const reach_theme *idle_theme =
                 input->idle_theme != nullptr ? input->idle_theme : theme;
@@ -361,6 +380,11 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
         group.bounds = input->layout->bounds;
         group.has_clip = 1;
         group.clip = input->layout->bounds;
+        if (input->has_width_motion)
+        {
+            group.clip_insets[REACH_RENDER_CLIP_RIGHT] =
+                reach_motion_affine(&input->width_bounds.width, -1.0f, input->layout->bounds.width);
+        }
         reach_render_command_buffer_begin_group(out_commands, &group);
         reach_render_command glyph = {};
         glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
@@ -387,6 +411,11 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
     content_group.bounds = input->layout->bounds;
     content_group.has_clip = 1;
     content_group.clip = input->layout->bounds;
+    if (input->has_width_motion)
+    {
+        content_group.clip_insets[REACH_RENDER_CLIP_RIGHT] =
+            reach_motion_affine(&input->width_bounds.width, -1.0f, input->layout->bounds.width);
+    }
     reach_render_command_buffer_begin_group(out_commands, &content_group);
 
     if (input->app_icon_id != 0)
@@ -714,5 +743,7 @@ reach_result reach_top_bar_now_playing_append_render_commands(
     input.hovered = now_playing->hovered;
     input.app_icon_id = ctx->app_icon_id;
     input.marquee = now_playing->marquee;
+    input.has_width_motion = ctx->has_width_motion;
+    input.width_bounds = ctx->width_bounds;
     return reach_top_bar_now_playing_build_render_commands(&input, out_commands);
 }

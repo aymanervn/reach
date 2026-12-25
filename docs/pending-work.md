@@ -73,7 +73,7 @@ Open items only.
 
 - Resizable cards, loader bars, and notchless popups are on `CompositionNineGridBrush`; sliding-notch popups stay on their narrow stretched path (maintainer decision 2026-12-25).
 - Dock slot insertion/removal, size scaling, and pill chrome are on GPU (`dock_feature.cpp`, `dock_render.cpp`); multi-epoch overlaps, live edge-drag resize, and overflow-clamping transitions fall back to CPU sampling (maintainer decision 2026-12-25).
-- Top Bar pill widths to GPU: Now Playing, current app, tray (`reach_top_bar_resolve_animated_width`). The reveal slide stays on the CPU.
+- Top Bar pill widths (Now Playing, Quick Settings button, Tray, Current App) and workspace press scale are on GPU (`top_bar_feature.cpp`, `top_bar_render.cpp`, `top_bar_now_playing.cpp`); tight-monitor shedding, clamped center pills, and simultaneous Tray+Quick Settings overlaps fall back to CPU sampling. The reveal slide stays on the CPU.
 - Remaining consumers: Launcher results and resize, Settings expandable rows.
 - Separate bar visuals from HWND movement and window push on one physical timeline.
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Switcher, Clipboard, Settings controls, caret, loaders, marquee.
