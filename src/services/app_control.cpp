@@ -2,7 +2,6 @@
 #include "app_control_internal.h"
 #include "reach/core/limits.h"
 
-#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <vector>
@@ -19,8 +18,6 @@ enum
     REACH_APP_CONTROL_LAUNCH_MAX_WORKERS = 8,
     REACH_APP_CONTROL_MAX_WINDOWS = REACH_MAX_OPEN_WINDOWS
 };
-
-static const int64_t REACH_APP_CONTROL_LAUNCH_IDLE_EXIT_MILLISECONDS = 10000;
 
 enum reach_app_control_launch_item_kind
 {
@@ -50,29 +47,13 @@ struct reach_app_control_launch_state
     size_t queue_head = 0;
     size_t queue_count = 0;
     int32_t idle_workers = 0;
-    int32_t total_workers = 0;
     int32_t stop = 0;
-    int32_t refs = 1;
-    int32_t callbacks_active = 0;
     uint64_t next_request_id = 1;
+    std::vector<std::thread> workers;
     std::deque<reach_app_launch_completion> completions;
     void (*notify)(void *user) = nullptr;
     void *notify_user = nullptr;
 };
-
-static void reach_app_control_launch_state_release(reach_app_control_launch_state *state)
-{
-    int32_t last = 0;
-    {
-        std::lock_guard<std::mutex> lock(state->mutex);
-        --state->refs;
-        last = state->refs == 0;
-    }
-    if (last)
-    {
-        delete state;
-    }
-}
 
 static void reach_app_control_open_default(const reach_app_control_launch_state *state)
 {
@@ -143,23 +124,10 @@ static void reach_app_control_publish_launch_completion(reach_app_control_launch
         state->completions.push_back(completion);
         notify = state->notify;
         notify_user = state->notify_user;
-        if (notify != nullptr)
-        {
-            ++state->callbacks_active;
-        }
     }
-    if (notify == nullptr)
+    if (notify != nullptr)
     {
-        return;
-    }
-    notify(notify_user);
-    {
-        std::lock_guard<std::mutex> lock(state->mutex);
-        --state->callbacks_active;
-        if (state->stop && state->callbacks_active == 0)
-        {
-            state->cv.notify_all();
-        }
+        notify(notify_user);
     }
 }
 
@@ -174,23 +142,11 @@ static void reach_app_control_launch_worker_main(reach_app_control_launch_state 
             while (!state->stop && state->queue_count == 0)
             {
                 ++state->idle_workers;
-                std::cv_status waited = state->cv.wait_for(
-                    lock,
-                    std::chrono::milliseconds(REACH_APP_CONTROL_LAUNCH_IDLE_EXIT_MILLISECONDS));
+                state->cv.wait(lock);
                 --state->idle_workers;
-                if (waited == std::cv_status::timeout && state->queue_count == 0)
-                {
-                    --state->total_workers;
-                    lock.unlock();
-                    reach_app_control_launch_state_release(state);
-                    return;
-                }
             }
             if (state->stop)
             {
-                --state->total_workers;
-                lock.unlock();
-                reach_app_control_launch_state_release(state);
                 return;
             }
 
@@ -514,15 +470,24 @@ void reach_app_control_stop(reach_app_control *service)
 
     if (service->launch != nullptr)
     {
-        std::unique_lock<std::mutex> lock(service->launch->mutex);
-        service->launch->stop = 1;
-        service->launch->queue_count = 0;
-        service->launch->completions.clear();
-        service->launch->notify = nullptr;
-        service->launch->notify_user = nullptr;
+        std::vector<std::thread> to_join;
+        {
+            std::lock_guard<std::mutex> lock(service->launch->mutex);
+            service->launch->stop = 1;
+            service->launch->queue_count = 0;
+            service->launch->completions.clear();
+            service->launch->notify = nullptr;
+            service->launch->notify_user = nullptr;
+            to_join.swap(service->launch->workers);
+        }
         service->launch->cv.notify_all();
-        service->launch->cv.wait(lock,
-                                 [service]() { return service->launch->callbacks_active == 0; });
+        for (std::thread &worker : to_join)
+        {
+            if (worker.joinable())
+            {
+                worker.join();
+            }
+        }
     }
 
     if (service->window_thread_started)
@@ -552,10 +517,8 @@ void reach_app_control_destroy(reach_app_control *service)
         return;
     }
     reach_app_control_stop(service);
-    if (service->launch != nullptr)
-    {
-        reach_app_control_launch_state_release(service->launch);
-    }
+    delete service->launch;
+    service->launch = nullptr;
     delete service;
 }
 
@@ -563,7 +526,6 @@ static reach_result reach_app_control_enqueue(reach_app_control_launch_state *st
                                               const reach_app_control_launch_item *item,
                                               uint64_t *out_request_id)
 {
-    int32_t spawn = 0;
     uint64_t request_id = 0;
     if (out_request_id != nullptr)
     {
@@ -575,7 +537,6 @@ static reach_result reach_app_control_enqueue(reach_app_control_launch_state *st
         {
             return REACH_ERROR;
         }
-        REACH_ASSERT(state->queue_count < REACH_APP_CONTROL_LAUNCH_QUEUE_CAPACITY);
         if (state->queue_count >= REACH_APP_CONTROL_LAUNCH_QUEUE_CAPACITY)
         {
             return REACH_ERROR;
@@ -598,30 +559,20 @@ static reach_result reach_app_control_enqueue(reach_app_control_launch_state *st
         {
             state->cv.notify_one();
         }
-        else if (state->total_workers < REACH_APP_CONTROL_LAUNCH_MAX_WORKERS)
+        else if (state->workers.size() < REACH_APP_CONTROL_LAUNCH_MAX_WORKERS)
         {
-            ++state->total_workers;
-            ++state->refs;
-            spawn = 1;
-        }
-    }
-
-    if (spawn)
-    {
-        try
-        {
-            std::thread(reach_app_control_launch_worker_main, state).detach();
-        }
-        catch (...)
-        {
-            std::lock_guard<std::mutex> lock(state->mutex);
-            --state->total_workers;
-            --state->refs;
-            if (state->queue_count > 0)
+            try
             {
-                --state->queue_count;
+                state->workers.emplace_back(reach_app_control_launch_worker_main, state);
             }
-            return REACH_ERROR;
+            catch (...)
+            {
+                if (state->queue_count > 0)
+                {
+                    --state->queue_count;
+                }
+                return REACH_ERROR;
+            }
         }
     }
 

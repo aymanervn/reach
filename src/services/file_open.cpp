@@ -365,11 +365,6 @@ void reach_file_open_service_stop(reach_file_open_service *service)
     {
         return;
     }
-    if (service->watching && service->port.ops.stop_watching != nullptr)
-    {
-        service->port.ops.stop_watching(service->port.provider);
-    }
-    service->watching = 0;
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         service->stop_requested = 1;
@@ -380,6 +375,11 @@ void reach_file_open_service_stop(reach_file_open_service *service)
     {
         service->worker.join();
     }
+    if (service->watching && service->port.ops.stop_watching != nullptr)
+    {
+        service->port.ops.stop_watching(service->port.provider);
+    }
+    service->watching = 0;
     std::lock_guard<std::mutex> lock(service->mutex);
     service->worker_started = 0;
     service->stop_requested = 0;

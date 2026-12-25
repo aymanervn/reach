@@ -128,8 +128,11 @@ static void reach_installed_apps_service_thread_main(reach_installed_apps_servic
             service->snapshot.command_succeeded = succeeded;
             service->completed = 1;
             service->in_flight = 0;
-            notify = service->notify;
-            notify_user = service->notify_user;
+            if (!service->stop)
+            {
+                notify = service->notify;
+                notify_user = service->notify_user;
+            }
         }
         if (notify != nullptr)
         {

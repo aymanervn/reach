@@ -3,15 +3,17 @@
 #include "reach/support/crash_loop.h"
 
 #include <chrono>
+#include <mutex>
 #include <new>
 
 struct reach_uwp_host_service
 {
-    reach_uwp_host_port port;
-    reach_crash_loop starts;
+    reach_uwp_host_port port = {};
+    std::mutex mutex;
+    reach_crash_loop starts = {};
 };
 
-static int32_t reach_uwp_host_service_record_start(reach_uwp_host_service *service)
+static int32_t reach_uwp_host_service_record_start_locked(reach_uwp_host_service *service)
 {
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
     return reach_crash_loop_record_start(
@@ -21,7 +23,17 @@ static int32_t reach_uwp_host_service_record_start(reach_uwp_host_service *servi
 
 static int32_t reach_uwp_host_service_should_restart_on_worker(void *user)
 {
-    if (reach_uwp_host_service_record_start(static_cast<reach_uwp_host_service *>(user)))
+    auto *service = static_cast<reach_uwp_host_service *>(user);
+    if (service == nullptr)
+    {
+        return 0;
+    }
+    int32_t tripped = 0;
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        tripped = reach_uwp_host_service_record_start_locked(service);
+    }
+    if (tripped)
     {
         reach_log_error("uwp host keeps ending action=stay_off");
         return 0;
@@ -36,8 +48,15 @@ reach_result reach_uwp_host_service_create(reach_uwp_host_port port,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    *out_service = new (std::nothrow) reach_uwp_host_service{port, {}};
-    return *out_service != nullptr ? REACH_OK : REACH_ERROR;
+    *out_service = nullptr;
+    auto *service = new (std::nothrow) reach_uwp_host_service();
+    if (service == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    service->port = port;
+    *out_service = service;
+    return REACH_OK;
 }
 
 reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
@@ -50,8 +69,12 @@ reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
     {
         return REACH_NOT_IMPLEMENTED;
     }
-    service->starts = {};
-    (void)reach_uwp_host_service_record_start(service);
+    reach_uwp_host_service_stop(service);
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->starts = {};
+        (void)reach_uwp_host_service_record_start_locked(service);
+    }
     return service->port.ops.start(service->port.host,
                                    reach_uwp_host_service_should_restart_on_worker, service);
 }

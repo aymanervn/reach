@@ -24,7 +24,10 @@ typedef struct reach_system_status_worker
 typedef struct reach_system_status_session_target
 {
     uint16_t session_instance_id[REACH_AUDIO_VOLUME_SESSION_KEY_CAPACITY];
+    int32_t level_valid;
     float level;
+    int32_t mute_valid;
+    int32_t muted;
 } reach_system_status_session_target;
 
 typedef struct reach_system_status_audio_writes
@@ -39,6 +42,10 @@ typedef struct reach_system_status_audio_writes
     int32_t key_toggles_mute;
     int32_t input_valid;
     float input_level;
+    int32_t input_mute_valid;
+    int32_t input_muted;
+    int32_t default_output_valid;
+    uint16_t default_output_device_id[REACH_AUDIO_VOLUME_DEVICE_ID_CAPACITY];
     reach_system_status_session_target sessions[REACH_AUDIO_VOLUME_MAX_SESSIONS];
     size_t session_count;
 } reach_system_status_audio_writes;
@@ -70,7 +77,8 @@ static int32_t
 reach_system_status_audio_writes_pending(const reach_system_status_audio_writes *writes)
 {
     return writes->main_valid || writes->main_mute_valid || writes->key_pressed ||
-           writes->input_valid || writes->session_count != 0;
+           writes->input_valid || writes->input_mute_valid || writes->default_output_valid ||
+           writes->session_count != 0;
 }
 
 static void reach_system_status_supersede_audio_snapshot(reach_system_status *service)
@@ -116,11 +124,28 @@ static void reach_system_status_apply_audio_writes(reach_system_status *service,
     {
         (void)port->set_input_level(port->userdata, writes->input_level);
     }
-    for (size_t index = 0; index < writes->session_count && port->set_session_level != nullptr;
-         ++index)
+    if (writes->input_mute_valid && port->set_input_muted != nullptr)
     {
-        (void)port->set_session_level(port->userdata, writes->sessions[index].session_instance_id,
-                                      writes->sessions[index].level);
+        (void)port->set_input_muted(port->userdata, writes->input_muted);
+    }
+    if (writes->default_output_valid && port->set_default_output_device != nullptr)
+    {
+        (void)port->set_default_output_device(port->userdata, writes->default_output_device_id);
+    }
+    for (size_t index = 0; index < writes->session_count; ++index)
+    {
+        if (writes->sessions[index].level_valid && port->set_session_level != nullptr)
+        {
+            (void)port->set_session_level(port->userdata,
+                                          writes->sessions[index].session_instance_id,
+                                          writes->sessions[index].level);
+        }
+        if (writes->sessions[index].mute_valid && port->set_session_muted != nullptr)
+        {
+            (void)port->set_session_muted(port->userdata,
+                                          writes->sessions[index].session_instance_id,
+                                          writes->sessions[index].muted);
+        }
     }
 }
 
@@ -764,6 +789,7 @@ reach_result reach_system_status_set_session_volume(reach_system_status *service
             (void)reach_copy_utf16(writes->sessions[slot].session_instance_id,
                                    REACH_AUDIO_VOLUME_SESSION_KEY_CAPACITY, session_instance_id);
         }
+        writes->sessions[slot].level_valid = 1;
         writes->sessions[slot].level = reach_clamp01(level);
         reach_system_status_supersede_audio_snapshot(service);
     }
@@ -805,10 +831,45 @@ reach_result reach_system_status_set_session_muted(reach_system_status *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    return service->audio_volume.set_session_muted != nullptr
-               ? service->audio_volume.set_session_muted(service->audio_volume.userdata,
-                                                         session_instance_id, muted ? 1 : 0)
-               : REACH_NOT_IMPLEMENTED;
+    if (service->audio_volume.set_session_muted == nullptr)
+    {
+        return REACH_NOT_IMPLEMENTED;
+    }
+    if (reach_system_status_start_worker(service, &service->audio,
+                                         reach_system_status_audio_thread_main) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(service->audio.mutex);
+        reach_system_status_audio_writes *writes = &service->audio_writes;
+        size_t slot = 0;
+        while (slot < writes->session_count &&
+               !reach_utf16_equal(writes->sessions[slot].session_instance_id, session_instance_id))
+        {
+            ++slot;
+        }
+        if (slot == writes->session_count)
+        {
+            if (writes->session_count < REACH_AUDIO_VOLUME_MAX_SESSIONS)
+            {
+                ++writes->session_count;
+            }
+            else
+            {
+                slot = REACH_AUDIO_VOLUME_MAX_SESSIONS - 1;
+            }
+            writes->sessions[slot] = {};
+            (void)reach_copy_utf16(writes->sessions[slot].session_instance_id,
+                                   REACH_AUDIO_VOLUME_SESSION_KEY_CAPACITY, session_instance_id);
+        }
+        writes->sessions[slot].mute_valid = 1;
+        writes->sessions[slot].muted = muted ? 1 : 0;
+        reach_system_status_supersede_audio_snapshot(service);
+    }
+    service->audio.cv.notify_one();
+    return REACH_OK;
 }
 
 reach_result reach_system_status_set_input_volume(reach_system_status *service, float level)
@@ -843,10 +904,24 @@ reach_result reach_system_status_set_input_muted(reach_system_status *service, i
     {
         return REACH_INVALID_ARGUMENT;
     }
-    return service->audio_volume.set_input_muted != nullptr
-               ? service->audio_volume.set_input_muted(service->audio_volume.userdata,
-                                                       muted ? 1 : 0)
-               : REACH_NOT_IMPLEMENTED;
+    if (service->audio_volume.set_input_muted == nullptr)
+    {
+        return REACH_NOT_IMPLEMENTED;
+    }
+    if (reach_system_status_start_worker(service, &service->audio,
+                                         reach_system_status_audio_thread_main) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(service->audio.mutex);
+        service->audio_writes.input_mute_valid = 1;
+        service->audio_writes.input_muted = muted ? 1 : 0;
+        reach_system_status_supersede_audio_snapshot(service);
+    }
+    service->audio.cv.notify_one();
+    return REACH_OK;
 }
 
 reach_result reach_system_status_set_default_output_device(reach_system_status *service,
@@ -860,8 +935,21 @@ reach_result reach_system_status_set_default_output_device(reach_system_status *
     {
         return REACH_NOT_IMPLEMENTED;
     }
-    return service->audio_volume.set_default_output_device(service->audio_volume.userdata,
-                                                           device_id);
+    if (reach_system_status_start_worker(service, &service->audio,
+                                         reach_system_status_audio_thread_main) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(service->audio.mutex);
+        service->audio_writes.default_output_valid = 1;
+        (void)reach_copy_utf16(service->audio_writes.default_output_device_id,
+                               REACH_AUDIO_VOLUME_DEVICE_ID_CAPACITY, device_id);
+        reach_system_status_supersede_audio_snapshot(service);
+    }
+    service->audio.cv.notify_one();
+    return REACH_OK;
 }
 
 reach_result reach_system_status_observed_brightness_any_thread(const reach_system_status *service,

@@ -1,7 +1,10 @@
 #include "reach/services/clipboard.h"
 
+#include "reach/support/lazy_worker.h"
+
+#include <deque>
+#include <mutex>
 #include <new>
-#include <thread>
 
 struct reach_clipboard_service
 {
@@ -10,6 +13,10 @@ struct reach_clipboard_service
     void *changed_user = nullptr;
     int32_t started = 0;
     int32_t change_pending = 0;
+    reach_lazy_worker *save_worker = nullptr;
+    std::mutex save_mutex;
+    std::deque<reach_clipboard_save_request *> pending_saves;
+    int32_t save_stopping = 0;
 };
 
 static void reach_clipboard_service_on_changed(void *user)
@@ -22,16 +29,73 @@ static void reach_clipboard_service_on_changed(void *user)
     }
 }
 
+static void reach_clipboard_service_run_saves_on_worker(void *user)
+{
+    auto *service = static_cast<reach_clipboard_service *>(user);
+    if (service == nullptr)
+    {
+        return;
+    }
+    for (;;)
+    {
+        reach_clipboard_save_request *request = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(service->save_mutex);
+            if (service->save_stopping || service->pending_saves.empty())
+            {
+                break;
+            }
+            request = service->pending_saves.front();
+            service->pending_saves.pop_front();
+        }
+        if (service->port.ops.write_save_on_worker != nullptr)
+        {
+            service->port.ops.write_save_on_worker(request);
+        }
+        else if (service->port.ops.discard_save != nullptr)
+        {
+            service->port.ops.discard_save(request);
+        }
+    }
+}
+
 static void reach_clipboard_service_save_ready(void *user, reach_clipboard_save_request *request)
 {
-    const auto *service = static_cast<const reach_clipboard_service *>(user);
-    try
+    auto *service = static_cast<reach_clipboard_service *>(user);
+    if (service == nullptr || request == nullptr)
     {
-        std::thread(service->port.ops.write_save_on_worker, request).detach();
+        return;
     }
-    catch (...)
+    int32_t queued = 0;
     {
-        service->port.ops.discard_save(request);
+        std::lock_guard<std::mutex> lock(service->save_mutex);
+        if (!service->save_stopping && service->save_worker != nullptr)
+        {
+            try
+            {
+                service->pending_saves.push_back(request);
+                queued = 1;
+            }
+            catch (...)
+            {
+                queued = 0;
+            }
+        }
+    }
+    if (!queued || reach_lazy_worker_wake_any_thread(service->save_worker) != REACH_OK)
+    {
+        if (queued)
+        {
+            std::lock_guard<std::mutex> lock(service->save_mutex);
+            if (!service->pending_saves.empty() && service->pending_saves.back() == request)
+            {
+                service->pending_saves.pop_back();
+            }
+        }
+        if (service->port.ops.discard_save != nullptr)
+        {
+            service->port.ops.discard_save(request);
+        }
     }
 }
 
@@ -55,13 +119,26 @@ reach_result reach_clipboard_service_create(reach_clipboard_port port, void (*ch
     service->port = port;
     service->changed = changed;
     service->changed_user = user;
+    reach_lazy_worker_ops worker_ops = {};
+    worker_ops.run_on_worker = reach_clipboard_service_run_saves_on_worker;
+    if (reach_lazy_worker_create(worker_ops, service, &service->save_worker) != REACH_OK)
+    {
+        delete service;
+        return REACH_ERROR;
+    }
     *out_service = service;
     return REACH_OK;
 }
 
 void reach_clipboard_service_destroy(reach_clipboard_service *service)
 {
+    if (service == nullptr)
+    {
+        return;
+    }
     reach_clipboard_service_stop(service);
+    reach_lazy_worker_destroy(service->save_worker);
+    service->save_worker = nullptr;
     delete service;
 }
 
@@ -75,6 +152,11 @@ reach_result reach_clipboard_service_start(reach_clipboard_service *service)
     {
         return REACH_OK;
     }
+    {
+        std::lock_guard<std::mutex> lock(service->save_mutex);
+        service->save_stopping = 0;
+    }
+    reach_lazy_worker_allow_start(service->save_worker);
     service->change_pending = 1;
     reach_result result = service->port.ops.start != nullptr
                               ? service->port.ops.start(service->port.provider,
@@ -86,15 +168,29 @@ reach_result reach_clipboard_service_start(reach_clipboard_service *service)
 
 void reach_clipboard_service_stop(reach_clipboard_service *service)
 {
-    if (service == nullptr || !service->started)
+    if (service == nullptr)
     {
         return;
     }
-    if (service->port.ops.stop != nullptr)
+    if (service->started && service->port.ops.stop != nullptr)
     {
         (void)service->port.ops.stop(service->port.provider);
     }
     service->started = 0;
+    std::deque<reach_clipboard_save_request *> leftover;
+    {
+        std::lock_guard<std::mutex> lock(service->save_mutex);
+        service->save_stopping = 1;
+        leftover.swap(service->pending_saves);
+    }
+    reach_lazy_worker_stop(service->save_worker);
+    for (reach_clipboard_save_request *request : leftover)
+    {
+        if (service->port.ops.discard_save != nullptr)
+        {
+            service->port.ops.discard_save(request);
+        }
+    }
 }
 
 int32_t reach_clipboard_service_take_changed(reach_clipboard_service *service)
