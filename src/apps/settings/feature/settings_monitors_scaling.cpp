@@ -1,4 +1,5 @@
 #include "settings_pages_internal.h"
+#include "reach/core/motion_presets.h"
 
 void reach_settings_model_scroll_theme(reach_settings_model *model, float delta)
 {

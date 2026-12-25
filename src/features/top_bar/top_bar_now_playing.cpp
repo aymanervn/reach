@@ -7,6 +7,7 @@
 #include <math.h>
 #include <string.h>
 #include <new>
+#include "reach/core/metrics.h"
 
 static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 12.0f;
 static const float REACH_NOW_PLAYING_ICON_LEFT_PAD_DP = 8.5f;

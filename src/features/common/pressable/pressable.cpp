@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "reach/core/theme.h"
+#include "reach/core/motion_presets.h"
 
 static int32_t reach_pressable_feedback_valid(const reach_pressable_feedback_style *feedback)
 {

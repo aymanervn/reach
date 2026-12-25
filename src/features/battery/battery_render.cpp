@@ -3,6 +3,7 @@
 
 #include "reach/features/common/ui_controls.h"
 #include "reach/support/util.h"
+#include "reach/core/metrics.h"
 
 static void reach_battery_push_text(reach_render_command_buffer *commands, reach_rect_f32 rect,
                                     const uint16_t *text, float size, int32_t weight,

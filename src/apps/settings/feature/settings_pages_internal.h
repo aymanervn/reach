@@ -5,6 +5,7 @@
 
 #include "reach/core/theme.h"
 #include "reach/support/motion.h"
+#include "reach/core/motion_presets.h"
 
 struct reach_settings_widget_section
 {

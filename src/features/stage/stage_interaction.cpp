@@ -1,6 +1,7 @@
 #include "stage_internal.h"
 
 #include "stage_common.h"
+#include "reach/core/motion_presets.h"
 
 static int32_t reach_stage_tile_takes_pointer(const reach_stage_tile *tile)
 {

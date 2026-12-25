@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <initializer_list>
+#include "reach/core/motion_presets.h"
 
 static int failed = 0;
 

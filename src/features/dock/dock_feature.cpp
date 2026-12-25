@@ -12,6 +12,8 @@
 #include <new>
 #include <stdio.h>
 #include <time.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const reach_bar_edge REACH_DOCK_EDGE = REACH_BAR_EDGE_BOTTOM;
 

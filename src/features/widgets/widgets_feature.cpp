@@ -14,6 +14,8 @@
 #include <cmath>
 #include <new>
 #include <vector>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 struct reach_widget_snap
 {

@@ -3,6 +3,7 @@
 #include "reach/support/util.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static const float REACH_REORDER_MINIMUM_TRAVEL = 0.5f;
 static const float REACH_REORDER_REVEAL_THRESHOLD = 0.7f;

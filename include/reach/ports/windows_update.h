@@ -1,6 +1,8 @@
 #ifndef REACH_PORTS_WINDOWS_UPDATE_H
 #define REACH_PORTS_WINDOWS_UPDATE_H
 
+#include <stddef.h>
+
 #include "reach/core/windows_update.h"
 #include "reach/support/util.h"
 

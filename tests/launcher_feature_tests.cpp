@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include "reach/core/metrics.h"
 
 static int expect_at(int condition, int line)
 {

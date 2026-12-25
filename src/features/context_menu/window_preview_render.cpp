@@ -7,6 +7,7 @@
 #include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static reach_result reach_preview_push_grouped(reach_render_command_buffer *out,
                                                const reach_render_group *group,

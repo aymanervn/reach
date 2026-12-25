@@ -8,6 +8,8 @@
 #include <new>
 #include <stdio.h>
 #include <string.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const reach_bar_edge REACH_TOP_BAR_EDGE = REACH_BAR_EDGE_TOP;
 

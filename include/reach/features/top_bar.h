@@ -4,29 +4,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "reach/core/config.h"
-#include "reach/core/geometry.h"
-#include "reach/features/common/menu_commands.h"
-#include "reach/core/render_commands.h"
-#include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/common/draggable.h"
-#include "reach/features/common/pressable.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
-#include "reach/features/common/popup.h"
-#include "reach/ports/text_measure.h"
 #include "reach/services/app_control.h"
-#include "reach/services/icon_service.h"
-#include "reach/services/now_playing.h"
 #include "reach/services/clock.h"
+#include "reach/services/icon_service.h"
 #include "reach/services/input_language.h"
-#include "reach/services/system_stats.h"
+#include "reach/services/now_playing.h"
 #include "reach/services/system_status.h"
 #include "reach/services/tray.h"
 #include "reach/services/wallpaper_tone.h"
 #include "reach/services/window_tracking.h"
-#include "reach/support/motion.h"
 
 #ifdef __cplusplus
 extern "C"

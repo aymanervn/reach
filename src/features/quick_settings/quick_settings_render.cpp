@@ -12,6 +12,7 @@
 #include "quick_settings_metrics.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static void reach_quick_settings_push_rounded_rect(reach_render_command_buffer *commands,
                                                    reach_rect_f32 rect, float radius,

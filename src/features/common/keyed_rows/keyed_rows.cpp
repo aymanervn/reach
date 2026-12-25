@@ -3,6 +3,7 @@
 #include "reach/support/util.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static const size_t REACH_KEYED_ROWS_MAX_CAPACITY = 256;
 

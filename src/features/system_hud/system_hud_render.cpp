@@ -5,6 +5,7 @@
 #include "reach/features/common/level_presentation.h"
 #include "reach/features/common/now_playing_artwork.h"
 #include "reach/features/common/progress_bar_render.h"
+#include "reach/core/metrics.h"
 
 static const float REACH_SYSTEM_HUD_ARTWORK_BLUR = 0.8f;
 static const float REACH_SYSTEM_HUD_MEDIA_BUTTON_FILL = 0.78f;

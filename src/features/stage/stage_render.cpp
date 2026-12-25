@@ -7,6 +7,8 @@
 #include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static float reach_stage_scaled(const reach_stage_render_context *ctx, float value)
 {

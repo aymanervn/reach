@@ -1,7 +1,15 @@
 #ifndef REACH_FEATURES_DOCK_INTERNAL_H
 #define REACH_FEATURES_DOCK_INTERNAL_H
 
+#include "reach/core/render_commands.h"
+#include "reach/core/theme.h"
+#include "reach/core/window.h"
+#include "reach/features/common/layout_input.h"
+#include "reach/features/common/popup.h"
+#include "reach/features/common/pressable.h"
+#include "reach/features/common/reorder.h"
 #include "reach/features/dock.h"
+#include "reach/support/motion.h"
 
 #ifdef __cplusplus
 extern "C"

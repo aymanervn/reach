@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include "reach/core/metrics.h"
 
 static uint64_t reach_launcher_fallback_icon(reach_search_result_kind kind)
 {

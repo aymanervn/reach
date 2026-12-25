@@ -1,6 +1,7 @@
 #include "settings_pages_internal.h"
 
 #include <string.h>
+#include "reach/core/motion_presets.h"
 
 const uint16_t *reach_settings_startup_apps_page_title(void)
 {

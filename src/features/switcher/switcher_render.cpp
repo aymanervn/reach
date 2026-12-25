@@ -8,6 +8,7 @@
 #include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static void reach_switcher_label_for_window(uint16_t *out_label, size_t out_count,
                                             const reach_window_snapshot *window)

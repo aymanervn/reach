@@ -3,6 +3,7 @@
 #include "reach/core/theme.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static const float REACH_PAGE_MOTION_REFERENCE_SECONDS = 0.38f;
 

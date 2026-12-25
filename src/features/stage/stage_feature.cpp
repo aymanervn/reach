@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/motion_presets.h"
 
 static void reach_stage_reset_workspace_bar(reach_stage *stage)
 {

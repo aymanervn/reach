@@ -21,6 +21,7 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#include "reach/core/motion_presets.h"
 
 enum fake_window_call_kind
 {

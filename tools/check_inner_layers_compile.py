@@ -85,6 +85,36 @@ PURE_INNER_LIBS = (
 )
 
 
+def inner_public_headers() -> list[Path]:
+    return sorted(
+        path
+        for layer in check_architecture.INNER_LAYERS
+        if (ROOT / "include" / "reach" / layer).is_dir()
+        for path in (ROOT / "include" / "reach" / layer).rglob("*.h")
+    )
+
+
+def verify_standalone_inner_headers(
+    compiler: str, includes: list[str], environment: dict[str, str]
+) -> tuple[bool, int]:
+    headers = inner_public_headers()
+    if not headers:
+        return False, 0
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        tus: list[Path] = []
+        for idx, header in enumerate(headers):
+            inc = header.relative_to(ROOT / "include").as_posix()
+            tu = tmp / f"h_{idx:03d}.cpp"
+            tu.write_text(f'#include "{inc}"\n', encoding="utf-8")
+            tus.append(tu)
+        result = compile_only(compiler, ["/std:c++17", "/EHsc", *includes], tus, environment)
+        if result.returncode != 0:
+            print("\n".join(line for line in result.stdout.splitlines() if "error" in line))
+            return False, len(headers)
+    return True, len(headers)
+
+
 def find_inner_lib_dir(build_dir: Path, config: str | None) -> Path | None:
     candidates = [build_dir / config] if config else [build_dir, build_dir / "Debug", build_dir / "Release"]
     for candidate in candidates:
@@ -180,6 +210,12 @@ def main() -> int:
         print("The inner layers need more than the C++ standard library to compile")
         return 1
     print(f"{total} inner-layer files compile without the Windows SDK.")
+
+    headers_ok, header_count = verify_standalone_inner_headers(compiler, includes, environment)
+    if not headers_ok:
+        print("One or more public inner headers failed standalone compilation without the Windows SDK")
+        return 1
+    print(f"{header_count} public inner headers compile standalone without the Windows SDK.")
 
     lib_dir = find_inner_lib_dir(build_dir, args.config)
     if lib_dir is None:

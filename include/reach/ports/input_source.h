@@ -1,10 +1,11 @@
 #ifndef REACH_PORTS_INPUT_SOURCE_H
 #define REACH_PORTS_INPUT_SOURCE_H
 
-#include "reach/core/window.h"
 #include "reach/core/geometry.h"
 #include "reach/core/ui_events.h"
+#include "reach/core/window.h"
 #include "reach/core/window_id.h"
+#include "reach/support/util.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include "reach/core/motion_presets.h"
 
 static int g_failures = 0;
 

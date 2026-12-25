@@ -7,6 +7,7 @@
 
 #include "settings_pages_internal.h"
 #include "settings_render_internal.h"
+#include "reach/core/metrics.h"
 
 static void reach_settings_wifi_render_key_field(const reach_settings_render_input *input,
                                                  reach_render_command_buffer *commands,

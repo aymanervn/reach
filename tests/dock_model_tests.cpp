@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include "reach/core/metrics.h"
 
 static int failures;
 

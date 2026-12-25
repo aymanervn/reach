@@ -3,6 +3,7 @@
 #include "reach/support/util.h"
 
 #include <string.h>
+#include "reach/core/motion_presets.h"
 
 const uint16_t *reach_settings_wifi_page_title(void)
 {

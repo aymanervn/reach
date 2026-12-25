@@ -3,6 +3,7 @@
 #include "stage_common.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 #define REACH_STAGE_FALLBACK_ASPECT (16.0f / 9.0f)
 #define REACH_STAGE_BAR_HEIGHT 32.0f

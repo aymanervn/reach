@@ -1,6 +1,7 @@
 #include "reach/features/common/presentation.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static const float REACH_POPUP_RISE_DISTANCE = 10.0f;
 static const float REACH_POPUP_RISE_SCALE = 0.97f;

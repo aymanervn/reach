@@ -3,6 +3,8 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const float REACH_WINDOW_SNAP_PICKER_CELL_LONG = 100.0f;
 static const float REACH_WINDOW_SNAP_PICKER_CELL_SHORT = 56.0f;

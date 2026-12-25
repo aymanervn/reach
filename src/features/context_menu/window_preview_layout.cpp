@@ -4,6 +4,8 @@
 #include "reach/features/common/window_preview_layout.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static constexpr float reach_preview_height_dp = 80.0f;
 static constexpr float reach_preview_min_slot_aspect = 1.2f;

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/motion_presets.h"
 
 static const float REACH_WINDOW_SNAP_DRAG_START = 4.0f;
 static const float REACH_WINDOW_SNAP_EDGE_SIDE = 6.0f;

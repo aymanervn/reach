@@ -1,4 +1,5 @@
 #include "settings_pages_internal.h"
+#include "reach/core/motion_presets.h"
 
 const uint16_t *reach_settings_bluetooth_page_title(void)
 {

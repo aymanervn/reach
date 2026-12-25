@@ -1,4 +1,5 @@
 #include "settings_pages_internal.h"
+#include "reach/core/motion_presets.h"
 
 void reach_settings_model_set_top_bar_style(reach_settings_model *model,
                                             reach_config_top_bar_style style)

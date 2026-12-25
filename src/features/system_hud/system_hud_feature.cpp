@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
 
 static const double REACH_SYSTEM_HUD_LIFETIME_SECONDS = 1.5;
 static const double REACH_SYSTEM_HUD_APP_MESSAGE_LIFETIME_SECONDS =

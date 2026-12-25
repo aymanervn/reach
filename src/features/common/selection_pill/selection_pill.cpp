@@ -3,6 +3,7 @@
 #include "reach/support/util.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 reach_selection_pill_mode reach_selection_pill_mode_for_distance(size_t from_slot, size_t to_slot)
 {

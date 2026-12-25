@@ -16,6 +16,8 @@ static constexpr size_t reach_launcher_row_overscan = 1;
 static constexpr size_t reach_launcher_row_window = REACH_LAUNCHER_ROW_CAPACITY - 4;
 #include "reach/features/common/blink.h"
 #include "reach/support/util.h"
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 struct reach_launcher_found
 {

@@ -2,6 +2,7 @@
 
 #include "top_bar_common.h"
 #include "top_bar_now_playing.h"
+#include "reach/core/motion_presets.h"
 
 static size_t reach_top_bar_workspace_slot_at(const reach_top_bar_layout *layout, int32_t local_x,
                                               int32_t local_y)

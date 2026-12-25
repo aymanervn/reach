@@ -9,6 +9,7 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
 
 static float reach_top_bar_tray_slot_size(float bar_height)
 {

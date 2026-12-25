@@ -6,6 +6,7 @@
 
 #include "settings_pages_internal.h"
 #include "settings_render_internal.h"
+#include "reach/core/metrics.h"
 
 static void append_text(uint16_t *destination, size_t capacity, const uint16_t *source)
 {

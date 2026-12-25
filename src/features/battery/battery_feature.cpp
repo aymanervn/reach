@@ -4,6 +4,8 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <new>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const double REACH_BATTERY_SAVER_PENDING_TIMEOUT_SECONDS = 2.0;
 static const uint64_t REACH_BATTERY_PRESSABLE_TARGET_SAVER = 1;

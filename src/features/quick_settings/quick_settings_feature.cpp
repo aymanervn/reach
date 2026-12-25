@@ -10,6 +10,8 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static reach_rect_f32 reach_quick_settings_rect(float x, float y, float width, float height)
 {

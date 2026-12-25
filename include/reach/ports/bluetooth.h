@@ -4,6 +4,7 @@
 #include "reach/core/bluetooth.h"
 #include "reach/support/util.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus

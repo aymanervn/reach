@@ -1,4 +1,5 @@
 #include "settings_pages_internal.h"
+#include "reach/core/motion_presets.h"
 
 int32_t reach_settings_model_set_dock_size(reach_settings_model *model, int32_t size)
 {

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "settings_pages_internal.h"
+#include "reach/core/motion_presets.h"
 
 static int32_t reach_settings_nav_index_for_page(reach_settings_page page, float *out_index)
 {

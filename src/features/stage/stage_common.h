@@ -12,6 +12,7 @@
 #include "reach/support/motion.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 #define REACH_STAGE_PRESENCE_MIN_SCALE 0.88f
 #define REACH_STAGE_TILE_MARGIN 4.0f

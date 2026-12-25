@@ -8,6 +8,7 @@
 #include <memory>
 #include <stdio.h>
 #include <string.h>
+#include "reach/core/motion_presets.h"
 
 static int failures;
 

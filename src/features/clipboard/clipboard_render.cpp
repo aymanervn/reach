@@ -5,6 +5,7 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static float reach_clipboard_max_float(float a, float b)
 {

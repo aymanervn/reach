@@ -4,22 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "reach/features/common/menu_commands.h"
 #include "reach/core/pinned_app.h"
-#include "reach/features/common/popup.h"
-#include "reach/core/render_commands.h"
-#include "reach/core/window.h"
-#include "reach/core/theme.h"
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/common/reorder.h"
-#include "reach/features/common/layout_input.h"
-#include "reach/features/common/pressable.h"
+#include "reach/features/common/menu_commands.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/recycle_bin.h"
 #include "reach/services/window_tracking.h"
-#include "reach/support/motion.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus

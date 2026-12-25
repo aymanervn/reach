@@ -3,6 +3,7 @@
 
 #include "reach/core/config.h"
 #include "reach/core/theme.h"
+#include "reach/core/metrics.h"
 
 static constexpr float reach_bar_pill_padding = 10.0f;
 

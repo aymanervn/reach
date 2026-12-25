@@ -4,6 +4,7 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static float reach_context_menu_scale(const reach_context_menu_render_input *input, float value)
 {

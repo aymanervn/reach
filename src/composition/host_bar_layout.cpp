@@ -1,6 +1,7 @@
 #include "host_internal.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static int32_t reach_host_bar_forced_shown(const reach_host *host)
 {

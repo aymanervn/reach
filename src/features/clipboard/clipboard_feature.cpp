@@ -8,6 +8,8 @@
 #include <initializer_list>
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static float reach_clipboard_max_float(float a, float b)
 {

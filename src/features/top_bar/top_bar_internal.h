@@ -1,7 +1,16 @@
 #ifndef REACH_FEATURES_TOP_BAR_INTERNAL_H
 #define REACH_FEATURES_TOP_BAR_INTERNAL_H
 
+#include "reach/core/config.h"
+#include "reach/core/geometry.h"
+#include "reach/core/render_commands.h"
+#include "reach/core/theme.h"
+#include "reach/features/common/draggable.h"
+#include "reach/features/common/popup.h"
+#include "reach/features/common/pressable.h"
 #include "reach/features/top_bar.h"
+#include "reach/ports/text_measure.h"
+#include "reach/support/motion.h"
 
 #ifdef __cplusplus
 extern "C"

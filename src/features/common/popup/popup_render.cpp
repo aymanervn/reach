@@ -4,6 +4,7 @@
 #include <math.h>
 #include <memory>
 #include <new>
+#include "reach/core/metrics.h"
 
 static float reach_popup_scale(float value, float dpi_scale)
 {

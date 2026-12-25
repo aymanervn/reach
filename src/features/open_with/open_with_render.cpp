@@ -6,6 +6,7 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
 
 static const uint64_t REACH_OPEN_WITH_BACKGROUND_ID = UINT64_C(0x7300000000000000);
 static const uint64_t REACH_OPEN_WITH_CHROME_ID = UINT64_C(0x7300000000000010);

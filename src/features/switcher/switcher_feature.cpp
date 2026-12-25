@@ -8,6 +8,8 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 typedef enum reach_switcher_action_type
 {

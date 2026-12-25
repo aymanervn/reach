@@ -1,9 +1,7 @@
 #ifndef REACH_THEME_H
 #define REACH_THEME_H
 
-#include "reach/core/geometry.h"
-#include "reach/core/metrics.h"
-#include "reach/core/motion_presets.h"
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"

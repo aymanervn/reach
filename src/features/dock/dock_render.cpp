@@ -12,6 +12,7 @@ static const uint64_t REACH_DOCK_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000
 static const uint64_t REACH_DOCK_INDICATOR_GROUP_ID = UINT64_C(0x2000000000000000);
 static const uint64_t REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID = UINT64_C(0x4000000000000001);
 #include "reach/core/typography.h"
+#include "reach/core/metrics.h"
 
 static_assert(
     REACH_MAX_DOCK_ITEMS * 2 + 128 <= REACH_MAX_RENDER_GROUPS,

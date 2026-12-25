@@ -1,6 +1,7 @@
 #include "settings_render_internal.h"
 
 #include "reach/core/typography.h"
+#include "reach/core/metrics.h"
 
 static const float REACH_SETTINGS_PRESSED_DARKEN = 0.65f;
 

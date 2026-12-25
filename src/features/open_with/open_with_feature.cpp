@@ -3,6 +3,8 @@
 
 #include <math.h>
 #include <new>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const float REACH_OPEN_WITH_WIDTH_DP = 420.0f;
 static const float REACH_OPEN_WITH_PADDING_DP = 8.0f;

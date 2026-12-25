@@ -9,6 +9,7 @@
 #include "reach/features/common/selection_pill.h"
 
 #include <vector>
+#include "reach/core/motion_presets.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -3,6 +3,7 @@
 #include "reach/features/common/window_thumbnail.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static const float REACH_WINDOW_SNAP_WINDOW_RADIUS = 8.0f;
 static const float REACH_WINDOW_SNAP_LANDING_ARRIVAL = 1.0f;

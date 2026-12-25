@@ -3,6 +3,8 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
+#include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
 static const float REACH_WINDOW_SNAP_GLASS_ICON = 32.0f;
 

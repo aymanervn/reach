@@ -1,6 +1,7 @@
 #ifndef REACH_PORTS_WALLPAPER_SERVICE_H
 #define REACH_PORTS_WALLPAPER_SERVICE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "reach/support/util.h"

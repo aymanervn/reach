@@ -1,14 +1,13 @@
 #ifndef REACH_PORTS_WINDOW_MANAGER_H
 #define REACH_PORTS_WINDOW_MANAGER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "reach/core/geometry.h"
-#include "reach/core/pinned_app.h"
-#include "reach/core/process_id.h"
 #include "reach/core/theme.h"
-#include "reach/core/window_id.h"
 #include "reach/core/window.h"
+#include "reach/core/window_id.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus

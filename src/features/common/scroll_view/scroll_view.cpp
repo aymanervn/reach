@@ -3,6 +3,7 @@
 #include "reach/support/util.h"
 
 #include <math.h>
+#include "reach/core/motion_presets.h"
 
 static reach_scrollbar_layout reach_scroll_view_bar(const reach_scroll_view *view, float position)
 {
