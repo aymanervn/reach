@@ -447,13 +447,19 @@ static DWORD WINAPI reach_crash_report_run_proc(void *)
     return 0;
 }
 
+static HANDLE reach_crash_report_startup_thread = nullptr;
+
 void reach_crash_report_begin_run(void)
 {
     REACH_ASSERT_UI_THREAD();
+    if (reach_crash_report_startup_thread != nullptr)
+    {
+        return;
+    }
     HANDLE thread = CreateThread(nullptr, 0, reach_crash_report_run_proc, nullptr, 0, nullptr);
     if (thread != nullptr)
     {
-        CloseHandle(thread);
+        reach_crash_report_startup_thread = thread;
     }
     else
     {
@@ -464,6 +470,12 @@ void reach_crash_report_begin_run(void)
 void reach_crash_report_end_run(void)
 {
     REACH_ASSERT_UI_THREAD();
+    if (reach_crash_report_startup_thread != nullptr)
+    {
+        WaitForSingleObject(reach_crash_report_startup_thread, INFINITE);
+        CloseHandle(reach_crash_report_startup_thread);
+        reach_crash_report_startup_thread = nullptr;
+    }
     reach_crash_report_run run = {};
     if (reach_crash_report_read_run(&run) && run.process_id == GetCurrentProcessId())
     {

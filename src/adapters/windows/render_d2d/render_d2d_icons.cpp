@@ -305,7 +305,7 @@ static reach_result reach_d2d_create_icon_bitmap(reach_render_backend *backend, 
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_windows_icon *icon = reach_windows_icon_lookup(icon_id);
+    reach_windows_icon *icon = reach_windows_icon_retain(icon_id);
     if (icon == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -313,11 +313,15 @@ static reach_result reach_d2d_create_icon_bitmap(reach_render_backend *backend, 
 
     if (icon->kind == REACH_WINDOWS_ICON_KIND_HBITMAP)
     {
-        return reach_d2d_create_bitmap_from_hbitmap(backend, icon->hbitmap, out_bitmap);
+        reach_result result =
+            reach_d2d_create_bitmap_from_hbitmap(backend, icon->hbitmap, out_bitmap);
+        reach_windows_icon_release(icon);
+        return result;
     }
 
     if (icon->kind != REACH_WINDOWS_ICON_KIND_HICON || icon->hicon == nullptr)
     {
+        reach_windows_icon_release(icon);
         return REACH_ERROR;
     }
 
@@ -325,6 +329,7 @@ static reach_result reach_d2d_create_icon_bitmap(reach_render_backend *backend, 
 
     IWICBitmap *wic_bitmap = nullptr;
     HRESULT hr = backend->device->wic_factory->CreateBitmapFromHICON(icon->hicon, &wic_bitmap);
+    reach_windows_icon_release(icon);
 
     if (FAILED(hr))
     {

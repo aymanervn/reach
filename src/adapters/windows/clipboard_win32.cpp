@@ -37,6 +37,7 @@ struct reach_clipboard_provider
     std::vector<reach_clipboard_payload *> payloads;
     reach_clipboard_save_request *pending_save;
     int32_t save_dialog_open;
+    int32_t stopped;
 };
 
 static const wchar_t *REACH_CLIPBOARD_WINDOW_CLASS = L"ReachClipboardListenerWindow";
@@ -830,6 +831,7 @@ static reach_result reach_clipboard_start(reach_clipboard_provider *provider,
     }
     provider->callback = callback;
     provider->callback_user = user;
+    provider->stopped = 0;
     return reach_clipboard_ensure_window(provider) && AddClipboardFormatListener(provider->window)
                ? REACH_OK
                : REACH_ERROR;
@@ -1504,7 +1506,7 @@ static void reach_clipboard_process_pending_save(reach_clipboard_provider *provi
     int32_t accepted =
         reach_clipboard_prompt_save_path(request->kind == REACH_CLIPBOARD_ITEM_TEXT, &path);
     provider->save_dialog_open = 0;
-    if (!accepted)
+    if (!accepted || provider->stopped)
     {
         delete request;
         return;
@@ -1578,6 +1580,9 @@ static reach_result reach_clipboard_stop(reach_clipboard_provider *provider)
     }
     provider->callback = nullptr;
     provider->callback_user = nullptr;
+    provider->stopped = 1;
+    delete provider->pending_save;
+    provider->pending_save = nullptr;
     return REACH_OK;
 }
 

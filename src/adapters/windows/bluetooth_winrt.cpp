@@ -13,6 +13,8 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 
+#include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <vector>
@@ -28,6 +30,14 @@ struct reach_bluetooth_entry
     enumeration::DeviceInformation information;
 };
 
+struct reach_bluetooth_pair_gate
+{
+    std::mutex mutex;
+    std::condition_variable cv;
+    int32_t active = 0;
+    int32_t closed = 0;
+};
+
 struct reach_bluetooth_adapter
 {
     std::mutex mutex;
@@ -38,6 +48,8 @@ struct reach_bluetooth_adapter
     winrt::event_token le_tokens[4];
     enumeration::DeviceInformationCustomPairing pairing;
     winrt::event_token pairing_token;
+    winrt::Windows::Foundation::IAsyncOperation<enumeration::DevicePairingResult> pair_operation;
+    std::shared_ptr<reach_bluetooth_pair_gate> pair_gate;
     enumeration::DevicePairingRequestedEventArgs pairing_args;
     winrt::Windows::Foundation::Deferral pairing_deferral;
     reach_bluetooth_pairing_request pairing_request;
@@ -48,9 +60,10 @@ struct reach_bluetooth_adapter
     reach_callback_gate<reach_bluetooth_change_callback_any_thread> callbacks;
 
     reach_bluetooth_adapter()
-        : classic_watcher(nullptr), le_watcher(nullptr), pairing(nullptr), pairing_args(nullptr),
-          pairing_deferral(nullptr), pairing_request{}, completed_device_id{},
-          completed_result(REACH_BLUETOOTH_PAIR_RESULT_NONE), scanning(0), watchers_started(0)
+        : classic_watcher(nullptr), le_watcher(nullptr), pairing(nullptr), pair_operation(nullptr),
+          pairing_args(nullptr), pairing_deferral(nullptr), pairing_request{},
+          completed_device_id{}, completed_result(REACH_BLUETOOTH_PAIR_RESULT_NONE), scanning(0),
+          watchers_started(0)
     {
     }
 };
@@ -552,16 +565,41 @@ static reach_result reach_bluetooth_pair(void *userdata, const uint16_t *device_
         uint16_t requested_id[REACH_BLUETOOTH_DEVICE_ID_CAPACITY] = {};
         reach_copy_utf16(requested_id, REACH_BLUETOOTH_DEVICE_ID_CAPACITY, device_id);
 
+        if (adapter->pair_operation != nullptr)
+        {
+            try
+            {
+                adapter->pair_operation.Cancel();
+            }
+            catch (winrt::hresult_error const &)
+            {
+            }
+            adapter->pair_operation = nullptr;
+        }
         auto operation =
             adapter->pairing.PairAsync(enumeration::DevicePairingKinds::ConfirmOnly |
                                            enumeration::DevicePairingKinds::ConfirmPinMatch,
                                        enumeration::DevicePairingProtectionLevel::Default);
+        adapter->pair_operation = operation;
+        std::shared_ptr<reach_bluetooth_pair_gate> gate = adapter->pair_gate;
         operation.Completed(
-            [adapter, requested_id](
+            [adapter, gate, requested_id](
                 winrt::Windows::Foundation::IAsyncOperation<enumeration::DevicePairingResult> const
                     &async,
                 winrt::Windows::Foundation::AsyncStatus)
             {
+                if (gate == nullptr)
+                {
+                    return;
+                }
+                {
+                    std::lock_guard<std::mutex> lock(gate->mutex);
+                    if (gate->closed)
+                    {
+                        return;
+                    }
+                    ++gate->active;
+                }
                 reach_bluetooth_pair_result result = REACH_BLUETOOTH_PAIR_RESULT_FAILED;
                 try
                 {
@@ -581,6 +619,13 @@ static reach_result reach_bluetooth_pair(void *userdata, const uint16_t *device_
                 }
                 reach_bluetooth_notify(adapter, REACH_BLUETOOTH_CHANGE_PAIRING |
                                                     REACH_BLUETOOTH_CHANGE_DEVICES);
+                {
+                    std::lock_guard<std::mutex> lock(gate->mutex);
+                    if (--gate->active == 0)
+                    {
+                        gate->cv.notify_all();
+                    }
+                }
             });
         return REACH_OK;
     }
@@ -713,6 +758,17 @@ static void reach_bluetooth_stop_watching(void *userdata)
         return;
     }
     reach_bluetooth_stop_watchers(adapter);
+    if (adapter->pair_operation != nullptr)
+    {
+        try
+        {
+            adapter->pair_operation.Cancel();
+        }
+        catch (winrt::hresult_error const &)
+        {
+        }
+        adapter->pair_operation = nullptr;
+    }
     if (adapter->pairing != nullptr && adapter->pairing_token.value != 0)
     {
         try
@@ -736,6 +792,12 @@ static void reach_bluetooth_destroy(void *userdata)
         return;
     }
     reach_bluetooth_stop_watching(adapter);
+    if (adapter->pair_gate != nullptr)
+    {
+        std::unique_lock<std::mutex> lock(adapter->pair_gate->mutex);
+        adapter->pair_gate->closed = 1;
+        adapter->pair_gate->cv.wait(lock, [adapter]() { return adapter->pair_gate->active == 0; });
+    }
     {
         std::lock_guard<std::mutex> lock(adapter->mutex);
         adapter->entries.clear();
@@ -754,6 +816,15 @@ reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port)
     reach_bluetooth_adapter *adapter = new (std::nothrow) reach_bluetooth_adapter();
     if (adapter == nullptr)
     {
+        return REACH_ERROR;
+    }
+    try
+    {
+        adapter->pair_gate = std::make_shared<reach_bluetooth_pair_gate>();
+    }
+    catch (...)
+    {
+        delete adapter;
         return REACH_ERROR;
     }
 

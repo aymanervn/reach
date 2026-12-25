@@ -35,17 +35,7 @@ void reach_desktop_host_notify_wallpaper_child_callback(reach_desktop_host *host
     {
         return;
     }
-    reach_desktop_host_wallpaper_child_callback callback = nullptr;
-    void *user = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(host->wallpaper_child_callback_mutex);
-        callback = host->wallpaper_child_callback;
-        user = host->wallpaper_child_callback_user;
-    }
-    if (callback != nullptr)
-    {
-        callback(user, created);
-    }
+    reach_callback_gate_call(host->wallpaper_child_callbacks, created);
 }
 
 reach_result reach_desktop_host_register_class(HINSTANCE instance, const wchar_t *class_name,

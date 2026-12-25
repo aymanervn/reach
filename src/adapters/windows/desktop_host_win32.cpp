@@ -53,17 +53,7 @@ static void reach_desktop_host_notify_display_callback(reach_desktop_host *host)
     {
         return;
     }
-    reach_desktop_host_display_callback callback = nullptr;
-    void *user = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(host->display_callback_mutex);
-        callback = host->display_callback;
-        user = host->display_callback_user;
-    }
-    if (callback != nullptr)
-    {
-        callback(user);
-    }
+    reach_callback_gate_call(host->display_callbacks);
 }
 
 static void reach_desktop_host_paint_background(HWND hwnd, HDC dc)
@@ -565,9 +555,14 @@ static void reach_desktop_host_set_display_callback(
     {
         return;
     }
-    std::lock_guard<std::mutex> lock(host->display_callback_mutex);
-    host->display_callback = callback_on_worker;
-    host->display_callback_user = user;
+    if (callback_on_worker == nullptr)
+    {
+        reach_callback_gate_close(host->display_callbacks);
+    }
+    else
+    {
+        reach_callback_gate_open(host->display_callbacks, callback_on_worker, user);
+    }
 }
 
 static void reach_desktop_host_set_wallpaper_child_callback(
@@ -578,9 +573,14 @@ static void reach_desktop_host_set_wallpaper_child_callback(
     {
         return;
     }
-    std::lock_guard<std::mutex> lock(host->wallpaper_child_callback_mutex);
-    host->wallpaper_child_callback = callback_on_worker;
-    host->wallpaper_child_callback_user = user;
+    if (callback_on_worker == nullptr)
+    {
+        reach_callback_gate_close(host->wallpaper_child_callbacks);
+    }
+    else
+    {
+        reach_callback_gate_open(host->wallpaper_child_callbacks, callback_on_worker, user);
+    }
 }
 
 static void reach_desktop_host_destroy(reach_desktop_host *host)

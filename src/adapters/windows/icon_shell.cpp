@@ -371,7 +371,7 @@ uint64_t reach_windows_icon_load_resource_ref(const wchar_t *resource_ref, int32
 
 static uint64_t reach_icon_make_monochrome(uint64_t source_id)
 {
-    reach_windows_icon *entry = reach_windows_icon_lookup(source_id);
+    reach_windows_icon *entry = reach_windows_icon_retain(source_id);
     if (entry == nullptr)
     {
         return 0;
@@ -381,6 +381,7 @@ static uint64_t reach_icon_make_monochrome(uint64_t source_id)
                                   IID_PPV_ARGS(&factory));
     if (FAILED(hr) || factory == nullptr)
     {
+        reach_windows_icon_release(entry);
         return 0;
     }
 
@@ -398,6 +399,7 @@ static uint64_t reach_icon_make_monochrome(uint64_t source_id)
     {
         hr = E_FAIL;
     }
+    reach_windows_icon_release(entry);
 
     IWICFormatConverter *converter = nullptr;
     if (SUCCEEDED(hr) && wic_bitmap != nullptr)

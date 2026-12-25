@@ -1,13 +1,13 @@
 #ifndef REACH_DESKTOP_HOST_INTERNAL_H
 #define REACH_DESKTOP_HOST_INTERNAL_H
 
+#include "callback_gate_win32.h"
 #include "reach/ports/desktop_host.h"
 #include "reach/support/util.h"
 
 #include <windows.h>
 
 #include <atomic>
-#include <mutex>
 #include <vector>
 
 struct reach_desktop_host
@@ -18,12 +18,8 @@ struct reach_desktop_host
     std::atomic<HWND> workerw_hwnd{nullptr};
     std::atomic<HWND> focus_barrier_hwnd{nullptr};
     std::atomic<HWND> primary_surface_hwnd{nullptr};
-    std::mutex display_callback_mutex;
-    reach_desktop_host_display_callback display_callback = nullptr;
-    void *display_callback_user = nullptr;
-    std::mutex wallpaper_child_callback_mutex;
-    reach_desktop_host_wallpaper_child_callback wallpaper_child_callback = nullptr;
-    void *wallpaper_child_callback_user = nullptr;
+    reach_callback_gate<reach_desktop_host_display_callback> display_callbacks;
+    reach_callback_gate<reach_desktop_host_wallpaper_child_callback> wallpaper_child_callbacks;
     HWINEVENTHOOK wpe_create_hook = nullptr;
     HWINEVENTHOOK wpe_destroy_hook = nullptr;
     HPOWERNOTIFY power_saving_notify = nullptr;
