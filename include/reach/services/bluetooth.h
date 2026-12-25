@@ -38,6 +38,7 @@ extern "C"
                                                 void *notify_user,
                                                 reach_bluetooth_service **out_service);
     void reach_bluetooth_service_destroy(reach_bluetooth_service *service);
+    reach_result reach_bluetooth_service_start(reach_bluetooth_service *service);
     void reach_bluetooth_service_stop(reach_bluetooth_service *service);
 
     void reach_bluetooth_service_refresh(reach_bluetooth_service *service);

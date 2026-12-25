@@ -235,6 +235,44 @@ static void reach_idle_watch_worker_main(reach_idle_watch *service)
     }
 }
 
+reach_result reach_idle_watch_start(reach_idle_watch *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->worker.joinable())
+    {
+        return REACH_OK;
+    }
+    if (service->power_session.ops.now_milliseconds == nullptr ||
+        service->power_session.ops.input_idle_milliseconds == nullptr)
+    {
+        return REACH_OK;
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stop = 0;
+        service->rescheduled = 0;
+        reach_idle_watch_restart_locked(service);
+    }
+    try
+    {
+        service->worker = std::thread(reach_idle_watch_worker_main, service);
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    if (service->power_session.ops.start_watching_resume != nullptr)
+    {
+        (void)service->power_session.ops.start_watching_resume(
+            service->power_session.session, reach_idle_watch_resumed_on_worker, service);
+    }
+    return REACH_OK;
+}
+
 reach_result reach_idle_watch_create(reach_power_session_port power_session,
                                      reach_idle_watch **out_service)
 {
@@ -251,24 +289,10 @@ reach_result reach_idle_watch_create(reach_power_session_port power_session,
         return REACH_ERROR;
     }
     service->power_session = power_session;
-    if (power_session.ops.now_milliseconds != nullptr &&
-        power_session.ops.input_idle_milliseconds != nullptr)
+    if (reach_idle_watch_start(service) != REACH_OK)
     {
-        reach_idle_watch_restart_locked(service);
-        try
-        {
-            service->worker = std::thread(reach_idle_watch_worker_main, service);
-        }
-        catch (...)
-        {
-            delete service;
-            return REACH_ERROR;
-        }
-        if (power_session.ops.start_watching_resume != nullptr)
-        {
-            (void)power_session.ops.start_watching_resume(
-                power_session.session, reach_idle_watch_resumed_on_worker, service);
-        }
+        delete service;
+        return REACH_ERROR;
     }
     *out_service = service;
     return REACH_OK;

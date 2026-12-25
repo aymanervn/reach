@@ -14,6 +14,7 @@ struct reach_bluetooth_service
 
     reach_lazy_worker *worker = nullptr;
     std::mutex mutex;
+    int32_t watching = 0;
     int32_t stop = 0;
     int32_t in_flight = 0;
     int32_t completed = 0;
@@ -235,13 +236,33 @@ reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
         return REACH_ERROR;
     }
 
-    if (service->port.start_watching != nullptr)
-    {
-        (void)service->port.start_watching(service->port.userdata,
-                                           reach_bluetooth_service_on_change_any_thread, service);
-    }
+    (void)reach_bluetooth_service_start(service);
 
     *out_service = service;
+    return REACH_OK;
+}
+
+reach_result reach_bluetooth_service_start(reach_bluetooth_service *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stop = 0;
+    }
+    reach_lazy_worker_allow_start(service->worker);
+    if (!service->watching && service->port.start_watching != nullptr)
+    {
+        if (service->port.start_watching(service->port.userdata,
+                                         reach_bluetooth_service_on_change_any_thread,
+                                         service) == REACH_OK)
+        {
+            service->watching = 1;
+        }
+    }
     return REACH_OK;
 }
 
@@ -252,10 +273,11 @@ void reach_bluetooth_service_stop(reach_bluetooth_service *service)
     {
         return;
     }
-    if (service->port.stop_watching != nullptr)
+    if (service->watching && service->port.stop_watching != nullptr)
     {
         service->port.stop_watching(service->port.userdata);
     }
+    service->watching = 0;
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         service->stop = 1;

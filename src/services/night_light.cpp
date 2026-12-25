@@ -68,6 +68,27 @@ static void reach_night_light_service_main(reach_night_light_service *service)
     }
 }
 
+static reach_result reach_night_light_service_ensure_worker(reach_night_light_service *service)
+{
+    if (service->thread.joinable())
+    {
+        return REACH_OK;
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stopping = false;
+    }
+    try
+    {
+        service->thread = std::thread(reach_night_light_service_main, service);
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    return REACH_OK;
+}
+
 reach_result reach_night_light_service_create(reach_display_tint_port port,
                                               void (*notify_any_thread)(void *user),
                                               void *notify_user,
@@ -91,15 +112,6 @@ reach_result reach_night_light_service_create(reach_display_tint_port port,
     service->port = port;
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
-    try
-    {
-        service->thread = std::thread(reach_night_light_service_main, service);
-    }
-    catch (...)
-    {
-        delete service;
-        return REACH_ERROR;
-    }
     *out_service = service;
     return REACH_OK;
 }
@@ -143,7 +155,10 @@ void reach_night_light_service_set_temperature(reach_night_light_service *servic
         service->kelvin = kelvin;
         service->pending = true;
     }
-    service->changed.notify_one();
+    if (reach_night_light_service_ensure_worker(service) == REACH_OK)
+    {
+        service->changed.notify_one();
+    }
 }
 
 void reach_night_light_service_reapply(reach_night_light_service *service)
@@ -153,11 +168,20 @@ void reach_night_light_service_reapply(reach_night_light_service *service)
     {
         return;
     }
+    bool should_start = false;
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (!service->configured)
+        {
+            return;
+        }
         service->pending = true;
+        should_start = true;
     }
-    service->changed.notify_one();
+    if (should_start && reach_night_light_service_ensure_worker(service) == REACH_OK)
+    {
+        service->changed.notify_one();
+    }
 }
 
 int32_t reach_night_light_service_take(reach_night_light_service *service, int32_t *out_available)

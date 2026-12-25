@@ -50,6 +50,7 @@ extern "C"
                                        uint64_t waited_milliseconds);
     reach_result reach_idle_watch_create(reach_power_session_port power_session,
                                          reach_idle_watch **out_service);
+    reach_result reach_idle_watch_start(reach_idle_watch *service);
     void reach_idle_watch_set_config(reach_idle_watch *service,
                                      const reach_idle_watch_config *config);
     void reach_idle_watch_stop(reach_idle_watch *service);

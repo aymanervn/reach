@@ -173,6 +173,34 @@ static void reach_system_stats_thread_main(reach_system_stats *service)
     }
 }
 
+reach_result reach_system_stats_start(reach_system_stats *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (service->thread_started)
+    {
+        return REACH_OK;
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->stop = 0;
+        service->rebaseline = 1;
+    }
+    try
+    {
+        service->thread = std::thread(reach_system_stats_thread_main, service);
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    service->thread_started = 1;
+    return REACH_OK;
+}
+
 reach_result reach_system_stats_create(reach_system_stats_port source,
                                        void (*notify_any_thread)(void *user), void *notify_user,
                                        reach_system_stats **out_service)
@@ -193,16 +221,11 @@ reach_result reach_system_stats_create(reach_system_stats_port source,
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
-    try
-    {
-        service->thread = std::thread(reach_system_stats_thread_main, service);
-    }
-    catch (...)
+    if (reach_system_stats_start(service) != REACH_OK)
     {
         delete service;
         return REACH_ERROR;
     }
-    service->thread_started = 1;
 
     *out_service = service;
     return REACH_OK;

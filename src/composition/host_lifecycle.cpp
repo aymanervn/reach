@@ -259,6 +259,13 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_host_stop_app_control(host);
         reach_idle_watch_stop(host->idle_watch);
         reach_power_service_stop(host->power);
+        reach_system_status_stop(host->system_status);
+        reach_wifi_service_stop(host->wifi_service);
+        reach_bluetooth_service_stop(host->bluetooth_service);
+        reach_profile_service_stop(host->profile_service);
+        reach_night_light_service_stop(host->night_light_service);
+        reach_recycle_bin_stop(host->recycle_bin);
+        reach_system_stats_stop(host->system_stats);
     }
     if (started.now_playing)
     {
@@ -323,13 +330,6 @@ static void reach_host_cleanup(reach_host *host)
     reach_host_stop_runtime(host, true);
     reach_host_sync_popup_mouse_hook(host);
     reach_host_release_registered_render_resources(host);
-    reach_system_status_stop(host->system_status);
-    reach_wifi_service_stop(host->wifi_service);
-    reach_bluetooth_service_stop(host->bluetooth_service);
-    reach_profile_service_stop(host->profile_service);
-    reach_night_light_service_stop(host->night_light_service);
-    reach_recycle_bin_stop(host->recycle_bin);
-    reach_system_stats_stop(host->system_stats);
     if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
     {
         host->wallpaper_surface.ops.set_frame_callback(host->wallpaper_surface.surface, nullptr,
@@ -1084,6 +1084,11 @@ static reach_result reach_host_start_runtime(reach_host *host)
     {
         return result;
     }
+    (void)reach_idle_watch_start(host->idle_watch);
+    (void)reach_wifi_service_start(host->wifi_service);
+    (void)reach_bluetooth_service_start(host->bluetooth_service);
+    (void)reach_system_stats_start(host->system_stats);
+    reach_night_light_service_reapply(host->night_light_service);
     if (host->system_controls.start_watching != nullptr)
     {
         host->started_ports.system_controls =

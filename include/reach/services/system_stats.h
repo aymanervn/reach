@@ -38,6 +38,7 @@ extern "C"
                                            reach_system_stats **out_service);
     void reach_system_stats_destroy(reach_system_stats *service);
 
+    reach_result reach_system_stats_start(reach_system_stats *service);
     void reach_system_stats_stop(reach_system_stats *service);
 
     void reach_system_stats_acquire_monitor(reach_system_stats *service);

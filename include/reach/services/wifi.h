@@ -38,6 +38,7 @@ extern "C"
                                            void (*notify_any_thread)(void *user), void *notify_user,
                                            reach_wifi_service **out_service);
     void reach_wifi_service_destroy(reach_wifi_service *service);
+    reach_result reach_wifi_service_start(reach_wifi_service *service);
     void reach_wifi_service_stop(reach_wifi_service *service);
 
     void reach_wifi_service_refresh(reach_wifi_service *service);
