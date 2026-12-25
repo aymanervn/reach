@@ -2,10 +2,6 @@
 
 Open items only.
 
-## Open decisions
-
-- Energy Saver still repairs a battery threshold that older builds overwrote (`REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE` in `system_controls_win32.cpp`): keep it like the watchdog cleanup, or delete it as a legacy path.
-
 ## Planned
 
 - Show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.

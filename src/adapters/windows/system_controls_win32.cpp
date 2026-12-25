@@ -985,76 +985,6 @@ static reach_result reach_system_controls_get_power_state(void *userdata,
     return REACH_OK;
 }
 
-static const wchar_t REACH_POWER_BACKUP_KEY[] = L"Software\\Reach";
-static const wchar_t REACH_POWER_BACKUP_VALUE[] = L"BatterySaverThreshold";
-static const DWORD REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE = 100;
-
-static int32_t reach_system_controls_read_saver_backup(DWORD *out_threshold)
-{
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REACH_POWER_BACKUP_KEY, 0, KEY_QUERY_VALUE, &key) !=
-        ERROR_SUCCESS)
-    {
-        return 0;
-    }
-
-    DWORD value = 0;
-    DWORD size = sizeof(value);
-    DWORD type = 0;
-    LONG status = RegQueryValueExW(key, REACH_POWER_BACKUP_VALUE, nullptr, &type,
-                                   reinterpret_cast<BYTE *>(&value), &size);
-    RegCloseKey(key);
-
-    if (status != ERROR_SUCCESS || type != REG_DWORD ||
-        value >= REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE)
-    {
-        return 0;
-    }
-
-    *out_threshold = value;
-    return 1;
-}
-
-static void reach_system_controls_clear_saver_backup(void)
-{
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REACH_POWER_BACKUP_KEY, 0, KEY_SET_VALUE, &key) !=
-        ERROR_SUCCESS)
-    {
-        return;
-    }
-
-    (void)RegDeleteValueW(key, REACH_POWER_BACKUP_VALUE);
-    RegCloseKey(key);
-}
-
-static void reach_system_controls_restore_legacy_saver_threshold()
-{
-    DWORD saved_threshold = 0;
-    if (!reach_system_controls_read_saver_backup(&saved_threshold))
-        return;
-
-    GUID *scheme = nullptr;
-    if (PowerGetActiveScheme(nullptr, &scheme) != ERROR_SUCCESS || scheme == nullptr)
-        return;
-
-    DWORD current = 0;
-    if (PowerReadDCValueIndex(nullptr, scheme, &GUID_ENERGY_SAVER_SUBGROUP,
-                              &GUID_ENERGY_SAVER_BATTERY_THRESHOLD, &current) == ERROR_SUCCESS &&
-        current == REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE &&
-        PowerWriteDCValueIndex(nullptr, scheme, &GUID_ENERGY_SAVER_SUBGROUP,
-                               &GUID_ENERGY_SAVER_BATTERY_THRESHOLD,
-                               saved_threshold) == ERROR_SUCCESS)
-    {
-        if (PowerSetActiveScheme(nullptr, scheme) == ERROR_SUCCESS)
-            reach_system_controls_clear_saver_backup();
-        else
-            (void)PowerWriteDCValueIndex(nullptr, scheme, &GUID_ENERGY_SAVER_SUBGROUP,
-                                         &GUID_ENERGY_SAVER_BATTERY_THRESHOLD, current);
-    }
-    LocalFree(scheme);
-}
-
 static reach_result reach_system_controls_set_battery_saver_enabled(void *userdata, int32_t enabled)
 {
     (void)userdata;
@@ -1080,8 +1010,6 @@ static reach_result reach_system_controls_set_battery_saver_enabled(void *userda
         return REACH_ERROR;
     }
 
-    if (!enabled)
-        reach_system_controls_restore_legacy_saver_threshold();
     return REACH_OK;
 }
 
