@@ -93,6 +93,7 @@ add_library(reach_support STATIC
     src/support/crash_loop.cpp
     src/support/crash_dump_prune.cpp
     src/support/hang_history.cpp
+    src/support/lazy_worker.cpp
     src/support/render_recovery.cpp
     src/support/motion.cpp
     src/support/motion_clock.cpp
