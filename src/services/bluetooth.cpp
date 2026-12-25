@@ -1,11 +1,10 @@
 #include "reach/services/bluetooth.h"
 
+#include "reach/support/lazy_worker.h"
 #include "reach/support/util.h"
 
-#include <condition_variable>
 #include <mutex>
 #include <new>
-#include <thread>
 
 struct reach_bluetooth_service
 {
@@ -13,10 +12,8 @@ struct reach_bluetooth_service
     void (*notify)(void *user);
     void *notify_user;
 
-    std::thread thread;
+    reach_lazy_worker *worker = nullptr;
     std::mutex mutex;
-    std::condition_variable cv;
-    int32_t thread_started = 0;
     int32_t stop = 0;
     int32_t in_flight = 0;
     int32_t completed = 0;
@@ -31,6 +28,10 @@ struct reach_bluetooth_service
 
     reach_bluetooth_snapshot snapshot = {};
 };
+
+static void reach_bluetooth_service_submit(reach_bluetooth_service *service,
+                                           reach_bluetooth_service_command command,
+                                           const uint16_t *device_id, int32_t flag);
 
 static void reach_bluetooth_service_notify(reach_bluetooth_service *service)
 {
@@ -47,7 +48,7 @@ static void reach_bluetooth_service_on_change_any_thread(void *user, uint32_t ch
     {
         return;
     }
-    reach_bluetooth_service_refresh(service);
+    reach_bluetooth_service_submit(service, REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH, nullptr, 0);
 }
 
 static void reach_bluetooth_service_read_state(reach_bluetooth_service *service,
@@ -70,11 +71,30 @@ static void reach_bluetooth_service_read_state(reach_bluetooth_service *service,
     snapshot->scanning = service->scanning;
 }
 
-static void reach_bluetooth_service_thread_main(reach_bluetooth_service *service)
+static void reach_bluetooth_service_attach_on_worker(void *user)
 {
-    if (service->port.thread_attach_on_worker != nullptr)
+    auto *service = static_cast<reach_bluetooth_service *>(user);
+    if (service != nullptr && service->port.thread_attach_on_worker != nullptr)
     {
         service->port.thread_attach_on_worker(service->port.userdata);
+    }
+}
+
+static void reach_bluetooth_service_detach_on_worker(void *user)
+{
+    auto *service = static_cast<reach_bluetooth_service *>(user);
+    if (service != nullptr && service->port.thread_detach_on_worker != nullptr)
+    {
+        service->port.thread_detach_on_worker(service->port.userdata);
+    }
+}
+
+static void reach_bluetooth_service_run_on_worker(void *user)
+{
+    auto *service = static_cast<reach_bluetooth_service *>(user);
+    if (service == nullptr)
+    {
+        return;
     }
 
     for (;;)
@@ -84,14 +104,8 @@ static void reach_bluetooth_service_thread_main(reach_bluetooth_service *service
         int32_t flag = 0;
         uint32_t generation = 0;
         {
-            std::unique_lock<std::mutex> lock(service->mutex);
-            service->cv.wait(lock,
-                             [service]()
-                             {
-                                 return service->stop || service->pending_command !=
-                                                             REACH_BLUETOOTH_SERVICE_COMMAND_NONE;
-                             });
-            if (service->stop)
+            std::lock_guard<std::mutex> lock(service->mutex);
+            if (service->stop || service->pending_command == REACH_BLUETOOTH_SERVICE_COMMAND_NONE)
             {
                 break;
             }
@@ -141,51 +155,36 @@ static void reach_bluetooth_service_thread_main(reach_bluetooth_service *service
 
         reach_bluetooth_service_read_state(service, &snapshot);
 
+        int32_t should_notify = 0;
         {
             std::lock_guard<std::mutex> lock(service->mutex);
             service->snapshot = snapshot;
             service->completed_generation = generation;
             service->completed = 1;
             service->in_flight = 0;
+            should_notify = !service->stop;
         }
-        reach_bluetooth_service_notify(service);
+        if (should_notify)
+        {
+            reach_bluetooth_service_notify(service);
+        }
     }
-
-    if (service->port.thread_detach_on_worker != nullptr)
-    {
-        service->port.thread_detach_on_worker(service->port.userdata);
-    }
-}
-
-static reach_result reach_bluetooth_service_start_thread(reach_bluetooth_service *service)
-{
-    if (service->thread_started)
-    {
-        return REACH_OK;
-    }
-    service->stop = 0;
-    try
-    {
-        service->thread = std::thread(reach_bluetooth_service_thread_main, service);
-    }
-    catch (...)
-    {
-        return REACH_ERROR;
-    }
-    service->thread_started = 1;
-    return REACH_OK;
 }
 
 static void reach_bluetooth_service_submit(reach_bluetooth_service *service,
                                            reach_bluetooth_service_command command,
                                            const uint16_t *device_id, int32_t flag)
 {
-    if (service == nullptr || reach_bluetooth_service_start_thread(service) != REACH_OK)
+    if (service == nullptr || service->worker == nullptr)
     {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop)
+        {
+            return;
+        }
         if (command == REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH &&
             service->pending_command != REACH_BLUETOOTH_SERVICE_COMMAND_NONE)
         {
@@ -202,7 +201,7 @@ static void reach_bluetooth_service_submit(reach_bluetooth_service *service,
                              device_id);
         }
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }
 
 reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
@@ -225,6 +224,16 @@ reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
 
+    reach_lazy_worker_ops worker_ops = {};
+    worker_ops.attach_on_worker = reach_bluetooth_service_attach_on_worker;
+    worker_ops.detach_on_worker = reach_bluetooth_service_detach_on_worker;
+    worker_ops.run_on_worker = reach_bluetooth_service_run_on_worker;
+    if (reach_lazy_worker_create(worker_ops, service, &service->worker) != REACH_OK)
+    {
+        delete service;
+        return REACH_ERROR;
+    }
+
     if (service->port.start_watching != nullptr)
     {
         (void)service->port.start_watching(service->port.userdata,
@@ -245,20 +254,11 @@ void reach_bluetooth_service_stop(reach_bluetooth_service *service)
     {
         service->port.stop_watching(service->port.userdata);
     }
-    if (!service->thread_started)
-    {
-        return;
-    }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         service->stop = 1;
     }
-    service->cv.notify_all();
-    if (service->thread.joinable())
-    {
-        service->thread.join();
-    }
-    service->thread_started = 0;
+    reach_lazy_worker_stop(service->worker);
     service->scanning = 0;
 }
 
@@ -269,6 +269,8 @@ void reach_bluetooth_service_destroy(reach_bluetooth_service *service)
         return;
     }
     reach_bluetooth_service_stop(service);
+    reach_lazy_worker_destroy(service->worker);
+    service->worker = nullptr;
     if (service->port.destroy != nullptr)
     {
         service->port.destroy(service->port.userdata);

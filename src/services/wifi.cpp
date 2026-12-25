@@ -1,12 +1,12 @@
 #include "reach/services/wifi.h"
 
+#include "reach/support/lazy_worker.h"
 #include "reach/support/util.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <new>
-#include <thread>
 
 #define REACH_WIFI_SERVICE_SCAN_TIMEOUT_MS 6000
 
@@ -16,10 +16,8 @@ struct reach_wifi_service
     void (*notify)(void *user);
     void *notify_user;
 
-    std::thread thread;
+    reach_lazy_worker *worker = nullptr;
     std::mutex mutex;
-    std::condition_variable cv;
-    int32_t thread_started = 0;
     int32_t stop = 0;
     int32_t in_flight = 0;
     int32_t completed = 0;
@@ -34,11 +32,15 @@ struct reach_wifi_service
 
     std::mutex scan_mutex;
     std::condition_variable scan_cv;
+    int32_t scan_stopped = 0;
     int32_t scan_signalled = 0;
     reach_wifi_scan_result scan_signal_result = REACH_WIFI_SCAN_RESULT_NONE;
 
     reach_wifi_snapshot snapshot = {};
 };
+
+static void reach_wifi_service_submit(reach_wifi_service *service,
+                                      reach_wifi_service_command command);
 
 static void reach_wifi_service_notify(reach_wifi_service *service)
 {
@@ -72,18 +74,22 @@ static void reach_wifi_service_on_change_any_thread(void *user, uint32_t change_
     if ((change_flags & (REACH_WIFI_CHANGE_NETWORKS | REACH_WIFI_CHANGE_CONNECTION |
                          REACH_WIFI_CHANGE_RADIO)) != 0)
     {
-        reach_wifi_service_refresh(service);
+        reach_wifi_service_submit(service, REACH_WIFI_SERVICE_COMMAND_REFRESH);
     }
 }
 
 static reach_wifi_scan_result reach_wifi_service_wait_for_scan(reach_wifi_service *service)
 {
     std::unique_lock<std::mutex> lock(service->scan_mutex);
-    if (!service->scan_cv.wait_for(lock,
-                                   std::chrono::milliseconds(REACH_WIFI_SERVICE_SCAN_TIMEOUT_MS),
-                                   [service]() { return service->scan_signalled != 0; }))
+    if (!service->scan_cv.wait_for(
+            lock, std::chrono::milliseconds(REACH_WIFI_SERVICE_SCAN_TIMEOUT_MS),
+            [service]() { return service->scan_stopped != 0 || service->scan_signalled != 0; }))
     {
         return REACH_WIFI_SCAN_RESULT_TIMED_OUT;
+    }
+    if (service->scan_stopped != 0)
+    {
+        return REACH_WIFI_SCAN_RESULT_FAILED;
     }
     service->scan_signalled = 0;
     return service->scan_signal_result;
@@ -102,11 +108,30 @@ static void reach_wifi_service_read_state(reach_wifi_service *service,
     }
 }
 
-static void reach_wifi_service_thread_main(reach_wifi_service *service)
+static void reach_wifi_service_attach_on_worker(void *user)
 {
-    if (service->port.thread_attach_on_worker != nullptr)
+    auto *service = static_cast<reach_wifi_service *>(user);
+    if (service != nullptr && service->port.thread_attach_on_worker != nullptr)
     {
         service->port.thread_attach_on_worker(service->port.userdata);
+    }
+}
+
+static void reach_wifi_service_detach_on_worker(void *user)
+{
+    auto *service = static_cast<reach_wifi_service *>(user);
+    if (service != nullptr && service->port.thread_detach_on_worker != nullptr)
+    {
+        service->port.thread_detach_on_worker(service->port.userdata);
+    }
+}
+
+static void reach_wifi_service_run_on_worker(void *user)
+{
+    auto *service = static_cast<reach_wifi_service *>(user);
+    if (service == nullptr)
+    {
+        return;
     }
 
     for (;;)
@@ -117,14 +142,8 @@ static void reach_wifi_service_thread_main(reach_wifi_service *service)
         int32_t radio_enabled = 0;
         uint32_t generation = 0;
         {
-            std::unique_lock<std::mutex> lock(service->mutex);
-            service->cv.wait(lock,
-                             [service]()
-                             {
-                                 return service->stop ||
-                                        service->pending_command != REACH_WIFI_SERVICE_COMMAND_NONE;
-                             });
-            if (service->stop)
+            std::lock_guard<std::mutex> lock(service->mutex);
+            if (service->stop || service->pending_command == REACH_WIFI_SERVICE_COMMAND_NONE)
             {
                 break;
             }
@@ -144,6 +163,11 @@ static void reach_wifi_service_thread_main(reach_wifi_service *service)
         switch (command)
         {
         case REACH_WIFI_SERVICE_COMMAND_SCAN:
+        {
+            std::lock_guard<std::mutex> lock(service->scan_mutex);
+            service->scan_signalled = 0;
+            service->scan_signal_result = REACH_WIFI_SCAN_RESULT_NONE;
+        }
             if (service->port.start_scan != nullptr &&
                 service->port.start_scan(service->port.userdata) == REACH_OK)
             {
@@ -191,6 +215,7 @@ static void reach_wifi_service_thread_main(reach_wifi_service *service)
 
         reach_wifi_service_read_state(service, &snapshot);
 
+        int32_t should_notify = 0;
         {
             std::lock_guard<std::mutex> lock(service->mutex);
             if (command == REACH_WIFI_SERVICE_COMMAND_REFRESH && service->completed &&
@@ -208,44 +233,28 @@ static void reach_wifi_service_thread_main(reach_wifi_service *service)
             service->completed_generation = generation;
             service->completed = 1;
             service->in_flight = 0;
+            should_notify = !service->stop;
         }
-        reach_wifi_service_notify(service);
+        if (should_notify)
+        {
+            reach_wifi_service_notify(service);
+        }
     }
-
-    if (service->port.thread_detach_on_worker != nullptr)
-    {
-        service->port.thread_detach_on_worker(service->port.userdata);
-    }
-}
-
-static reach_result reach_wifi_service_start_thread(reach_wifi_service *service)
-{
-    if (service->thread_started)
-    {
-        return REACH_OK;
-    }
-    service->stop = 0;
-    try
-    {
-        service->thread = std::thread(reach_wifi_service_thread_main, service);
-    }
-    catch (...)
-    {
-        return REACH_ERROR;
-    }
-    service->thread_started = 1;
-    return REACH_OK;
 }
 
 static void reach_wifi_service_submit(reach_wifi_service *service,
                                       reach_wifi_service_command command)
 {
-    if (service == nullptr || reach_wifi_service_start_thread(service) != REACH_OK)
+    if (service == nullptr || service->worker == nullptr)
     {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop)
+        {
+            return;
+        }
         if (command == REACH_WIFI_SERVICE_COMMAND_REFRESH &&
             service->pending_command != REACH_WIFI_SERVICE_COMMAND_NONE)
         {
@@ -258,7 +267,7 @@ static void reach_wifi_service_submit(reach_wifi_service *service,
         service->pending_generation = service->generation;
         service->pending_command = command;
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }
 
 reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_thread)(void *user),
@@ -278,6 +287,16 @@ reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_t
     service->port = port;
     service->notify = notify_any_thread;
     service->notify_user = notify_user;
+
+    reach_lazy_worker_ops worker_ops = {};
+    worker_ops.attach_on_worker = reach_wifi_service_attach_on_worker;
+    worker_ops.detach_on_worker = reach_wifi_service_detach_on_worker;
+    worker_ops.run_on_worker = reach_wifi_service_run_on_worker;
+    if (reach_lazy_worker_create(worker_ops, service, &service->worker) != REACH_OK)
+    {
+        delete service;
+        return REACH_ERROR;
+    }
 
     if (service->port.start_watching != nullptr)
     {
@@ -301,25 +320,17 @@ void reach_wifi_service_stop(reach_wifi_service *service)
     }
     {
         std::lock_guard<std::mutex> lock(service->scan_mutex);
+        service->scan_stopped = 1;
         service->scan_signalled = 1;
         service->scan_signal_result = REACH_WIFI_SCAN_RESULT_FAILED;
     }
     service->scan_cv.notify_all();
 
-    if (!service->thread_started)
-    {
-        return;
-    }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         service->stop = 1;
     }
-    service->cv.notify_all();
-    if (service->thread.joinable())
-    {
-        service->thread.join();
-    }
-    service->thread_started = 0;
+    reach_lazy_worker_stop(service->worker);
 }
 
 void reach_wifi_service_destroy(reach_wifi_service *service)
@@ -329,6 +340,8 @@ void reach_wifi_service_destroy(reach_wifi_service *service)
         return;
     }
     reach_wifi_service_stop(service);
+    reach_lazy_worker_destroy(service->worker);
+    service->worker = nullptr;
     if (service->port.destroy != nullptr)
     {
         service->port.destroy(service->port.userdata);
@@ -349,19 +362,22 @@ void reach_wifi_service_scan(reach_wifi_service *service)
 void reach_wifi_service_connect(reach_wifi_service *service,
                                 const reach_wifi_connect_request *request)
 {
-    if (service == nullptr || request == nullptr ||
-        reach_wifi_service_start_thread(service) != REACH_OK)
+    if (service == nullptr || request == nullptr || service->worker == nullptr)
     {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop)
+        {
+            return;
+        }
         ++service->generation;
         service->pending_generation = service->generation;
         service->pending_command = REACH_WIFI_SERVICE_COMMAND_CONNECT;
         service->pending_request = *request;
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }
 
 void reach_wifi_service_disconnect(reach_wifi_service *service)
@@ -371,35 +387,42 @@ void reach_wifi_service_disconnect(reach_wifi_service *service)
 
 void reach_wifi_service_forget(reach_wifi_service *service, const uint16_t *ssid)
 {
-    if (service == nullptr || ssid == nullptr || ssid[0] == 0 ||
-        reach_wifi_service_start_thread(service) != REACH_OK)
+    if (service == nullptr || ssid == nullptr || ssid[0] == 0 || service->worker == nullptr)
     {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop)
+        {
+            return;
+        }
         ++service->generation;
         service->pending_generation = service->generation;
         service->pending_command = REACH_WIFI_SERVICE_COMMAND_FORGET;
         reach_copy_utf16(service->pending_ssid, REACH_WIFI_SSID_CAPACITY, ssid);
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }
 
 void reach_wifi_service_set_radio_enabled(reach_wifi_service *service, int32_t enabled)
 {
-    if (service == nullptr || reach_wifi_service_start_thread(service) != REACH_OK)
+    if (service == nullptr || service->worker == nullptr)
     {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop)
+        {
+            return;
+        }
         ++service->generation;
         service->pending_generation = service->generation;
         service->pending_command = REACH_WIFI_SERVICE_COMMAND_SET_RADIO;
         service->pending_radio_enabled = enabled;
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }
 
 int32_t reach_wifi_service_take(reach_wifi_service *service, reach_wifi_snapshot *out_snapshot)
