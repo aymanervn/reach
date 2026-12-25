@@ -18,14 +18,15 @@ int32_t reach_settings_bluetooth_row_is_pairing(const reach_settings_model *mode
 
 static void reach_settings_bluetooth_sync_row_motions(reach_settings_model *model)
 {
+    const double now = reach_motion_now_seconds();
     for (size_t index = 0; index < REACH_BLUETOOTH_MAX_DEVICES; ++index)
     {
         float target = model->bluetooth.selected >= 0 && (size_t)model->bluetooth.selected == index
                            ? 1.0f
                            : 0.0f;
         if (model->bluetooth_row_motions[index].to != target)
-            reach_settings_animate(&model->bluetooth_row_motions[index], target,
-                                   REACH_MOTION_PRESET_SMOOTH);
+            reach_settings_animate_at(&model->bluetooth_row_motions[index], target,
+                                      REACH_MOTION_PRESET_SMOOTH, now);
     }
 }
 
@@ -128,13 +129,29 @@ void reach_settings_model_scroll_bluetooth(reach_settings_model *model, float de
 int32_t reach_settings_model_sample_bluetooth_animations_at(reach_settings_model *model,
                                                             double now_seconds)
 {
-    return model != nullptr &&
-           reach_settings_advance_motions(model->bluetooth_row_motions, REACH_BLUETOOTH_MAX_DEVICES,
-                                          now_seconds);
+    if (model == nullptr)
+    {
+        return 0;
+    }
+    int32_t settled = reach_settings_settle_expired_motions(
+        model->bluetooth_row_motions, REACH_BLUETOOTH_MAX_DEVICES, now_seconds);
+    int32_t gpu = reach_settings_row_motions_gpu_progress(
+        model->bluetooth_row_motions, REACH_BLUETOOTH_MAX_DEVICES, now_seconds, nullptr, nullptr);
+    if (gpu < 0 || (gpu > 0 && reach_scroll_view_active(&model->bluetooth_scroll)))
+    {
+        return 1;
+    }
+    return settled;
 }
 
 int32_t reach_settings_model_bluetooth_animations_active(const reach_settings_model *model)
 {
-    return model != nullptr && reach_settings_motions_pending(model->bluetooth_row_motions,
-                                                              REACH_BLUETOOTH_MAX_DEVICES);
+    if (model == nullptr || model->selected_page != REACH_SETTINGS_PAGE_BLUETOOTH)
+    {
+        return 0;
+    }
+    int32_t gpu = reach_settings_row_motions_gpu_progress(
+        model->bluetooth_row_motions, REACH_BLUETOOTH_MAX_DEVICES, reach_motion_now_seconds(),
+        nullptr, nullptr);
+    return gpu < 0 ? 1 : 0;
 }

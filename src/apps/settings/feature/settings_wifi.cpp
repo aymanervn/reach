@@ -58,12 +58,13 @@ int32_t reach_settings_model_wifi_row_visible(const reach_settings_model *model,
 
 static void reach_settings_wifi_sync_row_motions(reach_settings_model *model)
 {
+    const double now = reach_motion_now_seconds();
     for (size_t index = 0; index <= REACH_WIFI_MAX_NETWORKS; ++index)
     {
         float target = reach_settings_wifi_track_target(model->wifi.selected, index);
         if (model->wifi_row_motions[index].to != target)
-            reach_settings_animate(&model->wifi_row_motions[index], target,
-                                   REACH_MOTION_PRESET_SMOOTH);
+            reach_settings_animate_at(&model->wifi_row_motions[index], target,
+                                      REACH_MOTION_PRESET_SMOOTH, now);
     }
 }
 
@@ -331,12 +332,25 @@ int32_t reach_settings_model_sample_wifi_animations_at(reach_settings_model *mod
     {
         return 0;
     }
-    return reach_settings_advance_motions(model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1,
-                                          now_seconds);
+    int32_t settled = reach_settings_settle_expired_motions(
+        model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1, now_seconds);
+    int32_t gpu = reach_settings_row_motions_gpu_progress(
+        model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1, now_seconds, nullptr, nullptr);
+    if (gpu < 0 || (gpu > 0 && reach_scroll_view_active(&model->wifi_scroll)))
+    {
+        return 1;
+    }
+    return settled;
 }
 
 int32_t reach_settings_model_wifi_animations_active(const reach_settings_model *model)
 {
-    return model != nullptr &&
-           reach_settings_motions_pending(model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1);
+    if (model == nullptr || model->selected_page != REACH_SETTINGS_PAGE_WIFI)
+    {
+        return 0;
+    }
+    int32_t gpu = reach_settings_row_motions_gpu_progress(
+        model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1, reach_motion_now_seconds(), nullptr,
+        nullptr);
+    return gpu < 0 ? 1 : 0;
 }

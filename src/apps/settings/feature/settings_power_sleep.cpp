@@ -224,14 +224,40 @@ int32_t reach_settings_model_finish_visual_motion_at(reach_settings_model *model
 
 double reach_settings_model_visual_deadline(const reach_settings_model *model)
 {
-    if (model == nullptr || model->selected_page != REACH_SETTINGS_PAGE_POWER_SLEEP)
+    if (model == nullptr)
         return 0;
     double deadline = 0;
-    for (const auto &selection : model->power_selection)
-        if (selection.duration_seconds > 0 &&
-            (deadline <= 0 || reach_motion_deadline(&selection) < deadline))
-            deadline = reach_motion_deadline(&selection);
-    return deadline;
+    if (model->selected_page == REACH_SETTINGS_PAGE_POWER_SLEEP)
+    {
+        for (const auto &selection : model->power_selection)
+            if (selection.duration_seconds > 0 &&
+                (deadline <= 0 || reach_motion_deadline(&selection) < deadline))
+                deadline = reach_motion_deadline(&selection);
+        return deadline;
+    }
+    if (model->selected_page == REACH_SETTINGS_PAGE_WIFI)
+    {
+        if (reach_settings_row_motions_gpu_progress(
+                model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1, reach_motion_now_seconds(),
+                nullptr, &deadline) > 0)
+            return deadline;
+        for (size_t index = 0; index <= REACH_WIFI_MAX_NETWORKS; ++index)
+            if (reach_motion_pending(&model->wifi_row_motions[index]))
+                return reach_motion_deadline(&model->wifi_row_motions[index]);
+        return 0;
+    }
+    if (model->selected_page == REACH_SETTINGS_PAGE_BLUETOOTH)
+    {
+        if (reach_settings_row_motions_gpu_progress(
+                model->bluetooth_row_motions, REACH_BLUETOOTH_MAX_DEVICES,
+                reach_motion_now_seconds(), nullptr, &deadline) > 0)
+            return deadline;
+        for (size_t index = 0; index < REACH_BLUETOOTH_MAX_DEVICES; ++index)
+            if (reach_motion_pending(&model->bluetooth_row_motions[index]))
+                return reach_motion_deadline(&model->bluetooth_row_motions[index]);
+        return 0;
+    }
+    return 0;
 }
 
 void reach_settings_model_power_focus_custom(reach_settings_model *model, size_t timer,

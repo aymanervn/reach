@@ -46,8 +46,14 @@ static void reach_settings_wifi_render_key_field(const reach_settings_render_inp
     reach_ui_textbox_render(commands, text_rect, &style, focused ? 1.0f : 0.0f, &state);
 }
 
+static const uint64_t REACH_SETTINGS_WIFI_VIEWPORT_GROUP_ID = UINT64_C(0x2A00000000000001);
+static const uint64_t REACH_SETTINGS_WIFI_ADD_CLIP_GROUP_ID = UINT64_C(0x2A00000000000002);
+static const uint64_t REACH_SETTINGS_WIFI_ADD_CONTENT_GROUP_ID = UINT64_C(0x2A00000000000003);
+static const uint64_t REACH_SETTINGS_WIFI_ROW_GROUP_BASE = UINT64_C(0x2A00000000000100);
+
 static void reach_settings_wifi_render_add_row(const reach_settings_render_input *input,
-                                               reach_render_command_buffer *commands)
+                                               reach_render_command_buffer *commands,
+                                               int32_t allow_press_feedback)
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
@@ -130,7 +136,9 @@ static void reach_settings_wifi_render_add_row(const reach_settings_render_input
             commands, layout->wifi_add_show_button,
             model->wifi.show_key ? (const uint16_t *)u"Hide" : (const uint16_t *)u"Show",
             &show_style, 1, 2,
-            reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY));
+            allow_press_feedback ? reach_settings_model_button_press_motion(
+                                       model, REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY)
+                                 : nullptr);
     }
 
     reach_ui_toggle_style toggle_style = {};
@@ -150,15 +158,16 @@ static void reach_settings_wifi_render_add_row(const reach_settings_render_input
                              input->theme->text.secondary, 1);
 
     reach_ui_button_style submit_style = reach_settings_accent_button_style(input);
-    reach_ui_button_render(
-        commands, layout->wifi_add_submit_button, (const uint16_t *)u"Add", &submit_style,
-        reach_settings_model_wifi_add_ready(model), 2,
-        reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT));
+    reach_ui_button_render(commands, layout->wifi_add_submit_button, (const uint16_t *)u"Add",
+                           &submit_style, reach_settings_model_wifi_add_ready(model), 2,
+                           allow_press_feedback ? reach_settings_model_button_press_motion(
+                                                      model, REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT)
+                                                : nullptr);
 }
 
-static void reach_settings_wifi_render_row(const reach_settings_render_input *input,
-                                           reach_render_command_buffer *commands, size_t row_index,
-                                           reach_color accent)
+static void reach_settings_wifi_render_row_header(const reach_settings_render_input *input,
+                                                  reach_render_command_buffer *commands,
+                                                  size_t row_index, reach_color accent)
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
@@ -169,11 +178,6 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
     }
     const reach_wifi_network *network = &model->wifi.networks.networks[index];
     const reach_rect_f32 row = layout->wifi_rows[row_index];
-
-    reach_color background =
-        network->connected ? input->theme->accent.tint : input->theme->surface.card;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
-                             background);
 
     float icon_size = reach_settings_scale(input, 22.0f);
     float header_height = reach_settings_scale(input, 58.0f);
@@ -224,6 +228,27 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
                              detail, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
                              REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, detail_color,
                              1);
+}
+
+static void reach_settings_wifi_render_row(const reach_settings_render_input *input,
+                                           reach_render_command_buffer *commands, size_t row_index,
+                                           reach_color accent)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    size_t index = layout->wifi_row_indices[row_index];
+    if (index >= model->wifi.networks.count)
+    {
+        return;
+    }
+    const reach_wifi_network *network = &model->wifi.networks.networks[index];
+    const reach_rect_f32 row = layout->wifi_rows[row_index];
+
+    reach_color background =
+        network->connected ? input->theme->accent.tint : input->theme->surface.card;
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             background);
+    reach_settings_wifi_render_row_header(input, commands, row_index, accent);
 
     if (layout->wifi_key_field.width > 0.0f && reach_settings_wifi_row_needs_key_form(model, index))
     {
@@ -400,23 +425,114 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
         return;
     }
 
-    reach_render_command_buffer_set_scissor(commands, layout->wifi_viewport);
-    if (layout->wifi_add_clip.height > 0.0f)
+    if (layout->wifi_gpu.active && layout->wifi_viewport.width > 0.0f &&
+        layout->wifi_viewport.height > 0.0f)
     {
-        reach_render_command_buffer_set_scissor(commands, layout->wifi_add_clip);
-        size_t first_command = commands->count;
-        reach_settings_wifi_render_add_row(input, commands);
-        float progress = reach_motion_value_at(&model->wifi_row_motions[REACH_WIFI_MAX_NETWORKS],
-                                               layout->scroll_time);
-        reach_section_reveal_apply(commands, first_command, progress,
-                                   reach_settings_scale(input, 4.0f));
+        const reach_settings_wifi_gpu_motion *gpu = &layout->wifi_gpu;
+        reach_render_group viewport = {};
+        viewport.id = REACH_SETTINGS_WIFI_VIEWPORT_GROUP_ID;
+        viewport.bounds = layout->wifi_viewport;
+        viewport.has_clip = 1;
+        viewport.clip = layout->wifi_viewport;
+        (void)reach_render_command_buffer_begin_group(commands, &viewport);
+        reach_render_command_buffer_end_group(commands);
+
+        if (gpu->has_add && layout->wifi_add_row.width > 0.0f && layout->wifi_add_row.height > 0.0f)
+        {
+            reach_render_group add_clip = {};
+            add_clip.id = REACH_SETTINGS_WIFI_ADD_CLIP_GROUP_ID;
+            add_clip.parent_id = viewport.id;
+            add_clip.bounds = layout->wifi_add_row;
+            add_clip.has_clip = 1;
+            add_clip.clip = layout->wifi_add_row;
+            add_clip.clip_insets[REACH_RENDER_CLIP_BOTTOM] = reach_motion_affine(
+                &gpu->add_progress, -gpu->add_full_height, gpu->add_full_height);
+            (void)reach_render_command_buffer_begin_group(commands, &add_clip);
+            reach_render_command_buffer_end_group(commands);
+
+            float slide = reach_settings_scale(input, 4.0f);
+            reach_render_group add_content = {};
+            add_content.id = REACH_SETTINGS_WIFI_ADD_CONTENT_GROUP_ID;
+            add_content.parent_id = add_clip.id;
+            add_content.bounds = layout->wifi_add_row;
+            add_content.opacity = gpu->add_progress;
+            add_content.y = reach_motion_affine(&gpu->add_progress, -slide, slide);
+            (void)reach_render_command_buffer_begin_group(commands, &add_content);
+            reach_settings_wifi_render_add_row(input, commands, 0);
+            reach_render_command_buffer_end_group(commands);
+        }
+
+        const float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
+        const float header_height = reach_settings_scale(input, 58.0f);
+        for (size_t row_index = 0; row_index < layout->wifi_row_count; ++row_index)
+        {
+            size_t index = layout->wifi_row_indices[row_index];
+            if (index >= model->wifi.networks.count)
+            {
+                continue;
+            }
+            const reach_wifi_network *network = &model->wifi.networks.networks[index];
+            const reach_rect_f32 row = layout->wifi_rows[row_index];
+            const reach_color background =
+                network->connected ? input->theme->accent.tint : input->theme->surface.card;
+            if (gpu->row_resizing[row_index])
+            {
+                reach_render_group source = {};
+                source.id = REACH_SETTINGS_WIFI_ROW_GROUP_BASE + row_index * 4;
+                source.parent_id = viewport.id;
+                source.bounds = {0.0f, 0.0f, ceilf(fmaxf(1.0f, row.width)),
+                                 ceilf(fmaxf(1.0f, gpu->row_max_height[row_index]))};
+                reach_rect_motion rect_motion = {};
+                reach_motion_set(&rect_motion.x, row.x);
+                rect_motion.y = gpu->row_y[row_index];
+                reach_motion_set(&rect_motion.width, row.width);
+                rect_motion.height = gpu->row_height[row_index];
+                (void)reach_render_push_rect_motion(commands, &source, &rect_motion, radius,
+                                                    background);
+
+                reach_render_group header = {};
+                header.id = REACH_SETTINGS_WIFI_ROW_GROUP_BASE + row_index * 4 + 2;
+                header.parent_id = viewport.id;
+                header.bounds = {row.x, row.y, row.width, header_height};
+                header.y = gpu->row_dy[row_index];
+                (void)reach_render_command_buffer_begin_group(commands, &header);
+                reach_settings_wifi_render_row_header(input, commands, row_index, accent);
+                reach_render_command_buffer_end_group(commands);
+            }
+            else
+            {
+                reach_render_group group = {};
+                group.id = REACH_SETTINGS_WIFI_ROW_GROUP_BASE + row_index * 4 + 2;
+                group.parent_id = viewport.id;
+                group.bounds = row;
+                group.y = gpu->row_dy[row_index];
+                (void)reach_render_command_buffer_begin_group(commands, &group);
+                reach_settings_push_rect(commands, row, radius, background);
+                reach_settings_wifi_render_row_header(input, commands, row_index, accent);
+                reach_render_command_buffer_end_group(commands);
+            }
+        }
+    }
+    else
+    {
         reach_render_command_buffer_set_scissor(commands, layout->wifi_viewport);
+        if (layout->wifi_add_clip.height > 0.0f)
+        {
+            reach_render_command_buffer_set_scissor(commands, layout->wifi_add_clip);
+            size_t first_command = commands->count;
+            reach_settings_wifi_render_add_row(input, commands, 1);
+            float progress = reach_motion_value_at(
+                &model->wifi_row_motions[REACH_WIFI_MAX_NETWORKS], layout->scroll_time);
+            reach_section_reveal_apply(commands, first_command, progress,
+                                       reach_settings_scale(input, 4.0f));
+            reach_render_command_buffer_set_scissor(commands, layout->wifi_viewport);
+        }
+        for (size_t row_index = 0; row_index < layout->wifi_row_count; ++row_index)
+        {
+            reach_settings_wifi_render_row(input, commands, row_index, accent);
+        }
+        reach_render_command_buffer_clear_scissor(commands);
     }
-    for (size_t row_index = 0; row_index < layout->wifi_row_count; ++row_index)
-    {
-        reach_settings_wifi_render_row(input, commands, row_index, accent);
-    }
-    reach_render_command_buffer_clear_scissor(commands);
 
     if (layout->wifi_scrollbar_thumb.height > 0.0f)
     {

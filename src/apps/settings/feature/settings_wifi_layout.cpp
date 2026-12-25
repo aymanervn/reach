@@ -206,6 +206,117 @@ void reach_settings_layout_wifi(reach_settings_layout *layout, reach_settings_mo
 
     float row_gap = REACH_SETTINGS_WIFI_ROW_GAP * scale;
     float content_y = 0.0f;
+    reach_motion gpu_p = {};
+    int32_t gpu_eligible = reach_settings_row_motions_gpu_progress(
+                               model->wifi_row_motions, REACH_WIFI_MAX_NETWORKS + 1,
+                               layout->scroll_time, &gpu_p, nullptr) > 0 &&
+                           !reach_scroll_view_active(&model->wifi_scroll);
+
+    if (gpu_eligible)
+    {
+        float scroll_pos = reach_scroll_view_value_at(&model->wifi_scroll, layout->scroll_time);
+        float full_add_height =
+            (REACH_SETTINGS_WIFI_ADD_ROW_HEIGHT + REACH_SETTINGS_WIFI_ADD_FORM) * scale;
+        float start_y = 0.0f;
+        float end_y = 0.0f;
+        int32_t has_add = 0;
+        if (model->wifi_view == REACH_SETTINGS_WIFI_VIEW_AVAILABLE)
+        {
+            const reach_motion &add_m = model->wifi_row_motions[REACH_WIFI_MAX_NETWORKS];
+            int32_t add_active = reach_motion_active_at(&add_m, layout->scroll_time);
+            float add_start = add_active ? fmaxf(0.0f, fminf(1.0f, add_m.from))
+                                         : reach_motion_value_at(&add_m, layout->scroll_time);
+            float add_end = add_active ? fmaxf(0.0f, fminf(1.0f, add_m.to))
+                                       : reach_motion_value_at(&add_m, layout->scroll_time);
+            if (add_start > 0.0f || add_end > 0.0f)
+            {
+                has_add = 1;
+                start_y += add_start > 0.0f ? full_add_height * add_start + row_gap : 0.0f;
+                end_y += add_end > 0.0f ? full_add_height * add_end + row_gap : 0.0f;
+            }
+        }
+
+        float row_start_y[REACH_WIFI_MAX_NETWORKS] = {};
+        float row_end_y[REACH_WIFI_MAX_NETWORKS] = {};
+        float row_start_h[REACH_WIFI_MAX_NETWORKS] = {};
+        float row_end_h[REACH_WIFI_MAX_NETWORKS] = {};
+        size_t row_indices[REACH_WIFI_MAX_NETWORKS] = {};
+        size_t row_count = 0;
+        for (size_t index = 0;
+             index < model->wifi.networks.count && row_count < REACH_WIFI_MAX_NETWORKS; ++index)
+        {
+            if (!reach_settings_model_wifi_row_visible(model, index))
+            {
+                continue;
+            }
+            const reach_motion &m = model->wifi_row_motions[index];
+            int32_t active = reach_motion_active_at(&m, layout->scroll_time);
+            float p0 = active ? fmaxf(0.0f, fminf(1.0f, m.from))
+                              : reach_motion_value_at(&m, layout->scroll_time);
+            float p1 = active ? fmaxf(0.0f, fminf(1.0f, m.to))
+                              : reach_motion_value_at(&m, layout->scroll_time);
+            float extra = reach_settings_wifi_row_needs_key_form(model, index)
+                              ? REACH_SETTINGS_WIFI_KEY_FORM * scale
+                              : REACH_SETTINGS_WIFI_ACTION_STRIP * scale;
+            float h0 = REACH_SETTINGS_WIFI_ROW_HEIGHT * scale + extra * p0;
+            float h1 = REACH_SETTINGS_WIFI_ROW_HEIGHT * scale + extra * p1;
+            row_indices[row_count] = index;
+            row_start_y[row_count] = layout->wifi_viewport.y + start_y - scroll_pos;
+            row_end_y[row_count] = layout->wifi_viewport.y + end_y - scroll_pos;
+            row_start_h[row_count] = h0;
+            row_end_h[row_count] = h1;
+            ++row_count;
+            start_y += h0 + row_gap;
+            end_y += h1 + row_gap;
+        }
+        float start_base = start_y > 0.0f ? start_y - row_gap : 0.0f;
+        float end_base = end_y > 0.0f ? end_y - row_gap : 0.0f;
+        float start_content =
+            start_base > layout->wifi_viewport.height ? start_base + 20.0f * scale : start_base;
+        float end_content =
+            end_base > layout->wifi_viewport.height ? end_base + 20.0f * scale : end_base;
+        float start_max_scroll = fmaxf(0.0f, start_content - layout->wifi_viewport.height);
+        float end_max_scroll = fmaxf(0.0f, end_content - layout->wifi_viewport.height);
+        if (scroll_pos <= start_max_scroll + 0.5f && scroll_pos <= end_max_scroll + 0.5f)
+        {
+            layout->wifi_gpu = {};
+            layout->wifi_gpu.active = 1;
+            if (has_add)
+            {
+                layout->wifi_gpu.has_add = 1;
+                layout->wifi_gpu.add_progress = model->wifi_row_motions[REACH_WIFI_MAX_NETWORKS];
+                layout->wifi_gpu.add_full_height = full_add_height;
+                layout->wifi_add_row = reach_settings_wifi_rect(
+                    layout->wifi_viewport.x, layout->wifi_viewport.y - scroll_pos,
+                    layout->wifi_viewport.width, full_add_height);
+                layout->wifi_add_clip = layout->wifi_add_row;
+                reach_settings_wifi_layout_add_form(layout, model, layout->wifi_add_row, scale);
+            }
+            layout->wifi_row_count = row_count;
+            for (size_t r = 0; r < row_count; ++r)
+            {
+                layout->wifi_row_indices[r] = row_indices[r];
+                layout->wifi_rows[r] =
+                    reach_settings_wifi_rect(layout->wifi_viewport.x, row_end_y[r],
+                                             layout->wifi_viewport.width, row_end_h[r]);
+                float dy0 = row_start_y[r] - row_end_y[r];
+                layout->wifi_gpu.row_y[r] =
+                    reach_motion_affine(&gpu_p, row_end_y[r] - row_start_y[r], row_start_y[r]);
+                layout->wifi_gpu.row_dy[r] = reach_motion_affine(&gpu_p, -dy0, dy0);
+                layout->wifi_gpu.row_height[r] =
+                    reach_motion_affine(&gpu_p, row_end_h[r] - row_start_h[r], row_start_h[r]);
+                layout->wifi_gpu.row_max_height[r] = fmaxf(row_start_h[r], row_end_h[r]);
+                layout->wifi_gpu.row_resizing[r] =
+                    fabsf(row_end_h[r] - row_start_h[r]) > 0.01f ? 1 : 0;
+            }
+            layout->wifi_content_height = end_content;
+            reach_settings_layout_scroll(&model->wifi_scroll, layout->wifi_viewport,
+                                         layout->wifi_scrollbar_track, layout->wifi_content_height,
+                                         34.0f * scale, layout->scroll_time,
+                                         &layout->wifi_scrollbar_thumb);
+            return;
+        }
+    }
 
     if (model->wifi_view == REACH_SETTINGS_WIFI_VIEW_AVAILABLE)
     {

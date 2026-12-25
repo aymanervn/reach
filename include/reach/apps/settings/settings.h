@@ -342,6 +342,30 @@ extern "C"
         const uint16_t *label;
     } reach_settings_nav_item;
 
+    typedef struct reach_settings_wifi_gpu_motion
+    {
+        int32_t active;
+        int32_t has_add;
+        reach_motion add_progress;
+        float add_full_height;
+        reach_motion row_y[REACH_WIFI_MAX_NETWORKS];
+        reach_motion row_dy[REACH_WIFI_MAX_NETWORKS];
+        reach_motion row_height[REACH_WIFI_MAX_NETWORKS];
+        float row_max_height[REACH_WIFI_MAX_NETWORKS];
+        int32_t row_resizing[REACH_WIFI_MAX_NETWORKS];
+    } reach_settings_wifi_gpu_motion;
+
+    typedef struct reach_settings_bluetooth_gpu_motion
+    {
+        int32_t active;
+        reach_motion section_dy[2];
+        reach_motion row_y[REACH_BLUETOOTH_MAX_DEVICES];
+        reach_motion row_dy[REACH_BLUETOOTH_MAX_DEVICES];
+        reach_motion row_height[REACH_BLUETOOTH_MAX_DEVICES];
+        float row_max_height[REACH_BLUETOOTH_MAX_DEVICES];
+        int32_t row_resizing[REACH_BLUETOOTH_MAX_DEVICES];
+    } reach_settings_bluetooth_gpu_motion;
+
     typedef struct reach_settings_nav_item_layout
     {
         reach_rect_f32 bounds;
@@ -557,6 +581,7 @@ extern "C"
         reach_rect_f32 wifi_connect_button;
         reach_rect_f32 wifi_disconnect_button;
         reach_rect_f32 wifi_forget_button;
+        reach_settings_wifi_gpu_motion wifi_gpu;
         reach_rect_f32 bluetooth_radio_card;
         reach_rect_f32 bluetooth_radio_icon;
         reach_rect_f32 bluetooth_radio_title;
@@ -577,6 +602,7 @@ extern "C"
         reach_rect_f32 bluetooth_action_button;
         reach_rect_f32 bluetooth_pin_accept_button;
         reach_rect_f32 bluetooth_pin_reject_button;
+        reach_settings_bluetooth_gpu_motion bluetooth_gpu;
         reach_settings_nav_item_layout nav_items[REACH_SETTINGS_NAV_ITEM_COUNT];
         size_t nav_item_count;
         reach_rect_f32 nav_footer;

@@ -25,7 +25,6 @@ Open items only.
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
 - The Top Bar's edge-reveal window starts 1 px above the primary and takes the bottom row of a monitor stacked above (`reach_bar_reveal_edge_bounds`).
 - A failed Applications refresh clears its loading state without reporting the failure.
-- The Launcher window is seven times taller than what it draws.
 - The Launcher keeps a faint selection highlight on an empty tab.
 - With no other window up, a new window that Windows refuses the foreground opens below `ReachDesktopSurface`: it is visible, but clicks go to the desktop (Notepad started by a background process, 3 of 3 first launches, measured 2026-12-24).
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
@@ -74,7 +73,7 @@ Open items only.
 - Resizable cards, loader bars, and notchless popups are on `CompositionNineGridBrush`; sliding-notch popups stay on their narrow stretched path (maintainer decision 2026-12-25).
 - Dock slot insertion/removal, size scaling, and pill chrome are on GPU (`dock_feature.cpp`, `dock_render.cpp`); multi-epoch overlaps, live edge-drag resize, and overflow-clamping transitions fall back to CPU sampling (maintainer decision 2026-12-25).
 - Top Bar pill widths (Now Playing, Quick Settings button, Tray, Current App) and workspace press scale are on GPU (`top_bar_feature.cpp`, `top_bar_render.cpp`, `top_bar_now_playing.cpp`); tight-monitor shedding, clamped center pills, and simultaneous Tray+Quick Settings overlaps fall back to CPU sampling. The reveal slide stays on the CPU.
-- Remaining consumers: Launcher results and resize, Settings expandable rows.
+- Launcher results/resize and Settings Wi-Fi/Bluetooth expandable rows are on GPU (`launcher_state.cpp`, `settings_wifi_layout.cpp`, `settings_bluetooth_layout.cpp`); multi-epoch overlaps and scroll-clamping collapses fall back to CPU sampling.
 - Separate bar visuals from HWND movement and window push on one physical timeline.
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Switcher, Clipboard, Settings controls, caret, loaders, marquee.
 - Remove obsolete APIs, tracks, timers and sampled render state as each consumer completes.

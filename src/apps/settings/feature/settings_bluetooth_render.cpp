@@ -7,9 +7,13 @@
 #include "settings_render_internal.h"
 #include "reach/core/metrics.h"
 
-static void reach_settings_bluetooth_render_row(const reach_settings_render_input *input,
-                                                reach_render_command_buffer *commands,
-                                                size_t row_index)
+static const uint64_t REACH_SETTINGS_BT_VIEWPORT_GROUP_ID = UINT64_C(0x2B00000000000001);
+static const uint64_t REACH_SETTINGS_BT_SECTION_GROUP_BASE = UINT64_C(0x2B00000000000010);
+static const uint64_t REACH_SETTINGS_BT_ROW_GROUP_BASE = UINT64_C(0x2B00000000000100);
+
+static void reach_settings_bluetooth_render_row_header(const reach_settings_render_input *input,
+                                                       reach_render_command_buffer *commands,
+                                                       size_t row_index)
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
@@ -20,11 +24,6 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
     }
     const reach_bluetooth_device *device = &model->bluetooth.devices.devices[index];
     const reach_rect_f32 row = layout->bluetooth_rows[row_index];
-
-    reach_color background =
-        device->connected ? input->theme->accent.tint : input->theme->surface.card;
-    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
-                             background);
 
     float header_height = reach_settings_scale(input, 58.0f);
     float icon_box_size = reach_settings_scale(input, 34.0f);
@@ -75,6 +74,27 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
                              detail, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
                              REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, detail_color,
                              1);
+}
+
+static void reach_settings_bluetooth_render_row(const reach_settings_render_input *input,
+                                                reach_render_command_buffer *commands,
+                                                size_t row_index)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    size_t index = layout->bluetooth_row_indices[row_index];
+    if (index >= model->bluetooth.devices.count)
+    {
+        return;
+    }
+    const reach_bluetooth_device *device = &model->bluetooth.devices.devices[index];
+    const reach_rect_f32 row = layout->bluetooth_rows[row_index];
+
+    reach_color background =
+        device->connected ? input->theme->accent.tint : input->theme->surface.card;
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             background);
+    reach_settings_bluetooth_render_row_header(input, commands, row_index);
 
     if (layout->bluetooth_pin_accept_button.width > 0.0f)
     {
@@ -200,20 +220,102 @@ void reach_settings_render_bluetooth_page(const reach_settings_render_input *inp
 
     static const uint16_t *section_titles[] = {(const uint16_t *)u"Paired devices",
                                                (const uint16_t *)u"Nearby devices"};
-    reach_render_command_buffer_set_scissor(commands, layout->bluetooth_viewport);
-    for (size_t index = 0; index < layout->bluetooth_section_count; ++index)
+    if (layout->bluetooth_gpu.active && layout->bluetooth_viewport.width > 0.0f &&
+        layout->bluetooth_viewport.height > 0.0f)
     {
-        reach_settings_push_text(commands, layout->bluetooth_section_titles[index],
-                                 section_titles[layout->bluetooth_section_ids[index]],
-                                 reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-                                 REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
-                                 input->theme->text.secondary, 1);
+        const reach_settings_bluetooth_gpu_motion *gpu = &layout->bluetooth_gpu;
+        reach_render_group viewport = {};
+        viewport.id = REACH_SETTINGS_BT_VIEWPORT_GROUP_ID;
+        viewport.bounds = layout->bluetooth_viewport;
+        viewport.has_clip = 1;
+        viewport.clip = layout->bluetooth_viewport;
+        (void)reach_render_command_buffer_begin_group(commands, &viewport);
+        reach_render_command_buffer_end_group(commands);
+
+        for (size_t index = 0; index < layout->bluetooth_section_count; ++index)
+        {
+            reach_render_group sec = {};
+            sec.id = REACH_SETTINGS_BT_SECTION_GROUP_BASE + index;
+            sec.parent_id = viewport.id;
+            sec.bounds = layout->bluetooth_section_titles[index];
+            sec.y = gpu->section_dy[index];
+            (void)reach_render_command_buffer_begin_group(commands, &sec);
+            reach_settings_push_text(commands, layout->bluetooth_section_titles[index],
+                                     section_titles[layout->bluetooth_section_ids[index]],
+                                     reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                                     REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                                     input->theme->text.secondary, 1);
+            reach_render_command_buffer_end_group(commands);
+        }
+
+        const float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
+        const float header_height = reach_settings_scale(input, 58.0f);
+        for (size_t row_index = 0; row_index < layout->bluetooth_row_count; ++row_index)
+        {
+            size_t index = layout->bluetooth_row_indices[row_index];
+            if (index >= model->bluetooth.devices.count)
+            {
+                continue;
+            }
+            const reach_bluetooth_device *device = &model->bluetooth.devices.devices[index];
+            const reach_rect_f32 row = layout->bluetooth_rows[row_index];
+            const reach_color background =
+                device->connected ? input->theme->accent.tint : input->theme->surface.card;
+            if (gpu->row_resizing[row_index])
+            {
+                reach_render_group source = {};
+                source.id = REACH_SETTINGS_BT_ROW_GROUP_BASE + row_index * 4;
+                source.parent_id = viewport.id;
+                source.bounds = {0.0f, 0.0f, ceilf(fmaxf(1.0f, row.width)),
+                                 ceilf(fmaxf(1.0f, gpu->row_max_height[row_index]))};
+                reach_rect_motion rect_motion = {};
+                reach_motion_set(&rect_motion.x, row.x);
+                rect_motion.y = gpu->row_y[row_index];
+                reach_motion_set(&rect_motion.width, row.width);
+                rect_motion.height = gpu->row_height[row_index];
+                (void)reach_render_push_rect_motion(commands, &source, &rect_motion, radius,
+                                                    background);
+
+                reach_render_group header = {};
+                header.id = REACH_SETTINGS_BT_ROW_GROUP_BASE + row_index * 4 + 2;
+                header.parent_id = viewport.id;
+                header.bounds = {row.x, row.y, row.width, header_height};
+                header.y = gpu->row_dy[row_index];
+                (void)reach_render_command_buffer_begin_group(commands, &header);
+                reach_settings_bluetooth_render_row_header(input, commands, row_index);
+                reach_render_command_buffer_end_group(commands);
+            }
+            else
+            {
+                reach_render_group group = {};
+                group.id = REACH_SETTINGS_BT_ROW_GROUP_BASE + row_index * 4 + 2;
+                group.parent_id = viewport.id;
+                group.bounds = row;
+                group.y = gpu->row_dy[row_index];
+                (void)reach_render_command_buffer_begin_group(commands, &group);
+                reach_settings_push_rect(commands, row, radius, background);
+                reach_settings_bluetooth_render_row_header(input, commands, row_index);
+                reach_render_command_buffer_end_group(commands);
+            }
+        }
     }
-    for (size_t row_index = 0; row_index < layout->bluetooth_row_count; ++row_index)
+    else
     {
-        reach_settings_bluetooth_render_row(input, commands, row_index);
+        reach_render_command_buffer_set_scissor(commands, layout->bluetooth_viewport);
+        for (size_t index = 0; index < layout->bluetooth_section_count; ++index)
+        {
+            reach_settings_push_text(commands, layout->bluetooth_section_titles[index],
+                                     section_titles[layout->bluetooth_section_ids[index]],
+                                     reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                                     REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                                     input->theme->text.secondary, 1);
+        }
+        for (size_t row_index = 0; row_index < layout->bluetooth_row_count; ++row_index)
+        {
+            reach_settings_bluetooth_render_row(input, commands, row_index);
+        }
+        reach_render_command_buffer_clear_scissor(commands);
     }
-    reach_render_command_buffer_clear_scissor(commands);
 
     if (layout->bluetooth_scrollbar_thumb.height > 0.0f)
     {
