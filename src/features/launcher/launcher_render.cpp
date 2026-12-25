@@ -471,7 +471,11 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
 
     if (results_attached)
     {
-        float envelope_height = fmaxf(layout->envelope_bounds.height, layout->bounds.height);
+        float minimum_height = 0.0f, maximum_height = 0.0f;
+        float envelope_height = layout->bounds.height;
+        if (reach_motion_range(&bounds.height, &minimum_height, &maximum_height) == REACH_OK &&
+            maximum_height > envelope_height)
+            envelope_height = maximum_height;
         reach_render_group interior = {};
         interior.id = UINT64_C(0x2900000000040012);
         interior.bounds = {0.0f, 0.0f, layout->bounds.width, envelope_height};

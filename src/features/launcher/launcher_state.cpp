@@ -2380,10 +2380,15 @@ static void reach_launcher_capsule_surface_geometry(const void *capsule,
     const reach_launcher_layout *layout = &launcher->pointer_layout;
     out->visible_bounds = layout->bounds;
     float minimum_height = 0, maximum_height = 0;
-    if (reach_motion_range(&launcher->body_height, &minimum_height, &maximum_height) == REACH_OK &&
-        maximum_height > out->visible_bounds.height)
-        out->visible_bounds.height = maximum_height;
-    out->envelope_bounds = layout->envelope_bounds;
+    if (reach_motion_range(&launcher->body_height, &minimum_height, &maximum_height) == REACH_OK)
+    {
+        if (layout->envelope_bounds.height > 0.0f &&
+            maximum_height > layout->envelope_bounds.height)
+            maximum_height = layout->envelope_bounds.height;
+        if (maximum_height > out->visible_bounds.height)
+            out->visible_bounds.height = maximum_height;
+    }
+    out->envelope_bounds = out->visible_bounds;
     out->has_input_bounds = 1;
     out->input_bounds = reach_launcher_body_motion(layout, &launcher->body_height);
     reach_feature_transition_presentation(&launcher->surface_transition, out);

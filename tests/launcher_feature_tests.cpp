@@ -189,8 +189,8 @@ int main()
                            expansion_layout.search_box.height);
     failed += expect_close(geometry.envelope_bounds.x, expansion_layout.bounds.x);
     failed += expect_close(geometry.envelope_bounds.y, expansion_layout.bounds.y);
-    failed +=
-        expect_close(geometry.envelope_bounds.height, expansion_layout.envelope_bounds.height);
+    failed += expect_close(geometry.envelope_bounds.height, geometry.visible_bounds.height);
+    failed += expect(geometry.envelope_bounds.height <= expansion_layout.envelope_bounds.height);
     failed += expect(geometry.presentation.retained == 1);
     failed += expect_close(geometry.presentation.group.opacity.from, 0.0f);
     failed += expect_close(reach_motion_value(&geometry.presentation.group.y), 0.0f);
