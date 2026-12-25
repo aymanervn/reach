@@ -221,13 +221,13 @@ static reach_result reach_stage_push_grouped(reach_render_command_buffer *comman
     return result;
 }
 
-static reach_result reach_stage_push_name_pill(reach_stage *stage,
+static reach_result reach_stage_push_name_pill(const reach_stage *stage,
                                                const reach_stage_render_context *ctx, size_t index,
                                                const reach_stage_tile_motion *motion,
                                                reach_render_command_buffer *commands)
 {
-    reach_stage_state *state = &stage->state;
-    reach_stage_tile *tile = &state->tiles[index];
+    const reach_stage_state *state = &stage->state;
+    const reach_stage_tile *tile = &state->tiles[index];
     if (tile->desktop || reach_stage_tile_fading(tile) ||
         !reach_stage_motion_visible(&motion->alpha))
     {
@@ -243,7 +243,6 @@ static reach_result reach_stage_push_name_pill(reach_stage *stage,
         tile_width = tile->target_rect.width;
     }
     float pill_width = reach_stage_tile_pill_width(tile, tile_width, scale, &ctx->text_measure);
-    tile->pill_width = pill_width;
     float pill_height = 28.0f * scale;
     if (pill_width <= 0.0f || pill_height <= 0.0f)
     {
@@ -389,7 +388,7 @@ static reach_result reach_stage_push_compositor_placeholder(const reach_stage_re
 }
 
 static reach_result
-reach_stage_push_compositor_chrome(reach_stage *stage, const reach_stage_render_context *ctx,
+reach_stage_push_compositor_chrome(const reach_stage *stage, const reach_stage_render_context *ctx,
                                    size_t index, const reach_stage_tile_motion *motion, double now,
                                    reach_render_command_buffer *commands)
 {
@@ -444,14 +443,17 @@ static reach_result reach_stage_push_compositor_thumbnail(const reach_stage_rend
     return reach_window_thumbnail_push(commands, &group, &thumbnail);
 }
 
-static int32_t reach_stage_update_hover_pill(reach_stage *stage,
-                                             const reach_stage_render_context *ctx, double now)
+void reach_stage_update_hover_pill(reach_stage *stage, double now)
 {
+    if (stage == nullptr)
+    {
+        return;
+    }
     const reach_stage_state *state = &stage->state;
     if (state->closing)
     {
         reach_motion_set(&stage->hover_pill_opacity, 0.0f);
-        return 0;
+        return;
     }
 
     int32_t resting = !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
@@ -465,9 +467,10 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
 
     if (tile != nullptr)
     {
-        float inset = (REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET) * ctx->dpi_scale;
-        reach_rect_f32 target = {tile->target_rect.x - ctx->bounds.x - inset,
-                                 tile->target_rect.y - ctx->bounds.y - inset,
+        float scale = reach_stage_dpi_scale(stage);
+        float inset = (REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET) * scale;
+        reach_rect_f32 target = {tile->target_rect.x - state->bounds.x - inset,
+                                 tile->target_rect.y - state->bounds.y - inset,
                                  tile->target_rect.width + inset * 2.0f,
                                  tile->target_rect.height + inset * 2.0f};
         int32_t shown = stage->hover_pill_opacity.to > 0.0f ||
@@ -486,8 +489,6 @@ static int32_t reach_stage_update_hover_pill(reach_stage *stage,
                                         reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
                                         now);
     }
-    return stage->hover_pill_opacity.to > 0.0f ||
-           reach_motion_value_at(&stage->hover_pill_opacity, now) > 0.0f;
 }
 
 static float reach_stage_hover_pill_radius(const reach_stage *stage,
@@ -499,12 +500,13 @@ static float reach_stage_hover_pill_radius(const reach_stage *stage,
     return fminf(REACH_RADIUS_SMALL * ctx->dpi_scale, fmaxf(0.0f, fminf(width, height) * 0.5f));
 }
 
-static reach_result reach_stage_push_compositor_hover_pill(reach_stage *stage,
+static reach_result reach_stage_push_compositor_hover_pill(const reach_stage *stage,
                                                            const reach_stage_render_context *ctx,
                                                            double now,
                                                            reach_render_command_buffer *commands)
 {
-    if (!reach_stage_update_hover_pill(stage, ctx, now))
+    if (stage->state.closing || (stage->hover_pill_opacity.to <= 0.0f &&
+                                 reach_motion_value_at(&stage->hover_pill_opacity, now) <= 0.0f))
         return REACH_OK;
     float width = 0.0f, height = 0.0f, unused = 0.0f;
     if (reach_motion_range(&stage->hover_pill.rect.width, &unused, &width) != REACH_OK ||
@@ -569,8 +571,8 @@ static size_t reach_stage_collect_workspace_icons(const reach_stage *stage,
         {
             continue;
         }
-        uint64_t icon =
-            reach_icon_service_get(stage->icons, snapshot->icon_ref, stage->display.icon_size_px);
+        uint64_t icon = reach_icon_service_lookup(stage->icons, snapshot->icon_ref,
+                                                  stage->display.icon_size_px);
         if (icon == 0)
         {
             continue;
@@ -616,8 +618,12 @@ static void reach_stage_fade_highlight(reach_motion *motion, int32_t on, double 
         now);
 }
 
-static void reach_stage_update_workspace_highlights(reach_stage *stage, double now)
+void reach_stage_update_workspace_highlights(reach_stage *stage, double now)
 {
+    if (stage == nullptr)
+    {
+        return;
+    }
     reach_motion highlight[REACH_MAX_WORKSPACES] = {};
     reach_motion close[REACH_MAX_WORKSPACES] = {};
     for (size_t index = 0; index < stage->workspace_count; ++index)
@@ -652,6 +658,50 @@ static void reach_stage_update_workspace_highlights(reach_stage *stage, double n
         stage->workspace_add_hovered != 0 ||
             (stage->dragged_tile_index != SIZE_MAX && stage->drag_drop_add != 0),
         now);
+}
+
+void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
+                                 const reach_text_measure_port *text_measure)
+{
+    if (stage == nullptr)
+    {
+        return;
+    }
+    float scale = dpi_scale > 0.0f ? dpi_scale : reach_stage_dpi_scale(stage);
+    for (size_t index = 0; index < stage->state.tile_count; ++index)
+    {
+        reach_stage_tile *tile = &stage->state.tiles[index];
+        if (tile->desktop || reach_stage_tile_fading(tile))
+        {
+            tile->pill_width = 0.0f;
+            continue;
+        }
+        tile->pill_width =
+            reach_stage_tile_pill_width(tile, tile->target_rect.width, scale, text_measure);
+    }
+    if (stage->windows != nullptr && stage->icons != nullptr)
+    {
+        uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+        for (size_t workspace = 0; workspace < stage->workspace_count; ++workspace)
+        {
+            size_t count = reach_window_tracking_collect_workspace_windows(
+                stage->windows, stage->workspace_ids[workspace], windows, REACH_MAX_OPEN_WINDOWS);
+            for (size_t index = 0; index < count; ++index)
+            {
+                const reach_window_snapshot *snapshot =
+                    reach_window_tracking_window_by_id(stage->windows, windows[index]);
+                if (snapshot == nullptr || snapshot->id == stage->display.desktop_window)
+                {
+                    continue;
+                }
+                reach_icon_service_prefetch(stage->icons, snapshot->icon_ref,
+                                            stage->display.icon_size_px);
+            }
+        }
+    }
+    double now = reach_motion_now_seconds();
+    reach_stage_update_hover_pill(stage, now);
+    reach_stage_update_workspace_highlights(stage, now);
 }
 
 static reach_result reach_stage_push_child(reach_render_command_buffer *commands,
@@ -732,7 +782,7 @@ static reach_render_command reach_stage_workspace_index_label(const reach_stage_
 
 static reach_motion reach_stage_progress_motion(const reach_stage *stage, double now);
 
-static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
+static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                                                    const reach_stage_render_context *ctx,
                                                    double now,
                                                    reach_render_command_buffer *commands)
@@ -773,7 +823,6 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     }
     reach_rect_f32 full_bounds = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
 
-    reach_stage_update_workspace_highlights(stage, now);
     reach_render_group bar_group = {};
     bar_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BAR, 0);
     bar_group.bounds = full_bounds;
@@ -1118,7 +1167,7 @@ static reach_result reach_stage_push_workspace_bar(reach_stage *stage,
     return result;
 }
 
-static reach_result reach_stage_push_dragged_tile(reach_stage *stage,
+static reach_result reach_stage_push_dragged_tile(const reach_stage *stage,
                                                   const reach_stage_render_context *ctx,
                                                   reach_render_command_buffer *commands)
 {
@@ -1346,7 +1395,7 @@ static reach_result reach_stage_push_compositor_notices(const reach_stage *stage
                                               stage->departed_notice_offset, now, commands);
 }
 
-static reach_result reach_stage_push_compositor_scene(reach_stage *stage,
+static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       const reach_stage_tile_motion *motions,
                                                       double now,

@@ -171,25 +171,30 @@ enum
     REACH_CONTEXT_MENU_PRESSABLE_NEXT_PAGE = 5
 };
 
+void reach_context_menu_sync_sampled_state(reach_context_menu *menu)
+{
+    if (menu == nullptr || !menu->state.window_list_open || !menu->layout_initialized)
+    {
+        return;
+    }
+    reach_context_menu_state *state = &menu->state;
+    double now = reach_motion_now_seconds();
+    state->bounds = reach_rect_motion_value_at(&menu->previews.body, now);
+    state->bounds.x += menu->previews.envelope.x;
+    state->bounds.y += menu->previews.envelope.y;
+    state->item_viewport =
+        reach_context_menu_preview_bounds_at(menu, &menu->previews.viewport, now);
+    for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
+        state->item_slots[index] = {};
+    for (size_t visible = 0; visible < menu->previews.count; ++visible)
+    {
+        auto card = reach_context_menu_preview_card_at(menu, visible, now);
+        state->item_slots[card.index] = card.preview;
+    }
+}
+
 const reach_context_menu_state *reach_context_menu_state_ptr(const reach_context_menu *menu)
 {
-    if (menu != nullptr && menu->state.window_list_open && menu->layout_initialized)
-    {
-        auto *state = &const_cast<reach_context_menu *>(menu)->state;
-        double now = reach_motion_now_seconds();
-        state->bounds = reach_rect_motion_value_at(&menu->previews.body, now);
-        state->bounds.x += menu->previews.envelope.x;
-        state->bounds.y += menu->previews.envelope.y;
-        state->item_viewport =
-            reach_context_menu_preview_bounds_at(menu, &menu->previews.viewport, now);
-        for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
-            state->item_slots[index] = {};
-        for (size_t visible = 0; visible < menu->previews.count; ++visible)
-        {
-            auto card = reach_context_menu_preview_card_at(menu, visible, now);
-            state->item_slots[card.index] = card.preview;
-        }
-    }
     return menu != nullptr ? &menu->state : nullptr;
 }
 
@@ -264,7 +269,7 @@ int32_t reach_context_menu_set_open(reach_context_menu *menu, int32_t open)
     menu->aim = {};
     if (menu->state.window_list_open)
     {
-        (void)reach_context_menu_state_ptr(menu);
+        reach_context_menu_sync_sampled_state(menu);
         reach_context_menu_stop_preview_reflow(menu);
         ++menu->preview_generation;
     }
@@ -864,7 +869,7 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
     *out = {};
 
     reach_context_menu *menu = static_cast<reach_context_menu *>(capsule);
-    (void)reach_context_menu_state_ptr(menu);
+    reach_context_menu_sync_sampled_state(menu);
     if (menu == nullptr || event == nullptr || !menu->state.open ||
         event->coordinate_space != REACH_POINTER_COORDINATE_SURFACE_LOCAL)
     {
@@ -1132,6 +1137,7 @@ static void reach_context_menu_capsule_tick(void *capsule, double delta_seconds,
     {
         reach_context_menu_reset(menu);
     }
+    reach_context_menu_sync_sampled_state(menu);
 }
 
 static int32_t reach_context_menu_capsule_needs_frame(const void *capsule)

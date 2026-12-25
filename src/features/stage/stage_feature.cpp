@@ -516,10 +516,13 @@ void reach_stage_begin_close(reach_stage *stage)
     stage->pressable_generation = 0;
     stage->state.has_hover = 0;
     reach_stage_reset_workspace_interaction(stage);
+    double close_now = reach_motion_now_seconds();
     reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
                                     reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
-                                    reach_motion_now_seconds());
+                                    close_now);
     reach_stage_drive_presentation(stage, 0.0f);
+    reach_stage_update_hover_pill(stage, close_now);
+    reach_stage_update_workspace_highlights(stage, close_now);
 }
 
 static int32_t reach_stage_reopen(reach_stage *stage, const reach_stage_open_window *windows,
@@ -953,6 +956,9 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
                          stage->sampled_seconds < reach_stage_workspace_bar_deadline(stage);
     if (!was_active && !state->closing)
     {
+        double tick_now = reach_motion_now_seconds();
+        reach_stage_update_hover_pill(stage, tick_now);
+        reach_stage_update_workspace_highlights(stage, tick_now);
         return;
     }
 
@@ -991,6 +997,9 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
         state->close_phase = REACH_STAGE_CLOSE_ALIGNED;
         state->close_aligned_committed = 0;
     }
+
+    reach_stage_update_hover_pill(stage, stage->sampled_seconds);
+    reach_stage_update_workspace_highlights(stage, stage->sampled_seconds);
 
     if (out != nullptr)
     {

@@ -448,22 +448,9 @@ static int32_t reach_stage_release_workspace_drag(reach_stage *stage)
                                       reach_motion_now_seconds());
 }
 
-void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
-                                reach_capsule_pointer_result *out)
+static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_pointer_event *event,
+                                            reach_capsule_pointer_result *out)
 {
-    reach_stage *stage = static_cast<reach_stage *>(capsule);
-    if (out == nullptr)
-    {
-        return;
-    }
-
-    *out = {};
-
-    if (stage == nullptr || event == nullptr || !stage->state.open)
-    {
-        return;
-    }
-
     reach_stage_sync_compositor(stage);
     reach_stage_state *state = &stage->state;
     reach_point_f32 point = {(float)event->x, (float)event->y};
@@ -782,4 +769,26 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
     default:
         return;
     }
+}
+
+void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
+                                reach_capsule_pointer_result *out)
+{
+    reach_stage *stage = static_cast<reach_stage *>(capsule);
+    if (out == nullptr)
+    {
+        return;
+    }
+
+    *out = {};
+
+    if (stage == nullptr || event == nullptr || !stage->state.open)
+    {
+        return;
+    }
+
+    reach_stage_handle_pointer_impl(stage, event, out);
+    double now = reach_motion_now_seconds();
+    reach_stage_update_hover_pill(stage, now);
+    reach_stage_update_workspace_highlights(stage, now);
 }

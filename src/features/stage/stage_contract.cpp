@@ -1,4 +1,5 @@
 #include "reach/features/feature_contract.h"
+#include "stage_common.h"
 #include "stage_internal.h"
 
 static int32_t reach_stage_control_open(void *capsule, int32_t open, reach_feature_tick_result *out)
@@ -82,7 +83,9 @@ static reach_result reach_stage_surface_render(void *capsule,
 static int32_t reach_stage_surface_arrange(void *capsule, const reach_feature_surface_context *ctx)
 {
     reach_stage *stage = static_cast<reach_stage *>(capsule);
-    return reach_stage_set_available_bounds(stage, ctx->available_bounds);
+    int32_t changed = reach_stage_set_available_bounds(stage, ctx->available_bounds);
+    reach_stage_prepare_surface(stage, ctx->dpi_scale, &ctx->text_measure);
+    return changed;
 }
 
 const reach_feature_surface_ops *reach_stage_surface_ops(void)

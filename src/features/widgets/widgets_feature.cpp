@@ -4,6 +4,7 @@
 #include "widgets_timers.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/pressable.h"
+#include "reach/features/common/draggable.h"
 #include "reach/features/common/now_playing_artwork.h"
 #include "reach/features/common/ui_controls.h"
 
@@ -44,10 +45,8 @@ struct reach_widgets
     int32_t drag_index;
     int32_t hovered_index;
     int32_t resizing;
-    int32_t moved;
     int32_t calendar_month_offset;
-    float drag_x;
-    float drag_y;
+    reach_draggable drag_gesture;
     reach_rect_f32 drag_origin;
     reach_rect_f32 drag_restore;
     reach_rect_f32 drag_destination;
@@ -70,6 +69,9 @@ struct reach_widgets
     reach_pomodoro pomodoro;
     double productivity_deadline;
     bool pomodoro_completed;
+    double analog_hand_epoch_seconds;
+    double analog_hand_clock_seconds;
+    double analog_hand_deadline;
 };
 
 static void reach_widgets_reset(void *capsule)
@@ -80,11 +82,15 @@ static void reach_widgets_reset(void *capsule)
         return;
     }
     reach_pressable_reset(&widgets->control_pressable, nullptr);
+    reach_draggable_init(&widgets->drag_gesture);
     widgets->placement_pending = false;
     (void)reach_widgets_set_enabled(widgets, 0);
     widgets->drag_index = -1;
     widgets->hovered_index = -1;
     widgets->drag_preview_deadline = 0;
+    widgets->analog_hand_epoch_seconds = 0.0;
+    widgets->analog_hand_clock_seconds = 0.0;
+    widgets->analog_hand_deadline = 0.0;
     for (auto &snap : widgets->snaps)
         snap = {};
 }
@@ -191,6 +197,33 @@ static bool reach_widgets_timer_active(const reach_widgets &widgets,
     return (widgets.enabled_mask & (1u << timer.widget)) != 0 && timer.running(widgets);
 }
 
+static bool reach_widgets_analog_enabled(const reach_widgets *widgets)
+{
+    return widgets != nullptr && (widgets->enabled_mask & ((1u << REACH_WIDGET_ANALOG_TIME) |
+                                                           (1u << REACH_WIDGET_SQUARE_TIME))) != 0;
+}
+
+static void reach_widgets_sync_analog_hands(reach_widgets *widgets, double now)
+{
+    if (widgets == nullptr)
+    {
+        return;
+    }
+    if (!widgets->clock_snapshot.valid)
+    {
+        widgets->analog_hand_epoch_seconds = 0.0;
+        widgets->analog_hand_clock_seconds = 0.0;
+        widgets->analog_hand_deadline = 0.0;
+        return;
+    }
+    const auto &clock = widgets->clock_snapshot;
+    widgets->analog_hand_epoch_seconds = now;
+    widgets->analog_hand_clock_seconds = clock.hour * 3600.0 + clock.minute * 60.0 + clock.second +
+                                         clock.millisecond / 1000.0 +
+                                         std::max(0.0, now - clock.sampled_seconds);
+    widgets->analog_hand_deadline = now + reach_widgets_hand_travel_seconds * 0.5;
+}
+
 static void reach_widgets_tick(void *capsule, double, reach_feature_tick_result *out)
 {
     reach_widgets *widgets = static_cast<reach_widgets *>(capsule);
@@ -205,6 +238,13 @@ static void reach_widgets_tick(void *capsule, double, reach_feature_tick_result 
         now >= widgets->drag_preview_deadline &&
         reach_widgets_update_drop(widgets, widgets->dpi_scale))
     {
+        out->redraw = 1;
+    }
+    if (reach_widgets_analog_enabled(widgets) && widgets->analog_hand_deadline > 0.0 &&
+        now >= widgets->analog_hand_deadline)
+    {
+        reach_clock_snapshot_take(widgets->clock, &widgets->clock_snapshot);
+        reach_widgets_sync_analog_hands(widgets, now);
         out->redraw = 1;
     }
     for (const auto &timer : reach_widgets_timers)
@@ -238,6 +278,11 @@ static void reach_widgets_desktop_geometry(const void *capsule, reach_feature_su
     out->visible_bounds = widgets->desktop_bounds;
     out->envelope_bounds = widgets->desktop_bounds;
     out->deadline_seconds = widgets->drag_preview_deadline;
+    if (reach_widgets_analog_enabled(widgets) && widgets->analog_hand_deadline > 0.0 &&
+        (out->deadline_seconds <= 0.0 || widgets->analog_hand_deadline < out->deadline_seconds))
+    {
+        out->deadline_seconds = widgets->analog_hand_deadline;
+    }
     for (const auto &timer : reach_widgets_timers)
     {
         if (reach_widgets_timer_active(*widgets, timer))
@@ -589,20 +634,22 @@ static reach_rect_f32 reach_widgets_free_resize(size_t index, reach_rect_f32 car
 
 static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, float scale)
 {
-    const float dx = x - widgets->drag_x;
-    const float dy = y - widgets->drag_y;
-    if (!widgets->moved && dx * dx + dy * dy <= 16.0f * scale * scale)
+    reach_draggable_result gesture = {};
+    reach_draggable_update(&widgets->drag_gesture, static_cast<int32_t>(std::lround(x)),
+                           static_cast<int32_t>(std::lround(y)), &gesture);
+    if (!gesture.moved)
     {
         return false;
     }
-    const bool started = !widgets->moved;
+    const bool started = gesture.started != 0;
     if (started)
     {
-        widgets->moved = 1;
         reach_pressable_result ignored = {};
         reach_pressable_disarm(&widgets->control_pressable, nullptr, &ignored);
     }
 
+    const float dx = x - static_cast<float>(widgets->drag_gesture.start_x);
+    const float dy = y - static_cast<float>(widgets->drag_gesture.start_y);
     const int32_t index = widgets->drag_index;
     const auto &area = widgets->placement_bounds;
     const float right = area.x + area.width;
@@ -708,8 +755,10 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         {
             const auto card = reach_widgets_card_at(widgets, index, now);
             widgets->drag_index = index;
-            widgets->drag_x = x;
-            widgets->drag_y = y;
+            reach_draggable_init(&widgets->drag_gesture);
+            reach_draggable_begin(&widgets->drag_gesture, static_cast<uint64_t>(index),
+                                  static_cast<int32_t>(std::lround(x)),
+                                  static_cast<int32_t>(std::lround(y)));
             widgets->drag_restore = widgets->cards[index];
             widgets->drag_origin = card;
             widgets->cards[index] = card;
@@ -720,7 +769,6 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
             const auto chrome = reach_widgets_chrome_for(index, size, widgets->cards[index], scale);
             widgets->resizing =
                 reach_widgets_resizable(widgets, index) && reach_rect_contains(chrome.resize, x, y);
-            widgets->moved = 0;
             widgets->drag_has_destination = false;
             widgets->drag_preview_ready = false;
             widgets->drag_preview_deadline = 0;
@@ -767,7 +815,7 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         out->handled = 1;
         if (widgets->drag_interrupted)
             return;
-        if (!widgets->moved)
+        if (!reach_draggable_moved(&widgets->drag_gesture))
         {
             reach_pressable_result press = {};
             reach_pressable_update(&widgets->control_pressable,
@@ -787,7 +835,7 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         if (event->kind == REACH_POINTER_EVENT_UP && !widgets->drag_interrupted)
         {
             reach_widgets_update_drag(widgets, x, y, scale);
-            if (widgets->moved)
+            if (reach_draggable_moved(&widgets->drag_gesture))
             {
                 reach_widgets_update_drop(widgets, scale);
             }
@@ -851,7 +899,9 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
                     std::clamp(widgets->calendar_month_offset + delta, -1200, 1200);
             }
         }
-        if (widgets->moved)
+        const bool drag_moved = reach_draggable_moved(&widgets->drag_gesture) != 0;
+        reach_draggable_end(&widgets->drag_gesture, nullptr);
+        if (drag_moved)
         {
             auto &card = widgets->cards[index];
             const auto from = card;
@@ -938,6 +988,7 @@ reach_result reach_widgets_create(reach_widgets **out_widgets)
     (*out_widgets)->drag_index = -1;
     (*out_widgets)->hovered_index = -1;
     reach_pressable_init(&(*out_widgets)->control_pressable);
+    reach_draggable_init(&(*out_widgets)->drag_gesture);
     return REACH_OK;
 }
 
@@ -1159,6 +1210,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
         return 0;
     }
     reach_clock_snapshot_take(widgets->clock, &widgets->clock_snapshot);
+    reach_widgets_sync_analog_hands(widgets, reach_motion_now_seconds());
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     if (widgets->media_snapshot.has_session && widgets->icons != nullptr &&
         widgets->media_snapshot.icon_ref[0] != 0)
@@ -1182,7 +1234,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     if (widgets->drag_index >= 0 && bounds_changed)
     {
         widgets->drag_interrupted = true;
-        widgets->moved = 0;
+        reach_draggable_init(&widgets->drag_gesture);
         widgets->drag_preview_ready = false;
         widgets->drag_preview_deadline = 0;
         reach_pressable_reset(&widgets->control_pressable, nullptr);
@@ -2270,9 +2322,8 @@ static reach_result reach_widgets_analog_hands(const reach_widgets *widgets,
     const auto &clock = widgets->clock_snapshot;
     if (!clock.valid)
         return REACH_OK;
-    const double now = reach_motion_now_seconds();
-    const double seconds = clock.hour * 3600.0 + clock.minute * 60.0 + clock.second +
-                           clock.millisecond / 1000.0 + std::max(0.0, now - clock.sampled_seconds);
+    const double now = widgets->analog_hand_epoch_seconds;
+    const double seconds = widgets->analog_hand_clock_seconds;
     const reach_point_f32 center = {card.width * 0.5f, card.height * 0.5f};
     const float unit = reach_widgets_face_unit(card);
     const bool square = reach_widgets_square_face(index);

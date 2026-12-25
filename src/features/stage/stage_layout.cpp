@@ -319,6 +319,7 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
         add.height = card_height;
         stage->workspace_add_button = add;
     }
+    reach_stage_update_workspace_highlights(stage, now);
 }
 
 static reach_stage_tile *reach_stage_desktop_tile(reach_stage_state *state)

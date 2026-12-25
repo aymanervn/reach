@@ -558,7 +558,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     state->visible_count = layout.count;
     state->page_start = layout.page_start;
     state->paginated = layout.paginated;
-    (void)reach_context_menu_state_ptr(menu);
+    reach_context_menu_sync_sampled_state(menu);
     menu->request.anchor_button = ctx->anchor_button;
     menu->request.bar_edge_y = ctx->bar_edge_y;
     menu->request.anchored = ctx->anchored;

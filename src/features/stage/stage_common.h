@@ -135,6 +135,10 @@ double reach_stage_motion_event_seconds(const reach_stage *stage,
 void reach_stage_sample_at(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
+void reach_stage_update_hover_pill(reach_stage *stage, double now);
+void reach_stage_update_workspace_highlights(reach_stage *stage, double now);
+void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
+                                 const reach_text_measure_port *text_measure);
 
 static inline int32_t reach_stage_tile_paged(const reach_stage_tile *tile)
 {

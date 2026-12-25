@@ -6,6 +6,7 @@
 
 #include "reach/core/typography.h"
 #include "reach/features/common/icon_feedback.h"
+#include "reach/features/common/scroll_view.h"
 
 #include <math.h>
 #include <new>
@@ -23,9 +24,7 @@ struct reach_top_bar_tray_popup
     reach_pressable pressable;
     reach_rect_f32 item_viewport;
     reach_rect_f32 item_slots[REACH_MAX_TRAY_ITEMS];
-    float scroll_offset;
-    float scroll_max;
-    float row_pitch;
+    reach_scroll_view scroll;
     size_t overflow_start;
     int32_t open;
     reach_rect_f32 pointer_bounds;
@@ -235,6 +234,7 @@ reach_result reach_top_bar_tray_popup_create(reach_top_bar_tray_popup **out_popu
     reach_feature_transition_init(&(*out_popup)->popup_transition,
                                   REACH_FEATURE_TRANSITION_FROM_ABOVE);
     reach_pressable_init(&(*out_popup)->pressable);
+    reach_scroll_view_init(&(*out_popup)->scroll, nullptr);
     return REACH_OK;
 }
 
@@ -269,7 +269,9 @@ int32_t reach_top_bar_set_tray_popup_open(reach_top_bar *top_bar, int32_t open)
     }
     else
     {
-        top_bar->tray_popup->scroll_offset = 0.0f;
+        (void)reach_scroll_view_set_position(&top_bar->tray_popup->scroll, 0.0f);
+        (void)reach_scroll_view_sync(&top_bar->tray_popup->scroll, REACH_SCROLL_VIEW_SET,
+                                     reach_motion_now_seconds());
         (void)reach_top_bar_refresh_tray(top_bar);
     }
     return 1;
@@ -386,17 +388,16 @@ void reach_top_bar_layout_tray_popup(reach_top_bar *top_bar, const reach_theme *
     {
         popup->item_viewport.height = 0.0f;
     }
-    popup->scroll_max = grid_height - popup->item_viewport.height;
-    if (popup->scroll_max < 0.0f)
-    {
-        popup->scroll_max = 0.0f;
-    }
-    if (popup->scroll_offset > popup->scroll_max)
-    {
-        popup->scroll_offset = popup->scroll_max;
-    }
-    popup->row_pitch = slot_size + gap;
-    float grid_y = popup->item_viewport.y - popup->scroll_offset;
+    float row_pitch = slot_size + gap;
+    reach_scroll_view_config scroll_config = {};
+    scroll_config.unit = 1.0f;
+    scroll_config.step = row_pitch;
+    scroll_config.wheel_delta = row_pitch * 3.0f;
+    reach_scroll_view_configure(&popup->scroll, &scroll_config);
+    reach_scroll_view_set_extents(&popup->scroll, grid_height, popup->item_viewport.height);
+    reach_scroll_view_set_frame(&popup->scroll, surface_bounds, {});
+    (void)reach_scroll_view_sync(&popup->scroll, REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
+    float grid_y = popup->item_viewport.y - reach_scroll_view_position(&popup->scroll);
     for (size_t index = 0; index < item_count; ++index)
     {
         if (index < popup->overflow_start)
@@ -435,8 +436,10 @@ static void reach_top_bar_tray_reset(void *capsule)
     top_bar->tray_popup->open = 0;
     reach_feature_transition_reset(&top_bar->tray_popup->popup_transition);
     top_bar->tray_popup->pointer_bounds_valid = 0;
-    top_bar->tray_popup->scroll_offset = 0.0f;
-    top_bar->tray_popup->scroll_max = 0.0f;
+    (void)reach_scroll_view_set_position(&top_bar->tray_popup->scroll, 0.0f);
+    reach_scroll_view_set_extents(&top_bar->tray_popup->scroll, 0.0f, 0.0f);
+    (void)reach_scroll_view_sync(&top_bar->tray_popup->scroll, REACH_SCROLL_VIEW_SET,
+                                 reach_motion_now_seconds());
     top_bar->state.tray_popup_open = 0;
 }
 
@@ -616,28 +619,25 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
 
     if (event->kind == REACH_POINTER_EVENT_WHEEL)
     {
-        if (popup->scroll_max > 0.0f && event->wheel_delta != 0)
+        if (event->wheel_delta != 0)
         {
-            float previous = popup->scroll_offset;
-            popup->scroll_offset +=
-                event->wheel_delta > 0 ? -popup->row_pitch * 3.0f : popup->row_pitch * 3.0f;
-            if (popup->scroll_offset < 0.0f)
+            double now = reach_motion_now_seconds();
+            float previous = reach_scroll_view_position(&popup->scroll);
+            uint32_t scroll_flags = reach_scroll_view_wheel(
+                &popup->scroll, (float)event->x, (float)event->y, event->wheel_delta, now);
+            if ((scroll_flags & REACH_SCROLL_VIEW_CHANGED) != 0)
             {
-                popup->scroll_offset = 0.0f;
-            }
-            if (popup->scroll_offset > popup->scroll_max)
-            {
-                popup->scroll_offset = popup->scroll_max;
-            }
-            float moved = popup->scroll_offset - previous;
-            if (moved != 0.0f)
-            {
-                size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
-                for (size_t index = popup->overflow_start; index < count; ++index)
+                reach_scroll_view_settle(&popup->scroll);
+                float moved = reach_scroll_view_position(&popup->scroll) - previous;
+                if (moved != 0.0f)
                 {
-                    popup->item_slots[index].y -= moved;
+                    size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
+                    for (size_t index = popup->overflow_start; index < count; ++index)
+                    {
+                        popup->item_slots[index].y -= moved;
+                    }
+                    out->redraw = 1;
                 }
-                out->redraw = 1;
             }
         }
         out->handled = 1;

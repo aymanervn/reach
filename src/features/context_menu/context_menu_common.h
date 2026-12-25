@@ -51,6 +51,7 @@ reach_context_menu_hit_result
 reach_context_menu_hit_test_close_buttons(const reach_context_menu *menu, int32_t x, int32_t y);
 int32_t reach_context_menu_set_hovered(reach_context_menu *menu, size_t index);
 int32_t reach_context_menu_set_close_hovered(reach_context_menu *menu, size_t index);
+void reach_context_menu_sync_sampled_state(reach_context_menu *menu);
 
 typedef struct reach_context_menu_preview_card
 {

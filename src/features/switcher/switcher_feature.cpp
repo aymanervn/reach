@@ -87,16 +87,20 @@ static reach_switcher_window_context reach_switcher_service_context(reach_switch
     return ctx;
 }
 
+static void reach_switcher_sync_sampled_state(reach_switcher *switcher)
+{
+    if (switcher == nullptr || !switcher->layout_initialized)
+    {
+        return;
+    }
+    switcher->state.bounds =
+        reach_rect_motion_value_at(&switcher->layout.body, reach_motion_now_seconds());
+    switcher->state.bounds.x += switcher->layout.envelope.x;
+    switcher->state.bounds.y += switcher->layout.envelope.y;
+}
+
 const reach_switcher_state *reach_switcher_state_ptr(const reach_switcher *switcher)
 {
-    if (switcher != nullptr && switcher->layout_initialized)
-    {
-        auto *state = &const_cast<reach_switcher *>(switcher)->state;
-        state->bounds =
-            reach_rect_motion_value_at(&switcher->layout.body, reach_motion_now_seconds());
-        state->bounds.x += switcher->layout.envelope.x;
-        state->bounds.y += switcher->layout.envelope.y;
-    }
     return switcher != nullptr ? &switcher->state : nullptr;
 }
 
@@ -138,6 +142,7 @@ static void reach_switcher_capsule_tick(void *capsule, double delta_seconds,
         if (out != nullptr)
             out->redraw = out->request_update = 1;
     }
+    reach_switcher_sync_sampled_state(switcher);
 }
 
 static int32_t reach_switcher_capsule_is_open(const void *capsule)
@@ -831,7 +836,7 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
     switcher->border = border;
     switcher->layout_initialized = 1;
     int32_t result = reach_switcher_update_layout(switcher, &layout) | changed;
-    (void)reach_switcher_state_ptr(switcher);
+    reach_switcher_sync_sampled_state(switcher);
     return result;
 }
 
