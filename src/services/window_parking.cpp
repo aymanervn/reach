@@ -76,6 +76,7 @@ reach_result reach_window_parking_create(reach_window_tracking *windows, reach_a
                                          reach_desktop_host_port desktop,
                                          reach_window_parking **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -95,12 +96,14 @@ reach_result reach_window_parking_create(reach_window_tracking *windows, reach_a
 
 void reach_window_parking_destroy(reach_window_parking *service)
 {
+    REACH_ASSERT_UI_THREAD();
     delete service;
 }
 
 reach_result reach_window_parking_show_desktop(reach_window_parking *service,
                                                uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -119,6 +122,7 @@ reach_result reach_window_parking_show_desktop(reach_window_parking *service,
 reach_result reach_window_parking_toggle_desktop(reach_window_parking *service,
                                                  uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -146,6 +150,7 @@ reach_result reach_window_parking_toggle_desktop(reach_window_parking *service,
 reach_result reach_window_parking_park_window(reach_window_parking *service, uintptr_t window,
                                               uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || window == 0)
     {
         return REACH_OK;
@@ -159,6 +164,7 @@ reach_result reach_window_parking_replace_window(reach_window_parking *service,
                                                  uintptr_t parked_window, uintptr_t raised_window,
                                                  uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -174,6 +180,7 @@ reach_result reach_window_parking_replace_window(reach_window_parking *service,
 reach_result reach_window_parking_restack_active_workspace(reach_window_parking *service,
                                                            uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -193,6 +200,7 @@ reach_result reach_window_parking_switch_workspace(reach_window_parking *service
                                                    int32_t restore_focus_window,
                                                    uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -236,11 +244,13 @@ reach_result reach_window_parking_switch_workspace(reach_window_parking *service
 
 int32_t reach_window_parking_pending(const reach_window_parking *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->pending > 0;
 }
 
 void reach_window_parking_complete_one(reach_window_parking *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->pending > 0)
     {
         --service->pending;
@@ -249,6 +259,7 @@ void reach_window_parking_complete_one(reach_window_parking *service)
 
 void reach_window_parking_forget_pending(reach_window_parking *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr)
     {
         service->pending = 0;

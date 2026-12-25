@@ -18,6 +18,7 @@ static int32_t reach_theme_service_same_colors(const reach_theme *a, const reach
 
 reach_result reach_theme_service_create(reach_theme_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -33,12 +34,14 @@ reach_result reach_theme_service_create(reach_theme_service **out_service)
 
 void reach_theme_service_destroy(reach_theme_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     delete service;
 }
 
 reach_theme_change reach_theme_service_apply_config(reach_theme_service *service,
                                                     const reach_config_snapshot *config)
 {
+    REACH_ASSERT_UI_THREAD();
     REACH_ASSERT(service != nullptr && config != nullptr);
     const reach_accent_pair accent =
         reach_accent_preset_pair(reach_accent_preset_clamp(config->accent_preset));
@@ -66,12 +69,14 @@ reach_theme_change reach_theme_service_apply_config(reach_theme_service *service
 
 const reach_theme *reach_theme_service_theme(const reach_theme_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     REACH_ASSERT(service != nullptr);
     return &service->theme;
 }
 
 uint32_t reach_theme_service_revision(const reach_theme_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     REACH_ASSERT(service != nullptr);
     return service->revision;
 }

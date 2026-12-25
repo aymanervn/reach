@@ -30,6 +30,7 @@ reach_layout_participant_at(reach_layout *layout, reach_layout_participant parti
 reach_result reach_layout_register(reach_layout *layout, reach_surface_plane plane, int32_t layer,
                                    reach_layout_participant *out_participant)
 {
+    REACH_ASSERT_UI_THREAD();
     if (layout == nullptr || out_participant == nullptr || !reach_layout_plane_valid(plane))
     {
         return REACH_INVALID_ARGUMENT;
@@ -62,6 +63,7 @@ reach_result reach_layout_register_visibility(reach_layout *layout,
                                               reach_layout_participant participant,
                                               reach_layout_condition condition, int32_t visible)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_layout_participant_state *state = reach_layout_participant_at(layout, participant);
     if (state == nullptr || !reach_layout_condition_valid(condition))
     {
@@ -76,6 +78,7 @@ reach_result reach_layout_register_visibility(reach_layout *layout,
 void reach_layout_set_condition(reach_layout *layout, reach_layout_condition condition,
                                 int32_t active)
 {
+    REACH_ASSERT_UI_THREAD();
     if (layout == nullptr || !reach_layout_condition_valid(condition))
     {
         return;
@@ -95,6 +98,7 @@ void reach_layout_set_condition(reach_layout *layout, reach_layout_condition con
 void reach_layout_set_visible(reach_layout *layout, reach_layout_participant participant,
                               int32_t wants_visible)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_layout_participant_state *state = reach_layout_participant_at(layout, participant);
     if (state != nullptr)
     {
@@ -134,6 +138,7 @@ static reach_layout_entry reach_layout_resolve_participant(const reach_layout *l
 
 void reach_layout_resolve(const reach_layout *layout, reach_layout_plan *out_plan)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_plan == nullptr)
     {
         return;
@@ -164,6 +169,7 @@ void reach_layout_resolve(const reach_layout *layout, reach_layout_plan *out_pla
 
 int32_t reach_layout_plan_equal(const reach_layout_plan *left, const reach_layout_plan *right)
 {
+    REACH_ASSERT_UI_THREAD();
     if (left == nullptr || right == nullptr)
     {
         return left == right ? 1 : 0;

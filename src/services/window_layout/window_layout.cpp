@@ -444,6 +444,7 @@ reach_result reach_window_layout_create(reach_app_control *apps, reach_window_tr
                                         reach_application_resolver_port resolver,
                                         reach_window_layout **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (apps == nullptr || windows == nullptr || out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -473,17 +474,20 @@ reach_result reach_window_layout_create(reach_app_control *apps, reach_window_tr
 
 void reach_window_layout_destroy(reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     delete service;
 }
 
 uint32_t reach_window_layout_generation(const reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? service->generation : 0;
 }
 
 const reach_monitor_info *reach_window_layout_monitor(const reach_window_layout *service,
                                                       uint32_t id)
 {
+    REACH_ASSERT_UI_THREAD();
     for (size_t index = 0; service != nullptr && index < service->monitors.size(); ++index)
     {
         if (service->monitors[index].id == id)
@@ -497,6 +501,7 @@ const reach_monitor_info *reach_window_layout_monitor(const reach_window_layout 
 const reach_monitor_info *reach_window_layout_monitor_at(const reach_window_layout *service,
                                                          int32_t x, int32_t y)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_monitor_info *nearest = nullptr;
     int64_t nearest_distance = 0;
     for (size_t index = 0; service != nullptr && index < service->monitors.size(); ++index)
@@ -520,12 +525,14 @@ const reach_monitor_info *reach_window_layout_monitor_at(const reach_window_layo
 
 size_t reach_window_layout_monitor_count(const reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? service->monitors.size() : 0;
 }
 
 const reach_monitor_info *reach_window_layout_monitor_by_index(const reach_window_layout *service,
                                                                size_t index)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && index < service->monitors.size() ? &service->monitors[index]
                                                                   : nullptr;
 }
@@ -553,6 +560,7 @@ static int32_t reach_window_layout_same_monitors(const std::vector<reach_monitor
 
 void reach_window_layout_set_edge_color(reach_window_layout *service, reach_color color)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -578,6 +586,7 @@ void reach_window_layout_set_edge_color(reach_window_layout *service, reach_colo
 void reach_window_layout_set_monitors(reach_window_layout *service,
                                       const reach_monitor_info *monitors, size_t count)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || monitors == nullptr || count == 0 ||
         reach_window_layout_same_monitors(service->monitors, monitors, count))
     {
@@ -631,6 +640,7 @@ void reach_window_layout_set_monitors(reach_window_layout *service,
 
 int32_t reach_window_layout_placing(const reach_window_layout *service, reach_window_id window)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || window == 0)
     {
         return 0;
@@ -724,6 +734,7 @@ static void reach_window_layout_follow_workspace(reach_window_layout *service,
 
 void reach_window_layout_refresh(reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -775,6 +786,7 @@ void reach_window_layout_refresh(reach_window_layout *service)
 
 void reach_window_layout_note_foreground(reach_window_layout *service, reach_window_id window)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -809,6 +821,7 @@ void reach_window_layout_note_foreground(reach_window_layout *service, reach_win
 const reach_window_layout_group *reach_window_layout_group_by_id(const reach_window_layout *service,
                                                                  uint32_t id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return nullptr;
@@ -822,6 +835,7 @@ const reach_window_layout_group *reach_window_layout_group_of(const reach_window
                                                               reach_window_id window,
                                                               uint32_t *out_spot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return nullptr;
@@ -834,6 +848,7 @@ const reach_window_layout_group *reach_window_layout_group_of(const reach_window
 const reach_window_layout_group *
 reach_window_layout_current_group(const reach_window_layout *service, uint32_t monitor)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return nullptr;
@@ -846,6 +861,7 @@ reach_window_layout_current_group(const reach_window_layout *service, uint32_t m
 reach_result reach_window_layout_member_bounds(const reach_window_layout *service, uint32_t group,
                                                uint32_t spot, reach_rect_i32 *out_bounds)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_window_layout_group *found = reach_window_layout_group_by_id(service, group);
     const reach_monitor_info *monitor =
         found != nullptr ? reach_window_layout_monitor(service, found->monitor) : nullptr;
@@ -868,6 +884,7 @@ int32_t reach_window_layout_can_hold(const reach_window_layout *service,
 
 int32_t reach_window_layout_can_snap(const reach_window_layout *service, reach_window_id window)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_window_snapshot *snapshot =
         service != nullptr ? reach_window_tracking_window_by_id(service->windows, window) : nullptr;
     return snapshot != nullptr && !snapshot->behind_desktop &&
@@ -877,6 +894,7 @@ int32_t reach_window_layout_can_snap(const reach_window_layout *service, reach_w
 int32_t reach_window_layout_fits(const reach_window_layout *service, reach_window_id window,
                                  uint32_t monitor, const reach_snap_layout *layout, uint32_t spot)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_monitor_info *info = reach_window_layout_monitor(service, monitor);
     return info != nullptr && layout != nullptr &&
            reach_snap_layout_spot_fits(layout, info->work_area, spot,
@@ -1142,6 +1160,7 @@ int32_t reach_window_layout_snap_free(reach_window_layout *service, reach_window
 reach_result reach_window_layout_snap_side(reach_window_layout *service, reach_window_id window,
                                            reach_snap_side side)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_rect_f32 frame = {};
     if (service == nullptr || window == 0 ||
         reach_app_control_window_frame_bounds(service->apps, window, &frame) != REACH_OK)
@@ -1189,6 +1208,7 @@ reach_result reach_window_layout_snap_side(reach_window_layout *service, reach_w
 reach_snap_target reach_window_layout_side_target(const reach_monitor_info *monitor,
                                                   reach_snap_side side)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_snap_target target = {};
     target.monitor = monitor->id;
     int32_t rows = side == REACH_SNAP_SIDE_TOP || side == REACH_SNAP_SIDE_BOTTOM;
@@ -1203,6 +1223,7 @@ reach_snap_target reach_window_layout_side_target(const reach_monitor_info *moni
 void reach_window_layout_lift(reach_window_layout *service,
                               const reach_window_manipulation *manipulation)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || manipulation == nullptr || manipulation->window == 0)
     {
         return;
@@ -1232,6 +1253,7 @@ reach_result reach_window_layout_preview_drop(const reach_window_layout *service
                                               const reach_snap_target *target,
                                               reach_window_layout_preview *out_preview)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_window_layout_plan plan = {};
     if (service == nullptr || out_preview == nullptr ||
         !reach_window_layout_plan_drop(service, service->lifted.window, target, &plan))
@@ -1250,6 +1272,7 @@ reach_result reach_window_layout_preview_drop(const reach_window_layout *service
 
 reach_result reach_window_layout_drop(reach_window_layout *service, const reach_snap_target *target)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->lifted.window == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1262,6 +1285,7 @@ reach_result reach_window_layout_drop(reach_window_layout *service, const reach_
 
 void reach_window_layout_release(reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->lifted.window == 0)
     {
         return;
@@ -1275,6 +1299,7 @@ void reach_window_layout_release(reach_window_layout *service)
 
 void reach_window_layout_cancel(reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->lifted.window == 0)
     {
         return;
@@ -1301,6 +1326,7 @@ void reach_window_layout_cancel(reach_window_layout *service)
 
 void reach_window_layout_resized(reach_window_layout *service, reach_window_id window)
 {
+    REACH_ASSERT_UI_THREAD();
     uint32_t spot = 0;
     reach_rect_f32 frame = {};
     reach_window_layout_entry *entry =
@@ -1468,11 +1494,13 @@ static void reach_window_layout_request_fill(reach_window_layout *service, uint3
 
 const reach_window_layout_fill *reach_window_layout_fill_spot(const reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->fill_open ? &service->fill : nullptr;
 }
 
 void reach_window_layout_fill_next(reach_window_layout *service, uint32_t group)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr)
     {
         reach_window_layout_request_fill(service, group);
@@ -1481,6 +1509,7 @@ void reach_window_layout_fill_next(reach_window_layout *service, uint32_t group)
 
 void reach_window_layout_fill_end(reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -1502,6 +1531,7 @@ void reach_window_layout_fill_end(reach_window_layout *service)
 
 reach_result reach_window_layout_fill_pick(reach_window_layout *service, reach_window_id window)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->fill_open)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1646,6 +1676,7 @@ static void reach_window_layout_finish_place(reach_window_layout *service,
 int32_t reach_window_layout_complete(reach_window_layout *service,
                                      const reach_window_control_completion *completion)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || completion == nullptr)
     {
         return 0;
@@ -1695,6 +1726,7 @@ reach_result reach_window_layout_edge_state_get(const reach_window_layout *servi
                                                 reach_snap_edge edge,
                                                 reach_window_layout_edge_state *out_state)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_window_layout_group *found = reach_window_layout_group_by_id(service, group);
     const reach_monitor_info *monitor =
         found != nullptr ? reach_window_layout_monitor(service, found->monitor) : nullptr;
@@ -1725,6 +1757,7 @@ reach_result reach_window_layout_edge_state_get(const reach_window_layout *servi
 reach_result reach_window_layout_edge_begin(reach_window_layout *service, uint32_t group,
                                             reach_snap_edge edge)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_window_layout_edge_state state = {};
     reach_result result = reach_window_layout_edge_state_get(service, group, edge, &state);
     if (result != REACH_OK)
@@ -1754,6 +1787,7 @@ static uint32_t reach_window_layout_edge_members(const reach_window_layout *serv
 
 void reach_window_layout_edge_move(reach_window_layout *service, int32_t position)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->edge.active || service->edge.low > service->edge.high)
     {
         return;
@@ -1784,6 +1818,7 @@ void reach_window_layout_edge_move(reach_window_layout *service, int32_t positio
 
 void reach_window_layout_edge_end(reach_window_layout *service, int32_t cancelled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->edge.active)
     {
         return;
@@ -1806,6 +1841,7 @@ void reach_window_layout_edge_end(reach_window_layout *service, int32_t cancelle
 reach_result reach_window_layout_swap_sides(reach_window_layout *service, uint32_t group,
                                             reach_snap_edge edge)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_window_layout_entry *entry =
         service != nullptr ? reach_window_layout_find(service, group) : nullptr;
     uint32_t order[REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
@@ -1831,6 +1867,7 @@ reach_result reach_window_layout_swap_sides(reach_window_layout *service, uint32
 
 reach_result reach_window_layout_separate(reach_window_layout *service, uint32_t group)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_window_layout_entry *entry =
         service != nullptr ? reach_window_layout_find(service, group) : nullptr;
     if (entry == nullptr)

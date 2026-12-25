@@ -2,6 +2,7 @@
 
 static void reach_host_on_edge_reveal_event(void *user, reach_screen_hotspot_event event)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host_edge_reveal_runtime *runtime = static_cast<reach_host_edge_reveal_runtime *>(user);
     if (runtime == nullptr || !runtime->callback_bound)
     {

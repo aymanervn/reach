@@ -12,6 +12,7 @@ struct reach_clock
 
 reach_result reach_clock_create(reach_clock_port source, reach_clock **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -30,6 +31,7 @@ reach_result reach_clock_create(reach_clock_port source, reach_clock **out_servi
 
 void reach_clock_destroy(reach_clock *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->source.ops.destroy != nullptr)
     {
         service->source.ops.destroy(service->source.source);
@@ -53,6 +55,7 @@ static int32_t reach_clock_sample_differs(const reach_clock_snapshot *snapshot,
 
 int32_t reach_clock_minute_elapsed(reach_clock *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_clock_sample sample = {};
     if (!reach_clock_sample_now(service, &sample))
     {
@@ -63,6 +66,7 @@ int32_t reach_clock_minute_elapsed(reach_clock *service)
 
 uint32_t reach_clock_next_minute_delay_ms(reach_clock *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_clock_sample sample = {};
     if (!reach_clock_sample_now(service, &sample))
     {
@@ -79,6 +83,7 @@ uint32_t reach_clock_next_minute_delay_ms(reach_clock *service)
 
 int32_t reach_clock_tick(reach_clock *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_clock_sample sample = {};
     double sampled_seconds = reach_motion_now_seconds();
     if (!reach_clock_sample_now(service, &sample))
@@ -105,6 +110,7 @@ int32_t reach_clock_tick(reach_clock *service)
 
 void reach_clock_snapshot_take(const reach_clock *service, reach_clock_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;

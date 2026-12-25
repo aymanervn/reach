@@ -9,12 +9,14 @@ static const double REACH_MONITOR_TOPOLOGY_CONFIRM_DELAY_SECONDS = 0.15;
 
 void reach_monitor_refresh_retry_reset(reach_monitor_refresh_retry *retry)
 {
+    REACH_ASSERT_UI_THREAD();
     retry->failures = 0;
     retry->scheduled = 0;
 }
 
 int32_t reach_monitor_refresh_retry_defer(reach_monitor_refresh_retry *retry)
 {
+    REACH_ASSERT_UI_THREAD();
     ++retry->failures;
     if (retry->failures > 2)
     {
@@ -29,17 +31,20 @@ int32_t reach_monitor_refresh_retry_defer(reach_monitor_refresh_retry *retry)
 
 int32_t reach_monitor_refresh_retry_due(const reach_monitor_refresh_retry *retry)
 {
+    REACH_ASSERT_UI_THREAD();
     return retry->scheduled && reach_motion_now_seconds() >= retry->next_attempt_seconds;
 }
 
 uint32_t reach_monitor_refresh_retry_wait_ms(const reach_monitor_refresh_retry *retry)
 {
+    REACH_ASSERT_UI_THREAD();
     double remaining_ms = (retry->next_attempt_seconds - reach_motion_now_seconds()) * 1000.0;
     return remaining_ms > 1.0 ? (uint32_t)remaining_ms : 1u;
 }
 
 void reach_monitor_topology_cancel(reach_monitor_topology *topology)
 {
+    REACH_ASSERT_UI_THREAD();
     topology->hint_active = 0;
     topology->confirmation_scheduled = 0;
     topology->confirmation_attempted = 0;
@@ -47,6 +52,7 @@ void reach_monitor_topology_cancel(reach_monitor_topology *topology)
 
 void reach_monitor_topology_request(reach_monitor_topology *topology)
 {
+    REACH_ASSERT_UI_THREAD();
     topology->hint_active = 1;
     topology->confirmation_scheduled = 0;
     topology->confirmation_attempted = 0;
@@ -54,6 +60,7 @@ void reach_monitor_topology_request(reach_monitor_topology *topology)
 
 void reach_monitor_topology_confirm_later(reach_monitor_topology *topology)
 {
+    REACH_ASSERT_UI_THREAD();
     topology->confirmation_due_seconds =
         reach_motion_now_seconds() + REACH_MONITOR_TOPOLOGY_CONFIRM_DELAY_SECONDS;
     topology->confirmation_scheduled = 1;
@@ -62,12 +69,14 @@ void reach_monitor_topology_confirm_later(reach_monitor_topology *topology)
 
 int32_t reach_monitor_topology_confirmation_due(const reach_monitor_topology *topology)
 {
+    REACH_ASSERT_UI_THREAD();
     return topology->confirmation_scheduled &&
            reach_motion_now_seconds() >= topology->confirmation_due_seconds;
 }
 
 uint32_t reach_monitor_topology_confirmation_wait_ms(const reach_monitor_topology *topology)
 {
+    REACH_ASSERT_UI_THREAD();
     double remaining_ms =
         (topology->confirmation_due_seconds - reach_motion_now_seconds()) * 1000.0;
     return remaining_ms > 1.0 ? (uint32_t)remaining_ms : 1u;
@@ -84,6 +93,7 @@ static int32_t reach_monitor_topology_info_equal(const reach_monitor_info &left,
 
 reach_monitor_topology_result reach_monitor_topology_refresh(reach_monitor_port *port)
 {
+    REACH_ASSERT_UI_THREAD();
     if (port == nullptr || port->list == nullptr || port->ops.refresh == nullptr ||
         port->ops.count == nullptr || port->ops.get == nullptr)
     {

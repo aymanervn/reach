@@ -41,6 +41,7 @@ static void reach_power_service_main(reach_power_service *service)
 reach_result reach_power_service_create(reach_power_session_port port,
                                         reach_power_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -56,6 +57,7 @@ reach_result reach_power_service_create(reach_power_session_port port,
 
 void reach_power_service_stop(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->worker.joinable())
     {
         return;
@@ -72,6 +74,7 @@ void reach_power_service_stop(reach_power_service *service)
 
 void reach_power_service_destroy(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_power_service_stop(service);
     delete service;
 }
@@ -79,6 +82,7 @@ void reach_power_service_destroy(reach_power_service *service)
 reach_result reach_power_service_uptime(const reach_power_service *service,
                                         uint64_t *out_milliseconds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_milliseconds == nullptr ||
         service->port.ops.now_milliseconds == nullptr)
     {
@@ -114,30 +118,35 @@ static reach_result reach_power_service_request(reach_power_service *service,
 
 reach_result reach_power_service_request_lock(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_power_service_request(service, service->port.ops.lock)
                               : REACH_ERROR;
 }
 
 reach_result reach_power_service_request_sleep(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_power_service_request(service, service->port.ops.sleep)
                               : REACH_ERROR;
 }
 
 reach_result reach_power_service_request_restart(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_power_service_request(service, service->port.ops.restart)
                               : REACH_ERROR;
 }
 
 reach_result reach_power_service_request_shutdown(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_power_service_request(service, service->port.ops.shutdown)
                               : REACH_ERROR;
 }
 
 reach_result reach_power_service_request_sign_out(reach_power_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_power_service_request(service, service->port.ops.sign_out)
                               : REACH_ERROR;
 }

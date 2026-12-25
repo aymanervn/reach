@@ -11,6 +11,7 @@ struct reach_input_language_service
 reach_result reach_input_language_service_create(reach_input_language_port source,
                                                  reach_input_language_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -29,6 +30,7 @@ reach_result reach_input_language_service_create(reach_input_language_port sourc
 
 void reach_input_language_service_destroy(reach_input_language_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->source.ops.destroy != nullptr)
     {
         service->source.ops.destroy(service->source.language);
@@ -41,6 +43,7 @@ reach_input_language_service_start_watching(reach_input_language_service *servic
                                             reach_input_language_changed_callback callback,
                                             void *user)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->source.ops.start_watching == nullptr)
     {
         return REACH_ERROR;
@@ -50,6 +53,7 @@ reach_input_language_service_start_watching(reach_input_language_service *servic
 
 void reach_input_language_service_stop_watching(reach_input_language_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->source.ops.stop_watching != nullptr)
     {
         service->source.ops.stop_watching(service->source.language);
@@ -59,6 +63,7 @@ void reach_input_language_service_stop_watching(reach_input_language_service *se
 int32_t reach_input_language_service_refresh(reach_input_language_service *service,
                                              reach_window_id foreground_window)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->source.ops.get_state == nullptr)
     {
         return 0;
@@ -89,6 +94,7 @@ int32_t reach_input_language_service_refresh(reach_input_language_service *servi
 reach_result reach_input_language_service_cycle_next(reach_input_language_service *service,
                                                      reach_window_id foreground_window)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->source.ops.cycle_next == nullptr)
     {
         return REACH_OK;
@@ -100,6 +106,7 @@ reach_result reach_input_language_service_cycle_next(reach_input_language_servic
 void reach_input_language_service_snapshot_take(const reach_input_language_service *service,
                                                 reach_input_language_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;

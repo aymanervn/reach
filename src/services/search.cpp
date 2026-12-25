@@ -240,6 +240,7 @@ reach_result reach_search_service_create(reach_search_provider_port provider,
                                          void (*notify_any_thread)(void *user), void *notify_user,
                                          reach_search_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -258,6 +259,7 @@ reach_result reach_search_service_create(reach_search_provider_port provider,
 
 void reach_search_service_destroy(reach_search_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -279,6 +281,7 @@ static void reach_search_service_join_lane(reach_search_lane *lane)
 
 void reach_search_service_stop(reach_search_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -324,6 +327,7 @@ static reach_result reach_search_service_start_lane(reach_search_service *servic
 
 reach_result reach_search_service_refresh_names(reach_search_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -351,6 +355,7 @@ reach_result reach_search_service_refresh_names(reach_search_service *service)
 reach_result reach_search_service_submit(reach_search_service *service, const uint16_t *query,
                                          reach_search_category category, uint32_t generation)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || query == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -388,6 +393,7 @@ reach_result reach_search_service_submit(reach_search_service *service, const ui
 
 void reach_search_service_cancel(reach_search_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -404,6 +410,7 @@ void reach_search_service_cancel(reach_search_service *service)
 size_t reach_search_service_match_names(reach_search_service *service, const uint16_t *query,
                                         reach_search_candidate *out_results, size_t capacity)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || query == nullptr || query[0] == 0 || out_results == nullptr)
     {
         return 0;
@@ -450,6 +457,7 @@ static int32_t reach_search_service_take(reach_search_service *service, reach_se
 int32_t reach_search_service_take_names(reach_search_service *service, uint32_t *out_generation,
                                         reach_search_candidate *out_results, size_t *out_count)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_search_service_take(service, &service->names, out_generation,
                                                           out_results, out_count, nullptr)
                               : 0;
@@ -459,6 +467,7 @@ int32_t reach_search_service_take_files(reach_search_service *service, uint32_t 
                                         reach_search_candidate *out_results, size_t *out_count,
                                         int32_t *out_error)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? reach_search_service_take(service, &service->files, out_generation,
                                                           out_results, out_count, out_error)
                               : 0;

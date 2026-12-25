@@ -15,6 +15,7 @@ static const uint64_t REACH_IDLE_WATCH_WAIT_FOREVER = UINT64_MAX;
 
 void reach_idle_watch_state_init(reach_idle_watch_state *state, uint64_t now_milliseconds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (state == nullptr)
     {
         return;
@@ -237,6 +238,7 @@ static void reach_idle_watch_worker_main(reach_idle_watch *service)
 reach_result reach_idle_watch_create(reach_power_session_port power_session,
                                      reach_idle_watch **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -274,6 +276,7 @@ reach_result reach_idle_watch_create(reach_power_session_port power_session,
 
 void reach_idle_watch_set_config(reach_idle_watch *service, const reach_idle_watch_config *config)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || config == nullptr || !service->worker.joinable())
     {
         return;
@@ -293,6 +296,7 @@ void reach_idle_watch_set_config(reach_idle_watch *service, const reach_idle_wat
 
 void reach_idle_watch_stop(reach_idle_watch *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->worker.joinable())
     {
         return;
@@ -311,6 +315,7 @@ void reach_idle_watch_stop(reach_idle_watch *service)
 
 void reach_idle_watch_destroy(reach_idle_watch *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;

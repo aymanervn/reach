@@ -883,6 +883,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
 void reach_host_on_registered_surface_event(void *user, const reach_ui_event *event)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host_surface_event_binding *binding =
         static_cast<reach_host_surface_event_binding *>(user);
     if (binding != nullptr && binding->host != nullptr && binding->runtime != nullptr &&

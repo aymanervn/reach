@@ -75,6 +75,7 @@ reach_result reach_recycle_bin_create(reach_recycle_bin_port port,
                                       void (*notify_on_worker)(void *user), void *notify_user,
                                       reach_recycle_bin **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -103,6 +104,7 @@ static void reach_recycle_bin_stop_watch(reach_recycle_bin *service)
 
 void reach_recycle_bin_stop(reach_recycle_bin *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -124,6 +126,7 @@ void reach_recycle_bin_stop(reach_recycle_bin *service)
 
 void reach_recycle_bin_destroy(reach_recycle_bin *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -138,6 +141,7 @@ void reach_recycle_bin_destroy(reach_recycle_bin *service)
 
 void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->active == (active ? 1 : 0))
     {
         return;
@@ -170,6 +174,7 @@ void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
 void reach_recycle_bin_snapshot_take(reach_recycle_bin *service,
                                      reach_recycle_bin_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
@@ -184,6 +189,7 @@ void reach_recycle_bin_snapshot_take(reach_recycle_bin *service,
 
 reach_result reach_recycle_bin_request_empty(reach_recycle_bin *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->port.ops.request_empty != nullptr
                ? service->port.ops.request_empty(service->port.source)
                : REACH_NOT_IMPLEMENTED;

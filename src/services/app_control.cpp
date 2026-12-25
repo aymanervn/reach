@@ -436,6 +436,7 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
                                       void (*notify_any_thread)(void *user), void *notify_user,
                                       reach_app_control **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -463,6 +464,7 @@ reach_result reach_app_control_create(reach_app_launcher_port launcher,
 
 void reach_app_control_stop(reach_app_control *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -512,6 +514,7 @@ void reach_app_control_stop(reach_app_control *service)
 
 void reach_app_control_destroy(reach_app_control *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -587,6 +590,7 @@ reach_result reach_app_control_schedule_launch(reach_app_control *service,
                                                const reach_app_launch_request *request,
                                                uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_request_id != nullptr)
     {
         *out_request_id = 0;
@@ -610,6 +614,7 @@ reach_result reach_app_control_schedule_launch(reach_app_control *service,
 int32_t reach_app_control_take_launch_completion(reach_app_control *service,
                                                  reach_app_launch_completion *out_completion)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_completion != nullptr)
     {
         *out_completion = {};
@@ -635,6 +640,7 @@ reach_result
 reach_app_control_schedule_terminal_launch(reach_app_control *service,
                                            const reach_terminal_launch_request *request)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->launch == nullptr || request == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -652,12 +658,14 @@ reach_app_control_schedule_terminal_launch(reach_app_control *service,
 
 int32_t reach_app_control_reveal_available(const reach_app_control *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->launch != nullptr &&
            service->launch->file_browser.ops.reveal_path != nullptr;
 }
 
 reach_result reach_app_control_schedule_reveal(reach_app_control *service, const uint16_t *path)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->launch == nullptr || path == nullptr || path[0] == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -677,6 +685,7 @@ reach_result reach_app_control_schedule_open_location(reach_app_control *service
                                                       reach_app_control_location_kind kind,
                                                       const uint16_t *path)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->launch == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -755,6 +764,7 @@ reach_result reach_app_control_schedule_window(reach_app_control *service,
                                                reach_window_control_action action,
                                                uintptr_t window_id, uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     return reach_app_control_schedule_windows(service, action, &window_id, 1, out_request_id);
 }
 
@@ -883,6 +893,7 @@ reach_result reach_app_control_schedule_windows(reach_app_control *service,
                                                 const uintptr_t *window_ids, size_t window_count,
                                                 uint64_t *out_request_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_request_id != nullptr)
     {
         *out_request_id = 0;
@@ -912,6 +923,7 @@ reach_result reach_app_control_schedule_windows(reach_app_control *service,
 reach_result reach_app_control_window_bounds(const reach_app_control *service, uintptr_t window_id,
                                              reach_rect_f32 *out_bounds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_bounds == nullptr || window_id == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -927,6 +939,7 @@ reach_result reach_app_control_window_bounds(const reach_app_control *service, u
 reach_result reach_app_control_window_frame_bounds(const reach_app_control *service,
                                                    uintptr_t window_id, reach_rect_f32 *out_bounds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_bounds == nullptr || window_id == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -942,6 +955,7 @@ reach_result reach_app_control_window_frame_bounds(const reach_app_control *serv
 reach_result reach_app_control_set_window_hidden(reach_app_control *service, uintptr_t window_id,
                                                  int32_t hidden)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || window_id == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -957,6 +971,7 @@ reach_result reach_app_control_set_window_hidden(reach_app_control *service, uin
 reach_result reach_app_control_hold_presses(reach_app_control *service, const reach_rect_i32 *areas,
                                             size_t count)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || (areas == nullptr && count > 0))
     {
         return REACH_INVALID_ARGUMENT;
@@ -972,6 +987,7 @@ reach_result reach_app_control_stream_windows(reach_app_control *service,
                                               const reach_window_placement *placements,
                                               size_t count)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || placements == nullptr || count == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -987,6 +1003,7 @@ reach_result reach_app_control_stream_windows(reach_app_control *service,
 int32_t reach_app_control_take_window_completion(reach_app_control *service,
                                                  reach_window_control_completion *out_completion)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_completion != nullptr)
     {
         *out_completion = {};

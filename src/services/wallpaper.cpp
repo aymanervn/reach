@@ -10,6 +10,7 @@ int32_t reach_wallpaper_seed_or_apply(reach_wallpaper_service_port *wallpaper_se
                                       uint16_t *cached_wallpaper_path,
                                       size_t cached_wallpaper_path_count)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper_path == nullptr || wallpaper_path_count == 0 || wallpaper_service == nullptr ||
         wallpaper_service->service == nullptr || cached_wallpaper_path == nullptr ||
         cached_wallpaper_path_count == 0)
@@ -117,6 +118,7 @@ reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
                                     reach_wallpaper_surface_port surface,
                                     reach_wallpaper **out_wallpaper)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_wallpaper == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -135,12 +137,14 @@ reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
 
 void reach_wallpaper_destroy(reach_wallpaper *wallpaper)
 {
+    REACH_ASSERT_UI_THREAD();
 
     delete wallpaper;
 }
 
 int32_t reach_wallpaper_apply_snapshot(reach_wallpaper *wallpaper, reach_config_snapshot *snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper == nullptr || snapshot == nullptr)
     {
         return 0;
@@ -159,6 +163,7 @@ int32_t reach_wallpaper_apply_snapshot(reach_wallpaper *wallpaper, reach_config_
 void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snapshot *snapshot,
                             int32_t force)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper == nullptr || snapshot == nullptr)
     {
         return;
@@ -216,6 +221,7 @@ void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snaps
 
 reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f32 bounds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -229,6 +235,7 @@ reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f
 
 void reach_wallpaper_recover_device(reach_wallpaper *wallpaper)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper != nullptr && wallpaper->surface.ops.recover_device != nullptr)
     {
         wallpaper->surface.ops.recover_device(wallpaper->surface.surface);

@@ -138,6 +138,7 @@ static void reach_host_handle_global_mouse_down(reach_host *host, reach_point_i3
 
 static void reach_host_on_popup_mouse_down(void *user, int32_t x, int32_t y)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host *host = static_cast<reach_host *>(user);
     if (host == nullptr)
     {

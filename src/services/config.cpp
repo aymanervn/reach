@@ -541,6 +541,7 @@ reach_result reach_config_service_create(reach_config_store_port store,
                                          reach_config_service_notify_any_thread notify_any_thread,
                                          void *notify_user, reach_config_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr || store.store == nullptr || store.ops.load == nullptr ||
         store.ops.save == nullptr ||
         (store.ops.begin_transaction == nullptr) != (store.ops.end_transaction == nullptr))
@@ -584,6 +585,7 @@ reach_result reach_config_service_create(reach_config_store_port store,
 
 void reach_config_service_destroy(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -594,6 +596,7 @@ void reach_config_service_destroy(reach_config_service *service)
 
 void reach_config_service_stop(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->thread_started)
     {
         return;
@@ -613,6 +616,7 @@ void reach_config_service_stop(reach_config_service *service)
 
 reach_result reach_config_service_flush(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -625,6 +629,7 @@ reach_result reach_config_service_flush(reach_config_service *service)
 reach_result reach_config_service_snapshot(const reach_config_service *service,
                                            reach_config_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -638,6 +643,7 @@ reach_result reach_config_service_snapshot(const reach_config_service *service,
 int32_t reach_config_service_take_snapshot_update(reach_config_service *service,
                                                   reach_config_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;
@@ -669,6 +675,7 @@ reach_result reach_config_service_reload(reach_config_service *service)
 
 reach_result reach_config_service_ensure_defaults(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_ENSURE_DEFAULTS;
     return reach_config_service_commit(service, &operation);
@@ -677,6 +684,7 @@ reach_result reach_config_service_ensure_defaults(reach_config_service *service)
 reach_result reach_config_service_set_version(reach_config_service *service,
                                               const uint16_t *version)
 {
+    REACH_ASSERT_UI_THREAD();
     if (version == nullptr || version[0] == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -689,6 +697,7 @@ reach_result reach_config_service_set_version(reach_config_service *service,
 
 reach_result reach_config_service_pin_path(reach_config_service *service, const uint16_t *path)
 {
+    REACH_ASSERT_UI_THREAD();
     if (path == nullptr || path[0] == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -702,6 +711,7 @@ reach_result reach_config_service_pin_path(reach_config_service *service, const 
 reach_result reach_config_service_pin_app_at(reach_config_service *service,
                                              const reach_pinned_app_model *app, size_t insert_index)
 {
+    REACH_ASSERT_UI_THREAD();
     if (app == nullptr || app->application.launch.path[0] == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -715,6 +725,7 @@ reach_result reach_config_service_pin_app_at(reach_config_service *service,
 
 reach_result reach_config_service_unpin_id(reach_config_service *service, uint32_t pin_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (pin_id == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -728,6 +739,7 @@ reach_result reach_config_service_unpin_id(reach_config_service *service, uint32
 reach_result reach_config_service_move_pin(reach_config_service *service, uint32_t pin_id,
                                            size_t target_index)
 {
+    REACH_ASSERT_UI_THREAD();
     if (pin_id == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -742,6 +754,7 @@ reach_result reach_config_service_move_pin(reach_config_service *service, uint32
 reach_result reach_config_service_set_power(reach_config_service *service,
                                             const reach_config_power_settings *settings)
 {
+    REACH_ASSERT_UI_THREAD();
     if (settings == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -755,6 +768,7 @@ reach_result reach_config_service_set_power(reach_config_service *service,
 reach_result reach_config_service_set_display(reach_config_service *service,
                                               const reach_config_display_settings *settings)
 {
+    REACH_ASSERT_UI_THREAD();
     if (settings == nullptr || settings->accent_preset < 0 ||
         settings->accent_preset >= REACH_ACCENT_PRESET_COUNT ||
         settings->windows_system_theme < REACH_CONFIG_THEME_FOLLOW_REACH ||
@@ -772,6 +786,7 @@ reach_result reach_config_service_set_display(reach_config_service *service,
 
 reach_result reach_config_service_toggle_glass(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_TOGGLE_GLASS;
     return reach_config_service_commit(service, &operation);
@@ -780,6 +795,7 @@ reach_result reach_config_service_toggle_glass(reach_config_service *service)
 reach_result reach_config_service_set_glass_intensity(reach_config_service *service,
                                                       int32_t intensity)
 {
+    REACH_ASSERT_UI_THREAD();
     if (intensity < 0 || intensity > REACH_GLASS_INTENSITY_MAX)
         return REACH_INVALID_ARGUMENT;
 
@@ -791,6 +807,7 @@ reach_result reach_config_service_set_glass_intensity(reach_config_service *serv
 
 reach_result reach_config_service_set_night_light(reach_config_service *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT;
     operation.night_light = enabled ? 1 : 0;
@@ -800,6 +817,7 @@ reach_result reach_config_service_set_night_light(reach_config_service *service,
 reach_result reach_config_service_set_top_bar(reach_config_service *service,
                                               const reach_config_top_bar_settings *settings)
 {
+    REACH_ASSERT_UI_THREAD();
     if (settings == nullptr || settings->style < REACH_CONFIG_TOP_BAR_STYLE_SPLIT ||
         settings->style > REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT ||
         settings->mode < REACH_CONFIG_TOP_BAR_MODE_DYNAMIC ||
@@ -816,6 +834,7 @@ reach_result reach_config_service_set_top_bar(reach_config_service *service,
 
 reach_result reach_config_service_reset_widget_positions(reach_config_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS;
     return reach_config_service_commit(service, &operation);
@@ -824,6 +843,7 @@ reach_result reach_config_service_reset_widget_positions(reach_config_service *s
 reach_result reach_config_service_set_widget_placement(reach_config_service *service, size_t index,
                                                        reach_config_widget_placement placement)
 {
+    REACH_ASSERT_UI_THREAD();
     const auto *definition = reach_widget_definition_at(index);
     if (definition == nullptr ||
         !reach_widget_accepts_dimensions(definition, placement.width, placement.height))
@@ -840,6 +860,7 @@ reach_result reach_config_service_set_widget_placement(reach_config_service *ser
 reach_result reach_config_service_set_desktop_widget(reach_config_service *service, size_t index,
                                                      int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (index >= REACH_MAX_DESKTOP_WIDGETS)
     {
         return REACH_INVALID_ARGUMENT;
@@ -854,6 +875,7 @@ reach_result reach_config_service_set_desktop_widget(reach_config_service *servi
 reach_result reach_config_service_set_widget_glass(reach_config_service *service, size_t index,
                                                    int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (index >= REACH_MAX_DESKTOP_WIDGETS)
     {
         return REACH_INVALID_ARGUMENT;
@@ -868,6 +890,7 @@ reach_result reach_config_service_set_widget_glass(reach_config_service *service
 reach_result reach_config_service_set_widgets_free_size(reach_config_service *service,
                                                         int32_t free_size)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE;
     operation.widgets_free_size = free_size != 0;
@@ -876,6 +899,7 @@ reach_result reach_config_service_set_widgets_free_size(reach_config_service *se
 
 reach_result reach_config_service_set_dock_size(reach_config_service *service, int32_t size)
 {
+    REACH_ASSERT_UI_THREAD();
     if (size < REACH_CONFIG_DOCK_SIZE_MIN || size > REACH_CONFIG_DOCK_SIZE_MAX)
     {
         return REACH_INVALID_ARGUMENT;
@@ -889,6 +913,7 @@ reach_result reach_config_service_set_dock_size(reach_config_service *service, i
 reach_result reach_config_service_set_dock_auto_hide(reach_config_service *service,
                                                      int32_t auto_hide)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DOCK_AUTO_HIDE;
     operation.dock_auto_hide = auto_hide ? 1 : 0;
@@ -897,6 +922,7 @@ reach_result reach_config_service_set_dock_auto_hide(reach_config_service *servi
 
 reach_result reach_config_service_set_dock_recycle_bin(reach_config_service *service, int32_t shown)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN;
     operation.dock_recycle_bin = shown ? 1 : 0;
@@ -908,6 +934,7 @@ reach_result reach_config_service_set_wallpapers(reach_config_service *service,
                                                  const uint16_t monitor_wallpaper_paths[][260],
                                                  size_t monitor_count)
 {
+    REACH_ASSERT_UI_THREAD();
     if (wallpaper_path == nullptr || monitor_wallpaper_paths == nullptr ||
         monitor_count > REACH_MAX_WALLPAPER_MONITORS)
     {
@@ -928,6 +955,7 @@ reach_result reach_config_service_set_wallpapers(reach_config_service *service,
 reach_result reach_config_service_set_monitor_wallpaper(reach_config_service *service,
                                                         size_t monitor_index, const uint16_t *path)
 {
+    REACH_ASSERT_UI_THREAD();
     if (path == nullptr || monitor_index >= REACH_MAX_WALLPAPER_MONITORS)
     {
         return REACH_INVALID_ARGUMENT;

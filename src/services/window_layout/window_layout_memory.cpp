@@ -306,6 +306,7 @@ void reach_window_layout_finish_arrival(reach_window_layout *service, reach_wind
 void reach_window_layout_apply_config(reach_window_layout *service,
                                       const reach_config_snapshot *snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || snapshot == nullptr)
     {
         return;
@@ -361,6 +362,7 @@ static void reach_window_layout_describe(const reach_window_layout *service,
 
 reach_result reach_window_layout_save(reach_window_layout *service, uint32_t group)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->config == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -390,17 +392,20 @@ reach_result reach_window_layout_save(reach_window_layout *service, uint32_t gro
 
 size_t reach_window_layout_saved_count(const reach_window_layout *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr ? service->saved.size() : 0;
 }
 
 const reach_saved_layout *reach_window_layout_saved_at(const reach_window_layout *service,
                                                        size_t index)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && index < service->saved.size() ? &service->saved[index] : nullptr;
 }
 
 reach_result reach_window_layout_remove_saved(reach_window_layout *service, uint32_t id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->config == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -455,6 +460,7 @@ static reach_window_id reach_window_layout_pick_window(const reach_window_layout
 
 reach_result reach_window_layout_open_saved(reach_window_layout *service, uint32_t id)
 {
+    REACH_ASSERT_UI_THREAD();
     const reach_saved_layout *found = nullptr;
     for (size_t index = 0; service != nullptr && index < service->saved.size(); ++index)
     {

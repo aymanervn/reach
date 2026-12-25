@@ -506,6 +506,7 @@ reach_result reach_now_playing_service_create(reach_media_controls_port media_co
                                               void *notify_user,
                                               reach_now_playing_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -524,6 +525,7 @@ reach_result reach_now_playing_service_create(reach_media_controls_port media_co
 
 reach_result reach_now_playing_service_start(reach_now_playing_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -592,6 +594,7 @@ reach_result reach_now_playing_service_start(reach_now_playing_service *service)
 
 void reach_now_playing_service_stop(reach_now_playing_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -637,6 +640,7 @@ void reach_now_playing_service_stop(reach_now_playing_service *service)
 
 void reach_now_playing_service_destroy(reach_now_playing_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -653,6 +657,7 @@ void reach_now_playing_service_destroy(reach_now_playing_service *service)
 void reach_now_playing_service_snapshot(const reach_now_playing_service *service,
                                         reach_now_playing_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
@@ -668,6 +673,7 @@ void reach_now_playing_service_snapshot(const reach_now_playing_service *service
 int32_t reach_now_playing_service_try_action(reach_now_playing_service *service,
                                              reach_now_playing_action action)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -706,6 +712,7 @@ int32_t reach_now_playing_service_try_action(reach_now_playing_service *service,
 int32_t reach_now_playing_service_take_retired_cover(reach_now_playing_service *service,
                                                      uint64_t *out_cover_image_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_cover_image_id == nullptr)
     {
         return 0;
@@ -723,5 +730,6 @@ int32_t reach_now_playing_service_take_retired_cover(reach_now_playing_service *
 void reach_now_playing_service_release_cover(reach_now_playing_service *service,
                                              uint64_t cover_image_id)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_now_playing_release_port_cover(service, cover_image_id);
 }

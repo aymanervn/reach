@@ -152,6 +152,7 @@ reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
                                                  void *notify_user,
                                                  reach_installed_apps_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -181,6 +182,7 @@ reach_result reach_installed_apps_service_create(reach_installed_apps_port port,
 
 void reach_installed_apps_service_destroy(reach_installed_apps_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -228,22 +230,26 @@ static void reach_installed_apps_service_submit(reach_installed_apps_service *se
 
 void reach_installed_apps_service_refresh(reach_installed_apps_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_installed_apps_service_submit(service, REACH_INSTALLED_APPS_COMMAND_REFRESH, 0);
 }
 
 void reach_installed_apps_service_open(reach_installed_apps_service *service, size_t index)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_installed_apps_service_submit(service, REACH_INSTALLED_APPS_COMMAND_OPEN, index);
 }
 
 void reach_installed_apps_service_uninstall(reach_installed_apps_service *service, size_t index)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_installed_apps_service_submit(service, REACH_INSTALLED_APPS_COMMAND_UNINSTALL, index);
 }
 
 int32_t reach_installed_apps_service_take(reach_installed_apps_service *service,
                                           reach_installed_apps_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;

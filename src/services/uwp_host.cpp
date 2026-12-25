@@ -44,6 +44,7 @@ static int32_t reach_uwp_host_service_should_restart_on_worker(void *user)
 reach_result reach_uwp_host_service_create(reach_uwp_host_port port,
                                            reach_uwp_host_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -61,6 +62,7 @@ reach_result reach_uwp_host_service_create(reach_uwp_host_port port,
 
 reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -81,6 +83,7 @@ reach_result reach_uwp_host_service_start(reach_uwp_host_service *service)
 
 void reach_uwp_host_service_stop(reach_uwp_host_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->port.ops.stop != nullptr)
     {
         service->port.ops.stop(service->port.host);
@@ -89,6 +92,7 @@ void reach_uwp_host_service_stop(reach_uwp_host_service *service)
 
 void reach_uwp_host_service_destroy(reach_uwp_host_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_uwp_host_service_stop(service);
     delete service;
 }

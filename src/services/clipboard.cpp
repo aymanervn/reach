@@ -102,6 +102,7 @@ static void reach_clipboard_service_save_ready(void *user, reach_clipboard_save_
 reach_result reach_clipboard_service_create(reach_clipboard_port port, void (*changed)(void *user),
                                             void *user, reach_clipboard_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -132,6 +133,7 @@ reach_result reach_clipboard_service_create(reach_clipboard_port port, void (*ch
 
 void reach_clipboard_service_destroy(reach_clipboard_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -144,6 +146,7 @@ void reach_clipboard_service_destroy(reach_clipboard_service *service)
 
 reach_result reach_clipboard_service_start(reach_clipboard_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -168,6 +171,7 @@ reach_result reach_clipboard_service_start(reach_clipboard_service *service)
 
 void reach_clipboard_service_stop(reach_clipboard_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -195,6 +199,7 @@ void reach_clipboard_service_stop(reach_clipboard_service *service)
 
 int32_t reach_clipboard_service_take_changed(reach_clipboard_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -207,6 +212,7 @@ int32_t reach_clipboard_service_take_changed(reach_clipboard_service *service)
 reach_result reach_clipboard_service_capture_current(reach_clipboard_service *service,
                                                      reach_clipboard_item *out_item)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->port.ops.capture_current != nullptr
                ? service->port.ops.capture_current(service->port.provider, out_item)
                : REACH_ERROR;
@@ -214,6 +220,7 @@ reach_result reach_clipboard_service_capture_current(reach_clipboard_service *se
 
 reach_result reach_clipboard_service_restore(reach_clipboard_service *service, uint64_t item_id)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->port.ops.restore != nullptr
                ? service->port.ops.restore(service->port.provider, item_id)
                : REACH_ERROR;
@@ -221,6 +228,7 @@ reach_result reach_clipboard_service_restore(reach_clipboard_service *service, u
 
 void reach_clipboard_service_release(reach_clipboard_service *service, uint64_t item_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->port.ops.release != nullptr)
     {
         service->port.ops.release(service->port.provider, item_id);
@@ -229,6 +237,7 @@ void reach_clipboard_service_release(reach_clipboard_service *service, uint64_t 
 
 reach_result reach_clipboard_service_save(reach_clipboard_service *service, uint64_t item_id)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->port.ops.save_item != nullptr
                ? service->port.ops.save_item(service->port.provider, item_id,
                                              reach_clipboard_service_save_ready, service)
@@ -238,6 +247,7 @@ reach_result reach_clipboard_service_save(reach_clipboard_service *service, uint
 reach_result reach_clipboard_service_set_image(reach_clipboard_service *service,
                                                const reach_image_view *image)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && service->port.ops.set_image != nullptr
                ? service->port.ops.set_image(service->port.provider, image)
                : REACH_ERROR;

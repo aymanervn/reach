@@ -46,6 +46,7 @@ reach_result reach_profile_service_create(reach_user_account_port account,
                                           void (*notify_any_thread)(void *user), void *notify_user,
                                           reach_profile_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -74,6 +75,7 @@ reach_result reach_profile_service_create(reach_user_account_port account,
 
 void reach_profile_service_stop(reach_profile_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->thread.joinable())
     {
         service->thread.join();
@@ -82,6 +84,7 @@ void reach_profile_service_stop(reach_profile_service *service)
 
 void reach_profile_service_destroy(reach_profile_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -97,6 +100,7 @@ void reach_profile_service_destroy(reach_profile_service *service)
 int32_t reach_profile_service_take(reach_profile_service *service,
                                    reach_profile_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;

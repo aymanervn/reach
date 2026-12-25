@@ -73,6 +73,7 @@ reach_result reach_night_light_service_create(reach_display_tint_port port,
                                               void *notify_user,
                                               reach_night_light_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -105,6 +106,7 @@ reach_result reach_night_light_service_create(reach_display_tint_port port,
 
 void reach_night_light_service_stop(reach_night_light_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->thread.joinable())
     {
         return;
@@ -119,12 +121,14 @@ void reach_night_light_service_stop(reach_night_light_service *service)
 
 void reach_night_light_service_destroy(reach_night_light_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_night_light_service_stop(service);
     delete service;
 }
 
 void reach_night_light_service_set_temperature(reach_night_light_service *service, int32_t kelvin)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -144,6 +148,7 @@ void reach_night_light_service_set_temperature(reach_night_light_service *servic
 
 void reach_night_light_service_reapply(reach_night_light_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -157,6 +162,7 @@ void reach_night_light_service_reapply(reach_night_light_service *service)
 
 int32_t reach_night_light_service_take(reach_night_light_service *service, int32_t *out_available)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_available == nullptr)
     {
         return 0;

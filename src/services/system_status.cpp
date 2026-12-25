@@ -401,6 +401,7 @@ reach_result reach_system_status_create(reach_audio_volume_port audio_volume,
                                         void (*notify_any_thread)(void *user), void *notify_user,
                                         reach_system_status **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -447,6 +448,7 @@ static void reach_system_status_stop_worker(reach_system_status_worker *worker)
 
 void reach_system_status_stop(reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -463,6 +465,7 @@ void reach_system_status_stop(reach_system_status *service)
 
 void reach_system_status_destroy(reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -494,6 +497,7 @@ static reach_result reach_system_status_start_worker(reach_system_status *servic
 
 void reach_system_status_refresh_audio(reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr ||
         reach_system_status_start_worker(service, &service->audio,
                                          reach_system_status_audio_thread_main) != REACH_OK)
@@ -512,6 +516,7 @@ void reach_system_status_refresh_audio(reach_system_status *service)
 
 void reach_system_status_refresh_system(reach_system_status *service, uint32_t change_flags)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -542,6 +547,7 @@ void reach_system_status_refresh_system(reach_system_status *service, uint32_t c
 int32_t reach_system_status_take_audio(reach_system_status *service,
                                        reach_system_status_audio_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;
@@ -564,6 +570,7 @@ int32_t reach_system_status_take_audio(reach_system_status *service,
 int32_t reach_system_status_take_system(reach_system_status *service,
                                         reach_system_status_system_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;
@@ -598,6 +605,7 @@ int32_t reach_system_status_take_system(reach_system_status *service,
 void reach_system_status_read_audio(const reach_system_status *service,
                                     reach_system_status_audio_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
@@ -616,6 +624,7 @@ void reach_system_status_read_audio(const reach_system_status *service,
 void reach_system_status_read_system(const reach_system_status *service,
                                      reach_system_status_system_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
@@ -640,11 +649,13 @@ static int32_t reach_system_status_worker_pending(const reach_system_status_work
 
 int32_t reach_system_status_audio_pending(const reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     return service != nullptr && reach_system_status_worker_pending(&service->audio);
 }
 
 int32_t reach_system_status_system_pending(const reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -658,6 +669,7 @@ int32_t reach_system_status_system_pending(const reach_system_status *service)
 reach_result reach_system_status_set_main_volume(reach_system_status *service, float level,
                                                  int32_t *in_out_muted)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -712,6 +724,7 @@ static reach_result reach_system_status_press_volume_key(reach_system_status *se
 
 reach_result reach_system_status_step_main_volume(reach_system_status *service, float step)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -723,6 +736,7 @@ reach_result reach_system_status_step_main_volume(reach_system_status *service, 
 
 reach_result reach_system_status_toggle_main_muted(reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -735,6 +749,7 @@ reach_result reach_system_status_toggle_main_muted(reach_system_status *service)
 int32_t reach_system_status_take_key_volume(reach_system_status *service,
                                             reach_audio_volume_state *out_state)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_state == nullptr)
     {
         return 0;
@@ -753,6 +768,7 @@ reach_result reach_system_status_set_session_volume(reach_system_status *service
                                                     const uint16_t *session_instance_id,
                                                     float level)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || session_instance_id == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -799,6 +815,7 @@ reach_result reach_system_status_set_session_volume(reach_system_status *service
 
 reach_result reach_system_status_set_main_muted(reach_system_status *service, int32_t muted)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -827,6 +844,7 @@ reach_result reach_system_status_set_session_muted(reach_system_status *service,
                                                    const uint16_t *session_instance_id,
                                                    int32_t muted)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || session_instance_id == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -874,6 +892,7 @@ reach_result reach_system_status_set_session_muted(reach_system_status *service,
 
 reach_result reach_system_status_set_input_volume(reach_system_status *service, float level)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -900,6 +919,7 @@ reach_result reach_system_status_set_input_volume(reach_system_status *service, 
 
 reach_result reach_system_status_set_input_muted(reach_system_status *service, int32_t muted)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -927,6 +947,7 @@ reach_result reach_system_status_set_input_muted(reach_system_status *service, i
 reach_result reach_system_status_set_default_output_device(reach_system_status *service,
                                                            const uint16_t *device_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || device_id == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -973,6 +994,7 @@ reach_result reach_system_status_observed_brightness_any_thread(const reach_syst
 
 reach_result reach_system_status_set_brightness(reach_system_status *service, float level)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1004,6 +1026,7 @@ reach_result reach_system_status_set_brightness(reach_system_status *service, fl
 reach_system_status_bluetooth_outcome
 reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_SYSTEM_STATUS_BLUETOOTH_UNSUPPORTED;
@@ -1032,6 +1055,7 @@ reach_system_status_set_bluetooth_enabled(reach_system_status *service, int32_t 
 reach_result reach_system_status_set_battery_saver_enabled(reach_system_status *service,
                                                            int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1051,6 +1075,7 @@ reach_result reach_system_status_set_battery_saver_enabled(reach_system_status *
 
 reach_result reach_system_status_open_project_menu(reach_system_status *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;

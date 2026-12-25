@@ -273,6 +273,7 @@ static void reach_wifi_service_submit(reach_wifi_service *service,
 reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_thread)(void *user),
                                        void *notify_user, reach_wifi_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -310,6 +311,7 @@ reach_result reach_wifi_service_create(reach_wifi_port port, void (*notify_any_t
 
 void reach_wifi_service_stop(reach_wifi_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -335,6 +337,7 @@ void reach_wifi_service_stop(reach_wifi_service *service)
 
 void reach_wifi_service_destroy(reach_wifi_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -351,17 +354,20 @@ void reach_wifi_service_destroy(reach_wifi_service *service)
 
 void reach_wifi_service_refresh(reach_wifi_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_wifi_service_submit(service, REACH_WIFI_SERVICE_COMMAND_REFRESH);
 }
 
 void reach_wifi_service_scan(reach_wifi_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_wifi_service_submit(service, REACH_WIFI_SERVICE_COMMAND_SCAN);
 }
 
 void reach_wifi_service_connect(reach_wifi_service *service,
                                 const reach_wifi_connect_request *request)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || request == nullptr || service->worker == nullptr)
     {
         return;
@@ -382,11 +388,13 @@ void reach_wifi_service_connect(reach_wifi_service *service,
 
 void reach_wifi_service_disconnect(reach_wifi_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_wifi_service_submit(service, REACH_WIFI_SERVICE_COMMAND_DISCONNECT);
 }
 
 void reach_wifi_service_forget(reach_wifi_service *service, const uint16_t *ssid)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || ssid == nullptr || ssid[0] == 0 || service->worker == nullptr)
     {
         return;
@@ -407,6 +415,7 @@ void reach_wifi_service_forget(reach_wifi_service *service, const uint16_t *ssid
 
 void reach_wifi_service_set_radio_enabled(reach_wifi_service *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || service->worker == nullptr)
     {
         return;
@@ -427,6 +436,7 @@ void reach_wifi_service_set_radio_enabled(reach_wifi_service *service, int32_t e
 
 int32_t reach_wifi_service_take(reach_wifi_service *service, reach_wifi_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;

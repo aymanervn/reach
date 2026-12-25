@@ -165,6 +165,7 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
 reach_result reach_icon_service_create(reach_icon_provider_port provider,
                                        reach_icon_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -185,6 +186,7 @@ reach_result reach_icon_service_create(reach_icon_provider_port provider,
 
 void reach_icon_service_stop(reach_icon_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->thread_started)
     {
         return;
@@ -230,6 +232,7 @@ static void reach_icon_service_clear(reach_icon_service *service)
 
 void reach_icon_service_destroy(reach_icon_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -249,6 +252,7 @@ void reach_icon_service_destroy(reach_icon_service *service)
 void reach_icon_service_set_notify(reach_icon_service *service,
                                    void (*notify_any_thread)(void *user), void *notify_user)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -358,12 +362,14 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
 
 uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path, int32_t size_px)
 {
+    REACH_ASSERT_UI_THREAD();
     return reach_icon_service_get_internal(service, path, size_px, 0);
 }
 
 uint64_t reach_icon_service_get_monochrome(reach_icon_service *service, const uint16_t *path,
                                            int32_t size_px)
 {
+    REACH_ASSERT_UI_THREAD();
     return reach_icon_service_get_internal(service, path, size_px, 1);
 }
 
@@ -385,17 +391,20 @@ static void reach_icon_service_touch_internal(reach_icon_service *service, const
 
 void reach_icon_service_touch(reach_icon_service *service, const uint16_t *path, int32_t size_px)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_icon_service_touch_internal(service, path, size_px, 0);
 }
 
 void reach_icon_service_touch_monochrome(reach_icon_service *service, const uint16_t *path,
                                          int32_t size_px)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_icon_service_touch_internal(service, path, size_px, 1);
 }
 
 void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -425,6 +434,7 @@ void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds
 size_t reach_icon_service_take_evicted(reach_icon_service *service, uint64_t *out_icon_ids,
                                        size_t capacity)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_icon_ids == nullptr || capacity == 0)
     {
         return 0;
@@ -443,6 +453,7 @@ size_t reach_icon_service_take_evicted(reach_icon_service *service, uint64_t *ou
 
 int32_t reach_icon_service_take_loads_completed(reach_icon_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -455,6 +466,7 @@ int32_t reach_icon_service_take_loads_completed(reach_icon_service *service)
 
 int32_t reach_icon_service_work_pending(const reach_icon_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;

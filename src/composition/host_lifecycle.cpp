@@ -1150,6 +1150,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
 
 static void reach_host_on_input_source_event(void *user, const reach_ui_event *event)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_host *host = static_cast<reach_host *>(user);
     if (host != nullptr)
     {

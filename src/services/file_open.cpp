@@ -296,6 +296,7 @@ reach_result reach_file_open_service_create(reach_file_handlers_port file_handle
                                             void *notify_user,
                                             reach_file_open_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -321,6 +322,7 @@ reach_result reach_file_open_service_create(reach_file_handlers_port file_handle
 
 reach_result reach_file_open_service_start(reach_file_open_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -361,6 +363,7 @@ reach_result reach_file_open_service_start(reach_file_open_service *service)
 
 void reach_file_open_service_stop(reach_file_open_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -389,6 +392,7 @@ void reach_file_open_service_stop(reach_file_open_service *service)
 
 void reach_file_open_service_destroy(reach_file_open_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -400,6 +404,7 @@ void reach_file_open_service_destroy(reach_file_open_service *service)
 void reach_file_open_service_snapshot(const reach_file_open_service *service,
                                       reach_file_open_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
@@ -416,6 +421,7 @@ void reach_file_open_service_snapshot(const reach_file_open_service *service,
 int32_t reach_file_open_service_try_open(reach_file_open_service *service, uint64_t generation,
                                          size_t handler)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -434,6 +440,7 @@ int32_t reach_file_open_service_try_open(reach_file_open_service *service, uint6
 int32_t reach_file_open_service_try_choose_program(reach_file_open_service *service,
                                                    uint64_t generation)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -443,6 +450,7 @@ int32_t reach_file_open_service_try_choose_program(reach_file_open_service *serv
 
 void reach_file_open_service_decline(reach_file_open_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;

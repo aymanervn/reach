@@ -195,6 +195,7 @@ reach_wallpaper_tone_service_create(reach_wallpaper_luminance_port port,
                                     reach_wallpaper_tone_notify_any_thread notify_any_thread,
                                     void *notify_user, reach_wallpaper_tone_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -223,6 +224,7 @@ reach_wallpaper_tone_service_create(reach_wallpaper_luminance_port port,
 
 void reach_wallpaper_tone_service_destroy(reach_wallpaper_tone_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -240,6 +242,7 @@ void reach_wallpaper_tone_service_destroy(reach_wallpaper_tone_service *service)
 
 uint32_t reach_wallpaper_tone_service_register_target(reach_wallpaper_tone_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return 0;
@@ -264,6 +267,7 @@ uint32_t reach_wallpaper_tone_service_register_target(reach_wallpaper_tone_servi
 void reach_wallpaper_tone_service_unregister_target(reach_wallpaper_tone_service *service,
                                                     uint32_t target_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || target_id == 0)
     {
         return;
@@ -289,6 +293,7 @@ void reach_wallpaper_tone_service_set_target_strip(reach_wallpaper_tone_service 
                                                    uint32_t target_id,
                                                    reach_wallpaper_strip strip_bounds)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || target_id == 0)
     {
         return;
@@ -311,6 +316,7 @@ void reach_wallpaper_tone_service_set_target_strip(reach_wallpaper_tone_service 
 void reach_wallpaper_tone_service_set_target_hidden(reach_wallpaper_tone_service *service,
                                                     uint32_t target_id, int32_t hidden)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || target_id == 0)
     {
         return;
@@ -334,6 +340,7 @@ void reach_wallpaper_tone_service_set_target_hidden(reach_wallpaper_tone_service
 void reach_wallpaper_tone_service_set_mode(reach_wallpaper_tone_service *service,
                                            reach_wallpaper_tone_mode mode)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -375,6 +382,7 @@ void reach_wallpaper_tone_service_set_mode(reach_wallpaper_tone_service *service
 void reach_wallpaper_tone_service_set_suspended(reach_wallpaper_tone_service *service,
                                                 uint32_t reason_mask, int32_t suspended)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || reason_mask == 0)
     {
         return;
@@ -396,6 +404,7 @@ void reach_wallpaper_tone_service_set_suspended(reach_wallpaper_tone_service *se
 
 void reach_wallpaper_tone_service_request_measure(reach_wallpaper_tone_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -427,6 +436,7 @@ void reach_wallpaper_tone_service_notify_wallpaper_frame(reach_wallpaper_tone_se
 reach_wallpaper_tone reach_wallpaper_tone_service_tone(const reach_wallpaper_tone_service *service,
                                                        uint32_t target_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return REACH_WALLPAPER_TONE_UNSET;

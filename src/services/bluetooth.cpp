@@ -209,6 +209,7 @@ reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
                                             void *notify_user,
                                             reach_bluetooth_service **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -246,6 +247,7 @@ reach_result reach_bluetooth_service_create(reach_bluetooth_port port,
 
 void reach_bluetooth_service_stop(reach_bluetooth_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -264,6 +266,7 @@ void reach_bluetooth_service_stop(reach_bluetooth_service *service)
 
 void reach_bluetooth_service_destroy(reach_bluetooth_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -280,17 +283,20 @@ void reach_bluetooth_service_destroy(reach_bluetooth_service *service)
 
 void reach_bluetooth_service_refresh(reach_bluetooth_service *service)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_bluetooth_service_submit(service, REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH, nullptr, 0);
 }
 
 void reach_bluetooth_service_set_scan_enabled(reach_bluetooth_service *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_bluetooth_service_submit(service, REACH_BLUETOOTH_SERVICE_COMMAND_SET_SCAN, nullptr,
                                    enabled);
 }
 
 void reach_bluetooth_service_pair(reach_bluetooth_service *service, const uint16_t *device_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (device_id == nullptr || device_id[0] == 0)
     {
         return;
@@ -300,12 +306,14 @@ void reach_bluetooth_service_pair(reach_bluetooth_service *service, const uint16
 
 void reach_bluetooth_service_respond_pairing(reach_bluetooth_service *service, int32_t accept)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_bluetooth_service_submit(service, REACH_BLUETOOTH_SERVICE_COMMAND_RESPOND_PAIRING,
                                    nullptr, accept);
 }
 
 void reach_bluetooth_service_unpair(reach_bluetooth_service *service, const uint16_t *device_id)
 {
+    REACH_ASSERT_UI_THREAD();
     if (device_id == nullptr || device_id[0] == 0)
     {
         return;
@@ -316,6 +324,7 @@ void reach_bluetooth_service_unpair(reach_bluetooth_service *service, const uint
 int32_t reach_bluetooth_service_take(reach_bluetooth_service *service,
                                      reach_bluetooth_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || out_snapshot == nullptr)
     {
         return 0;

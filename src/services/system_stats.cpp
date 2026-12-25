@@ -177,6 +177,7 @@ reach_result reach_system_stats_create(reach_system_stats_port source,
                                        void (*notify_any_thread)(void *user), void *notify_user,
                                        reach_system_stats **out_service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_service == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -209,6 +210,7 @@ reach_result reach_system_stats_create(reach_system_stats_port source,
 
 void reach_system_stats_stop(reach_system_stats *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr || !service->thread_started)
     {
         return;
@@ -229,6 +231,7 @@ void reach_system_stats_stop(reach_system_stats *service)
 
 void reach_system_stats_destroy(reach_system_stats *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -243,6 +246,7 @@ void reach_system_stats_destroy(reach_system_stats *service)
 
 void reach_system_stats_acquire_monitor(reach_system_stats *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr)
     {
         std::lock_guard<std::mutex> lock(service->mutex);
@@ -252,6 +256,7 @@ void reach_system_stats_acquire_monitor(reach_system_stats *service)
 
 void reach_system_stats_release_monitor(reach_system_stats *service)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service != nullptr)
     {
         std::lock_guard<std::mutex> lock(service->mutex);
@@ -264,6 +269,7 @@ void reach_system_stats_release_monitor(reach_system_stats *service)
 
 void reach_system_stats_set_enabled(reach_system_stats *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     if (service == nullptr)
     {
         return;
@@ -288,6 +294,7 @@ void reach_system_stats_set_enabled(reach_system_stats *service, int32_t enabled
 void reach_system_stats_snapshot_take(const reach_system_stats *service,
                                       reach_system_stats_snapshot *out_snapshot)
 {
+    REACH_ASSERT_UI_THREAD();
     if (out_snapshot == nullptr)
     {
         return;
