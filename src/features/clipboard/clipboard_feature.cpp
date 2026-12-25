@@ -1005,20 +1005,6 @@ void reach_clipboard_feature_attach_service(reach_clipboard_feature *clipboard,
     }
 }
 
-reach_result reach_clipboard_feature_start(reach_clipboard_feature *clipboard)
-{
-    return clipboard != nullptr ? reach_clipboard_service_start(clipboard->service)
-                                : REACH_INVALID_ARGUMENT;
-}
-
-void reach_clipboard_feature_stop(reach_clipboard_feature *clipboard)
-{
-    if (clipboard != nullptr)
-    {
-        reach_clipboard_service_stop(clipboard->service);
-    }
-}
-
 size_t reach_clipboard_feature_take_retired_resources(reach_clipboard_feature *clipboard,
                                                       reach_clipboard_retired_resource *out,
                                                       size_t cap)

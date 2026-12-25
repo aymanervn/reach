@@ -421,9 +421,7 @@ static void initialize_host(reach_host *host)
     host->surface_stack.ops.commit = fake_commit_surface_stack;
     attach_window(host, reach_host_find_surface<reach_top_bar>(host),
                   REACH_WINDOW_COMPOSITION_BACKED, 101, REACH_SURFACE_PLANE_SHELL, 130);
-    attach_window(host, reach_host_find_surface<reach_dock>(host),
-                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_SESSION_EVENTS |
-                      REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT,
+    attach_window(host, reach_host_find_surface<reach_dock>(host), REACH_WINDOW_COMPOSITION_BACKED,
                   102, REACH_SURFACE_PLANE_SHELL, 110);
     attach_window(host, reach_host_find_surface<reach_stage>(host),
                   REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS, 103,

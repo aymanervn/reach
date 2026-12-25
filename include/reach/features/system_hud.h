@@ -22,8 +22,7 @@ extern "C"
     const reach_feature_capsule_ops *reach_system_hud_capsule_ops(void);
     void reach_system_hud_attach_now_playing(reach_system_hud *hud,
                                              reach_now_playing_service *service);
-    void reach_system_hud_show_screenshot_copied(reach_system_hud *hud);
-    void reach_system_hud_show_layout_saved(reach_system_hud *hud);
+    void reach_system_hud_show_message(reach_system_hud *hud, const uint16_t *message);
     const reach_feature_control_ops *reach_system_hud_control_ops(void);
     const reach_feature_surface_ops *reach_system_hud_surface_ops(void);
     reach_surface_traits reach_system_hud_surface_traits(void);

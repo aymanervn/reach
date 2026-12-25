@@ -130,6 +130,5 @@ reach_surface_traits reach_dock_surface_traits(void)
     traits.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
                        REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED |
                        REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED;
-    traits.window_flags = REACH_WINDOW_SESSION_EVENTS | REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT;
     return traits;
 }

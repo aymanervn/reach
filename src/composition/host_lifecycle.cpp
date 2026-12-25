@@ -266,6 +266,8 @@ static void reach_host_stop_registered_features(reach_host *host)
     }
 }
 
+static void reach_host_on_input_source_event(void *user, const reach_ui_event *event);
+
 static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
 {
     host->running = 0;
@@ -296,6 +298,10 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     {
         reach_now_playing_service_stop(host->now_playing_service);
     }
+    if (started.clipboard)
+    {
+        reach_clipboard_service_stop(host->clipboard_service);
+    }
     if (started.uwp_host)
     {
         reach_uwp_host_service_stop(host->uwp_host_service);
@@ -303,6 +309,12 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     if (started.file_open)
     {
         reach_file_open_service_stop(host->file_open_service);
+    }
+    if (started.shell_window && host->shell_window.window != nullptr &&
+        host->shell_window.ops.set_event_callback != nullptr)
+    {
+        (void)host->shell_window.ops.set_event_callback(host->shell_window.window, nullptr,
+                                                        nullptr);
     }
     if (started.system_controls && host->system_controls.stop_watching != nullptr)
     {
@@ -374,6 +386,11 @@ static void reach_host_cleanup(reach_host *host)
     }
     reach_host_destroy_registered_surface_ports(host);
     reach_host_destroy_edge_reveals(host);
+    if (host->shell_window.window != nullptr && host->shell_window.ops.destroy != nullptr)
+    {
+        host->shell_window.ops.destroy(host->shell_window.window);
+    }
+    host->shell_window = {};
     if (host->surface_stack.ops.destroy != nullptr)
     {
         host->surface_stack.ops.destroy(host->surface_stack.stack);
@@ -595,6 +612,13 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->screen_hotspots = taken_on_success->screen_hotspots;
     host->input_window_factory = {taken_on_success->surface_factory_user,
                                   taken_on_success->create_input_window};
+    if (result == REACH_OK && host->input_window_factory.create != nullptr)
+    {
+        (void)host->input_window_factory.create(host->input_window_factory.user,
+                                                REACH_WINDOW_SESSION_EVENTS |
+                                                    REACH_WINDOW_DESKTOP_MINIMIZE_SUPPORT,
+                                                &host->shell_window);
+    }
     if (result == REACH_OK)
     {
         result = reach_host_create_edge_reveals(host);
@@ -606,6 +630,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK)
     {
         reach_host_destroy_edge_reveals(host);
+        if (host->shell_window.window != nullptr && host->shell_window.ops.destroy != nullptr)
+        {
+            host->shell_window.ops.destroy(host->shell_window.window);
+        }
+        host->shell_window = {};
         reach_host_destroy_registered_surface_ports(host);
         reach_host_destroy_registered_features(host);
         delete host;
@@ -1134,12 +1163,21 @@ static reach_result reach_host_start_runtime(reach_host *host)
             host->input_language, reach_host_on_input_language_changed, host) == REACH_OK;
     (void)reach_input_language_service_refresh(host->input_language,
                                                reach_host_foreground_window(host));
+    if (host->shell_window.window != nullptr &&
+        host->shell_window.ops.set_event_callback != nullptr)
+    {
+        host->started_ports.shell_window =
+            host->shell_window.ops.set_event_callback(
+                host->shell_window.window, reach_host_on_input_source_event, host) == REACH_OK;
+    }
     result = reach_now_playing_service_start(host->now_playing_service);
     if (result != REACH_OK)
     {
         return result;
     }
     host->started_ports.now_playing = true;
+    host->started_ports.clipboard =
+        reach_clipboard_service_start(host->clipboard_service) == REACH_OK;
     host->started_ports.file_open =
         reach_file_open_service_start(host->file_open_service) == REACH_OK;
     host->started_ports.uwp_host = reach_uwp_host_service_start(host->uwp_host_service) == REACH_OK;

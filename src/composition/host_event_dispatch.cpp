@@ -48,6 +48,13 @@ int32_t reach_host_has_pending_events(const reach_host *host)
         return 0;
     }
 
+    if (host->shell_window.window != nullptr &&
+        host->shell_window.ops.has_pending_events != nullptr &&
+        host->shell_window.ops.has_pending_events(host->shell_window.window))
+    {
+        return 1;
+    }
+
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         if (reach_host_surface_has_pending_events(host->feature_runtimes[index].surface))
@@ -73,6 +80,13 @@ reach_result reach_host_dispatch_events(reach_host *host)
     if (host == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
+    }
+
+    if (host->shell_window.window != nullptr && host->shell_window.ops.dispatch_events != nullptr &&
+        (host->shell_window.ops.has_pending_events == nullptr ||
+         host->shell_window.ops.has_pending_events(host->shell_window.window)))
+    {
+        (void)host->shell_window.ops.dispatch_events(host->shell_window.window);
     }
 
     for (size_t index = 0; index < host->surface_count; ++index)

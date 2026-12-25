@@ -99,8 +99,8 @@ static void test_capsule_owns_capture_and_resource_retirement()
                                                &service) == REACH_OK,
                 "clipboard service is created");
     reach_clipboard_feature_attach_service(clipboard, service);
-    expect_true(reach_clipboard_feature_start(clipboard) == REACH_OK,
-                "clipboard capsule starts its provider");
+    expect_true(reach_clipboard_service_start(service) == REACH_OK,
+                "clipboard service starts its provider");
     expect_true(fake.start_count == 1, "provider starts exactly once");
 
     fake.next = make_item(1, 100);
@@ -129,7 +129,7 @@ static void test_capsule_owns_capture_and_resource_retirement()
     reach_clipboard_feature_release_resource(clipboard, &retired);
     expect_true(fake.released_id == 2, "resource release returns ownership to the provider");
 
-    reach_clipboard_feature_stop(clipboard);
+    reach_clipboard_service_stop(service);
     expect_true(fake.stop_count == 1, "provider stops exactly once");
     reach_clipboard_feature_destroy(clipboard);
     reach_clipboard_service_destroy(service);

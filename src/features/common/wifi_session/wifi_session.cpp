@@ -255,7 +255,7 @@ const uint16_t *reach_wifi_session_network_detail(const reach_wifi_network *netw
     }
     if (network->security == REACH_WIFI_SECURITY_ENTERPRISE)
     {
-        return (const uint16_t *)u"Enterprise - use Windows settings";
+        return (const uint16_t *)u"Enterprise (not supported)";
     }
     if (network->saved)
     {

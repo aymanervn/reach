@@ -131,20 +131,14 @@ void reach_system_hud_show_app_launch_failed(reach_system_hud *hud, const uint16
     reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_APP_LAUNCH_FAILED);
 }
 
-void reach_system_hud_show_layout_saved(reach_system_hud *hud)
+void reach_system_hud_show_message(reach_system_hud *hud, const uint16_t *message)
 {
-    if (hud != nullptr)
+    if (hud == nullptr || message == nullptr || message[0] == 0)
     {
-        reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_LAYOUT_SAVED);
+        return;
     }
-}
-
-void reach_system_hud_show_screenshot_copied(reach_system_hud *hud)
-{
-    if (hud != nullptr)
-    {
-        reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_SCREENSHOT_COPIED);
-    }
+    (void)reach_copy_utf16(hud->state.message, REACH_APPLICATION_TEXT_CAPACITY, message);
+    reach_system_hud_begin_show(hud, REACH_SYSTEM_HUD_MESSAGE);
 }
 
 static double reach_system_hud_lifetime(const reach_system_hud *hud)
@@ -311,7 +305,7 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
         }
         else
         {
-            toast = reach_system_hud_fixed_message(hud->state.kind);
+            toast = hud->state.message;
         }
         base_width =
             ceilf(reach_text_width_or_estimate(&ctx->text_measure, toast, REACH_TEXT_SIZE_SMALL,

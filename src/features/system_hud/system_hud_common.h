@@ -33,8 +33,7 @@ static inline int32_t reach_system_hud_is_app_message(reach_system_hud_kind kind
 
 static inline int32_t reach_system_hud_is_toast(reach_system_hud_kind kind)
 {
-    return reach_system_hud_is_app_message(kind) || kind == REACH_SYSTEM_HUD_SCREENSHOT_COPIED ||
-           kind == REACH_SYSTEM_HUD_LAYOUT_SAVED;
+    return reach_system_hud_is_app_message(kind) || kind == REACH_SYSTEM_HUD_MESSAGE;
 }
 
 static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
@@ -45,10 +44,10 @@ static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
     static const uint16_t fallback[] = {'T', 'h', 'i', 's', ' ', 'a', 'p', 'p', 0};
     static const uint16_t launch_failed[] = {' ', 'c', 'o', 'u', 'l', 'd', ' ', 'n', 'o', 't', ' ',
                                              'b', 'e', ' ', 'o', 'p', 'e', 'n', 'e', 'd', '.', 0};
-    static const uint16_t removed[] = {
-        ' ', 'n', 'o', ' ', 'l', 'o', 'n', 'g', 'e', 'r', ' ', 'e', 'x', 'i', 's', 't', 's',
-        ' ', 'a', 'n', 'd', ' ', 'h', 'a', 's', ' ', 'b', 'e', 'e', 'n', ' ', 'r', 'e', 'm',
-        'o', 'v', 'e', 'd', ' ', 'f', 'r', 'o', 'm', ' ', 'D', 'o', 'c', 'k', '.', 0};
+    static const uint16_t removed[] = {' ', 'n', 'o', ' ', 'l', 'o', 'n', 'g', 'e', 'r', ' ',
+                                       'e', 'x', 'i', 's', 't', 's', ' ', 'a', 'n', 'd', ' ',
+                                       'h', 'a', 's', ' ', 'b', 'e', 'e', 'n', ' ', 'u', 'n',
+                                       'p', 'i', 'n', 'n', 'e', 'd', '.', 0};
     if (out == nullptr || capacity == 0)
     {
         return;
@@ -67,16 +66,6 @@ static inline void reach_system_hud_app_message(reach_system_hud_kind kind,
     (void)reach_system_hud_append_text(out, capacity, offset,
                                        kind == REACH_SYSTEM_HUD_APP_LAUNCH_FAILED ? launch_failed
                                                                                   : removed);
-}
-
-static inline const uint16_t *reach_system_hud_fixed_message(reach_system_hud_kind kind)
-{
-    static const uint16_t screenshot_copied[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
-                                                 't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
-    static const uint16_t layout_saved[] = {'S', 'a', 'v', 'e', 'd', ' ', 't', 'o', ' ',    'L',
-                                            'a', 'u', 'n', 'c', 'h', 'e', 'r', ' ', 0x2192, ' ',
-                                            'L', 'a', 'y', 'o', 'u', 't', 's', 0};
-    return kind == REACH_SYSTEM_HUD_LAYOUT_SAVED ? layout_saved : screenshot_copied;
 }
 
 #endif

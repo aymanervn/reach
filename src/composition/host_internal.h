@@ -329,6 +329,7 @@ struct reach_host_input_window_factory
 
 struct reach_host_started_ports
 {
+    bool shell_window;
     bool window_manager;
     bool foreground_watcher;
     bool attention_watcher;
@@ -336,6 +337,7 @@ struct reach_host_started_ports
     bool audio_volume;
     bool input_language;
     bool now_playing;
+    bool clipboard;
     bool file_open;
     bool uwp_host;
     bool wallpaper;
@@ -564,6 +566,7 @@ struct reach_host
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
     reach_host_input_window_factory input_window_factory;
+    reach_platform_window_port shell_window;
     std::vector<std::unique_ptr<reach_host_input_area>> input_areas;
     std::vector<reach_feature_input_area> wanted_input_areas;
     reach_host_input_area *event_area;

@@ -3,7 +3,6 @@
 #include "widgets_chrome.h"
 #include "widgets_timers.h"
 #include "reach/core/typography.h"
-#include "reach/features/common/bar_edge.h"
 #include "reach/features/common/pressable.h"
 #include "reach/features/common/now_playing_artwork.h"
 #include "reach/features/common/ui_controls.h"
@@ -61,7 +60,6 @@ struct reach_widgets
     uint32_t enabled_mask;
     uint32_t glass_mask;
     bool free_size;
-    reach_config_top_bar_style top_bar_style;
     bool desktop_hidden;
     reach_motion presence;
     reach_pressable control_pressable;
@@ -1137,16 +1135,6 @@ int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size)
     return 1;
 }
 
-int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets, reach_config_top_bar_style style)
-{
-    if (widgets == nullptr || widgets->top_bar_style == style)
-    {
-        return 0;
-    }
-    widgets->top_bar_style = style;
-    return 1;
-}
-
 int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden)
 {
     if (widgets == nullptr || widgets->desktop_hidden == (hidden != 0))
@@ -1174,7 +1162,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
     available.x -= monitor.x;
     available.y -= monitor.y;
-    const float edge = reach_bar_content_edge(widgets->top_bar_style, scale);
+    const float edge = 18.0f * scale;
     const reach_rect_f32 placement_bounds = {available.x + edge, available.y + edge,
                                              std::max(0.0f, available.width - 2 * edge),
                                              std::max(0.0f, available.height - 2 * edge)};

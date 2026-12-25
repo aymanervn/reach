@@ -26,8 +26,6 @@ extern "C"
     const reach_ui_event_type *reach_clipboard_activation_events(size_t *out_count);
     void reach_clipboard_feature_attach_service(reach_clipboard_feature *clipboard,
                                                 reach_clipboard_service *service);
-    reach_result reach_clipboard_feature_start(reach_clipboard_feature *clipboard);
-    void reach_clipboard_feature_stop(reach_clipboard_feature *clipboard);
     const reach_feature_control_ops *reach_clipboard_control_ops(void);
     const reach_feature_surface_ops *reach_clipboard_surface_ops(void);
     reach_surface_traits reach_clipboard_surface_traits(void);

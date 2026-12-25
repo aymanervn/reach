@@ -199,11 +199,6 @@ template <typename Feature, void (*Stop)(Feature *)> static void reach_feature_s
     Stop(static_cast<Feature *>(capsule));
 }
 
-static reach_result reach_feature_start_clipboard(void *capsule)
-{
-    return reach_clipboard_feature_start(static_cast<reach_clipboard_feature *>(capsule));
-}
-
 static reach_result reach_feature_start_context_menu(void *capsule)
 {
     reach_context_menu_force_close(static_cast<reach_context_menu *>(capsule));
@@ -648,9 +643,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_feature_destroy<reach_clipboard_feature, reach_clipboard_feature_destroy>};
             definition.lifecycle.attach = reach_feature_attach_clipboard;
             definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_clipboard>;
-            definition.lifecycle.start = reach_feature_start_clipboard;
-            definition.lifecycle.stop =
-                reach_feature_stop<reach_clipboard_feature, reach_clipboard_feature_stop>;
             definition.capsule_ops = reach_clipboard_feature_capsule_ops();
             definition.surface_ops = reach_clipboard_surface_ops();
             reach_feature_set_traits(&definition, reach_clipboard_surface_traits());

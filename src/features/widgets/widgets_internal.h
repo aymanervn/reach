@@ -17,8 +17,6 @@ extern "C"
     int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size);
-    int32_t reach_widgets_set_top_bar_style(reach_widgets *widgets,
-                                            reach_config_top_bar_style style);
     int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
                                           reach_rect_f32 available, float dpi_scale);
     reach_result reach_widgets_render_desktop(const reach_widgets *widgets,

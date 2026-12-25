@@ -4,7 +4,18 @@
 #include "reach/core/config.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/typography.h"
-#include "reach/features/common/bar_edge.h"
+
+static constexpr float reach_bar_pill_padding = 10.0f;
+
+static constexpr float reach_bar_edge_inset(reach_config_top_bar_style style)
+{
+    return style == REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT ? 0.0f : 8.0f;
+}
+
+static constexpr int32_t reach_bar_has_border(reach_config_top_bar_style style)
+{
+    return style != REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT;
+}
 
 typedef enum reach_top_bar_background_style
 {

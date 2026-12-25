@@ -183,7 +183,7 @@ static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_
                                REACH_POPUP_ACTIVATION_TOGGLE, request);
 }
 
-static void reach_host_show_hud_message(reach_host *host, void (*show)(reach_system_hud *hud))
+static void reach_host_show_hud_message(reach_host *host, const uint16_t *message)
 {
     const auto hud_id = reach_host_find_surface<reach_system_hud>(host);
     auto *runtime = reach_host_surface_runtime(host, hud_id);
@@ -192,20 +192,23 @@ static void reach_host_show_hud_message(reach_host *host, void (*show)(reach_sys
         return;
     }
     const int32_t was_open = reach_host_surface_is_open(runtime);
-    show(static_cast<reach_system_hud *>(runtime->capsule));
+    reach_system_hud_show_message(static_cast<reach_system_hud *>(runtime->capsule), message);
     reach_host_notify_surface_route_change(host, hud_id, was_open, 1);
 }
 
 static void reach_host_route_screenshot_copied(void *user)
 {
-    reach_host_show_hud_message(static_cast<reach_host *>(user),
-                                reach_system_hud_show_screenshot_copied);
+    static const uint16_t message[] = {'S', 'c', 'r', 'e', 'e', 'n', 's', 'h', 'o',
+                                       't', ' ', 'c', 'o', 'p', 'i', 'e', 'd', 0};
+    reach_host_show_hud_message(static_cast<reach_host *>(user), message);
 }
 
 static void reach_host_route_window_layout_saved(void *user)
 {
-    reach_host_show_hud_message(static_cast<reach_host *>(user),
-                                reach_system_hud_show_layout_saved);
+    static const uint16_t message[] = {'S', 'a', 'v', 'e', 'd', ' ', 't', 'o', ' ',    'L',
+                                       'a', 'u', 'n', 'c', 'h', 'e', 'r', ' ', 0x2192, ' ',
+                                       'L', 'a', 'y', 'o', 'u', 't', 's', 0};
+    reach_host_show_hud_message(static_cast<reach_host *>(user), message);
 }
 
 static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)

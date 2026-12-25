@@ -15,9 +15,8 @@ extern "C"
         REACH_SYSTEM_HUD_VOLUME = 2,
         REACH_SYSTEM_HUD_BRIGHTNESS = 3,
         REACH_SYSTEM_HUD_APP_REMOVED = 4,
-        REACH_SYSTEM_HUD_SCREENSHOT_COPIED = 5,
-        REACH_SYSTEM_HUD_APP_LAUNCH_FAILED = 6,
-        REACH_SYSTEM_HUD_LAYOUT_SAVED = 7
+        REACH_SYSTEM_HUD_MESSAGE = 5,
+        REACH_SYSTEM_HUD_APP_LAUNCH_FAILED = 6
     } reach_system_hud_kind;
 
     typedef struct reach_system_hud_layout
@@ -45,6 +44,7 @@ extern "C"
         reach_now_playing_snapshot media;
         reach_now_playing_action media_action;
         uint16_t app_name[REACH_APPLICATION_TEXT_CAPACITY];
+        uint16_t message[REACH_APPLICATION_TEXT_CAPACITY];
         float content_scale;
         double deadline_seconds;
     } reach_system_hud_state;
