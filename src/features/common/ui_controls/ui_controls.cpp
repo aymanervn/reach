@@ -229,21 +229,28 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
     float inner_border = bordered ? border : 0.0f;
     float inner_radius = fmaxf(0.0f, clamped_radius - inner_border);
     float inner_cap = fmaxf(1.0f, ceilf(inner_radius));
-    bool can_nine_grid =
-        result == REACH_OK && paint_min_width >= 2.0f * cap_x + 1.0f &&
+    bool can_nine_grid_x =
+        paint_min_width >= 2.0f * cap_x + 1.0f &&
+        (!glass_active || paint_min_width - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f);
+    bool can_nine_grid_y =
         paint_min_height >= 2.0f * cap_y + 1.0f &&
-        (!glass_active || (paint_min_width - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f &&
-                           paint_min_height - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f));
+        (!glass_active || paint_min_height - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f);
+    bool horiz_only_nine_grid = !can_nine_grid_y && paint_min_height == paint_height &&
+                                paint_height >= 2.0f * fmaxf(1.0f, ceilf(inner_border)) + 1.0f &&
+                                (!glass_active || paint_height - inner_border * 2.0f >= 2.0f);
+    bool can_nine_grid =
+        result == REACH_OK && can_nine_grid_x && (can_nine_grid_y || horiz_only_nine_grid);
     if (can_nine_grid)
     {
         if (!glass_active)
         {
             float left_inset = pad_l + cap_x;
             float right_inset = pad_r + cap_x;
-            float top_inset = pad_t + cap_y;
-            float bottom_inset = pad_b + cap_y;
+            float top_inset = horiz_only_nine_grid ? 0.0f : pad_t + cap_y;
+            float bottom_inset = horiz_only_nine_grid ? 0.0f : pad_b + cap_y;
             float source_w = left_inset + right_inset + 2.0f;
-            float source_h = top_inset + bottom_inset + 2.0f;
+            float source_h = horiz_only_nine_grid ? pad_t + paint_height + pad_b
+                                                  : top_inset + bottom_inset + 2.0f;
             reach_render_group nine_grid = {};
             nine_grid.id = first_id;
             nine_grid.parent_id = parent_id;
@@ -274,10 +281,13 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
             {
                 float left_inset = pad_l + cap_x;
                 float right_inset = pad_r + cap_x;
-                float top_inset = pad_t + cap_y;
-                float bottom_inset = pad_b + cap_y;
+                float top_inset =
+                    horiz_only_nine_grid ? pad_t + ceilf(inner_border) : pad_t + cap_y;
+                float bottom_inset =
+                    horiz_only_nine_grid ? pad_b + ceilf(inner_border) : pad_b + cap_y;
                 float source_w = left_inset + right_inset + 2.0f;
-                float source_h = top_inset + bottom_inset + 2.0f;
+                float source_h = horiz_only_nine_grid ? pad_t + paint_height + pad_b
+                                                      : top_inset + bottom_inset + 2.0f;
                 reach_render_group frame = {};
                 frame.id = first_id;
                 frame.parent_id = parent_id;
@@ -314,7 +324,8 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
             if (result == REACH_OK)
             {
                 float inner_source_w = 2.0f * inner_cap + 2.0f;
-                float inner_source_h = 2.0f * inner_cap + 2.0f;
+                float inner_source_h = horiz_only_nine_grid ? paint_height - inner_border * 2.0f
+                                                            : 2.0f * inner_cap + 2.0f;
                 reach_render_group fill_group = {};
                 fill_group.id = first_id + 1;
                 fill_group.parent_id = parent_id;
@@ -323,9 +334,9 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
                 fill_group.y = reach_motion_affine(&paint.y, 1.0f, inner_border);
                 fill_group.has_nine_grid = 1;
                 fill_group.nine_grid_left = inner_cap;
-                fill_group.nine_grid_top = inner_cap;
+                fill_group.nine_grid_top = horiz_only_nine_grid ? 0.0f : inner_cap;
                 fill_group.nine_grid_right = inner_cap;
-                fill_group.nine_grid_bottom = inner_cap;
+                fill_group.nine_grid_bottom = horiz_only_nine_grid ? 0.0f : inner_cap;
                 fill_group.nine_grid_hollow = 0;
                 fill_group.nine_grid_width =
                     reach_motion_affine(&paint.width, 1.0f, -inner_border * 2.0f);
