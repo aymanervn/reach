@@ -351,6 +351,29 @@ PUBLIC_INNER_WARNING_TOKEN_PATTERNS: dict[str, list[str]] = {
     ],
 }
 
+PUBLIC_C_ABI_LAYERS = {"support", "core", "protocol", "ports", "services"}
+
+PUBLIC_FORBIDDEN_STL_HEADERS = {
+    "algorithm",
+    "array",
+    "atomic",
+    "chrono",
+    "condition_variable",
+    "deque",
+    "filesystem",
+    "fstream",
+    "initializer_list",
+    "iterator",
+    "limits",
+    "memory",
+    "mutex",
+    "new",
+    "string",
+    "thread",
+    "utility",
+    "vector",
+}
+
 PUBLIC_INNER_FORBIDDEN_INCLUDE_PATTERNS = [
     r"(^|/)(windows|win32|d2d|dwrite|dxgi|dcomp)(/|\.|$)",
     r"(^|/)(sqlite|mysql|postgres|pqxx|odbc)(/|\.|$)",
@@ -1159,6 +1182,11 @@ def validate_public_inner_api(path: Path, text: str) -> list[str]:
 
     for include in includes_from(scan_text):
         normalized = include.value.replace("\\", "/").lower()
+        if source_layer in PUBLIC_C_ABI_LAYERS and normalized in PUBLIC_FORBIDDEN_STL_HEADERS:
+            violations.append(
+                f"{relative}: public {source_layer} header must stay C-ABI clean and not include "
+                f"<{include.value}>; move C++ STL usage to its .cpp file"
+            )
         for pattern in PUBLIC_INNER_FORBIDDEN_INCLUDE_PATTERNS:
             if re.search(pattern, normalized, re.IGNORECASE):
                 violations.append(

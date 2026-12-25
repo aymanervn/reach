@@ -7,6 +7,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <new>
+#include <string>
+
+struct reach_workload_session_state
+{
+    std::string report_path;
+    double started_seconds = 0.0;
+};
 
 static std::atomic<bool> workload_enabled{false};
 static std::array<std::atomic<uint64_t>, REACH_WORKLOAD_COUNTER_COUNT> workload_counters{};
@@ -79,22 +87,25 @@ reach_workload_session::reach_workload_session(const char *application)
     const char *prefix = std::getenv("REACH_WORKLOAD_REPORT");
     if (prefix == nullptr || *prefix == '\0' || application == nullptr)
         return;
-    report_path = std::string(prefix) + "." + application + ".json";
-    started_seconds = reach_motion_now_seconds();
+    state = new (std::nothrow) reach_workload_session_state();
+    if (state == nullptr)
+        return;
+    state->report_path = std::string(prefix) + "." + application + ".json";
+    state->started_seconds = reach_motion_now_seconds();
     workload_enabled.store(true, std::memory_order_relaxed);
 }
 
 reach_workload_session::~reach_workload_session()
 {
-    if (report_path.empty())
+    if (state == nullptr)
         return;
     try
     {
         reach_workload_snapshot snapshot = {};
         reach_workload_read(&snapshot);
-        std::ofstream report(std::filesystem::u8path(report_path));
+        std::ofstream report(std::filesystem::u8path(state->report_path));
         report << "{\n  \"schema\": 1,\n  \"elapsed_seconds\": "
-               << reach_motion_now_seconds() - started_seconds << ",\n  \"counters\": {\n";
+               << reach_motion_now_seconds() - state->started_seconds << ",\n  \"counters\": {\n";
         for (size_t index = 0; index < REACH_WORKLOAD_COUNTER_COUNT; ++index)
             report << "    \"" << counter_names[index] << "\": " << snapshot.counters[index]
                    << (index + 1 < REACH_WORKLOAD_COUNTER_COUNT ? ",\n" : "\n");
@@ -105,4 +116,6 @@ reach_workload_session::~reach_workload_session()
     catch (...)
     {
     }
+    delete state;
+    state = nullptr;
 }

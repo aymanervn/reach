@@ -49,7 +49,7 @@ extern "C"
 #ifdef __cplusplus
 }
 
-#include <string>
+struct reach_workload_session_state;
 
 class reach_workload_session
 {
@@ -60,8 +60,7 @@ class reach_workload_session
     reach_workload_session &operator=(const reach_workload_session &) = delete;
 
   private:
-    std::string report_path;
-    double started_seconds = 0.0;
+    reach_workload_session_state *state = nullptr;
 };
 #endif
 

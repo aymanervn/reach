@@ -123,6 +123,7 @@ add_library(reach_services STATIC
     src/services/config.cpp
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
+    src/services/monitor_topology.cpp
     src/services/night_light.cpp
     src/services/now_playing.cpp
     src/services/file_open.cpp
