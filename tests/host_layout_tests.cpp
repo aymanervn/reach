@@ -2,6 +2,14 @@
 
 #include "host_internal.h"
 
+#include "reach/services/bluetooth.h"
+#include "reach/services/clock.h"
+#include "reach/services/file_open.h"
+#include "reach/services/theme.h"
+#include "reach/services/tray.h"
+#include "reach/services/wifi.h"
+#include "reach/services/window_tracking.h"
+
 #include "../src/features/battery/battery_internal.h"
 #include "../src/features/clipboard/clipboard_internal.h"
 #include "../src/features/context_menu/context_menu_internal.h"

@@ -1,5 +1,30 @@
 #include "host_internal.h"
 
+#include "reach/services/bluetooth.h"
+#include "reach/services/clipboard.h"
+#include "reach/services/clock.h"
+#include "reach/services/config.h"
+#include "reach/services/file_open.h"
+#include "reach/services/icon_service.h"
+#include "reach/services/idle_watch.h"
+#include "reach/services/input_language.h"
+#include "reach/services/night_light.h"
+#include "reach/services/power.h"
+#include "reach/services/profile.h"
+#include "reach/services/recycle_bin.h"
+#include "reach/services/screen_capture.h"
+#include "reach/services/search.h"
+#include "reach/services/system_stats.h"
+#include "reach/services/system_status.h"
+#include "reach/services/theme.h"
+#include "reach/services/tray.h"
+#include "reach/services/uwp_host.h"
+#include "reach/services/wallpaper.h"
+#include "reach/services/wallpaper_tone.h"
+#include "reach/services/wifi.h"
+#include "reach/services/window_parking.h"
+#include "reach/services/window_tracking.h"
+
 #include <memory>
 #include <new>
 

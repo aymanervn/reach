@@ -1,13 +1,11 @@
 #include "host_internal.h"
 #include "reach/core/surface_plane.h"
-
-int32_t reach_host_get_pointer_position(reach_host *host, reach_point_i32 *out_pointer)
-{
-    return host != nullptr && out_pointer != nullptr &&
-           host->input_source.ops.get_pointer_position != nullptr &&
-           host->input_source.ops.get_pointer_position(host->input_source.source, out_pointer) ==
-               REACH_OK;
-}
+#include "reach/services/file_open.h"
+#include "reach/services/icon_service.h"
+#include "reach/services/night_light.h"
+#include "reach/services/system_stats.h"
+#include "reach/services/system_status.h"
+#include "reach/services/wallpaper_tone.h"
 
 static int32_t reach_host_game_mode_allows_event(reach_ui_event_type type)
 {
@@ -383,24 +381,6 @@ static void reach_host_cancel_other_pointer_sequences(reach_host *host, reach_su
             reach_host_cancel_pointer_sequence(host, host->feature_runtimes[index].definition->id);
         }
     }
-}
-
-int32_t reach_host_resolve_popup_owner(const reach_feature_runtime *popup,
-                                       reach_feature_layout_anchor *out)
-{
-    if (popup == nullptr || popup->definition == nullptr || out == nullptr)
-    {
-        return 0;
-    }
-    if (popup->popup_owner.surface != REACH_SURFACE_ID_INVALID && reach_host_surface_is_open(popup))
-    {
-        *out = popup->popup_owner;
-    }
-    else
-    {
-        *out = {popup->links->layout_anchor, popup->definition->layout.anchor_slot, 0, 0};
-    }
-    return out->surface != REACH_SURFACE_ID_INVALID;
 }
 
 int32_t reach_host_popup_owner_trigger(const reach_feature_runtime *popup,

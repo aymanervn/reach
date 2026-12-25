@@ -1,5 +1,9 @@
 #include "host_internal.h"
 
+#include "reach/services/clock.h"
+#include "reach/services/window_parking.h"
+#include "reach/services/window_tracking.h"
+
 static const double REACH_HOST_PENDING_UNPIN_DELAY_SECONDS = 0.5;
 
 static reach_result reach_host_schedule_app_launch_from(reach_host *host,

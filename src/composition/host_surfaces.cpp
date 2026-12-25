@@ -1,5 +1,8 @@
 #include "host_internal.h"
 
+#include "reach/services/theme.h"
+#include "reach/services/wallpaper.h"
+
 #include <math.h>
 
 reach_result reach_host_create_registered_surface_ports(reach_host *host,
@@ -570,15 +573,6 @@ void reach_host_present_registered_popup(reach_host *host, reach_surface_id id,
     reach_host_request_bar_visibility_update(host);
 }
 
-void reach_host_mark_surface_dirty(reach_host *host, reach_surface_id id)
-{
-    reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
-    if (runtime != nullptr && runtime->surface != nullptr)
-    {
-        runtime->surface->dirty_flags = 1;
-    }
-}
-
 void reach_host_close_surfaces_on_persistent_press(reach_host *host)
 {
     if (host == nullptr)
@@ -713,25 +707,6 @@ void reach_host_notify_registered_features(reach_host *host,
     }
 }
 
-int32_t reach_host_surface_is_open(const reach_feature_runtime *desc)
-{
-    return desc->definition->capsule_ops->is_open == nullptr ||
-           desc->definition->capsule_ops->is_open(desc->capsule);
-}
-
-int32_t reach_host_surface_needs_frame(const reach_feature_runtime *desc)
-{
-    return desc->definition->capsule_ops->needs_frame != nullptr &&
-           desc->definition->capsule_ops->needs_frame(desc->capsule);
-}
-
-int32_t reach_host_surface_presented(const reach_feature_runtime *desc)
-{
-    return reach_host_surface_is_open(desc) ||
-           (desc->definition->capsule_ops->presentation_visible != nullptr &&
-            desc->definition->capsule_ops->presentation_visible(desc->capsule));
-}
-
 void reach_host_close_activating_surfaces_on_focus_loss(reach_host *host)
 {
     if (host == nullptr)
@@ -756,43 +731,6 @@ void reach_host_close_activating_surfaces_on_focus_loss(reach_host *host)
 
         reach_host_close_registered_surface(host, desc->definition->id,
                                             REACH_SURFACE_CLOSE_SUPERSEDED);
-    }
-}
-
-int32_t reach_host_any_surface_open(reach_host *host, uint32_t class_mask)
-{
-    if (host == nullptr)
-    {
-        return 0;
-    }
-    for (size_t index = 0; index < host->surface_count; ++index)
-    {
-        const reach_feature_runtime *desc = &host->feature_runtimes[index];
-        if ((class_mask & reach_surface_class_bit(desc->definition->surface.cls)) != 0 &&
-            desc->definition->surface.cls != REACH_SURFACE_CLASS_PERSISTENT &&
-            desc->definition->capsule_ops != nullptr &&
-            desc->definition->capsule_ops->is_open != nullptr &&
-            desc->definition->capsule_ops->is_open(desc->capsule))
-        {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-void reach_host_mark_all_surfaces_dirty(reach_host *host)
-{
-    if (host == nullptr)
-    {
-        return;
-    }
-    for (size_t index = 0; index < host->surface_count; ++index)
-    {
-        reach_surface_runtime *surface = host->feature_runtimes[index].surface;
-        if (surface != nullptr)
-        {
-            surface->dirty_flags = 1;
-        }
     }
 }
 

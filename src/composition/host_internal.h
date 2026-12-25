@@ -9,7 +9,6 @@
 #include "reach/features/common/display_environment.h"
 
 #include "reach/features/common/bar_visibility.h"
-#include "reach/features/common/text_edit.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
 #include "reach/services/surface_layout.h"
@@ -17,43 +16,41 @@
 
 #include "reach/composition/surface_runtime.h"
 #include "reach/services/app_control.h"
-#include "reach/services/clipboard.h"
-#include "reach/services/config.h"
-#include "reach/services/icon_service.h"
-#include "reach/services/idle_watch.h"
-#include "reach/services/file_open.h"
-#include "reach/services/night_light.h"
-#include "reach/services/uwp_host.h"
-#include "reach/services/now_playing.h"
-#include "reach/services/wallpaper_tone.h"
 #include "reach/services/monitor_refresh_retry.h"
 #include "reach/services/monitor_topology.h"
-#include "reach/services/screen_capture.h"
-#include "reach/services/search.h"
-#include "reach/services/tray.h"
-#include "reach/services/clock.h"
-#include "reach/services/input_language.h"
-#include "reach/services/system_stats.h"
-#include "reach/services/bluetooth.h"
-#include "reach/services/power.h"
-#include "reach/services/theme.h"
-#include "reach/services/profile.h"
-#include "reach/services/recycle_bin.h"
-#include "reach/services/system_status.h"
-#include "reach/services/wifi.h"
+#include "reach/services/now_playing.h"
 #include "reach/services/window_layout.h"
-#include "reach/services/window_parking.h"
-#include "reach/services/window_tracking.h"
-#include "reach/services/wallpaper.h"
 #include "reach/support/motion.h"
 
 #include <atomic>
-#include <condition_variable>
 #include <deque>
 #include <memory>
-#include <mutex>
-#include <thread>
 #include <vector>
+
+struct reach_bluetooth_service;
+struct reach_clipboard_service;
+struct reach_clock;
+struct reach_config_service;
+struct reach_file_open_service;
+struct reach_icon_service;
+struct reach_idle_watch;
+struct reach_input_language_service;
+struct reach_night_light_service;
+struct reach_power_service;
+struct reach_profile_service;
+struct reach_recycle_bin;
+struct reach_screen_capture_service;
+struct reach_search_service;
+struct reach_system_stats;
+struct reach_system_status;
+struct reach_theme_service;
+struct reach_tray_service;
+struct reach_uwp_host_service;
+struct reach_wallpaper;
+struct reach_wallpaper_tone_service;
+struct reach_wifi_service;
+struct reach_window_parking;
+struct reach_window_tracking;
 
 #define REACH_HOST_MAX_ITEM_WINDOWS 16
 #define REACH_SURFACE_NATIVE_OVERLAY_CAPACITY (REACH_MAX_OPEN_WINDOWS + 1)
@@ -674,20 +671,9 @@ static inline Feature *reach_host_feature_capsule(reach_host *host, reach_surfac
                : nullptr;
 }
 
-static inline const reach_window_snapshot *reach_host_open_windows(const reach_host *host)
-{
-    return reach_window_tracking_windows(host->window_tracking);
-}
-
-static inline size_t reach_host_open_window_count(const reach_host *host)
-{
-    return reach_window_tracking_window_count(host->window_tracking);
-}
-
-static inline uintptr_t reach_host_foreground_window(const reach_host *host)
-{
-    return reach_window_tracking_foreground(host->window_tracking);
-}
+const reach_window_snapshot *reach_host_open_windows(const reach_host *host);
+size_t reach_host_open_window_count(const reach_host *host);
+uintptr_t reach_host_foreground_window(const reach_host *host);
 
 float reach_host_surface_dpi_scale(const reach_host *host, reach_surface_id id);
 

@@ -1,4 +1,6 @@
 #include "host_internal.h"
+
+#include "reach/services/config.h"
 #include "reach/features/widgets.h"
 #include "reach/features/battery.h"
 #include "reach/features/clipboard.h"

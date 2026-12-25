@@ -1,5 +1,8 @@
 #include "host_internal.h"
 
+#include "reach/services/file_open.h"
+#include "reach/services/window_tracking.h"
+
 static void reach_host_close_surface(reach_host *host, const reach_feature_runtime *desc)
 {
     reach_host_close_registered_surface(host, desc->definition->id, REACH_SURFACE_CLOSE_SUPERSEDED);

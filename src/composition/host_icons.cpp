@@ -1,5 +1,7 @@
 #include "host_internal.h"
 
+#include "reach/services/icon_service.h"
+
 static void reach_host_release_render_icon_from_surface(reach_surface_runtime *surface,
                                                         uint64_t icon_id)
 {

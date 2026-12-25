@@ -1,5 +1,11 @@
 #include "host_internal.h"
 
+#include "reach/services/config.h"
+#include "reach/services/idle_watch.h"
+#include "reach/services/night_light.h"
+#include "reach/services/theme.h"
+#include "reach/services/wallpaper.h"
+
 #include <memory>
 #include <new>
 

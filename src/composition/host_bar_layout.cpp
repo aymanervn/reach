@@ -1,5 +1,8 @@
 #include "host_internal.h"
 
+#include "reach/services/wallpaper.h"
+#include "reach/services/window_tracking.h"
+
 #include <math.h>
 #include "reach/core/motion_presets.h"
 

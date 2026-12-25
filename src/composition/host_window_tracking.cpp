@@ -1,5 +1,9 @@
 #include "host_internal.h"
 
+#include "reach/services/input_language.h"
+#include "reach/services/window_parking.h"
+#include "reach/services/window_tracking.h"
+
 static int32_t reach_host_window_center_on_primary_monitor(reach_host *host, reach_window_id window)
 {
     if (host == nullptr || window == 0)

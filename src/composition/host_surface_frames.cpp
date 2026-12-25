@@ -1,4 +1,7 @@
 #include "host_internal.h"
+
+#include "reach/services/theme.h"
+#include "reach/services/window_tracking.h"
 #include "reach/support/workload.h"
 
 #include <math.h>

@@ -1,5 +1,8 @@
 #include "host_internal.h"
 
+#include "reach/services/system_stats.h"
+#include "reach/services/wallpaper_tone.h"
+
 static int32_t reach_host_detect_game_mode(const reach_host *host)
 {
     if (host != nullptr && host->window_manager.ops.game_mode_active != nullptr)
@@ -39,11 +42,6 @@ static void reach_host_disable_bar_pointer_observations(reach_host *host)
                                                             static_cast<uint32_t>(index), nullptr);
         }
     }
-}
-
-int32_t reach_host_game_mode_enabled(const reach_host *host)
-{
-    return host != nullptr && host->game_mode_enabled;
 }
 
 reach_result reach_host_update_game_mode(reach_host *host)

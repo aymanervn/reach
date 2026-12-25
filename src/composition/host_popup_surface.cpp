@@ -1,5 +1,7 @@
 #include "host_internal.h"
 
+#include "reach/services/theme.h"
+
 reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id surface_id,
                                              reach_surface_runtime *surface, reach_rect_f32 bounds,
                                              float notch_anchor_x, int32_t notch_side,

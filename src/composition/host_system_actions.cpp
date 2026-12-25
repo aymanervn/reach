@@ -1,4 +1,9 @@
 #include "host_internal.h"
+
+#include "reach/services/input_language.h"
+#include "reach/services/power.h"
+#include "reach/services/recycle_bin.h"
+#include "reach/services/system_status.h"
 #include "reach/support/util.h"
 
 reach_result reach_host_launch_settings_app(reach_host *host, const uint16_t *extra_arguments)

@@ -1,43 +1,13 @@
 #include "host_internal.h"
 #include "reach/core/frame_clock.h"
+#include "reach/services/clock.h"
+#include "reach/services/icon_service.h"
+#include "reach/services/system_status.h"
 #include "reach/support/workload.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
-
-static const float REACH_HOST_ICON_BASE_SIZE_PX = 154.0f;
-
-int32_t reach_host_icon_size_px_for_scale(float dpi_scale)
-{
-    int32_t requested =
-        (int32_t)ceilf(REACH_HOST_ICON_BASE_SIZE_PX * (dpi_scale > 0.0f ? dpi_scale : 1.0f));
-    if (requested < 128)
-    {
-        requested = 128;
-    }
-    if (requested > 256)
-    {
-        requested = 256;
-    }
-
-    return requested;
-}
-
-int32_t reach_host_icon_size_px(const reach_host *host)
-{
-    return reach_host_icon_size_px_for_scale(reach_host_layout_dpi_scale(host));
-}
-
-void reach_host_request_update(reach_host *host)
-{
-    REACH_ASSERT_UI_THREAD();
-    if (host != nullptr)
-    {
-        host->dirty.update_requested = 1;
-        host->dirty.update_requested_while_updating |= host->dirty.updating;
-    }
-}
 
 void reach_host_on_system_controls_changed_any_thread(void *user, uint32_t change_flags)
 {

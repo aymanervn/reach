@@ -1,5 +1,7 @@
 #include "host_internal.h"
 
+#include "reach/services/window_tracking.h"
+
 static int32_t reach_host_surface_restores_focus(const reach_feature_runtime *runtime)
 {
     return runtime != nullptr && runtime->definition != nullptr &&
