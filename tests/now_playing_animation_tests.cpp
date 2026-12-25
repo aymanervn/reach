@@ -52,7 +52,7 @@ static void test_playing_at_rest_and_hovered()
     input.layout = &layout;
     input.dpi_scale = 1.0f;
 
-    auto commands = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage commands;
     expect_true(reach_top_bar_now_playing_build_render_commands(&input, commands.get()) == REACH_OK,
                 "playing at rest builds");
     expect_true(count_commands(*commands, REACH_RENDER_COMMAND_TEXT) == 3,
@@ -91,7 +91,7 @@ static void test_idle_at_rest_and_hovered()
     input.layout = &layout;
     input.dpi_scale = 1.0f;
 
-    auto commands = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage commands;
     expect_true(reach_top_bar_now_playing_build_render_commands(&input, commands.get()) == REACH_OK,
                 "idle at rest builds");
     expect_true(count_commands(*commands, REACH_RENDER_COMMAND_VECTOR_ICON) == 1,

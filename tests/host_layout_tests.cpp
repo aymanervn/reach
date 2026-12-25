@@ -1230,7 +1230,7 @@ static void test_popup_surface_retains_presentation(void)
     surface.renderer.ops.end_frame = fake_end_frame;
     surface.renderer.ops.execute = fake_execute;
 
-    auto content_storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage content_storage;
     reach_render_command_buffer &content = *content_storage;
     reach_render_command command = {};
     command.type = REACH_RENDER_COMMAND_RECT;
@@ -2018,7 +2018,7 @@ static void render_presented_surface(reach_host *host, reach_surface_id id,
     ctx.content_transform_active = 1;
     ctx.retained_supported = 1;
 
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer *commands = storage.get();
     reach_render_command_buffer_clear(commands);
     reach_result result =
@@ -2404,7 +2404,7 @@ static void render_flat_surface(reach_host *host, reach_surface_id id,
     ctx.render_bounds = {0.0f, 0.0f, geometry.visible_bounds.width, geometry.visible_bounds.height};
     ctx.retained_supported = 1;
 
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer *commands = storage.get();
     reach_render_command_buffer_clear(commands);
     reach_result result =
@@ -3617,7 +3617,7 @@ static void test_desktop_widgets_render_worst_case(void)
     definition->capsule_ops->tick(runtime->capsule, 0.0, &tick);
 
     const char *label = "desktop widgets render within budget";
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer *commands = storage.get();
     size_t max_commands = 0;
     size_t max_groups = 0;
@@ -3785,7 +3785,7 @@ static void test_stage_compositor_tiles_render_worst_case(void)
             auto render = [&]
             {
                 (void)definition->surface_ops->arrange(runtime->capsule, &ctx);
-                auto storage = std::make_unique<reach_render_command_buffer>();
+                reach_render_command_buffer_storage storage;
                 reach_render_command_buffer *commands = storage.get();
                 reach_render_command_buffer_clear(commands);
                 expect_true(definition->surface_ops->append_render_commands(runtime->capsule, &ctx,

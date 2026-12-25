@@ -312,7 +312,7 @@ static void test_retained_tint_samples_one_timeline(void)
                 "late RGB mix sampling uses both final endpoints");
     group.id = 1;
     group.bounds = {0, 0, 100, 50};
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_command_buffer_clear(buffer.get());
     expect_true(reach_render_command_buffer_begin_group(buffer.get(), &group) == REACH_OK,
                 "normalized RGB mix intent is accepted before native mutation");
@@ -332,7 +332,7 @@ static void test_focal_stretch_geometry_preserves_fixed_features(void)
 {
     expect_true(reach_render_stretch_patch_count(nullptr) == 0,
                 "absent stretch descriptors expose no patch allocation");
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_group absent_source = {};
     reach_render_command absent_command = {};
     expect_true(reach_render_push_stretched_chrome(buffer.get(), &absent_source, nullptr,
@@ -510,7 +510,7 @@ static void test_stretch_geometry_preserves_caps_and_anchor(void)
 
 static void test_group_hierarchy_samples_one_geometry_timeline(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer &buffer = *storage;
     reach_render_group outer = {};
     outer.id = 1;
@@ -742,7 +742,7 @@ static void test_canonical_clip_radius_ownership(void)
                         "CPU radius sampling preserves the canonical scalar arithmetic exactly");
         }
     }
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_command_buffer_clear(buffer.get());
     expect_true(reach_render_command_buffer_begin_group(buffer.get(), &group) == REACH_OK &&
                     reach_render_command_buffer_motion_active(buffer.get()),
@@ -801,7 +801,7 @@ static void test_canonical_clip_radius_ownership(void)
 
 static void test_group_hierarchy_rejects_ambiguous_ownership_and_order(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer &buffer = *storage;
     reach_render_group groups[4] = {};
     for (size_t index = 0; index < 4; ++index)
@@ -816,11 +816,12 @@ static void test_group_hierarchy_rejects_ambiguous_ownership_and_order(void)
     reach_render_command command = {};
     command.type = REACH_RENDER_COMMAND_RECT;
     command.rect = {0, 0, 20, 20};
-    buffer.commands[0] = buffer.commands[1] = buffer.commands[2] = command;
-    buffer.commands[0].group_id = 2;
-    buffer.commands[1].group_id = 3;
-    buffer.commands[2].group_id = 4;
-    buffer.count = 3;
+    command.group_id = 2;
+    (void)reach_render_command_buffer_push(&buffer, &command);
+    command.group_id = 3;
+    (void)reach_render_command_buffer_push(&buffer, &command);
+    command.group_id = 4;
+    (void)reach_render_command_buffer_push(&buffer, &command);
     expect_true(reach_render_command_buffer_validate_groups(&buffer) == REACH_OK,
                 "siblings form one contiguous subtree before the next root");
     buffer.commands[1].group_id = 4;
@@ -847,7 +848,7 @@ static void test_group_hierarchy_rejects_ambiguous_ownership_and_order(void)
 
 static void test_retained_command_preflight_preserves_batch_atomicity(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_render_command_buffer &buffer = *storage;
     reach_render_command command = {};
     command.type = REACH_RENDER_COMMAND_TEXT;
@@ -1018,7 +1019,7 @@ static void test_group_equality_preserves_intent_without_padding(void)
 
 static void test_textbox_caret_reference_ownership(void)
 {
-    auto buffer_storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer_storage;
     reach_render_command_buffer &buffer = *buffer_storage;
     reach_render_command textbox = {};
     textbox.type = REACH_RENDER_COMMAND_TEXTBOX;
@@ -1086,7 +1087,7 @@ static void test_textbox_caret_reference_ownership(void)
 
 static void test_shadow_source_ownership(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     auto &buffer = *storage;
     reach_render_group shadow = {};
     shadow.id = 900;
@@ -1144,7 +1145,7 @@ static void test_shadow_source_ownership(void)
 
 static void test_rect_motion_source_ownership(void)
 {
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_command_buffer_clear(buffer.get());
     reach_render_group source = {};
     source.id = 20;
@@ -1245,7 +1246,7 @@ static void test_rect_motion_source_ownership(void)
 
 static void test_width_text_source_ownership(void)
 {
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_command_buffer_clear(buffer.get());
     reach_render_command text = {};
     text.type = REACH_RENDER_COMMAND_TEXT;
@@ -1316,7 +1317,7 @@ static void test_width_text_source_ownership(void)
 
 static void test_narrow_popup_background_keeps_its_full_height(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     auto &buffer = *storage;
     reach_render_command_buffer_clear(&buffer);
     reach_popup_background_input input = {};
@@ -1345,7 +1346,7 @@ static void test_narrow_popup_background_keeps_its_full_height(void)
 
 static void test_popup_width_background_preflight(void)
 {
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     auto &buffer = *storage;
     reach_render_command_buffer_clear(&buffer);
     reach_popup_background_input input = {};
@@ -1513,7 +1514,7 @@ static void test_overshoot_render_envelopes(void)
 {
     const float dpis[] = {1.0f, 1.25f, 1.5f, 2.0f};
     const reach_motion_preset presets[] = {REACH_MOTION_PRESET_BOUNCY, REACH_MOTION_PRESET_RELEASE};
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     auto &buffer = *storage;
     bool rect_ok = true, rect_covers = true, image_ok = true, text_ok = true;
     bool popup_ok = true, popup_covers = true, popup_motion_ok = true, height_ok = true;
@@ -1727,7 +1728,7 @@ static void test_overshoot_render_envelopes(void)
 
 static void test_presentation_center_uses_canonical_motion(void)
 {
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buffer;
     reach_render_command_buffer_clear(buffer.get());
     buffer->has_presentation = 1;
     buffer->presentation.bounds = {10, 20, 100, 200};

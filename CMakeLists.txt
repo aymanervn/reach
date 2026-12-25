@@ -1004,6 +1004,9 @@ target_compile_features(reach_render_d2d_retained_tests PRIVATE
 target_include_directories(reach_render_d2d_retained_tests PRIVATE
     src/adapters/windows/render_d2d
 )
+target_link_libraries(reach_render_d2d_retained_tests PRIVATE
+    reach_core
+)
 
 add_executable(reach_util_tests
     tests/util_tests.cpp

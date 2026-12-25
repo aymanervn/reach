@@ -828,7 +828,7 @@ static void render_settings_page(reach_settings_model *model, reach_rect_f32 bou
     input.dpi_scale = dpi;
     input.text_alignment_leading = REACH_TEXT_ALIGNMENT_LEADING;
     input.retained_supported = 1;
-    std::unique_ptr<reach_render_command_buffer> commands(new reach_render_command_buffer());
+    reach_render_command_buffer_storage commands;
     reach_render_command_buffer_clear(commands.get());
     reach_result result = reach_settings_build_render_commands(&input, commands.get());
     expect_true(result == REACH_OK && commands->group_count <= REACH_MAX_RENDER_GROUPS &&

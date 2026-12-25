@@ -237,7 +237,7 @@ reach_host_execute_registered_surface(reach_host *host, reach_feature_runtime *d
                                       const reach_feature_surface_context *ctx,
                                       const reach_feature_surface_geometry *geometry)
 {
-    reach_render_command_buffer *commands = &host->render_commands;
+    reach_render_command_buffer *commands = host->render_commands.get();
     reach_render_command_buffer_clear(commands);
     reach_workload_add(REACH_WORKLOAD_COMMAND_BUILDS, 1);
     reach_result result =

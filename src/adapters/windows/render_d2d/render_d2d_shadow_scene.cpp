@@ -291,11 +291,18 @@ reach_result reach_d2d_draw_group_shadow(reach_render_backend *backend,
         return reach_d2d_device_check(backend->device, filter_hr, L"shadow filter context");
     try
     {
-        auto source_commands = std::make_unique<reach_render_command_buffer>(*commands);
-        source_commands->has_presentation = 0;
-        source_commands->presentation_center_x = source_commands->presentation_center_y = {};
+        reach_render_command_buffer_storage source_commands;
+        if (reach_render_command_buffer_reserve(source_commands.get(), count,
+                                                commands->group_count) != REACH_OK)
+            return REACH_ERROR;
+        source_commands->scissor_rect = commands->scissor_rect;
+        source_commands->has_scissor = commands->has_scissor;
+        source_commands->content_rect = commands->content_rect;
         source_commands->content_transform = {1, 1, -group.bounds.x, -group.bounds.y};
-        source_commands->count = (uint32_t)count;
+        source_commands->group_count = commands->group_count;
+        for (size_t index = 0; index < commands->group_count; ++index)
+            source_commands->groups[index] = commands->groups[index];
+        source_commands->count = count;
         for (size_t index = 0; index < count; ++index)
             source_commands->commands[index] = commands->commands[first + index];
         auto &source_group = source_commands->groups[&group - commands->groups];

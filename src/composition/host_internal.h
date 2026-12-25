@@ -576,8 +576,8 @@ struct reach_host
     reach_surface_stack_port surface_stack;
     reach_desktop_host_port desktop_host;
     reach_image_loader_port image_loader;
-    reach_render_command_buffer render_commands;
-    reach_render_command_buffer popup_render_commands;
+    reach_render_command_buffer_storage render_commands;
+    reach_render_command_buffer_storage popup_render_commands;
 
     reach_feature_definition feature_definitions[REACH_HOST_SURFACE_CAPACITY];
     reach_feature_links feature_links[REACH_HOST_SURFACE_CAPACITY];

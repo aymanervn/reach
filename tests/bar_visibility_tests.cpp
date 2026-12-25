@@ -114,7 +114,8 @@ static void test_transparent_top_bar_scrim_renders_within_budget(void)
         return;
     }
 
-    static reach_render_command_buffer buffer;
+    reach_render_command_buffer_storage buffer_storage;
+    reach_render_command_buffer &buffer = *buffer_storage;
     const reach_theme_mode modes[] = {REACH_THEME_MODE_DARK, REACH_THEME_MODE_LIGHT};
     const float dpis[] = {1.0f, 1.25f, 1.5f, 2.0f, 3.0f};
     const reach_rect_f32 monitors[] = {{0.0f, 0.0f, 7680.0f, 4320.0f},

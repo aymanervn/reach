@@ -1,6 +1,74 @@
 #include "reach/core/render_commands.h"
 
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum
+{
+    REACH_RENDER_INITIAL_COMMAND_CAPACITY = 16,
+    REACH_RENDER_INITIAL_GROUP_CAPACITY = 8
+};
+
+static reach_result reach_render_ensure_command_capacity(reach_render_command_buffer *buffer,
+                                                         size_t required)
+{
+    size_t capacity;
+    reach_render_command *grown;
+    if (buffer == 0)
+        return REACH_INVALID_ARGUMENT;
+    if (required > REACH_MAX_RENDER_COMMANDS)
+        return REACH_ERROR;
+    if (required <= buffer->command_capacity)
+        return REACH_OK;
+    capacity = buffer->command_capacity != 0 ? buffer->command_capacity
+                                             : REACH_RENDER_INITIAL_COMMAND_CAPACITY;
+    while (capacity < required)
+    {
+        if (capacity >= REACH_MAX_RENDER_COMMANDS / 2)
+        {
+            capacity = REACH_MAX_RENDER_COMMANDS;
+            break;
+        }
+        capacity *= 2;
+    }
+    grown = (reach_render_command *)realloc(buffer->commands, capacity * sizeof(*grown));
+    if (grown == 0)
+        return REACH_ERROR;
+    buffer->commands = grown;
+    buffer->command_capacity = capacity;
+    return REACH_OK;
+}
+
+static reach_result reach_render_ensure_group_capacity(reach_render_command_buffer *buffer,
+                                                       size_t required)
+{
+    size_t capacity;
+    reach_render_group *grown;
+    if (buffer == 0)
+        return REACH_INVALID_ARGUMENT;
+    if (required > REACH_MAX_RENDER_GROUPS)
+        return REACH_ERROR;
+    if (required <= buffer->group_capacity)
+        return REACH_OK;
+    capacity =
+        buffer->group_capacity != 0 ? buffer->group_capacity : REACH_RENDER_INITIAL_GROUP_CAPACITY;
+    while (capacity < required)
+    {
+        if (capacity >= REACH_MAX_RENDER_GROUPS / 2)
+        {
+            capacity = REACH_MAX_RENDER_GROUPS;
+            break;
+        }
+        capacity *= 2;
+    }
+    grown = (reach_render_group *)realloc(buffer->groups, capacity * sizeof(*grown));
+    if (grown == 0)
+        return REACH_ERROR;
+    buffer->groups = grown;
+    buffer->group_capacity = capacity;
+    return REACH_OK;
+}
 
 int32_t reach_render_group_equal(const reach_render_group *first, const reach_render_group *second)
 {
@@ -267,7 +335,7 @@ reach_point_f32 reach_render_presentation_center_at(const reach_render_command_b
 int32_t reach_render_command_buffer_motion_active(const reach_render_command_buffer *buffer)
 {
     size_t index;
-    if (buffer == 0)
+    if (buffer == 0 || (buffer->group_count > 0 && buffer->groups == 0))
         return 0;
     if (buffer->has_presentation && (reach_render_group_motion_active(&buffer->presentation) ||
                                      reach_motion_active(&buffer->presentation_center_x) ||
@@ -283,7 +351,8 @@ const reach_render_group *
 reach_render_command_buffer_group(const reach_render_command_buffer *buffer, uint64_t id)
 {
     size_t index;
-    if (buffer == 0 || id == 0 || buffer->group_count > REACH_MAX_RENDER_GROUPS)
+    if (buffer == 0 || id == 0 || buffer->group_count > REACH_MAX_RENDER_GROUPS ||
+        (buffer->group_count > 0 && buffer->groups == 0))
         return 0;
     for (index = 0; index < buffer->group_count; ++index)
         if (buffer->groups[index].id == id)
@@ -493,6 +562,8 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
     int32_t has_shadow = 0;
     if (buffer == 0 || buffer->group_count > REACH_MAX_RENDER_GROUPS ||
         buffer->count > REACH_MAX_RENDER_COMMANDS ||
+        (buffer->group_count > 0 && buffer->groups == 0) ||
+        (buffer->count > 0 && buffer->commands == 0) ||
         !reach_render_presentation_center_valid(buffer) ||
         (buffer->has_presentation && (buffer->presentation.parent_id != 0 ||
                                       !reach_render_repetition_valid(&buffer->presentation, 1))))
@@ -772,6 +843,91 @@ void reach_render_command_buffer_clear(reach_render_command_buffer *buffer)
     }
 }
 
+void reach_render_command_buffer_release(reach_render_command_buffer *buffer)
+{
+    if (buffer == 0)
+    {
+        return;
+    }
+    free(buffer->commands);
+    free(buffer->groups);
+    memset(buffer, 0, sizeof(*buffer));
+}
+
+reach_result reach_render_command_buffer_reserve(reach_render_command_buffer *buffer,
+                                                 size_t command_capacity, size_t group_capacity)
+{
+    reach_result result;
+    if (buffer == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    result = reach_render_ensure_command_capacity(buffer, command_capacity);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+    return reach_render_ensure_group_capacity(buffer, group_capacity);
+}
+
+reach_result reach_render_command_buffer_copy(reach_render_command_buffer *dst,
+                                              const reach_render_command_buffer *src)
+{
+    reach_result result;
+    if (dst == 0 || src == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (dst == src)
+    {
+        return REACH_OK;
+    }
+    if (src->count > REACH_MAX_RENDER_COMMANDS || src->group_count > REACH_MAX_RENDER_GROUPS ||
+        (src->count > 0 && src->commands == 0) || (src->group_count > 0 && src->groups == 0))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    result = reach_render_command_buffer_reserve(dst, src->count, src->group_count);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+    if (src->count > 0)
+    {
+        memcpy(dst->commands, src->commands, src->count * sizeof(*dst->commands));
+    }
+    if (src->group_count > 0)
+    {
+        memcpy(dst->groups, src->groups, src->group_count * sizeof(*dst->groups));
+    }
+    dst->count = src->count;
+    dst->scissor_rect = src->scissor_rect;
+    dst->has_scissor = src->has_scissor;
+    dst->content_rect = src->content_rect;
+    dst->content_transform = src->content_transform;
+    dst->group_count = src->group_count;
+    dst->current_group_id = src->current_group_id;
+    dst->has_presentation = src->has_presentation;
+    dst->presentation = src->presentation;
+    dst->presentation_center_x = src->presentation_center_x;
+    dst->presentation_center_y = src->presentation_center_y;
+    dst->requires_content_sampling = src->requires_content_sampling;
+    return REACH_OK;
+}
+
+void reach_render_command_buffer_swap(reach_render_command_buffer *first,
+                                      reach_render_command_buffer *second)
+{
+    reach_render_command_buffer temp;
+    if (first == 0 || second == 0 || first == second)
+    {
+        return;
+    }
+    temp = *first;
+    *first = *second;
+    *second = temp;
+}
+
 reach_result reach_render_command_buffer_check_group(const reach_render_command_buffer *buffer,
                                                      const reach_render_group *group)
 {
@@ -801,11 +957,16 @@ reach_result reach_render_command_buffer_check_group(const reach_render_command_
 reach_result reach_render_command_buffer_begin_group(reach_render_command_buffer *buffer,
                                                      const reach_render_group *group)
 {
+    reach_render_group local;
     reach_result result = reach_render_command_buffer_check_group(buffer, group);
     if (result != REACH_OK)
         return result;
-    buffer->groups[buffer->group_count++] = *group;
-    buffer->current_group_id = group->id;
+    local = *group;
+    result = reach_render_ensure_group_capacity(buffer, buffer->group_count + 1);
+    if (result != REACH_OK)
+        return result;
+    buffer->groups[buffer->group_count++] = local;
+    buffer->current_group_id = local.id;
     return REACH_OK;
 }
 
@@ -1030,6 +1191,8 @@ reach_result reach_render_push_bordered_background(reach_render_command_buffer *
 reach_result reach_render_command_buffer_push(reach_render_command_buffer *buffer,
                                               const reach_render_command *command)
 {
+    reach_render_command local;
+    reach_result result;
     if (buffer == 0 || command == 0)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1038,13 +1201,19 @@ reach_result reach_render_command_buffer_push(reach_render_command_buffer *buffe
     {
         return REACH_ERROR;
     }
+    local = *command;
+    result = reach_render_ensure_command_capacity(buffer, buffer->count + 1);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
 
-    buffer->commands[buffer->count] = *command;
+    buffer->commands[buffer->count] = local;
     if (buffer->current_group_id != 0)
     {
         buffer->commands[buffer->count].group_id = buffer->current_group_id;
     }
-    if (buffer->has_scissor && !command->has_scissor)
+    if (buffer->has_scissor && !local.has_scissor)
     {
         buffer->commands[buffer->count].scissor_rect = buffer->scissor_rect;
         buffer->commands[buffer->count].has_scissor = 1;

@@ -150,7 +150,7 @@ struct reach_settings_app
     std::atomic<uint32_t> system_controls_change_flags;
     reach_settings_model model;
     reach_settings_layout layout;
-    reach_render_command_buffer render_commands;
+    reach_render_command_buffer_storage render_commands;
     reach_rect_f32 bounds;
     reach_theme theme;
     reach_settings_update_worker update_worker;
@@ -522,7 +522,7 @@ static reach_result reach_settings_render(reach_settings_app *app)
     {
         if (app->renderer.ops.suspend != nullptr)
             app->renderer.ops.suspend(app->renderer.backend);
-        reach_render_command_buffer_clear(&app->render_commands);
+        reach_render_command_buffer_clear(app->render_commands.get());
         app->motion_fallback_active = 0;
         return REACH_OK;
     }
@@ -536,9 +536,9 @@ static reach_result reach_settings_render(reach_settings_app *app)
     input.retained_supported = app->renderer.ops.retained_supported != nullptr &&
                                app->renderer.ops.retained_supported(app->renderer.backend);
 
-    reach_render_command_buffer_clear(&app->render_commands);
+    reach_render_command_buffer_clear(app->render_commands.get());
     reach_workload_add(REACH_WORKLOAD_COMMAND_BUILDS, 1);
-    reach_result result = reach_settings_build_render_commands(&input, &app->render_commands);
+    reach_result result = reach_settings_build_render_commands(&input, app->render_commands.get());
     if (result != REACH_OK)
     {
         return result;
@@ -548,10 +548,10 @@ static reach_result reach_settings_render(reach_settings_app *app)
     {
         return result;
     }
-    result = app->renderer.ops.execute(app->renderer.backend, &app->render_commands);
+    result = app->renderer.ops.execute(app->renderer.backend, app->render_commands.get());
     reach_result end_result = app->renderer.ops.end_frame(app->renderer.backend);
     app->motion_fallback_active =
-        reach_render_backend_content_sampling_active(&app->renderer, &app->render_commands);
+        reach_render_backend_content_sampling_active(&app->renderer, app->render_commands.get());
     if (result == REACH_OK && end_result == REACH_OK && app->diagnostics_notice_pending &&
         app->model.selected_page == REACH_SETTINGS_PAGE_UPDATE)
     {
@@ -3528,15 +3528,15 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
         reach_settings_model_update_caret(&app->model, reach_motion_now_seconds()))
         app->dirty = 1;
     int32_t motion_fallback =
-        reach_render_backend_content_sampling_active(&app->renderer, &app->render_commands);
-    if (!app->dirty && !app->render_commands.requires_content_sampling &&
+        reach_render_backend_content_sampling_active(&app->renderer, app->render_commands.get());
+    if (!app->dirty && !app->render_commands->requires_content_sampling &&
         app->renderer.ops.sample_content != nullptr &&
         app->renderer.ops.content_sampling_required != nullptr &&
         app->renderer.ops.content_sampling_required(app->renderer.backend))
     {
         reach_result result = app->renderer.ops.sample_content(app->renderer.backend);
-        app->motion_fallback_active =
-            reach_render_backend_content_sampling_active(&app->renderer, &app->render_commands);
+        app->motion_fallback_active = reach_render_backend_content_sampling_active(
+            &app->renderer, app->render_commands.get());
         return result;
     }
     if (motion_fallback || app->motion_fallback_active)
@@ -3631,7 +3631,7 @@ int32_t reach_settings_app_needs_frame(const reach_settings_app *app)
                       !app->window.ops.is_minimized(app->window.window);
     int32_t sampled_visual =
         visible && (app->motion_fallback_active || reach_render_backend_content_sampling_active(
-                                                       &app->renderer, &app->render_commands));
+                                                       &app->renderer, app->render_commands.get()));
     double visual_deadline = visible ? reach_settings_model_visual_deadline(&app->model) : 0;
     return (visual_deadline > 0 && reach_motion_wait_ms(visual_deadline) == 0) ||
            (caret_deadline > 0.0 && reach_motion_wait_ms(caret_deadline) == 0) || sampled_visual ||

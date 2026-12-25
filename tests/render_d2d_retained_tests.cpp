@@ -173,23 +173,25 @@ struct buffer_entry
     reach_render_command_type type;
 };
 
-static std::unique_ptr<reach_render_command_buffer>
+static std::unique_ptr<reach_render_command_buffer_storage>
 make_buffer(const std::vector<buffer_entry> &entries)
 {
-    auto buffer = std::make_unique<reach_render_command_buffer>();
+    auto buffer = std::make_unique<reach_render_command_buffer_storage>();
     for (const buffer_entry &entry : entries)
     {
-        reach_render_command &command = buffer->commands[buffer->count++];
+        reach_render_command command = {};
         command.type = entry.type;
         command.group_id = entry.group_id;
+        (void)reach_render_command_buffer_push(buffer->get(), &command);
     }
     return buffer;
 }
 
-static std::vector<reach_d2d_retained_run> runs_of(const reach_render_command_buffer &buffer)
+static std::vector<reach_d2d_retained_run>
+runs_of(const reach_render_command_buffer_storage &buffer)
 {
     std::vector<reach_d2d_retained_run> runs;
-    reach_d2d_retained_runs(&buffer, &runs);
+    reach_d2d_retained_runs(buffer.get(), &runs);
     return runs;
 }
 

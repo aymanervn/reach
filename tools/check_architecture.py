@@ -239,6 +239,7 @@ INNER_LAYER_SYSTEM_HEADERS = {
     "stddef.h",
     "stdint.h",
     "stdio.h",
+    "stdlib.h",
     "string",
     "string.h",
     "time.h",

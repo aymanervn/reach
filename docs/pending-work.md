@@ -66,7 +66,7 @@ Open items only.
 - Broad structural hubs to split when touched: `feature_contract.h`, `feature_capsule.h`, `host_lifecycle.cpp`, `host_surface_frames.cpp`, and `quick_settings_feature.cpp`.
 - DWM/DirectComposition choreography still sits inside Stage, Window Snap, and Switcher capsules; extract behind generic compositor contracts before a renderer swap.
 - Renderer swap seams: opaque `uint64_t` icon IDs, wallpaper frame upload, and retained-group lifecycle tie services/features to `render_d2d`.
-- `reach_render_command` is a flat union-less ~1 KB struct (~11 MB resident across buffers); convert to a tagged union during the memory pass.
+- `reach_render_command` is a flat union-less ~1 KB struct; convert to a tagged union with a string arena if needed before a second renderer or during a memory pass.
 - Generalize remaining inner-layer Windows vocabulary (`aumid`, Win32 path conventions, Settings-only couplings) when adding another OS adapter.
 
 ## GPU migration (remaining)

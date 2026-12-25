@@ -44,7 +44,7 @@ static size_t reach_switcher_thumbnail_count(const reach_switcher *switcher)
 {
     if (switcher == nullptr || !reach_switcher_state_ptr(switcher)->open)
         return 0;
-    auto buf = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buf;
     reach_switcher_render_context ctx = {};
     ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.icon_size_px = 48;
@@ -64,7 +64,7 @@ static reach_result reach_switcher_thumbnail_at(const reach_switcher *switcher, 
     if (switcher == nullptr || out == nullptr)
         return REACH_INVALID_ARGUMENT;
     *out = {};
-    auto buf = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage buf;
     reach_switcher_render_context ctx = {};
     ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     ctx.icon_size_px = 48;
@@ -377,7 +377,7 @@ static void test_switcher_worst_case_navigation_and_overshoot_render_within_budg
         return;
     }
     reach_switcher_attach_services(switcher, nullptr, windows);
-    auto storage = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage storage;
     reach_switcher_render_context render = {};
     render.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     render.icon_size_px = 64;
@@ -479,7 +479,8 @@ static void test_switcher_shows_every_window_in_one_fitted_row(void)
     reach_switcher *switcher = nullptr;
     (void)reach_switcher_create(&switcher);
     reach_switcher_attach_services(switcher, nullptr, windows);
-    static reach_render_command_buffer buffer;
+    reach_render_command_buffer_storage buffer_storage;
+    reach_render_command_buffer &buffer = *buffer_storage;
     const reach_rect_f32 monitors[] = {
         {0, 0, 1920, 1080}, {100, -200, 3840, 2160}, {10, 20, 640, 360}};
     const float scales[] = {1.0f, 1.25f, 1.5f, 2.0f};
@@ -581,7 +582,8 @@ static void test_switcher_label_centers_and_pins_to_the_edge(void)
     reach_switcher *switcher = nullptr;
     (void)reach_switcher_create(&switcher);
     reach_switcher_attach_services(switcher, nullptr, windows);
-    static reach_render_command_buffer buffer;
+    reach_render_command_buffer_storage buffer_storage;
+    reach_render_command_buffer &buffer = *buffer_storage;
     reach_switcher_render_context render = {};
     render.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
     render.icon_size_px = 32;

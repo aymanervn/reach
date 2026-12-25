@@ -935,7 +935,7 @@ static void test_close_hover_groups_only_while_hovered(void)
                                           make_window(3, make_rect(500, 320, 640, 480))};
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, windows, 3);
     advance_stage(stage, 30, 0.016);
-    auto commands = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage commands;
     size_t baseline = stage_group_count(stage, commands.get());
     expect_true(baseline > 0, "settled stage emits compositor groups");
 
@@ -1070,7 +1070,7 @@ static const golden_row golden_rows_150[] = {
 static void expect_golden_rows(float dpi, const golden_row *rows, size_t count)
 {
     reach_stage *stage = open_golden_stage(dpi);
-    auto commands = std::make_unique<reach_render_command_buffer>();
+    reach_render_command_buffer_storage commands;
     append_golden_commands(stage, dpi, commands.get());
     expect_true(commands->count == count, "the settled stage emits the golden command count");
     for (size_t index = 0; index < count && index < commands->count; ++index)
@@ -1098,7 +1098,7 @@ static void test_stage_settled_commands_match_golden(void)
     for (float dpi : dpis)
     {
         reach_stage *stage = open_golden_stage(dpi);
-        auto commands = std::make_unique<reach_render_command_buffer>();
+        reach_render_command_buffer_storage commands;
         append_golden_commands(stage, dpi, commands.get());
         expect_true(reach_render_command_buffer_validate_groups(commands.get()) == REACH_OK,
                     "settled stage emits valid compositor groups");

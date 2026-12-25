@@ -261,14 +261,16 @@ extern "C"
 
     typedef struct reach_render_command_buffer
     {
-        reach_render_command commands[REACH_MAX_RENDER_COMMANDS];
+        reach_render_command *commands;
         size_t count;
+        size_t command_capacity;
         reach_rect_f32 scissor_rect;
         int32_t has_scissor;
         reach_rect_f32 content_rect;
         reach_transform_f32 content_transform;
-        reach_render_group groups[REACH_MAX_RENDER_GROUPS];
+        reach_render_group *groups;
         size_t group_count;
+        size_t group_capacity;
         uint64_t current_group_id;
         int32_t has_presentation;
         reach_render_group presentation;
@@ -295,6 +297,14 @@ extern "C"
                                                 const reach_render_command *image);
 
     void reach_render_command_buffer_clear(reach_render_command_buffer *buffer);
+    void reach_render_command_buffer_release(reach_render_command_buffer *buffer);
+    reach_result reach_render_command_buffer_reserve(reach_render_command_buffer *buffer,
+                                                     size_t command_capacity,
+                                                     size_t group_capacity);
+    reach_result reach_render_command_buffer_copy(reach_render_command_buffer *dst,
+                                                  const reach_render_command_buffer *src);
+    void reach_render_command_buffer_swap(reach_render_command_buffer *first,
+                                          reach_render_command_buffer *second);
     int32_t reach_render_command_buffer_motion_active(const reach_render_command_buffer *buffer);
     reach_point_f32 reach_render_presentation_center_at(const reach_render_command_buffer *buffer,
                                                         double now_seconds);
@@ -387,6 +397,43 @@ extern "C"
 
 #ifdef __cplusplus
 }
+
+struct reach_render_command_buffer_storage
+{
+    reach_render_command_buffer value = {};
+    reach_render_command_buffer_storage() = default;
+    ~reach_render_command_buffer_storage()
+    {
+        reach_render_command_buffer_release(&value);
+    }
+    reach_render_command_buffer_storage(const reach_render_command_buffer_storage &) = delete;
+    reach_render_command_buffer_storage &
+    operator=(const reach_render_command_buffer_storage &) = delete;
+    reach_render_command_buffer *get()
+    {
+        return &value;
+    }
+    const reach_render_command_buffer *get() const
+    {
+        return &value;
+    }
+    reach_render_command_buffer *operator->()
+    {
+        return &value;
+    }
+    const reach_render_command_buffer *operator->() const
+    {
+        return &value;
+    }
+    reach_render_command_buffer &operator*()
+    {
+        return value;
+    }
+    const reach_render_command_buffer &operator*() const
+    {
+        return value;
+    }
+};
 #endif
 
 #endif

@@ -2,8 +2,6 @@
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
-#include <memory>
-#include <new>
 #include "reach/core/metrics.h"
 
 static float reach_popup_scale(float value, float dpi_scale)
@@ -390,10 +388,7 @@ reach_result reach_popup_push_height_background(const reach_popup_background_inp
             background, input->theme->border, &input->theme->shadow, input->dpi_scale,
             first_group_id, parent_id, input->glass);
     }
-    auto commands = std::unique_ptr<reach_render_command_buffer>(new (std::nothrow)
-                                                                     reach_render_command_buffer());
-    if (!commands)
-        return REACH_ERROR;
+    reach_render_command_buffer_storage commands;
     reach_render_group source = {};
     source.id = first_group_id;
     source.parent_id = parent_id;
@@ -567,10 +562,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
             reach_border_thickness(input->dpi_scale), background, input->theme->border,
             &input->theme->shadow, input->dpi_scale, first_group_id, parent_id, input->glass);
     }
-    auto batch = std::unique_ptr<reach_render_command_buffer>(new (std::nothrow)
-                                                                  reach_render_command_buffer());
-    if (!batch)
-        return REACH_ERROR;
+    reach_render_command_buffer_storage batch;
     float extent = reach_theme_shadow_extent(&input->theme->shadow, input->dpi_scale);
     float notch_width = reach_popup_notch_width_scaled(input->dpi_scale);
     float shape_notch_width = input->hide_notch ? 0.0f : notch_width;
@@ -625,10 +617,7 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     shape.bounds.width = source.bounds.width - pad.left - pad.right;
     shape.bounds.height = source.bounds.height - pad.top - pad.bottom;
     shape.notch_center_x = (stretch.focal_left + stretch.focal_right) * .5f - pad.left;
-    auto paint = std::unique_ptr<reach_render_command_buffer>(new (std::nothrow)
-                                                                  reach_render_command_buffer());
-    if (!paint)
-        return REACH_ERROR;
+    reach_render_command_buffer_storage paint;
     reach_result result = reach_popup_push_background(&shape, paint.get());
     if (result == REACH_OK)
         result = reach_render_push_stretched_chrome(batch.get(), &source, &stretch, paint->commands,
@@ -698,7 +687,9 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     uint64_t root_parent = parent_id;
     if (out_commands->has_scissor)
     {
-        if (batch->group_count >= REACH_MAX_RENDER_GROUPS)
+        if (batch->group_count >= REACH_MAX_RENDER_GROUPS ||
+            reach_render_command_buffer_reserve(batch.get(), batch->count,
+                                                batch->group_count + 1) != REACH_OK)
             return REACH_ERROR;
         reach_render_group clip = {};
         clip.id = first_group_id + 15;
@@ -717,7 +708,13 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     if (batch->group_count > REACH_MAX_RENDER_GROUPS - out_commands->group_count ||
         batch->count > REACH_MAX_RENDER_COMMANDS - out_commands->count)
         return REACH_ERROR;
-    *paint = *out_commands;
+    result = reach_render_command_buffer_copy(paint.get(), out_commands);
+    if (result != REACH_OK)
+        return result;
+    result = reach_render_command_buffer_reserve(paint.get(), paint->count + batch->count,
+                                                 paint->group_count + batch->group_count);
+    if (result != REACH_OK)
+        return result;
     for (size_t index = 0; index < batch->group_count; ++index)
     {
         if (batch->groups[index].parent_id == 0 && (!out_commands->has_scissor || index != 0))
@@ -728,6 +725,6 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
         paint->commands[paint->count++] = batch->commands[index];
     result = reach_render_command_buffer_validate_groups(paint.get());
     if (result == REACH_OK)
-        *out_commands = *paint;
+        reach_render_command_buffer_swap(out_commands, paint.get());
     return result;
 }
