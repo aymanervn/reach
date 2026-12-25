@@ -26,6 +26,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <new>
 
 using Microsoft::WRL::ComPtr;
@@ -51,14 +52,36 @@ static constexpr DWORD REACH_BRIGHTNESS_PERCENT_UNKNOWN = MAXDWORD;
 // set_brightness_level counts as Reach's own.
 static constexpr ULONGLONG REACH_BRIGHTNESS_ECHO_MS = 1000;
 
+struct reach_system_controls_addr_state
+{
+    HANDLE event = nullptr;
+    HANDLE stop = nullptr;
+    OVERLAPPED overlapped = {};
+    std::shared_ptr<reach_callback_gate<reach_system_controls_change_callback_any_thread>>
+        callbacks;
+
+    ~reach_system_controls_addr_state()
+    {
+        if (event != nullptr)
+        {
+            CloseHandle(event);
+            event = nullptr;
+        }
+        if (stop != nullptr)
+        {
+            CloseHandle(stop);
+            stop = nullptr;
+        }
+    }
+};
+
 struct reach_system_controls_adapter
 {
     HANDLE wlan;
-    HANDLE addr_change;
     HANDLE addr_change_thread;
-    HANDLE addr_change_stop;
-    OVERLAPPED addr_change_overlapped;
-    reach_callback_gate<reach_system_controls_change_callback_any_thread> callbacks;
+    std::shared_ptr<reach_system_controls_addr_state> addr_state;
+    std::shared_ptr<reach_callback_gate<reach_system_controls_change_callback_any_thread>>
+        callbacks;
     HPOWERNOTIFY power_notifications[ARRAYSIZE(REACH_CONTROL_POWER_SETTINGS)];
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS power_subscription;
     std::atomic<DWORD> energy_saver_status{REACH_ENERGY_SAVER_STATUS_UNKNOWN};
@@ -110,9 +133,9 @@ struct reach_com_scope
 
 static void reach_system_controls_notify(reach_system_controls_adapter *adapter, uint32_t flags)
 {
-    if (adapter != nullptr && flags != 0)
+    if (adapter != nullptr && adapter->callbacks != nullptr && flags != 0)
     {
-        reach_callback_gate_call(adapter->callbacks, flags);
+        reach_callback_gate_call(*adapter->callbacks, flags);
     }
 }
 
@@ -366,23 +389,28 @@ static void WINAPI reach_system_controls_wlan_notification(PWLAN_NOTIFICATION_DA
 
 static DWORD WINAPI reach_system_controls_addr_change_thread(void *context)
 {
-    reach_system_controls_adapter *adapter = static_cast<reach_system_controls_adapter *>(context);
-    if (adapter == nullptr || adapter->addr_change == nullptr ||
-        adapter->addr_change_stop == nullptr)
+    auto *state_holder = static_cast<std::shared_ptr<reach_system_controls_addr_state> *>(context);
+    std::shared_ptr<reach_system_controls_addr_state> state;
+    if (state_holder != nullptr)
+    {
+        state = std::move(*state_holder);
+        delete state_holder;
+    }
+    if (state == nullptr || state->event == nullptr || state->stop == nullptr)
     {
         return 0;
     }
 
-    HANDLE waits[2] = {adapter->addr_change_stop, adapter->addr_change};
+    HANDLE waits[2] = {state->stop, state->event};
 
-    while (WaitForSingleObject(adapter->addr_change_stop, 0) == WAIT_TIMEOUT)
+    while (WaitForSingleObject(state->stop, 0) == WAIT_TIMEOUT)
     {
-        ResetEvent(adapter->addr_change);
-        adapter->addr_change_overlapped = {};
-        adapter->addr_change_overlapped.hEvent = adapter->addr_change;
+        ResetEvent(state->event);
+        state->overlapped = {};
+        state->overlapped.hEvent = state->event;
 
         HANDLE notification_handle = nullptr;
-        DWORD result = NotifyAddrChange(&notification_handle, &adapter->addr_change_overlapped);
+        DWORD result = NotifyAddrChange(&notification_handle, &state->overlapped);
         if (result != NO_ERROR && result != ERROR_IO_PENDING)
         {
             return 0;
@@ -391,16 +419,19 @@ static DWORD WINAPI reach_system_controls_addr_change_thread(void *context)
         DWORD wait_result = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
         if (wait_result == WAIT_OBJECT_0)
         {
-            CancelIPChangeNotify(&adapter->addr_change_overlapped);
+            CancelIPChangeNotify(&state->overlapped);
             return 0;
         }
         if (wait_result == WAIT_OBJECT_0 + 1)
         {
-            reach_system_controls_notify(adapter, REACH_SYSTEM_CONTROLS_CHANGE_NETWORK);
+            if (state->callbacks != nullptr)
+            {
+                reach_callback_gate_call(*state->callbacks, REACH_SYSTEM_CONTROLS_CHANGE_NETWORK);
+            }
         }
         else
         {
-            CancelIPChangeNotify(&adapter->addr_change_overlapped);
+            CancelIPChangeNotify(&state->overlapped);
             return 0;
         }
     }
@@ -1560,12 +1591,16 @@ static reach_result reach_system_controls_start_watching(
         return REACH_INVALID_ARGUMENT;
     }
 
-    if (reach_callback_gate_is_open(adapter->callbacks))
+    if (adapter->callbacks == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    if (reach_callback_gate_is_open(*adapter->callbacks))
     {
         return REACH_OK;
     }
 
-    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
+    reach_callback_gate_open(*adapter->callbacks, callback, callback_user);
 
     adapter->power_subscription.Callback = reach_system_controls_power_notification;
     adapter->power_subscription.Context = adapter;
@@ -1593,28 +1628,36 @@ static reach_result reach_system_controls_start_watching(
         }
     }
 
-    adapter->addr_change = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    adapter->addr_change_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (adapter->addr_change != nullptr && adapter->addr_change_stop != nullptr)
+    auto addr_state = std::shared_ptr<reach_system_controls_addr_state>(
+        new (std::nothrow) reach_system_controls_addr_state());
+    if (addr_state != nullptr)
     {
-        adapter->addr_change_thread =
-            CreateThread(nullptr, 0, reach_system_controls_addr_change_thread, adapter, 0, nullptr);
+        addr_state->callbacks = adapter->callbacks;
+        addr_state->event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        addr_state->stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (addr_state->event != nullptr && addr_state->stop != nullptr)
+        {
+            auto *thread_state =
+                new (std::nothrow) std::shared_ptr<reach_system_controls_addr_state>(addr_state);
+            if (thread_state != nullptr)
+            {
+                adapter->addr_state = addr_state;
+                adapter->addr_change_thread = CreateThread(
+                    nullptr, 0, reach_system_controls_addr_change_thread, thread_state, 0, nullptr);
+                if (adapter->addr_change_thread == nullptr)
+                {
+                    delete thread_state;
+                    adapter->addr_state.reset();
+                }
+            }
+        }
     }
 
     if (adapter->wlan == nullptr && adapter->addr_change_thread == nullptr &&
         adapter->bluetooth_thread == nullptr && !power_watching)
     {
-        if (adapter->addr_change != nullptr)
-        {
-            CloseHandle(adapter->addr_change);
-            adapter->addr_change = nullptr;
-        }
-        if (adapter->addr_change_stop != nullptr)
-        {
-            CloseHandle(adapter->addr_change_stop);
-            adapter->addr_change_stop = nullptr;
-        }
-        reach_callback_gate_close(adapter->callbacks);
+        adapter->addr_state.reset();
+        reach_callback_gate_close(*adapter->callbacks);
         return REACH_ERROR;
     }
 
@@ -1640,12 +1683,16 @@ static void reach_system_controls_stop_watching(void *userdata)
     adapter->energy_saver_status.store(REACH_ENERGY_SAVER_STATUS_UNKNOWN,
                                        std::memory_order_relaxed);
     adapter->observed_brightness_percent.store(REACH_BRIGHTNESS_PERCENT_UNKNOWN);
-    reach_callback_gate_close(adapter->callbacks);
+    if (adapter->callbacks != nullptr)
+    {
+        reach_callback_gate_close(*adapter->callbacks);
+    }
     reach_system_controls_stop_bluetooth_worker(adapter);
 
-    if (adapter->addr_change_stop != nullptr)
+    std::shared_ptr<reach_system_controls_addr_state> addr_state = std::move(adapter->addr_state);
+    if (addr_state != nullptr && addr_state->stop != nullptr)
     {
-        SetEvent(adapter->addr_change_stop);
+        SetEvent(addr_state->stop);
     }
     if (adapter->addr_change_thread != nullptr)
     {
@@ -1653,17 +1700,6 @@ static void reach_system_controls_stop_watching(void *userdata)
         CloseHandle(adapter->addr_change_thread);
         adapter->addr_change_thread = nullptr;
     }
-    if (adapter->addr_change != nullptr)
-    {
-        CloseHandle(adapter->addr_change);
-        adapter->addr_change = nullptr;
-    }
-    if (adapter->addr_change_stop != nullptr)
-    {
-        CloseHandle(adapter->addr_change_stop);
-        adapter->addr_change_stop = nullptr;
-    }
-    adapter->addr_change_overlapped = {};
     if (adapter->wlan != nullptr)
     {
         (void)WlanRegisterNotification(adapter->wlan, WLAN_NOTIFICATION_SOURCE_NONE, FALSE, nullptr,
@@ -1692,6 +1728,14 @@ extern "C" reach_result reach_windows_create_system_controls(reach_system_contro
     reach_system_controls_adapter *adapter = new (std::nothrow) reach_system_controls_adapter();
     if (adapter == nullptr)
     {
+        return REACH_ERROR;
+    }
+    adapter->callbacks =
+        std::shared_ptr<reach_callback_gate<reach_system_controls_change_callback_any_thread>>(new (
+            std::nothrow) reach_callback_gate<reach_system_controls_change_callback_any_thread>());
+    if (adapter->callbacks == nullptr)
+    {
+        delete adapter;
         return REACH_ERROR;
     }
     if (reach_system_controls_start_bluetooth_worker(adapter) != REACH_OK)

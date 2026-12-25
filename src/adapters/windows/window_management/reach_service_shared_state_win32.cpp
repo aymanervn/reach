@@ -3,7 +3,10 @@
 #include <windows.h>
 #include <sddl.h>
 
+#include <atomic>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <type_traits>
 
 static const size_t REACH_SHARED_MAX_SUBSCRIBERS = 4;
@@ -19,18 +22,59 @@ struct reach_shared_reader_subscriber
     void *user;
 };
 
+struct reach_shared_reader_session
+{
+    HANDLE stop_event = nullptr;
+    HANDLE mapping = nullptr;
+    HANDLE update_event = nullptr;
+    HANDLE writer_process = nullptr;
+    const reach_service_shared_state *view = nullptr;
+    DWORD writer_pid = 0;
+    std::atomic<int32_t> stopped{0};
+
+    void close_mapping()
+    {
+        if (writer_process != nullptr)
+        {
+            CloseHandle(writer_process);
+            writer_process = nullptr;
+            writer_pid = 0;
+        }
+        if (view != nullptr)
+        {
+            UnmapViewOfFile(view);
+            view = nullptr;
+        }
+        if (mapping != nullptr)
+        {
+            CloseHandle(mapping);
+            mapping = nullptr;
+        }
+        if (update_event != nullptr)
+        {
+            CloseHandle(update_event);
+            update_event = nullptr;
+        }
+    }
+
+    ~reach_shared_reader_session()
+    {
+        close_mapping();
+        if (stop_event != nullptr)
+        {
+            CloseHandle(stop_event);
+            stop_event = nullptr;
+        }
+    }
+};
+
 struct reach_shared_reader
 {
     HANDLE thread;
-    HANDLE stop_event;
-    HANDLE mapping;
-    HANDLE update_event;
-    HANDLE writer_process;
-    const reach_service_shared_state *view;
+    std::shared_ptr<reach_shared_reader_session> session;
     CRITICAL_SECTION lock;
     int32_t lock_initialized;
     int32_t connected;
-    DWORD writer_pid;
     uint64_t last_window_sequence;
     uint64_t last_hotkey_sequence;
     uint64_t last_game_mode_sequence;
@@ -130,107 +174,96 @@ static void reach_shared_reader_close_placements_mapping(void)
     ReleaseSRWLockExclusive(&g_reader.placements_lock);
 }
 
-static void reach_shared_reader_close_mapping(void)
+static void reach_shared_reader_close_mapping(reach_shared_reader_session *session)
 {
     reach_shared_reader_close_placements_mapping();
-    if (g_reader.writer_process != nullptr)
+    if (session != nullptr)
     {
-        CloseHandle(g_reader.writer_process);
-        g_reader.writer_process = nullptr;
-        g_reader.writer_pid = 0;
-    }
-    if (g_reader.view != nullptr)
-    {
-        UnmapViewOfFile(g_reader.view);
-        g_reader.view = nullptr;
-    }
-    if (g_reader.mapping != nullptr)
-    {
-        CloseHandle(g_reader.mapping);
-        g_reader.mapping = nullptr;
-    }
-    if (g_reader.update_event != nullptr)
-    {
-        CloseHandle(g_reader.update_event);
-        g_reader.update_event = nullptr;
+        session->close_mapping();
     }
 }
 
-static void reach_shared_reader_accept_writer_pid(DWORD writer_pid)
+static void reach_shared_reader_accept_writer_pid(reach_shared_reader_session *session,
+                                                  DWORD writer_pid)
 {
-    if (writer_pid == 0 || writer_pid == GetCurrentProcessId())
+    if (session == nullptr || writer_pid == 0 || writer_pid == GetCurrentProcessId())
     {
         return;
     }
-    if (g_reader.writer_process != nullptr && g_reader.writer_pid == writer_pid)
+    if (session->writer_process != nullptr && session->writer_pid == writer_pid)
     {
         return;
     }
-    if (g_reader.writer_process != nullptr)
+    if (session->writer_process != nullptr)
     {
-        CloseHandle(g_reader.writer_process);
-        g_reader.writer_process = nullptr;
-        g_reader.writer_pid = 0;
+        CloseHandle(session->writer_process);
+        session->writer_process = nullptr;
+        session->writer_pid = 0;
     }
 
     HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, writer_pid);
     if (process != nullptr)
     {
-        g_reader.writer_process = process;
-        g_reader.writer_pid = writer_pid;
+        session->writer_process = process;
+        session->writer_pid = writer_pid;
     }
 }
 
-static int32_t reach_shared_reader_open_mapping(void)
+static int32_t reach_shared_reader_open_mapping(reach_shared_reader_session *session)
 {
-    if (g_reader.view != nullptr && g_reader.update_event != nullptr)
+    if (session == nullptr)
+    {
+        return 0;
+    }
+    if (session->view != nullptr && session->update_event != nullptr)
     {
         return 1;
     }
 
-    reach_shared_reader_close_mapping();
-    g_reader.mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, REACH_SERVICE_STATE_NAME);
-    if (g_reader.mapping == nullptr)
+    reach_shared_reader_close_mapping(session);
+    session->mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, REACH_SERVICE_STATE_NAME);
+    if (session->mapping == nullptr)
     {
         return 0;
     }
 
-    g_reader.view = static_cast<const reach_service_shared_state *>(
-        MapViewOfFile(g_reader.mapping, FILE_MAP_READ, 0, 0, sizeof(reach_service_shared_state)));
-    if (g_reader.view == nullptr)
+    session->view = static_cast<const reach_service_shared_state *>(
+        MapViewOfFile(session->mapping, FILE_MAP_READ, 0, 0, sizeof(reach_service_shared_state)));
+    if (session->view == nullptr)
     {
-        reach_shared_reader_close_mapping();
+        reach_shared_reader_close_mapping(session);
         return 0;
     }
 
-    g_reader.update_event = OpenEventW(SYNCHRONIZE, FALSE, REACH_SERVICE_UPDATE_EVENT_NAME);
-    if (g_reader.update_event == nullptr)
+    session->update_event = OpenEventW(SYNCHRONIZE, FALSE, REACH_SERVICE_UPDATE_EVENT_NAME);
+    if (session->update_event == nullptr)
     {
-        reach_shared_reader_close_mapping();
+        reach_shared_reader_close_mapping(session);
         return 0;
     }
 
     return 1;
 }
 
-static int32_t reach_shared_reader_copy_from_view(reach_service_shared_state *out_state)
+static int32_t reach_shared_reader_copy_from_view(const reach_shared_reader_session *session,
+                                                  reach_service_shared_state *out_state)
 {
-    if (g_reader.view == nullptr || out_state == nullptr)
+    if (session == nullptr || session->view == nullptr || out_state == nullptr)
     {
         return 0;
     }
 
     for (int attempt = 0; attempt < 6; ++attempt)
     {
-        uint64_t before = g_reader.view->publish_sequence;
+        uint64_t before = session->view->publish_sequence;
         if ((before & 1u) != 0)
         {
             Sleep(0);
             continue;
         }
 
-        reach_service_shared_state snapshot = *g_reader.view;
-        uint64_t after = g_reader.view->publish_sequence;
+        reach_service_shared_state snapshot = *session->view;
+        uint64_t after = session->view->publish_sequence;
         if (before == after && (after & 1u) == 0 &&
             snapshot.version == reach_service_protocol_version() &&
             snapshot.layout_size == sizeof(reach_service_shared_state))
@@ -243,8 +276,17 @@ static int32_t reach_shared_reader_copy_from_view(reach_service_shared_state *ou
     return 0;
 }
 
-static void reach_shared_reader_set_disconnected(void)
+static void reach_shared_reader_set_disconnected(reach_shared_reader_session *session)
 {
+    if (session == nullptr || session->stopped.load() != 0)
+    {
+        if (session != nullptr)
+        {
+            session->close_mapping();
+        }
+        return;
+    }
+
     int32_t was_connected = 0;
     reach_shared_reader_lock();
     was_connected = g_reader.connected;
@@ -256,21 +298,22 @@ static void reach_shared_reader_set_disconnected(void)
     g_reader.last_manipulation_sequence = 0;
     reach_shared_reader_unlock();
 
-    reach_shared_reader_close_mapping();
+    reach_shared_reader_close_mapping(session);
     if (was_connected)
     {
         reach_shared_reader_dispatch(REACH_SERVICE_SHARED_EVENT_DISCONNECTED);
     }
 }
 
-static void reach_shared_reader_accept_state(const reach_service_shared_state *state)
+static void reach_shared_reader_accept_state(reach_shared_reader_session *session,
+                                             const reach_service_shared_state *state)
 {
-    if (state == nullptr)
+    if (session == nullptr || state == nullptr || session->stopped.load() != 0)
     {
         return;
     }
 
-    reach_shared_reader_accept_writer_pid(state->writer_pid);
+    reach_shared_reader_accept_writer_pid(session, state->writer_pid);
 
     int32_t became_connected = 0;
     int32_t windows_changed = 0;
@@ -279,6 +322,11 @@ static void reach_shared_reader_accept_state(const reach_service_shared_state *s
     int32_t manipulation_changed = 0;
 
     reach_shared_reader_lock();
+    if (session->stopped.load() != 0)
+    {
+        reach_shared_reader_unlock();
+        return;
+    }
     if (!g_reader.connected)
     {
         became_connected = 1;
@@ -319,43 +367,56 @@ static void reach_shared_reader_accept_state(const reach_service_shared_state *s
 
 static DWORD WINAPI reach_shared_reader_thread(void *param)
 {
-    (void)param;
+    auto *session_holder = static_cast<std::shared_ptr<reach_shared_reader_session> *>(param);
+    std::shared_ptr<reach_shared_reader_session> session;
+    if (session_holder != nullptr)
+    {
+        session = std::move(*session_holder);
+        delete session_holder;
+    }
+    if (session == nullptr || session->stop_event == nullptr)
+    {
+        return 0;
+    }
 
     for (;;)
     {
-        if (WaitForSingleObject(g_reader.stop_event, 0) == WAIT_OBJECT_0)
+        if (session->stopped.load() != 0 ||
+            WaitForSingleObject(session->stop_event, 0) == WAIT_OBJECT_0)
         {
+            session->close_mapping();
             return 0;
         }
 
-        if (!reach_shared_reader_open_mapping())
+        if (!reach_shared_reader_open_mapping(session.get()))
         {
-            reach_shared_reader_set_disconnected();
-            WaitForSingleObject(g_reader.stop_event, 500);
+            reach_shared_reader_set_disconnected(session.get());
+            WaitForSingleObject(session->stop_event, 500);
             continue;
         }
 
         reach_service_shared_state state = {};
-        if (reach_shared_reader_copy_from_view(&state))
+        if (reach_shared_reader_copy_from_view(session.get(), &state))
         {
-            reach_shared_reader_accept_state(&state);
+            reach_shared_reader_accept_state(session.get(), &state);
         }
 
-        HANDLE handles[3] = {g_reader.stop_event, g_reader.update_event, g_reader.writer_process};
-        DWORD handle_count = g_reader.writer_process != nullptr ? 3u : 2u;
+        HANDLE handles[3] = {session->stop_event, session->update_event, session->writer_process};
+        DWORD handle_count = session->writer_process != nullptr ? 3u : 2u;
         DWORD wait = WaitForMultipleObjects(handle_count, handles, FALSE, 1000);
-        if (wait == WAIT_OBJECT_0)
+        if (wait == WAIT_OBJECT_0 || session->stopped.load() != 0)
         {
+            session->close_mapping();
             return 0;
         }
         if (handle_count == 3u && wait == WAIT_OBJECT_0 + 2)
         {
-            reach_shared_reader_set_disconnected();
+            reach_shared_reader_set_disconnected(session.get());
             continue;
         }
         if (wait != WAIT_OBJECT_0 + 1 && wait != WAIT_TIMEOUT)
         {
-            reach_shared_reader_set_disconnected();
+            reach_shared_reader_set_disconnected(session.get());
         }
     }
 }
@@ -367,20 +428,40 @@ static reach_result reach_shared_reader_ensure_started(void)
         InitializeCriticalSection(&g_reader.lock);
         g_reader.lock_initialized = 1;
     }
-    if (g_reader.stop_event == nullptr)
+    if (g_reader.thread != nullptr && g_reader.session != nullptr)
     {
-        g_reader.stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        return REACH_OK;
     }
-    if (g_reader.stop_event == nullptr)
+
+    auto session = std::shared_ptr<reach_shared_reader_session>(new (std::nothrow)
+                                                                    reach_shared_reader_session());
+    if (session == nullptr)
     {
         return REACH_ERROR;
     }
-    ResetEvent(g_reader.stop_event);
-    if (g_reader.thread == nullptr)
+    session->stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (session->stop_event == nullptr)
     {
-        g_reader.thread = CreateThread(nullptr, 0, reach_shared_reader_thread, nullptr, 0, nullptr);
+        return REACH_ERROR;
     }
-    return g_reader.thread != nullptr ? REACH_OK : REACH_ERROR;
+
+    auto *thread_session = new (std::nothrow) std::shared_ptr<reach_shared_reader_session>(session);
+    if (thread_session == nullptr)
+    {
+        return REACH_ERROR;
+    }
+
+    HANDLE thread =
+        CreateThread(nullptr, 0, reach_shared_reader_thread, thread_session, 0, nullptr);
+    if (thread == nullptr)
+    {
+        delete thread_session;
+        return REACH_ERROR;
+    }
+
+    g_reader.session = std::move(session);
+    g_reader.thread = thread;
+    return REACH_OK;
 }
 
 static int32_t reach_shared_reader_has_subscribers(void)
@@ -406,9 +487,14 @@ static void reach_shared_reader_stop_if_unused(void)
         return;
     }
 
-    if (g_reader.stop_event != nullptr)
+    std::shared_ptr<reach_shared_reader_session> session = std::move(g_reader.session);
+    if (session != nullptr)
     {
-        SetEvent(g_reader.stop_event);
+        session->stopped.store(1);
+        if (session->stop_event != nullptr)
+        {
+            SetEvent(session->stop_event);
+        }
     }
     if (g_reader.thread != nullptr)
     {
@@ -416,12 +502,7 @@ static void reach_shared_reader_stop_if_unused(void)
         CloseHandle(g_reader.thread);
         g_reader.thread = nullptr;
     }
-    if (g_reader.stop_event != nullptr)
-    {
-        CloseHandle(g_reader.stop_event);
-        g_reader.stop_event = nullptr;
-    }
-    reach_shared_reader_close_mapping();
+    reach_shared_reader_close_placements_mapping();
 
     reach_shared_reader_lock();
     g_reader.connected = 0;

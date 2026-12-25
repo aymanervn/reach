@@ -13,8 +13,30 @@
 #include <devpkey.h>
 #include <propvarutil.h>
 
+#include <memory>
 #include <new>
 #include <wchar.h>
+
+struct reach_audio_volume_watch_state
+{
+    reach_callback_gate<reach_audio_volume_change_callback_any_thread> callbacks;
+    HANDLE stop = nullptr;
+    HANDLE rebind = nullptr;
+
+    ~reach_audio_volume_watch_state()
+    {
+        if (stop != nullptr)
+        {
+            CloseHandle(stop);
+            stop = nullptr;
+        }
+        if (rebind != nullptr)
+        {
+            CloseHandle(rebind);
+            rebind = nullptr;
+        }
+    }
+};
 
 struct reach_audio_volume_adapter
 {
@@ -24,10 +46,8 @@ struct reach_audio_volume_adapter
     size_t output_device_icon_count;
     int32_t com_initialized;
 
-    reach_callback_gate<reach_audio_volume_change_callback_any_thread> callbacks;
+    std::shared_ptr<reach_audio_volume_watch_state> watch_state;
     HANDLE watch_thread;
-    HANDLE watch_stop;
-    HANDLE watch_rebind;
 };
 
 struct IPolicyConfig : public IUnknown
@@ -915,19 +935,20 @@ static reach_result reach_audio_volume_set_default_output_device(void *userdata,
                : REACH_ERROR;
 }
 
-static void reach_audio_volume_notify(reach_audio_volume_adapter *adapter)
+static void reach_audio_volume_notify(const std::shared_ptr<reach_audio_volume_watch_state> &state)
 {
-    if (adapter != nullptr)
+    if (state != nullptr)
     {
-        reach_callback_gate_call(adapter->callbacks);
+        reach_callback_gate_call(state->callbacks);
     }
 }
 
 class reach_audio_volume_endpoint_watcher : public IAudioEndpointVolumeCallback
 {
   public:
-    explicit reach_audio_volume_endpoint_watcher(reach_audio_volume_adapter *adapter)
-        : references(1), adapter(adapter)
+    explicit reach_audio_volume_endpoint_watcher(
+        std::shared_ptr<reach_audio_volume_watch_state> state)
+        : references(1), state(std::move(state))
     {
     }
 
@@ -965,19 +986,21 @@ class reach_audio_volume_endpoint_watcher : public IAudioEndpointVolumeCallback
     HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA data) override
     {
         (void)data;
-        reach_audio_volume_notify(adapter);
+        reach_audio_volume_notify(state);
         return S_OK;
     }
 
   private:
     LONG references;
-    reach_audio_volume_adapter *adapter;
+    std::shared_ptr<reach_audio_volume_watch_state> state;
 };
 
 class reach_audio_volume_device_watcher : public IMMNotificationClient
 {
   public:
-    explicit reach_audio_volume_device_watcher(HANDLE rebind) : references(1), rebind(rebind)
+    explicit reach_audio_volume_device_watcher(
+        std::shared_ptr<reach_audio_volume_watch_state> state)
+        : references(1), state(std::move(state))
     {
     }
 
@@ -1017,9 +1040,9 @@ class reach_audio_volume_device_watcher : public IMMNotificationClient
     {
         (void)role;
         (void)device_id;
-        if ((flow == eRender || flow == eCapture) && rebind != nullptr)
+        if ((flow == eRender || flow == eCapture) && state != nullptr && state->rebind != nullptr)
         {
-            SetEvent(rebind);
+            SetEvent(state->rebind);
         }
         return S_OK;
     }
@@ -1046,7 +1069,7 @@ class reach_audio_volume_device_watcher : public IMMNotificationClient
 
   private:
     LONG references;
-    HANDLE rebind;
+    std::shared_ptr<reach_audio_volume_watch_state> state;
 };
 
 static void reach_audio_volume_unbind_endpoint(IAudioEndpointVolume **endpoint,
@@ -1068,16 +1091,17 @@ static void reach_audio_volume_unbind_endpoint(IAudioEndpointVolume **endpoint,
     }
 }
 
-static void reach_audio_volume_bind_endpoint(reach_audio_volume_adapter *adapter, EDataFlow flow,
-                                             IAudioEndpointVolume **endpoint,
-                                             reach_audio_volume_endpoint_watcher **watcher)
+static void
+reach_audio_volume_bind_endpoint(const std::shared_ptr<reach_audio_volume_watch_state> &state,
+                                 EDataFlow flow, IAudioEndpointVolume **endpoint,
+                                 reach_audio_volume_endpoint_watcher **watcher)
 {
     if (reach_audio_volume_create_default_endpoint_volume(flow, endpoint) != REACH_OK)
     {
         return;
     }
 
-    *watcher = new (std::nothrow) reach_audio_volume_endpoint_watcher(adapter);
+    *watcher = new (std::nothrow) reach_audio_volume_endpoint_watcher(state);
     if (*watcher == nullptr || FAILED((*endpoint)->RegisterControlChangeNotify(*watcher)))
     {
         reach_audio_volume_unbind_endpoint(endpoint, watcher);
@@ -1086,7 +1110,17 @@ static void reach_audio_volume_bind_endpoint(reach_audio_volume_adapter *adapter
 
 static DWORD WINAPI reach_audio_volume_watch_thread(LPVOID parameter)
 {
-    reach_audio_volume_adapter *adapter = static_cast<reach_audio_volume_adapter *>(parameter);
+    auto *state_holder = static_cast<std::shared_ptr<reach_audio_volume_watch_state> *>(parameter);
+    std::shared_ptr<reach_audio_volume_watch_state> state;
+    if (state_holder != nullptr)
+    {
+        state = std::move(*state_holder);
+        delete state_holder;
+    }
+    if (state == nullptr || state->stop == nullptr || state->rebind == nullptr)
+    {
+        return 0;
+    }
 
     HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     int32_t uninitialize = com_hr == S_OK;
@@ -1100,8 +1134,7 @@ static DWORD WINAPI reach_audio_volume_watch_thread(LPVOID parameter)
     if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                                    IID_PPV_ARGS(&enumerator))))
     {
-        device_watcher =
-            new (std::nothrow) reach_audio_volume_device_watcher(adapter->watch_rebind);
+        device_watcher = new (std::nothrow) reach_audio_volume_device_watcher(state);
         if (device_watcher != nullptr &&
             FAILED(enumerator->RegisterEndpointNotificationCallback(device_watcher)))
         {
@@ -1112,12 +1145,12 @@ static DWORD WINAPI reach_audio_volume_watch_thread(LPVOID parameter)
 
     IAudioEndpointVolume *endpoint = nullptr;
     reach_audio_volume_endpoint_watcher *endpoint_watcher = nullptr;
-    reach_audio_volume_bind_endpoint(adapter, eRender, &endpoint, &endpoint_watcher);
+    reach_audio_volume_bind_endpoint(state, eRender, &endpoint, &endpoint_watcher);
     IAudioEndpointVolume *input_endpoint = nullptr;
     reach_audio_volume_endpoint_watcher *input_watcher = nullptr;
-    reach_audio_volume_bind_endpoint(adapter, eCapture, &input_endpoint, &input_watcher);
+    reach_audio_volume_bind_endpoint(state, eCapture, &input_endpoint, &input_watcher);
 
-    HANDLE waits[2] = {adapter->watch_stop, adapter->watch_rebind};
+    HANDLE waits[2] = {state->stop, state->rebind};
     for (;;)
     {
         DWORD signalled = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
@@ -1127,10 +1160,10 @@ static DWORD WINAPI reach_audio_volume_watch_thread(LPVOID parameter)
         }
 
         reach_audio_volume_unbind_endpoint(&endpoint, &endpoint_watcher);
-        reach_audio_volume_bind_endpoint(adapter, eRender, &endpoint, &endpoint_watcher);
+        reach_audio_volume_bind_endpoint(state, eRender, &endpoint, &endpoint_watcher);
         reach_audio_volume_unbind_endpoint(&input_endpoint, &input_watcher);
-        reach_audio_volume_bind_endpoint(adapter, eCapture, &input_endpoint, &input_watcher);
-        reach_audio_volume_notify(adapter);
+        reach_audio_volume_bind_endpoint(state, eCapture, &input_endpoint, &input_watcher);
+        reach_audio_volume_notify(state);
     }
 
     reach_audio_volume_unbind_endpoint(&input_endpoint, &input_watcher);
@@ -1160,25 +1193,22 @@ static void reach_audio_volume_stop_watching(void *userdata)
         return;
     }
 
+    std::shared_ptr<reach_audio_volume_watch_state> state = std::move(adapter->watch_state);
+    if (state != nullptr)
+    {
+        if (state->stop != nullptr)
+        {
+            SetEvent(state->stop);
+        }
+        reach_callback_gate_close(state->callbacks);
+    }
+
     if (adapter->watch_thread != nullptr)
     {
-        SetEvent(adapter->watch_stop);
         WaitForSingleObject(adapter->watch_thread, 2000);
         CloseHandle(adapter->watch_thread);
         adapter->watch_thread = nullptr;
     }
-    if (adapter->watch_stop != nullptr)
-    {
-        CloseHandle(adapter->watch_stop);
-        adapter->watch_stop = nullptr;
-    }
-    if (adapter->watch_rebind != nullptr)
-    {
-        CloseHandle(adapter->watch_rebind);
-        adapter->watch_rebind = nullptr;
-    }
-
-    reach_callback_gate_close(adapter->callbacks);
 }
 
 static reach_result reach_audio_volume_start_watching(
@@ -1194,18 +1224,35 @@ static reach_result reach_audio_volume_start_watching(
         return REACH_OK;
     }
 
-    reach_callback_gate_open(adapter->callbacks, callback, callback_user);
-
-    adapter->watch_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    adapter->watch_rebind = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (adapter->watch_stop != nullptr && adapter->watch_rebind != nullptr)
+    auto state = std::shared_ptr<reach_audio_volume_watch_state>(
+        new (std::nothrow) reach_audio_volume_watch_state());
+    if (state == nullptr)
     {
-        adapter->watch_thread =
-            CreateThread(nullptr, 0, reach_audio_volume_watch_thread, adapter, 0, nullptr);
+        return REACH_ERROR;
     }
 
+    reach_callback_gate_open(state->callbacks, callback, callback_user);
+    state->stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    state->rebind = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (state->stop == nullptr || state->rebind == nullptr)
+    {
+        reach_callback_gate_close(state->callbacks);
+        return REACH_ERROR;
+    }
+
+    auto *thread_state = new (std::nothrow) std::shared_ptr<reach_audio_volume_watch_state>(state);
+    if (thread_state == nullptr)
+    {
+        reach_callback_gate_close(state->callbacks);
+        return REACH_ERROR;
+    }
+
+    adapter->watch_state = state;
+    adapter->watch_thread =
+        CreateThread(nullptr, 0, reach_audio_volume_watch_thread, thread_state, 0, nullptr);
     if (adapter->watch_thread == nullptr)
     {
+        delete thread_state;
         reach_audio_volume_stop_watching(adapter);
         return REACH_ERROR;
     }
