@@ -4,7 +4,6 @@ Open items only.
 
 ## Open decisions
 
-- Should Stage cover every monitor? Today it covers only the primary, so windows on other monitors stay in place while it is open. Low priority.
 - Energy Saver still repairs a battery threshold that older builds overwrote (`REACH_LEGACY_SAVER_THRESHOLD_OVERRIDE` in `system_controls_win32.cpp`): keep it like the watchdog cleanup, or delete it as a legacy path.
 
 ## Planned
@@ -17,7 +16,6 @@ Open items only.
 ## Bugs
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
-- Validate the workspace slide outside Stage on a deployed build (`src/features/workspace_slide/`): no flash when the overlay hands over to the real windows, thumbnail corners and shadows match the real windows, the first-frame delay after the key press, multi-monitor slides, and the icon fallback when ordinal 147 is missing (the slide should then not run).
 - Validate that attention raised during a game bounces the icon after the game ends.
 - Validate that a flashing owned dialog marks its root owner's icon (`reach_window_tracking_note_attention`), and that the separate watcher window receives `HSHELL_FLASH` (`attention_watcher_win32.cpp`).
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
@@ -30,7 +28,7 @@ Open items only.
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
-- Game mode skips releasing retired resources (`reach_host_update` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
+- Game mode skips releasing retired resources (`reach_host_update_pass` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
@@ -56,7 +54,7 @@ Open items only.
 - `core` holds presentation code beside neutral data: `theme`, `typography` and `render_commands` (`include/reach/core/`). Rename or split the layer so it is not read as the domain.
 - On the UI thread: the clipboard lock during capture.
 - Nested corners are not migrated in Battery saver rows, Clipboard, Switcher and Settings cards.
-- Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1330-1456`).
+- Widget glyphs rest at an alpha: meter segments use `accent.text_tint` and `accent.text_muted`, the section divider `accent.text_tint` (`widgets_feature.cpp:1374-1503`).
 - Consumers that read `.to` on composed motions need review.
 - Springs now stop for real, so the "close enough" checks are no longer needed: `reach_page_track_settled_at`, `reach_stage_finish_settled_springs`, the search in `reach_stage_motion_event_seconds` and `REACH_WINDOW_SNAP_LANDING_ARRIVAL`. The old ending behind `reach_spring_brakes_to_rest` goes once the new ending is verified in daily use.
 - Clipboard preview keeps its own line splitter until the render port supports wrapping (`render_d2d_text.cpp:187`).
@@ -70,15 +68,14 @@ Open items only.
 ## GPU migration (remaining)
 
 - Live visual and total-workload acceptance for the migrated consumers: Quick Settings, Dock, Top Bar, Switcher, Clipboard, Launcher, Settings controls, caret, loaders, marquee.
-- Won't do (2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:734`, and the renderer keeps old groups at `render_d2d_retained.cpp:1627`), ending on exact layout values, with a sampled fallback for the segment cap.
+- Won't do (2026-12-20): Stage samples on the CPU while two tracks with different start times drive one tile (`reach_stage_append_compositor_commands`), because `reach_motion_same_epoch` rejects the combination. Fix only on observed stutter: fitted cubic curves as a motion kind, stored by index in a command-buffer arena (groups are copied between buffers in `popup_render.cpp:717`, and the renderer keeps old groups at `render_d2d_retained.cpp:1742`), ending on exact layout values, with a sampled fallback for the segment cap.
 
 ## Not important
 
-- Compiler warnings found in the 2026-10-11 audit.
 - A copy-pasted "push a text command" helper in five features; shell-thumbnail and string-copy helpers duplicated across adapters.
 - `take` means opposite things on two adjacently named services.
 - Quick Settings copies about 20 KB by value per frame for its render input.
-- Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alphas (`media_controls_win32.cpp:232-251`, `top_bar_now_playing.cpp:331`); move it to OKLCH with that work.
+- Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alpha (`media_controls_win32.cpp:633-709`, currently unused by Top Bar); move it to OKLCH with that work.
 - Clipboard's close glyph hover opacity range is a literal (`clipboard_render.cpp:528`).
 - Color feedback ignores the ambient parent group (harmless today).
 - Screenshot: GDI capture is not HDR-aware, freezes all monitors in memory, and puts only `CF_DIB` on the clipboard.
