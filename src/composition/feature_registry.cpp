@@ -682,7 +682,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
                 reach_open_with_window_events(&definition.window_event_count);
             definition.routed_events =
                 reach_open_with_request_events(&definition.routed_event_count);
-            definition.open_events = reach_open_with_request_events(&definition.open_event_count);
             return definition;
         }(),
         []

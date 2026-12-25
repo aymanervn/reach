@@ -402,6 +402,9 @@ void reach_host_toggle_registered_popup(reach_host *host, reach_surface_id id);
 int32_t reach_host_open_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              reach_popup_activation_mode mode, const reach_menu_request *request);
+void reach_host_open_passive_menu(reach_host *host, reach_surface_id id,
+                                  const reach_feature_layout_anchor *owner,
+                                  const reach_menu_request *request);
 void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              const reach_menu_request *request);
@@ -413,6 +416,8 @@ void reach_host_pointer_hold_region_changed(reach_host *host, reach_surface_id i
 void reach_host_sync_surface_pointer_observation(reach_host *host,
                                                  const reach_feature_runtime *desc);
 void reach_host_mark_surface_dirty(reach_host *host, reach_surface_id id);
+void reach_host_notify_surface_route_change(reach_host *host, reach_surface_id id, int32_t was_open,
+                                            int32_t relayout);
 void reach_host_present_registered_popup(reach_host *host, reach_surface_id id,
                                          reach_surface_id origin);
 int32_t reach_host_surface_closable(const reach_feature_runtime *runtime);
@@ -492,7 +497,6 @@ void reach_host_sync_surface_input_regions(const reach_host *host,
 
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *runtime,
                                                  const reach_host_frame_context *ctx);
-reach_result reach_host_redraw_registered_surface(reach_host *host, reach_surface_id id);
 
 static inline uint32_t reach_surface_class_bit(reach_surface_class cls)
 {

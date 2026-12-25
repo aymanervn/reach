@@ -42,6 +42,38 @@ int32_t reach_host_open_menu(reach_host *host, reach_surface_id id,
     return 1;
 }
 
+void reach_host_open_passive_menu(reach_host *host, reach_surface_id id,
+                                  const reach_feature_layout_anchor *owner,
+                                  const reach_menu_request *request)
+{
+    const reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
+    if (runtime == nullptr || owner == nullptr || request == nullptr)
+    {
+        return;
+    }
+
+    const int32_t open = reach_host_menu_holds_pointer(host, id);
+    reach_feature_layout_anchor current = {};
+    if (open && reach_host_resolve_popup_owner(runtime, &current) &&
+        reach_host_layout_anchor_equal(&current, owner))
+    {
+        reach_host_refresh_menu(host, id, owner, request);
+        reach_host_sync_surface_pointer_observation(host, runtime);
+        return;
+    }
+    if (!open &&
+        reach_host_any_surface_open(host, reach_surface_class_bit(REACH_SURFACE_CLASS_TRANSIENT) |
+                                              reach_surface_class_bit(REACH_SURFACE_CLASS_POPUP) |
+                                              reach_surface_class_bit(REACH_SURFACE_CLASS_OVERLAY)))
+    {
+        return;
+    }
+    if (reach_host_open_menu(host, id, owner, REACH_POPUP_ACTIVATION_PASSIVE, request))
+    {
+        reach_host_sync_surface_pointer_observation(host, runtime);
+    }
+}
+
 void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              const reach_menu_request *request)

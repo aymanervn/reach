@@ -42,6 +42,7 @@ void reach_host_set_pointer_capture(reach_host *host, reach_feature_runtime *run
 
 static void reach_host_on_input_area_event(void *user, const reach_ui_event *event)
 {
+    REACH_ASSERT_UI_THREAD();
     auto *area = static_cast<reach_host_input_area *>(user);
     if (area == nullptr || event == nullptr)
     {
@@ -52,10 +53,11 @@ static void reach_host_on_input_area_event(void *user, const reach_ui_event *eve
         area->pressed = 1;
     }
     reach_host *host = area->host;
+    reach_host_input_area *previous_area = host->event_area;
     host->event_area = area;
     reach_host_surface_event_binding binding = {host, area->runtime};
     reach_host_on_registered_surface_event(&binding, event);
-    host->event_area = nullptr;
+    host->event_area = previous_area;
     if (event->type == REACH_UI_EVENT_POINTER_UP || event->type == REACH_UI_EVENT_POINTER_CANCEL)
     {
         area->pressed = 0;

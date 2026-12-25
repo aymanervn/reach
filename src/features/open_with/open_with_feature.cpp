@@ -176,6 +176,10 @@ static void reach_open_with_capsule_handle_event(void *capsule, const reach_ui_e
         out->redraw = out->handled;
         out->relayout = out->handled;
         out->request_update = out->handled;
+        if (out->handled && !open_with->open)
+        {
+            out->action.kind = REACH_FEATURE_ACTION_OPEN_SELF;
+        }
         return;
     }
     if (!open_with->open)

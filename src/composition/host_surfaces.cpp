@@ -573,6 +573,25 @@ void reach_host_present_registered_popup(reach_host *host, reach_surface_id id,
     reach_host_request_bar_visibility_update(host);
 }
 
+void reach_host_notify_surface_route_change(reach_host *host, reach_surface_id id, int32_t was_open,
+                                            int32_t relayout)
+{
+    reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
+    if (runtime == nullptr)
+    {
+        return;
+    }
+    if (!was_open && reach_host_surface_is_open(runtime))
+    {
+        reach_host_apply_surface_open_change(host, runtime, 1);
+    }
+    reach_feature_tick_result result = {};
+    result.redraw = 1;
+    result.relayout = relayout ? 1 : 0;
+    result.request_update = 1;
+    reach_host_apply_feature_tick_result(host, runtime, &result);
+}
+
 void reach_host_close_surfaces_on_persistent_press(reach_host *host)
 {
     if (host == nullptr)

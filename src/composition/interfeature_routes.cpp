@@ -40,48 +40,26 @@ static void reach_host_route_dock_item_context_menu(void *user, const reach_menu
     }
 
     const reach_feature_layout_anchor owner = reach_host_dock_item_anchor(host, request);
-    (void)reach_host_redraw_registered_surface(host, dock_id);
     const int32_t opened =
         reach_host_open_menu(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE, request);
     reach_host_sync_window_preview_pointer(host);
-    if (opened && reach_dock_retain_context_feedback(dock))
+    if (opened)
     {
-        reach_host_mark_surface_dirty(host, dock_id);
+        (void)reach_dock_retain_context_feedback(dock);
     }
-    (void)reach_host_redraw_registered_surface(host, dock_id);
+    reach_host_notify_surface_route_change(host, dock_id, 1, 0);
 }
 
 static void reach_host_route_dock_item_hovered(void *user, const reach_menu_request *request)
 {
     auto *host = static_cast<reach_host *>(user);
-    const auto menu_id = reach_host_find_surface<reach_window_preview>(host);
-    const auto *runtime = reach_host_surface_runtime(host, menu_id);
-    if (runtime == nullptr || request == nullptr)
+    if (host == nullptr || request == nullptr)
     {
         return;
     }
-
-    const int32_t open = reach_host_menu_holds_pointer(host, menu_id);
     const reach_feature_layout_anchor owner = reach_host_dock_item_anchor(host, request);
-    reach_feature_layout_anchor current = {};
-    if (open && reach_host_resolve_popup_owner(runtime, &current) &&
-        reach_host_layout_anchor_equal(&current, &owner))
-    {
-        reach_host_refresh_menu(host, menu_id, &owner, request);
-        reach_host_sync_window_preview_pointer(host);
-        return;
-    }
-    if (!open &&
-        reach_host_any_surface_open(host, reach_surface_class_bit(REACH_SURFACE_CLASS_TRANSIENT) |
-                                              reach_surface_class_bit(REACH_SURFACE_CLASS_POPUP) |
-                                              reach_surface_class_bit(REACH_SURFACE_CLASS_OVERLAY)))
-    {
-        return;
-    }
-    if (reach_host_open_menu(host, menu_id, &owner, REACH_POPUP_ACTIVATION_PASSIVE, request))
-    {
-        reach_host_sync_window_preview_pointer(host);
-    }
+    reach_host_open_passive_menu(host, reach_host_find_surface<reach_window_preview>(host), &owner,
+                                 request);
 }
 
 static void reach_host_route_dock_windows_changed(void *user, const reach_menu_request *request)
@@ -176,15 +154,14 @@ static void reach_host_route_battery_saver_pending_changed(void *user, int32_t p
                                                            int32_t pending_enabled)
 {
     reach_host *host = static_cast<reach_host *>(user);
-    auto *runtime = reach_host_surface_runtime(host, reach_host_find_surface<reach_top_bar>(host));
-    if (runtime == nullptr)
+    const auto top_bar_id = reach_host_find_surface<reach_top_bar>(host);
+    auto *top_bar = reach_host_feature_capsule<reach_top_bar>(host, top_bar_id);
+    if (top_bar == nullptr)
     {
         return;
     }
-    reach_top_bar_set_battery_saver_pending(static_cast<reach_top_bar *>(runtime->capsule), pending,
-                                            pending_enabled);
-    reach_host_mark_surface_dirty(host, runtime->definition->id);
-    host->dirty.render = 1;
+    reach_top_bar_set_battery_saver_pending(top_bar, pending, pending_enabled);
+    reach_host_notify_surface_route_change(host, top_bar_id, 1, 0);
 }
 
 static void reach_host_route_quick_settings_light_theme(void *user, int32_t light_theme)
@@ -208,23 +185,15 @@ static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_
 
 static void reach_host_show_hud_message(reach_host *host, void (*show)(reach_system_hud *hud))
 {
-    auto *runtime =
-        reach_host_surface_runtime(host, reach_host_find_surface<reach_system_hud>(host));
+    const auto hud_id = reach_host_find_surface<reach_system_hud>(host);
+    auto *runtime = reach_host_surface_runtime(host, hud_id);
     if (runtime == nullptr)
     {
         return;
     }
-    int32_t was_open = reach_host_surface_is_open(runtime);
+    const int32_t was_open = reach_host_surface_is_open(runtime);
     show(static_cast<reach_system_hud *>(runtime->capsule));
-    if (!was_open && reach_host_surface_is_open(runtime))
-    {
-        reach_host_apply_surface_open_change(host, runtime, 1);
-    }
-    reach_feature_tick_result result = {};
-    result.redraw = 1;
-    result.relayout = 1;
-    result.request_update = 1;
-    reach_host_apply_feature_tick_result(host, runtime, &result);
+    reach_host_notify_surface_route_change(host, hud_id, was_open, 1);
 }
 
 static void reach_host_route_screenshot_copied(void *user)
@@ -242,16 +211,13 @@ static void reach_host_route_window_layout_saved(void *user)
 static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
 {
     reach_host *host = static_cast<reach_host *>(user);
-    auto *runtime = reach_host_surface_runtime(host, reach_host_find_surface<reach_widgets>(host));
-    if (runtime == nullptr ||
-        !reach_widgets_set_desktop_hidden(static_cast<reach_widgets *>(runtime->capsule), hidden))
+    const auto widgets_id = reach_host_find_surface<reach_widgets>(host);
+    auto *widgets = reach_host_feature_capsule<reach_widgets>(host, widgets_id);
+    if (widgets == nullptr || !reach_widgets_set_desktop_hidden(widgets, hidden))
     {
         return;
     }
-    reach_feature_tick_result result = {};
-    result.redraw = 1;
-    result.request_update = 1;
-    reach_host_apply_feature_tick_result(host, runtime, &result);
+    reach_host_notify_surface_route_change(host, widgets_id, 1, 0);
 }
 
 void reach_host_bind_interfeature_routes(reach_host *host)

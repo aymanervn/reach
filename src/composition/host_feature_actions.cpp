@@ -72,6 +72,9 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
 
     switch (action->kind)
     {
+    case REACH_FEATURE_ACTION_OPEN_SELF:
+        reach_host_set_registered_surface_open(host, desc->definition->id, 1);
+        return REACH_OK;
     case REACH_FEATURE_ACTION_CLOSE_SELF:
         reach_host_close_surface(host, desc);
         return REACH_OK;

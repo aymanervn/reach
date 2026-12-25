@@ -331,31 +331,6 @@ static int32_t reach_host_bar_position_only(const reach_feature_runtime *desc)
     return animation.position_animating && !animation.content_animating;
 }
 
-reach_result reach_host_redraw_registered_surface(reach_host *host, reach_surface_id id)
-{
-    if (host == nullptr || id >= host->surface_count)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    reach_feature_runtime *desc = &host->feature_runtimes[id];
-    if (desc->surface == nullptr || desc->definition->surface_ops == nullptr ||
-        desc->definition->surface_ops->append_render_commands == nullptr ||
-        desc->definition->capsule_ops == nullptr ||
-        desc->definition->capsule_ops->surface_geometry == nullptr)
-    {
-        return REACH_ERROR;
-    }
-
-    reach_feature_surface_geometry geometry = {};
-    desc->definition->capsule_ops->surface_geometry(desc->capsule, &geometry);
-    reach_feature_surface_context surface_ctx = {};
-    reach_host_fill_surface_context(host, desc, nullptr, &surface_ctx);
-    surface_ctx.visible_bounds = geometry.visible_bounds;
-    surface_ctx.render_bounds =
-        desc->surface->bounds_valid ? desc->surface->last_bounds : geometry.visible_bounds;
-    return reach_host_execute_registered_surface(host, desc, &surface_ctx, &geometry);
-}
-
 void reach_host_sync_surface_pointer_observation(reach_host *host,
                                                  const reach_feature_runtime *desc)
 {
