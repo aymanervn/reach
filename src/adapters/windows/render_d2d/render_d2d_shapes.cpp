@@ -291,6 +291,43 @@ reach_result reach_d2d_fill_rect_or_rounded_rect(ID2D1RenderTarget *target,
         return REACH_ERROR;
     }
 
+    if (command->fill_gradient == REACH_RENDER_FILL_BORDER_RING)
+    {
+        ComPtr<ID2D1Factory> factory;
+        target->GetFactory(&factory);
+        if (factory == nullptr)
+        {
+            brush->Release();
+            return REACH_ERROR;
+        }
+        D2D1_ROUNDED_RECT outer_rect = D2D1::RoundedRect(bounds, command->radius, command->radius);
+        D2D1_ROUNDED_RECT inner_rect =
+            D2D1::RoundedRect(D2D1::RectF(command->clip_rect.x, command->clip_rect.y,
+                                          command->clip_rect.x + command->clip_rect.width,
+                                          command->clip_rect.y + command->clip_rect.height),
+                              command->clip_radius, command->clip_radius);
+        ComPtr<ID2D1RoundedRectangleGeometry> outer_geometry;
+        ComPtr<ID2D1RoundedRectangleGeometry> inner_geometry;
+        ComPtr<ID2D1PathGeometry> ring_geometry;
+        ComPtr<ID2D1GeometrySink> sink;
+        hr = factory->CreateRoundedRectangleGeometry(outer_rect, &outer_geometry);
+        if (SUCCEEDED(hr))
+            hr = factory->CreateRoundedRectangleGeometry(inner_rect, &inner_geometry);
+        if (SUCCEEDED(hr))
+            hr = factory->CreatePathGeometry(&ring_geometry);
+        if (SUCCEEDED(hr))
+            hr = ring_geometry->Open(&sink);
+        if (SUCCEEDED(hr))
+            hr = outer_geometry->CombineWithGeometry(
+                inner_geometry.Get(), D2D1_COMBINE_MODE_EXCLUDE, nullptr, sink.Get());
+        if (SUCCEEDED(hr))
+            hr = sink->Close();
+        if (SUCCEEDED(hr))
+            target->FillGeometry(ring_geometry.Get(), brush);
+        brush->Release();
+        return SUCCEEDED(hr) ? REACH_OK : REACH_ERROR;
+    }
+
     if (command->corner_mask != 0 && command->corner_mask != REACH_RENDER_CORNER_ALL)
     {
         ID2D1Geometry *geometry = nullptr;

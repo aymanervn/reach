@@ -57,6 +57,14 @@ extern "C"
         reach_motion clip_radius_motion;
         reach_motion blur;
         reach_motion rotation;
+        int32_t has_nine_grid;
+        float nine_grid_left;
+        float nine_grid_top;
+        float nine_grid_right;
+        float nine_grid_bottom;
+        int32_t nine_grid_hollow;
+        reach_motion nine_grid_width;
+        reach_motion nine_grid_height;
     } reach_render_group;
 
     typedef struct reach_render_stretch
@@ -105,7 +113,8 @@ extern "C"
     typedef enum reach_render_fill_gradient
     {
         REACH_RENDER_FILL_SOLID = 0,
-        REACH_RENDER_FILL_EASED_FADE_DOWN = 1
+        REACH_RENDER_FILL_EASED_FADE_DOWN = 1,
+        REACH_RENDER_FILL_BORDER_RING = 2
     } reach_render_fill_gradient;
 
     typedef enum reach_notch_side

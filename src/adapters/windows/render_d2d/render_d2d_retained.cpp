@@ -1215,7 +1215,7 @@ static uint64_t surface_budget_left(const reach_render_backend *backend,
 
 static HRESULT draw_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                           const std::vector<reach_render_command> &commands, UINT width,
-                          UINT height, bool *recreated = nullptr)
+                          UINT height, bool *recreated = nullptr, bool exact_size = false)
 {
     HRESULT hr = S_OK;
     ComPtr<ID2D1DeviceContext> context;
@@ -1229,9 +1229,10 @@ static HRESULT draw_layer(reach_render_backend *backend, reach_d2d_retained_laye
         reach_d2d_surface_size current = {};
         if (layer.surface != nullptr)
             current = {layer.capacity_width, layer.capacity_height};
-        allocation = reach_d2d_surface_capacity(current, {width, height},
-                                                surface_budget_left(backend, layer),
-                                                {backend->target_width, backend->target_height});
+        allocation = exact_size ? reach_d2d_surface_size{width, height}
+                                : reach_d2d_surface_capacity(
+                                      current, {width, height}, surface_budget_left(backend, layer),
+                                      {backend->target_width, backend->target_height});
         if (layer.surface == nullptr || allocation.width != current.width ||
             allocation.height != current.height)
         {
@@ -1451,7 +1452,7 @@ static bool raster_translation_fixed(const reach_render_command_buffer *commands
 static reach_rect_f32 raster_source_bounds(const reach_render_command_buffer *commands,
                                            const reach_render_group &source)
 {
-    if (!raster_translation_fixed(commands, source))
+    if (source.has_nine_grid || !raster_translation_fixed(commands, source))
         return source.bounds;
     auto transform = reach_render_command_buffer_group_transform_at(commands, source.id, 0);
     float x = transform.offset_x + commands->content_transform.offset_x;
@@ -1466,6 +1467,75 @@ static reach_rect_f32 raster_source_bounds(const reach_render_command_buffer *co
         bounds.height > REACH_D2D_MAX_SURFACE_DIMENSION)
         return source.bounds;
     return bounds;
+}
+
+static HRESULT sync_nine_grid(reach_render_backend *backend, reach_d2d_retained_layer &layer,
+                              const reach_render_group &group, bool surface_recreated,
+                              bool initialized, bool *brush_changed)
+{
+    *brush_changed = false;
+    if (backend->compositor == nullptr || layer.surface_brush == nullptr)
+        return S_OK;
+    if (!group.has_nine_grid)
+    {
+        if (layer.nine_grid_brush == nullptr)
+            return S_OK;
+        layer.nine_grid_brush.Reset();
+        HRESULT hr = layer.surface_brush->put_Stretch(CompositionStretch_None);
+        ComPtr<ICompositionBrush> base;
+        if (SUCCEEDED(hr))
+            hr = layer.surface_brush.As(&base);
+        if (SUCCEEDED(hr))
+            hr = layer.visual->put_Brush(base.Get());
+        if (SUCCEEDED(hr))
+            *brush_changed = true;
+        return hr;
+    }
+
+    HRESULT hr = S_OK;
+    bool created = surface_recreated || layer.nine_grid_brush == nullptr;
+    if (created)
+    {
+        hr = layer.surface_brush->put_Stretch(CompositionStretch_Fill);
+        ComPtr<ICompositor2> compositor2;
+        if (SUCCEEDED(hr))
+            hr = backend->compositor.As(&compositor2);
+        if (SUCCEEDED(hr))
+            hr = compositor2->CreateNineGridBrush(&layer.nine_grid_brush);
+        ComPtr<ICompositionBrush> source_brush;
+        if (SUCCEEDED(hr))
+            hr = layer.surface_brush.As(&source_brush);
+        if (SUCCEEDED(hr))
+            hr = layer.nine_grid_brush->put_Source(source_brush.Get());
+    }
+    bool params_changed = created || !initialized || !layer.group.has_nine_grid ||
+                          layer.group.nine_grid_left != group.nine_grid_left ||
+                          layer.group.nine_grid_top != group.nine_grid_top ||
+                          layer.group.nine_grid_right != group.nine_grid_right ||
+                          layer.group.nine_grid_bottom != group.nine_grid_bottom ||
+                          layer.group.nine_grid_hollow != group.nine_grid_hollow;
+    if (SUCCEEDED(hr) && params_changed)
+    {
+        hr = layer.nine_grid_brush->put_LeftInset(group.nine_grid_left);
+        if (SUCCEEDED(hr))
+            hr = layer.nine_grid_brush->put_TopInset(group.nine_grid_top);
+        if (SUCCEEDED(hr))
+            hr = layer.nine_grid_brush->put_RightInset(group.nine_grid_right);
+        if (SUCCEEDED(hr))
+            hr = layer.nine_grid_brush->put_BottomInset(group.nine_grid_bottom);
+        if (SUCCEEDED(hr))
+            hr = layer.nine_grid_brush->put_IsCenterHollow(group.nine_grid_hollow ? 1 : 0);
+    }
+    if (SUCCEEDED(hr) && created)
+    {
+        ComPtr<ICompositionBrush> base;
+        hr = layer.nine_grid_brush.As(&base);
+        if (SUCCEEDED(hr))
+            hr = layer.visual->put_Brush(base.Get());
+        if (SUCCEEDED(hr))
+            *brush_changed = true;
+    }
+    return hr;
 }
 
 static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
@@ -1500,6 +1570,7 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
     {
         layer.surface.Reset();
         layer.surface_brush.Reset();
+        layer.nine_grid_brush.Reset();
         layer.dcomp_surface.Reset();
         layer.capacity_width = layer.capacity_height = 0;
         hr = reach_d2d_sync_window_thumbnail(backend, layer, local[0]);
@@ -1511,11 +1582,21 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
             record_retained_bytes(backend);
         }
     }
-    else if (content_changed && count != 0)
+    else if (count != 0)
     {
-        hr = draw_layer(backend, layer, local, width, height, &surface_recreated);
+        bool exact_changed = initialized && layer.group.has_nine_grid != group.has_nine_grid &&
+                             (layer.capacity_width != width || layer.capacity_height != height);
+        if (content_changed || exact_changed)
+            hr = draw_layer(backend, layer, local, width, height, &surface_recreated,
+                            group.has_nine_grid != 0);
+        bool brush_changed = false;
         if (SUCCEEDED(hr) && backend->compositor != nullptr)
-            hr = reach_wuc_sync_glass(backend, layer, local.front().glass, surface_recreated);
+            hr = sync_nine_grid(backend, layer, group, surface_recreated, initialized,
+                                &brush_changed);
+        if (SUCCEEDED(hr) && backend->compositor != nullptr &&
+            (content_changed || exact_changed || brush_changed))
+            hr = reach_wuc_sync_glass(backend, layer, local.front().glass,
+                                      surface_recreated || brush_changed);
     }
     else if (content_changed)
     {
@@ -1525,6 +1606,7 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
         {
             layer.surface.Reset();
             layer.surface_brush.Reset();
+            layer.nine_grid_brush.Reset();
             layer.glass = {};
             layer.dcomp_surface.Reset();
             layer.commands.clear();
@@ -1598,9 +1680,35 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
         if (SUCCEEDED(hr))
             hr = container->put_Offset(
                 {anchor_x - parent_origin.x, anchor_y - parent_origin.y, 0.0f});
-        if (SUCCEEDED(hr))
+        if (SUCCEEDED(hr) && group.has_nine_grid)
+        {
+            float visual_w = scalar_value(backend, group.nine_grid_width, group.bounds.width);
+            float visual_h = scalar_value(backend, group.nine_grid_height, group.bounds.height);
+            hr = visual->put_Size({visual_w, visual_h});
+            if (SUCCEEDED(hr) &&
+                (!initialized || !layer.group.has_nine_grid ||
+                 !reach_motion_equal(&group.nine_grid_width, &layer.group.nine_grid_width)))
+                hr = wuc_motion(backend, layer.visual.Get(), L"Size.X", group.nine_grid_width);
+            if (SUCCEEDED(hr) &&
+                (!initialized || !layer.group.has_nine_grid ||
+                 !reach_motion_equal(&group.nine_grid_height, &layer.group.nine_grid_height)))
+                hr = wuc_motion(backend, layer.visual.Get(), L"Size.Y", group.nine_grid_height);
+        }
+        else if (SUCCEEDED(hr))
+        {
+            if (initialized && layer.group.has_nine_grid)
+            {
+                ComPtr<ICompositionObject> object;
+                if (SUCCEEDED(layer.visual.As(&object)))
+                {
+                    using Microsoft::WRL::Wrappers::HStringReference;
+                    (void)object->StopAnimation(HStringReference(L"Size.X").Get());
+                    (void)object->StopAnimation(HStringReference(L"Size.Y").Get());
+                }
+            }
             hr = visual->put_Size({count != 0 ? (float)width : group.bounds.width,
                                    count != 0 ? (float)height : group.bounds.height});
+        }
         if (SUCCEEDED(hr) && group.has_clip)
         {
             hr = container->put_Size({group.clip.width, group.clip.height});
@@ -2068,6 +2176,97 @@ reach_result reach_d2d_presentation_complete(reach_render_backend *backend, uint
     return REACH_OK;
 }
 
+static reach_result expand_dcomp_nine_grid(const reach_render_command_buffer *source,
+                                           reach_render_command_buffer *out)
+{
+    reach_render_command_buffer_clear(out);
+    out->scissor_rect = source->scissor_rect;
+    out->has_scissor = source->has_scissor;
+    out->content_rect = source->content_rect;
+    out->content_transform = source->content_transform;
+    out->has_presentation = source->has_presentation;
+    out->presentation = source->presentation;
+    out->presentation_center_x = source->presentation_center_x;
+    out->presentation_center_y = source->presentation_center_y;
+    out->requires_content_sampling = source->requires_content_sampling;
+
+    for (size_t index = 0; index < source->group_count; ++index)
+    {
+        reach_render_group group = source->groups[index];
+        if (group.has_nine_grid)
+        {
+            float min_w = 0, max_w = 0, min_h = 0, max_h = 0;
+            (void)reach_motion_range(&group.nine_grid_width, &min_w, &max_w);
+            (void)reach_motion_range(&group.nine_grid_height, &min_h, &max_h);
+            reach_render_group container = {};
+            container.id = group.id;
+            container.parent_id = group.parent_id;
+            container.bounds = {group.bounds.x, group.bounds.y, fmaxf(1.0f, ceilf(max_w)),
+                                fmaxf(1.0f, ceilf(max_h))};
+            container.x = group.x;
+            container.y = group.y;
+            container.opacity = group.opacity;
+            reach_result result = reach_render_command_buffer_begin_group(out, &container);
+            reach_render_command_buffer_end_group(out);
+            if (result != REACH_OK)
+                return result;
+            continue;
+        }
+        reach_result result = reach_render_command_buffer_begin_group(out, &group);
+        reach_render_command_buffer_end_group(out);
+        if (result != REACH_OK)
+            return result;
+    }
+
+    uint64_t next_synth_id = UINT64_C(0x5000000000000000);
+    for (size_t index = 0; index < source->count;)
+    {
+        const reach_render_command &first = source->commands[index];
+        const reach_render_group *group =
+            first.group_id != 0 ? reach_render_command_buffer_group(source, first.group_id)
+                                : nullptr;
+        if (group == nullptr || !group->has_nine_grid)
+        {
+            reach_result result = reach_render_command_buffer_push(out, &first);
+            if (result != REACH_OK)
+                return result;
+            ++index;
+            continue;
+        }
+        size_t end = index + 1;
+        while (end < source->count && source->commands[end].group_id == group->id)
+            ++end;
+        reach_render_group patch_source = {};
+        patch_source.id = next_synth_id;
+        patch_source.parent_id = group->id;
+        patch_source.bounds = group->bounds;
+        next_synth_id += 16;
+        reach_render_stretch stretch = {};
+        stretch.left = group->nine_grid_left;
+        stretch.top = group->nine_grid_top;
+        stretch.right = group->nine_grid_right;
+        stretch.bottom = group->nine_grid_bottom;
+        stretch.width = group->nine_grid_width;
+        stretch.height = group->nine_grid_height;
+        int32_t saved_scissor = out->has_scissor;
+        out->has_scissor = 0;
+        reach_result result = reach_render_push_stretched_chrome(
+            out, &patch_source, &stretch, source->commands + index, end - index);
+        out->has_scissor = saved_scissor;
+        if (result != REACH_OK)
+        {
+            for (size_t at = index; at < end; ++at)
+            {
+                result = reach_render_command_buffer_push(out, &source->commands[at]);
+                if (result != REACH_OK)
+                    return result;
+            }
+        }
+        index = end;
+    }
+    return REACH_OK;
+}
+
 reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                                      const reach_render_command_buffer *commands)
 {
@@ -2078,6 +2277,20 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
     backend->sampled_images.clear();
     if (reach_render_command_buffer_validate_groups(commands) != REACH_OK)
         return REACH_INVALID_ARGUMENT;
+    reach_render_command_buffer_storage dcomp_expanded;
+    if (backend->compositor == nullptr)
+    {
+        bool any_nine_grid = false;
+        for (size_t index = 0; index < commands->group_count; ++index)
+            any_nine_grid = any_nine_grid || commands->groups[index].has_nine_grid != 0;
+        if (any_nine_grid)
+        {
+            reach_result expand_result = expand_dcomp_nine_grid(commands, dcomp_expanded.get());
+            if (expand_result != REACH_OK)
+                return expand_result;
+            commands = dcomp_expanded.get();
+        }
+    }
     HRESULT hr = create_scene(backend);
     if (FAILED(hr))
     {

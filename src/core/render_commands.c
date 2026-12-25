@@ -99,7 +99,16 @@ int32_t reach_render_group_equal(const reach_render_group *first, const reach_re
         !reach_motion_equal(&first->scale, &second->scale) ||
         !reach_motion_equal(&first->scale_y, &second->scale_y) ||
         !reach_motion_equal(&first->blur, &second->blur) ||
-        !reach_motion_equal(&first->rotation, &second->rotation))
+        !reach_motion_equal(&first->rotation, &second->rotation) ||
+        first->has_nine_grid != second->has_nine_grid ||
+        (first->has_nine_grid &&
+         (first->nine_grid_left != second->nine_grid_left ||
+          first->nine_grid_top != second->nine_grid_top ||
+          first->nine_grid_right != second->nine_grid_right ||
+          first->nine_grid_bottom != second->nine_grid_bottom ||
+          first->nine_grid_hollow != second->nine_grid_hollow ||
+          !reach_motion_equal(&first->nine_grid_width, &second->nine_grid_width) ||
+          !reach_motion_equal(&first->nine_grid_height, &second->nine_grid_height))))
         return 0;
     for (index = 0; index < REACH_RENDER_CLIP_EDGE_COUNT; ++index)
         if (!reach_motion_equal(&first->clip_insets[index], &second->clip_insets[index]))
@@ -125,6 +134,9 @@ static int32_t reach_render_group_motion_active(const reach_render_group *group)
         for (edge = 0; edge < REACH_RENDER_CLIP_EDGE_COUNT; ++edge)
             if (reach_motion_active(&group->clip_insets[edge]))
                 return 1;
+    if (group->has_nine_grid && (reach_motion_active(&group->nine_grid_width) ||
+                                 reach_motion_active(&group->nine_grid_height)))
+        return 1;
     return reach_motion_active(&group->x) || reach_motion_active(&group->y) ||
            reach_motion_active(&group->scale) || reach_motion_active(&group->scale_y) ||
            reach_motion_active(&group->opacity) || reach_motion_active(&group->blur);
@@ -448,6 +460,27 @@ static int32_t reach_render_repetition_valid(const reach_render_group *group, in
         if (reach_render_group_clip_radii_motion(group, &radius_x, &radius_y) != REACH_OK)
             return 0;
     }
+    if (group->has_nine_grid)
+    {
+        float min_w = 0, max_w = 0, min_h = 0, max_h = 0;
+        if (root || group->has_tint || group->has_shadow || group->has_clip ||
+            group->scale.generation != 0 || group->scale_y.generation != 0 ||
+            group->rotation.generation != 0 || !isfinite(group->bounds.width) ||
+            !isfinite(group->bounds.height) || group->bounds.width <= 0.0f ||
+            group->bounds.height <= 0.0f || !isfinite(group->nine_grid_left) ||
+            !isfinite(group->nine_grid_top) || !isfinite(group->nine_grid_right) ||
+            !isfinite(group->nine_grid_bottom) || group->nine_grid_left < 0.0f ||
+            group->nine_grid_top < 0.0f || group->nine_grid_right < 0.0f ||
+            group->nine_grid_bottom < 0.0f ||
+            group->nine_grid_left + group->nine_grid_right >= group->bounds.width ||
+            group->nine_grid_top + group->nine_grid_bottom >= group->bounds.height ||
+            group->nine_grid_width.generation == 0 || group->nine_grid_height.generation == 0 ||
+            reach_motion_range(&group->nine_grid_width, &min_w, &max_w) != REACH_OK ||
+            reach_motion_range(&group->nine_grid_height, &min_h, &max_h) != REACH_OK ||
+            !isfinite(min_w) || !isfinite(max_w) || min_w <= 0.0f || !isfinite(min_h) ||
+            !isfinite(max_h) || min_h <= 0.0f)
+            return 0;
+    }
     const reach_motion *motions[] = {&group->x,
                                      &group->y,
                                      &group->opacity,
@@ -462,7 +495,9 @@ static int32_t reach_render_repetition_valid(const reach_render_group *group, in
                                      &group->tint[2],
                                      &group->tint[3],
                                      &group->tint_rgb_mix,
-                                     &group->clip_radius_motion};
+                                     &group->clip_radius_motion,
+                                     &group->nine_grid_width,
+                                     &group->nine_grid_height};
     for (index = 0; index < sizeof(motions) / sizeof(motions[0]); ++index)
     {
         const reach_motion *motion = motions[index];
@@ -609,7 +644,8 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
         if (command->rect_fit_to_clip != 0 && command->rect_fit_to_clip != 1)
             return REACH_INVALID_ARGUMENT;
         if (command->fill_gradient != REACH_RENDER_FILL_SOLID &&
-            (command->fill_gradient != REACH_RENDER_FILL_EASED_FADE_DOWN ||
+            ((command->fill_gradient != REACH_RENDER_FILL_EASED_FADE_DOWN &&
+              command->fill_gradient != REACH_RENDER_FILL_BORDER_RING) ||
              command->type != REACH_RENDER_COMMAND_RECT || command->rect_fit_to_clip ||
              command->stroke_width != 0.0f))
             return REACH_INVALID_ARGUMENT;

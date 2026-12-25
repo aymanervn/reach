@@ -988,6 +988,10 @@ static void test_group_equality_preserves_intent_without_padding(void)
          at < offsetof(reach_render_group, rotation); ++at)
         bytes[at] = 0xa5;
     for (size_t at = offsetof(reach_render_group, rotation) + sizeof(second.rotation);
+         at < offsetof(reach_render_group, has_nine_grid); ++at)
+        bytes[at] = 0xa5;
+    for (size_t at =
+             offsetof(reach_render_group, nine_grid_height) + sizeof(second.nine_grid_height);
          at < sizeof(second); ++at)
         bytes[at] = 0xa5;
     expect_true(reach_render_group_equal(&first, &second),

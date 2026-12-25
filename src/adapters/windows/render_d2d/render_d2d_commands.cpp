@@ -153,6 +153,70 @@ reach_result reach_d2d_execute_commands(reach_render_backend *backend,
     return REACH_OK;
 }
 
+static reach_result reach_d2d_execute_nine_grid_group(
+    reach_render_backend *backend, ID2D1RenderTarget *target, const reach_render_group &group,
+    const reach_render_command *commands, size_t count, float opacity, double now_seconds)
+{
+    UINT src_w = (UINT)ceilf(group.bounds.width);
+    UINT src_h = (UINT)ceilf(group.bounds.height);
+    if (src_w == 0 || src_h == 0 || opacity <= 0.0f)
+        return REACH_OK;
+    float dst_w = reach_motion_value_at(&group.nine_grid_width, now_seconds);
+    float dst_h = reach_motion_value_at(&group.nine_grid_height, now_seconds);
+    if (dst_w <= 0.0f || dst_h <= 0.0f)
+        return REACH_OK;
+
+    ComPtr<ID2D1BitmapRenderTarget> offscreen;
+    HRESULT hr = target->CreateCompatibleRenderTarget(D2D1::SizeF((float)src_w, (float)src_h),
+                                                      D2D1::SizeU(src_w, src_h), &offscreen);
+    if (FAILED(hr))
+        return REACH_ERROR;
+    offscreen->BeginDraw();
+    offscreen->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+    offscreen->SetTransform(D2D1::Matrix3x2F::Translation(-group.bounds.x, -group.bounds.y));
+    ID2D1RenderTarget *previous_target = backend->command_target;
+    backend->command_target = offscreen.Get();
+    reach_result outcome = REACH_OK;
+    for (size_t index = 0; index < count && outcome == REACH_OK; ++index)
+        outcome = reach_d2d_execute_command(backend, offscreen.Get(), &commands[index], 1.0f);
+    backend->command_target = previous_target;
+    HRESULT end_hr = offscreen->EndDraw();
+    if (outcome != REACH_OK || FAILED(end_hr))
+        return outcome != REACH_OK ? outcome : REACH_ERROR;
+
+    ComPtr<ID2D1Bitmap> bitmap;
+    if (FAILED(offscreen->GetBitmap(&bitmap)))
+        return REACH_ERROR;
+
+    float sx[4] = {0.0f, group.nine_grid_left, (float)src_w - group.nine_grid_right, (float)src_w};
+    float sy[4] = {0.0f, group.nine_grid_top, (float)src_h - group.nine_grid_bottom, (float)src_h};
+    float dx[4] = {group.bounds.x, group.bounds.x + group.nine_grid_left,
+                   group.bounds.x + dst_w - group.nine_grid_right, group.bounds.x + dst_w};
+    float dy[4] = {group.bounds.y, group.bounds.y + group.nine_grid_top,
+                   group.bounds.y + dst_h - group.nine_grid_bottom, group.bounds.y + dst_h};
+    if (dx[2] < dx[1])
+        dx[1] = dx[2] = group.bounds.x + dst_w * 0.5f;
+    if (dy[2] < dy[1])
+        dy[1] = dy[2] = group.bounds.y + dst_h * 0.5f;
+
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int col = 0; col < 3; ++col)
+        {
+            if (group.nine_grid_hollow && row == 1 && col == 1)
+                continue;
+            if (sx[col + 1] <= sx[col] || sy[row + 1] <= sy[row] || dx[col + 1] <= dx[col] ||
+                dy[row + 1] <= dy[row])
+                continue;
+            D2D1_RECT_F s = D2D1::RectF(sx[col], sy[row], sx[col + 1], sy[row + 1]);
+            D2D1_RECT_F d = D2D1::RectF(dx[col], dy[row], dx[col + 1], dy[row + 1]);
+            target->DrawBitmap(bitmap.Get(), &d, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                               &s);
+        }
+    }
+    return REACH_OK;
+}
+
 static reach_result reach_d2d_execute_tinted_group(reach_render_backend *backend,
                                                    ID2D1RenderTarget *target,
                                                    const reach_render_group &group,
@@ -424,6 +488,21 @@ reach_result reach_d2d_execute_fallback(reach_render_backend *backend,
             const reach_render_group *caret =
                 reach_render_command_buffer_group(commands, command.caret_group_id);
             caret_opacity = reach_motion_value_at(&caret->opacity, now_seconds);
+        }
+        if (group != nullptr && group->has_nine_grid)
+        {
+            size_t end = index + 1;
+            while (end < commands->count && commands->commands[end].group_id == group->id)
+                ++end;
+            outcome = reach_d2d_execute_nine_grid_group(backend, target, *group,
+                                                        commands->commands + index, end - index,
+                                                        opacity, now_seconds);
+            while (rounded_depth-- > 0)
+                target->PopLayer();
+            if (has_clip)
+                target->PopAxisAlignedClip();
+            index = end - 1;
+            continue;
         }
         if (group != nullptr && group->has_tint)
         {

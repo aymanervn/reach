@@ -173,6 +173,7 @@ struct reach_d2d_retained_layer
     ComPtr<ABI::Windows::UI::Composition::ISpriteVisual> visual;
     ComPtr<ABI::Windows::UI::Composition::ICompositionDrawingSurface> surface;
     ComPtr<ABI::Windows::UI::Composition::ICompositionSurfaceBrush> surface_brush;
+    ComPtr<ABI::Windows::UI::Composition::ICompositionNineGridBrush> nine_grid_brush;
     ComPtr<ABI::Windows::UI::Composition::ICompositionMaskBrush> tint_mask;
     ComPtr<ABI::Windows::UI::Composition::ICompositionColorBrush> tint_brush;
     ComPtr<ABI::Windows::UI::Composition::ICompositionPropertySet> tint_properties;

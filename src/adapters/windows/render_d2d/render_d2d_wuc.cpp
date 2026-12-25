@@ -180,7 +180,8 @@ HRESULT reach_wuc_sync_glass(reach_render_backend *backend, reach_d2d_retained_l
         return S_OK;
 
     ComPtr<ABI::Windows::UI::Composition::ICompositionBrush> paint;
-    HRESULT hr = layer.surface_brush.As(&paint);
+    HRESULT hr = layer.nine_grid_brush != nullptr ? layer.nine_grid_brush.As(&paint)
+                                                  : layer.surface_brush.As(&paint);
     if (FAILED(hr))
         return hr;
     if (layer.glass.intensity != 0)
