@@ -33,7 +33,7 @@ extern "C"
     void reach_windows_render_device_port(reach_render_device *device,
                                           reach_render_device_port *out_port);
     reach_result reach_windows_create_dcomp_render_backend(reach_render_device *device,
-                                                           reach_platform_window *window,
+                                                           reach_window_id native_window,
                                                            uint32_t window_flags,
                                                            reach_render_backend_port *out_port);
     reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port);

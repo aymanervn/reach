@@ -387,10 +387,7 @@ SHELL_WINDOW_RE = re.compile(r"WorkerW|Progman", re.IGNORECASE)
 
 COMPOSITION_ROOT_SEAM = "src/composition/composition_root.cpp"
 
-GRAPHICS_OWNERS = (
-    "src/adapters/windows/render_d2d/",
-    "src/adapters/windows/wallpaper_surface_win32.cpp",
-)
+GRAPHICS_OWNERS = ("src/adapters/windows/render_d2d/",)
 
 GRAPHICS_HEADER_RE = re.compile(
     r"(?:^|/)(?:d2d1|dwrite|dcomp|dcomptypes|windows\.ui\.composition)[\w.]*$", re.IGNORECASE

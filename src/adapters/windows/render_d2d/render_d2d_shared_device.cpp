@@ -1,5 +1,4 @@
 #include "reach/adapters/windows/render_adapters.h"
-#include "../render_device_internal.h"
 #include "render_d2d_internal.h"
 #include "render_d2d_retained_policy.h"
 
@@ -9,25 +8,6 @@
 #include <atomic>
 #include <stdio.h>
 
-static std::atomic<uint32_t> reach_d2d_pending_hint{REACH_RENDER_DEVICE_HINT_NONE};
-static std::atomic<HANDLE> reach_d2d_hint_wake{nullptr};
-
-extern "C" void reach_windows_render_device_hint(reach_render_device_hint hint)
-{
-    uint32_t none = REACH_RENDER_DEVICE_HINT_NONE;
-    reach_d2d_pending_hint.compare_exchange_strong(none, (uint32_t)hint);
-    HANDLE wake = reach_d2d_hint_wake.load();
-    if (wake != nullptr)
-    {
-        SetEvent(wake);
-    }
-}
-
-reach_render_device_hint reach_d2d_device_take_hint(void)
-{
-    return (reach_render_device_hint)reach_d2d_pending_hint.exchange(REACH_RENDER_DEVICE_HINT_NONE);
-}
-
 void reach_d2d_device_register_removed_event(reach_render_device *device)
 {
     device->removed_cookie = 0;
@@ -35,7 +15,7 @@ void reach_d2d_device_register_removed_event(reach_render_device *device)
     {
         device->removed_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     }
-    reach_d2d_hint_wake.store(device->removed_event);
+    reach_windows_render_device_set_hint_wake(device->removed_event);
     if (device->removed_event == nullptr || device->d3d_device == nullptr)
     {
         return;
@@ -292,7 +272,7 @@ void reach_windows_destroy_render_device(reach_render_device *device)
     }
     if (device->removed_event != nullptr)
     {
-        reach_d2d_hint_wake.store(nullptr);
+        reach_windows_render_device_set_hint_wake(nullptr);
         CloseHandle(device->removed_event);
     }
     if (device->ro_initialized)

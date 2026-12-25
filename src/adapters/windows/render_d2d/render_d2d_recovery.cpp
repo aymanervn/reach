@@ -1,5 +1,4 @@
 #include "reach/adapters/windows/render_adapters.h"
-#include "../render_device_internal.h"
 #include "render_d2d_internal.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
@@ -149,7 +148,7 @@ static reach_result reach_d2d_port_recover(reach_render_device *device)
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_render_device_hint hint = reach_d2d_device_take_hint();
+    reach_render_device_hint hint = reach_windows_render_device_take_hint();
     if (!device->lost)
     {
         HRESULT reason =

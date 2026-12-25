@@ -2,26 +2,6 @@
 
 #include <wchar.h>
 
-int32_t reach_desktop_host_process_path(HWND hwnd, wchar_t *path, DWORD path_count)
-{
-    DWORD process_id = 0;
-    GetWindowThreadProcessId(hwnd, &process_id);
-    if (process_id == 0)
-    {
-        return 0;
-    }
-
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
-    if (process == nullptr)
-    {
-        return 0;
-    }
-
-    BOOL ok = QueryFullProcessImageNameW(process, 0, path, &path_count);
-    CloseHandle(process);
-    return ok && path[0] != 0;
-}
-
 static int32_t reach_desktop_host_process_basename_matches(HWND hwnd, const wchar_t *name_a,
                                                            const wchar_t *name_b)
 {

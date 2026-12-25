@@ -1,4 +1,5 @@
 #include "render_d2d_internal.h"
+#include "../window_management/window_restored_bounds_internal.h"
 #include "reach/support/workload.h"
 
 #include <algorithm>

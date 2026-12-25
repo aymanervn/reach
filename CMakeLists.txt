@@ -308,11 +308,13 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/watchdog_retirement_win32.cpp
     src/adapters/windows/window_win32.cpp
     src/adapters/windows/frame_wait_win32.cpp
+    src/adapters/windows/desktop_host_helpers_win32.cpp
     src/adapters/windows/desktop_host_win32.cpp
     src/adapters/windows/desktop_surfaces_win32.cpp
     src/adapters/windows/desktop_wallpaper_apps_win32.cpp
     src/adapters/windows/open_with_watch_win32.cpp
     src/adapters/windows/transparency_policy_win32.cpp
+    src/adapters/windows/render_device_hint_win32.cpp
     src/adapters/windows/render_d2d/render_d2d_backend.cpp
     src/adapters/windows/render_d2d/render_d2d_shared_device.cpp
     src/adapters/windows/render_d2d/render_d2d_recovery.cpp
@@ -332,6 +334,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/render_d2d/render_d2d_retained.cpp
     src/adapters/windows/render_d2d/render_d2d_retained_policy.cpp
     src/adapters/windows/render_d2d/render_d2d_thumbnail.cpp
+    src/adapters/windows/render_d2d/wallpaper_surface_win32.cpp
     src/adapters/windows/recycle_bin_win32.cpp
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
@@ -364,12 +367,13 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/window_management/reach_service_shared_state_win32.cpp
     src/adapters/windows/window_management/reach_service_task_win32.cpp
     src/adapters/windows/window_management/window_manager_win32.cpp
+    src/adapters/windows/window_management/window_restored_bounds_win32.cpp
+    src/adapters/windows/window_management/shell_access_win32.cpp
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/file_browser_win32.cpp
     src/adapters/windows/open_with_dialog_win32.cpp
     src/adapters/windows/file_handlers_win32.cpp
     src/adapters/windows/wallpaper_win32.cpp
-    src/adapters/windows/wallpaper_surface_win32.cpp
     src/adapters/windows/mouse_hook_thread_win32.cpp
     src/adapters/windows/popup_capture_win32.cpp
     src/adapters/windows/power_session_win32.cpp
@@ -389,7 +393,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/screen_hotspot_win32.cpp
     src/adapters/windows/surface_stack_win32.cpp
     src/adapters/windows/attention_watcher_win32.cpp
-    src/adapters/windows/shell_access_win32.cpp
+    src/adapters/windows/uwp_host_state_win32.cpp
     src/adapters/windows/uwp_host_win32.cpp
     src/adapters/windows/foreground_watcher_win32.cpp
     src/adapters/windows/monitor_win32.cpp

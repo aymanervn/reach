@@ -1,5 +1,4 @@
 #include "reach/adapters/windows/render_adapters.h"
-#include "../render_device_internal.h"
 #include "render_d2d_internal.h"
 
 void reach_d2d_destroy(reach_render_backend *backend)
@@ -198,20 +197,15 @@ reach_result reach_d2d_backend_sync_device(reach_render_backend *backend)
 }
 
 reach_result reach_windows_create_dcomp_render_backend(reach_render_device *device,
-                                                       reach_platform_window *window,
+                                                       reach_window_id native_window,
                                                        uint32_t window_flags,
                                                        reach_render_backend_port *out_port)
 {
     REACH_ASSERT(device != nullptr);
-    REACH_ASSERT(window != nullptr);
+    REACH_ASSERT(native_window != 0);
     REACH_ASSERT(out_port != nullptr);
 
-    if (device == nullptr || window == nullptr || out_port == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    void *native_window = reach_windows_platform_window_native_handle(window);
-    if (native_window == nullptr)
+    if (device == nullptr || native_window == 0 || out_port == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -224,7 +218,7 @@ reach_result reach_windows_create_dcomp_render_backend(reach_render_device *devi
         return REACH_ERROR;
     }
 
-    backend->hwnd = static_cast<HWND>(native_window);
+    backend->hwnd = reinterpret_cast<HWND>(native_window);
     backend->device = device;
     backend->device_generation = device->generation;
 

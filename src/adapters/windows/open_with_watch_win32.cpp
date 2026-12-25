@@ -53,15 +53,6 @@ static void reach_desktop_host_recentre_open_with(HWND hwnd)
     }
 }
 
-void reach_desktop_host_unhook_winevent(HWINEVENTHOOK *hook)
-{
-    if (hook != nullptr && *hook != nullptr)
-    {
-        UnhookWinEvent(*hook);
-        *hook = nullptr;
-    }
-}
-
 void reach_desktop_host_untrack_open_with(void)
 {
     reach_desktop_host_unhook_winevent(&g_open_with_location_hook);

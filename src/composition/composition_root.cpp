@@ -18,9 +18,11 @@ static reach_result reach_app_create_surface_ports(void *user, uint32_t window_f
 {
     auto *app = static_cast<reach_app *>(user);
     const reach_result result = reach_windows_create_platform_window(window_flags, owner, window);
-    return result == REACH_OK ? reach_windows_create_dcomp_render_backend(
-                                    app->render_device, window->window, window_flags, renderer)
-                              : result;
+    return result == REACH_OK
+               ? reach_windows_create_dcomp_render_backend(app->render_device,
+                                                           window->ops.native_id(window->window),
+                                                           window_flags, renderer)
+               : result;
 }
 
 static reach_result reach_app_create_input_window(void *user, uint32_t window_flags,

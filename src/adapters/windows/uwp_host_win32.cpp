@@ -1,7 +1,7 @@
 #include "reach/adapters/windows/app_adapters.h"
 #include "uwp_host_internal.h"
-#include "shell_access_win32.h"
 #include "user_launch_win32.h"
+#include "window_management/shell_access_win32.h"
 
 #include "reach/protocol/uwp_host_protocol.h"
 
@@ -14,8 +14,6 @@
 #include <new>
 
 static const wchar_t *REACH_UWP_HOST_EXECUTABLE = L"reachUwp.exe";
-
-static std::atomic<int32_t> g_uwp_host_gave_up{0};
 
 struct reach_uwp_host_process
 {
@@ -140,7 +138,7 @@ static DWORD WINAPI reach_uwp_host_thread(void *context)
         if (FAILED(access_result))
         {
             reach_uwp_host_log_error("window access refused", (unsigned long)access_result);
-            g_uwp_host_gave_up = 1;
+            reach_windows_uwp_host_set_gave_up_any_thread(1);
             return 1;
         }
         host->has_access = 1;
@@ -171,7 +169,7 @@ static DWORD WINAPI reach_uwp_host_thread(void *context)
         reach_uwp_host_log_error("ended", exit_code);
         if (!host->should_restart_on_worker(host->user))
         {
-            g_uwp_host_gave_up = 1;
+            reach_windows_uwp_host_set_gave_up_any_thread(1);
             return 1;
         }
     }
@@ -202,7 +200,7 @@ reach_uwp_host_start(reach_uwp_host *host,
     }
     reach_uwp_host_stop(host);
     host->stopping = 0;
-    g_uwp_host_gave_up = 0;
+    reach_windows_uwp_host_set_gave_up_any_thread(0);
     host->should_restart_on_worker = should_restart_on_worker;
     host->user = user;
     host->thread = CreateThread(nullptr, 0, reach_uwp_host_thread, host, 0, nullptr);
@@ -221,11 +219,6 @@ static void reach_uwp_host_destroy(reach_uwp_host *host)
         reach_uwp_host_close(&host->job);
         delete host;
     }
-}
-
-int32_t reach_windows_uwp_host_gave_up_any_thread(void)
-{
-    return g_uwp_host_gave_up;
 }
 
 reach_result reach_windows_create_uwp_host(reach_uwp_host_port *out_port)

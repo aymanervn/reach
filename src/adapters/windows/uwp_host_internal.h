@@ -9,6 +9,7 @@ extern "C"
 #endif
 
     int32_t reach_windows_uwp_host_gave_up_any_thread(void);
+    void reach_windows_uwp_host_set_gave_up_any_thread(int32_t gave_up);
 
 #ifdef __cplusplus
 }

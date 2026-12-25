@@ -1,6 +1,6 @@
 #include "reach/adapters/windows/render_adapters.h"
 #include "windows_messages_internal.h"
-#include "render_device_internal.h"
+#include "render_device_hint_internal.h"
 #include "window_management/window_focus_win32.h"
 
 #include <dwmapi.h>
@@ -1160,11 +1160,6 @@ static reach_result reach_platform_window_set_pointer_capture(reach_platform_win
         ReleaseCapture();
     }
     return REACH_OK;
-}
-
-void *reach_windows_platform_window_native_handle(reach_platform_window *window)
-{
-    return window == nullptr ? nullptr : window->hwnd;
 }
 
 static int32_t reach_platform_window_queue_event(reach_platform_window *window,

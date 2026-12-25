@@ -1,7 +1,7 @@
 #include "reach/adapters/windows/render_adapters.h"
 #include "reach/core/config.h"
-#include "render_device_internal.h"
-#include "display_color_win32.h"
+#include "render_d2d_shared_device.h"
+#include "../display_color_win32.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 
 #include <windows.h>
