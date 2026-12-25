@@ -286,6 +286,16 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
         return 0;
     }
 
+    size_t path_length = 0;
+    while (path[path_length] != 0)
+    {
+        ++path_length;
+        if (path_length >= sizeof(reach_icon_request::path) / sizeof(reach_icon_request::path[0]))
+        {
+            return 0;
+        }
+    }
+
     int32_t queued = 0;
     {
         std::lock_guard<std::mutex> lock(service->mutex);
@@ -308,13 +318,8 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
         }
         else
         {
-            size_t length = 0;
-            while (path[length] != 0)
-            {
-                ++length;
-            }
             reach_icon_cache_entry fresh;
-            fresh.path.assign(path, path + length);
+            fresh.path.assign(path, path + path_length);
             fresh.size_px = size_px;
             fresh.monochrome = monochrome;
             fresh.loading = 1;
@@ -335,6 +340,15 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
         if (reach_icon_service_start_worker(service) != REACH_OK)
         {
             std::lock_guard<std::mutex> lock(service->mutex);
+            for (const reach_icon_load_job &pending : service->jobs)
+            {
+                reach_icon_cache_entry *pending_entry = reach_icon_service_find(
+                    service, pending.path, pending.size_px, pending.monochrome);
+                if (pending_entry != nullptr)
+                {
+                    pending_entry->loading = 0;
+                }
+            }
             service->jobs.clear();
         }
         service->cv.notify_one();

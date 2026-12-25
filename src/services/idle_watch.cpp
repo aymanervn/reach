@@ -253,7 +253,15 @@ reach_result reach_idle_watch_create(reach_power_session_port power_session,
         power_session.ops.input_idle_milliseconds != nullptr)
     {
         reach_idle_watch_restart_locked(service);
-        service->worker = std::thread(reach_idle_watch_worker_main, service);
+        try
+        {
+            service->worker = std::thread(reach_idle_watch_worker_main, service);
+        }
+        catch (...)
+        {
+            delete service;
+            return REACH_ERROR;
+        }
         if (power_session.ops.start_watching_resume != nullptr)
         {
             (void)power_session.ops.start_watching_resume(

@@ -595,6 +595,7 @@ struct reach_host
     reach_app_launcher_port app_launcher;
     reach_application_resolver_port application_resolver;
     reach_terminal_launcher_port terminal_launcher;
+    reach_file_browser_port file_browser;
     reach_settings_launcher_port settings_launcher;
     reach_icon_service *icon_service;
     reach_wallpaper_service_port wallpaper_service;

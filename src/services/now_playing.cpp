@@ -14,6 +14,7 @@ static const double REACH_NOW_PLAYING_TRANSPORT_SECONDS = 0.3;
 static const double REACH_NOW_PLAYING_ABSENCE_SECONDS = 4.0;
 static const double REACH_NOW_PLAYING_COVER_QUIET_SECONDS = 0.3;
 static const double REACH_NOW_PLAYING_RETRY_SECONDS = 0.25;
+static const uint32_t REACH_NOW_PLAYING_MAX_RETRIES = 6;
 static const double REACH_NOW_PLAYING_TIMELINE_TOLERANCE_SECONDS = 1.0;
 
 static const uint16_t REACH_NOW_PLAYING_UNKNOWN[] = {'U', 'n', 'k', 'n', 'o', 'w', 'n', 0};
@@ -37,6 +38,7 @@ struct reach_now_playing_service
     int32_t stop_requested = 0;
     int32_t refresh_pending = 0;
     int32_t retry_pending = 0;
+    uint32_t consecutive_errors = 0;
     reach_now_playing_clock::time_point retry_at = {};
 
     reach_now_playing_action command = REACH_NOW_PLAYING_ACTION_NONE;
@@ -244,10 +246,18 @@ static void reach_now_playing_notify(reach_now_playing_service *service, int32_t
 
 static void reach_now_playing_schedule_retry_locked(reach_now_playing_service *service)
 {
+    if (service->consecutive_errors >= REACH_NOW_PLAYING_MAX_RETRIES)
+    {
+        service->retry_pending = 0;
+        return;
+    }
+    double delay_seconds =
+        REACH_NOW_PLAYING_RETRY_SECONDS * (double)(1u << service->consecutive_errors);
+    ++service->consecutive_errors;
     service->retry_pending = 1;
     service->retry_at = reach_now_playing_clock::now() +
                         std::chrono::duration_cast<reach_now_playing_clock::duration>(
-                            std::chrono::duration<double>(REACH_NOW_PLAYING_RETRY_SECONDS));
+                            std::chrono::duration<double>(delay_seconds));
 }
 
 static void reach_now_playing_apply_fetch(reach_now_playing_service *service,
@@ -264,6 +274,7 @@ static void reach_now_playing_apply_fetch(reach_now_playing_service *service,
         }
 
         service->retry_pending = 0;
+        service->consecutive_errors = 0;
         reach_now_playing_snapshot candidate = reach_now_playing_candidate(state);
         int32_t stable_core_ready = 0;
         const auto now = reach_now_playing_clock::now();
@@ -460,6 +471,7 @@ static void reach_now_playing_worker_main(reach_now_playing_service *service)
             (void)reach_now_playing_execute(service, command);
             std::lock_guard<std::mutex> lock(service->mutex);
             service->command_in_flight = 0;
+            service->consecutive_errors = 0;
             service->refresh_pending = 1;
             service->cv.notify_one();
             continue;
@@ -484,6 +496,7 @@ static void reach_now_playing_on_media_changed_any_thread(void *user)
         return;
     }
     std::lock_guard<std::mutex> lock(service->mutex);
+    service->consecutive_errors = 0;
     service->refresh_pending = 1;
     service->cv.notify_one();
 }
@@ -536,6 +549,7 @@ reach_result reach_now_playing_service_start(reach_now_playing_service *service)
         }
         if (!start_failed)
         {
+            service->consecutive_errors = 0;
             service->refresh_pending = 1;
             service->cv.notify_one();
         }

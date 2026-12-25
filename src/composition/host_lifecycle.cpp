@@ -436,6 +436,10 @@ static void reach_host_cleanup(reach_host *host)
     {
         host->terminal_launcher.ops.destroy(host->terminal_launcher.launcher);
     }
+    if (host->file_browser.ops.destroy != nullptr)
+    {
+        host->file_browser.ops.destroy(host->file_browser.browser);
+    }
     if (host->settings_launcher.ops.destroy != nullptr)
     {
         host->settings_launcher.ops.destroy(host->settings_launcher.launcher);
@@ -517,6 +521,7 @@ static void reach_host_cleanup(reach_host *host)
     host->search_provider = {};
     host->app_launcher = {};
     host->terminal_launcher = {};
+    host->file_browser = {};
     host->settings_launcher = {};
     host->icon_service = nullptr;
     host->wallpaper_service = {};
@@ -596,31 +601,54 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->application_resolver = dependencies->application_resolver;
     host->foreground_watcher = dependencies->foreground_watcher;
     host->attention_watcher = dependencies->attention_watcher;
-    host->window_tracking = nullptr;
-    if (reach_window_tracking_create(host->window_manager, &host->window_tracking) != REACH_OK)
-    {
-        result = REACH_ERROR;
-    }
     host->config_store = dependencies->config_store;
-    host->config_service = nullptr;
-    if (reach_config_service_create(host->config_store,
-                                    reach_host_on_config_service_ready_any_thread, host,
-                                    &host->config_service) != REACH_OK)
+    host->search_provider = dependencies->search_provider;
+    host->app_launcher = dependencies->app_launcher;
+    host->terminal_launcher = dependencies->terminal_launcher;
+    host->file_browser = dependencies->file_browser;
+    host->settings_launcher = dependencies->settings_launcher;
+    host->wallpaper_service = dependencies->wallpaper_service;
+    host->wallpaper_surface = dependencies->wallpaper_surface;
+    host->popup_capture = dependencies->popup_capture;
+    host->power_session = dependencies->power_session;
+    host->audio_volume = dependencies->audio_volume;
+    host->system_controls = dependencies->system_controls;
+    host->media_controls = dependencies->media_controls;
+    host->clipboard = dependencies->clipboard;
+    host->file_handlers = dependencies->file_handlers;
+    host->screen_capture = dependencies->screen_capture;
+    host->uwp_host = dependencies->uwp_host;
+
+    host->window_tracking = nullptr;
+    if (result == REACH_OK &&
+        reach_window_tracking_create(host->window_manager, &host->window_tracking) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    else
+    host->config_service = nullptr;
+    if (result == REACH_OK)
     {
-        std::unique_ptr<reach_config_snapshot> loaded(new (std::nothrow) reach_config_snapshot{});
-        if (loaded != nullptr &&
-            reach_config_service_snapshot(host->config_service, loaded.get()) == REACH_OK)
+        if (reach_config_service_create(host->config_store,
+                                        reach_host_on_config_service_ready_any_thread, host,
+                                        &host->config_service) != REACH_OK)
         {
-            (void)reach_copy_utf16(host->config_version_at_start, 32, loaded->version);
+            result = REACH_ERROR;
         }
-        (void)reach_config_service_ensure_defaults(host->config_service);
+        else
+        {
+            std::unique_ptr<reach_config_snapshot> loaded(new (std::nothrow)
+                                                              reach_config_snapshot{});
+            if (loaded != nullptr &&
+                reach_config_service_snapshot(host->config_service, loaded.get()) == REACH_OK)
+            {
+                (void)reach_copy_utf16(host->config_version_at_start, 32, loaded->version);
+            }
+            (void)reach_config_service_ensure_defaults(host->config_service);
+        }
     }
     host->tray_service = nullptr;
-    if (reach_tray_service_create(dependencies->tray_provider, &host->tray_service) != REACH_OK)
+    if (result != REACH_OK ||
+        reach_tray_service_create(dependencies->tray_provider, &host->tray_service) != REACH_OK)
     {
         if (dependencies->tray_provider.ops.destroy != nullptr)
         {
@@ -633,39 +661,39 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         reach_tray_service_set_changed_callback(host->tray_service, reach_host_on_tray_changed,
                                                 host);
     }
-    host->search_provider = dependencies->search_provider;
     host->search_service = nullptr;
-    if (reach_search_service_create(host->search_provider,
+    if (result == REACH_OK &&
+        reach_search_service_create(host->search_provider,
                                     reach_host_on_search_service_ready_any_thread, host,
                                     &host->search_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    host->app_launcher = dependencies->app_launcher;
-    host->terminal_launcher = dependencies->terminal_launcher;
     host->app_control = nullptr;
-    if (reach_app_control_create(host->app_launcher, host->terminal_launcher,
-                                 dependencies->file_browser, host->window_manager,
-                                 reach_host_on_app_control_notify_any_thread, host,
-                                 &host->app_control) != REACH_OK)
+    if (result == REACH_OK &&
+        reach_app_control_create(host->app_launcher, host->terminal_launcher, host->file_browser,
+                                 host->window_manager, reach_host_on_app_control_notify_any_thread,
+                                 host, &host->app_control) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->window_layout = nullptr;
-    if (reach_window_layout_create(host->app_control, host->window_tracking, host->config_service,
+    if (result == REACH_OK &&
+        reach_window_layout_create(host->app_control, host->window_tracking, host->config_service,
                                    host->application_resolver, &host->window_layout) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->window_parking = nullptr;
-    if (reach_window_parking_create(host->window_tracking, host->app_control, host->desktop_host,
+    if (result == REACH_OK &&
+        reach_window_parking_create(host->window_tracking, host->app_control, host->desktop_host,
                                     &host->window_parking) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    host->settings_launcher = dependencies->settings_launcher;
     host->icon_service = nullptr;
-    if (reach_icon_service_create(dependencies->icon_provider, &host->icon_service) != REACH_OK)
+    if (result != REACH_OK ||
+        reach_icon_service_create(dependencies->icon_provider, &host->icon_service) != REACH_OK)
     {
         if (dependencies->icon_provider.ops.destroy != nullptr)
         {
@@ -673,45 +701,47 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
-    reach_icon_service_set_notify(host->icon_service, reach_host_on_icon_service_ready_any_thread,
-                                  host);
+    else
+    {
+        reach_icon_service_set_notify(host->icon_service,
+                                      reach_host_on_icon_service_ready_any_thread, host);
+    }
 
-    host->wallpaper_service = dependencies->wallpaper_service;
-    host->wallpaper_surface = dependencies->wallpaper_surface;
     host->wallpaper = nullptr;
-    if (reach_wallpaper_create(dependencies->wallpaper_service, dependencies->wallpaper_surface,
+    if (result == REACH_OK &&
+        reach_wallpaper_create(host->wallpaper_service, host->wallpaper_surface,
                                &host->wallpaper) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    host->popup_capture = dependencies->popup_capture;
-    host->power_session = dependencies->power_session;
     host->theme = nullptr;
-    if (reach_theme_service_create(&host->theme) != REACH_OK)
+    if (result == REACH_OK && reach_theme_service_create(&host->theme) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->power = nullptr;
-    if (reach_power_service_create(host->power_session, &host->power) != REACH_OK)
+    if (result == REACH_OK &&
+        reach_power_service_create(host->power_session, &host->power) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->idle_watch = nullptr;
-    if (reach_idle_watch_create(host->power_session, &host->idle_watch) != REACH_OK)
+    if (result == REACH_OK &&
+        reach_idle_watch_create(host->power_session, &host->idle_watch) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    host->audio_volume = dependencies->audio_volume;
-    host->system_controls = dependencies->system_controls;
     host->system_status = nullptr;
-    if (reach_system_status_create(host->audio_volume, host->system_controls,
+    if (result == REACH_OK &&
+        reach_system_status_create(host->audio_volume, host->system_controls,
                                    reach_host_on_system_status_ready_any_thread, host,
                                    &host->system_status) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->wifi_service = nullptr;
-    if (reach_wifi_service_create(dependencies->wifi, reach_host_on_system_status_ready_any_thread,
+    if (result != REACH_OK ||
+        reach_wifi_service_create(dependencies->wifi, reach_host_on_system_status_ready_any_thread,
                                   host, &host->wifi_service) != REACH_OK)
     {
         if (dependencies->wifi.destroy != nullptr)
@@ -721,7 +751,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->bluetooth_service = nullptr;
-    if (reach_bluetooth_service_create(dependencies->bluetooth,
+    if (result != REACH_OK ||
+        reach_bluetooth_service_create(dependencies->bluetooth,
                                        reach_host_on_system_status_ready_any_thread, host,
                                        &host->bluetooth_service) != REACH_OK)
     {
@@ -732,9 +763,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->recycle_bin = nullptr;
-    if (reach_recycle_bin_create(dependencies->recycle_bin,
-                                 reach_host_on_system_status_ready_any_thread, host,
-                                 &host->recycle_bin) != REACH_OK)
+    if (result != REACH_OK || reach_recycle_bin_create(dependencies->recycle_bin,
+                                                       reach_host_on_system_status_ready_any_thread,
+                                                       host, &host->recycle_bin) != REACH_OK)
     {
         if (dependencies->recycle_bin.ops.destroy != nullptr)
         {
@@ -743,7 +774,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->profile_service = nullptr;
-    if (reach_profile_service_create(dependencies->user_account,
+    if (result != REACH_OK ||
+        reach_profile_service_create(dependencies->user_account,
                                      reach_host_on_system_status_ready_any_thread, host,
                                      &host->profile_service) != REACH_OK)
     {
@@ -754,16 +786,17 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->night_light_service = nullptr;
-    if (reach_night_light_service_create(dependencies->display_tint,
+    if (result == REACH_OK &&
+        reach_night_light_service_create(dependencies->display_tint,
                                          reach_host_on_system_status_ready_any_thread, host,
                                          &host->night_light_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->system_stats = nullptr;
-    if (reach_system_stats_create(dependencies->system_stats,
-                                  reach_host_on_system_stats_ready_any_thread, host,
-                                  &host->system_stats) != REACH_OK)
+    if (result != REACH_OK || reach_system_stats_create(dependencies->system_stats,
+                                                        reach_host_on_system_stats_ready_any_thread,
+                                                        host, &host->system_stats) != REACH_OK)
     {
         if (dependencies->system_stats.ops.destroy != nullptr)
         {
@@ -771,9 +804,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
-    reach_system_stats_set_enabled(host->system_stats, 1);
+    else
+    {
+        reach_system_stats_set_enabled(host->system_stats, 1);
+    }
     host->clock = nullptr;
-    if (reach_clock_create(dependencies->clock, &host->clock) != REACH_OK)
+    if (result != REACH_OK || reach_clock_create(dependencies->clock, &host->clock) != REACH_OK)
     {
         if (dependencies->clock.ops.destroy != nullptr)
         {
@@ -782,8 +818,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         result = REACH_ERROR;
     }
     host->input_language = nullptr;
-    if (reach_input_language_service_create(dependencies->input_language, &host->input_language) !=
-        REACH_OK)
+    if (result != REACH_OK || reach_input_language_service_create(
+                                  dependencies->input_language, &host->input_language) != REACH_OK)
     {
         if (dependencies->input_language.ops.destroy != nullptr)
         {
@@ -791,44 +827,49 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
-    host->media_controls = dependencies->media_controls;
-    host->clipboard = dependencies->clipboard;
     host->clipboard_service = nullptr;
-    (void)reach_clipboard_service_create(host->clipboard, reach_host_on_feature_update_requested,
-                                         host, &host->clipboard_service);
-    host->file_handlers = dependencies->file_handlers;
-    host->screen_capture = dependencies->screen_capture;
+    if (result == REACH_OK)
+    {
+        (void)reach_clipboard_service_create(host->clipboard,
+                                             reach_host_on_feature_update_requested, host,
+                                             &host->clipboard_service);
+    }
     host->screen_capture_service = nullptr;
-    if (reach_screen_capture_service_create(host->screen_capture, &host->screen_capture_service) !=
-        REACH_OK)
+    if (result == REACH_OK && reach_screen_capture_service_create(
+                                  host->screen_capture, &host->screen_capture_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->now_playing_service = nullptr;
-    if (reach_now_playing_service_create(host->media_controls,
-                                         reach_host_on_now_playing_ready_any_thread, host,
-                                         &host->now_playing_service) != REACH_OK)
+    if (result == REACH_OK && reach_now_playing_service_create(
+                                  host->media_controls, reach_host_on_now_playing_ready_any_thread,
+                                  host, &host->now_playing_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
-    host->uwp_host = dependencies->uwp_host;
     host->uwp_host_service = nullptr;
-    if (reach_uwp_host_service_create(host->uwp_host, &host->uwp_host_service) != REACH_OK)
+    if (result == REACH_OK &&
+        reach_uwp_host_service_create(host->uwp_host, &host->uwp_host_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->file_open_service = nullptr;
-    if (reach_file_open_service_create(host->file_handlers,
-                                       reach_host_on_file_open_requested_any_thread, host,
-                                       &host->file_open_service) != REACH_OK)
+    if (result == REACH_OK && reach_file_open_service_create(
+                                  host->file_handlers, reach_host_on_file_open_requested_any_thread,
+                                  host, &host->file_open_service) != REACH_OK)
     {
         result = REACH_ERROR;
     }
     host->wallpaper_tone_service = nullptr;
-    if (reach_wallpaper_tone_service_create(dependencies->wallpaper_luminance,
+    if (result != REACH_OK ||
+        reach_wallpaper_tone_service_create(dependencies->wallpaper_luminance,
                                             reach_host_on_wallpaper_tone_changed_any_thread, host,
                                             &host->wallpaper_tone_service) != REACH_OK)
     {
+        if (dependencies->wallpaper_luminance.ops.destroy != nullptr)
+        {
+            dependencies->wallpaper_luminance.ops.destroy(dependencies->wallpaper_luminance.impl);
+        }
         result = REACH_ERROR;
     }
     else if (host->wallpaper_surface.ops.set_frame_callback != nullptr)
@@ -838,7 +879,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
                                                        host->wallpaper_tone_service);
     }
     uint16_t terminal_icon_ref[REACH_SEARCH_RESULT_PATH_CAPACITY] = {};
-    if (host->terminal_launcher.ops.icon_ref != nullptr)
+    if (result == REACH_OK && host->terminal_launcher.ops.icon_ref != nullptr)
     {
         (void)host->terminal_launcher.ops.icon_ref(
             host->terminal_launcher.launcher, terminal_icon_ref, REACH_SEARCH_RESULT_PATH_CAPACITY);
@@ -874,12 +915,12 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result == REACH_OK)
     {
         reach_host_bind_interfeature_routes(host);
-    }
-    reach_system_status_refresh_system(host->system_status, 0);
-    if (host->theme != nullptr)
-    {
-        reach_window_layout_set_edge_color(host->window_layout,
-                                           reach_theme_service_theme(host->theme)->surface.base);
+        reach_system_status_refresh_system(host->system_status, 0);
+        if (host->theme != nullptr)
+        {
+            reach_window_layout_set_edge_color(
+                host->window_layout, reach_theme_service_theme(host->theme)->surface.base);
+        }
     }
 
     if (result == REACH_OK && host->monitors.list == nullptr)
@@ -923,10 +964,6 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     if (result != REACH_OK)
     {
         reach_host_cleanup(host);
-        if (dependencies->file_browser.ops.destroy != nullptr)
-        {
-            dependencies->file_browser.ops.destroy(dependencies->file_browser.browser);
-        }
         delete host;
         *out_shell = nullptr;
         return result;

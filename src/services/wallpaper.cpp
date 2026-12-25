@@ -110,6 +110,7 @@ struct reach_wallpaper
     reach_wallpaper_service_port service;
     reach_wallpaper_surface_port surface;
     uint16_t path[260];
+    uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
 };
 
 reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
@@ -144,9 +145,15 @@ int32_t reach_wallpaper_apply_snapshot(reach_wallpaper *wallpaper, reach_config_
     {
         return 0;
     }
-    return reach_wallpaper_seed_or_apply(
+    int32_t changed = reach_wallpaper_seed_or_apply(
         &wallpaper->service, &wallpaper->surface, snapshot->wallpaper_path, 260,
         snapshot->monitor_wallpaper_paths, REACH_MAX_WALLPAPER_MONITORS, wallpaper->path, 260);
+    for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        reach_copy_utf16(wallpaper->monitor_paths[index], 260,
+                         snapshot->monitor_wallpaper_paths[index]);
+    }
+    return changed;
 }
 
 void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snapshot *snapshot,
@@ -163,12 +170,23 @@ void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snaps
         reach_copy_utf16(new_path, 260, snapshot->wallpaper_path);
     }
 
-    if (!force && reach_path_equals(wallpaper->path, new_path))
+    int32_t unchanged = reach_path_equals(wallpaper->path, new_path);
+    for (size_t index = 0; unchanged && index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        unchanged = reach_path_equals(wallpaper->monitor_paths[index],
+                                      snapshot->monitor_wallpaper_paths[index]);
+    }
+    if (!force && unchanged)
     {
         return;
     }
 
     reach_copy_utf16(wallpaper->path, 260, new_path);
+    for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        reach_copy_utf16(wallpaper->monitor_paths[index], 260,
+                         snapshot->monitor_wallpaper_paths[index]);
+    }
     if (new_path[0] != 0 && wallpaper->surface.ops.set_wallpaper != nullptr)
     {
         (void)wallpaper->surface.ops.set_wallpaper(wallpaper->surface.surface, new_path);
