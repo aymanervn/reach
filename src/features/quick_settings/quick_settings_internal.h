@@ -23,6 +23,7 @@ extern "C"
         REACH_QUICK_SETTINGS_TOGGLE_BLUETOOTH,
         REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE,
         REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT,
+        REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB,
         REACH_QUICK_SETTINGS_TOGGLE_PROJECT,
         REACH_QUICK_SETTINGS_TOGGLE_COUNT
     } reach_quick_settings_toggle;
@@ -64,6 +65,7 @@ extern "C"
         int32_t light_theme;
         int32_t night_light;
         int32_t night_light_available;
+        int32_t do_not_disturb;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;
@@ -309,7 +311,8 @@ extern "C"
                                                   int32_t bluetooth_valid, uint32_t change_flags,
                                                   reach_quick_settings_system_apply_result *out);
     int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
-                                              int32_t light_theme, int32_t night_light);
+                                              int32_t light_theme, int32_t night_light,
+                                              int32_t do_not_disturb);
     int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
                                              reach_quick_settings_page page);
     void reach_quick_settings_refresh_audio(reach_quick_settings *quick_settings);

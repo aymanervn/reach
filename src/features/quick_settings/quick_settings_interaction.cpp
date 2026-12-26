@@ -307,9 +307,11 @@ reach_quick_settings_action reach_quick_settings_action_for_hit(reach_quick_sett
     case REACH_QUICK_SETTINGS_HIT_TOGGLE:
     {
         static const reach_quick_settings_action_type toggle_actions[] = {
-            REACH_QUICK_SETTINGS_ACTION_TOGGLE_WIFI, REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH,
+            REACH_QUICK_SETTINGS_ACTION_TOGGLE_WIFI,
+            REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH,
             REACH_QUICK_SETTINGS_ACTION_TOGGLE_DARK_MODE,
             REACH_QUICK_SETTINGS_ACTION_TOGGLE_NIGHT_LIGHT,
+            REACH_QUICK_SETTINGS_ACTION_TOGGLE_DO_NOT_DISTURB,
             REACH_QUICK_SETTINGS_ACTION_OPEN_PROJECT};
         static_assert(sizeof(toggle_actions) / sizeof(toggle_actions[0]) ==
                           REACH_QUICK_SETTINGS_TOGGLE_COUNT,

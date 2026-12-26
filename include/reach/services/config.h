@@ -50,6 +50,13 @@ extern "C"
         uint16_t now_playing_target[260];
     } reach_config_top_bar_settings;
 
+    typedef struct reach_config_notification_settings
+    {
+        int32_t enabled;
+        reach_config_notification_sound sound;
+        uint16_t sound_path[260];
+    } reach_config_notification_settings;
+
     typedef void (*reach_config_service_notify_any_thread)(void *user,
                                                            reach_config_service_event event);
 
@@ -88,6 +95,11 @@ extern "C"
                                                       int32_t enabled);
     reach_result reach_config_service_set_top_bar(reach_config_service *service,
                                                   const reach_config_top_bar_settings *settings);
+    reach_result
+    reach_config_service_set_notifications(reach_config_service *service,
+                                           const reach_config_notification_settings *settings);
+    reach_result reach_config_service_set_do_not_disturb(reach_config_service *service,
+                                                         int32_t enabled);
     reach_result reach_config_service_reset_widget_positions(reach_config_service *service);
     reach_result reach_config_service_set_widget_placement(reach_config_service *service,
                                                            size_t index,

@@ -139,8 +139,8 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
 
 static reach_capsule_pointer_result
 reach_host_dispatch_pointer_with_owner(reach_host *host, reach_surface_id surface_id,
-                                       const reach_ui_event *event, reach_pointer_event_kind kind,
-                                       int32_t owner_trigger)
+                                       reach_surface_id source, const reach_ui_event *event,
+                                       reach_pointer_event_kind kind, int32_t owner_trigger)
 {
     reach_capsule_pointer_result result = {};
     if (host == nullptr || surface_id >= host->surface_count)
@@ -156,6 +156,7 @@ reach_host_dispatch_pointer_with_owner(reach_host *host, reach_surface_id surfac
 
     reach_pointer_event pointer = reach_host_surface_pointer_event(desc, event, kind);
     pointer.owner_trigger = owner_trigger;
+    pointer.from_other_surface = source != surface_id;
     pointer.area = reach_host_event_area_id(host, desc);
     ops->handle_pointer(desc->capsule, &pointer, &result);
     if (result.redraw && desc->surface != nullptr)
@@ -187,12 +188,11 @@ reach_host_dispatch_pointer_with_owner(reach_host *host, reach_surface_id surfac
     return result;
 }
 
-static reach_capsule_pointer_result reach_host_dispatch_pointer(reach_host *host,
-                                                                reach_surface_id surface_id,
-                                                                const reach_ui_event *event,
-                                                                reach_pointer_event_kind kind)
+static reach_capsule_pointer_result
+reach_host_dispatch_pointer(reach_host *host, reach_surface_id surface_id, reach_surface_id source,
+                            const reach_ui_event *event, reach_pointer_event_kind kind)
 {
-    return reach_host_dispatch_pointer_with_owner(host, surface_id, event, kind, 0);
+    return reach_host_dispatch_pointer_with_owner(host, surface_id, source, event, kind, 0);
 }
 
 static size_t reach_host_pointer_order(reach_host *host,
@@ -241,7 +241,8 @@ static reach_result reach_host_apply_surface_action(reach_host *host, reach_surf
     return reach_host_apply_feature_action(host, &host->feature_runtimes[id], &result->action);
 }
 
-reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_event *event)
+reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_event *event,
+                                             reach_surface_id source)
 {
     if (host == nullptr || event == nullptr || !host->has_layout)
     {
@@ -258,7 +259,7 @@ reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_ev
             continue;
         }
         reach_capsule_pointer_result wheel = reach_host_dispatch_pointer(
-            host, desc->definition->id, event, REACH_POINTER_EVENT_WHEEL);
+            host, desc->definition->id, source, event, REACH_POINTER_EVENT_WHEEL);
         if (wheel.handled || wheel.action.kind != 0)
         {
             return reach_host_apply_surface_action(host, desc->definition->id, &wheel);
@@ -282,7 +283,7 @@ void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id)
         return;
     }
     reach_capsule_pointer_result cancel =
-        reach_host_dispatch_pointer(host, id, nullptr, REACH_POINTER_EVENT_CANCEL);
+        reach_host_dispatch_pointer(host, id, id, nullptr, REACH_POINTER_EVENT_CANCEL);
     (void)reach_host_apply_surface_action(host, id, &cancel);
 }
 
@@ -321,10 +322,9 @@ typedef struct reach_host_popup_pointer_result
     int32_t consume_source;
 } reach_host_popup_pointer_result;
 
-static reach_host_popup_pointer_result
-reach_host_route_open_popup_pointer_down(reach_host *host, const reach_ui_event *event,
-                                         const reach_feature_runtime *source,
-                                         const reach_capsule_pointer_result *source_down)
+static reach_host_popup_pointer_result reach_host_route_open_popup_pointer_down(
+    reach_host *host, const reach_ui_event *event, reach_surface_id source_id,
+    const reach_feature_runtime *source, const reach_capsule_pointer_result *source_down)
 {
     reach_surface_id order[REACH_HOST_SURFACE_CAPACITY];
     size_t order_count = reach_host_pointer_order(host, order);
@@ -343,7 +343,7 @@ reach_host_route_open_popup_pointer_down(reach_host *host, const reach_ui_event 
             return {REACH_OK, 0};
         }
         reach_capsule_pointer_result popup_down = reach_host_dispatch_pointer_with_owner(
-            host, popup->definition->id, event, REACH_POINTER_EVENT_DOWN, owner_trigger);
+            host, popup->definition->id, source_id, event, REACH_POINTER_EVENT_DOWN, owner_trigger);
         if (!popup_down.handled && popup_down.action.kind == REACH_FEATURE_ACTION_NONE &&
             !popup_down.continue_source_sequence && !popup_down.cancel_source_sequence)
         {
@@ -420,8 +420,8 @@ static reach_result reach_host_handle_secondary_pointer_up(reach_host *host,
         {
             continue;
         }
-        reach_capsule_pointer_result up =
-            reach_host_dispatch_pointer(host, desc->definition->id, event, REACH_POINTER_EVENT_UP);
+        reach_capsule_pointer_result up = reach_host_dispatch_pointer(
+            host, desc->definition->id, source, event, REACH_POINTER_EVENT_UP);
         if (up.handled || up.action.kind != 0)
         {
             return reach_host_apply_surface_action(host, desc->definition->id, &up);
@@ -446,7 +446,7 @@ reach_result reach_host_handle_pointer_up(reach_host *host, const reach_ui_event
     if (capture != nullptr)
     {
         reach_capsule_pointer_result capture_up = reach_host_dispatch_pointer(
-            host, capture->definition->id, event, REACH_POINTER_EVENT_UP);
+            host, capture->definition->id, source, event, REACH_POINTER_EVENT_UP);
         if (capture_up.handled || (capture->definition->surface.pointer_flags &
                                    REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE) != 0)
         {
@@ -459,7 +459,7 @@ reach_result reach_host_handle_pointer_up(reach_host *host, const reach_ui_event
     if (exclusive != nullptr)
     {
         reach_capsule_pointer_result exclusive_up = reach_host_dispatch_pointer(
-            host, exclusive->definition->id, event, REACH_POINTER_EVENT_UP);
+            host, exclusive->definition->id, source, event, REACH_POINTER_EVENT_UP);
         return reach_host_apply_surface_action(host, exclusive->definition->id, &exclusive_up);
     }
 
@@ -478,8 +478,8 @@ reach_result reach_host_handle_pointer_up(reach_host *host, const reach_ui_event
         {
             continue;
         }
-        reach_capsule_pointer_result up =
-            reach_host_dispatch_pointer(host, desc->definition->id, event, REACH_POINTER_EVENT_UP);
+        reach_capsule_pointer_result up = reach_host_dispatch_pointer(
+            host, desc->definition->id, source, event, REACH_POINTER_EVENT_UP);
         if (!up.handled)
         {
             continue;
@@ -530,7 +530,7 @@ reach_result reach_host_handle_pointer_down(reach_host *host, const reach_ui_eve
         {
             const reach_surface_id id = runtime.definition->id;
             const auto cancel =
-                reach_host_dispatch_pointer(host, id, nullptr, REACH_POINTER_EVENT_CANCEL);
+                reach_host_dispatch_pointer(host, id, id, nullptr, REACH_POINTER_EVENT_CANCEL);
             (void)reach_host_apply_surface_action(host, id, &cancel);
         }
     }
@@ -545,12 +545,12 @@ reach_result reach_host_handle_pointer_down(reach_host *host, const reach_ui_eve
     reach_capsule_pointer_result source_down = {};
     if (source_runtime != nullptr)
     {
-        source_down = reach_host_dispatch_pointer(host, source_runtime->definition->id, event,
-                                                  REACH_POINTER_EVENT_DOWN);
+        source_down = reach_host_dispatch_pointer(host, source_runtime->definition->id, source,
+                                                  event, REACH_POINTER_EVENT_DOWN);
     }
 
     reach_host_popup_pointer_result popup =
-        reach_host_route_open_popup_pointer_down(host, event, source_runtime, &source_down);
+        reach_host_route_open_popup_pointer_down(host, event, source, source_runtime, &source_down);
     if (popup.result != REACH_OK || popup.consume_source)
     {
         return popup.result;
@@ -584,7 +584,7 @@ reach_result reach_host_handle_pointer_down(reach_host *host, const reach_ui_eve
             continue;
         }
         reach_capsule_pointer_result down = reach_host_dispatch_pointer(
-            host, runtime->definition->id, event, REACH_POINTER_EVENT_DOWN);
+            host, runtime->definition->id, source, event, REACH_POINTER_EVENT_DOWN);
         reach_result result = REACH_OK;
         if (reach_host_consume_pointer_down(host, runtime, &down, &result))
         {
@@ -610,7 +610,7 @@ reach_result reach_host_handle_pointer_move(reach_host *host, const reach_ui_eve
     if (move_owner != nullptr)
     {
         reach_capsule_pointer_result owned_move = reach_host_dispatch_pointer(
-            host, move_owner->definition->id, event, REACH_POINTER_EVENT_MOVE);
+            host, move_owner->definition->id, source, event, REACH_POINTER_EVENT_MOVE);
         (void)reach_host_apply_surface_action(host, move_owner->definition->id, &owned_move);
         return REACH_OK;
     }
@@ -629,7 +629,7 @@ reach_result reach_host_handle_pointer_move(reach_host *host, const reach_ui_eve
             continue;
         }
         reach_capsule_pointer_result move = reach_host_dispatch_pointer(
-            host, desc->definition->id, event, REACH_POINTER_EVENT_MOVE);
+            host, desc->definition->id, source, event, REACH_POINTER_EVENT_MOVE);
         if (move.handled || move.action.kind != 0)
         {
             return reach_host_apply_surface_action(host, desc->definition->id, &move);
@@ -655,7 +655,7 @@ reach_result reach_host_handle_pointer_leave(reach_host *host, reach_surface_id 
     if (src->definition->capsule_ops->handle_pointer != nullptr)
     {
         reach_capsule_pointer_result leave = reach_host_dispatch_pointer(
-            host, src->definition->id, nullptr, REACH_POINTER_EVENT_LEAVE);
+            host, src->definition->id, src->definition->id, nullptr, REACH_POINTER_EVENT_LEAVE);
         (void)reach_host_apply_surface_action(host, src->definition->id, &leave);
     }
     reach_host_pointer_hold_region_changed(host, src->definition->id, nullptr);
@@ -678,8 +678,8 @@ reach_result reach_host_handle_pointer_cancel(reach_host *host)
     size_t order_count = reach_host_pointer_order(host, order);
     for (size_t index = 0; index < order_count; ++index)
     {
-        reach_capsule_pointer_result cancel =
-            reach_host_dispatch_pointer(host, order[index], nullptr, REACH_POINTER_EVENT_CANCEL);
+        reach_capsule_pointer_result cancel = reach_host_dispatch_pointer(
+            host, order[index], order[index], nullptr, REACH_POINTER_EVENT_CANCEL);
         (void)reach_host_apply_surface_action(host, order[index], &cancel);
     }
 

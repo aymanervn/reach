@@ -3,6 +3,7 @@
 #include "reach/services/config.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/night_light.h"
+#include "reach/services/notifications.h"
 #include "reach/services/theme.h"
 #include "reach/services/wallpaper.h"
 
@@ -122,6 +123,16 @@ void reach_host_apply_power_config(reach_host *host, const reach_config_snapshot
     reach_idle_watch_set_config(host->idle_watch, &config);
 }
 
+void reach_host_apply_notification_config(reach_host *host, const reach_config_snapshot *snapshot)
+{
+    if (host == nullptr || snapshot == nullptr)
+    {
+        return;
+    }
+    reach_notification_service_set_sound(host->notification_service, snapshot->notification_sound,
+                                         snapshot->notification_sound_path);
+}
+
 void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot *snapshot)
 {
     if (host == nullptr || snapshot == nullptr)
@@ -205,6 +216,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
     reach_host_apply_power_config(host, snapshot);
     reach_host_apply_display_config(host, snapshot);
     reach_window_layout_apply_config(host->window_layout, snapshot);
+    reach_host_apply_notification_config(host, snapshot);
     reach_host_notify_config_changed(host, snapshot);
     return REACH_OK;
 }
@@ -269,6 +281,18 @@ void reach_host_set_night_light(reach_host *host, int32_t enabled)
         return;
     }
     if (reach_config_service_set_night_light(host->config_service, enabled) == REACH_OK)
+    {
+        reach_host_request_update(host);
+    }
+}
+
+void reach_host_set_do_not_disturb(reach_host *host, int32_t enabled)
+{
+    if (host == nullptr || host->config_service == nullptr)
+    {
+        return;
+    }
+    if (reach_config_service_set_do_not_disturb(host->config_service, enabled) == REACH_OK)
     {
         reach_host_request_update(host);
     }

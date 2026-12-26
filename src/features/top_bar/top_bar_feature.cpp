@@ -290,6 +290,26 @@ void reach_top_bar_set_battery_saver_pending(reach_top_bar *top_bar, int32_t pen
     top_bar->state.battery_saver_pending_enabled = pending_enabled ? 1 : 0;
 }
 
+int32_t reach_top_bar_apply_do_not_disturb(reach_top_bar *top_bar, int32_t enabled)
+{
+    const int32_t next = enabled ? 1 : 0;
+    if (top_bar == nullptr || top_bar->state.do_not_disturb == next)
+    {
+        return 0;
+    }
+    top_bar->state.do_not_disturb = next;
+    return 1;
+}
+
+void reach_top_bar_attach_notifications(reach_top_bar *top_bar,
+                                        reach_notification_service *notifications)
+{
+    if (top_bar != nullptr)
+    {
+        top_bar->notifications = notifications;
+    }
+}
+
 void reach_top_bar_attach_status(reach_top_bar *top_bar, reach_system_status *status)
 {
     if (top_bar != nullptr)
@@ -916,6 +936,7 @@ typedef enum reach_top_bar_right_item_kind
     REACH_TOP_BAR_RIGHT_SEPARATOR_STATS,
     REACH_TOP_BAR_RIGHT_LANGUAGE,
     REACH_TOP_BAR_RIGHT_BATTERY,
+    REACH_TOP_BAR_RIGHT_NOTIFICATIONS,
     REACH_TOP_BAR_RIGHT_QUICK_SETTINGS,
     REACH_TOP_BAR_RIGHT_ITEM_COUNT
 } reach_top_bar_right_item_kind;
@@ -975,6 +996,9 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
 
     float battery_width = top_bar->state.battery_valid ? metrics.battery_width * scale : 0.0f;
     float battery_height = metrics.battery_height * scale;
+
+    const float notifications_icon_size = metrics.notifications_icon_size * scale;
+    const float notifications_padding = metrics.notifications_padding * scale;
 
     const float quick_settings_padding = metrics.quick_settings_padding * scale;
     const float quick_settings_gap = metrics.quick_settings_gap * scale;
@@ -1186,6 +1210,7 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
         {
             items[count++] = {REACH_TOP_BAR_RIGHT_BATTERY, battery_width, 0.0f, 0.0f};
         }
+        items[count++] = {REACH_TOP_BAR_RIGHT_NOTIFICATIONS, notifications_icon_size, 0.0f, 0.0f};
         items[count++] = {REACH_TOP_BAR_RIGHT_QUICK_SETTINGS, current_qs_width, qs_margin_left,
                           qs_margin_right};
         return count;
@@ -1410,6 +1435,11 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
             layout->battery_button = reach_top_bar_rect(
                 visual_left, (height - battery_height) * 0.5f, item.width, battery_height);
             layout->battery_shell = layout->battery_button;
+            break;
+        case REACH_TOP_BAR_RIGHT_NOTIFICATIONS:
+            layout->notifications_button = reach_top_bar_rect(
+                visual_left - notifications_padding, (height - quick_settings_height) * 0.5f,
+                item.width + notifications_padding * 2.0f, quick_settings_height);
             break;
         case REACH_TOP_BAR_RIGHT_QUICK_SETTINGS:
             layout->quick_settings_button =
@@ -2262,6 +2292,16 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
         out->relayout = 1;
     }
 
+    int32_t notifications_missed = reach_notification_service_has_missed(top_bar->notifications);
+    if (top_bar->state.notifications_missed != notifications_missed)
+    {
+        top_bar->state.notifications_missed = notifications_missed;
+        if (out != nullptr)
+        {
+            out->redraw = 1;
+        }
+    }
+
     double now_seconds = reach_motion_now_seconds();
     if (reach_top_bar_update_system_status(top_bar, now_seconds) && out != nullptr)
     {
@@ -2537,6 +2577,9 @@ static int32_t reach_top_bar_capsule_control_at_point(const void *capsule, int32
         break;
     case REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON:
         out->slot = REACH_TOP_BAR_CONTROL_BATTERY;
+        break;
+    case REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON:
+        out->slot = REACH_TOP_BAR_CONTROL_NOTIFICATIONS;
         break;
     case REACH_TOP_BAR_POINTER_REGION_POWER_BUTTON:
         out->slot = REACH_TOP_BAR_CONTROL_POWER;

@@ -36,6 +36,8 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
     REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT,
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
+    REACH_CONFIG_OPERATION_SET_NOTIFICATIONS,
+    REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
     REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE,
@@ -64,6 +66,8 @@ struct reach_config_operation
     int32_t glass_intensity;
     int32_t night_light;
     reach_config_top_bar_settings top_bar;
+    reach_config_notification_settings notifications;
+    int32_t do_not_disturb;
     int32_t dock_size;
     int32_t dock_auto_hide;
     int32_t dock_recycle_bin;
@@ -192,6 +196,20 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         reach_copy_utf16(snapshot->top_bar_now_playing_target, 260, target);
         return REACH_OK;
     }
+    case REACH_CONFIG_OPERATION_SET_NOTIFICATIONS:
+        *out_changed = snapshot->notifications_enabled != operation->notifications.enabled ||
+                       snapshot->notification_sound != operation->notifications.sound ||
+                       !reach_utf16_equal(snapshot->notification_sound_path,
+                                          operation->notifications.sound_path);
+        snapshot->notifications_enabled = operation->notifications.enabled;
+        snapshot->notification_sound = operation->notifications.sound;
+        reach_copy_utf16(snapshot->notification_sound_path, 260,
+                         operation->notifications.sound_path);
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB:
+        *out_changed = snapshot->do_not_disturb != operation->do_not_disturb;
+        snapshot->do_not_disturb = operation->do_not_disturb;
+        return REACH_OK;
     case REACH_CONFIG_OPERATION_RESET_WIDGET_POSITIONS:
         *out_changed = 0;
         for (auto &placement : snapshot->widget_placements)
@@ -821,6 +839,30 @@ reach_result reach_config_service_set_top_bar(reach_config_service *service,
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_TOP_BAR;
     operation.top_bar = *settings;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result
+reach_config_service_set_notifications(reach_config_service *service,
+                                       const reach_config_notification_settings *settings)
+{
+    if (settings == nullptr || settings->enabled < 0 || settings->enabled > 1 ||
+        settings->sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
+        settings->sound > REACH_CONFIG_NOTIFICATION_SOUND_NONE)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_NOTIFICATIONS;
+    operation.notifications = *settings;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_do_not_disturb(reach_config_service *service, int32_t enabled)
+{
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB;
+    operation.do_not_disturb = enabled ? 1 : 0;
     return reach_config_service_commit(service, &operation);
 }
 

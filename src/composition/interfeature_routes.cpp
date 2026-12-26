@@ -3,6 +3,7 @@
 #include "reach/features/battery.h"
 #include "reach/features/context_menu.h"
 #include "reach/features/dock.h"
+#include "reach/features/notification_list.h"
 #include "reach/features/quick_settings.h"
 #include "reach/features/stage.h"
 #include "reach/features/screenshot.h"
@@ -140,6 +141,16 @@ static void reach_host_route_top_bar_battery_activated(void *user)
     }
 }
 
+static void reach_host_route_top_bar_notifications_activated(void *user)
+{
+    reach_host *host = static_cast<reach_host *>(user);
+    if (host != nullptr)
+    {
+        reach_host_toggle_registered_popup(
+            host, reach_host_find_surface<reach_notification_list_panel>(host));
+    }
+}
+
 static void reach_host_route_top_bar_tray_overflow_activated(void *user)
 {
     reach_host *host = static_cast<reach_host *>(user);
@@ -172,6 +183,11 @@ static void reach_host_route_quick_settings_light_theme(void *user, int32_t ligh
 static void reach_host_route_quick_settings_night_light(void *user, int32_t enabled)
 {
     reach_host_set_night_light(static_cast<reach_host *>(user), enabled);
+}
+
+static void reach_host_route_quick_settings_do_not_disturb(void *user, int32_t enabled)
+{
+    reach_host_set_do_not_disturb(static_cast<reach_host *>(user), enabled);
 }
 
 static void reach_host_route_window_snap_edge_menu(void *user, const reach_menu_request *request)
@@ -257,6 +273,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     top_bar.power_menu = reach_host_route_top_bar_power_menu;
     top_bar.quick_settings_activated = reach_host_route_top_bar_quick_settings_activated;
     top_bar.battery_activated = reach_host_route_top_bar_battery_activated;
+    top_bar.notifications_activated = reach_host_route_top_bar_notifications_activated;
     top_bar.tray_overflow_activated = reach_host_route_top_bar_tray_overflow_activated;
     reach_top_bar_set_routes(reach_host_feature_capsule<reach_top_bar>(
                                  host, reach_host_find_surface<reach_top_bar>(host)),
@@ -273,6 +290,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     quick_settings.user = host;
     quick_settings.set_light_theme = reach_host_route_quick_settings_light_theme;
     quick_settings.set_night_light = reach_host_route_quick_settings_night_light;
+    quick_settings.set_do_not_disturb = reach_host_route_quick_settings_do_not_disturb;
     reach_quick_settings_set_routes(reach_host_feature_capsule<reach_quick_settings>(
                                         host, reach_host_find_surface<reach_quick_settings>(host)),
                                     &quick_settings);

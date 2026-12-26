@@ -28,7 +28,8 @@ static void reach_quick_settings_notify(void *capsule,
         notification->config != nullptr)
     {
         if (reach_quick_settings_apply_config(quick_settings, notification->config->light_theme,
-                                              notification->config->night_light))
+                                              notification->config->night_light,
+                                              notification->config->do_not_disturb))
         {
             out->redraw = 1;
         }

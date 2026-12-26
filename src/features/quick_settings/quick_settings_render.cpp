@@ -268,6 +268,8 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
     static const uint16_t project[] = {'P', 'r', 'o', 'j', 'e', 'c', 't', 0};
     static const uint16_t night_light[] = {'N', 'i', 'g', 'h', 't', ' ',
                                            'l', 'i', 'g', 'h', 't', 0};
+    static const uint16_t do_not_disturb[] = {'D', 'o', ' ', 'n', 'o', 't', ' ', 'd',
+                                              'i', 's', 't', 'u', 'r', 'b', 0};
     static const uint16_t displays[] = {'D', 'i', 's', 'p', 'l', 'a', 'y', 's', 0};
 
     const uint16_t *title = wifi;
@@ -321,6 +323,11 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
         title = night_light;
         status = !model->night_light ? off : model->night_light_available ? on : unavailable;
         *out_icon = REACH_VECTOR_ICON_NIGHT_LIGHT;
+        break;
+    case REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB:
+        title = do_not_disturb;
+        status = model->do_not_disturb ? on : off;
+        *out_icon = model->do_not_disturb ? REACH_VECTOR_ICON_BELL_OFF : REACH_VECTOR_ICON_BELL;
         break;
     default:
         title = project;
@@ -382,9 +389,20 @@ static reach_result reach_quick_settings_push_toggle(
         icon.color = theme->text.primary;
         (void)reach_render_command_buffer_push(commands, &icon);
         (void)reach_ui_separator_render(commands, layout->divider, reach_ui_separator_color(theme));
-        reach_quick_settings_push_fitted_text(
-            commands, layout->title, title, metrics->toggle_title_text_size, REACH_TEXT_WEIGHT_BOLD,
-            REACH_TEXT_ALIGNMENT_CENTER, theme->text.primary, text_measure);
+        reach_rect_f32 title_rect = layout->title;
+        float title_size = metrics->toggle_title_text_size;
+        const float title_width = reach_text_width_or_estimate(text_measure, title, title_size,
+                                                               REACH_TEXT_WEIGHT_BOLD, 0.62f);
+        if (title_width > title_rect.width)
+        {
+            title_rect.x -= metrics->toggle_title_overhang_leading;
+            title_rect.width +=
+                metrics->toggle_title_overhang_leading + metrics->toggle_title_overhang_trailing;
+            title_size *= fminf(1.0f, 0.99f * title_rect.width / title_width);
+        }
+        reach_quick_settings_push_fitted_text(commands, title_rect, title, title_size,
+                                              REACH_TEXT_WEIGHT_BOLD, REACH_TEXT_ALIGNMENT_CENTER,
+                                              theme->text.primary, text_measure);
         reach_quick_settings_push_fitted_text(commands, layout->status, status,
                                               metrics->toggle_status_text_size,
                                               REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_CENTER,

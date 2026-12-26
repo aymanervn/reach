@@ -37,6 +37,7 @@ struct reach_icon_service;
 struct reach_idle_watch;
 struct reach_input_language_service;
 struct reach_night_light_service;
+struct reach_notification_service;
 struct reach_power_service;
 struct reach_profile_service;
 struct reach_recycle_bin;
@@ -133,6 +134,7 @@ typedef struct reach_feature_dependencies
     reach_system_status *system_status;
     reach_wifi_service *wifi;
     reach_bluetooth_service *bluetooth;
+    reach_notification_service *notifications;
     reach_profile_service *profile;
     reach_night_light_service *night_light;
     reach_power_service *power;
@@ -660,6 +662,7 @@ struct reach_host
     reach_system_status *system_status;
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
+    reach_notification_service *notification_service;
     reach_profile_service *profile_service;
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
@@ -766,7 +769,8 @@ int32_t reach_host_resolve_popup_owner(const reach_feature_runtime *popup,
 void reach_host_request_update(reach_host *host);
 void reach_host_on_registered_surface_event(void *user, const reach_ui_event *event);
 void reach_host_cancel_pointer_sequence(reach_host *host, reach_surface_id id);
-reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_event *event);
+reach_result reach_host_handle_pointer_wheel(reach_host *host, const reach_ui_event *event,
+                                             reach_surface_id source);
 reach_result reach_host_handle_pointer_up(reach_host *host, const reach_ui_event *event,
                                           reach_surface_id source);
 reach_result reach_host_handle_pointer_down(reach_host *host, const reach_ui_event *event,
@@ -914,6 +918,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
                                               const reach_config_snapshot *snapshot,
                                               int32_t apply_pins, int32_t apply_wallpaper);
 void reach_host_apply_power_config(reach_host *host, const reach_config_snapshot *snapshot);
+void reach_host_apply_notification_config(reach_host *host, const reach_config_snapshot *snapshot);
 
 void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot *snapshot);
 
@@ -924,6 +929,7 @@ void reach_host_apply_ui_font(reach_host *host, int32_t bundled_font);
 void reach_host_apply_display_config(reach_host *host, const reach_config_snapshot *snapshot);
 void reach_host_set_light_theme(reach_host *host, int32_t light_theme);
 void reach_host_set_night_light(reach_host *host, int32_t enabled);
+void reach_host_set_do_not_disturb(reach_host *host, int32_t enabled);
 void reach_host_take_keyboard_focus(reach_host *host, reach_feature_runtime *runtime);
 
 int32_t reach_host_game_mode_enabled(const reach_host *host);

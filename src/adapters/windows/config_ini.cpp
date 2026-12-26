@@ -422,6 +422,27 @@ static reach_result reach_config_store_load(reach_config_store *store,
                                      : REACH_CONFIG_TOP_BAR_MODE_STATIC;
     out_snapshot->top_bar_overlay =
         GetPrivateProfileIntW(L"top_bar", L"overlay", 0, path) != 0 ? 1 : 0;
+    out_snapshot->notifications_enabled =
+        GetPrivateProfileIntW(L"notifications", L"enabled", 1, path) != 0 ? 1 : 0;
+    out_snapshot->do_not_disturb =
+        GetPrivateProfileIntW(L"notifications", L"do_not_disturb", 0, path) != 0 ? 1 : 0;
+    wchar_t notification_sound[32] = {};
+    (void)GetPrivateProfileStringW(L"notifications", L"sound", L"windows", notification_sound, 32,
+                                   path);
+    wchar_t notification_sound_path[260] = {};
+    (void)GetPrivateProfileStringW(L"notifications", L"sound_path", L"", notification_sound_path,
+                                   260, path);
+    reach_copy_utf16(out_snapshot->notification_sound_path, 260,
+                     reinterpret_cast<const uint16_t *>(notification_sound_path));
+    out_snapshot->notification_sound = REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS;
+    if (lstrcmpiW(notification_sound, L"none") == 0)
+    {
+        out_snapshot->notification_sound = REACH_CONFIG_NOTIFICATION_SOUND_NONE;
+    }
+    else if (lstrcmpiW(notification_sound, L"custom") == 0 && notification_sound_path[0] != 0)
+    {
+        out_snapshot->notification_sound = REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM;
+    }
     wchar_t transparent_text[32] = {};
     (void)GetPrivateProfileStringW(L"top_bar", L"transparent_text", L"auto", transparent_text, 32,
                                    path);
@@ -670,6 +691,17 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(snapshot->top_bar_now_playing_target[0] != 0
                     ? reinterpret_cast<const wchar_t *>(snapshot->top_bar_now_playing_target)
                     : L"last");
+    text.append(L"\r\n\r\n[notifications]\r\nenabled=");
+    text.append(std::to_wstring(snapshot->notifications_enabled));
+    text.append(L"\r\ndo_not_disturb=");
+    text.append(std::to_wstring(snapshot->do_not_disturb ? 1 : 0));
+    text.append(L"\r\nsound=");
+    text.append(snapshot->notification_sound == REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM ? L"custom"
+                : snapshot->notification_sound == REACH_CONFIG_NOTIFICATION_SOUND_NONE
+                    ? L"none"
+                    : L"windows");
+    text.append(L"\r\nsound_path=");
+    text.append(reinterpret_cast<const wchar_t *>(snapshot->notification_sound_path));
     text.append(L"\r\n\r\n[power]\r\nscreen_off_minutes=");
     text.append(std::to_wstring(snapshot->power_screen_off_minutes));
     text.append(L"\r\nsleep_minutes=");

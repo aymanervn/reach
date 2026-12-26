@@ -478,6 +478,63 @@ static void render_theme_selector_card(const reach_settings_render_input *input,
                                              reach_settings_control_group_id(hit, 0), selection);
 }
 
+static const uint16_t *notification_sound_subtitle(const reach_settings_model *model)
+{
+    switch (reach_settings_model_notification_sound(model))
+    {
+    case REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM:
+    {
+        const uint16_t *name = reach_settings_model_notification_sound_path(model);
+        for (const uint16_t *at = name; *at != 0; ++at)
+        {
+            if (*at == '\\')
+            {
+                name = at + 1;
+            }
+        }
+        return name;
+    }
+    case REACH_CONFIG_NOTIFICATION_SOUND_NONE:
+        return (const uint16_t *)u"Popup cards show without a sound";
+    default:
+        return (const uint16_t *)u"Same sound Windows uses";
+    }
+}
+
+static void render_notification_sound_card(const reach_settings_render_input *input,
+                                           reach_render_command_buffer *commands)
+{
+    const reach_settings_layout *layout = input->layout;
+    const uint16_t *labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
+        (const uint16_t *)u"Windows", (const uint16_t *)u"Custom", (const uint16_t *)u"None"};
+    render_theme_selector_card(
+        input, commands, layout->notification_sound_card, {}, REACH_VECTOR_ICON_NONE,
+        layout->notification_sound_title, layout->notification_sound_subtitle,
+        layout->notification_sound_selector, (const uint16_t *)u"Notification sound",
+        notification_sound_subtitle(input->model), labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
+        &input->model->notification_sound_selection, REACH_SETTINGS_HIT_NOTIFICATION_SOUND);
+    const struct
+    {
+        reach_rect_f32 bounds;
+        const uint16_t *label;
+        reach_settings_hit_type hit;
+    } buttons[] = {{layout->notification_sound_play_button, (const uint16_t *)u"Play",
+                    REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY},
+                   {layout->notification_sound_browse_button, (const uint16_t *)u"Browse",
+                    REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE}};
+    for (const auto &button : buttons)
+    {
+        if (button.bounds.width <= 0.0f)
+        {
+            continue;
+        }
+        reach_ui_button_style style = reach_settings_muted_button_style(input);
+        style.radius = button.bounds.height * 0.5f;
+        reach_ui_button_render(commands, button.bounds, button.label, &style, 1, 2,
+                               reach_settings_model_button_press_motion(input->model, button.hit));
+    }
+}
+
 static void render_accent_swatch(reach_render_command_buffer *commands, uint64_t id,
                                  reach_rect_f32 swatch, reach_accent_pair pair)
 {
@@ -950,6 +1007,19 @@ static void render_theme_page(const reach_settings_render_input *input,
                                reach_settings_model_button_press_motion(
                                    model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN));
     }
+    theme_toggle_card notifications = {layout->notifications_card,
+                                       {},
+                                       layout->notifications_title,
+                                       layout->notifications_subtitle,
+                                       layout->notifications_toggle,
+                                       REACH_VECTOR_ICON_NONE,
+                                       nullptr,
+                                       L"Show notifications",
+                                       L"Show new notifications as popup cards",
+                                       &model->notifications_toggle,
+                                       REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &notifications);
+    render_notification_sound_card(input, commands);
     int32_t dock_size = reach_settings_model_dock_size(model);
     render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",
                        (const uint16_t *)u"Change the size of the dock",
