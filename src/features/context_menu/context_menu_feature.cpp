@@ -300,6 +300,7 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->state.paginated = 0;
     menu->preview_page_start = 0;
     menu->nav_hovered = 0;
+    menu->request = {};
     menu->previews = {};
     ++menu->preview_generation;
     for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
@@ -535,6 +536,7 @@ void reach_context_menu_open_power(reach_context_menu *menu,
     reach_context_menu_reset_preview_layout(menu);
     menu->previews = {};
     ++menu->preview_generation;
+    menu->request = ctx->request != nullptr ? *ctx->request : reach_menu_request{};
     reach_context_menu_place(state, ctx, reach_context_menu_power_anchor_ratio);
     state->target_index = REACH_CONTEXT_MENU_NO_TARGET;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
