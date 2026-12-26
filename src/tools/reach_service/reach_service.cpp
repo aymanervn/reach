@@ -12,7 +12,10 @@
 #include <windows.h>
 #include <sddl.h>
 
+#include <atomic>
 #include <vector>
+
+static std::atomic<uintptr_t> g_manipulated_window;
 
 struct reach_helper_session_state
 {
@@ -779,6 +782,7 @@ static void reach_helper_publish_window_state(void)
 static void
 reach_helper_finish_window_manipulation(const reach_service_window_manipulation *manipulation)
 {
+    g_manipulated_window.store(0);
     reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS] = {};
     uint32_t window_count = reach_helper_collect_window_state(windows, REACH_SERVICE_MAX_WINDOWS);
     (void)reach_service_shared_finish_window_manipulation(manipulation, windows, window_count);
@@ -989,11 +993,15 @@ static int32_t reach_helper_drag_relevant(HWND hwnd)
 
 static void reach_helper_drag_publish(const reach_service_window_manipulation *manipulation)
 {
+    g_manipulated_window.store(manipulation != nullptr && manipulation->active
+                                   ? static_cast<uintptr_t>(manipulation->window)
+                                   : 0);
     (void)reach_service_shared_publish_window_manipulation(manipulation);
 }
 
 static void reach_helper_drag_abandoned(void)
 {
+    g_manipulated_window.store(0);
     reach_helper_publish_window_state();
     (void)reach_service_shared_bump_window_sequence();
 }
@@ -1126,6 +1134,32 @@ static int32_t reach_helper_is_tracked_window(HWND hwnd)
     }
     reach_helper_unlock_window_state();
     return found;
+}
+
+static size_t reach_helper_list_tracked_windows_any_thread(HWND *out, size_t capacity)
+{
+    if (out == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    size_t count = 0;
+    reach_helper_lock_window_state();
+    for (uint32_t index = 0; index < g_window_state.window_count && count < capacity; ++index)
+    {
+        if (g_window_state.windows[index].include_in_switcher &&
+            g_window_state.windows[index].window != 0)
+        {
+            out[count++] = reinterpret_cast<HWND>(
+                static_cast<uintptr_t>(g_window_state.windows[index].window));
+        }
+    }
+    reach_helper_unlock_window_state();
+    return count;
+}
+
+static HWND reach_helper_manipulated_window_any_thread(void)
+{
+    return reinterpret_cast<HWND>(g_manipulated_window.load());
 }
 
 static DWORD WINAPI reach_helper_move_thread_proc(void *param)
@@ -1775,6 +1809,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     reach_window_placement_callbacks placement_callbacks = {};
     placement_callbacks.tracked_any_thread = reach_helper_is_tracked_window;
+    placement_callbacks.list_tracked_any_thread = reach_helper_list_tracked_windows_any_thread;
+    placement_callbacks.manipulated_any_thread = reach_helper_manipulated_window_any_thread;
     placement_callbacks.settled_any_thread = reach_helper_placement_settled_any_thread;
     (void)reach_window_placement_start(&placement_callbacks);
 

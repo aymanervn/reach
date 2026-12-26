@@ -222,6 +222,10 @@ static reach_result reach_host_frame_surfaces(reach_host *host, const reach_moni
         }
         reach_host_sync_surface_input_regions(host, runtime);
     }
+    if (!game_mode)
+    {
+        reach_host_commit_work_area(host, frame.monitor_bounds);
+    }
     return REACH_OK;
 }
 

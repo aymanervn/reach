@@ -1,4 +1,5 @@
 #include "window_placement.h"
+#include "window_actions.h"
 
 #include "reach/adapters/windows/reach_service_shared_state.h"
 #include "reach/adapters/windows/window_query.h"
@@ -601,6 +602,120 @@ static int32_t reach_placement_set_rect(HWND hwnd, const RECT *rect, UINT delive
     return placed;
 }
 
+static void reach_placement_refit_work_area(const RECT *work_area)
+{
+    if (work_area == nullptr || work_area->right <= work_area->left ||
+        work_area->bottom <= work_area->top || g_callbacks.list_tracked_any_thread == nullptr)
+    {
+        return;
+    }
+
+    HMONITOR target_monitor = MonitorFromRect(work_area, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO monitor_info = {};
+    monitor_info.cbSize = sizeof(monitor_info);
+    if (target_monitor == nullptr || !GetMonitorInfoW(target_monitor, &monitor_info))
+    {
+        return;
+    }
+
+    HWND windows[REACH_SERVICE_MAX_WINDOWS] = {};
+    size_t count = g_callbacks.list_tracked_any_thread(windows, REACH_SERVICE_MAX_WINDOWS);
+    HWND dragged = g_callbacks.manipulated_any_thread != nullptr
+                       ? g_callbacks.manipulated_any_thread()
+                       : nullptr;
+    const LONG work_height = work_area->bottom - work_area->top;
+    int32_t moved = 0;
+
+    for (size_t index = 0; index < count; ++index)
+    {
+        HWND hwnd = windows[index];
+        if (hwnd == nullptr || hwnd == dragged || !IsWindow(hwnd) || !IsWindowVisible(hwnd) ||
+            IsIconic(hwnd) || IsHungAppWindow(hwnd))
+        {
+            continue;
+        }
+        if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != target_monitor)
+        {
+            continue;
+        }
+        if (reach_window_management_is_fullscreen(hwnd) || reach_window_is_snapped(hwnd) ||
+            reach_window_placement_in_spot(hwnd))
+        {
+            continue;
+        }
+
+        RECT frame = {};
+        if (!reach_window_placement_frame(hwnd, &frame))
+        {
+            continue;
+        }
+        RECT borders = reach_placement_borders(hwnd);
+        const UINT async_flag =
+            reach_window_placement_needs_direct_call(hwnd) ? 0u : SWP_ASYNCWINDOWPOS;
+
+        if (IsZoomed(hwnd))
+        {
+            if (reach_placement_rect_near(frame, *work_area))
+            {
+                continue;
+            }
+            RECT outer = {work_area->left - borders.left, work_area->top - borders.top,
+                          work_area->right + borders.right, work_area->bottom + borders.bottom};
+            if (reach_placement_set_rect(hwnd, &outer, SWP_FRAMECHANGED | async_flag))
+            {
+                moved = 1;
+            }
+            continue;
+        }
+
+        if (frame.top >= work_area->top && frame.bottom <= work_area->bottom)
+        {
+            continue;
+        }
+
+        RECT target = frame;
+        const LONG height = frame.bottom - frame.top;
+        const int32_t resizable = (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_THICKFRAME) != 0;
+        if (height > work_height && resizable)
+        {
+            target.top = work_area->top;
+            target.bottom = work_area->bottom;
+        }
+        else
+        {
+            if (target.bottom > work_area->bottom)
+            {
+                LONG shift = target.bottom - work_area->bottom;
+                target.top -= shift;
+                target.bottom -= shift;
+            }
+            if (target.top < work_area->top)
+            {
+                LONG shift = work_area->top - target.top;
+                target.top += shift;
+                target.bottom += shift;
+            }
+        }
+        if (reach_placement_rect_near(frame, target))
+        {
+            continue;
+        }
+        RECT outer = {target.left - borders.left, target.top - borders.top,
+                      target.right + borders.right, target.bottom + borders.bottom};
+        int32_t same_size = (target.right - target.left) == (frame.right - frame.left) &&
+                            (target.bottom - target.top) == (frame.bottom - frame.top);
+        if (reach_placement_set_rect(hwnd, &outer, (same_size ? SWP_NOSIZE : 0u) | async_flag))
+        {
+            moved = 1;
+        }
+    }
+
+    if (moved && g_callbacks.settled_any_thread != nullptr)
+    {
+        g_callbacks.settled_any_thread();
+    }
+}
+
 static void reach_placement_apply_batch(const reach_service_window_placement *placements,
                                         uint32_t count)
 {
@@ -609,6 +724,13 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
     for (uint32_t index = 0; index < count; ++index)
     {
         const reach_service_window_placement *placement = &placements[index];
+        if (placement->flags == REACH_SERVICE_PLACE_WORK_AREA)
+        {
+            RECT work_area = {placement->x, placement->y, placement->x + placement->width,
+                              placement->y + placement->height};
+            reach_placement_refit_work_area(&work_area);
+            continue;
+        }
         HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->window));
         if ((placement->flags & REACH_SERVICE_PLACE_STACK_KINDS) != 0)
         {
@@ -699,7 +821,8 @@ static void reach_placement_drain(const reach_service_window_placement *supersed
         int32_t superseded = 0;
         for (uint32_t other = 0; other < superseding_count; ++other)
         {
-            superseded |= superseding[other].window == pending[index].window &&
+            superseded |= pending[index].window != 0 &&
+                          superseding[other].window == pending[index].window &&
                           (pending[index].flags & REACH_SERVICE_PLACE_STACK_KINDS) == 0;
         }
         if (!superseded)

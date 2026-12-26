@@ -288,6 +288,7 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_host_stop_config_service(host);
         reach_host_stop_search_service(host);
         reach_icon_service_stop(host->icon_service);
+        reach_host_release_work_area(host);
         reach_host_stop_app_control(host);
         reach_idle_watch_stop(host->idle_watch);
         reach_power_service_stop(host->power);

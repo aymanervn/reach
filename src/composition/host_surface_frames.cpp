@@ -126,14 +126,11 @@ reach_rect_i32 reach_host_merge_work_area(reach_rect_i32 monitor,
     return work_area;
 }
 
-static void reach_host_sync_work_area_reservation(const reach_host *host,
-                                                  reach_feature_runtime *desc,
-                                                  const reach_feature_surface_geometry *geometry,
-                                                  reach_rect_f32 monitor_bounds)
+static void reach_host_record_work_area_claim(reach_feature_runtime *desc,
+                                              const reach_feature_surface_geometry *geometry,
+                                              reach_rect_f32 monitor_bounds)
 {
-    if (host == nullptr || desc == nullptr || geometry == nullptr ||
-        !geometry->manage_monitor_work_area || host->monitors.list == nullptr ||
-        !REACH_PORT_PRESENT(host->monitors))
+    if (desc == nullptr || geometry == nullptr || !geometry->manage_monitor_work_area)
     {
         return;
     }
@@ -155,17 +152,94 @@ static void reach_host_sync_work_area_reservation(const reach_host *host,
         claim.edge_value = reach_bar_reserved_edge(edge, reserved_bounds, clearance);
     }
     desc->work_area_claim = claim;
+}
 
+static void reach_host_stream_work_area_refit(reach_host *host, reach_rect_i32 work_area)
+{
+    if (host == nullptr || host->app_control == nullptr || work_area.right <= work_area.left ||
+        work_area.bottom <= work_area.top)
+    {
+        return;
+    }
+    reach_window_placement refit = {};
+    refit.bounds = reach_rect_i32_to_f32(work_area);
+    refit.flags = REACH_WINDOW_PLACE_WORK_AREA;
+    if (reach_app_control_stream_windows(host->app_control, &refit, 1) == REACH_OK)
+    {
+        host->work_area_refit_pending = 0;
+    }
+}
+
+void reach_host_commit_work_area(reach_host *host, reach_rect_f32 monitor_bounds)
+{
+    if (host == nullptr || host->monitors.list == nullptr || !REACH_PORT_PRESENT(host->monitors))
+    {
+        return;
+    }
+
+    reach_rect_i32 monitor = reach_host_monitor_rect(monitor_bounds);
     reach_rect_i32 work_area = monitor;
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_host_apply_work_area_claim(&work_area, monitor,
                                          &host->feature_runtimes[index].work_area_claim);
     }
-    if (work_area.right > work_area.left && work_area.bottom > work_area.top)
+    if (work_area.right <= work_area.left || work_area.bottom <= work_area.top)
+    {
+        return;
+    }
+
+    int32_t os_mismatch = 0;
+    size_t monitor_count = host->monitors.ops.count(host->monitors.list);
+    for (size_t index = 0; index < monitor_count; ++index)
+    {
+        reach_monitor_info info = {};
+        if (host->monitors.ops.get(host->monitors.list, index, &info) &&
+            reach_rect_i32_equal(info.bounds, monitor))
+        {
+            os_mismatch = !reach_rect_i32_equal(info.work_area, work_area);
+            break;
+        }
+    }
+
+    int32_t changed = !host->has_committed_work_area || os_mismatch ||
+                      !reach_rect_i32_equal(host->committed_work_area_monitor, monitor) ||
+                      !reach_rect_i32_equal(host->committed_work_area, work_area);
+    if (changed)
     {
         (void)host->monitors.ops.set_work_area(host->monitors.list, monitor, work_area);
+        host->committed_work_area_monitor = monitor;
+        host->committed_work_area = work_area;
+        host->has_committed_work_area = 1;
+        host->work_area_refit_pending = 1;
+        reach_host_sync_window_layout(host);
     }
+
+    if (host->work_area_refit_pending)
+    {
+        reach_host_stream_work_area_refit(host, host->committed_work_area);
+    }
+}
+
+void reach_host_release_work_area(reach_host *host)
+{
+    if (host == nullptr)
+    {
+        return;
+    }
+    if (host->has_committed_work_area &&
+        !reach_rect_i32_equal(host->committed_work_area, host->committed_work_area_monitor))
+    {
+        if (host->monitors.list != nullptr && REACH_PORT_PRESENT(host->monitors))
+        {
+            (void)host->monitors.ops.set_work_area(host->monitors.list,
+                                                   host->committed_work_area_monitor,
+                                                   host->committed_work_area_monitor);
+        }
+        reach_host_stream_work_area_refit(host, host->committed_work_area_monitor);
+    }
+    host->has_committed_work_area = 0;
+    host->work_area_refit_pending = 0;
 }
 
 static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
@@ -476,7 +550,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         reach_feature_surface_geometry hidden_geometry = {};
         desc->definition->capsule_ops->surface_geometry(desc->capsule, &hidden_geometry);
         hidden_geometry.reserve_monitor_work_area = 0;
-        reach_host_sync_work_area_reservation(host, desc, &hidden_geometry, ctx->monitor_bounds);
+        reach_host_record_work_area_claim(desc, &hidden_geometry, ctx->monitor_bounds);
         desc->preferred_front_source = 0;
         reach_host_sync_surface_pointer_observation(host, desc);
         return REACH_OK;
@@ -595,7 +669,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     desc->resolved_bounds = geometry.visible_bounds;
     desc->resolved_bounds_valid = 1;
     surface_ctx.visible_bounds = geometry.visible_bounds;
-    reach_host_sync_work_area_reservation(host, desc, &geometry, ctx->monitor_bounds);
+    reach_host_record_work_area_claim(desc, &geometry, ctx->monitor_bounds);
 
     reach_rect_f32 bounds = geometry.visible_bounds;
     if (desc->definition->surface.bar_reveal.ops != nullptr)

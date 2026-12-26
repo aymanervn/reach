@@ -588,6 +588,10 @@ struct reach_host
     reach_host_layout_target layout_targets[REACH_LAYOUT_MAX_PARTICIPANTS];
     reach_layout_plan applied_layout_plan;
     int32_t has_applied_layout_plan;
+    reach_rect_i32 committed_work_area_monitor;
+    reach_rect_i32 committed_work_area;
+    int32_t has_committed_work_area;
+    int32_t work_area_refit_pending;
     int32_t bars_forced_shown;
     int32_t bars_held_open;
     reach_input_source_port input_source;
@@ -877,6 +881,8 @@ float reach_host_bar_protected_clearance(const reach_host *host,
                                          const reach_feature_runtime *runtime);
 reach_rect_i32 reach_host_merge_work_area(reach_rect_i32 monitor,
                                           const reach_host_work_area_claim *claims, size_t count);
+void reach_host_commit_work_area(reach_host *host, reach_rect_f32 monitor_bounds);
+void reach_host_release_work_area(reach_host *host);
 
 reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surface_id id,
                                                    reach_rect_f32 shown_bounds,

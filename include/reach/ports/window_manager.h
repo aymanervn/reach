@@ -30,7 +30,8 @@ extern "C"
         REACH_WINDOW_PLACE_END = 1u << 6,
         REACH_WINDOW_PLACE_CLEAR = 1u << 7,
         REACH_WINDOW_PLACE_DROPPED = 1u << 8,
-        REACH_WINDOW_PLACE_EDGE_COLOR = 1u << 9
+        REACH_WINDOW_PLACE_EDGE_COLOR = 1u << 9,
+        REACH_WINDOW_PLACE_WORK_AREA = 1u << 11
     } reach_window_placement_flag;
 
     typedef struct reach_window_placement

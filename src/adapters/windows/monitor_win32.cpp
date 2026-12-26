@@ -1,6 +1,5 @@
 #include "reach/adapters/windows/system_adapters.h"
 #include <windows.h>
-#include <dwmapi.h>
 #include <shellscalingapi.h>
 
 #include <new>
@@ -251,97 +250,13 @@ static RECT reach_monitor_win32_rect(reach_rect_i32 rect)
     return {rect.left, rect.top, rect.right, rect.bottom};
 }
 
-static int32_t reach_monitor_win32_rect_equal(const RECT &left, const RECT &right)
-{
-    return left.left == right.left && left.top == right.top && left.right == right.right &&
-           left.bottom == right.bottom;
-}
-
-static int32_t reach_monitor_is_shell_window(HWND window)
-{
-    wchar_t class_name[64] = {};
-    GetClassNameW(window, class_name, 64);
-    return lstrcmpiW(class_name, L"Shell_TrayWnd") == 0 ||
-           lstrcmpiW(class_name, L"Shell_SecondaryTrayWnd") == 0 ||
-           lstrcmpiW(class_name, L"Progman") == 0 || lstrcmpiW(class_name, L"WorkerW") == 0 ||
-           lstrcmpiW(class_name, L"ReachDesktopSurface") == 0;
-}
-
-static void reach_monitor_expand_for_invisible_borders(HWND window, RECT *bounds)
-{
-    RECT window_bounds = {};
-    RECT frame_bounds = {};
-    if (bounds == nullptr || !GetWindowRect(window, &window_bounds) ||
-        FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame_bounds,
-                                     sizeof(frame_bounds))))
-    {
-        return;
-    }
-
-    LONG left = window_bounds.left - frame_bounds.left;
-    LONG top = window_bounds.top - frame_bounds.top;
-    LONG right = window_bounds.right - frame_bounds.right;
-    LONG bottom = window_bounds.bottom - frame_bounds.bottom;
-    if (left < -64 || left > 64 || top < -64 || top > 64 || right < -64 || right > 64 ||
-        bottom < -64 || bottom > 64)
-    {
-        return;
-    }
-
-    bounds->left += left;
-    bounds->top += top;
-    bounds->right += right;
-    bounds->bottom += bottom;
-}
-
-typedef struct reach_monitor_work_area_repair
-{
-    RECT monitor;
-    RECT work_area;
-} reach_monitor_work_area_repair;
-
-static BOOL CALLBACK reach_monitor_repair_maximized_window(HWND window, LPARAM param)
-{
-    reach_monitor_work_area_repair *repair =
-        reinterpret_cast<reach_monitor_work_area_repair *>(param);
-    if (repair == nullptr || window == nullptr || !IsWindow(window) || !IsWindowVisible(window) ||
-        !IsZoomed(window) || reach_monitor_is_shell_window(window))
-    {
-        return TRUE;
-    }
-
-    HMONITOR window_monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO monitor_info = {};
-    monitor_info.cbSize = sizeof(monitor_info);
-    if (window_monitor == nullptr || !GetMonitorInfoW(window_monitor, &monitor_info) ||
-        !reach_monitor_win32_rect_equal(monitor_info.rcMonitor, repair->monitor))
-    {
-        return TRUE;
-    }
-
-    RECT bounds = repair->work_area;
-    reach_monitor_expand_for_invisible_borders(window, &bounds);
-    (void)SetWindowPos(window, nullptr, bounds.left, bounds.top, bounds.right - bounds.left,
-                       bounds.bottom - bounds.top,
-                       SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    return TRUE;
-}
-
 static reach_result reach_monitor_apply_work_area(reach_rect_i32 monitor_bounds,
                                                   reach_rect_i32 work_area)
 {
+    (void)monitor_bounds;
     RECT desired = reach_monitor_win32_rect(work_area);
-    if (!SystemParametersInfoW(SPI_SETWORKAREA, 0, &desired, SPIF_SENDCHANGE))
-    {
-        return REACH_ERROR;
-    }
-
-    reach_monitor_work_area_repair repair = {};
-    repair.monitor = reach_monitor_win32_rect(monitor_bounds);
-    repair.work_area = desired;
-    return EnumWindows(reach_monitor_repair_maximized_window, reinterpret_cast<LPARAM>(&repair))
-               ? REACH_OK
-               : REACH_ERROR;
+    return SystemParametersInfoW(SPI_SETWORKAREA, 0, &desired, SPIF_SENDCHANGE) ? REACH_OK
+                                                                                : REACH_ERROR;
 }
 
 static void reach_monitor_update_cached_work_area(reach_monitor_list *list,

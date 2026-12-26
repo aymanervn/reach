@@ -2,7 +2,7 @@
 
 uint32_t reach_service_protocol_version(void)
 {
-    return 26;
+    return 27;
 }
 
 int32_t reach_service_command_valid(uint32_t command)
@@ -24,7 +24,15 @@ int32_t reach_service_command_valid(uint32_t command)
 
 int32_t reach_service_placement_valid(const reach_service_window_placement *placement)
 {
-    if (placement == nullptr || placement->window == 0)
+    if (placement == nullptr)
+    {
+        return 0;
+    }
+    if (placement->flags == REACH_SERVICE_PLACE_WORK_AREA)
+    {
+        return placement->window == 0 && placement->width > 0 && placement->height > 0;
+    }
+    if (placement->window == 0)
     {
         return 0;
     }
