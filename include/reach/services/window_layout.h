@@ -144,6 +144,7 @@ extern "C"
     reach_result reach_window_layout_edge_begin(reach_window_layout *service, uint32_t group,
                                                 reach_snap_edge edge);
     void reach_window_layout_edge_move(reach_window_layout *service, int32_t position);
+    void reach_window_layout_edge_defer(reach_window_layout *service, reach_window_id window);
     void reach_window_layout_edge_end(reach_window_layout *service, int32_t cancelled);
     reach_result reach_window_layout_swap_sides(reach_window_layout *service, uint32_t group,
                                                 reach_snap_edge edge);

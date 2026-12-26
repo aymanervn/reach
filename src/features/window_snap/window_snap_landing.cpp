@@ -35,8 +35,8 @@ static int32_t reach_window_snap_landing_add(reach_window_snap *snap, reach_wind
 {
     reach_window_snap_landing_state *landing = &snap->landing;
     reach_rect_f32 frame = {};
-    if (window == 0 || reach_rect_i32_empty(goal) ||
-        !reach_window_snap_window_frame(snap, window, &frame))
+    if (window == 0 || landing->tile_count >= REACH_WINDOW_SNAP_TILE_COUNT ||
+        reach_rect_i32_empty(goal) || !reach_window_snap_window_frame(snap, window, &frame))
     {
         return 0;
     }
@@ -176,6 +176,60 @@ int32_t reach_window_snap_landing_begin_fill(reach_window_snap *snap, reach_wind
     return 1;
 }
 
+int32_t reach_window_snap_landing_begin_swap(reach_window_snap *snap, uint32_t group,
+                                             reach_snap_edge edge)
+{
+    reach_window_snap_landing_state *landing = &snap->landing;
+    if (landing->phase != REACH_WINDOW_SNAP_LANDING_CLOSED)
+    {
+        return 0;
+    }
+    const reach_window_layout_group *found = reach_window_layout_group_by_id(snap->layout, group);
+    const reach_monitor_info *monitor =
+        found != nullptr ? reach_window_layout_monitor(snap->layout, found->monitor) : nullptr;
+    if (monitor == nullptr)
+    {
+        return 0;
+    }
+    reach_snap_layout swapped = found->layout;
+    uint32_t order[REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
+    if (reach_snap_layout_swap_edge(&swapped, edge, order) != REACH_OK)
+    {
+        return 0;
+    }
+    *landing = {};
+    landing->bounds = reach_window_snap_all_monitors(snap);
+    const size_t spot_count = reach_snap_layout_spot_count(&swapped);
+    for (uint32_t spot = 0; spot < spot_count; ++spot)
+    {
+        const uint32_t from_spot = order[spot];
+        const reach_window_id window = found->members[from_spot];
+        reach_rect_i32 goal = {};
+        if (from_spot == spot || window == 0 ||
+            !reach_window_tracking_window_shown(snap->windows, window) ||
+            reach_snap_layout_spot_rect(&swapped, monitor->work_area, spot, &goal) != REACH_OK)
+        {
+            continue;
+        }
+        if (reach_window_snap_landing_add(snap, window, goal))
+        {
+            reach_motion_set(&landing->tiles[landing->tile_count - 1].radius, 0.0f);
+        }
+    }
+    if (landing->tile_count == 0)
+    {
+        *landing = {};
+        return 0;
+    }
+    landing->phase = REACH_WINDOW_SNAP_LANDING_COVERING;
+    landing->action = REACH_WINDOW_SNAP_LANDING_SWAP;
+    landing->group = group;
+    landing->edge = edge;
+    reach_window_snap_landing_hold_presses(snap);
+    reach_window_snap_edges_sync(snap);
+    return 1;
+}
+
 void reach_window_snap_landing_close(reach_window_snap *snap)
 {
     reach_window_snap_landing_show_windows(snap);
@@ -226,6 +280,11 @@ static void reach_window_snap_landing_perform(reach_window_snap *snap)
     if (snap->landing.action == REACH_WINDOW_SNAP_LANDING_FILL)
     {
         (void)reach_window_layout_fill_pick(snap->layout, snap->landing.tiles[0].window);
+        return;
+    }
+    if (snap->landing.action == REACH_WINDOW_SNAP_LANDING_SWAP)
+    {
+        (void)reach_window_layout_swap_sides(snap->layout, snap->landing.group, snap->landing.edge);
         return;
     }
     (void)reach_window_layout_drop(snap->layout, &snap->landing.target);

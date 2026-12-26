@@ -24,6 +24,9 @@ static const float REACH_WINDOW_SNAP_EDGE_LABEL_HEIGHT = 34.0f;
 static const float REACH_WINDOW_SNAP_EDGE_LABEL_OFFSET = 88.0f;
 static const float REACH_WINDOW_SNAP_EDGE_LABEL_MARGIN = 8.0f;
 static const float REACH_WINDOW_SNAP_EDGE_LABEL_DIVIDER = 14.0f;
+static const float REACH_WINDOW_SNAP_EDGE_CARD_ICON = 32.0f;
+static const float REACH_WINDOW_SNAP_EDGE_LAG_DP = 24.0f;
+static const double REACH_WINDOW_SNAP_EDGE_SLOW_SECONDS = 0.08;
 static const float REACH_WINDOW_SNAP_EDGE_STOPS[] = {1.0f / 3.0f, 0.5f, 2.0f / 3.0f};
 
 enum
@@ -36,7 +39,9 @@ enum
     REACH_WINDOW_SNAP_EDGE_GROUP_KNOB = 72,
     REACH_WINDOW_SNAP_EDGE_GROUP_DETAIL = 80,
     REACH_WINDOW_SNAP_EDGE_GROUP_LABEL = 81,
-    REACH_WINDOW_SNAP_EDGE_GROUP_TEXT = 90
+    REACH_WINDOW_SNAP_EDGE_GROUP_TEXT = 90,
+    REACH_WINDOW_SNAP_EDGE_GROUP_CARDS = 128,
+    REACH_WINDOW_SNAP_EDGE_GROUP_CARD_STRIDE = 16
 };
 
 static uint32_t reach_window_snap_edge_spots_shown(const reach_window_snap *snap,
@@ -76,6 +81,150 @@ static reach_rect_f32 reach_window_snap_edge_strip(const reach_snap_edge_geometr
                               : reach_rect_f32{start, position, length, across};
 }
 
+void reach_window_snap_edge_cards_show_windows(reach_window_snap *snap)
+{
+    reach_window_snap_edge_view *view = &snap->glass.edge;
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        if (card->hidden)
+        {
+            if (snap->apps != nullptr)
+            {
+                (void)reach_app_control_set_window_hidden(snap->apps, card->window, 0);
+            }
+            card->hidden = 0;
+        }
+        card->holding = 0;
+    }
+}
+
+static int32_t reach_window_snap_edge_card_visible(const reach_window_snap_edge_card *card)
+{
+    return card->slow > 0 && (card->holding || card->hidden || reach_motion_active(&card->opacity));
+}
+
+static float reach_window_snap_edge_card_lag(const reach_window_snap *snap,
+                                             const reach_window_snap_edge_card *card,
+                                             int32_t vertical)
+{
+    reach_rect_f32 actual = {};
+    if (!reach_window_snap_window_frame(snap, card->window, &actual))
+    {
+        return 0.0f;
+    }
+    if (vertical)
+    {
+        return fmaxf(fabsf(actual.x - card->rect.x),
+                     fabsf((actual.x + actual.width) - (card->rect.x + card->rect.width)));
+    }
+    return fmaxf(fabsf(actual.y - card->rect.y),
+                 fabsf((actual.y + actual.height) - (card->rect.y + card->rect.height)));
+}
+
+static void reach_window_snap_edge_card_promote(reach_window_snap *snap,
+                                                reach_window_snap_edge_card *card, double now)
+{
+    if (card->slow != 0)
+    {
+        return;
+    }
+    if (reach_app_control_set_window_hidden(snap->apps, card->window, 1) != REACH_OK)
+    {
+        card->slow = -1;
+        card->lag_since = 0.0;
+        return;
+    }
+    card->slow = 1;
+    card->hidden = 1;
+    card->lag_since = 0.0;
+    reach_window_layout_edge_defer(snap->layout, card->window);
+    reach_motion_set(&card->opacity, 0.0f);
+    reach_motion_animate_spec_to_at(&card->opacity, 1.0f,
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN), now);
+    snap->edge_view_changed = 1;
+}
+
+static void reach_window_snap_edge_cards_check(reach_window_snap *snap, int32_t allow_promote)
+{
+    reach_window_snap_edge_view *view = &snap->glass.edge;
+    if (!view->shown || snap->edges.dragged == 0)
+    {
+        return;
+    }
+    const double now = reach_motion_now_seconds();
+    const float threshold = REACH_WINDOW_SNAP_EDGE_LAG_DP * view->scale;
+    const int32_t vertical = view->state.geometry.vertical;
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        if (card->slow != 0)
+        {
+            continue;
+        }
+        const float lag = reach_window_snap_edge_card_lag(snap, card, vertical);
+        if (lag < threshold)
+        {
+            card->lag_since = 0.0;
+            continue;
+        }
+        if (card->lag_since <= 0.0)
+        {
+            card->lag_since = now;
+        }
+        else if (allow_promote && now - card->lag_since >= REACH_WINDOW_SNAP_EDGE_SLOW_SECONDS)
+        {
+            reach_window_snap_edge_card_promote(snap, card, now);
+        }
+    }
+}
+
+static void reach_window_snap_edge_cards_release_placed(reach_window_snap *snap)
+{
+    reach_window_snap_edge_view *view = &snap->glass.edge;
+    if (view->shown)
+    {
+        return;
+    }
+    const double now = reach_motion_now_seconds();
+    const reach_motion_spec fade = reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT);
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        if (!card->holding)
+        {
+            continue;
+        }
+        if (reach_window_layout_placing(snap->layout, card->window))
+        {
+            continue;
+        }
+        card->holding = 0;
+        if (card->hidden)
+        {
+            (void)reach_app_control_set_window_hidden(snap->apps, card->window, 0);
+            card->hidden = 0;
+        }
+        reach_motion_animate_spec_to_at(&card->opacity, 0.0f, fade, now);
+        snap->edge_view_changed = 1;
+    }
+}
+
+static void reach_window_snap_edge_cards_refresh_rects(reach_window_snap *snap)
+{
+    reach_window_snap_edge_view *view = &snap->glass.edge;
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        reach_rect_i32 bounds = {};
+        if (reach_window_layout_member_bounds(snap->layout, view->group, card->spot, &bounds) ==
+            REACH_OK)
+        {
+            card->rect = reach_rect_i32_to_f32(bounds);
+        }
+    }
+}
+
 static void reach_window_snap_edge_view_refresh(reach_window_snap *snap)
 {
     reach_window_snap_edge_view *view = &snap->glass.edge;
@@ -108,6 +257,38 @@ static void reach_window_snap_edge_view_refresh(reach_window_snap *snap)
         mark->limited =
             snap->edges.dragged != 0 && ((before & bit) != 0 ? view->at_low : view->at_high);
     }
+    reach_window_snap_edge_cards_refresh_rects(snap);
+}
+
+static void reach_window_snap_edge_cards_init(reach_window_snap *snap)
+{
+    reach_window_snap_edge_view *view = &snap->glass.edge;
+    view->card_count = 0;
+    const reach_window_layout_group *group =
+        reach_window_layout_group_by_id(snap->layout, view->group);
+    uint32_t before = 0;
+    uint32_t after = 0;
+    if (group == nullptr ||
+        reach_snap_layout_edge_spots(&group->layout, view->edge, &before, &after) != REACH_OK)
+    {
+        return;
+    }
+    for (uint32_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+    {
+        const reach_window_id window = group->members[spot];
+        reach_rect_i32 bounds = {};
+        if (((before | after) & (1u << spot)) == 0 || window == 0 ||
+            !reach_window_tracking_window_shown(snap->windows, window) ||
+            reach_window_layout_member_bounds(snap->layout, group->id, spot, &bounds) != REACH_OK)
+        {
+            continue;
+        }
+        reach_window_snap_edge_card *card = &view->cards[view->card_count++];
+        *card = {};
+        card->window = window;
+        card->spot = spot;
+        card->rect = reach_rect_i32_to_f32(bounds);
+    }
 }
 
 static void reach_window_snap_edge_view_show(reach_window_snap *snap,
@@ -117,6 +298,7 @@ static void reach_window_snap_edge_view_show(reach_window_snap *snap,
     reach_window_snap_glass_state *glass = &snap->glass;
     if (!glass->open)
     {
+        reach_window_snap_edge_cards_show_windows(snap);
         *glass = {};
         glass->open = 1;
         glass->bounds = reach_window_snap_all_monitors(snap);
@@ -128,11 +310,13 @@ static void reach_window_snap_edge_view_show(reach_window_snap *snap,
                          reach_window_snap_edge_equal(view->edge, line->edge);
     if (!same)
     {
+        reach_window_snap_edge_cards_show_windows(snap);
         *view = {};
         view->group = line->group;
         view->edge = line->edge;
         view->scale = line->scale;
         view->shown = 1;
+        reach_window_snap_edge_cards_init(snap);
         reach_motion_set(&view->grow, REACH_WINDOW_SNAP_EDGE_LINE_START);
         reach_motion_set(&view->knob, 1.0f);
         reach_motion_animate_spec_to_at(&view->opacity, 1.0f,
@@ -157,16 +341,62 @@ static void reach_window_snap_edge_view_hide(reach_window_snap *snap)
     view->shown = 0;
     snap->edge_view_changed = 1;
     reach_motion_animate_spec_to_at(&view->opacity, 0.0f, fade, now);
+    reach_window_snap_edge_cards_refresh_rects(snap);
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        card->lag_since = 0.0;
+        if (card->hidden)
+        {
+            card->holding = 1;
+        }
+    }
+    reach_window_snap_edge_cards_release_placed(snap);
 }
 
 int32_t reach_window_snap_edge_view_visible(const reach_window_snap_edge_view *view)
 {
-    return view->shown || reach_motion_active(&view->opacity);
+    if (view->shown || reach_motion_active(&view->opacity))
+    {
+        return 1;
+    }
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        if (reach_window_snap_edge_card_visible(&view->cards[index]))
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *view)
 {
-    return view->shown ? 0.0 : reach_motion_deadline(&view->opacity);
+    if (view->shown)
+    {
+        double earliest = 0.0;
+        for (size_t index = 0; index < view->card_count; ++index)
+        {
+            const reach_window_snap_edge_card *card = &view->cards[index];
+            if (card->slow == 0 && card->lag_since > 0.0)
+            {
+                const double due = card->lag_since + REACH_WINDOW_SNAP_EDGE_SLOW_SECONDS;
+                earliest = earliest <= 0.0 || due < earliest ? due : earliest;
+            }
+        }
+        return earliest;
+    }
+    double deadline =
+        reach_motion_active(&view->opacity) ? reach_motion_deadline(&view->opacity) : 0.0;
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        const reach_window_snap_edge_card *card = &view->cards[index];
+        if (card->slow > 0 && !card->holding && reach_motion_active(&card->opacity))
+        {
+            deadline = fmax(deadline, reach_motion_deadline(&card->opacity));
+        }
+    }
+    return deadline;
 }
 
 static const reach_window_snap_line *
@@ -195,12 +425,74 @@ static void reach_window_snap_edges_end_drag(reach_window_snap *snap, int32_t ca
 void reach_window_snap_edges_close(reach_window_snap *snap)
 {
     reach_window_snap_edges_end_drag(snap, 1);
+    reach_window_snap_edge_cards_show_windows(snap);
     snap->edges.lines.clear();
+}
+
+static int32_t reach_window_snap_edge_spot_of(const reach_window_layout_group *group,
+                                              uint32_t spots, reach_window_id window,
+                                              uint32_t *out_spot)
+{
+    for (uint32_t spot = 0; window != 0 && spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+    {
+        if ((spots & (1u << spot)) != 0 && group->members[spot] == window)
+        {
+            *out_spot = spot;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int32_t reach_window_snap_edge_pick_front(const reach_window_snap *snap,
+                                                 const reach_window_layout_group *group,
+                                                 uint32_t spots, int32_t topmost_only,
+                                                 reach_window_id *out_window, uint32_t *out_spot)
+{
+    auto matches = [&](reach_window_id window, uint32_t *spot)
+    {
+        if (!reach_window_snap_edge_spot_of(group, spots, window, spot))
+        {
+            return 0;
+        }
+        const reach_window_snapshot *snapshot =
+            reach_window_tracking_window_by_id(snap->windows, window);
+        return snapshot != nullptr && (!topmost_only || snapshot->topmost != 0) ? 1 : 0;
+    };
+    uint32_t spot = 0;
+    const reach_window_id foreground = reach_window_tracking_foreground(snap->windows);
+    if (matches(foreground, &spot))
+    {
+        *out_window = foreground;
+        *out_spot = spot;
+        return 1;
+    }
+    const uintptr_t *history = reach_window_tracking_focus_history(snap->windows);
+    const size_t history_count = reach_window_tracking_focus_history_count(snap->windows);
+    for (size_t index = 0; index < history_count; ++index)
+    {
+        if (matches(history[index], &spot))
+        {
+            *out_window = history[index];
+            *out_spot = spot;
+            return 1;
+        }
+    }
+    for (uint32_t candidate = 0; candidate < REACH_SNAP_LAYOUT_MAX_SPOTS; ++candidate)
+    {
+        const reach_window_id window = group->members[candidate];
+        if ((spots & (1u << candidate)) != 0 && matches(window, &spot))
+        {
+            *out_window = window;
+            *out_spot = spot;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void reach_window_snap_edges_add_group(const reach_window_snap *snap,
                                               const reach_window_layout_group *group,
-                                              reach_window_id front, uint32_t front_spot,
                                               std::vector<reach_window_snap_line> *lines)
 {
     const reach_monitor_info *monitor = reach_window_layout_monitor(snap->layout, group->monitor);
@@ -217,11 +509,23 @@ static void reach_window_snap_edges_add_group(const reach_window_snap *snap,
         uint32_t before = 0;
         uint32_t after = 0;
         if (reach_snap_layout_edge_at(&group->layout, index, &line.edge) != REACH_OK ||
-            reach_snap_layout_edge_spots(&group->layout, line.edge, &before, &after) != REACH_OK ||
-            reach_window_snap_edge_spots_shown(snap, group, before) == 0 ||
-            reach_window_snap_edge_spots_shown(snap, group, after) == 0 ||
+            reach_snap_layout_edge_spots(&group->layout, line.edge, &before, &after) != REACH_OK)
+        {
+            continue;
+        }
+        const uint32_t shown_before = reach_window_snap_edge_spots_shown(snap, group, before);
+        const uint32_t shown_after = reach_window_snap_edge_spots_shown(snap, group, after);
+        if (shown_before == 0 || shown_after == 0 ||
             reach_window_layout_edge_state_get(snap->layout, group->id, line.edge, &state) !=
                 REACH_OK)
+        {
+            continue;
+        }
+        const uint32_t shown = shown_before | shown_after;
+        reach_window_id front = 0;
+        uint32_t front_spot = 0;
+        if (!reach_window_snap_edge_pick_front(snap, group, shown, 1, &front, &front_spot) &&
+            !reach_window_snap_edge_pick_front(snap, group, shown, 0, &front, &front_spot))
         {
             continue;
         }
@@ -255,7 +559,7 @@ static void reach_window_snap_edges_offer(const reach_window_snap *snap, reach_w
         }
     }
     seen->push_back(group->id);
-    reach_window_snap_edges_add_group(snap, group, window, spot, lines);
+    reach_window_snap_edges_add_group(snap, group, lines);
 }
 
 static void reach_window_snap_edges_find(const reach_window_snap *snap,
@@ -329,6 +633,7 @@ void reach_window_snap_edges_sync(reach_window_snap *snap)
         snap->glass.window = dragged->window;
         reach_window_snap_edge_view_refresh(snap);
     }
+    reach_window_snap_edge_cards_release_placed(snap);
 }
 
 static int32_t reach_window_snap_edge_along(const reach_window_snap_line *line,
@@ -358,8 +663,10 @@ static void reach_window_snap_edges_drag_to(reach_window_snap *snap,
             break;
         }
     }
+    reach_window_snap_edge_cards_check(snap, 1);
     reach_window_layout_edge_move(snap->layout, position);
     reach_window_snap_edges_sync(snap);
+    reach_window_snap_edge_cards_check(snap, 0);
 }
 
 static void reach_window_snap_edges_request_menu(reach_window_snap *snap,
@@ -526,6 +833,8 @@ void reach_window_snap_edges_event(void *capsule, const reach_ui_event *event,
 
 void reach_window_snap_edges_tick(reach_window_snap *snap, reach_feature_tick_result *out)
 {
+    reach_window_snap_edge_cards_check(snap, 1);
+    reach_window_snap_edge_cards_release_placed(snap);
     if (reach_window_snap_edges_refresh(snap) || snap->edge_view_changed)
     {
         snap->edge_view_changed = 0;
@@ -596,7 +905,8 @@ int32_t reach_window_snap_menu_command(reach_window_snap *snap, uint32_t command
         return 1;
     case REACH_CONTEXT_MENU_COMMAND_SWAP_WINDOW_SIDES:
         snap->menu_group = 0;
-        return reach_window_layout_swap_sides(snap->layout, group, snap->menu_edge) == REACH_OK;
+        return reach_window_snap_landing_begin_swap(snap, group, snap->menu_edge) ||
+               reach_window_layout_swap_sides(snap->layout, group, snap->menu_edge) == REACH_OK;
     case REACH_CONTEXT_MENU_COMMAND_SEPARATE_WINDOWS:
         snap->menu_group = 0;
         return reach_window_layout_separate(snap->layout, group) == REACH_OK;
@@ -823,11 +1133,74 @@ static reach_result reach_window_snap_edge_line_render(const reach_window_snap *
         {});
 }
 
-reach_result reach_window_snap_edge_view_render(const reach_window_snap *snap,
-                                                const reach_theme *theme,
+static reach_result reach_window_snap_edge_card_render(reach_window_snap *snap,
+                                                       const reach_window_snap_render_context *ctx,
+                                                       size_t index,
+                                                       reach_render_command_buffer *out)
+{
+    const reach_window_snap_edge_view *view = &snap->glass.edge;
+    const reach_window_snap_edge_card *card = &view->cards[index];
+    const reach_theme *theme = ctx->theme;
+    const float scale = view->scale;
+    const uint64_t base =
+        REACH_WINDOW_SNAP_EDGE_GROUP_CARDS + index * REACH_WINDOW_SNAP_EDGE_GROUP_CARD_STRIDE;
+    const reach_rect_f32 local = {card->rect.x - snap->glass.bounds.x,
+                                  card->rect.y - snap->glass.bounds.y, card->rect.width,
+                                  card->rect.height};
+    reach_result result = reach_window_snap_edge_begin_group(out, snap, base, 0, &card->opacity);
+    reach_render_command_buffer_end_group(out);
+    if (result == REACH_OK)
+    {
+        reach_rect_motion bounds = {};
+        reach_window_snap_rect_set(&bounds, local);
+        result = reach_ui_motion_background_render(
+            out, &bounds, 0.0f, reach_border_thickness(scale), theme->surface.base, theme->border,
+            nullptr, scale, base + 1, base, theme->glass);
+    }
+    const uint64_t icon_id = reach_window_snap_window_icon(snap, card->window, ctx->icon_size_px);
+    if (result != REACH_OK || icon_id == 0)
+    {
+        return result;
+    }
+    const float size = roundf(REACH_WINDOW_SNAP_EDGE_CARD_ICON * scale);
+    reach_render_group badge = {};
+    badge.id = base + 9;
+    badge.parent_id = base;
+    badge.bounds = {0.0f, 0.0f, size, size};
+    reach_motion_set(&badge.x, roundf(local.x + (local.width - size) * 0.5f));
+    reach_motion_set(&badge.y, roundf(local.y + (local.height - size) * 0.5f));
+    result = reach_render_command_buffer_begin_group(out, &badge);
+    if (result == REACH_OK)
+    {
+        reach_render_command icon = {};
+        icon.type = REACH_RENDER_COMMAND_ICON;
+        icon.rect = badge.bounds;
+        icon.icon_id = icon_id;
+        icon.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        result = reach_render_command_buffer_push(out, &icon);
+    }
+    reach_render_command_buffer_end_group(out);
+    return result;
+}
+
+reach_result reach_window_snap_edge_view_render(reach_window_snap *snap,
+                                                const reach_window_snap_render_context *ctx,
                                                 reach_render_command_buffer *out)
 {
     const reach_window_snap_edge_view *view = &snap->glass.edge;
+    const reach_theme *theme = ctx->theme;
+    reach_result result = REACH_OK;
+    for (size_t index = 0; index < view->card_count && result == REACH_OK; ++index)
+    {
+        if (reach_window_snap_edge_card_visible(&view->cards[index]))
+        {
+            result = reach_window_snap_edge_card_render(snap, ctx, index, out);
+        }
+    }
+    if (result != REACH_OK || (!view->shown && !reach_motion_active(&view->opacity)))
+    {
+        return result;
+    }
     const reach_window_layout_edge_state *state = &view->state;
     const int32_t vertical = state->geometry.vertical;
     const float origin_across = vertical ? snap->glass.bounds.x : snap->glass.bounds.y;
@@ -839,8 +1212,8 @@ reach_result reach_window_snap_edge_view_render(const reach_window_snap *snap,
     {
         return REACH_OK;
     }
-    reach_result result = reach_window_snap_edge_begin_group(
-        out, snap, REACH_WINDOW_SNAP_EDGE_GROUP_ROOT, 0, &view->opacity);
+    result = reach_window_snap_edge_begin_group(out, snap, REACH_WINDOW_SNAP_EDGE_GROUP_ROOT, 0,
+                                                &view->opacity);
     reach_render_command_buffer_end_group(out);
     if (result == REACH_OK)
     {

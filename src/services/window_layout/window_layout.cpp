@@ -674,7 +674,7 @@ static void reach_window_layout_prune_fill(reach_window_layout *service)
         reach_window_id window = service->fill.candidates[index];
         const reach_window_snapshot *snapshot =
             reach_window_tracking_window_by_id(service->windows, window);
-        if (snapshot != nullptr && snapshot->visible && !snapshot->minimized &&
+        if (snapshot != nullptr && snapshot->visible &&
             reach_window_tracking_window_in_active_workspace(service->windows, snapshot))
         {
             service->fill.candidates[kept++] = window;
@@ -1029,8 +1029,12 @@ void reach_window_layout_join(reach_window_layout *service, uint32_t group, uint
     reach_window_layout_leave(service, window);
     entry->group.members[spot] = window;
     reach_window_layout_drop_empty(service);
-    reach_window_layout_place_group(service, reach_window_layout_group_by_id(service, group),
-                                    1u << spot, 0, 0);
+    const reach_window_layout_group *found = reach_window_layout_group_by_id(service, group);
+    reach_window_placement placement = {};
+    if (found != nullptr && reach_window_layout_spot_placement(service, found, spot, 1, &placement))
+    {
+        (void)reach_window_layout_place(service, group, 0, 0, &placement, 1);
+    }
 }
 
 void reach_window_layout_restore_group(reach_window_layout *service, uint32_t group)
@@ -1409,9 +1413,9 @@ static size_t reach_window_layout_collect_others(const reach_window_layout *serv
         const reach_window_snapshot *snapshot =
             reach_window_tracking_window_by_id(service->windows, window);
         int32_t skip =
-            snapshot == nullptr || !snapshot->visible || snapshot->minimized ||
+            snapshot == nullptr || !snapshot->visible ||
             !reach_window_tracking_window_in_active_workspace(service->windows, snapshot) ||
-            !reach_window_layout_can_snap(service, window);
+            !reach_window_layout_can_hold(service, snapshot);
         for (reach_window_id member : group->members)
         {
             skip |= member == window;
@@ -1547,6 +1551,13 @@ reach_result reach_window_layout_fill_pick(reach_window_layout *service, reach_w
         return REACH_ERROR;
     }
     reach_window_layout_join(service, id, spot, window);
+    const reach_window_layout_group *group = reach_window_layout_group_by_id(service, id);
+    if (group != nullptr)
+    {
+        reach_window_layout_group current = *group;
+        reach_window_layout_raise(service, id);
+        reach_window_layout_bring_partners(service, &current, window);
+    }
     return REACH_OK;
 }
 
@@ -1808,12 +1819,35 @@ void reach_window_layout_edge_move(reach_window_layout *service, int32_t positio
     entry->home_monitor = 0;
     reach_window_placement placements[REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
     size_t count = reach_window_layout_group_placements(
-        service, &entry->group, reach_window_layout_edge_members(service), placements);
+        service, &entry->group,
+        reach_window_layout_edge_members(service) & ~service->edge.deferred_spots, placements);
     if (count > 0)
     {
         (void)reach_app_control_stream_windows(service->apps, placements, count);
     }
     reach_window_layout_changed(service);
+}
+
+void reach_window_layout_edge_defer(reach_window_layout *service, reach_window_id window)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || !service->edge.active || window == 0)
+    {
+        return;
+    }
+    const reach_window_layout_entry *entry = reach_window_layout_find(service, service->edge.group);
+    if (entry == nullptr)
+    {
+        return;
+    }
+    for (uint32_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
+    {
+        if (entry->group.members[spot] == window)
+        {
+            service->edge.deferred_spots |= 1u << spot;
+            return;
+        }
+    }
 }
 
 void reach_window_layout_edge_end(reach_window_layout *service, int32_t cancelled)

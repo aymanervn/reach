@@ -61,7 +61,7 @@ enum
 {
     REACH_WINDOW_SNAP_PICKER_COLUMNS = 5,
     REACH_WINDOW_SNAP_PICKER_ROWS = 2,
-    REACH_WINDOW_SNAP_TILE_COUNT = 2,
+    REACH_WINDOW_SNAP_TILE_COUNT = REACH_SNAP_LAYOUT_MAX_SPOTS,
     REACH_WINDOW_SNAP_PANE_COUNT = 2
 };
 
@@ -117,6 +117,18 @@ struct reach_window_snap_edge_mark
     int32_t limited;
 };
 
+struct reach_window_snap_edge_card
+{
+    reach_window_id window;
+    uint32_t spot;
+    int32_t slow;
+    int32_t hidden;
+    int32_t holding;
+    double lag_since;
+    reach_rect_f32 rect;
+    reach_motion opacity;
+};
+
 struct reach_window_snap_edge_view
 {
     int32_t shown;
@@ -128,6 +140,8 @@ struct reach_window_snap_edge_view
     int32_t at_high;
     reach_window_snap_edge_mark marks[REACH_SNAP_LAYOUT_MAX_SPOTS];
     size_t mark_count;
+    reach_window_snap_edge_card cards[REACH_SNAP_LAYOUT_MAX_SPOTS];
+    size_t card_count;
     reach_motion opacity;
     reach_motion grow;
     reach_motion knob;
@@ -205,7 +219,8 @@ enum reach_window_snap_landing_action
 {
     REACH_WINDOW_SNAP_LANDING_DROP = 0,
     REACH_WINDOW_SNAP_LANDING_CANCEL,
-    REACH_WINDOW_SNAP_LANDING_FILL
+    REACH_WINDOW_SNAP_LANDING_FILL,
+    REACH_WINDOW_SNAP_LANDING_SWAP
 };
 
 struct reach_window_snap_tile
@@ -232,6 +247,8 @@ struct reach_window_snap_landing_state
     reach_window_snap_landing_phase phase;
     reach_window_snap_landing_action action;
     reach_snap_target target;
+    uint32_t group;
+    reach_snap_edge edge;
     reach_rect_f32 bounds;
     reach_window_snap_tile tiles[REACH_WINDOW_SNAP_TILE_COUNT];
     size_t tile_count;
@@ -305,6 +322,8 @@ int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
 int32_t reach_window_snap_landing_begin_fill(reach_window_snap *snap, reach_window_id window,
                                              reach_rect_f32 from, float radius,
                                              reach_rect_i32 goal);
+int32_t reach_window_snap_landing_begin_swap(reach_window_snap *snap, uint32_t group,
+                                             reach_snap_edge edge);
 void reach_window_snap_landing_retarget(reach_window_snap *snap);
 void reach_window_snap_landing_close(reach_window_snap *snap);
 
@@ -319,10 +338,11 @@ int32_t reach_window_snap_edges_captured(const void *capsule);
 int32_t reach_window_snap_edges_sequence(const void *capsule);
 size_t reach_window_snap_edges_areas(const void *capsule, reach_feature_input_area *out,
                                      size_t max_areas);
+void reach_window_snap_edge_cards_show_windows(reach_window_snap *snap);
 int32_t reach_window_snap_edge_view_visible(const reach_window_snap_edge_view *view);
 double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *view);
-reach_result reach_window_snap_edge_view_render(const reach_window_snap *snap,
-                                                const reach_theme *theme,
+reach_result reach_window_snap_edge_view_render(reach_window_snap *snap,
+                                                const reach_window_snap_render_context *ctx,
                                                 reach_render_command_buffer *out);
 
 void reach_window_snap_fill_init(reach_window_snap_fill_state *fill);

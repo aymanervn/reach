@@ -15,7 +15,10 @@ static void reach_window_snap_notify(void *capsule, const reach_feature_notifica
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_MENU_COMMAND)
     {
-        (void)reach_window_snap_menu_command(snap, notification->menu_command);
+        if (reach_window_snap_menu_command(snap, notification->menu_command))
+        {
+            reach_window_snap_request_redraw(out);
+        }
     }
 }
 

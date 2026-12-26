@@ -131,6 +131,10 @@ static void reach_window_snap_release_press_hold_immediately(reach_window_snap *
 
 void reach_window_snap_destroy(reach_window_snap *snap)
 {
+    if (snap != nullptr)
+    {
+        reach_window_snap_edge_cards_show_windows(snap);
+    }
     reach_window_snap_release_press_hold_immediately(snap);
     delete snap;
 }

@@ -69,6 +69,7 @@ void reach_window_snap_glass_show(reach_window_snap *snap,
     reach_window_snap_glass_state *glass = &snap->glass;
     if (!glass->open)
     {
+        reach_window_snap_edge_cards_show_windows(snap);
         *glass = {};
         glass->open = 1;
         glass->bounds = reach_window_snap_all_monitors(snap);
@@ -103,6 +104,7 @@ void reach_window_snap_glass_hide(reach_window_snap *snap)
 
 void reach_window_snap_glass_close(reach_window_snap *snap)
 {
+    reach_window_snap_edge_cards_show_windows(snap);
     snap->glass = {};
 }
 
@@ -115,10 +117,17 @@ static double reach_window_snap_glass_deadline(const reach_window_snap_glass_sta
         {
             return 0.0;
         }
-        deadline = fmax(deadline, reach_motion_deadline(&pane.opacity));
+        if (reach_motion_active(&pane.opacity))
+        {
+            deadline = fmax(deadline, reach_motion_deadline(&pane.opacity));
+        }
     }
-    return glass->edge.shown ? 0.0
-                             : fmax(deadline, reach_window_snap_edge_view_deadline(&glass->edge));
+    const double edge = reach_window_snap_edge_view_deadline(&glass->edge);
+    if (glass->edge.shown)
+    {
+        return edge;
+    }
+    return fmax(deadline, edge);
 }
 
 static void reach_window_snap_glass_capsule_tick(void *capsule, double delta_seconds,
@@ -275,7 +284,7 @@ reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
     reach_result result = reach_window_snap_panes_render(snap, ctx, out);
     if (result == REACH_OK && reach_window_snap_edge_view_visible(&snap->glass.edge))
     {
-        result = reach_window_snap_edge_view_render(snap, ctx->theme, out);
+        result = reach_window_snap_edge_view_render(snap, ctx, out);
     }
     return result;
 }

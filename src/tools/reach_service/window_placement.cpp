@@ -512,26 +512,34 @@ static void reach_placement_note_front(HWND surface, HWND reference)
 
 static void reach_placement_stack_surface(HWND surface, HWND reference, int32_t in_front)
 {
+    const int32_t surface_topmost = (GetWindowLongPtrW(surface, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    const int32_t reference_topmost =
+        (GetWindowLongPtrW(reference, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
     HWND insert_after = reference;
     if (in_front)
     {
         insert_after = GetWindow(reference, GW_HWNDPREV);
-        if (insert_after == surface)
+        if (insert_after == surface && surface_topmost == reference_topmost)
         {
             return;
         }
-        int32_t reference_topmost =
-            (GetWindowLongPtrW(reference, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
-        int32_t above_topmost = insert_after != nullptr &&
-                                (GetWindowLongPtrW(insert_after, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        const int32_t above_topmost =
+            insert_after != nullptr &&
+            (GetWindowLongPtrW(insert_after, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
         if (insert_after == nullptr || above_topmost != reference_topmost)
         {
-            insert_after = reference_topmost ? HWND_TOPMOST : HWND_TOP;
+            insert_after = reference_topmost ? HWND_TOPMOST : HWND_NOTOPMOST;
         }
     }
-    (void)SetWindowPos(surface, insert_after, 0, 0, 0, 0,
-                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER |
-                           SWP_ASYNCWINDOWPOS);
+    const UINT flags =
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+    if (surface_topmost != reference_topmost && insert_after != HWND_TOPMOST &&
+        insert_after != HWND_NOTOPMOST)
+    {
+        (void)SetWindowPos(surface, reference_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                           flags);
+    }
+    (void)SetWindowPos(surface, insert_after, 0, 0, 0, 0, flags);
 }
 
 static void reach_placement_stack(const reach_service_window_placement *placement)
@@ -567,8 +575,16 @@ void reach_window_placement_keep_fronts(void)
     ReleaseSRWLockShared(&g_front_lock);
     for (const reach_front_surface &front : fronts)
     {
-        if (reach_placement_is_reach_surface(front.surface) && IsWindowVisible(front.surface) &&
-            IsWindowVisible(front.reference) &&
+        if (!reach_placement_is_reach_surface(front.surface) || !IsWindowVisible(front.surface) ||
+            !IsWindowVisible(front.reference))
+        {
+            continue;
+        }
+        const int32_t surface_topmost =
+            (GetWindowLongPtrW(front.surface, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        const int32_t reference_topmost =
+            (GetWindowLongPtrW(front.reference, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (surface_topmost != reference_topmost ||
             !reach_placement_is_above(front.surface, front.reference))
         {
             reach_placement_stack_surface(front.surface, front.reference, 1);
@@ -966,7 +982,7 @@ static void reach_placement_prepare_step(reach_placement_step *step)
     {
         reach_placement_remember_own(hwnd);
         reach_placement_set_edges(hwnd, REACH_DWM_CORNER_SQUARE, placement->edge_color);
-        if ((placement->flags & REACH_SERVICE_PLACE_SNAPPED) != 0)
+        if ((placement->flags & REACH_SERVICE_PLACE_SNAPPED) != 0 && !IsIconic(hwnd))
         {
             reach_placing_begin(hwnd, REACH_PLACING_SNAPPED, nullptr);
             return;

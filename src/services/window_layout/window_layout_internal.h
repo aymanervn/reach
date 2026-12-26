@@ -64,6 +64,7 @@ struct reach_window_layout_edge_drag
     int32_t low;
     int32_t high;
     int32_t position;
+    uint32_t deferred_spots;
 };
 
 struct reach_window_layout_known
