@@ -1,7 +1,10 @@
 #include "reachctl_common.h"
 #include "reachctl_config_commands.h"
+#include "reachctl_reset.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
+#include "reach/adapters/windows/crash_dump.h"
+#include "reach/adapters/windows/reach_service_task.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 
@@ -86,21 +89,32 @@ int wmain(int argc, wchar_t **argv)
             return ok ? 0 : 1;
         }
 
-        if (lstrcmpiW(argv[index], L"--reset") == 0)
+        if (lstrcmpiW(argv[index], L"--remove-service") == 0)
         {
             if (!reach_windows_process_elevated())
             {
-                reachctl_print(L"Reach reset requires Administrator privileges to "
-                               L"remove the reach service scheduled task. "
-                               L"Open PowerShell as Administrator and run reachctl "
-                               L"--reset again.");
+                reachctl_print(L"Removing the reach service task requires Administrator "
+                               L"privileges.");
                 return 1;
             }
-
-            int ok = reachctl_reset_to_windows_shell() == REACH_OK;
-            reachctl_print(ok ? L"Reach reset complete. Windows shell restored."
-                              : L"Reach reset attempted, but one or more steps failed.");
+            int ok = reach_service_task_unregister() == REACH_OK;
+            if (reach_crash_dump_unregister_local_dumps() != REACH_OK)
+            {
+                reachctl_print(L"Reach's crash dump settings could not be removed.");
+            }
+            if (reach_windows_touch_keyboard_restore() != REACH_OK)
+            {
+                reachctl_print(L"The touch keyboard could not be turned back on.");
+            }
+            reachctl_print(ok ? L"Reach service task removed."
+                              : L"Could not remove the reach service task.");
             return ok ? 0 : 1;
+        }
+
+        if (lstrcmpiW(argv[index], L"--reset") == 0)
+        {
+            return reachctl_reset_command(index + 1 < argc &&
+                                          lstrcmpiW(argv[index + 1], L"--dialog") == 0);
         }
 
         if (lstrcmpiW(argv[index], L"--list-monitors") == 0)
@@ -140,7 +154,7 @@ int wmain(int argc, wchar_t **argv)
                    L"  --install\n"
                    L"  --install-service\n"
                    L"  --start\n"
-                   L"  --reset\n"
+                   L"  --reset [--dialog]\n"
                    L"  --list-monitors\n"
                    L"  --pin <path>\n"
                    L"  --wallpaper-monitor <index> <path>\n");

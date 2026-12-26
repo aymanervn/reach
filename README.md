@@ -89,10 +89,16 @@ This configures Windows to launch Reach instead of Explorer. Sign out and back i
 
 You also need the retriever service installed and running to use the launcher feature.
 
-In case of a problem, you can reset Windows Explorer as the shell by running this as admin:
+To go back to Windows Explorer, open Reach Settings > Updates and click "Reset…" next to Windows Explorer, then "Click again". Windows then asks for administrator approval to remove Reach's service task and turn the touch keyboard back on; if you decline, the reset still works but the task stays and the touch keyboard stays off. If Reach does not respond, run this from a terminal without admin rights:
 
 ```powershell
 ./reachctl --reset
+```
+
+Your open apps stay open. If you declined the approval, the `reachService` scheduled task stays behind unused and the touch keyboard stays off; to undo both, run this as admin:
+
+```powershell
+./reachctl --remove-service
 ```
 
 ## Contributing

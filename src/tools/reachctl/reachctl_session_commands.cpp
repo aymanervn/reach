@@ -2,11 +2,9 @@
 
 #include "reachctl_common.h"
 #include "reachctl_context_menu.h"
-#include "reachctl_service.h"
 
 #include "../display_tint_release.h"
 
-#include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 #include <shlwapi.h>
@@ -119,44 +117,6 @@ static reach_result reachctl_terminate_processes_by_name(const wchar_t *process_
     return result;
 }
 
-static reach_result reachctl_start_explorer_shell(void)
-{
-    wchar_t windows_dir[MAX_PATH] = {};
-    UINT windows_length = GetWindowsDirectoryW(windows_dir, MAX_PATH);
-    if (windows_length == 0 || windows_length >= MAX_PATH)
-    {
-        return REACH_ERROR;
-    }
-
-    wchar_t explorer_path[MAX_PATH] = {};
-    wcscpy_s(explorer_path, windows_dir);
-    if (!PathAppendW(explorer_path, L"explorer.exe"))
-    {
-        return REACH_ERROR;
-    }
-
-    return reachctl_start_process(explorer_path, nullptr, windows_dir);
-}
-
-static reach_result reachctl_start_userinit(void)
-{
-    wchar_t system_dir[MAX_PATH] = {};
-    UINT system_length = GetSystemDirectoryW(system_dir, MAX_PATH);
-    if (system_length == 0 || system_length >= MAX_PATH)
-    {
-        return REACH_ERROR;
-    }
-
-    wchar_t userinit_path[MAX_PATH] = {};
-    wcscpy_s(userinit_path, system_dir);
-    if (!PathAppendW(userinit_path, L"userinit.exe"))
-    {
-        return REACH_ERROR;
-    }
-
-    return reachctl_start_process(userinit_path, nullptr, system_dir);
-}
-
 static int32_t reachctl_process_running(const wchar_t *process_name)
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -267,36 +227,6 @@ int32_t reachctl_is_reach_installed(void)
     }
 
     return 1;
-}
-
-reach_result reachctl_reset_to_windows_shell(void)
-{
-    reach_result restore_result = reach_windows_shell_restore_current_user();
-
-    (void)reachctl_unregister_service();
-    (void)reachctl_remove_context_menus();
-
-    (void)reachctl_terminate_processes_by_name(L"reach.exe");
-    (void)reachctl_terminate_processes_by_name(L"reachService.exe");
-    (void)reachctl_terminate_processes_by_name(L"explorer.exe");
-    reach_tool_release_display_tint();
-    if (reach_crash_dump_unregister_local_dumps() != REACH_OK)
-    {
-        reachctl_print(L"Reach's crash dump settings could not be removed.");
-    }
-
-    reach_result start_result = reachctl_start_userinit();
-    if (start_result != REACH_OK)
-    {
-        start_result = reachctl_start_explorer_shell();
-    }
-
-    if (restore_result != REACH_OK || start_result != REACH_OK)
-    {
-        return REACH_ERROR;
-    }
-
-    return REACH_OK;
 }
 
 reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)

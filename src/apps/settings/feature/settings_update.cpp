@@ -5,6 +5,8 @@
 #include <memory>
 #include <new>
 
+static const double REACH_SETTINGS_RESET_CONFIRM_DELAY_SECONDS = 0.5;
+
 const uint16_t *reach_settings_update_page_title(void)
 {
     return (const uint16_t *)u"Updates";
@@ -51,6 +53,40 @@ void reach_settings_model_set_diagnostics_notice(reach_settings_model *model, co
     if (model != nullptr)
         reach_settings_widen_ascii(text, model->diagnostics_notice,
                                    REACH_SETTINGS_DIAGNOSTICS_TEXT_CAPACITY);
+}
+
+void reach_settings_model_reset_pressed(reach_settings_model *model, double now_seconds)
+{
+    if (model != nullptr)
+        model->reset_press_confirms =
+            model->reset_armed &&
+            now_seconds - model->reset_armed_seconds >= REACH_SETTINGS_RESET_CONFIRM_DELAY_SECONDS;
+}
+
+int32_t reach_settings_model_reset_clicked(reach_settings_model *model, double now_seconds)
+{
+    if (model == nullptr)
+        return 0;
+    if (model->reset_press_confirms)
+    {
+        (void)reach_settings_model_disarm_reset(model);
+        return 1;
+    }
+    if (!model->reset_armed)
+    {
+        model->reset_armed = 1;
+        model->reset_armed_seconds = now_seconds;
+    }
+    return 0;
+}
+
+int32_t reach_settings_model_disarm_reset(reach_settings_model *model)
+{
+    if (model == nullptr || !model->reset_armed)
+        return 0;
+    model->reset_armed = 0;
+    model->reset_press_confirms = 0;
+    return 1;
 }
 
 void reach_settings_model_begin_reach_check(reach_settings_model *model)

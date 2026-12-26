@@ -1,6 +1,7 @@
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 
 #include <cwchar>
 
@@ -225,7 +226,16 @@ static void reach_shell_delete_key_if_empty(HKEY root, const wchar_t *path)
     }
 }
 
-static void reach_shell_restore_touch_keyboard(void)
+int32_t reach_windows_touch_keyboard_blocked(void)
+{
+    wchar_t debugger[128] = {};
+    return reach_read_string_value(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
+                                   REACH_IFEO_DEBUGGER_VALUE, debugger,
+                                   ARRAYSIZE(debugger)) == REACH_OK &&
+           reach_shell_equals(debugger, REACH_TABTIP_BLOCK_DEBUGGER);
+}
+
+reach_result reach_windows_touch_keyboard_restore(void)
 {
     wchar_t saved[512] = {};
     if (reach_read_string_value(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY,
@@ -238,20 +248,14 @@ static void reach_shell_restore_touch_keyboard(void)
             (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, REACH_SETTING_BACKUP_KEY,
                                      REACH_TABTIP_BACKUP_VALUE);
         }
-        return;
     }
-
-    wchar_t debugger[128] = {};
-    if (reach_read_string_value(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
-                                REACH_IFEO_DEBUGGER_VALUE, debugger,
-                                ARRAYSIZE(debugger)) != REACH_OK ||
-        !reach_shell_equals(debugger, REACH_TABTIP_BLOCK_DEBUGGER))
+    else if (reach_windows_touch_keyboard_blocked())
     {
-        return;
+        (void)RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY,
+                                 REACH_IFEO_DEBUGGER_VALUE);
+        reach_shell_delete_key_if_empty(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY);
     }
-
-    (void)RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY, REACH_IFEO_DEBUGGER_VALUE);
-    reach_shell_delete_key_if_empty(HKEY_LOCAL_MACHINE, REACH_TABTIP_IFEO_KEY);
+    return reach_windows_touch_keyboard_blocked() ? REACH_ERROR : REACH_OK;
 }
 
 reach_result reach_windows_touch_keyboard_turn_off(void)
@@ -281,7 +285,7 @@ reach_result reach_windows_shell_restore_current_user(void)
 {
     reach_shell_restore_setting(REACH_SNAP_BACKUP_VALUE, reach_shell_set_windows_snap);
     reach_shell_restore_setting(REACH_ANIMATION_BACKUP_VALUE, reach_shell_set_window_animation);
-    reach_shell_restore_touch_keyboard();
+    (void)reach_windows_touch_keyboard_restore();
     return reach_write_string_value(HKEY_CURRENT_USER, REACH_WINLOGON_KEY, REACH_SHELL_VALUE,
                                     REACH_DEFAULT_SHELL);
 }
@@ -326,6 +330,63 @@ reach_result reach_windows_shell_launch_explorer(void)
     info.nShow = SW_SHOWNORMAL;
 
     return ShellExecuteExW(&info) ? REACH_OK : REACH_ERROR;
+}
+
+static int32_t reach_windows_sibling_reachctl(wchar_t (&path)[MAX_PATH])
+{
+    DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    return length > 0 && length < MAX_PATH && PathRemoveFileSpecW(path) &&
+           PathAppendW(path, L"reachctl.exe");
+}
+
+reach_result reach_windows_shell_remove_service_elevated(void)
+{
+    wchar_t reachctl[MAX_PATH] = {};
+    if (!reach_windows_sibling_reachctl(reachctl))
+    {
+        return REACH_ERROR;
+    }
+
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = reachctl;
+    info.lpParameters = L"--remove-service";
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info) || info.hProcess == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    DWORD code = 1;
+    int32_t removed = WaitForSingleObject(info.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+                      GetExitCodeProcess(info.hProcess, &code) && code == 0;
+    CloseHandle(info.hProcess);
+    return removed ? REACH_OK : REACH_ERROR;
+}
+
+reach_result reach_windows_shell_start_reset(void)
+{
+    wchar_t reachctl[MAX_PATH] = {};
+    if (!reach_windows_sibling_reachctl(reachctl))
+    {
+        return REACH_ERROR;
+    }
+
+    wchar_t command_line[MAX_PATH + 32] = {};
+    swprintf_s(command_line, L"\"%ls\" --reset --dialog", reachctl);
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(reachctl, command_line, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &startup, &process))
+    {
+        reach_log_error("reset could not start reachctl");
+        return REACH_ERROR;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return REACH_OK;
 }
 
 int32_t reach_windows_other_shell_running(void)

@@ -26,6 +26,7 @@ Open items only.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
 - Game mode skips releasing retired resources (`reach_host_update_pass` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
+- The documented Ninja build fails to link the programs that embed a manifest (`mt.exe` c10100a7) with CMake 3.31.6 and MSVC 19.44, because Debug links incrementally; `-DCMAKE_EXE_LINKER_FLAGS_DEBUG="/debug /INCREMENTAL:NO"` avoids it (measured 2026-12-19).
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
 - Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
@@ -43,7 +44,6 @@ Open items only.
 - Snapping is untested on older integrated graphics, with a real touchscreen or pen, when dragging an admin window by hand, and for Windows Snap staying off after signing out and in.
 - `reach_config_ini_tests` fails under parallel load because it waits a fixed time for file-change notifications (`wait_for_changes`).
 - Each Reach restart moves the restore position of a maximized Chromium window up by the Top Bar height (measured with Claude, 2026-12-23): the work area is briefly unreserved, and the app writes its old position back in the changed coordinates. After several restarts it restores above the Top Bar.
-- `reachctl --reset` can leave Reach running beside Explorer, holding the shell window: ending `reach.exe` makes Windows restart it before Explorer takes over (`reachctl_reset_to_windows_shell`, measured 2026-12-24).
 
 ## Architecture debt (cleanup phase)
 

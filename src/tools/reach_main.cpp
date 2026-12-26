@@ -157,6 +157,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
 
     if (!reach_windows_reach_is_installed())
     {
+        if (launched_as_shell)
+        {
+            reach_windows_shell_session_leave_to_explorer();
+            return 0;
+        }
         reach_log_info("launch refused reason=not_installed exit=0");
         MessageBoxW(nullptr,
                     L"Reach is not installed. Run reachctl --install as administrator first.",
@@ -258,6 +263,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     void *device_wait_handles[1] = {device_port->ops.wait_handle(device_port->device)};
     uint32_t device_wait_count = device_wait_handles[0] != nullptr ? 1 : 0;
     int running = 1;
+    reach_windows_shell_session_watch_exit_request();
     reach_hang_guard_start(reach_hang_history_allow_restart);
     while (running)
     {

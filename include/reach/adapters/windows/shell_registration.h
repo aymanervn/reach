@@ -22,11 +22,15 @@ extern "C"
     reach_result reach_windows_snap_turn_off(void);
     reach_result reach_windows_window_animation_turn_off(void);
     reach_result reach_windows_touch_keyboard_turn_off(void);
+    int32_t reach_windows_touch_keyboard_blocked(void);
+    reach_result reach_windows_touch_keyboard_restore(void);
     reach_result
     reach_windows_shell_query_current_user(const uint16_t *exe_path,
                                            reach_shell_registration_status *out_status);
     int32_t reach_windows_shell_value_is_reach(const uint16_t *shell, const uint16_t *exe_path);
     reach_result reach_windows_shell_launch_explorer(void);
+    reach_result reach_windows_shell_start_reset(void);
+    reach_result reach_windows_shell_remove_service_elevated(void);
     int32_t reach_windows_other_shell_running(void);
     int32_t reach_windows_process_elevated(void);
 
