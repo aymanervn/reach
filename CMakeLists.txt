@@ -632,6 +632,7 @@ add_library(reach_settings_feature STATIC
     src/apps/settings/feature/settings_feature.cpp
     src/apps/settings/feature/settings_installed_apps.cpp
     src/apps/settings/feature/settings_monitors_scaling.cpp
+    src/apps/settings/feature/settings_night_light.cpp
     src/apps/settings/feature/settings_power_sleep.cpp
     src/apps/settings/feature/settings_render.cpp
     src/apps/settings/feature/settings_render_common.cpp

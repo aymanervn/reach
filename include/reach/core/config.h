@@ -19,6 +19,9 @@ extern "C"
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN 3400
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX 6500
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT 3800
+#define REACH_CONFIG_MINUTES_PER_DAY 1440
+#define REACH_CONFIG_NIGHT_LIGHT_FROM_DEFAULT 1320
+#define REACH_CONFIG_NIGHT_LIGHT_TO_DEFAULT 420
 
 #define REACH_DESKTOP_WIDGET_MASK ((1u << REACH_MAX_DESKTOP_WIDGETS) - 1u)
 
@@ -63,6 +66,13 @@ extern "C"
         int32_t intensity;
     } reach_config_glass_settings;
 
+    typedef struct reach_config_night_light_schedule
+    {
+        int32_t enabled;
+        int32_t from_minute;
+        int32_t to_minute;
+    } reach_config_night_light_schedule;
+
     typedef struct reach_config_snapshot
     {
         uint16_t version[32];
@@ -98,6 +108,8 @@ extern "C"
         reach_config_glass_settings glass;
         int32_t night_light;
         int32_t night_light_kelvin;
+        reach_config_night_light_schedule night_light_schedule;
+        int32_t night_light_next_change;
         reach_config_theme_preference windows_system_theme;
         reach_config_theme_preference windows_app_theme;
         int32_t stage_animation_ms;

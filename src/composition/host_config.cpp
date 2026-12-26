@@ -1,5 +1,6 @@
 #include "host_internal.h"
 
+#include "reach/services/clock.h"
 #include "reach/services/config.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/night_light.h"
@@ -274,6 +275,22 @@ void reach_host_set_night_light(reach_host *host, int32_t enabled, int32_t kelvi
     }
 }
 
+int32_t reach_host_follow_night_light_schedule(reach_host *host)
+{
+    if (host == nullptr || host->night_light_service == nullptr || host->clock == nullptr ||
+        host->config_service == nullptr)
+    {
+        return 0;
+    }
+    int32_t enabled = 0;
+    int32_t next_change = 0;
+    return reach_night_light_service_follow_schedule(host->night_light_service,
+                                                     reach_clock_local_minutes(host->clock),
+                                                     &enabled, &next_change) &&
+           reach_config_service_follow_night_light_schedule(host->config_service, enabled,
+                                                            next_change) == REACH_OK;
+}
+
 static void reach_host_apply_theme(reach_host *host, const reach_config_snapshot *snapshot)
 {
     if (host == nullptr)
@@ -327,9 +344,15 @@ void reach_host_apply_display_config(reach_host *host, const reach_config_snapsh
     host->high_refresh_rate = snapshot->high_refresh_rate ? 1 : 0;
     reach_host_apply_ui_font(host, snapshot->bundled_font);
     reach_host_apply_theme(host, snapshot);
-    reach_night_light_service_set_temperature(host->night_light_service,
-                                              snapshot->night_light ? snapshot->night_light_kelvin
-                                                                    : REACH_NIGHT_LIGHT_OFF);
+    reach_night_light_service_set_schedule(host->night_light_service,
+                                           &snapshot->night_light_schedule,
+                                           snapshot->night_light_next_change);
+    if (!reach_host_follow_night_light_schedule(host))
+    {
+        reach_night_light_service_set_temperature(
+            host->night_light_service,
+            snapshot->night_light ? snapshot->night_light_kelvin : REACH_NIGHT_LIGHT_OFF);
+    }
 
     if (!REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))
     {

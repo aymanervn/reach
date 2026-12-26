@@ -65,6 +65,7 @@ extern "C"
         int32_t night_light;
         int32_t night_light_available;
         int32_t night_light_kelvin;
+        reach_config_night_light_schedule night_light_schedule;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;
@@ -312,8 +313,8 @@ extern "C"
                                                   reach_quick_settings_system_apply_result *out);
     int32_t reach_quick_settings_warmth_visible(const reach_quick_settings_model *model);
     int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
-                                              int32_t light_theme, int32_t night_light,
-                                              int32_t night_light_kelvin, int32_t *out_relayout);
+                                              const reach_config_snapshot *config,
+                                              int32_t *out_relayout);
     int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
                                              reach_quick_settings_page page);
     void reach_quick_settings_refresh_audio(reach_quick_settings *quick_settings);

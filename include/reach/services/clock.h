@@ -33,6 +33,7 @@ extern "C"
 
     int32_t reach_clock_tick(reach_clock *service);
     int32_t reach_clock_minute_elapsed(reach_clock *service);
+    int32_t reach_clock_local_minutes(reach_clock *service);
     uint32_t reach_clock_next_minute_delay_ms(reach_clock *service);
     void reach_clock_snapshot_take(const reach_clock *service, reach_clock_snapshot *out_snapshot);
 

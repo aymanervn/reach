@@ -67,6 +67,21 @@ int32_t reach_clock_minute_elapsed(reach_clock *service)
     return reach_clock_sample_differs(&service->snapshot, &sample);
 }
 
+int32_t reach_clock_local_minutes(reach_clock *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    reach_clock_sample sample = {};
+    if (!reach_clock_sample_now(service, &sample))
+    {
+        return 0;
+    }
+    const int32_t year = sample.month > 2 ? sample.year : sample.year - 1;
+    const int32_t month = sample.month > 2 ? sample.month - 3 : sample.month + 9;
+    const int32_t days = (year - 2000) * 365 + (year / 4 - 500) - (year / 100 - 20) +
+                         (year / 400 - 5) + (153 * month + 2) / 5 + sample.day;
+    return days * 1440 + sample.hour * 60 + sample.minute;
+}
+
 uint32_t reach_clock_next_minute_delay_ms(reach_clock *service)
 {
     REACH_ASSERT_UI_THREAD();

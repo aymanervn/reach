@@ -49,6 +49,7 @@ extern "C"
     reach_result reach_copy_ascii_to_utf16(uint16_t *dst, size_t dst_count, const char *src);
     reach_result reach_append_utf16(uint16_t *dst, size_t dst_count, const uint16_t *src);
     reach_result reach_format_utf16(uint16_t *dst, size_t dst_count, const char *utf8_format, ...);
+    void reach_format_time_utf16(uint16_t *dst, size_t dst_count, int32_t minute_of_day);
     void reach_copy_path_stem_utf16(uint16_t *dst, size_t dst_count, const uint16_t *path);
 
 #ifdef __cplusplus
