@@ -43,7 +43,7 @@ static void test_playing_at_rest_and_hovered()
     layout.cover = {7.0f, 9.7f, 14.0f, 14.0f};
     layout.text = {26.0f, 6.0f, 144.0f, 21.4f};
     layout.artist_width = 20.0f;
-    layout.separator_width = 10.0f;
+    layout.text_gap_width = 8.0f;
     layout.title_width = 20.0f;
 
     reach_top_bar_now_playing_render_input input = {};
@@ -55,8 +55,8 @@ static void test_playing_at_rest_and_hovered()
     reach_render_command_buffer_storage commands;
     expect_true(reach_top_bar_now_playing_build_render_commands(&input, commands.get()) == REACH_OK,
                 "playing at rest builds");
-    expect_true(count_commands(*commands, REACH_RENDER_COMMAND_TEXT) == 3,
-                "playing at rest emits artist, separator and title");
+    expect_true(count_commands(*commands, REACH_RENDER_COMMAND_TEXT) == 2,
+                "playing at rest emits artist and title");
     expect_true(count_commands(*commands, REACH_RENDER_COMMAND_VECTOR_ICON) == 1,
                 "playing at rest emits no media control glyphs");
     for (size_t index = 0; index < commands->group_count; ++index)

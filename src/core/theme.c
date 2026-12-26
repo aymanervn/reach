@@ -65,6 +65,7 @@ static const reach_theme reach_theme_dark = {
 
     .top_bar_text_shadow = REACH_DARK_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_DARK_TEXT_TOP_BAR_SECONDARY,
+    .top_bar_transparent_scrim = REACH_DARK_SURFACE_BASE(0.58f),
     .dock_fallback_icon_background = REACH_PURE_WHITE(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_DARK_SURFACE_RAISED(0.48f),
@@ -116,6 +117,7 @@ static const reach_theme reach_theme_light = {
 
     .top_bar_text_shadow = REACH_LIGHT_SHADOW_MEDIUM,
     .top_bar_transparent_text_secondary = REACH_LIGHT_TEXT_TOP_BAR_SECONDARY,
+    .top_bar_transparent_scrim = REACH_LIGHT_SURFACE_BASE(0.58f),
     .dock_fallback_icon_background = REACH_LIGHT_SURFACE_RAISED(0.80f),
     .bar_fallback_icon_text = REACH_LIGHT_TEXT_PRIMARY,
     .widgets_artwork_overlay = REACH_LIGHT_SURFACE_BASE(0.48f),

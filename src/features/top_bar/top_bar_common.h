@@ -52,6 +52,7 @@ struct reach_top_bar
     double sampled_seconds;
     reach_top_bar_state state;
     reach_top_bar_gpu_motion gpu;
+    reach_motion shade_opacity;
     reach_motion press_feedback;
     reach_motion workspace_scale[REACH_MAX_WORKSPACES];
     reach_motion workspace_openings[REACH_MAX_WORKSPACES];
@@ -144,8 +145,8 @@ static inline float reach_top_bar_text_advance(const reach_text_measure_port *me
                                                const uint16_t *text, float text_size,
                                                int32_t text_weight)
 {
-    return reach_text_width_or_estimate(measure, text, text_size, text_weight,
-                                        reach_top_bar_metrics_values.glyph_advance_ratio);
+    return ceilf(reach_text_width_or_estimate(measure, text, text_size, text_weight,
+                                              reach_top_bar_metrics_values.glyph_advance_ratio));
 }
 
 static inline reach_rect_f32 reach_top_bar_text_run(float left, float height, float advance)
@@ -156,8 +157,9 @@ static inline reach_rect_f32 reach_top_bar_text_run(float left, float height, fl
 static inline int32_t reach_top_bar_now_playing_icon_size_px(float dpi_scale)
 {
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    int32_t size_px = static_cast<int32_t>(12.0f * scale + 0.5f);
-    return size_px < 12 ? 12 : size_px;
+    int32_t size_px =
+        static_cast<int32_t>(reach_top_bar_metrics_values.now_playing_icon_size * scale + 0.5f);
+    return size_px < 10 ? 10 : size_px;
 }
 
 #endif

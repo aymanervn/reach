@@ -2995,7 +2995,9 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                              [](const reach_render_command &paint)
                              {
                                  return paint.type == REACH_RENDER_COMMAND_TEXT ||
-                                        paint.type == REACH_RENDER_COMMAND_VECTOR_ICON;
+                                        paint.type == REACH_RENDER_COMMAND_VECTOR_ICON ||
+                                        paint.type == REACH_RENDER_COMMAND_ICON ||
+                                        paint.type == REACH_RENDER_COMMAND_ICON_TINT;
                              }) ||
                 std::any_of(plans.begin(), plans.end(), [&](const retained_plan &child)
                             { return child.group.parent_id == plan.group.id; }))

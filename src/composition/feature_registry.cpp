@@ -76,10 +76,12 @@ static reach_result reach_feature_attach_top_bar(void *capsule,
 static reach_result reach_feature_attach_stage(void *capsule,
                                                const reach_feature_dependencies *dependencies)
 {
-    reach_stage_attach_services(static_cast<reach_stage *>(capsule),
-                                dependencies != nullptr ? dependencies->windows : nullptr,
+    reach_stage *stage = static_cast<reach_stage *>(capsule);
+    reach_stage_attach_services(stage, dependencies != nullptr ? dependencies->windows : nullptr,
                                 dependencies != nullptr ? dependencies->icons : nullptr,
                                 dependencies != nullptr ? dependencies->app_control : nullptr);
+    reach_stage_attach_wallpaper_tone(stage, dependencies != nullptr ? dependencies->wallpaper_tone
+                                                                     : nullptr);
     return REACH_OK;
 }
 
@@ -266,6 +268,7 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_WORKSPACE_SLIDE = 55,
     REACH_HOST_LAYER_STAGE = 50,
     REACH_HOST_LAYER_WIDGETS = 10,
+    REACH_HOST_LAYER_TOP_BAR_SHADE = 8,
     REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
 };
 
@@ -276,7 +279,8 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_CLIPBOARD = 20,
     REACH_HOST_LAYOUT_PRIORITY_DOCK = 30,
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR = 35,
-    REACH_HOST_LAYOUT_PRIORITY_WIDGETS = 36,
+    REACH_HOST_LAYOUT_PRIORITY_TOP_BAR_SHADE = 36,
+    REACH_HOST_LAYOUT_PRIORITY_WIDGETS = 37,
     REACH_HOST_LAYOUT_PRIORITY_TRAY_POPUP = 40,
     REACH_HOST_LAYOUT_PRIORITY_QUICK_SETTINGS = 50,
     REACH_HOST_LAYOUT_PRIORITY_BATTERY = 55,
@@ -605,6 +609,19 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.bar_reveal = {reach_top_bar_reveal_ops(), 4.0f};
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TOP_BAR;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_TOP;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_top_bar_shade>();
+            definition.capsule_owner = &reach_surface_key_for<reach_top_bar>();
+            definition.capsule_ops = reach_top_bar_shade_capsule_ops();
+            definition.surface_ops = reach_top_bar_shade_surface_ops();
+            reach_feature_set_traits(&definition, reach_top_bar_shade_surface_traits());
+            definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
+            definition.surface.layer = REACH_HOST_LAYER_TOP_BAR_SHADE;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TOP_BAR_SHADE;
             return definition;
         }(),
         []
@@ -981,7 +998,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
             definition.surface.layer = REACH_HOST_LAYER_WIDGETS;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WIDGETS;
-            definition.layout.uses_reserved_bounds = 1;
             return definition;
         }(),
     };

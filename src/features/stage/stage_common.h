@@ -112,6 +112,8 @@ struct reach_stage
     reach_window_tracking *windows;
     reach_icon_service *icons;
     reach_app_control *apps;
+    reach_wallpaper_tone_service *wallpaper_tone;
+    reach_config_top_bar_style top_bar_style;
     reach_display_environment display;
     reach_stage_routes routes;
     int32_t desktop_hidden;

@@ -126,6 +126,7 @@ enum
     REACH_STAGE_GROUP_PLACEHOLDER_ICON,
     REACH_STAGE_GROUP_THUMBNAIL,
     REACH_STAGE_GROUP_HOVER_PILL,
+    REACH_STAGE_GROUP_TOP_SHADE,
     REACH_STAGE_GROUP_SCRIM,
     REACH_STAGE_GROUP_NOTICE,
     REACH_STAGE_GROUP_NOTICE_BODY,
@@ -1289,6 +1290,46 @@ static reach_motion reach_stage_progress_motion(const reach_stage *stage, double
     return reach_motion_clamp(&progress, 0.0f, 1.0f);
 }
 
+static reach_result reach_stage_push_top_bar_shade(const reach_stage *stage,
+                                                   const reach_stage_render_context *ctx,
+                                                   const reach_stage_tile_motion *desktop_motion,
+                                                   reach_render_command_buffer *commands)
+{
+    if (stage->top_bar_style != REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT)
+    {
+        return REACH_OK;
+    }
+    const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
+    const float shade_height = roundf(REACH_TOP_BAR_TRANSPARENT_SCRIM_HEIGHT * scale);
+    if (ctx->bounds.width <= 0.0f || shade_height <= 0.0f)
+    {
+        return REACH_OK;
+    }
+    const reach_theme *scrim_theme = ctx->theme;
+    const reach_wallpaper_tone tone =
+        stage->wallpaper_tone != nullptr
+            ? reach_wallpaper_tone_service_primary_tone(stage->wallpaper_tone)
+            : REACH_WALLPAPER_TONE_UNSET;
+    if (tone != REACH_WALLPAPER_TONE_UNSET)
+    {
+        reach_theme_mode tone_mode = tone == REACH_WALLPAPER_TONE_LIGHT_TEXT
+                                         ? REACH_THEME_MODE_DARK
+                                         : REACH_THEME_MODE_LIGHT;
+        scrim_theme = reach_theme_for_mode(tone_mode);
+    }
+    const reach_rect_f32 rect = {0.0f, 0.0f, ctx->bounds.width, shade_height};
+    reach_render_group group = {};
+    group.id = reach_stage_group_id(REACH_STAGE_GROUP_TOP_SHADE, 0);
+    group.bounds = rect;
+    group.opacity = reach_motion_clamp(&desktop_motion->presence, 0.0f, 1.0f);
+    reach_render_command scrim = {};
+    scrim.type = REACH_RENDER_COMMAND_RECT;
+    scrim.rect = rect;
+    scrim.color = scrim_theme->top_bar_transparent_scrim;
+    scrim.fill_gradient = REACH_RENDER_FILL_EASED_FADE_DOWN;
+    return reach_stage_push_grouped(commands, &group, &scrim);
+}
+
 static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       double now,
@@ -1421,6 +1462,8 @@ static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
         result = reach_stage_push_grouped(commands, &group, &backdrop);
         if (result == REACH_OK)
             result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
+        if (result == REACH_OK)
+            result = reach_stage_push_top_bar_shade(stage, ctx, &motions[index], commands);
     }
     if (result == REACH_OK)
         result = reach_stage_push_compositor_scrim(stage, ctx, now, commands);
@@ -1466,6 +1509,8 @@ static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
             reach_stage_push_compositor_chrome(stage, ctx, index, &motions[index], now, commands);
         if (result == REACH_OK)
             result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
+        if (result == REACH_OK)
+            result = reach_stage_push_top_bar_shade(stage, ctx, &motions[index], commands);
     }
     if (result == REACH_OK)
         result = reach_stage_push_dragged_tile(stage, ctx, commands);

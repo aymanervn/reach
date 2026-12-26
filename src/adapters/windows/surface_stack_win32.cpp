@@ -30,10 +30,17 @@ static reach_result reach_surface_stack_commit(reach_surface_stack *stack,
     }
 
     std::vector<HWND> shell_windows;
+    std::vector<HWND> desktop_windows;
     shell_windows.reserve(count);
+    desktop_windows.reserve(count);
     for (size_t index = 0; index < count; ++index)
     {
-        if (entries[index].plane != REACH_SURFACE_PLANE_SHELL || entries[index].window == 0)
+        if (entries[index].window == 0)
+        {
+            continue;
+        }
+        if (entries[index].plane != REACH_SURFACE_PLANE_SHELL &&
+            entries[index].plane != REACH_SURFACE_PLANE_DESKTOP)
         {
             continue;
         }
@@ -43,39 +50,53 @@ static reach_result reach_surface_stack_commit(reach_surface_stack *stack,
             reach_surface_stack_log_error("validate", hwnd, ERROR_INVALID_WINDOW_HANDLE);
             continue;
         }
-        shell_windows.push_back(hwnd);
-    }
-
-    if (shell_windows.empty())
-    {
-        return REACH_OK;
-    }
-
-    HDWP hdwp = BeginDeferWindowPos(static_cast<int>(shell_windows.size()));
-    if (hdwp == nullptr)
-    {
-        reach_surface_stack_log_error("BeginDeferWindowPos", shell_windows[0], GetLastError());
-        return REACH_ERROR;
+        if (entries[index].plane == REACH_SURFACE_PLANE_SHELL)
+        {
+            shell_windows.push_back(hwnd);
+        }
+        else
+        {
+            desktop_windows.push_back(hwnd);
+        }
     }
 
     constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-    for (size_t index = 0; index < shell_windows.size(); ++index)
+    if (!shell_windows.empty())
     {
-        HWND hwnd = shell_windows[index];
-        HWND insert_after = index == 0 ? HWND_TOPMOST : shell_windows[index - 1];
-        HDWP next = DeferWindowPos(hdwp, hwnd, insert_after, 0, 0, 0, 0, flags);
-        if (next == nullptr)
+        HDWP hdwp = BeginDeferWindowPos(static_cast<int>(shell_windows.size()));
+        if (hdwp == nullptr)
         {
-            reach_surface_stack_log_error("DeferWindowPos", hwnd, GetLastError());
+            reach_surface_stack_log_error("BeginDeferWindowPos", shell_windows[0], GetLastError());
             return REACH_ERROR;
         }
-        hdwp = next;
+
+        for (size_t index = 0; index < shell_windows.size(); ++index)
+        {
+            HWND hwnd = shell_windows[index];
+            HWND insert_after = index == 0 ? HWND_TOPMOST : shell_windows[index - 1];
+            HDWP next = DeferWindowPos(hdwp, hwnd, insert_after, 0, 0, 0, 0, flags);
+            if (next == nullptr)
+            {
+                reach_surface_stack_log_error("DeferWindowPos", hwnd, GetLastError());
+                return REACH_ERROR;
+            }
+            hdwp = next;
+        }
+
+        if (!EndDeferWindowPos(hdwp))
+        {
+            reach_surface_stack_log_error("EndDeferWindowPos", shell_windows[0], GetLastError());
+            return REACH_ERROR;
+        }
     }
 
-    if (!EndDeferWindowPos(hdwp))
+    for (size_t index = 1; index < desktop_windows.size(); ++index)
     {
-        reach_surface_stack_log_error("EndDeferWindowPos", shell_windows[0], GetLastError());
-        return REACH_ERROR;
+        if (!SetWindowPos(desktop_windows[index], desktop_windows[index - 1], 0, 0, 0, 0, flags))
+        {
+            reach_surface_stack_log_error("SetWindowPos", desktop_windows[index], GetLastError());
+            return REACH_ERROR;
+        }
     }
 
     return REACH_OK;

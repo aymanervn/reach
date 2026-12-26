@@ -1,6 +1,7 @@
 #ifndef REACH_FEATURES_DOCK_INTERNAL_H
 #define REACH_FEATURES_DOCK_INTERNAL_H
 
+#include "reach/core/metrics.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
 #include "reach/core/window.h"
@@ -16,7 +17,7 @@ extern "C"
 {
 #endif
 
-#define REACH_DOCK_BOTTOM_MARGIN_DP 4.0f
+#define REACH_DOCK_BOTTOM_MARGIN_DP REACH_DOCK_BOTTOM_MARGIN
 #define REACH_DOCK_SIDE_MARGIN_DP 32.0f
 
     typedef struct reach_dock_model

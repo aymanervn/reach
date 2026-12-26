@@ -10,6 +10,7 @@
 #include <string.h>
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
+#include "reach/features/common/ui_controls.h"
 
 static const reach_bar_edge REACH_TOP_BAR_EDGE = REACH_BAR_EDGE_TOP;
 
@@ -82,6 +83,7 @@ int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_
     if (changed)
     {
         reach_bar_visibility_reset(&top_bar->state.visibility);
+        reach_motion_set(&top_bar->shade_opacity, 1.0f);
         reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
         if (mode == REACH_CONFIG_TOP_BAR_MODE_STATIC)
         {
@@ -225,6 +227,7 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
     reach_pressable_init(&top_bar->state.pressable);
+    reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
     reach_reorder_slides_reset(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS);
     reach_reorder_drag_reset(&top_bar->tray_drag);
@@ -691,13 +694,16 @@ int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout
     reach_top_bar_state *state = &top_bar->state;
     uint16_t previous_icon_ref[260] = {};
     reach_copy_utf16(previous_icon_ref, 260, state->current_app_icon_ref);
+    const int32_t had_icon = previous_icon_ref[0] != 0;
     reach_top_bar_update_current_app(top_bar);
+    const int32_t has_icon = reach_top_bar_has_current_app_icon(top_bar);
     int32_t icon_changed = !reach_utf16_equal(previous_icon_ref, state->current_app_icon_ref);
     reach_top_bar_workspace_layout workspace_layout =
-        reach_top_bar_workspace_layout_for(top_bar, reach_top_bar_has_current_app_icon(top_bar));
+        reach_top_bar_workspace_layout_for(top_bar, has_icon);
     const reach_top_bar_layout *layout = &state->layout;
     int32_t relayout = layout->workspace_slot_count != workspace_layout.slot_count ||
-                       layout->active_workspace_slot != workspace_layout.active_slot;
+                       layout->active_workspace_slot != workspace_layout.active_slot ||
+                       had_icon != has_icon;
     for (size_t index = 0;
          !relayout && index < workspace_layout.slot_count && index < REACH_MAX_WORKSPACES; ++index)
     {
@@ -717,11 +723,6 @@ static float reach_top_bar_height(reach_config_top_bar_style style, float dpi_sc
 {
     return roundf(reach_top_bar_style_profile_for(style).height *
                   (dpi_scale > 0.0f ? dpi_scale : 1.0f));
-}
-
-static float reach_top_bar_content_height(float dpi_scale)
-{
-    return roundf(reach_top_bar_content_height_dp * (dpi_scale > 0.0f ? dpi_scale : 1.0f));
 }
 
 static float reach_top_bar_stats_slot_advance(const reach_text_measure_port *measure,
@@ -751,7 +752,7 @@ static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
         return;
     }
     const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
-    const float size = metrics.stats_text_size * scale;
+    const float size = metrics.text_size * scale;
     const float label_gap = metrics.stats_label_gap * scale;
     const uint16_t *labels[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
         (const uint16_t *)u"CPU", (const uint16_t *)u"RAM", (const uint16_t *)u"\u2193",
@@ -764,10 +765,14 @@ static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
         (const uint16_t *)u"999KB"};
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
-        float label_advance =
-            reach_top_bar_text_advance(measure, labels[slot], size, metrics.stats_text_weight);
+        float label_advance = reach_top_bar_text_advance(measure, labels[slot], size,
+                                                         metrics.stats_label_text_weight);
         float value_advance = reach_top_bar_stats_slot_advance(measure, texts[slot], widest[slot],
                                                                size, metrics.stats_text_weight);
+        if (slot < 2 && value_advance < metrics.stats_value_width * scale)
+        {
+            value_advance = metrics.stats_value_width * scale;
+        }
         if (out_label_advances != nullptr)
         {
             out_label_advances[slot] = label_advance;
@@ -890,27 +895,38 @@ struct reach_top_bar_layout_pass_info
     uint32_t shed_mask;
     int32_t compact_tray;
     int32_t current_app_clamped;
-    float responsive_budget;
     float left;
     float right_edge;
-    float pill_gap;
-    float padding;
-    float border_thickness;
-    float section_gap;
-    float now_playing_x;
-    float now_playing_right_padding;
-    float stats_width;
-    float language_width;
-    float language_gap;
-    float battery_width;
-    float battery_gap;
-    float tray_target_width;
+    float group_margin;
     float end_np_w;
     float end_qs_w;
     float end_tray_w;
     float end_ca_w;
     size_t slot_count;
 };
+
+typedef enum reach_top_bar_right_item_kind
+{
+    REACH_TOP_BAR_RIGHT_TRAY = 0,
+    REACH_TOP_BAR_RIGHT_SEPARATOR_TRAY,
+    REACH_TOP_BAR_RIGHT_STAT_CPU,
+    REACH_TOP_BAR_RIGHT_STAT_MEMORY,
+    REACH_TOP_BAR_RIGHT_STAT_DOWNLOAD,
+    REACH_TOP_BAR_RIGHT_STAT_UPLOAD,
+    REACH_TOP_BAR_RIGHT_SEPARATOR_STATS,
+    REACH_TOP_BAR_RIGHT_LANGUAGE,
+    REACH_TOP_BAR_RIGHT_BATTERY,
+    REACH_TOP_BAR_RIGHT_QUICK_SETTINGS,
+    REACH_TOP_BAR_RIGHT_ITEM_COUNT
+} reach_top_bar_right_item_kind;
+
+typedef struct reach_top_bar_right_item
+{
+    reach_top_bar_right_item_kind kind;
+    float width;
+    float margin_left;
+    float margin_right;
+} reach_top_bar_right_item;
 
 static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
                                                const reach_top_bar_build_context *ctx,
@@ -922,8 +938,7 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     const reach_top_bar_style_profile profile =
         reach_top_bar_style_profile_for(top_bar->state.style);
     const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    const float height = reach_top_bar_height(top_bar->state.style, scale);
-    const float content_height = reach_top_bar_content_height(scale);
+    const float height = roundf(profile.height * scale);
 
     *layout = {};
     *info = {};
@@ -938,27 +953,105 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
         return;
     }
 
-    const float edge_inset = profile.edge_inset * scale;
-    const float pill_gap = metrics.pill_gap * scale;
     const float padding = metrics.pill_padding * scale;
-    const float power_button_size = content_height * metrics.tray_background_scale;
-    const float power_button_width =
-        (metrics.reach_icon_size + metrics.reach_icon_padding * 2.0f) * scale;
+    const float group_gap = metrics.group_gap * scale;
+    const float edge_inset = profile.edge_inset * scale;
+    const float border = profile.border ? reach_border_thickness(scale) : 0.0f;
+    const float group_margin = metrics.group_margin * scale;
+    const float text_size = metrics.text_size * scale;
+    const float reach_icon_size = metrics.reach_icon_size * scale;
+    const float power_button_pad = metrics.power_button_padding * scale;
     const float clock_gap = metrics.clock_gap * scale;
-    const float time_size = metrics.clock_time_text_size * scale;
-    const float date_size = metrics.clock_date_text_size * scale;
+    const float divider_extent = metrics.divider_extent * scale;
+    const float separator_width =
+        reach_ui_vertical_separator_bounds(0.0f, 0.0f, divider_extent).width;
 
     float time_advance =
-        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.clock_time_text, time_size,
+        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.clock_time_text, text_size,
                                    metrics.clock_time_text_weight);
     float date_advance =
-        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.clock_date_text, date_size,
+        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.clock_date_text, text_size,
                                    metrics.clock_date_text_weight);
-    float clock_width = time_advance + clock_gap + date_advance;
 
-    const float section_gap = metrics.section_gap * scale;
-    const float border_thickness = profile.border ? reach_border_thickness(scale) : 0.0f;
+    float battery_width = top_bar->state.battery_valid ? metrics.battery_width * scale : 0.0f;
+    float battery_height = metrics.battery_height * scale;
 
+    const float quick_settings_padding = metrics.quick_settings_padding * scale;
+    const float quick_settings_gap = metrics.quick_settings_gap * scale;
+    const float quick_settings_height = metrics.quick_settings_height * scale;
+    const float network_icon_size = metrics.network_icon_size * scale;
+    const float bluetooth_icon_size = metrics.bluetooth_icon_size * scale;
+    const float qs_margin_left = -metrics.quick_settings_margin_left * scale;
+    const float qs_margin_right = -metrics.quick_settings_margin_right * scale;
+
+    float network_name_advance =
+        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.network_name, text_size,
+                                   metrics.network_name_text_weight);
+    if (network_name_advance > metrics.network_name_max_width * scale)
+    {
+        network_name_advance = metrics.network_name_max_width * scale;
+    }
+    float volume_advance =
+        top_bar->state.volume_valid
+            ? reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.volume_text, text_size,
+                                         metrics.volume_text_weight)
+            : 0.0f;
+    const int32_t bluetooth_present =
+        top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE ? 1 : 0;
+
+    auto quick_settings_content_width = [&](float name_advance, float volume_advance_value)
+    {
+        float content = network_icon_size;
+        if (name_advance > 0.0f)
+        {
+            content += quick_settings_gap + name_advance;
+        }
+        if (bluetooth_present)
+        {
+            content += quick_settings_gap + bluetooth_icon_size;
+        }
+        if (volume_advance_value > 0.0f)
+        {
+            content += quick_settings_gap + volume_advance_value;
+        }
+        return content;
+    };
+    float qs_target = quick_settings_padding * 2.0f +
+                      quick_settings_content_width(network_name_advance, volume_advance);
+    if (update_motions)
+    {
+        reach_top_bar_update_width_motion(
+            top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
+            qs_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now_seconds);
+    }
+    float qs_button_width =
+        use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH,
+                                                  qs_target)
+                    : top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH].to;
+
+    if (update_motions)
+    {
+        reach_top_bar_update_language(top_bar);
+    }
+    const float language_size = text_size;
+    float language_advance =
+        top_bar->state.language_code[0] != 0
+            ? reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.language_code,
+                                         language_size, metrics.language_text_weight)
+            : 0.0f;
+    const float language_padding = metrics.language_padding * scale;
+
+    reach_top_bar_stats_advances(top_bar, &ctx->text_measure, scale, top_bar->stats_advances,
+                                 top_bar->stats_label_advances);
+    const float stat_widths[REACH_TOP_BAR_STATS_SLOT_COUNT] = {
+        top_bar->stats_advances[0], top_bar->stats_advances[1], top_bar->stats_advances[2],
+        top_bar->stats_advances[3]};
+
+    const int32_t np_visible = reach_top_bar_now_playing_visible(top_bar->now_playing_subfeature);
+    const float np_pad = metrics.now_playing_pill_padding * scale;
+    float np_height =
+        reach_top_bar_now_playing_bounds_height(top_bar->now_playing_subfeature, scale);
+    float np_top = (height - np_height) * 0.5f;
     float desired_now_playing_width = reach_top_bar_now_playing_desired_width(
         top_bar->now_playing_subfeature, ctx->theme, scale, &ctx->text_measure);
     if (update_motions)
@@ -978,374 +1071,466 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
                 now_seconds);
         }
     }
-    float now_playing_width =
+    float np_width =
         use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH,
                                                   desired_now_playing_width)
                     : top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH].to;
-
-    float now_playing_height = content_height * metrics.tray_background_scale;
-    float now_playing_top_inset = fmaxf(0.0f, (height - now_playing_height) * 0.5f);
-    float now_playing_right_padding = profile.background == REACH_TOP_BAR_BACKGROUND_SPLIT
-                                          ? fmaxf(0.0f, now_playing_top_inset - border_thickness)
-                                          : padding;
-
-    float left = roundf(edge_inset);
-    layout->power_button =
-        reach_top_bar_rect(left + border_thickness + padding, (height - power_button_size) * 0.5f,
-                           power_button_width, power_button_size);
-
-    float clock_x = layout->power_button.x + power_button_width + clock_gap;
-    layout->clock_time = reach_top_bar_text_run(clock_x, height, time_advance);
-    layout->clock_date =
-        reach_top_bar_text_run(clock_x + time_advance + clock_gap, height, date_advance);
-
-    float now_playing_x = roundf(clock_x + clock_width + section_gap);
-    float power_clock_width =
-        roundf(now_playing_x + now_playing_width + now_playing_right_padding + border_thickness) -
-        left;
-    layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =
-        reach_top_bar_rect(left, 0.0f, power_clock_width, height);
-    layout->now_playing = reach_top_bar_rect(now_playing_x, now_playing_top_inset,
-                                             now_playing_width, now_playing_height);
-
-    if (update_motions)
-    {
-        reach_top_bar_update_language(top_bar);
-    }
-
-    float right_edge = layout->bounds.width - edge_inset;
-    float right = right_edge;
-    float button_size = content_height * metrics.bar_button_scale;
-    const float language_size = metrics.language_text_size * scale;
-    const float language_padding = metrics.language_padding * scale;
-    float language_width =
-        top_bar->state.language_code[0] != 0
-            ? reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.language_code,
-                                         language_size, metrics.language_text_weight) +
-                  language_padding * 2.0f
-            : 0.0f;
-    float language_gap = language_width > 0.0f ? pill_gap : 0.0f;
-
-    const int32_t transparent_battery =
-        profile.background == REACH_TOP_BAR_BACKGROUND_TRANSPARENT ? 1 : 0;
-    float battery_width =
-        top_bar->state.battery_valid
-            ? (transparent_battery ? metrics.battery_transparent_width : metrics.battery_width) *
-                  scale
-            : 0.0f;
-    float battery_height =
-        transparent_battery ? metrics.battery_transparent_height * scale : button_size;
-    float battery_gap = battery_width > 0.0f ? pill_gap : 0.0f;
-
-    const float stats_gap = metrics.stats_gap * scale;
-    const float stats_group_gap = metrics.stats_group_gap * scale;
-    reach_top_bar_stats_advances(top_bar, &ctx->text_measure, scale, top_bar->stats_advances,
-                                 top_bar->stats_label_advances);
-    float cpu_advance = top_bar->stats_advances[0];
-    float memory_advance = top_bar->stats_advances[1];
-    float download_advance = top_bar->stats_advances[2];
-    float upload_advance = top_bar->stats_advances[3];
-    float stats_width = 0.0f;
-    int32_t show_stats = top_bar->state.stats_valid;
-    if (show_stats)
-    {
-        stats_width = cpu_advance + stats_gap + memory_advance + stats_group_gap +
-                      download_advance + stats_gap + upload_advance + pill_gap;
-    }
-
-    const float glyph_size = button_size * metrics.bar_button_glyph_scale;
-    const float quick_settings_padding = metrics.quick_settings_padding * scale;
-    const float quick_settings_content_gap = metrics.quick_settings_content_gap * scale;
-    const float network_name_size = metrics.network_name_text_size * scale;
-    float network_name_advance =
-        reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.network_name,
-                                   network_name_size, metrics.network_name_text_weight);
-    if (network_name_advance > metrics.network_name_max_width * scale)
-    {
-        network_name_advance = metrics.network_name_max_width * scale;
-    }
-
-    float quick_settings_content = glyph_size;
-    if (network_name_advance > 0.0f)
-    {
-        quick_settings_content += quick_settings_content_gap + network_name_advance;
-    }
-    if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
-    {
-        quick_settings_content += quick_settings_content_gap + glyph_size;
-    }
-    const float volume_text_size = metrics.volume_text_size * scale;
-    float volume_advance =
-        top_bar->state.volume_valid
-            ? reach_top_bar_text_advance(&ctx->text_measure, top_bar->state.volume_text,
-                                         volume_text_size, metrics.volume_text_weight)
-            : 0.0f;
-    if (volume_advance > 0.0f)
-    {
-        quick_settings_content += quick_settings_content_gap + volume_advance;
-    }
-    float qs_target = quick_settings_padding * 2.0f + quick_settings_content;
-    if (update_motions)
-    {
-        reach_top_bar_update_width_motion(
-            top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH, &top_bar->quick_settings_target_width,
-            qs_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now_seconds);
-    }
-    float quick_settings_button_width =
-        use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH,
-                                                  qs_target)
-                    : top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH].to;
-
-    float responsive_budget =
-        layout->bounds.width - edge_inset * 2.0f - button_size - pill_gap * 3.0f;
-    uint32_t shed_mask = 0;
-    if (power_clock_width + quick_settings_button_width + stats_width + language_width +
-            language_gap + battery_width + battery_gap + padding >
-        responsive_budget)
-    {
-        shed_mask |= 1u << 0;
-        show_stats = 0;
-        stats_width = 0.0f;
-        cpu_advance = 0.0f;
-        memory_advance = 0.0f;
-        download_advance = 0.0f;
-        upload_advance = 0.0f;
-    }
-    if (power_clock_width + quick_settings_button_width + language_width + language_gap +
-            battery_width + battery_gap + padding >
-        responsive_budget)
-    {
-        shed_mask |= 1u << 1;
-        network_name_advance = 0.0f;
-        quick_settings_content = glyph_size;
-        if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
-        {
-            quick_settings_content += quick_settings_content_gap + glyph_size;
-        }
-        if (volume_advance > 0.0f)
-        {
-            quick_settings_content += quick_settings_content_gap + volume_advance;
-        }
-        quick_settings_button_width = quick_settings_padding * 2.0f + quick_settings_content;
-        top_bar->quick_settings_target_width = quick_settings_button_width;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH],
-                         quick_settings_button_width);
-    }
-    if (power_clock_width + quick_settings_button_width + language_width + language_gap +
-            battery_width + battery_gap + padding >
-        responsive_budget)
-    {
-        shed_mask |= 1u << 2;
-        language_width = 0.0f;
-        language_gap = 0.0f;
-    }
-    if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
-        responsive_budget)
-    {
-        shed_mask |= 1u << 3;
-        volume_advance = 0.0f;
-        quick_settings_content = glyph_size;
-        if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
-        {
-            quick_settings_content += quick_settings_content_gap + glyph_size;
-        }
-        quick_settings_button_width = quick_settings_padding * 2.0f + quick_settings_content;
-        top_bar->quick_settings_target_width = quick_settings_button_width;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH],
-                         quick_settings_button_width);
-    }
-    if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
-            responsive_budget &&
-        now_playing_width > 0.0f)
-    {
-        shed_mask |= 1u << 4;
-        power_clock_width = roundf(clock_x + clock_width + padding + border_thickness) - left;
-        now_playing_width = 0.0f;
-        top_bar->now_playing_target_width = 0.0f;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH], 0.0f);
-        layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width = power_clock_width;
-        layout->now_playing = {};
-    }
-    if (power_clock_width + quick_settings_button_width + battery_width + battery_gap + padding >
-        responsive_budget)
-    {
-        shed_mask |= 1u << 5;
-        battery_width = 0.0f;
-        battery_gap = 0.0f;
-    }
-    if (power_clock_width + quick_settings_button_width + padding > responsive_budget &&
-        date_advance > 0.0f)
-    {
-        shed_mask |= 1u << 6;
-        power_clock_width -= date_advance + clock_gap;
-        date_advance = 0.0f;
-        layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width = power_clock_width;
-        layout->clock_date = {};
-    }
-
-    float quick_settings_width = border_thickness + section_gap * 0.5f + stats_width +
-                                 language_width + language_gap + battery_width + battery_gap +
-                                 quick_settings_button_width + padding;
-    layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS] =
-        reach_top_bar_rect(right - quick_settings_width, 0.0f, quick_settings_width, height);
-
-    float cluster_x = layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x + section_gap * 0.5f;
-    if (show_stats)
-    {
-        layout->stats_cpu = reach_top_bar_text_run(cluster_x, height, cpu_advance);
-        cluster_x += cpu_advance + stats_gap;
-        layout->stats_memory = reach_top_bar_text_run(cluster_x, height, memory_advance);
-        cluster_x += memory_advance + stats_group_gap;
-        layout->stats_download = reach_top_bar_text_run(cluster_x, height, download_advance);
-        cluster_x += download_advance + stats_gap;
-        layout->stats_upload = reach_top_bar_text_run(cluster_x, height, upload_advance);
-        cluster_x += upload_advance + pill_gap;
-    }
-    if (language_width > 0.0f)
-    {
-        layout->language_button = reach_top_bar_rect(cluster_x, (height - button_size) * 0.5f,
-                                                     language_width, button_size);
-        cluster_x += language_width + language_gap;
-    }
-    if (battery_width > 0.0f)
-    {
-        layout->battery_button = reach_top_bar_rect(cluster_x, (height - battery_height) * 0.5f,
-                                                    battery_width, battery_height);
-        layout->battery_shell = layout->battery_button;
-        cluster_x += battery_width + battery_gap;
-    }
-    layout->quick_settings_button = reach_top_bar_rect(cluster_x, (height - button_size) * 0.5f,
-                                                       quick_settings_button_width, button_size);
-
-    float glyph_y = (height - glyph_size) * 0.5f;
-    float content_x = cluster_x + quick_settings_padding;
-    layout->network_icon = reach_top_bar_rect(content_x, glyph_y, glyph_size, glyph_size);
-    content_x += glyph_size;
-    if (network_name_advance > 0.0f)
-    {
-        content_x += quick_settings_content_gap;
-        layout->network_label = reach_top_bar_text_run(content_x, height, network_name_advance);
-        content_x += network_name_advance;
-    }
-    if (top_bar->state.bluetooth_icon_id != REACH_VECTOR_ICON_NONE)
-    {
-        content_x += quick_settings_content_gap;
-        layout->bluetooth_icon = reach_top_bar_rect(content_x, glyph_y, glyph_size, glyph_size);
-        content_x += glyph_size;
-    }
-    if (volume_advance > 0.0f)
-    {
-        content_x += quick_settings_content_gap;
-        layout->volume_label = reach_top_bar_text_run(content_x, height, volume_advance);
-    }
-
-    right = layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].x;
-
-    reach_top_bar_sync_tray_items(top_bar);
-    const float tray_slot = content_height * metrics.tray_icon_scale;
-    const float tray_gap = metrics.tray_icon_gap * scale;
-    size_t tray_count = top_bar->state.tray_item_count;
-    size_t tray_cells = tray_count + (top_bar->state.tray_overflow ? 1u : 0u);
-    float tray_background_padding = tray_cells > 0 ? metrics.tray_background_padding * scale : 0.0f;
-    const float tray_background_height = content_height * metrics.tray_background_scale;
-    const float tray_background_top_inset = fmaxf(0.0f, (height - tray_background_height) * 0.5f);
-    float tray_cells_span =
-        tray_cells > 0 ? (float)tray_cells * tray_slot + (float)(tray_cells - 1) * tray_gap : 0.0f;
-
-    const float tray_edge_inset = fmaxf(0.0f, tray_background_top_inset - border_thickness);
-
-    float tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
-                              tray_cells_span + section_gap * 0.5f;
-    int32_t compact_tray = 0;
-    float tray_available_width =
-        right - (layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
-                 layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width + pill_gap);
-    if (tray_target_width > tray_available_width && top_bar->tray_order_count > 0)
-    {
-        tray_count = 0;
-        tray_cells = 1;
-        top_bar->state.tray_item_count = 0;
-        top_bar->state.tray_overflow = 1;
-        compact_tray = 1;
-        tray_background_padding = metrics.tray_background_padding * scale;
-        tray_cells_span = tray_slot;
-        tray_target_width = border_thickness + tray_edge_inset + tray_background_padding * 2.0f +
-                            tray_cells_span + section_gap * 0.5f;
-    }
-    if (update_motions)
-    {
-        reach_top_bar_update_width_motion(
-            top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, &top_bar->tray_target_width, tray_target_width,
-            reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now_seconds);
-    }
-    float tray_width =
-        use_sampled
-            ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH, tray_target_width)
-            : top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH].to;
-    if (compact_tray)
-    {
-        tray_width = tray_target_width;
-        top_bar->tray_target_width = tray_target_width;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH], tray_target_width);
-    }
-    layout->pills[REACH_TOP_BAR_PILL_TRAY] =
-        reach_top_bar_rect(right - tray_width, 0.0f, tray_width, height);
-
-    float cells_left = layout->pills[REACH_TOP_BAR_PILL_TRAY].x + border_thickness +
-                       tray_edge_inset + tray_background_padding;
-    float tray_x = cells_left;
-    float tray_y = (height - tray_slot) * 0.5f;
-    layout->tray_icon_count = tray_count;
-    for (size_t index = 0; index < tray_count; ++index)
-    {
-        layout->tray_icons[index] = reach_top_bar_rect(tray_x, tray_y, tray_slot, tray_slot);
-        tray_x += tray_slot + tray_gap;
-    }
-    layout->tray_overflow_button = top_bar->state.tray_overflow
-                                       ? reach_top_bar_rect(tray_x, tray_y, tray_slot, tray_slot)
-                                       : reach_rect_f32{};
-    reach_top_bar_tray_set_overflow_start(top_bar, top_bar->state.tray_item_count);
-
-    if (tray_cells > 0)
-    {
-        layout->tray_background = reach_top_bar_rect(
-            cells_left - tray_background_padding, tray_background_top_inset,
-            tray_cells_span + tray_background_padding * 2.0f, tray_background_height);
-    }
+    const float np_fit_width = reach_top_bar_now_playing_resting_width(
+        top_bar->now_playing_subfeature, ctx->theme, scale, &ctx->text_measure);
 
     if (update_motions)
     {
         reach_top_bar_update_current_app(top_bar);
     }
-
-    const float slot_size = content_height * metrics.current_app_icon_scale;
-    const float workspace_gap = metrics.workspace_gap * scale;
+    const int32_t has_app_icon = reach_top_bar_has_current_app_icon(top_bar);
     reach_top_bar_workspace_layout workspace_layout =
-        reach_top_bar_workspace_layout_for(top_bar, reach_top_bar_has_current_app_icon(top_bar));
+        reach_top_bar_workspace_layout_for(top_bar, has_app_icon);
     size_t slot_count = workspace_layout.slot_count;
     size_t active_slot = workspace_layout.active_slot;
-
-    float current_app_target = 0.0f;
+    const float workspace_active_width =
+        (has_app_icon ? metrics.workspace_icon_size : metrics.workspace_pill_width) * scale;
+    const float workspace_active_height =
+        (has_app_icon ? metrics.workspace_icon_size : metrics.workspace_pill_height) * scale;
+    const float workspace_dot = metrics.workspace_dot_size * scale;
+    const float workspace_gap = group_gap;
+    float workspace_span = 0.0f;
+    for (size_t index = 0; index < slot_count; ++index)
+    {
+        if (index > 0)
+        {
+            workspace_span += workspace_gap;
+        }
+        workspace_span += index == active_slot ? workspace_active_width : workspace_dot;
+    }
+    float ca_target = 0.0f;
     if (slot_count > 0)
     {
-        float slots_span = (float)slot_count * slot_size + (float)(slot_count - 1) * workspace_gap;
-        current_app_target = border_thickness * 2.0f + padding * 2.0f + slots_span;
+        ca_target = border * 2.0f + padding * 2.0f + workspace_span;
     }
-    float current_app_left = layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
-                             layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width + pill_gap;
-    float current_app_right = layout->pills[REACH_TOP_BAR_PILL_TRAY].x - pill_gap;
-    float current_app_available = current_app_right - current_app_left;
+
+    reach_top_bar_sync_tray_items(top_bar);
+    size_t tray_count = top_bar->state.tray_item_count;
+    size_t tray_cells = tray_count + (top_bar->state.tray_overflow ? 1u : 0u);
+    const float tray_slot = metrics.tray_icon_size * scale;
+    const float tray_gap = metrics.tray_icon_gap * scale;
+    auto tray_span_width = [&](size_t cells)
+    { return cells > 0 ? (float)cells * tray_slot + (float)(cells - 1) * tray_gap : 0.0f; };
+    auto tray_pill_width_for = [&](size_t cells)
+    { return cells > 0 ? border + padding + tray_span_width(cells) + group_gap : 0.0f; };
+    int32_t compact_tray = 0;
+
+    auto np_content_span = [&](float width)
+    {
+        if (width <= 0.0f)
+        {
+            return 0.0f;
+        }
+        return np_visible ? fmaxf(0.0f, width - np_pad * 2.0f) : width;
+    };
+    auto left_group_width = [&](int32_t show_date, int32_t show_np, float fit_np_width)
+    {
+        float content = reach_icon_size + group_gap + time_advance;
+        if (show_date && date_advance > 0.0f)
+        {
+            content += clock_gap + date_advance;
+        }
+        if (show_np && fit_np_width > 0.0f)
+        {
+            content += group_gap + separator_width + group_gap + np_content_span(fit_np_width);
+        }
+        return (border + padding) + content + (padding + border);
+    };
+
+    int32_t show_stats = top_bar->state.stats_valid;
+    int32_t show_language = language_advance > 0.0f ? 1 : 0;
+    int32_t show_battery = battery_width > 0.0f ? 1 : 0;
+    int32_t show_np = np_width > 0.0f ? 1 : 0;
+    int32_t show_date = date_advance > 0.0f ? 1 : 0;
+    float current_qs_width = qs_button_width;
+    float name_advance = network_name_advance;
+    float volume_advance_value = volume_advance;
+    size_t current_tray_cells = tray_cells;
+    float tray_target_width = tray_pill_width_for(current_tray_cells);
+    float current_tray_pill_width = tray_target_width;
+
+    auto snap_qs_width = [&](float name_advance_value, float volume_advance_arg)
+    {
+        float target = quick_settings_padding * 2.0f +
+                       quick_settings_content_width(name_advance_value, volume_advance_arg);
+        current_qs_width = target;
+        top_bar->quick_settings_target_width = target;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_QUICK_SETTINGS_WIDTH], target);
+    };
+
+    auto build_right_items = [&](reach_top_bar_right_item *items, float tray_visual_width)
+    {
+        size_t count = 0;
+        if (current_tray_cells > 0)
+        {
+            items[count++] = {REACH_TOP_BAR_RIGHT_TRAY, tray_visual_width, 0.0f, 0.0f};
+            items[count++] = {REACH_TOP_BAR_RIGHT_SEPARATOR_TRAY, separator_width, 0.0f, 0.0f};
+        }
+        if (show_stats)
+        {
+            items[count++] = {REACH_TOP_BAR_RIGHT_STAT_CPU, stat_widths[0], 0.0f, 0.0f};
+            items[count++] = {REACH_TOP_BAR_RIGHT_STAT_MEMORY, stat_widths[1], 0.0f, 0.0f};
+            items[count++] = {REACH_TOP_BAR_RIGHT_STAT_DOWNLOAD, stat_widths[2], 0.0f, 0.0f};
+            items[count++] = {REACH_TOP_BAR_RIGHT_STAT_UPLOAD, stat_widths[3], 0.0f, 0.0f};
+            items[count++] = {REACH_TOP_BAR_RIGHT_SEPARATOR_STATS, separator_width, 0.0f, 0.0f};
+        }
+        if (show_language && language_advance > 0.0f)
+        {
+            items[count++] = {REACH_TOP_BAR_RIGHT_LANGUAGE, language_advance, 0.0f, 0.0f};
+        }
+        if (show_battery && battery_width > 0.0f)
+        {
+            items[count++] = {REACH_TOP_BAR_RIGHT_BATTERY, battery_width, 0.0f, 0.0f};
+        }
+        items[count++] = {REACH_TOP_BAR_RIGHT_QUICK_SETTINGS, current_qs_width, qs_margin_left,
+                          qs_margin_right};
+        return count;
+    };
+    auto right_group_width = [&]()
+    {
+        reach_top_bar_right_item items[REACH_TOP_BAR_RIGHT_ITEM_COUNT] = {};
+        size_t count = build_right_items(items, tray_span_width(current_tray_cells));
+        float outer = 0.0f;
+        for (size_t index = 0; index < count; ++index)
+        {
+            outer += items[index].width + items[index].margin_left + items[index].margin_right;
+        }
+        if (count > 1)
+        {
+            outer += group_gap * (float)(count - 1);
+        }
+        return (border + padding) + outer + (padding + border);
+    };
+    const float usable_width = fmaxf(0.0f, layout->bounds.width - edge_inset * 2.0f);
+    auto fits = [&]()
+    {
+        return left_group_width(show_date, show_np, np_fit_width) + ca_target +
+                   right_group_width() + group_margin * 2.0f <=
+               usable_width;
+    };
+
+    uint32_t shed_mask = 0;
+    if (!fits() && top_bar->tray_order_count > 0 && current_tray_cells > 0)
+    {
+        compact_tray = 1;
+        tray_count = 0;
+        top_bar->state.tray_item_count = 0;
+        top_bar->state.tray_overflow = 1;
+        current_tray_cells = 1;
+        tray_target_width = tray_pill_width_for(current_tray_cells);
+    }
+    if (!fits() && show_stats)
+    {
+        shed_mask |= 1u << 0;
+        show_stats = 0;
+    }
+    if (!fits() && name_advance > 0.0f)
+    {
+        shed_mask |= 1u << 1;
+        name_advance = 0.0f;
+        snap_qs_width(name_advance, volume_advance_value);
+    }
+    if (!fits() && show_language)
+    {
+        shed_mask |= 1u << 2;
+        show_language = 0;
+    }
+    if (!fits() && volume_advance_value > 0.0f)
+    {
+        shed_mask |= 1u << 3;
+        volume_advance_value = 0.0f;
+        snap_qs_width(name_advance, volume_advance_value);
+    }
+    if (!fits() && show_np)
+    {
+        shed_mask |= 1u << 4;
+        show_np = 0;
+        np_width = 0.0f;
+        top_bar->now_playing_target_width = 0.0f;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_NOW_PLAYING_WIDTH], 0.0f);
+    }
+    if (!fits() && show_battery)
+    {
+        shed_mask |= 1u << 5;
+        show_battery = 0;
+    }
+    if (!fits() && show_date && date_advance > 0.0f)
+    {
+        shed_mask |= 1u << 6;
+        show_date = 0;
+    }
+
+    if (current_tray_cells == 0)
+    {
+        if (update_motions)
+        {
+            top_bar->tray_target_width = 0.0f;
+            reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH], 0.0f);
+        }
+        current_tray_pill_width = 0.0f;
+    }
+    else if (compact_tray)
+    {
+        current_tray_pill_width = tray_target_width;
+        top_bar->tray_target_width = tray_target_width;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH], tray_target_width);
+    }
+    else
+    {
+        if (update_motions)
+        {
+            reach_top_bar_update_width_motion(top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH,
+                                              &top_bar->tray_target_width, tray_target_width,
+                                              reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
+                                              now_seconds);
+        }
+        current_tray_pill_width =
+            use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_TRAY_WIDTH,
+                                                      tray_target_width)
+                        : top_bar->motions[REACH_TOP_BAR_ANIM_TRAY_WIDTH].to;
+    }
+
+    float left = edge_inset;
+    float right_edge = layout->bounds.width - edge_inset;
+
+    float content_x = left + border + padding;
+    layout->power_button =
+        reach_top_bar_rect(content_x - power_button_pad, (height - quick_settings_height) * 0.5f,
+                           reach_icon_size + power_button_pad * 2.0f, quick_settings_height);
+    content_x += reach_icon_size + group_gap;
+    layout->clock_time = reach_top_bar_text_run(content_x, height, time_advance);
+    content_x += time_advance;
+    if (show_date && date_advance > 0.0f)
+    {
+        content_x += clock_gap;
+        layout->clock_date = reach_top_bar_text_run(content_x, height, date_advance);
+        content_x += date_advance;
+    }
+    else
+    {
+        layout->clock_date = {};
+    }
+    float content_end = content_x;
+    if (show_np && np_width > 0.0f)
+    {
+        content_x += group_gap;
+        layout->clock_separator = reach_ui_vertical_separator_bounds(
+            content_x, (height - divider_extent) * 0.5f, divider_extent);
+        content_x += separator_width + group_gap;
+        if (np_visible)
+        {
+            layout->now_playing =
+                reach_top_bar_rect(content_x - np_pad, np_top, np_width, np_height);
+            content_end = content_x - np_pad + np_width - np_pad;
+        }
+        else
+        {
+            layout->now_playing = reach_top_bar_rect(content_x, np_top, np_width, np_height);
+            content_end = content_x + np_width;
+        }
+    }
+    else
+    {
+        layout->clock_separator = {};
+        layout->now_playing = {};
+    }
+    float left_group_width_value = (content_end + padding + border) - left;
+    layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK] =
+        reach_top_bar_rect(left, 0.0f, left_group_width_value, height);
+
+    reach_top_bar_right_item items[REACH_TOP_BAR_RIGHT_ITEM_COUNT] = {};
+    float tray_visual_width =
+        current_tray_cells > 0 ? fmaxf(0.0f, current_tray_pill_width - border - padding - group_gap)
+                               : 0.0f;
+    size_t item_count = build_right_items(items, tray_visual_width);
+    float cursor = right_edge - border - padding;
+    reach_rect_f32 right_group_bounds = {};
+    float stats_x[REACH_TOP_BAR_STATS_SLOT_COUNT] = {};
+    for (size_t reverse = item_count; reverse > 0; --reverse)
+    {
+        const reach_top_bar_right_item &item = items[reverse - 1];
+        float outer = item.width + item.margin_left + item.margin_right;
+        float margin_box_left = cursor - outer;
+        float visual_left = cursor - item.margin_right - item.width;
+        cursor = margin_box_left - group_gap;
+        switch (item.kind)
+        {
+        case REACH_TOP_BAR_RIGHT_TRAY:
+        {
+            float x = visual_left;
+            for (size_t index = 0; index < tray_count && index < REACH_TOP_BAR_MAX_TRAY_ICONS;
+                 ++index)
+            {
+                layout->tray_icons[index] =
+                    reach_top_bar_rect(x, (height - tray_slot) * 0.5f, tray_slot, tray_slot);
+                x += tray_slot + tray_gap;
+            }
+            layout->tray_icon_count = tray_count;
+            if (top_bar->state.tray_overflow)
+            {
+                layout->tray_overflow_button =
+                    reach_top_bar_rect(x, (height - tray_slot) * 0.5f, tray_slot, tray_slot);
+            }
+            else
+            {
+                layout->tray_overflow_button = {};
+            }
+            break;
+        }
+        case REACH_TOP_BAR_RIGHT_SEPARATOR_TRAY:
+            layout->tray_separator = reach_ui_vertical_separator_bounds(
+                visual_left, (height - divider_extent) * 0.5f, divider_extent);
+            break;
+        case REACH_TOP_BAR_RIGHT_STAT_CPU:
+            stats_x[0] = visual_left;
+            break;
+        case REACH_TOP_BAR_RIGHT_STAT_MEMORY:
+            stats_x[1] = visual_left;
+            break;
+        case REACH_TOP_BAR_RIGHT_STAT_DOWNLOAD:
+            stats_x[2] = visual_left;
+            break;
+        case REACH_TOP_BAR_RIGHT_STAT_UPLOAD:
+            stats_x[3] = visual_left;
+            break;
+        case REACH_TOP_BAR_RIGHT_SEPARATOR_STATS:
+            layout->stats_separator = reach_ui_vertical_separator_bounds(
+                visual_left, (height - divider_extent) * 0.5f, divider_extent);
+            break;
+        case REACH_TOP_BAR_RIGHT_LANGUAGE:
+            layout->language_button = reach_top_bar_rect(
+                visual_left - language_padding, (height - quick_settings_height) * 0.5f,
+                item.width + language_padding * 2.0f, quick_settings_height);
+            break;
+        case REACH_TOP_BAR_RIGHT_BATTERY:
+            layout->battery_button = reach_top_bar_rect(
+                visual_left, (height - battery_height) * 0.5f, item.width, battery_height);
+            layout->battery_shell = layout->battery_button;
+            break;
+        case REACH_TOP_BAR_RIGHT_QUICK_SETTINGS:
+            layout->quick_settings_button =
+                reach_top_bar_rect(visual_left, (height - quick_settings_height) * 0.5f, item.width,
+                                   quick_settings_height);
+            break;
+        default:
+            break;
+        }
+    }
+    float flex_left = cursor + group_gap;
+    float right_group_left = flex_left - border - padding;
+    if (item_count > 0)
+    {
+        right_group_bounds =
+            reach_top_bar_rect(right_group_left, 0.0f, right_edge - right_group_left, height);
+    }
+    if (show_stats)
+    {
+        layout->stats_cpu = reach_top_bar_text_run(stats_x[0], height, stat_widths[0]);
+        layout->stats_memory = reach_top_bar_text_run(stats_x[1], height, stat_widths[1]);
+        layout->stats_download = reach_top_bar_text_run(stats_x[2], height, stat_widths[2]);
+        layout->stats_upload = reach_top_bar_text_run(stats_x[3], height, stat_widths[3]);
+    }
+    if (!show_language)
+    {
+        layout->language_button = {};
+    }
+    if (!show_battery)
+    {
+        layout->battery_button = {};
+        layout->battery_shell = {};
+    }
+    if (!top_bar->state.tray_overflow)
+    {
+        layout->tray_overflow_button = {};
+    }
+    if (current_tray_cells == 0)
+    {
+        layout->tray_icon_count = 0;
+        layout->tray_overflow_button = {};
+    }
+    reach_top_bar_tray_set_overflow_start(top_bar, top_bar->state.tray_item_count);
+
+    bool tray_visible = current_tray_cells > 0;
+    float divider_tray_x =
+        layout->tray_separator.width > 0.0f ? layout->tray_separator.x : right_group_bounds.x;
+    if (tray_visible)
+    {
+        layout->pills[REACH_TOP_BAR_PILL_TRAY] = reach_top_bar_rect(
+            right_group_bounds.x, 0.0f, divider_tray_x - right_group_bounds.x, height);
+        layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS] =
+            reach_top_bar_rect(divider_tray_x, 0.0f, right_edge - divider_tray_x, height);
+    }
+    else
+    {
+        layout->pills[REACH_TOP_BAR_PILL_TRAY] = {};
+        layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS] = right_group_bounds;
+    }
+
+    if (layout->quick_settings_button.width > 0.0f)
+    {
+        reach_rect_f32 button = layout->quick_settings_button;
+        float qs_content_x = button.x + quick_settings_padding;
+        float qs_content_end = button.x + button.width - quick_settings_padding;
+        layout->network_icon = reach_top_bar_rect(qs_content_x, (height - network_icon_size) * 0.5f,
+                                                  network_icon_size, network_icon_size);
+        qs_content_x += network_icon_size;
+        if (name_advance > 0.0f)
+        {
+            qs_content_x += quick_settings_gap;
+            float avail = fmaxf(0.0f, qs_content_end - qs_content_x);
+            float clamped_name = avail + 0.5f >= name_advance ? name_advance : avail;
+            layout->network_label = reach_top_bar_text_run(qs_content_x, height, clamped_name);
+            qs_content_x += clamped_name;
+        }
+        else
+        {
+            layout->network_label = {};
+        }
+        if (bluetooth_present &&
+            qs_content_x + quick_settings_gap + bluetooth_icon_size <= qs_content_end + 0.5f)
+        {
+            qs_content_x += quick_settings_gap;
+            layout->bluetooth_icon =
+                reach_top_bar_rect(qs_content_x, (height - bluetooth_icon_size) * 0.5f,
+                                   bluetooth_icon_size, bluetooth_icon_size);
+            qs_content_x += bluetooth_icon_size;
+        }
+        else
+        {
+            layout->bluetooth_icon = {};
+        }
+        if (volume_advance_value > 0.0f && qs_content_x + quick_settings_gap < qs_content_end)
+        {
+            qs_content_x += quick_settings_gap;
+            float avail = fmaxf(0.0f, qs_content_end - qs_content_x);
+            float volume_w = avail + 0.5f >= volume_advance_value ? volume_advance_value : avail;
+            layout->volume_label = reach_top_bar_text_run(qs_content_x, height, volume_w);
+        }
+        else
+        {
+            layout->volume_label = {};
+        }
+    }
+
+    float current_app_available =
+        right_group_bounds.x - group_margin -
+        (layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
+         layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width + group_margin);
     if (current_app_available < 0.0f)
     {
         current_app_available = 0.0f;
     }
     int32_t ca_clamped = 0;
-    if (current_app_target > current_app_available)
+    if (ca_target > current_app_available)
     {
-        current_app_target = current_app_available;
+        ca_target = current_app_available;
         ca_clamped = 1;
     }
-    float current_app_width = 0.0f;
+    float ca_width = 0.0f;
     if (slot_count == 0)
     {
         if (update_motions)
@@ -1356,10 +1541,9 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     }
     else if (update_motions && top_bar->current_app_target_width <= 0.0f)
     {
-        top_bar->current_app_target_width = current_app_target;
-        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH],
-                         current_app_target);
-        current_app_width = current_app_target;
+        top_bar->current_app_target_width = ca_target;
+        reach_motion_set(&top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH], ca_target);
+        ca_width = ca_target;
     }
     else
     {
@@ -1367,45 +1551,48 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
         {
             reach_top_bar_update_width_motion(
                 top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, &top_bar->current_app_target_width,
-                current_app_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH),
-                now_seconds);
+                ca_target, reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now_seconds);
         }
-        current_app_width =
-            use_sampled ? reach_top_bar_sampled_width(top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH,
-                                                      current_app_target)
-                        : top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH].to;
+        ca_width = use_sampled ? reach_top_bar_sampled_width(
+                                     top_bar, REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH, ca_target)
+                               : top_bar->motions[REACH_TOP_BAR_ANIM_CURRENT_APP_WIDTH].to;
     }
-    if (current_app_width > current_app_available)
+    if (ca_width > current_app_available)
     {
-        current_app_width = current_app_available;
+        ca_width = current_app_available;
         ca_clamped = 1;
     }
-    float current_app_x = (layout->bounds.width - current_app_width) * 0.5f;
-    if (current_app_x < current_app_left)
+    float current_app_left_bound = layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].x +
+                                   layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width +
+                                   group_margin;
+    float current_app_right_bound = right_group_bounds.x - group_margin;
+    float ca_x = (layout->bounds.width - ca_width) * 0.5f;
+    if (ca_x < current_app_left_bound)
     {
-        current_app_x = current_app_left;
+        ca_x = current_app_left_bound;
         ca_clamped = 1;
     }
-    if (current_app_x + current_app_width > current_app_right)
+    if (ca_x + ca_width > current_app_right_bound)
     {
-        current_app_x = current_app_right - current_app_width;
+        ca_x = current_app_right_bound - ca_width;
         ca_clamped = 1;
     }
     layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP] =
-        reach_top_bar_rect(current_app_x, 0.0f, current_app_width, height);
+        reach_top_bar_rect(ca_x, 0.0f, ca_width, height);
     layout->workspace_slot_count = slot_count;
     layout->active_workspace_slot = active_slot;
     if (slot_count > 0)
     {
-        float row_span = (float)slot_count * slot_size + (float)(slot_count - 1) * workspace_gap;
-        reach_rect_f32 pill = layout->pills[REACH_TOP_BAR_PILL_CURRENT_APP];
-        float row_x = pill.x + (pill.width - row_span) * 0.5f;
-        float slot_y = (height - slot_size) * 0.5f;
-        for (size_t index = 0; index < slot_count; ++index)
+        float row_x = ca_x + (ca_width - workspace_span) * 0.5f;
+        for (size_t index = 0; index < slot_count && index < REACH_MAX_WORKSPACES; ++index)
         {
+            int32_t active = index == active_slot;
+            float slot_width = active ? workspace_active_width : workspace_dot;
+            float slot_height = active ? workspace_active_height : workspace_dot;
             layout->workspace_ids[index] = workspace_layout.ids[index];
-            layout->workspace_slots[index] = reach_top_bar_rect(
-                row_x + (float)index * (slot_size + workspace_gap), slot_y, slot_size, slot_size);
+            layout->workspace_slots[index] =
+                reach_top_bar_rect(row_x, (height - slot_height) * 0.5f, slot_width, slot_height);
+            row_x += slot_width + workspace_gap;
         }
     }
 
@@ -1417,25 +1604,13 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     info->shed_mask = shed_mask;
     info->compact_tray = compact_tray;
     info->current_app_clamped = ca_clamped;
-    info->responsive_budget = responsive_budget;
     info->left = left;
     info->right_edge = right_edge;
-    info->pill_gap = pill_gap;
-    info->padding = padding;
-    info->border_thickness = border_thickness;
-    info->section_gap = section_gap;
-    info->now_playing_x = now_playing_x;
-    info->now_playing_right_padding = now_playing_right_padding;
-    info->stats_width = stats_width;
-    info->language_width = language_width;
-    info->language_gap = language_gap;
-    info->battery_width = battery_width;
-    info->battery_gap = battery_gap;
-    info->tray_target_width = tray_target_width;
-    info->end_np_w = now_playing_width;
-    info->end_qs_w = quick_settings_button_width;
-    info->end_tray_w = tray_width;
-    info->end_ca_w = current_app_width;
+    info->group_margin = group_margin;
+    info->end_np_w = np_width;
+    info->end_qs_w = current_qs_width;
+    info->end_tray_w = layout->pills[REACH_TOP_BAR_PILL_TRAY].width;
+    info->end_ca_w = ca_width;
     info->slot_count = slot_count;
 }
 
@@ -1491,31 +1666,33 @@ static int32_t reach_top_bar_try_build_gpu_widths(reach_top_bar *top_bar,
         return 0;
     }
 
-    const float end_pc_w = end_layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK].width;
-    const float end_qs_pill_w = end_layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS].width;
-    const float max_pc_w = end_pc_w + fmaxf(0.0f, np_max - info->end_np_w);
-    const float max_qs_pill_w = end_qs_pill_w + fmaxf(0.0f, qs_max - info->end_qs_w);
-    const float max_tray_w = fmaxf(info->end_tray_w, tray_max);
-    const float max_right_w = max_qs_pill_w + max_tray_w;
-
-    if (max_pc_w + fmaxf(info->end_qs_w, qs_max) + info->stats_width + info->language_width +
-            info->language_gap + info->battery_width + info->battery_gap + info->padding >
-        info->responsive_budget)
-    {
-        return 0;
-    }
-    if (info->tray_target_width >
-        (info->right_edge - max_qs_pill_w) - (info->left + max_pc_w + info->pill_gap))
+    const float height = end_layout->bounds.height;
+    const reach_rect_f32 end_left_pill = end_layout->pills[REACH_TOP_BAR_PILL_POWER_CLOCK];
+    const reach_rect_f32 end_tray_pill = end_layout->pills[REACH_TOP_BAR_PILL_TRAY];
+    const reach_rect_f32 end_qs_pill = end_layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS];
+    const reach_rect_f32 end_right_pill =
+        end_layout->pill_visible[REACH_TOP_BAR_PILL_TRAY]
+            ? reach_top_bar_rect(end_tray_pill.x, 0.0f,
+                                 end_qs_pill.x + end_qs_pill.width - end_tray_pill.x, height)
+            : end_qs_pill;
+    const float end_np_w = end_layout->now_playing.width;
+    const float end_qs_w = end_layout->quick_settings_button.width;
+    const float end_tray_w = end_tray_pill.width;
+    const float max_left = end_left_pill.width + fmaxf(0.0f, np_max - end_np_w);
+    const float max_right =
+        end_right_pill.width + fmaxf(0.0f, qs_max - end_qs_w) + fmaxf(0.0f, tray_max - end_tray_w);
+    const float max_ca = fmaxf(info->end_ca_w, ca_max);
+    if (info->left + max_left + info->group_margin + max_ca + info->group_margin + max_right >
+        info->right_edge)
     {
         return 0;
     }
     if (info->slot_count > 0)
     {
-        const float max_ca = fmaxf(info->end_ca_w, ca_max);
-        const float max_ca_left = info->left + max_pc_w + info->pill_gap;
-        const float min_ca_right = info->right_edge - max_right_w - info->pill_gap;
-        if ((end_layout->bounds.width - max_ca) * 0.5f < max_ca_left ||
-            (end_layout->bounds.width + max_ca) * 0.5f > min_ca_right)
+        const float max_ca_left = info->left + max_left + info->group_margin;
+        const float max_ca_right = info->right_edge - max_right - info->group_margin;
+        const float centered_x = (end_layout->bounds.width - max_ca) * 0.5f;
+        if (centered_x < max_ca_left || centered_x + max_ca > max_ca_right)
         {
             return 0;
         }
@@ -1532,14 +1709,14 @@ static int32_t reach_top_bar_try_build_gpu_widths(reach_top_bar *top_bar,
         }
     };
 
-    const float height = end_layout->bounds.height;
     if (np_active)
     {
         gpu.power_clock_active = 1;
         push_deadline(np_m);
-        reach_motion_set(&gpu.power_clock_pill.x, info->left);
-        reach_motion_set(&gpu.power_clock_pill.y, 0.0f);
-        gpu.power_clock_pill.width = reach_motion_affine(&np_m, 1.0f, end_pc_w - info->end_np_w);
+        reach_motion_set(&gpu.power_clock_pill.x, end_left_pill.x);
+        reach_motion_set(&gpu.power_clock_pill.y, end_left_pill.y);
+        gpu.power_clock_pill.width =
+            reach_motion_affine(&np_m, 1.0f, end_left_pill.width - info->end_np_w);
         reach_motion_set(&gpu.power_clock_pill.height, height);
 
         reach_motion_set(&gpu.now_playing_bounds.x, end_layout->now_playing.x);
@@ -1564,13 +1741,6 @@ static int32_t reach_top_bar_try_build_gpu_widths(reach_top_bar *top_bar,
         gpu.right_active = 1;
         gpu.qs_active = qs_active;
         gpu.tray_active = tray_active;
-        const reach_rect_f32 end_tray_pill = end_layout->pills[REACH_TOP_BAR_PILL_TRAY];
-        const reach_rect_f32 end_qs_pill = end_layout->pills[REACH_TOP_BAR_PILL_QUICK_SETTINGS];
-        const reach_rect_f32 end_right_pill =
-            end_layout->pill_visible[REACH_TOP_BAR_PILL_TRAY]
-                ? reach_top_bar_rect(end_tray_pill.x, 0.0f,
-                                     end_qs_pill.x + end_qs_pill.width - end_tray_pill.x, height)
-                : end_qs_pill;
         const reach_rect_f32 end_qs_btn = end_layout->quick_settings_button;
 
         if (qs_active)
@@ -1893,11 +2063,15 @@ reach_top_bar_bar_update_visibility(void *capsule, const reach_bar_visibility_re
     reach_bar_visibility_request bar_request = *request;
     bar_request.edge = REACH_TOP_BAR_EDGE;
     bar_request.pointer_sequence_active = reach_pressable_tracking(&top_bar->state.pressable);
-    bar_request.can_hide = request->auto_hide_active &&
-                           reach_bar_trespass_cache_query(
-                               &top_bar->trespass, request->shown_bounds, request->monitor_bounds,
-                               request->protected_clearance, request->excluded_window,
-                               reach_top_bar_query_trespass, top_bar);
+    const float protected_clearance =
+        top_bar->state.layout.app_clearance > 0.0f
+            ? fminf(request->protected_clearance, top_bar->state.layout.app_clearance)
+            : request->protected_clearance;
+    bar_request.can_hide =
+        request->auto_hide_active &&
+        reach_bar_trespass_cache_query(
+            &top_bar->trespass, request->shown_bounds, request->monitor_bounds, protected_clearance,
+            request->excluded_window, reach_top_bar_query_trespass, top_bar);
 
     int32_t was_target_hidden = top_bar->state.visibility.target_hidden;
     reach_bar_visibility_result result = reach_bar_update_visibility(
@@ -1905,6 +2079,9 @@ reach_top_bar_bar_update_visibility(void *capsule, const reach_bar_visibility_re
     result.redraw = was_target_hidden != top_bar->state.visibility.target_hidden;
     if (result.redraw)
     {
+        reach_motion_animate_spec_to_at(&top_bar->shade_opacity,
+                                        top_bar->state.visibility.target_hidden ? 0.0f : 1.0f,
+                                        bar_request.reveal, reach_motion_now_seconds());
         reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     }
 
@@ -2015,6 +2192,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
         return;
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
+    reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     reach_top_bar_window_push_release(top_bar->window_push);
     reach_top_bar_invalidate_trespass(top_bar);
@@ -2041,6 +2219,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
         return;
     }
     reach_bar_visibility_reset(&top_bar->state.visibility);
+    reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_top_bar_sync_wallpaper_tone_visibility(top_bar);
     reach_top_bar_window_push_release(top_bar->window_push);
     reach_top_bar_invalidate_trespass(top_bar);

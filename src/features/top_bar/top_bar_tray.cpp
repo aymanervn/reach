@@ -12,9 +12,10 @@
 #include <new>
 #include "reach/core/metrics.h"
 
-static float reach_top_bar_tray_slot_size(float bar_height)
+static float reach_top_bar_tray_slot_size(float dpi_scale)
 {
-    return bar_height * reach_top_bar_metrics_values.tray_slot_size_ratio;
+    float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    return reach_top_bar_metrics_values.tray_popup_slot_size * scale;
 }
 
 struct reach_top_bar_tray_popup
@@ -341,7 +342,7 @@ void reach_top_bar_layout_tray_popup(reach_top_bar *top_bar, const reach_theme *
     reach_top_bar_tray_popup *popup = top_bar->tray_popup;
     popup->anchor = *anchor;
     reach_feature_transition_configure(&popup->popup_transition, dpi_scale, anchor->direction);
-    float slot_size = reach_top_bar_tray_slot_size(anchor->bar_height);
+    float slot_size = reach_top_bar_tray_slot_size(dpi_scale);
     float gap = slot_size * 0.22f;
     float padding = slot_size * 0.3f;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
@@ -702,7 +703,7 @@ reach_result reach_top_bar_append_tray_render_commands(reach_top_bar *top_bar,
     }
 
     float icon_box_radius =
-        reach_icon_box_corner_radius(reach_top_bar_tray_slot_size(popup_state->anchor.bar_height));
+        reach_icon_box_corner_radius(reach_top_bar_tray_slot_size(ctx->dpi_scale));
     size_t feedback_index = reach_pressable_feedback_index(&popup_state->pressable);
     size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
     reach_render_command_buffer_set_scissor(out_commands, popup_state->item_viewport);

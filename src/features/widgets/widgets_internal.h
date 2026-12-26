@@ -18,7 +18,7 @@ extern "C"
     int32_t reach_widgets_set_glass(reach_widgets *widgets, uint32_t mask);
     int32_t reach_widgets_set_free_size(reach_widgets *widgets, int32_t free_size);
     int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
-                                          reach_rect_f32 available, float dpi_scale);
+                                          float dpi_scale);
     reach_result reach_widgets_render_desktop(const reach_widgets *widgets,
                                               const reach_theme *theme, float dpi_scale,
                                               const reach_text_measure_port *text_measure,

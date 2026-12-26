@@ -1,5 +1,8 @@
 #include "reach/features/feature_contract.h"
-#include "top_bar_internal.h"
+#include "top_bar_common.h"
+#include "top_bar_metrics.h"
+
+#include <math.h>
 
 static void reach_top_bar_notify(void *capsule, const reach_feature_notification *notification,
                                  reach_feature_tick_result *out)
@@ -302,5 +305,110 @@ reach_surface_traits reach_top_bar_surface_traits(void)
     traits.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
                        REACH_SURFACE_REDRAW_CLOCK | REACH_SURFACE_REDRAW_INPUT_LANGUAGE |
                        REACH_SURFACE_REDRAW_WALLPAPER_TONE;
+    return traits;
+}
+
+static int32_t reach_top_bar_shade_active(const reach_top_bar *top_bar)
+{
+    if (top_bar == nullptr)
+    {
+        return 0;
+    }
+    const reach_top_bar_style_profile profile =
+        reach_top_bar_style_profile_for(top_bar->state.style);
+    if (profile.scrim_height <= 0.0f)
+    {
+        return 0;
+    }
+    return top_bar->state.visibility.target_hidden == 0 ||
+           reach_motion_active_at(&top_bar->shade_opacity, top_bar->sampled_seconds);
+}
+
+static int32_t reach_top_bar_shade_is_open(const void *capsule)
+{
+    return reach_top_bar_shade_active(static_cast<const reach_top_bar *>(capsule));
+}
+
+static void reach_top_bar_shade_surface_geometry(const void *capsule,
+                                                 reach_feature_surface_geometry *out)
+{
+    if (out == nullptr)
+    {
+        return;
+    }
+    *out = {};
+    const reach_top_bar *top_bar = static_cast<const reach_top_bar *>(capsule);
+    if (!reach_top_bar_shade_active(top_bar))
+    {
+        return;
+    }
+    out->visible_bounds = top_bar->state.layout.shade_bounds;
+    if (reach_motion_active_at(&top_bar->shade_opacity, top_bar->sampled_seconds))
+    {
+        out->deadline_seconds = reach_motion_deadline(&top_bar->shade_opacity);
+    }
+}
+
+static int32_t reach_top_bar_shade_surface_arrange(void *capsule,
+                                                   const reach_feature_surface_context *ctx)
+{
+    reach_top_bar *top_bar = static_cast<reach_top_bar *>(capsule);
+    if (top_bar == nullptr || ctx == nullptr)
+    {
+        return 0;
+    }
+    const reach_top_bar_style_profile profile =
+        reach_top_bar_style_profile_for(top_bar->state.style);
+    float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
+    reach_rect_f32 next = {};
+    if (profile.scrim_height > 0.0f && ctx->monitor_bounds.width > 0.0f)
+    {
+        next = {ctx->monitor_bounds.x, ctx->monitor_bounds.y, ctx->monitor_bounds.width,
+                roundf(profile.scrim_height * scale)};
+    }
+    reach_rect_f32 before = top_bar->state.layout.shade_bounds;
+    top_bar->state.layout.shade_bounds = next;
+    return !reach_rect_equal(before, next);
+}
+
+static reach_result reach_top_bar_shade_surface_render(void *capsule,
+                                                       const reach_feature_surface_context *ctx,
+                                                       reach_render_command_buffer *out_commands)
+{
+    return reach_top_bar_append_shade_render_commands(static_cast<reach_top_bar *>(capsule),
+                                                      ctx->theme, ctx->visible_bounds,
+                                                      ctx->dpi_scale, out_commands);
+}
+
+const reach_feature_capsule_ops *reach_top_bar_shade_capsule_ops(void)
+{
+    static const reach_feature_capsule_ops ops = []
+    {
+        reach_feature_capsule_ops value = {};
+        value.is_open = reach_top_bar_shade_is_open;
+        value.surface_geometry = reach_top_bar_shade_surface_geometry;
+        return value;
+    }();
+    return &ops;
+}
+
+const reach_feature_surface_ops *reach_top_bar_shade_surface_ops(void)
+{
+    static const reach_feature_surface_ops ops = []
+    {
+        reach_feature_surface_ops value = {};
+        value.arrange = reach_top_bar_shade_surface_arrange;
+        value.append_render_commands = reach_top_bar_shade_surface_render;
+        return value;
+    }();
+    return &ops;
+}
+
+reach_surface_traits reach_top_bar_shade_surface_traits(void)
+{
+    reach_surface_traits traits = {};
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    traits.window_flags = REACH_WINDOW_CLICK_THROUGH;
+    traits.redraw_on = REACH_SURFACE_REDRAW_WALLPAPER_TONE;
     return traits;
 }

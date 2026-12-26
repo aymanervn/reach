@@ -26,10 +26,15 @@ static void reach_stage_notify(void *capsule, const reach_feature_notification *
         reach_stage_set_display(stage, &notification->display);
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
-             notification->config != nullptr && notification->config->stage_animation_ms > 0)
+             notification->config != nullptr)
     {
-        reach_stage_set_animation_seconds(stage, (float)notification->config->stage_animation_ms /
-                                                     1000.0f);
+        if (notification->config->stage_animation_ms > 0)
+        {
+            reach_stage_set_animation_seconds(
+                stage, (float)notification->config->stage_animation_ms / 1000.0f);
+        }
+        reach_stage_set_top_bar_style(stage, notification->config->top_bar_style);
+        out->redraw = 1;
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED &&
              reach_stage_sync_windows(stage))
@@ -107,6 +112,7 @@ reach_surface_traits reach_stage_surface_traits(void)
     traits.behavior_flags =
         REACH_SURFACE_BEHAVIOR_EXCLUSIVE | REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
     traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
+    traits.redraw_on = REACH_SURFACE_REDRAW_WALLPAPER_TONE;
     traits.bar_shown_while_open = 1;
     traits.refresh_world_on_open = 1;
     return traits;

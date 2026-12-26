@@ -9,24 +9,13 @@
 #include <string.h>
 #include <new>
 #include "reach/core/metrics.h"
+#include "reach/core/motion_presets.h"
 
-static const float REACH_NOW_PLAYING_ICON_SIZE_DP = 12.0f;
-static const float REACH_NOW_PLAYING_ICON_LEFT_PAD_DP = 8.5f;
-static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 12.0f;
+static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 14.0f;
+static const float REACH_NOW_PLAYING_IDLE_ICON_LEFT_PAD_DP = 8.0f;
 static const float REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP = 22.0f;
-static const float REACH_NOW_PLAYING_ICON_TEXT_GAP_DP = 5.0f;
 static const float REACH_NOW_PLAYING_MAX_TEXT_DP = 220.0f;
-static const float REACH_NOW_PLAYING_CONTROLS_GAP_DP = 6.0f;
-static const float REACH_NOW_PLAYING_PREV_OFFSET_DP = 2.0f;
-static const float REACH_NOW_PLAYING_PREV_SIZE_DP = 9.0f;
-static const float REACH_NOW_PLAYING_PLAY_OFFSET_DP = 20.0f;
-static const float REACH_NOW_PLAYING_PLAY_SIZE_DP = 12.0f;
-static const float REACH_NOW_PLAYING_NEXT_OFFSET_DP = 42.0f;
-static const float REACH_NOW_PLAYING_NEXT_SIZE_DP = 9.0f;
-static const float REACH_NOW_PLAYING_CONTROLS_EXTRA_DP = REACH_NOW_PLAYING_CONTROLS_GAP_DP +
-                                                         REACH_NOW_PLAYING_NEXT_OFFSET_DP +
-                                                         REACH_NOW_PLAYING_NEXT_SIZE_DP;
-static const char16_t REACH_NOW_PLAYING_SEPARATOR[] = u" | ";
+static const float REACH_NOW_PLAYING_CONTROLS_SLACK_DP = 12.0f;
 static const char16_t REACH_NOW_PLAYING_IDLE_LABEL[] = u"Open music app";
 
 struct reach_top_bar_now_playing
@@ -37,6 +26,7 @@ struct reach_top_bar_now_playing
     int32_t hovered;
     double collapse_deadline;
     reach_motion marquee;
+    reach_motion hover_pill_opacity;
 };
 
 static reach_rect_f32 reach_top_bar_now_playing_rect(float x, float y, float width, float height)
@@ -92,29 +82,25 @@ static float reach_top_bar_now_playing_measure(const reach_text_measure_port *me
 static void reach_top_bar_now_playing_measure_runs(const reach_top_bar_now_playing_model *model,
                                                    float dpi_scale,
                                                    const reach_text_measure_port *text_measure,
-                                                   float *out_artist, float *out_sep,
+                                                   float *out_artist, float *out_gap,
                                                    float *out_title, float *out_total)
 {
+    const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    float size = REACH_TEXT_SIZE_SMALL * scale;
+    float size = metrics.text_size * scale;
     float artist = reach_top_bar_now_playing_measure(text_measure, model->artist, size,
                                                      REACH_TEXT_WEIGHT_DEMIBOLD);
     float title = reach_top_bar_now_playing_measure(text_measure, model->title, size,
                                                     REACH_TEXT_WEIGHT_NORMAL);
-    float sep =
-        artist > 0.0f && title > 0.0f
-            ? reach_top_bar_now_playing_measure(
-                  text_measure, reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_SEPARATOR),
-                  size, REACH_TEXT_WEIGHT_NORMAL)
-            : 0.0f;
-    float total = artist + sep + title;
+    float gap = artist > 0.0f && title > 0.0f ? metrics.now_playing_gap * scale : 0.0f;
+    float total = artist + gap + title;
     float max_width = REACH_NOW_PLAYING_MAX_TEXT_DP * scale;
     if (total > max_width)
     {
         total = max_width;
     }
     *out_artist = artist;
-    *out_sep = sep;
+    *out_gap = gap;
     *out_title = title;
     *out_total = total;
 }
@@ -133,43 +119,44 @@ static float reach_top_bar_now_playing_icon_pad(float height, float icon_size)
     return fmaxf(0.0f, (height - icon_size) * 0.5f);
 }
 
-static float reach_top_bar_now_playing_default_height(float scale)
-{
-    return roundf(reach_top_bar_content_height_dp * scale) *
-           reach_top_bar_metrics_values.tray_background_scale;
-}
-
 float reach_top_bar_now_playing_model_desired_width(const reach_top_bar_now_playing_model *model,
                                                     const reach_theme *theme, float dpi_scale,
                                                     int32_t hovered,
                                                     const reach_text_measure_port *text_measure)
 {
     (void)theme;
+    const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
-    float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
-    float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
-    float icon_pad = reach_top_bar_now_playing_icon_pad(
-        reach_top_bar_now_playing_default_height(scale), icon_size);
-    float text_offset = left_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
     if (model == nullptr || !model->visible)
     {
+        float icon_size = metrics.now_playing_icon_size * scale;
+        float left_pad = REACH_NOW_PLAYING_IDLE_ICON_LEFT_PAD_DP * scale;
+        float icon_pad =
+            reach_top_bar_now_playing_icon_pad(metrics.now_playing_height * scale, icon_size);
+        float text_offset = left_pad + icon_size + metrics.now_playing_gap * scale;
         if (!hovered)
         {
             return REACH_NOW_PLAYING_IDLE_GLYPH_DP * scale;
         }
         float label_w = reach_top_bar_now_playing_measure(
             text_measure, reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_IDLE_LABEL),
-            REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL);
+            metrics.text_size * scale, REACH_TEXT_WEIGHT_NORMAL);
         return text_offset + icon_pad + label_w;
     }
     float artist_w = 0.0f;
-    float sep_w = 0.0f;
+    float gap_w = 0.0f;
     float title_w = 0.0f;
     float text_w = 0.0f;
-    reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &sep_w, &title_w,
+    reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &gap_w, &title_w,
                                            &text_w);
-    float resting = text_offset + icon_pad + text_w;
-    return hovered ? resting + REACH_NOW_PLAYING_CONTROLS_EXTRA_DP * scale : resting;
+    float content = metrics.now_playing_pill_padding * 2.0f * scale +
+                    (metrics.now_playing_icon_size + metrics.now_playing_gap) * scale + text_w;
+    if (hovered)
+    {
+        content +=
+            3.0f * (metrics.now_playing_controls_gap + metrics.now_playing_controls_size) * scale;
+    }
+    return content;
 }
 
 reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
@@ -177,6 +164,7 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
     float dpi_scale, const reach_text_measure_port *text_measure)
 {
     (void)theme;
+    const reach_top_bar_metrics &metrics = reach_top_bar_metrics_values;
     reach_top_bar_now_playing_layout layout = {};
     if (model == nullptr || bounds.width <= 0.0f || bounds.height <= 0.0f)
     {
@@ -196,12 +184,12 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
                                                           glyph, glyph);
             return layout;
         }
-        float glyph = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
-        float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
+        float glyph = metrics.now_playing_icon_size * scale;
+        float left_pad = REACH_NOW_PLAYING_IDLE_ICON_LEFT_PAD_DP * scale;
         float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, glyph);
         layout.cover =
             reach_top_bar_now_playing_rect(bounds.x + left_pad, bounds.y + icon_pad, glyph, glyph);
-        float text_offset = left_pad + glyph + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+        float text_offset = left_pad + glyph + metrics.now_playing_gap * scale;
         float text_x = bounds.x + text_offset;
         float text_w = bounds.width - text_offset - icon_pad;
         if (text_w > 0.0f)
@@ -211,45 +199,44 @@ reach_top_bar_now_playing_layout reach_top_bar_now_playing_compute_layout(
         return layout;
     }
 
-    float icon_size = REACH_NOW_PLAYING_ICON_SIZE_DP * scale;
-    float left_pad = REACH_NOW_PLAYING_ICON_LEFT_PAD_DP * scale;
+    float pad = metrics.now_playing_pill_padding * scale;
+    float icon_size = metrics.now_playing_icon_size * scale;
     float icon_pad = reach_top_bar_now_playing_icon_pad(bounds.height, icon_size);
-    layout.cover = reach_top_bar_now_playing_rect(bounds.x + left_pad, bounds.y + icon_pad,
-                                                  icon_size, icon_size);
-    float text_offset = left_pad + icon_size + REACH_NOW_PLAYING_ICON_TEXT_GAP_DP * scale;
+    layout.cover =
+        reach_top_bar_now_playing_rect(bounds.x + pad, bounds.y + icon_pad, icon_size, icon_size);
+    float text_offset = pad + icon_size + metrics.now_playing_gap * scale;
     float artist_w = 0.0f;
-    float sep_w = 0.0f;
+    float gap_w = 0.0f;
     float title_w = 0.0f;
     float text_w = 0.0f;
-    reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &sep_w, &title_w,
+    reach_top_bar_now_playing_measure_runs(model, scale, text_measure, &artist_w, &gap_w, &title_w,
                                            &text_w);
     layout.artist_width = artist_w;
-    layout.separator_width = sep_w;
+    layout.text_gap_width = gap_w;
     layout.title_width = title_w;
     layout.text_advance = text_w;
-    layout.resting_width = text_offset + icon_pad + text_w;
+    layout.resting_width = pad * 2.0f + icon_size + metrics.now_playing_gap * scale + text_w;
 
     float text_x = bounds.x + text_offset;
-    float max_avail = bounds.width - text_offset - icon_pad;
+    float max_avail = bounds.width - text_offset - pad;
     float clamped_text_w = text_w < max_avail ? text_w : (max_avail > 0.0f ? max_avail : 0.0f);
     layout.text = reach_top_bar_now_playing_rect(text_x, bounds.y, clamped_text_w, bounds.height);
 
-    if (bounds.width > layout.resting_width + 12.0f * scale)
+    if (bounds.width > layout.resting_width + REACH_NOW_PLAYING_CONTROLS_SLACK_DP * scale)
     {
         layout.controls_visible = 1;
-        float controls_x = text_x + text_w + REACH_NOW_PLAYING_CONTROLS_GAP_DP * scale;
-        float prev_s = REACH_NOW_PLAYING_PREV_SIZE_DP * scale;
-        float play_s = REACH_NOW_PLAYING_PLAY_SIZE_DP * scale;
-        float next_s = REACH_NOW_PLAYING_NEXT_SIZE_DP * scale;
-        layout.previous_button = reach_top_bar_now_playing_rect(
-            controls_x + REACH_NOW_PLAYING_PREV_OFFSET_DP * scale,
-            bounds.y + (bounds.height - prev_s) * 0.5f, prev_s, prev_s);
-        layout.play_pause_button = reach_top_bar_now_playing_rect(
-            controls_x + REACH_NOW_PLAYING_PLAY_OFFSET_DP * scale,
-            bounds.y + (bounds.height - play_s) * 0.5f, play_s, play_s);
-        layout.next_button = reach_top_bar_now_playing_rect(
-            controls_x + REACH_NOW_PLAYING_NEXT_OFFSET_DP * scale,
-            bounds.y + (bounds.height - next_s) * 0.5f, next_s, next_s);
+        float control_size = metrics.now_playing_controls_size * scale;
+        float control_gap = metrics.now_playing_controls_gap * scale;
+        float controls_x = text_x + text_w + control_gap;
+        float controls_y = bounds.y + (bounds.height - control_size) * 0.5f;
+        layout.previous_button =
+            reach_top_bar_now_playing_rect(controls_x, controls_y, control_size, control_size);
+        controls_x += control_size + control_gap;
+        layout.play_pause_button =
+            reach_top_bar_now_playing_rect(controls_x, controls_y, control_size, control_size);
+        controls_x += control_size + control_gap;
+        layout.next_button =
+            reach_top_bar_now_playing_rect(controls_x, controls_y, control_size, control_size);
     }
     return layout;
 }
@@ -395,19 +382,65 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
         reach_top_bar_now_playing_push_text(
             out_commands, input->layout->text,
             reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_IDLE_LABEL),
-            REACH_TEXT_SIZE_SMALL * scale, REACH_TEXT_WEIGHT_NORMAL, theme->text.secondary, 1);
+            reach_top_bar_metrics_values.text_size * scale, REACH_TEXT_WEIGHT_NORMAL,
+            theme->text.secondary, 1);
         reach_render_command_buffer_end_group(out_commands);
         return REACH_OK;
     }
 
-    reach_result bg = reach_top_bar_now_playing_push_chip_bg(input, out_commands);
-    if (bg != REACH_OK)
+    int32_t has_hover_opacity = input->hover_pill_opacity.generation != 0;
+    int32_t draw_hover_pill =
+        !input->shadow_only &&
+        (has_hover_opacity ? (reach_motion_active(&input->hover_pill_opacity) ||
+                              reach_motion_value(&input->hover_pill_opacity) > 0.0f)
+                           : (input->layout->controls_visible || input->has_width_motion));
+    if (draw_hover_pill)
     {
-        return bg;
+        float radius = input->layout->bounds.height * 0.5f;
+        reach_color pill_color =
+            input->surface_chip_background ? theme->fill.primary : theme->fill.secondary;
+        if (input->has_width_motion)
+        {
+            reach_render_group source = {};
+            source.id = REACH_TOP_BAR_NOW_PLAYING_BG_GROUP_ID;
+            source.bounds = {0.0f, 0.0f, ceilf(fmaxf(1.0f, input->layout->bounds.width)),
+                             ceilf(fmaxf(1.0f, input->layout->bounds.height))};
+            if (has_hover_opacity)
+            {
+                source.opacity = input->hover_pill_opacity;
+            }
+            reach_result bg = reach_render_push_rect_motion(
+                out_commands, &source, &input->width_bounds, radius, pill_color);
+            if (bg != REACH_OK)
+            {
+                return bg;
+            }
+        }
+        else if (has_hover_opacity)
+        {
+            reach_render_group bg_group = {};
+            bg_group.id = REACH_TOP_BAR_NOW_PLAYING_BG_GROUP_ID;
+            bg_group.bounds = input->layout->bounds;
+            bg_group.opacity = input->hover_pill_opacity;
+            reach_result bg = reach_render_command_buffer_begin_group(out_commands, &bg_group);
+            if (bg != REACH_OK)
+            {
+                return bg;
+            }
+            reach_top_bar_now_playing_push_rect(out_commands, input->layout->bounds, pill_color,
+                                                radius);
+            reach_render_command_buffer_end_group(out_commands);
+        }
+        else
+        {
+            reach_top_bar_now_playing_push_rect(out_commands, input->layout->bounds, pill_color,
+                                                radius);
+        }
     }
 
     reach_render_group content_group = {};
-    content_group.id = UINT64_C(0x4000000000000001);
+    content_group.id = UINT64_C(0x4000000000000001) + input->group_id_offset;
+    content_group.parent_id = input->parent_id;
     content_group.bounds = input->layout->bounds;
     content_group.has_clip = 1;
     content_group.clip = input->layout->bounds;
@@ -421,10 +454,17 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
     if (input->app_icon_id != 0)
     {
         reach_render_command icon = {};
-        icon.type = REACH_RENDER_COMMAND_ICON_TINT;
+        icon.type = input->shadow_only ? REACH_RENDER_COMMAND_ICON : REACH_RENDER_COMMAND_ICON_TINT;
         icon.rect = input->layout->cover;
         icon.icon_id = input->app_icon_id;
-        icon.color = theme->text.primary;
+        if (input->shadow_only)
+        {
+            icon.color.a = 1.0f;
+        }
+        else
+        {
+            icon.color = theme->text.primary;
+        }
         (void)reach_render_command_buffer_push(out_commands, &icon);
     }
     else
@@ -437,7 +477,7 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
         (void)reach_render_command_buffer_push(out_commands, &glyph);
     }
 
-    float text_size = REACH_TEXT_SIZE_SMALL * scale;
+    float text_size = reach_top_bar_metrics_values.text_size * scale;
     float cursor_x = input->layout->text.x;
     float remaining = input->layout->text.width;
     if (input->model->artist[0] != 0 && remaining > 0.0f)
@@ -452,16 +492,10 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
         cursor_x += w;
         remaining -= w;
     }
-    if (input->layout->separator_width > 0.0f && remaining > 0.0f)
+    if (input->layout->text_gap_width > 0.0f && remaining > 0.0f)
     {
         float w =
-            input->layout->separator_width < remaining ? input->layout->separator_width : remaining;
-        reach_top_bar_now_playing_push_text(
-            out_commands,
-            reach_top_bar_now_playing_rect(cursor_x, input->layout->text.y, w,
-                                           input->layout->text.height),
-            reinterpret_cast<const uint16_t *>(REACH_NOW_PLAYING_SEPARATOR), text_size,
-            REACH_TEXT_WEIGHT_NORMAL, theme->text.tertiary, 0);
+            input->layout->text_gap_width < remaining ? input->layout->text_gap_width : remaining;
         cursor_x += w;
         remaining -= w;
     }
@@ -471,7 +505,7 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
             out_commands,
             reach_top_bar_now_playing_rect(cursor_x, input->layout->text.y, remaining,
                                            input->layout->text.height),
-            input->model->title, text_size, REACH_TEXT_WEIGHT_NORMAL, theme->text.primary, 1);
+            input->model->title, text_size, REACH_TEXT_WEIGHT_NORMAL, theme->text.secondary, 1);
     }
 
     if (input->layout->controls_visible)
@@ -534,6 +568,7 @@ void reach_top_bar_now_playing_reset(reach_top_bar_now_playing *now_playing)
     now_playing->hovered = 0;
     now_playing->collapse_deadline = 0.0;
     reach_motion_set(&now_playing->marquee, 0);
+    reach_motion_set(&now_playing->hover_pill_opacity, 0.0f);
 }
 
 void reach_top_bar_now_playing_sync(reach_top_bar_now_playing *now_playing,
@@ -576,6 +611,10 @@ void reach_top_bar_now_playing_sync(reach_top_bar_now_playing *now_playing,
     next.next_enabled = snapshot.next_enabled;
     now_playing->model = next;
     now_playing->observed_generation = snapshot.generation;
+    if (!next.visible)
+    {
+        reach_motion_set(&now_playing->hover_pill_opacity, 0.0f);
+    }
     out->changed = 1;
     out->visibility_changed = was_visible != next.visible;
     out->track_changed = track_changed;
@@ -589,11 +628,15 @@ int32_t reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing *now_pla
     {
         return 0;
     }
+    double now = reach_motion_now_seconds();
     now_playing->hovered = hovered;
     now_playing->collapse_deadline =
-        hovered ? 0.0
-                : reach_motion_now_seconds() +
-                      reach_top_bar_metrics_values.now_playing_collapse_delay_seconds;
+        hovered ? 0.0 : now + reach_top_bar_metrics_values.now_playing_collapse_delay_seconds;
+    if (hovered && now_playing->model.visible)
+    {
+        reach_motion_animate_spec_to_at(&now_playing->hover_pill_opacity, 1.0f,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);
+    }
     return 1;
 }
 
@@ -606,6 +649,9 @@ int32_t reach_top_bar_now_playing_collapse_due(reach_top_bar_now_playing *now_pl
         return 0;
     }
     now_playing->collapse_deadline = 0.0;
+    reach_motion_animate_spec_to_at(&now_playing->hover_pill_opacity, 0.0f,
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
+                                    now_seconds);
     return 1;
 }
 
@@ -625,6 +671,31 @@ float reach_top_bar_now_playing_desired_width(const reach_top_bar_now_playing *n
     const int32_t expanded = now_playing->hovered || now_playing->collapse_deadline > 0.0;
     return reach_top_bar_now_playing_model_desired_width(&now_playing->model, theme, dpi_scale,
                                                          expanded, text_measure);
+}
+
+float reach_top_bar_now_playing_resting_width(const reach_top_bar_now_playing *now_playing,
+                                              const reach_theme *theme, float dpi_scale,
+                                              const reach_text_measure_port *text_measure)
+{
+    if (now_playing == nullptr)
+    {
+        return 0.0f;
+    }
+    return reach_top_bar_now_playing_model_desired_width(&now_playing->model, theme, dpi_scale, 0,
+                                                         text_measure);
+}
+
+float reach_top_bar_now_playing_bounds_height(const reach_top_bar_now_playing *now_playing,
+                                              float dpi_scale)
+{
+    (void)now_playing;
+    float scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
+    return reach_top_bar_metrics_values.now_playing_height * scale;
+}
+
+int32_t reach_top_bar_now_playing_visible(const reach_top_bar_now_playing *now_playing)
+{
+    return now_playing != nullptr && now_playing->model.visible ? 1 : 0;
 }
 
 void reach_top_bar_now_playing_relayout(reach_top_bar_now_playing *now_playing,
@@ -743,7 +814,11 @@ reach_result reach_top_bar_now_playing_append_render_commands(
     input.hovered = now_playing->hovered;
     input.app_icon_id = ctx->app_icon_id;
     input.marquee = now_playing->marquee;
+    input.hover_pill_opacity = now_playing->hover_pill_opacity;
     input.has_width_motion = ctx->has_width_motion;
     input.width_bounds = ctx->width_bounds;
+    input.shadow_only = ctx->shadow_only;
+    input.parent_id = ctx->parent_id;
+    input.group_id_offset = ctx->group_id_offset;
     return reach_top_bar_now_playing_build_render_commands(&input, out_commands);
 }

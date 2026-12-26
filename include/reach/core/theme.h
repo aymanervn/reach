@@ -140,6 +140,7 @@ extern "C"
 
         reach_shadow top_bar_text_shadow;
         reach_color top_bar_transparent_text_secondary;
+        reach_color top_bar_transparent_scrim;
         reach_color dock_fallback_icon_background;
         reach_color bar_fallback_icon_text;
         reach_color widgets_artwork_overlay;

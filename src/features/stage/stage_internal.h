@@ -96,6 +96,7 @@ extern "C"
     int32_t reach_stage_cover_workspace_change(reach_stage *stage, int32_t direction, int32_t edge);
     int32_t reach_stage_animation_active(const reach_stage *stage);
     void reach_stage_set_animation_seconds(reach_stage *stage, float seconds);
+    void reach_stage_set_top_bar_style(reach_stage *stage, reach_config_top_bar_style style);
     reach_result reach_stage_open(reach_stage *stage, reach_rect_f32 monitor_bounds,
                                   float dpi_scale, const reach_stage_open_window *windows,
                                   size_t window_count);

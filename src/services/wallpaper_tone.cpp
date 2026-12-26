@@ -450,3 +450,17 @@ reach_wallpaper_tone reach_wallpaper_tone_service_tone(const reach_wallpaper_ton
         target != nullptr ? target->measured_tone : REACH_WALLPAPER_TONE_UNSET;
     return reach_wallpaper_tone_resolve_target_locked(service, measured);
 }
+
+reach_wallpaper_tone
+reach_wallpaper_tone_service_primary_tone(const reach_wallpaper_tone_service *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return REACH_WALLPAPER_TONE_UNSET;
+    }
+    std::lock_guard<std::mutex> lock(service->mutex);
+    reach_wallpaper_tone measured =
+        !service->targets.empty() ? service->targets[0].measured_tone : REACH_WALLPAPER_TONE_UNSET;
+    return reach_wallpaper_tone_resolve_target_locked(service, measured);
+}

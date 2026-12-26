@@ -141,7 +141,9 @@ void reach_host_apply_layout(reach_host *host)
         const reach_layout_entry *entry = &plan.entries[index];
         const reach_host_layout_target *target = &host->layout_targets[entry->participant];
 
-        if (entry->plane != REACH_SURFACE_PLANE_SHELL || !entry->visible)
+        if ((entry->plane != REACH_SURFACE_PLANE_SHELL &&
+             entry->plane != REACH_SURFACE_PLANE_DESKTOP) ||
+            !entry->visible)
         {
             continue;
         }
@@ -161,7 +163,7 @@ void reach_host_apply_layout(reach_host *host)
         host->surface_stack.ops.commit(host->surface_stack.stack, stack_entries, stack_count) !=
             REACH_OK)
     {
-        reach_log_error("Failed to commit shell surface z-order stack.");
+        reach_log_error("Failed to commit surface z-order stack.");
     }
 
     host->applied_layout_plan = plan;

@@ -1116,6 +1116,23 @@ void reach_stage_attach_services(reach_stage *stage, reach_window_tracking *wind
     }
 }
 
+void reach_stage_attach_wallpaper_tone(reach_stage *stage,
+                                       reach_wallpaper_tone_service *wallpaper_tone)
+{
+    if (stage != nullptr)
+    {
+        stage->wallpaper_tone = wallpaper_tone;
+    }
+}
+
+void reach_stage_set_top_bar_style(reach_stage *stage, reach_config_top_bar_style style)
+{
+    if (stage != nullptr)
+    {
+        stage->top_bar_style = style;
+    }
+}
+
 void reach_stage_set_display(reach_stage *stage, const reach_display_environment *display)
 {
     if (stage != nullptr && display != nullptr)

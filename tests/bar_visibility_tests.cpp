@@ -72,10 +72,10 @@ static void test_top_bar_styles_publish_their_clearance(void)
     const reach_top_bar_state *split = reach_top_bar_state_ptr(top_bar);
     reach_feature_surface_geometry split_geometry = {};
     reach_top_bar_capsule_ops()->surface_geometry(top_bar, &split_geometry);
-    expect_true(split->layout.bounds.y == 56.0f && split->layout.app_clearance == 6.0f,
+    expect_true(split->layout.bounds.y == 52.0f && split->layout.app_clearance == 2.0f,
                 "split top bar keeps symmetric visual clearance");
     expect_true(split_geometry.reserve_monitor_work_area &&
-                    split_geometry.work_area_clearance == 6.0f,
+                    split_geometry.work_area_clearance == 2.0f,
                 "split top bar publishes its static work-area clearance");
     expect_true(split_geometry.bar_reveal_policy == REACH_FEATURE_BAR_REVEAL_FULLSCREEN,
                 "static top bar enables auto hide only for fullscreen apps");

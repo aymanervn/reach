@@ -45,15 +45,17 @@ extern "C"
         reach_rect_f32 power_button;
         reach_rect_f32 clock_time;
         reach_rect_f32 clock_date;
+        reach_rect_f32 clock_separator;
         reach_rect_f32 now_playing;
         reach_rect_f32 workspace_slots[REACH_MAX_WORKSPACES];
         reach_workspace_id workspace_ids[REACH_MAX_WORKSPACES];
         size_t workspace_slot_count;
         size_t active_workspace_slot;
-        reach_rect_f32 tray_background;
         reach_rect_f32 tray_icons[REACH_TOP_BAR_MAX_TRAY_ICONS];
         size_t tray_icon_count;
         reach_rect_f32 tray_overflow_button;
+        reach_rect_f32 tray_separator;
+        reach_rect_f32 stats_separator;
         reach_rect_f32 quick_settings_button;
         reach_rect_f32 network_icon;
         reach_rect_f32 network_label;
@@ -66,6 +68,7 @@ extern "C"
         reach_rect_f32 stats_memory;
         reach_rect_f32 stats_download;
         reach_rect_f32 stats_upload;
+        reach_rect_f32 shade_bounds;
     } reach_top_bar_layout;
 
     enum reach_top_bar_feedback_slot
@@ -209,6 +212,10 @@ extern "C"
     reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                                                       const reach_top_bar_render_context *ctx,
                                                       reach_render_command_buffer *out_commands);
+    reach_result
+    reach_top_bar_append_shade_render_commands(reach_top_bar *top_bar, const reach_theme *theme,
+                                               reach_rect_f32 bounds, float dpi_scale,
+                                               reach_render_command_buffer *out_commands);
     int32_t reach_top_bar_build_power_menu_request(reach_top_bar *top_bar,
                                                    reach_menu_request *out_request);
 

@@ -290,9 +290,16 @@ reach_rect_f32 reach_host_reconcile_bar_visibility(reach_host *host, reach_surfa
 
     reach_host_apply_bar_pointer_observation(host, id, &result);
 
-    if (result.redraw && desc->surface != nullptr)
+    if (result.redraw)
     {
-        desc->surface->dirty_flags = 1;
+        for (size_t index = 0; index < host->surface_count; ++index)
+        {
+            reach_feature_runtime *sibling = &host->feature_runtimes[index];
+            if (sibling->surface != nullptr && sibling->capsule == desc->capsule)
+            {
+                sibling->surface->dirty_flags = 1;
+            }
+        }
     }
 
     reach_host_apply_edge_reveal(host, edge_reveal, result.reveal_edge_shown, result.reveal_bounds);

@@ -36,6 +36,8 @@ extern "C"
 
     typedef struct reach_top_bar_tray_popup reach_top_bar_tray_popup;
 
+    typedef struct reach_top_bar_shade reach_top_bar_shade;
+
     reach_result reach_top_bar_create(reach_top_bar **out_top_bar);
     void reach_top_bar_destroy(reach_top_bar *top_bar);
     void reach_top_bar_attach_services(reach_top_bar *top_bar,
@@ -64,6 +66,9 @@ extern "C"
     void reach_top_bar_set_battery_saver_pending(reach_top_bar *top_bar, int32_t pending,
                                                  int32_t pending_enabled);
     const reach_feature_capsule_ops *reach_top_bar_tray_capsule_ops(void);
+    const reach_feature_capsule_ops *reach_top_bar_shade_capsule_ops(void);
+    const reach_feature_surface_ops *reach_top_bar_shade_surface_ops(void);
+    reach_surface_traits reach_top_bar_shade_surface_traits(void);
     int32_t reach_top_bar_set_tray_popup_open(reach_top_bar *top_bar, int32_t open);
     const reach_bar_reveal_ops *reach_top_bar_reveal_ops(void);
     const reach_feature_control_ops *reach_top_bar_control_ops(void);

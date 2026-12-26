@@ -31,7 +31,7 @@ typedef struct reach_top_bar_now_playing_layout
     float text_advance;
     float resting_width;
     float artist_width;
-    float separator_width;
+    float text_gap_width;
     float title_width;
     int32_t controls_visible;
     reach_rect_f32 previous_button;
@@ -58,8 +58,12 @@ typedef struct reach_top_bar_now_playing_render_input
     int32_t hovered;
     uint64_t app_icon_id;
     reach_motion marquee;
+    reach_motion hover_pill_opacity;
     int32_t has_width_motion;
     reach_rect_motion width_bounds;
+    int32_t shadow_only;
+    uint64_t parent_id;
+    uint64_t group_id_offset;
 } reach_top_bar_now_playing_render_input;
 
 typedef struct reach_top_bar_now_playing_render_context
@@ -72,6 +76,9 @@ typedef struct reach_top_bar_now_playing_render_context
     uint64_t app_icon_id;
     int32_t has_width_motion;
     reach_rect_motion width_bounds;
+    int32_t shadow_only;
+    uint64_t parent_id;
+    uint64_t group_id_offset;
 } reach_top_bar_now_playing_render_context;
 
 reach_result reach_top_bar_now_playing_create(reach_top_bar_now_playing **out_now_playing);
@@ -105,6 +112,12 @@ double reach_top_bar_now_playing_collapse_deadline(const reach_top_bar_now_playi
 float reach_top_bar_now_playing_desired_width(const reach_top_bar_now_playing *now_playing,
                                               const reach_theme *theme, float dpi_scale,
                                               const reach_text_measure_port *text_measure);
+float reach_top_bar_now_playing_resting_width(const reach_top_bar_now_playing *now_playing,
+                                              const reach_theme *theme, float dpi_scale,
+                                              const reach_text_measure_port *text_measure);
+float reach_top_bar_now_playing_bounds_height(const reach_top_bar_now_playing *now_playing,
+                                              float dpi_scale);
+int32_t reach_top_bar_now_playing_visible(const reach_top_bar_now_playing *now_playing);
 void reach_top_bar_now_playing_relayout(reach_top_bar_now_playing *now_playing,
                                         const reach_theme *theme, reach_rect_f32 bounds,
                                         float dpi_scale,

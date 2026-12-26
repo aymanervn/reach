@@ -1203,7 +1203,7 @@ int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden)
 }
 
 int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 monitor,
-                                      reach_rect_f32 available, float dpi_scale)
+                                      float dpi_scale)
 {
     if (widgets == nullptr)
     {
@@ -1218,11 +1218,15 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
         reach_icon_service_prefetch_monochrome(widgets->icons, widgets->media_snapshot.icon_ref,
                                                reach_widgets_source_icon_size_px(scale));
     }
-    available.x -= monitor.x;
-    available.y -= monitor.y;
-    const float edge = 18.0f * scale;
+    const float top_reserved = REACH_TOP_BAR_MAX_RESERVED_HEIGHT * scale;
+    const float bottom_reserved = REACH_DOCK_MAX_RESERVED_HEIGHT * scale;
+    const reach_rect_f32 available = {
+        0.0f, top_reserved, monitor.width,
+        std::max(0.0f, monitor.height - top_reserved - bottom_reserved)};
+    const float edge = 14.0f * scale;
+    const float right_edge = REACH_SHELL_EDGE_INSET * scale;
     const reach_rect_f32 placement_bounds = {available.x + edge, available.y + edge,
-                                             std::max(0.0f, available.width - 2 * edge),
+                                             std::max(0.0f, available.width - edge - right_edge),
                                              std::max(0.0f, available.height - 2 * edge)};
     const bool bounds_changed = !reach_rect_equal(widgets->desktop_bounds, monitor) ||
                                 !reach_rect_equal(widgets->placement_bounds, placement_bounds) ||
@@ -1265,10 +1269,10 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
         item.minimum = {smallest.width * scale, smallest.height * scale};
     }
     reach_rect_f32 arranged[REACH_MAX_DESKTOP_WIDGETS] = {};
-    constexpr float automatic_margin_dp = 24.0f;
+    constexpr float automatic_margin_dp = 20.0f;
     const float margin = automatic_margin_dp * scale;
     const reach_rect_f32 automatic = {available.x + margin, available.y + margin,
-                                      std::max(0.0f, available.width - 2 * margin),
+                                      std::max(0.0f, available.width - margin - right_edge),
                                       std::max(0.0f, available.height - 2 * margin)};
     (void)reach_widgets_pack(
         placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,

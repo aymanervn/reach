@@ -2,20 +2,9 @@
 #define REACH_FEATURES_TOP_BAR_METRICS_H
 
 #include "reach/core/config.h"
+#include "reach/core/metrics.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/typography.h"
-
-static constexpr float reach_bar_pill_padding = 10.0f;
-
-static constexpr float reach_bar_edge_inset(reach_config_top_bar_style style)
-{
-    return style == REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT ? 0.0f : 8.0f;
-}
-
-static constexpr int32_t reach_bar_has_border(reach_config_top_bar_style style)
-{
-    return style != REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT;
-}
 
 typedef enum reach_top_bar_background_style
 {
@@ -24,24 +13,18 @@ typedef enum reach_top_bar_background_style
     REACH_TOP_BAR_BACKGROUND_TRANSPARENT = 2
 } reach_top_bar_background_style;
 
-typedef enum reach_top_bar_chip_background
-{
-    REACH_TOP_BAR_CHIP_FILL = 0,
-    REACH_TOP_BAR_CHIP_SURFACE = 1
-} reach_top_bar_chip_background;
-
 struct reach_top_bar_style_profile
 {
     float height;
     float screen_gap;
     float app_clearance;
     float edge_inset;
+    float scrim_height;
     reach_top_bar_background_style background;
     int32_t border;
-    reach_top_bar_chip_background chip_background;
+    int32_t glass;
+    int32_t text_shadow;
 };
-
-static constexpr float reach_top_bar_content_height_dp = 34.5f;
 
 static constexpr reach_top_bar_style_profile
 reach_top_bar_style_profile_for(reach_config_top_bar_style style)
@@ -49,91 +32,97 @@ reach_top_bar_style_profile_for(reach_config_top_bar_style style)
     switch (style)
     {
     case REACH_CONFIG_TOP_BAR_STYLE_UNIFIED:
-        return {reach_top_bar_content_height_dp,
-                6.0f,
-                6.0f,
-                reach_bar_edge_inset(style),
-                REACH_TOP_BAR_BACKGROUND_UNIFIED,
-                reach_bar_has_border(style),
-                REACH_TOP_BAR_CHIP_FILL};
+        return {32.0f, 2.0f, 2.0f, REACH_SHELL_EDGE_INSET, 0.0f, REACH_TOP_BAR_BACKGROUND_UNIFIED,
+                1,     1,    0};
     case REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT:
         return {28.0f,
                 0.0f,
                 0.0f,
-                reach_bar_edge_inset(style),
+                8.0f,
+                REACH_TOP_BAR_TRANSPARENT_SCRIM_HEIGHT,
                 REACH_TOP_BAR_BACKGROUND_TRANSPARENT,
-                reach_bar_has_border(style),
-                REACH_TOP_BAR_CHIP_SURFACE};
+                0,
+                0,
+                1};
     case REACH_CONFIG_TOP_BAR_STYLE_SPLIT:
     default:
-        return {reach_top_bar_content_height_dp,
-                6.0f,
-                6.0f,
-                reach_bar_edge_inset(style),
-                REACH_TOP_BAR_BACKGROUND_SPLIT,
-                reach_bar_has_border(style),
-                REACH_TOP_BAR_CHIP_FILL};
+        return {32.0f, 2.0f, 2.0f, REACH_SHELL_EDGE_INSET, 0.0f, REACH_TOP_BAR_BACKGROUND_SPLIT,
+                1,     1,    0};
     }
 }
 
+static_assert(
+    reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_SPLIT).screen_gap +
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_SPLIT).height +
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_SPLIT).app_clearance <=
+        REACH_TOP_BAR_MAX_RESERVED_HEIGHT,
+    "top bar max reserved height must cover split profile");
+static_assert(
+    reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_UNIFIED).screen_gap +
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_UNIFIED).height +
+            reach_top_bar_style_profile_for(REACH_CONFIG_TOP_BAR_STYLE_UNIFIED).app_clearance <=
+        REACH_TOP_BAR_MAX_RESERVED_HEIGHT,
+    "top bar max reserved height must cover unified profile");
+
 struct reach_top_bar_metrics
 {
-    float pill_gap;
-    float pill_padding;
-    float section_gap;
-
     float glyph_advance_ratio;
+    float text_size;
+
+    float pill_padding;
+    float group_gap;
+    float group_margin;
+    float divider_extent;
+
+    float reach_icon_size;
+    float power_button_padding;
 
     float clock_gap;
-    float clock_time_text_size;
     int32_t clock_time_text_weight;
-    float clock_date_text_size;
     int32_t clock_date_text_weight;
 
-    float now_playing_collapsed_width;
-    float now_playing_collapsed_glyph_scale;
-
-    float current_app_icon_scale;
-    float workspace_gap;
-    float workspace_squircle_scale;
-    float workspace_squircle_radius_ratio;
-    float workspace_press_scale;
-
-    float tray_icon_scale;
-    float tray_icon_gap;
-    float tray_overflow_glyph_scale;
-    float tray_background_padding;
-    float tray_background_scale;
-
-    float bar_button_scale;
-    float bar_button_glyph_scale;
-    float quick_settings_padding;
-    float quick_settings_content_gap;
-    float network_name_text_size;
-    int32_t network_name_text_weight;
-    float network_name_max_width;
-    float volume_text_size;
-    int32_t volume_text_weight;
-    float language_padding;
-    float language_text_size;
-    int32_t language_text_weight;
-
-    float stats_label_gap;
-    float stats_gap;
-    float stats_group_gap;
-    float stats_text_size;
-    int32_t stats_text_weight;
-
-    float reach_icon_padding;
-    float reach_icon_size;
-    double bluetooth_absence_grace_seconds;
+    float now_playing_height;
+    float now_playing_icon_size;
+    float now_playing_gap;
+    float now_playing_pill_padding;
+    float now_playing_controls_size;
+    float now_playing_controls_gap;
     double now_playing_collapse_delay_seconds;
 
-    float tray_slot_size_ratio;
+    float workspace_pill_width;
+    float workspace_pill_height;
+    float workspace_icon_size;
+    float workspace_dot_size;
+    float workspace_press_scale;
+
+    float tray_icon_size;
+    float tray_icon_gap;
+    float tray_overflow_glyph_scale;
+    float tray_popup_slot_size;
+
+    float stats_label_gap;
+    float stats_value_width;
+    int32_t stats_label_text_weight;
+    int32_t stats_text_weight;
+
+    float network_icon_size;
+    float bluetooth_icon_size;
+    float quick_settings_height;
+    float quick_settings_padding;
+    float quick_settings_gap;
+    float quick_settings_margin_left;
+    float quick_settings_margin_right;
+    int32_t network_name_text_weight;
+    float network_name_max_width;
+    int32_t volume_text_weight;
+
+    float language_padding;
+    int32_t language_text_weight;
+
+    double bluetooth_absence_grace_seconds;
+
     float battery_width;
-    float battery_transparent_width;
-    float battery_transparent_height;
-    float battery_transparent_text_size;
+    float battery_height;
     float battery_low_percent;
 };
 
@@ -141,62 +130,63 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
 {
     reach_top_bar_metrics metrics = {};
 
-    metrics.pill_gap = 6.0f;
-    metrics.pill_padding = reach_bar_pill_padding;
-    metrics.section_gap = 12.0f;
-
     metrics.glyph_advance_ratio = 0.62f;
+    metrics.text_size = REACH_TEXT_SIZE_SMALL;
 
-    metrics.clock_gap = 9.0f;
-    metrics.clock_time_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.clock_time_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-    metrics.clock_date_text_size = REACH_TEXT_SIZE_MEDIUM;
-    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    metrics.pill_padding = 10.0f;
+    metrics.group_gap = 13.0f;
+    metrics.group_margin = 6.0f;
+    metrics.divider_extent = 11.0f;
 
-    metrics.now_playing_collapsed_width = 44.0f;
-    metrics.now_playing_collapsed_glyph_scale = 0.46f;
+    metrics.reach_icon_size = 18.0f;
+    metrics.power_button_padding = 4.0f;
 
-    metrics.current_app_icon_scale = 0.55f;
-    metrics.workspace_gap = 6.0f;
-    metrics.workspace_squircle_scale = 0.74f;
-    metrics.workspace_squircle_radius_ratio = 0.28f;
-    metrics.workspace_press_scale = 0.85f;
+    metrics.clock_gap = 8.0f;
+    metrics.clock_time_text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+    metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_NORMAL;
 
-    metrics.tray_icon_scale = 0.52f;
-    metrics.tray_icon_gap = 7.0f;
-    metrics.tray_overflow_glyph_scale = 0.46f;
-    metrics.tray_background_padding = 7.0f;
-    metrics.tray_background_scale = 0.72f;
-
-    metrics.bar_button_scale = 0.62f;
-    metrics.bar_button_glyph_scale = 0.62f;
-    metrics.quick_settings_padding = 8.0f;
-    metrics.quick_settings_content_gap = 6.0f;
-    metrics.network_name_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-    metrics.network_name_max_width = 96.0f;
-    metrics.volume_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.volume_text_weight = REACH_TEXT_WEIGHT_BOLD;
-    metrics.language_padding = 6.0f;
-    metrics.language_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.language_text_weight = REACH_TEXT_WEIGHT_BOLD;
-
-    metrics.stats_label_gap = 4.0f;
-    metrics.stats_gap = 8.0f;
-    metrics.stats_group_gap = 12.0f;
-    metrics.stats_text_size = REACH_TEXT_SIZE_SMALL;
-    metrics.stats_text_weight = REACH_TEXT_WEIGHT_BOLD;
-
-    metrics.reach_icon_padding = 6.0f;
-    metrics.reach_icon_size = 20.0f;
-    metrics.bluetooth_absence_grace_seconds = 2.0;
+    metrics.now_playing_height = 22.0f;
+    metrics.now_playing_icon_size = 14.0f;
+    metrics.now_playing_gap = 6.0f;
+    metrics.now_playing_pill_padding = 6.0f;
+    metrics.now_playing_controls_size = 11.0f;
+    metrics.now_playing_controls_gap = 11.0f;
     metrics.now_playing_collapse_delay_seconds = 0.3;
 
-    metrics.tray_slot_size_ratio = 0.605f;
-    metrics.battery_width = 46.0f;
-    metrics.battery_transparent_width = 40.0f;
-    metrics.battery_transparent_height = 17.0f;
-    metrics.battery_transparent_text_size = REACH_TEXT_SIZE_XSMALL;
+    metrics.workspace_pill_width = 26.0f;
+    metrics.workspace_pill_height = 14.0f;
+    metrics.workspace_icon_size = 14.0f;
+    metrics.workspace_dot_size = 6.0f;
+    metrics.workspace_press_scale = 0.85f;
+
+    metrics.tray_icon_size = 14.0f;
+    metrics.tray_icon_gap = 10.0f;
+    metrics.tray_overflow_glyph_scale = 0.72f;
+    metrics.tray_popup_slot_size = 20.0f;
+
+    metrics.stats_label_gap = 3.0f;
+    metrics.stats_value_width = 24.0f;
+    metrics.stats_label_text_weight = REACH_TEXT_WEIGHT_NORMAL;
+    metrics.stats_text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+
+    metrics.network_icon_size = 11.0f;
+    metrics.bluetooth_icon_size = 13.0f;
+    metrics.quick_settings_height = 22.0f;
+    metrics.quick_settings_padding = 8.0f;
+    metrics.quick_settings_gap = 6.0f;
+    metrics.quick_settings_margin_left = 5.0f;
+    metrics.quick_settings_margin_right = 4.0f;
+    metrics.network_name_text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+    metrics.network_name_max_width = 76.0f;
+    metrics.volume_text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+
+    metrics.language_padding = 5.0f;
+    metrics.language_text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+
+    metrics.bluetooth_absence_grace_seconds = 2.0;
+
+    metrics.battery_width = 42.0f;
+    metrics.battery_height = 20.0f;
     metrics.battery_low_percent = 15.0f;
 
     return metrics;
