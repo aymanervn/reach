@@ -60,6 +60,7 @@ struct reach_top_bar
     reach_reorder_position workspace_positions[REACH_MAX_WORKSPACES];
     size_t workspace_position_count;
     size_t pressed_workspace_slot;
+    uint64_t hovered_target;
     reach_top_bar_now_playing *now_playing_subfeature;
     reach_top_bar_window_push *window_push;
     reach_top_bar_tray_popup *tray_popup;
@@ -105,6 +106,8 @@ size_t reach_top_bar_ordered_tray_item_count(const reach_top_bar *top_bar);
 const reach_tray_item *reach_top_bar_ordered_tray_item_at(const reach_top_bar *top_bar,
                                                           size_t index);
 float reach_top_bar_tray_item_current_x(const reach_top_bar *top_bar, size_t index);
+size_t reach_top_bar_hovered_button(reach_top_bar *top_bar);
+reach_now_playing_action reach_top_bar_hovered_media_action(const reach_top_bar *top_bar);
 size_t reach_top_bar_tray_dragged_index(const reach_top_bar *top_bar);
 
 reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *layout,

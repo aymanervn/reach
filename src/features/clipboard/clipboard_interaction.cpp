@@ -215,6 +215,10 @@ void reach_clipboard_pointer_move(reach_clipboard_feature *clipboard, int32_t x,
         reach_pressable_update(&state->pressable, reach_clipboard_pressable_target(hit), &result);
         reach_clipboard_apply_pressable_result(&result, out);
     }
+    if (reach_clipboard_feature_set_clear_hovered(clipboard, hit.type == REACH_CLIPBOARD_HIT_CLEAR))
+    {
+        out->redraw = 1;
+    }
     size_t next =
         (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE ||
          hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE)

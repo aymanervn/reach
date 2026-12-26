@@ -17,6 +17,7 @@ extern "C"
         reach_clipboard_item items[REACH_CLIPBOARD_MAX_ITEMS];
         size_t count;
         size_t hovered_index;
+        int32_t clear_hovered;
         reach_scroll_view scroll;
     } reach_clipboard_model;
 

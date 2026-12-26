@@ -91,5 +91,7 @@ void reach_clipboard_wheel(reach_clipboard_feature *clipboard, int32_t x, int32_
 void reach_clipboard_cancel_press(reach_clipboard_feature *clipboard,
                                   reach_clipboard_event_result *out);
 int32_t reach_clipboard_pointer_leave(reach_clipboard_feature *clipboard);
+int32_t reach_clipboard_feature_set_clear_hovered(reach_clipboard_feature *clipboard,
+                                                  int32_t hovered);
 
 #endif

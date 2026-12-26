@@ -12,6 +12,7 @@
 #include "reach/core/metrics.h"
 
 static const uint64_t REACH_TOP_BAR_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
+static const uint64_t REACH_TOP_BAR_HOVER_GROUP_ID = UINT64_C(0x4000000000000002);
 static const uint64_t REACH_TOP_BAR_POWER_CLOCK_BG_ID = UINT64_C(0x4000000000000010);
 static const uint64_t REACH_TOP_BAR_CURRENT_APP_BG_ID = UINT64_C(0x4000000000000018);
 static const uint64_t REACH_TOP_BAR_RIGHT_PILL_BG_ID = UINT64_C(0x4000000000000020);
@@ -56,6 +57,7 @@ typedef struct reach_top_bar_render_input
     int32_t battery_saver_on;
     int32_t battery_charging;
     size_t click_feedback_index;
+    size_t hovered_button;
     const reach_motion *click_feedback;
     reach_motion workspace_motion[REACH_MAX_WORKSPACES];
     reach_motion workspace_offset[REACH_MAX_WORKSPACES];
@@ -79,6 +81,16 @@ static void reach_top_bar_push_rect(reach_render_command_buffer *commands, reach
     command.color = color;
     command.radius = radius;
     reach_render_command_buffer_push(commands, &command);
+}
+
+static void reach_top_bar_push_hover(const reach_top_bar_render_input *input,
+                                     reach_render_command_buffer *commands, reach_rect_f32 button,
+                                     size_t button_index)
+{
+    if (input->hovered_button == button_index)
+    {
+        reach_top_bar_push_rect(commands, button, input->theme->accent.tint, button.height * 0.5f);
+    }
 }
 
 static void reach_top_bar_push_vector_icon(reach_render_command_buffer *commands,
@@ -245,6 +257,8 @@ static void reach_top_bar_push_power_button(const reach_top_bar_render_input *in
     {
         return;
     }
+
+    reach_top_bar_push_hover(input, commands, power_box, REACH_TOP_BAR_FEEDBACK_POWER_BUTTON);
     reach_top_bar_push_vector_icon(
         commands,
         reach_top_bar_center_square(power_box, metrics.reach_icon_size * input->dpi_scale),
@@ -481,11 +495,43 @@ static void reach_top_bar_push_workspaces(const reach_top_bar_render_input *inpu
     }
 }
 
+static reach_rect_f32 reach_top_bar_tray_hover_bounds(const reach_top_bar_render_input *input,
+                                                      reach_rect_f32 slot)
+{
+    const float gap = reach_top_bar_metrics_values.tray_icon_gap * input->dpi_scale;
+    return reach_top_bar_center_square(slot, slot.height + gap);
+}
+
+static void reach_top_bar_push_tray_hover(const reach_top_bar_render_input *input,
+                                          reach_render_command_buffer *commands,
+                                          reach_rect_f32 slot, size_t button_index,
+                                          const reach_motion *offset, uint64_t tray_parent_id)
+{
+    if (input->hovered_button != button_index)
+    {
+        return;
+    }
+    const reach_rect_f32 halo = reach_top_bar_tray_hover_bounds(input, slot);
+    reach_motion opaque = {};
+    reach_motion_set(&opaque, 1.0f);
+    reach_render_group placement = {};
+    placement.parent_id = tray_parent_id;
+    placement.bounds = halo;
+    if (offset != nullptr)
+    {
+        placement.x = *offset;
+    }
+    (void)reach_ui_feedback_render(commands, REACH_TOP_BAR_HOVER_GROUP_ID, halo, halo.height * 0.5f,
+                                   input->theme->accent.tint, &opaque, &placement);
+}
+
 static void reach_top_bar_push_tray_item(const reach_top_bar_render_input *input,
                                          reach_render_command_buffer *commands, size_t index,
                                          uint64_t tray_parent_id)
 {
     reach_rect_f32 slot = input->layout->tray_icons[index];
+    reach_top_bar_push_tray_hover(input, commands, slot, REACH_TOP_BAR_FEEDBACK_TRAY_BASE + index,
+                                  &input->tray_motion[index], tray_parent_id);
     reach_render_group group = {};
     group.id = input->tray_items[index].id;
     group.parent_id = tray_parent_id;
@@ -527,6 +573,8 @@ static void reach_top_bar_push_tray_overflow_glyph(const reach_top_bar_render_in
     {
         return;
     }
+    reach_top_bar_push_tray_hover(input, commands, layout->tray_overflow_button,
+                                  REACH_TOP_BAR_FEEDBACK_TRAY_OVERFLOW, nullptr, tray_parent_id);
     reach_rect_f32 glyph = reach_top_bar_tray_overflow_glyph_rect(input);
     const int32_t feedback = input->click_feedback_index == REACH_TOP_BAR_FEEDBACK_TRAY_OVERFLOW &&
                              input->click_feedback != nullptr;
@@ -636,6 +684,7 @@ static void reach_top_bar_push_language(const reach_top_bar_render_input *input,
     {
         return;
     }
+    reach_top_bar_push_hover(input, commands, button, REACH_TOP_BAR_FEEDBACK_LANGUAGE_BUTTON);
     const float text_size = metrics.text_size * input->dpi_scale;
     reach_top_bar_push_text(commands, button, input->language_code, text_size,
                             metrics.language_text_weight, REACH_TEXT_ALIGNMENT_CENTER,
@@ -682,6 +731,12 @@ static void reach_top_bar_push_battery(const reach_top_bar_render_input *input,
     else if (input->battery_saver_on)
     {
         fill_color = theme->status_fill.warning;
+    }
+
+    if (input->hovered_button == REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON)
+    {
+        reach_top_bar_push_hover(input, commands, shell, REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON);
+        fill_color = reach_ui_hover_filled(fill_color, theme->text.primary);
     }
 
     float fill_width = fill_bounds.width * (float)percent / 100.0f;
@@ -736,6 +791,7 @@ static void reach_top_bar_push_quick_settings(const reach_top_bar_render_input *
         return;
     }
 
+    reach_top_bar_push_hover(input, commands, button, REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON);
     reach_top_bar_push_vector_icon(commands, layout->network_icon, input->network_icon_id,
                                    input->theme->text.primary);
     if (layout->network_label.width > 0.0f)
@@ -862,6 +918,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);
     input.click_feedback = &top_bar->press_feedback;
     input.transparent_bare = transparent_bare;
+    input.hovered_button = reach_top_bar_hovered_button(top_bar);
     for (size_t index = 0; index < state->layout.tray_icon_count; ++index)
     {
         uint64_t key = state->tray_items[index].id;
@@ -929,6 +986,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
         reach_top_bar_render_input shadow_input = input;
         shadow_input.click_feedback_index = SIZE_MAX;
         shadow_input.click_feedback = nullptr;
+        shadow_input.hovered_button = SIZE_MAX;
         if (result == REACH_OK)
         {
             reach_render_group source = {};
@@ -1176,6 +1234,7 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
                                                  transparent_bare ? 1 : 0, now_playing_app_icon_id,
                                                  np_animating, np_bounds, &now_playing);
     now_playing.animate_text = ctx->retained_supported && !state->visibility.target_hidden;
+    now_playing.hovered_action = reach_top_bar_hovered_media_action(top_bar);
     result = reach_top_bar_now_playing_append_render_commands(
         reach_top_bar_now_playing_subfeature(top_bar), &now_playing, out_commands);
     if (result != REACH_OK)

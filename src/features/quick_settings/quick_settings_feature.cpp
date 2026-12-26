@@ -873,6 +873,7 @@ struct reach_quick_settings
     reach_feature_transition popup_transition;
     reach_pressable pressable;
     reach_motion press_feedback;
+    uint64_t hover_target = REACH_PRESSABLE_TARGET_NONE;
     reach_motion toggle_states[REACH_QUICK_SETTINGS_TOGGLE_COUNT];
     reach_motion page_opacity[REACH_QUICK_SETTINGS_PAGE_COUNT];
     reach_motion page_shift[REACH_QUICK_SETTINGS_PAGE_COUNT];
@@ -931,6 +932,7 @@ static void reach_quick_settings_reset_pressable(reach_quick_settings *quick_set
     reach_pressable_feedback_style feedback =
         reach_quick_settings_pressable_feedback(quick_settings);
     reach_pressable_reset(&quick_settings->pressable, &feedback);
+    quick_settings->hover_target = REACH_PRESSABLE_TARGET_NONE;
     quick_settings->press_action = {};
 }
 
@@ -1554,6 +1556,11 @@ reach_motion reach_quick_settings_press_feedback_motion(const reach_quick_settin
     return quick_settings != nullptr ? quick_settings->press_feedback : reach_motion{};
 }
 
+uint64_t reach_quick_settings_hover_target(const reach_quick_settings *quick_settings)
+{
+    return quick_settings != nullptr ? quick_settings->hover_target : REACH_PRESSABLE_TARGET_NONE;
+}
+
 void reach_quick_settings_page_motions(
     const reach_quick_settings *quick_settings,
     reach_motion out_toggles[REACH_QUICK_SETTINGS_TOGGLE_COUNT],
@@ -1951,7 +1958,7 @@ static int32_t reach_quick_settings_capsule_needs_frame(const void *capsule)
              reach_system_status_system_pending(quick_settings->status)));
 }
 
-static int32_t reach_quick_settings_capsule_wants_pointer_move(const void *capsule)
+static int32_t reach_quick_settings_capsule_pointer_sequence_active(const void *capsule)
 {
     const reach_quick_settings *quick_settings = static_cast<const reach_quick_settings *>(capsule);
     return quick_settings != nullptr &&
@@ -1960,9 +1967,12 @@ static int32_t reach_quick_settings_capsule_wants_pointer_move(const void *capsu
             reach_pressable_tracking(&quick_settings->pressable));
 }
 
-static int32_t reach_quick_settings_capsule_pointer_sequence_active(const void *capsule)
+static int32_t reach_quick_settings_capsule_wants_pointer_move(const void *capsule)
 {
-    return reach_quick_settings_capsule_wants_pointer_move(capsule);
+    const reach_quick_settings *quick_settings = static_cast<const reach_quick_settings *>(capsule);
+    return quick_settings != nullptr &&
+           (quick_settings->state.open ||
+            reach_quick_settings_capsule_pointer_sequence_active(capsule));
 }
 
 static void reach_quick_settings_capsule_surface_geometry(const void *capsule,
@@ -2460,6 +2470,13 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
     }
 }
 
+static void reach_quick_settings_set_hover(reach_quick_settings *quick_settings, uint64_t target,
+                                           reach_capsule_pointer_result *out)
+{
+    out->redraw |= quick_settings->hover_target != target;
+    quick_settings->hover_target = target;
+}
+
 static void reach_quick_settings_capsule_handle_pointer(void *capsule,
                                                         const reach_pointer_event *event,
                                                         reach_capsule_pointer_result *out)
@@ -2523,6 +2540,20 @@ static void reach_quick_settings_capsule_handle_pointer(void *capsule,
         out->capture = -1;
         out->sync_pointer_subscriptions = 1;
         return;
+    }
+
+    if (event->kind == REACH_POINTER_EVENT_LEAVE)
+    {
+        reach_quick_settings_set_hover(quick_settings, REACH_PRESSABLE_TARGET_NONE, out);
+    }
+    else if (event->kind == REACH_POINTER_EVENT_MOVE &&
+             !reach_quick_settings_drag_active(quick_settings))
+    {
+        reach_quick_settings_set_hover(
+            quick_settings,
+            reach_quick_settings_pressable_target(
+                reach_quick_settings_capsule_hit_test(quick_settings, event->x, event->y)),
+            out);
     }
 
     if (event->kind == REACH_POINTER_EVENT_DOWN && event->button == REACH_POINTER_BUTTON_PRIMARY)
@@ -2634,6 +2665,7 @@ static void reach_quick_settings_capsule_handle_pointer(void *capsule,
         (void)reach_scroll_view_scroll_by(&quick_settings->state.scroll,
                                           event->wheel_delta > 0 ? -86.0f * scale : 86.0f * scale,
                                           reach_motion_now_seconds());
+        reach_quick_settings_set_hover(quick_settings, REACH_PRESSABLE_TARGET_NONE, out);
         out->handled = 1;
         out->redraw = 1;
         out->relayout = 1;
@@ -2656,7 +2688,7 @@ const reach_feature_capsule_ops *reach_quick_settings_capsule_ops(void)
         value.handle_pointer = reach_quick_settings_capsule_handle_pointer;
         value.pointer_sequence_active = reach_quick_settings_capsule_pointer_sequence_active;
         value.surface_geometry = reach_quick_settings_capsule_surface_geometry;
-        value.pointer_capture_active = reach_quick_settings_capsule_wants_pointer_move;
+        value.pointer_capture_active = reach_quick_settings_capsule_pointer_sequence_active;
         value.handle_event = reach_quick_settings_capsule_handle_event;
         value.presentation_visible = reach_quick_settings_capsule_presentation_visible;
         return value;

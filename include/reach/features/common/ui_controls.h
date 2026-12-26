@@ -129,6 +129,8 @@ extern "C"
                                           const reach_motion *progress);
     void reach_ui_color_feedback_apply(reach_render_group *group, reach_color from, reach_color to,
                                        const reach_motion *progress);
+    reach_color reach_ui_hover_neutral(const reach_theme *theme, reach_color fill);
+    reach_color reach_ui_hover_filled(reach_color fill, reach_color text);
     reach_rect_f32 reach_ui_horizontal_separator_bounds(float x, float y, float width);
     reach_rect_f32 reach_ui_vertical_separator_bounds(float x, float y, float height);
     reach_color reach_ui_separator_color(const reach_theme *theme);

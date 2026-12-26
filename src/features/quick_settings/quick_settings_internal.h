@@ -203,6 +203,7 @@ extern "C"
         reach_text_measure_port text_measure;
         uint64_t press_feedback_target;
         reach_motion press_feedback;
+        uint64_t hover_target;
     } reach_quick_settings_render_input;
 
     void reach_quick_settings_model_init(reach_quick_settings_model *model);

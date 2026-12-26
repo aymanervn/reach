@@ -30,6 +30,7 @@ struct reach_top_bar_tray_popup
     int32_t open;
     reach_rect_f32 pointer_bounds;
     int32_t pointer_bounds_valid;
+    uint64_t hovered_target;
     reach_popup_anchor anchor;
     reach_popup_placement placement;
 };
@@ -236,6 +237,7 @@ reach_result reach_top_bar_tray_popup_create(reach_top_bar_tray_popup **out_popu
                                   REACH_FEATURE_TRANSITION_FROM_ABOVE);
     reach_pressable_init(&(*out_popup)->pressable);
     reach_scroll_view_init(&(*out_popup)->scroll, nullptr);
+    (*out_popup)->hovered_target = REACH_PRESSABLE_TARGET_NONE;
     return REACH_OK;
 }
 
@@ -261,6 +263,7 @@ int32_t reach_top_bar_set_tray_popup_open(reach_top_bar *top_bar, int32_t open)
         return 0;
     }
     top_bar->tray_popup->open = next;
+    top_bar->tray_popup->hovered_target = REACH_PRESSABLE_TARGET_NONE;
     top_bar->state.tray_popup_open = next;
     (void)reach_feature_transition_set_open(&top_bar->tray_popup->popup_transition, next);
     if (!next)
@@ -437,6 +440,7 @@ static void reach_top_bar_tray_reset(void *capsule)
     top_bar->tray_popup->open = 0;
     reach_feature_transition_reset(&top_bar->tray_popup->popup_transition);
     top_bar->tray_popup->pointer_bounds_valid = 0;
+    top_bar->tray_popup->hovered_target = REACH_PRESSABLE_TARGET_NONE;
     (void)reach_scroll_view_set_position(&top_bar->tray_popup->scroll, 0.0f);
     reach_scroll_view_set_extents(&top_bar->tray_popup->scroll, 0.0f, 0.0f);
     (void)reach_scroll_view_sync(&top_bar->tray_popup->scroll, REACH_SCROLL_VIEW_SET,
@@ -486,11 +490,17 @@ static int32_t reach_top_bar_tray_needs_frame(const void *capsule)
            reach_feature_transition_needs_update(&top_bar->tray_popup->popup_transition);
 }
 
-static int32_t reach_top_bar_tray_wants_pointer_move(const void *capsule)
+static int32_t reach_top_bar_tray_pointer_sequence_active(const void *capsule)
 {
     const reach_top_bar *top_bar = static_cast<const reach_top_bar *>(capsule);
     return top_bar != nullptr && top_bar->tray_popup != nullptr &&
            reach_pressable_tracking(&top_bar->tray_popup->pressable);
+}
+
+static int32_t reach_top_bar_tray_wants_pointer_move(const void *capsule)
+{
+    return reach_top_bar_tray_is_open(capsule) ||
+           reach_top_bar_tray_pointer_sequence_active(capsule);
 }
 
 static void reach_top_bar_tray_surface_geometry(const void *capsule,
@@ -614,6 +624,11 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
                               : REACH_PRESSABLE_TARGET_NONE;
         reach_pressable_update(&popup->pressable, target, &result);
         reach_top_bar_tray_apply_pressable(&result, out);
+        if (popup->hovered_target != target)
+        {
+            popup->hovered_target = target;
+            out->redraw = 1;
+        }
         out->handled = was_tracking;
         return;
     }
@@ -639,6 +654,9 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
                     }
                     out->redraw = 1;
                 }
+                popup->hovered_target = reach_top_bar_tray_target(
+                    top_bar, reach_top_bar_tray_hit_test(top_bar, event->x, event->y));
+                out->redraw = 1;
             }
         }
         out->handled = 1;
@@ -667,7 +685,7 @@ const reach_feature_capsule_ops *reach_top_bar_tray_capsule_ops(void)
         value.needs_frame = reach_top_bar_tray_needs_frame;
         value.wants_pointer_move = reach_top_bar_tray_wants_pointer_move;
         value.handle_pointer = reach_top_bar_tray_handle_pointer;
-        value.pointer_sequence_active = reach_top_bar_tray_wants_pointer_move;
+        value.pointer_sequence_active = reach_top_bar_tray_pointer_sequence_active;
         value.surface_geometry = reach_top_bar_tray_surface_geometry;
         value.presentation_visible = reach_top_bar_tray_presentation_visible;
         return value;
@@ -721,6 +739,15 @@ reach_result reach_top_bar_append_tray_render_commands(reach_top_bar *top_bar,
                                     slot.y + (slot.height - icon_size) * 0.5f, icon_size,
                                     icon_size};
         reach_render_command command = {};
+        if (item != nullptr && popup_state->hovered_target == item->id)
+        {
+            command.type = REACH_RENDER_COMMAND_RECT;
+            command.rect = slot;
+            command.radius = icon_box_radius;
+            command.color = ctx->theme->accent.tint;
+            reach_render_command_buffer_push(out_commands, &command);
+            command = {};
+        }
         if (item != nullptr && item->icon_id != 0)
         {
             command.type = REACH_RENDER_COMMAND_ICON;

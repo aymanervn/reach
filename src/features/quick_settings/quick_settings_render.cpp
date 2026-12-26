@@ -52,6 +52,36 @@ static reach_result reach_quick_settings_declare_group(
     return result;
 }
 
+static int32_t reach_quick_settings_hovered(const reach_quick_settings_render_input *input,
+                                            reach_quick_settings_press_target_kind kind,
+                                            size_t index)
+{
+    return reach_quick_settings_pressable_target_kind(input->hover_target) == kind &&
+           reach_quick_settings_pressable_target_index(input->hover_target) == index;
+}
+
+static reach_color reach_quick_settings_accent_fill(const reach_theme *theme, int32_t hovered)
+{
+    return hovered ? reach_ui_hover_filled(theme->accent.fill, theme->text.primary)
+                   : theme->accent.fill;
+}
+
+static reach_color reach_quick_settings_neutral_fill(const reach_theme *theme, int32_t hovered)
+{
+    return hovered ? reach_ui_hover_neutral(theme, theme->fill.secondary) : theme->fill.secondary;
+}
+
+static reach_color reach_quick_settings_forget_fill(const reach_theme *theme, int32_t connected,
+                                                    int32_t hovered)
+{
+    if (!connected || !hovered)
+    {
+        return reach_quick_settings_neutral_fill(theme, hovered);
+    }
+    const float away_from_text = theme->text.primary.r > 0.5f ? 0.0f : 1.0f;
+    return {away_from_text, away_from_text, away_from_text, theme->fill.secondary.a};
+}
+
 static size_t reach_quick_settings_utf16_length(const uint16_t *text)
 {
     size_t length = 0;
@@ -336,8 +366,10 @@ static reach_result reach_quick_settings_push_toggle(
     reach_render_command_buffer *commands, const reach_quick_settings_toggle_layout *layout,
     const reach_quick_settings_model *model, size_t toggle, const reach_motion *state,
     const reach_theme *theme, const reach_quick_settings_metrics *metrics,
-    const reach_text_measure_port *text_measure, uint64_t group_id, uint64_t parent)
+    const reach_text_measure_port *text_measure, int32_t hovered, uint64_t group_id,
+    uint64_t parent)
 {
+    const reach_color neutral = reach_quick_settings_neutral_fill(theme, hovered);
     float radius = layout->bounds.height * 0.5f;
     reach_render_group background = {};
     background.id = group_id;
@@ -346,15 +378,15 @@ static reach_result reach_quick_settings_push_toggle(
     reach_motion_set(&background.opacity, 1.0f);
     if (toggle != REACH_QUICK_SETTINGS_TOGGLE_PROJECT)
     {
-        reach_ui_color_feedback_apply(&background, theme->fill.secondary, theme->accent.fill,
-                                      state);
+        reach_ui_color_feedback_apply(&background, neutral,
+                                      reach_quick_settings_accent_fill(theme, hovered), state);
     }
     reach_result result = reach_render_command_buffer_begin_group(commands, &background);
     if (result == REACH_OK)
     {
         reach_quick_settings_push_rounded_rect(commands, layout->bounds, radius,
                                                toggle == REACH_QUICK_SETTINGS_TOGGLE_PROJECT
-                                                   ? theme->fill.secondary
+                                                   ? neutral
                                                    : reach_color{1.0f, 1.0f, 1.0f, 1.0f});
     }
     reach_render_command_buffer_end_group(commands);
@@ -484,9 +516,11 @@ static reach_result reach_quick_settings_push_header(const reach_quick_settings_
     reach_result result = reach_render_command_buffer_begin_group(commands, &group);
     if (result == REACH_OK)
     {
-        reach_quick_settings_push_rounded_rect(commands, layout.settings_button,
-                                               layout.settings_button.height * 0.5f,
-                                               theme.fill.secondary);
+        reach_quick_settings_push_rounded_rect(
+            commands, layout.settings_button, layout.settings_button.height * 0.5f,
+            reach_quick_settings_neutral_fill(
+                &theme, reach_quick_settings_hovered(
+                            input, REACH_QUICK_SETTINGS_PRESS_TARGET_SETTINGS_BUTTON, 0)));
         float inset = (layout.settings_button.width - metrics->header_button_icon_size) * 0.5f;
         reach_render_command settings = {};
         settings.type = REACH_RENDER_COMMAND_VECTOR_ICON;
@@ -588,6 +622,12 @@ static reach_result reach_quick_settings_push_rail(const reach_quick_settings_re
     for (size_t index = 0; result == REACH_OK && index < REACH_QUICK_SETTINGS_PAGE_COUNT; ++index)
     {
         reach_rect_f32 item = layout.rail_items[index];
+        if ((size_t)input->model.page != index &&
+            reach_quick_settings_hovered(input, REACH_QUICK_SETTINGS_PRESS_TARGET_RAIL_ITEM, index))
+        {
+            reach_quick_settings_push_rounded_rect(commands, item, item.width * 0.5f,
+                                                   theme.accent.tint);
+        }
         float inset = (item.width - metrics.toggle_icon_size) * 0.5f;
         reach_render_command icon = {};
         icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
@@ -752,16 +792,26 @@ static void reach_quick_settings_push_section_label(reach_render_command_buffer 
                                    theme->text.secondary);
 }
 
+static void reach_quick_settings_push_row_background(reach_render_command_buffer *commands,
+                                                     reach_rect_f32 bounds, int32_t selected,
+                                                     int32_t hovered, const reach_theme *theme)
+{
+    if (selected || hovered)
+    {
+        reach_quick_settings_push_rounded_rect(
+            commands, bounds, bounds.height * 0.5f,
+            selected ? reach_quick_settings_accent_fill(theme, hovered) : theme->accent.tint);
+    }
+}
+
 static void reach_quick_settings_push_output_row(
     reach_render_command_buffer *commands, const reach_audio_output_device *device,
-    const reach_quick_settings_output_device_row_layout *layout, const reach_theme *theme,
-    const reach_quick_settings_metrics *metrics, const reach_text_measure_port *text_measure)
+    const reach_quick_settings_output_device_row_layout *layout, int32_t hovered,
+    const reach_theme *theme, const reach_quick_settings_metrics *metrics,
+    const reach_text_measure_port *text_measure)
 {
-    if (device->is_default)
-    {
-        reach_quick_settings_push_rounded_rect(commands, layout->bounds,
-                                               layout->bounds.height * 0.5f, theme->accent.fill);
-    }
+    reach_quick_settings_push_row_background(commands, layout->bounds, device->is_default, hovered,
+                                             theme);
     reach_quick_settings_push_pill_icon(commands, layout->icon, REACH_VECTOR_ICON_VOLUME_HIGH,
                                         device->icon_id, theme);
     uint16_t title[REACH_AUDIO_VOLUME_DEVICE_LABEL_CAPACITY] = {};
@@ -856,9 +906,14 @@ static reach_result reach_quick_settings_push_sound(const reach_quick_settings_r
             reach_quick_settings_output_device_row_layout_at(
                 layout.output_devices_panel, layout.output_devices_panel.y + row.y.to,
                 input->dpi_scale);
+        int32_t hovered =
+            row.lifecycle == REACH_KEYED_ROW_LIVE &&
+            reach_quick_settings_hovered(input, REACH_QUICK_SETTINGS_PRESS_TARGET_OUTPUT_DEVICE_ROW,
+                                         row.index);
         size_t first_command = commands->count;
         reach_quick_settings_push_output_row(commands, &input->output_device_row_items[slot].device,
-                                             &row_layout, &theme, metrics, &input->text_measure);
+                                             &row_layout, hovered, &theme, metrics,
+                                             &input->text_measure);
         REACH_ASSERT(commands->count - first_command <= REACH_QUICK_SETTINGS_OUTPUT_ROW_GROUPS);
         reach_motion offset = reach_motion_affine(&row.y, 1, -row.y.to);
         result = reach_render_retain_commands(commands, first_command,
@@ -943,14 +998,12 @@ static reach_result reach_quick_settings_push_sound(const reach_quick_settings_r
 static void reach_quick_settings_push_wifi_row(
     reach_render_command_buffer *commands, const reach_wifi_network *network,
     const reach_quick_settings_output_device_row_layout *row, reach_rect_f32 forget,
-    const reach_quick_settings_model *model, const reach_theme *theme,
-    const reach_quick_settings_metrics *metrics, const reach_text_measure_port *text_measure)
+    int32_t hovered, int32_t forget_hovered, const reach_quick_settings_model *model,
+    const reach_theme *theme, const reach_quick_settings_metrics *metrics,
+    const reach_text_measure_port *text_measure)
 {
-    if (network->connected)
-    {
-        reach_quick_settings_push_rounded_rect(commands, row->bounds, row->bounds.height * 0.5f,
-                                               theme->accent.fill);
-    }
+    reach_quick_settings_push_row_background(commands, row->bounds, network->connected, hovered,
+                                             theme);
     reach_quick_settings_push_pill_icon(commands, row->icon,
                                         reach_wifi_signal_icon(network->signal_strength), 0, theme);
     reach_quick_settings_push_fitted_text(commands, row->title, network->ssid,
@@ -979,8 +1032,9 @@ static void reach_quick_settings_push_wifi_row(
     }
     if (forget.width > 0.0f)
     {
-        reach_quick_settings_push_rounded_rect(commands, forget, forget.height * 0.5f,
-                                               theme->fill.secondary);
+        reach_quick_settings_push_rounded_rect(
+            commands, forget, forget.height * 0.5f,
+            reach_quick_settings_forget_fill(theme, network->connected, forget_hovered));
         static const uint16_t forget_label[] = {'F', 'o', 'r', 'g', 'e', 't', 0};
         reach_quick_settings_push_text(commands, forget, forget_label,
                                        metrics->pill_label_text_size, REACH_TEXT_WEIGHT_SEMIBOLD,
@@ -998,8 +1052,11 @@ static void reach_quick_settings_push_wifi_key(const reach_quick_settings_render
     reach_rect_f32 field = {}, connect = {};
     reach_quick_settings_wifi_key_rects(row, metrics, &field, &connect);
     int32_t ready = reach_wifi_key_length_valid(network->security, input->model.wifi_key.length);
+    int32_t hovered =
+        reach_quick_settings_hovered(input, REACH_QUICK_SETTINGS_PRESS_TARGET_WIFI_KEY_CONNECT, 0);
     reach_quick_settings_push_rounded_rect(commands, connect, connect.height * 0.5f,
-                                           ready ? theme.accent.fill : theme.fill.secondary);
+                                           ready ? reach_quick_settings_accent_fill(&theme, hovered)
+                                                 : theme.fill.secondary);
     static const uint16_t connect_label[] = {'C', 'o', 'n', 'n', 'e', 'c', 't', 0};
     reach_quick_settings_push_text(commands, connect, connect_label, metrics->pill_label_text_size,
                                    REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
@@ -1134,9 +1191,14 @@ static reach_result reach_quick_settings_push_wifi(const reach_quick_settings_re
         result = reach_render_command_buffer_begin_group(commands, &group);
         if (result == REACH_OK)
         {
-            reach_quick_settings_push_wifi_row(commands, &input->wifi_row_items[slot], &row_layout,
-                                               forget, &model, &theme, metrics,
-                                               &input->text_measure);
+            int32_t live = row.lifecycle == REACH_KEYED_ROW_LIVE;
+            reach_quick_settings_push_wifi_row(
+                commands, &input->wifi_row_items[slot], &row_layout, forget,
+                live && reach_quick_settings_hovered(
+                            input, REACH_QUICK_SETTINGS_PRESS_TARGET_WIFI_ROW, row.index),
+                live && reach_quick_settings_hovered(
+                            input, REACH_QUICK_SETTINGS_PRESS_TARGET_WIFI_FORGET, row.index),
+                &model, &theme, metrics, &input->text_measure);
             if (expanded)
                 reach_quick_settings_push_wifi_key(input, commands, &input->wifi_row_items[slot],
                                                    row_layout.bounds, metrics);
@@ -1151,15 +1213,12 @@ static reach_result reach_quick_settings_push_wifi(const reach_quick_settings_re
 
 static void reach_quick_settings_push_bluetooth_row(
     reach_render_command_buffer *commands, const reach_bluetooth_device *device,
-    const reach_quick_settings_output_device_row_layout *row,
+    const reach_quick_settings_output_device_row_layout *row, int32_t hovered,
     const reach_quick_settings_model *model, const reach_theme *theme,
     const reach_quick_settings_metrics *metrics, const reach_text_measure_port *text_measure)
 {
-    if (device->connected)
-    {
-        reach_quick_settings_push_rounded_rect(commands, row->bounds, row->bounds.height * 0.5f,
-                                               theme->accent.fill);
-    }
+    reach_quick_settings_push_row_background(commands, row->bounds, device->connected, hovered,
+                                             theme);
     reach_quick_settings_push_pill_icon(
         commands, row->icon, reach_bluetooth_session_device_icon(device->kind), 0, theme);
     reach_quick_settings_push_fitted_text(commands, row->title, device->name,
@@ -1224,9 +1283,12 @@ static void reach_quick_settings_push_bluetooth_action(
         if (buttons[index].width <= 0.0f)
             continue;
         int32_t primary = index == 0 && pin;
-        reach_quick_settings_push_rounded_rect(commands, buttons[index],
-                                               buttons[index].height * 0.5f,
-                                               primary ? theme.accent.fill : theme.fill.secondary);
+        int32_t hovered = reach_quick_settings_hovered(
+            input, REACH_QUICK_SETTINGS_PRESS_TARGET_BLUETOOTH_ACTION, index);
+        reach_quick_settings_push_rounded_rect(
+            commands, buttons[index], buttons[index].height * 0.5f,
+            primary ? reach_quick_settings_accent_fill(&theme, hovered)
+                    : reach_quick_settings_neutral_fill(&theme, hovered));
         reach_quick_settings_push_text(commands, buttons[index], labels[index],
                                        metrics->pill_label_text_size, REACH_TEXT_WEIGHT_SEMIBOLD,
                                        REACH_TEXT_ALIGNMENT_CENTER, theme.text.primary);
@@ -1322,8 +1384,12 @@ reach_quick_settings_push_bluetooth(const reach_quick_settings_render_input *inp
         result = reach_render_command_buffer_begin_group(commands, &group);
         if (result == REACH_OK)
         {
+            int32_t hovered =
+                row.lifecycle == REACH_KEYED_ROW_LIVE &&
+                reach_quick_settings_hovered(input, REACH_QUICK_SETTINGS_PRESS_TARGET_BLUETOOTH_ROW,
+                                             row.index);
             reach_quick_settings_push_bluetooth_row(commands, &input->bluetooth_row_items[slot],
-                                                    &row_layout, &model, &theme, metrics,
+                                                    &row_layout, hovered, &model, &theme, metrics,
                                                     &input->text_measure);
             if (expanded)
                 reach_quick_settings_push_bluetooth_action(input, commands, row_layout.bounds,
@@ -1474,9 +1540,11 @@ reach_quick_settings_push_overview(const reach_quick_settings_render_input *inpu
                                        reach_quick_settings_volume_icon_id(
                                            input->model.main_volume_level, input->model.main_muted),
                                        0, nullptr, &theme, metrics, &input->text_measure);
-        reach_quick_settings_push_rounded_rect(commands, layout.sound_page_button,
-                                               layout.sound_page_button.height * 0.5f,
-                                               theme.fill.secondary);
+        reach_quick_settings_push_rounded_rect(
+            commands, layout.sound_page_button, layout.sound_page_button.height * 0.5f,
+            reach_quick_settings_neutral_fill(
+                &theme, reach_quick_settings_hovered(
+                            input, REACH_QUICK_SETTINGS_PRESS_TARGET_SOUND_PAGE_BUTTON, 0)));
         float inset = (layout.sound_page_button.width - metrics->toggle_icon_size) * 0.5f;
         reach_render_command icon = {};
         icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
@@ -1497,7 +1565,9 @@ reach_quick_settings_push_overview(const reach_quick_settings_render_input *inpu
     {
         result = reach_quick_settings_push_toggle(
             commands, &layout.toggles[index], &input->model, index, &input->toggle_states[index],
-            &theme, metrics, &input->text_measure, 600 + index * 2, 51);
+            &theme, metrics, &input->text_measure,
+            reach_quick_settings_hovered(input, REACH_QUICK_SETTINGS_PRESS_TARGET_TOGGLE, index),
+            600 + index * 2, 51);
     }
     return result == REACH_OK ? reach_quick_settings_push_press_feedback(
                                     input, commands, REACH_QUICK_SETTINGS_FEEDBACK_OVERVIEW)
@@ -1627,6 +1697,7 @@ reach_result reach_quick_settings_append_render_commands(
                                            input.bluetooth_row_items, &input.bluetooth_switch);
     input.press_feedback_target = reach_quick_settings_press_feedback_target(quick_settings);
     input.press_feedback = reach_quick_settings_press_feedback_motion(quick_settings);
+    input.hover_target = reach_quick_settings_hover_target(quick_settings);
 
     reach_result result = reach_quick_settings_build_render_commands(&input, out_commands);
     if (result != REACH_OK)
