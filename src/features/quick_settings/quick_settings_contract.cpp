@@ -27,10 +27,16 @@ static void reach_quick_settings_notify(void *capsule,
     if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
         notification->config != nullptr)
     {
+        int32_t relayout = 0;
         if (reach_quick_settings_apply_config(quick_settings, notification->config->light_theme,
-                                              notification->config->night_light))
+                                              notification->config->night_light,
+                                              notification->config->night_light_kelvin, &relayout))
         {
             out->redraw = 1;
+            if (relayout)
+            {
+                out->relayout = 1;
+            }
         }
         return;
     }

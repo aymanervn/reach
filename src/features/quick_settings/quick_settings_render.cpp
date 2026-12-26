@@ -1491,6 +1491,15 @@ reach_quick_settings_push_overview(const reach_quick_settings_render_input *inpu
                 commands, &layout.overview_brightness, input->model.brightness.level, 0,
                 REACH_VECTOR_ICON_BRIGHTNESS, 0, nullptr, &theme, metrics, &input->text_measure);
         }
+        if (reach_quick_settings_warmth_visible(&input->model))
+        {
+            static const uint16_t warmth_label[] = {'W', 'a', 'r', 'm', 't', 'h', 0};
+            reach_quick_settings_push_pill(
+                commands, &layout.overview_warmth,
+                reach_quick_settings_warmth_level(input->model.night_light_kelvin), 0,
+                REACH_VECTOR_ICON_NIGHT_LIGHT, 0, warmth_label, &theme, metrics,
+                &input->text_measure);
+        }
     }
     reach_render_command_buffer_end_group(commands);
     for (size_t index = 0; result == REACH_OK && index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)

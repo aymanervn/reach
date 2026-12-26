@@ -262,13 +262,13 @@ void reach_host_set_light_theme(reach_host *host, int32_t light_theme)
     }
 }
 
-void reach_host_set_night_light(reach_host *host, int32_t enabled)
+void reach_host_set_night_light(reach_host *host, int32_t enabled, int32_t kelvin)
 {
     if (host == nullptr || host->config_service == nullptr)
     {
         return;
     }
-    if (reach_config_service_set_night_light(host->config_service, enabled) == REACH_OK)
+    if (reach_config_service_set_night_light(host->config_service, enabled, kelvin) == REACH_OK)
     {
         reach_host_request_update(host);
     }

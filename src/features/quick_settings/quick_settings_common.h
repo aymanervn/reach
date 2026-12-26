@@ -16,6 +16,7 @@ typedef enum reach_quick_settings_hit_type
     REACH_QUICK_SETTINGS_HIT_MAIN_SLIDER,
     REACH_QUICK_SETTINGS_HIT_SESSION_SLIDER,
     REACH_QUICK_SETTINGS_HIT_BRIGHTNESS_SLIDER,
+    REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER,
     REACH_QUICK_SETTINGS_HIT_OVERVIEW_VOLUME_SLIDER,
     REACH_QUICK_SETTINGS_HIT_RAIL_ITEM,
     REACH_QUICK_SETTINGS_HIT_SETTINGS_BUTTON,
@@ -67,6 +68,7 @@ extern "C"
     reach_quick_settings_state *
     reach_quick_settings_state_mut(reach_quick_settings *quick_settings);
     void reach_quick_settings_reset(reach_quick_settings *quick_settings);
+    float reach_quick_settings_warmth_level(int32_t kelvin);
     reach_rect_f32 reach_quick_settings_content_bounds_for(reach_rect_f32 surface_bounds,
                                                            float dpi_scale, int32_t direction);
     uint64_t reach_quick_settings_press_feedback_target(const reach_quick_settings *quick_settings);
@@ -124,6 +126,7 @@ typedef enum reach_quick_settings_action_type
     REACH_QUICK_SETTINGS_ACTION_SET_MAIN_VOLUME,
     REACH_QUICK_SETTINGS_ACTION_SET_SESSION_VOLUME,
     REACH_QUICK_SETTINGS_ACTION_SET_BRIGHTNESS,
+    REACH_QUICK_SETTINGS_ACTION_SET_WARMTH,
     REACH_QUICK_SETTINGS_ACTION_SELECT_PAGE,
     REACH_QUICK_SETTINGS_ACTION_TOGGLE_WIFI,
     REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH,
