@@ -1010,19 +1010,16 @@ static void render_time_field(const reach_settings_render_input *input,
                                             theme->surface.item,
                                             error ? theme->status.error : theme->border);
 
+    const int32_t normalized =
+        ((minute % REACH_CONFIG_MINUTES_PER_DAY) + REACH_CONFIG_MINUTES_PER_DAY) %
+        REACH_CONFIG_MINUTES_PER_DAY;
+    const int32_t hour = normalized / 60;
     uint16_t parts[REACH_SETTINGS_TIME_PART_COUNT][16] = {};
-    reach_format_time_utf16(parts[REACH_SETTINGS_TIME_HOUR], 16, minute);
-    size_t colon = 0;
-    while (parts[REACH_SETTINGS_TIME_HOUR][colon] != ':')
-    {
-        ++colon;
-    }
-    (void)reach_copy_utf16(parts[REACH_SETTINGS_TIME_MINUTE], 16,
-                           parts[REACH_SETTINGS_TIME_HOUR] + colon + 1);
-    (void)reach_copy_utf16(parts[REACH_SETTINGS_TIME_PERIOD], 16,
-                           parts[REACH_SETTINGS_TIME_MINUTE] + 3);
-    parts[REACH_SETTINGS_TIME_HOUR][colon] = 0;
-    parts[REACH_SETTINGS_TIME_MINUTE][2] = 0;
+    (void)reach_format_utf16(parts[REACH_SETTINGS_TIME_HOUR], 16, "%d",
+                             hour % 12 == 0 ? 12 : hour % 12);
+    (void)reach_format_utf16(parts[REACH_SETTINGS_TIME_MINUTE], 16, "%02d", normalized % 60);
+    (void)reach_copy_ascii_to_utf16(parts[REACH_SETTINGS_TIME_PERIOD], 16,
+                                    hour >= 12 ? "PM" : "AM");
     for (int32_t part = 0; part < REACH_SETTINGS_TIME_PART_COUNT; ++part)
     {
         const int32_t focused =

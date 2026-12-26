@@ -2312,12 +2312,6 @@ static int32_t reach_settings_handle_night_light_input(reach_settings_app *app,
             app, (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) ? -1 : 1);
         return 1;
     }
-    if (event->type == REACH_UI_EVENT_ESCAPE)
-    {
-        reach_settings_model_reset_night_light_times(&app->model);
-        app->dirty = 1;
-        return 1;
-    }
     const int32_t focused = app->model.night_light_focused_part;
     if (focused < 0)
     {
@@ -2325,6 +2319,9 @@ static int32_t reach_settings_handle_night_light_input(reach_settings_app *app,
     }
     switch (event->type)
     {
+    case REACH_UI_EVENT_ESCAPE:
+        reach_settings_model_reset_night_light_times(&app->model);
+        break;
     case REACH_UI_EVENT_TEXT_CHAR:
         reach_settings_model_type_night_light_part(&app->model, event->id);
         break;
@@ -2354,7 +2351,7 @@ static int32_t reach_settings_handle_night_light_input(reach_settings_app *app,
                 app->layout.night_light_times[focused / REACH_SETTINGS_TIME_PART_COUNT].field,
                 (float)event->x - app->bounds.x, (float)event->y - app->bounds.y))
         {
-            return 1;
+            return 0;
         }
         reach_settings_model_wheel_night_light_part(&app->model, event->wheel_delta);
         break;

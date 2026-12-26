@@ -277,6 +277,11 @@ void reach_host_set_night_light(reach_host *host, int32_t enabled, int32_t kelvi
 
 int32_t reach_host_follow_night_light_schedule(reach_host *host)
 {
+    if (host == nullptr || host->night_light_service == nullptr || host->clock == nullptr ||
+        host->config_service == nullptr)
+    {
+        return 0;
+    }
     int32_t enabled = 0;
     int32_t next_change = 0;
     return reach_night_light_service_follow_schedule(host->night_light_service,

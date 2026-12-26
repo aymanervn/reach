@@ -277,9 +277,10 @@ reach_result reach_format_utf16(uint16_t *dst, size_t dst_count, const char *utf
 
 void reach_format_time_utf16(uint16_t *dst, size_t dst_count, int32_t minute_of_day)
 {
-    const int32_t hour = minute_of_day / 60;
+    const int32_t normalized = ((minute_of_day % 1440) + 1440) % 1440;
+    const int32_t hour = normalized / 60;
     (void)reach_format_utf16(dst, dst_count, "%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12,
-                             minute_of_day % 60, hour >= 12 ? "PM" : "AM");
+                             normalized % 60, hour >= 12 ? "PM" : "AM");
 }
 
 void reach_copy_path_stem_utf16(uint16_t *dst, size_t dst_count, const uint16_t *path)
