@@ -130,7 +130,7 @@ static void reach_settings_wifi_render_add_row(const reach_settings_render_input
             model->wifi_focused_field == REACH_SETTINGS_WIFI_FIELD_ADD_KEY,
             (const uint16_t *)u"Password");
         reach_ui_button_style show_style =
-            reach_settings_button_style(input, input->theme->fill.secondary);
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY);
         show_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_SMALL);
         reach_ui_button_render(
             commands, layout->wifi_add_show_button,
@@ -157,7 +157,8 @@ static void reach_settings_wifi_render_add_row(const reach_settings_render_input
                              REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                              input->theme->text.secondary, 1);
 
-    reach_ui_button_style submit_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style submit_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT, reach_settings_accent_button_style(input));
     reach_ui_button_render(commands, layout->wifi_add_submit_button, (const uint16_t *)u"Add",
                            &submit_style, reach_settings_model_wifi_add_ready(model), 2,
                            allow_press_feedback ? reach_settings_model_button_press_motion(
@@ -250,6 +251,11 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
                              background);
     reach_settings_wifi_render_row_header(input, commands, row_index, accent);
 
+    if (model->wifi.selected < 0 || (size_t)model->wifi.selected != index)
+    {
+        return;
+    }
+
     if (layout->wifi_key_field.width > 0.0f && reach_settings_wifi_row_needs_key_form(model, index))
     {
         reach_settings_wifi_render_key_field(
@@ -257,7 +263,7 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
             model->wifi_focused_field == REACH_SETTINGS_WIFI_FIELD_KEY,
             (const uint16_t *)u"Password");
         reach_ui_button_style show_style =
-            reach_settings_button_style(input, input->theme->fill.secondary);
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_WIFI_SHOW_KEY);
         show_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_SMALL);
         reach_ui_button_render(
             commands, layout->wifi_show_button,
@@ -284,7 +290,8 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
 
     if (layout->wifi_connect_button.width > 0.0f)
     {
-        reach_ui_button_style connect_style = reach_settings_accent_button_style(input);
+        reach_ui_button_style connect_style = reach_settings_filled_hover_style(
+            input, REACH_SETTINGS_HIT_WIFI_CONNECT, reach_settings_accent_button_style(input));
         reach_ui_button_render(
             commands, layout->wifi_connect_button, (const uint16_t *)u"Connect", &connect_style,
             reach_wifi_session_connect_ready(&model->wifi) &&
@@ -294,7 +301,7 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
     if (layout->wifi_disconnect_button.width > 0.0f)
     {
         reach_ui_button_style disconnect_style =
-            reach_settings_button_style(input, input->theme->surface.card);
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_WIFI_DISCONNECT);
         reach_ui_button_render(
             commands, layout->wifi_disconnect_button, (const uint16_t *)u"Disconnect",
             &disconnect_style, !reach_wifi_session_busy(&model->wifi), 2,
@@ -302,7 +309,8 @@ static void reach_settings_wifi_render_row(const reach_settings_render_input *in
     }
     if (layout->wifi_forget_button.width > 0.0f)
     {
-        reach_ui_button_style forget_style = reach_settings_danger_button_style(input);
+        reach_ui_button_style forget_style = reach_settings_filled_hover_style(
+            input, REACH_SETTINGS_HIT_WIFI_FORGET, reach_settings_danger_button_style(input));
         reach_ui_button_render(
             commands, layout->wifi_forget_button, (const uint16_t *)u"Forget", &forget_style, 1, 2,
             reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_FORGET));
@@ -318,7 +326,8 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
 
     if (layout->wifi_back_button.width > 0.0f)
     {
-        reach_ui_button_style back_style = reach_settings_accent_button_style(input);
+        reach_ui_button_style back_style = reach_settings_filled_hover_style(
+            input, REACH_SETTINGS_HIT_WIFI_BACK, reach_settings_accent_button_style(input));
         reach_ui_button_render(
             commands, layout->wifi_back_button, (const uint16_t *)u"Return", &back_style, 1, 2,
             reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_BACK));
@@ -374,7 +383,8 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
             &model->wifi_radio_toggle);
 
         int32_t enabled = model->wifi.radio == REACH_WIFI_RADIO_ON;
-        reach_ui_button_style scan_style = reach_settings_accent_button_style(input);
+        reach_ui_button_style scan_style = reach_settings_filled_hover_style(
+            input, REACH_SETTINGS_HIT_WIFI_SCAN, reach_settings_accent_button_style(input));
         reach_ui_button_render(
             commands, layout->wifi_scan_button,
             model->wifi.status == REACH_WIFI_SESSION_STATUS_SCANNING
@@ -382,12 +392,14 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
                 : (const uint16_t *)u"Scan",
             &scan_style, enabled && !reach_wifi_session_busy(&model->wifi), 2,
             reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_SCAN));
-        reach_ui_button_style add_style = reach_settings_muted_button_style(input);
+        reach_ui_button_style add_style =
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_WIFI_ADD);
         reach_ui_button_render(
             commands, layout->wifi_add_button, (const uint16_t *)u"Add network", &add_style,
             enabled, 2,
             reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_ADD));
-        reach_ui_button_style known_style = reach_settings_muted_button_style(input);
+        reach_ui_button_style known_style =
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_WIFI_KNOWN);
         reach_ui_button_render(
             commands, layout->wifi_known_button, (const uint16_t *)u"Known networks", &known_style,
             1, 2, reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_WIFI_KNOWN));

@@ -1882,33 +1882,6 @@ static void reach_settings_submit_password_change(reach_settings_app *app)
     reach_settings_model_account_apply_status(&app->model, model_status);
 }
 
-static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
-{
-    return type == REACH_SETTINGS_HIT_UPDATE_REFRESH || type == REACH_SETTINGS_HIT_UPDATE_INSTALL ||
-           type == REACH_SETTINGS_HIT_UPDATE_RESTART || type == REACH_SETTINGS_HIT_REACH_UPDATE ||
-           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
-           type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
-           type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
-           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
-           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK ||
-           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT ||
-           type == REACH_SETTINGS_HIT_WIFI_SCAN || type == REACH_SETTINGS_HIT_WIFI_ADD ||
-           type == REACH_SETTINGS_HIT_WIFI_KNOWN || type == REACH_SETTINGS_HIT_WIFI_BACK ||
-           type == REACH_SETTINGS_HIT_WIFI_SHOW_KEY || type == REACH_SETTINGS_HIT_WIFI_CONNECT ||
-           type == REACH_SETTINGS_HIT_WIFI_DISCONNECT || type == REACH_SETTINGS_HIT_WIFI_FORGET ||
-           type == REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY ||
-           type == REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT ||
-           type == REACH_SETTINGS_HIT_BLUETOOTH_SCAN ||
-           type == REACH_SETTINGS_HIT_BLUETOOTH_ACTION ||
-           type == REACH_SETTINGS_HIT_BLUETOOTH_PIN_ACCEPT ||
-           type == REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT;
-}
-
-static int32_t reach_settings_hit_is_window_button(reach_settings_hit_type type)
-{
-    return type == REACH_SETTINGS_HIT_CLOSE || type == REACH_SETTINGS_HIT_MINIMIZE;
-}
-
 static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
 {
     uint32_t detail = 0;
@@ -2930,9 +2903,11 @@ static void reach_settings_handle_pointer_move(reach_settings_app *app, const re
     reach_pressable_update(&app->model.button_pressable, reach_settings_pressable_target(hover),
                            &result);
     reach_settings_apply_pressable_result(app, &result);
-    int32_t hovered = reach_settings_hit_is_window_button(hover.type) ? (int32_t)hover.type
-                                                                      : REACH_SETTINGS_HIT_NONE;
-    if (reach_settings_model_set_hovered_button(&app->model, hovered))
+    int32_t hovered = reach_settings_hovered_button_at(
+        &app->layout, &hover, (float)event->x - app->bounds.x, (float)event->y - app->bounds.y);
+    const size_t hovered_index =
+        hovered == REACH_SETTINGS_HIT_NAV_ITEM ? (size_t)hover.page : hover.installed_app_index;
+    if (reach_settings_model_set_hovered_button(&app->model, hovered, hovered_index))
     {
         app->dirty = 1;
     }
@@ -2994,7 +2969,12 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
     {
         return;
     }
-    else if (event->type == REACH_UI_EVENT_WINDOW_CLOSE_REQUESTED)
+    if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
+        reach_settings_model_set_hovered_button(&app->model, REACH_SETTINGS_HIT_NONE, 0))
+    {
+        app->dirty = 1;
+    }
+    if (event->type == REACH_UI_EVENT_WINDOW_CLOSE_REQUESTED)
     {
         reach_settings_app_request_close(app);
     }
@@ -3017,7 +2997,7 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
         reach_pressable_result result = {};
         reach_pressable_update(&app->model.button_pressable, REACH_PRESSABLE_TARGET_NONE, &result);
         reach_settings_apply_pressable_result(app, &result);
-        if (reach_settings_model_set_hovered_button(&app->model, REACH_SETTINGS_HIT_NONE))
+        if (reach_settings_model_set_hovered_button(&app->model, REACH_SETTINGS_HIT_NONE, 0))
         {
             app->dirty = 1;
         }
@@ -3033,7 +3013,7 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
             (void)reach_scroll_view_pointer_up(dragging);
         if (app->model.dragging_slider != REACH_SETTINGS_HIT_NONE)
             reach_settings_end_slider_drag(app);
-        if (reach_settings_model_set_hovered_button(&app->model, REACH_SETTINGS_HIT_NONE))
+        if (reach_settings_model_set_hovered_button(&app->model, REACH_SETTINGS_HIT_NONE, 0))
         {
             app->dirty = 1;
         }

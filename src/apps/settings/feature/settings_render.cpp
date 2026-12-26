@@ -36,6 +36,29 @@ static void append_number(uint16_t *destination, size_t capacity, size_t value)
     }
 }
 
+static void render_nav_hover(const reach_settings_render_input *input,
+                             reach_render_command_buffer *commands,
+                             const reach_settings_nav_item *items, size_t nav_count)
+{
+    if (input->model->hovered_button != REACH_SETTINGS_HIT_NAV_ITEM)
+    {
+        return;
+    }
+    for (size_t index = 0; index < input->layout->nav_item_count && index < nav_count; ++index)
+    {
+        if (input->model->hovered_button_index != (size_t)items[index].page ||
+            items[index].page == input->model->selected_page)
+        {
+            continue;
+        }
+        reach_color color = input->theme->accent.tint;
+        color.a *= input->theme->mode == REACH_THEME_MODE_LIGHT ? 0.45f : 0.3f;
+        reach_settings_push_rect(commands, input->layout->nav_items[index].bounds,
+                                 reach_settings_scale(input, REACH_RADIUS_SMALL), color);
+        return;
+    }
+}
+
 static void render_nav_selection_indicator(const reach_settings_render_input *input,
                                            reach_render_command_buffer *commands,
                                            const reach_settings_nav_item *items, size_t nav_count)
@@ -230,7 +253,8 @@ static void render_account_page(const reach_settings_render_input *input,
         reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f, &state);
     }
 
-    reach_ui_button_style change_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style change_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_ACCOUNT_PASSWORD, reach_settings_accent_button_style(input));
     reach_ui_button_render(
         commands, layout->account_password_button, (const uint16_t *)L"Change", &change_style, 1, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_ACCOUNT_PASSWORD));
@@ -377,7 +401,8 @@ static void render_power_page(const reach_settings_render_input *input,
         }
     }
 
-    reach_ui_button_style apply_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style apply_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_POWER_APPLY, reach_settings_accent_button_style(input));
     reach_ui_button_render(
         commands, layout->power_apply_button, (const uint16_t *)L"Apply", &apply_style,
         reach_settings_model_power_dirty(model), 2,
@@ -611,7 +636,8 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
 
-    reach_ui_button_style back_style = reach_settings_muted_button_style(input);
+    reach_ui_button_style back_style = reach_settings_hover_button_style(
+        input, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK);
     back_style.radius = layout->top_bar_now_playing_picker_back.height * 0.5f;
     reach_ui_button_render(commands, layout->top_bar_now_playing_picker_back,
                            (const uint16_t *)u"Back", &back_style, 1, 2,
@@ -751,6 +777,15 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
             model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT, app_index);
         reach_ui_button_style button_style = selected ? reach_settings_accent_button_style(input)
                                                       : reach_settings_muted_button_style(input);
+        if (model->hovered_button_index == app_index)
+        {
+            button_style =
+                selected
+                    ? reach_settings_filled_hover_style(
+                          input, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT, button_style)
+                    : reach_settings_hover_button_style(
+                          input, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT);
+        }
         button_style.radius = layout->top_bar_now_playing_picker_buttons[row_index].height * 0.5f;
         reach_ui_button_render(commands, layout->top_bar_now_playing_picker_buttons[row_index],
                                selected ? (const uint16_t *)u"Selected"
@@ -943,7 +978,8 @@ static void render_theme_page(const reach_settings_render_input *input,
         reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
                                     field_rect.width - text_inset * 2.0f, field_rect.height};
         reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f, &state);
-        reach_ui_button_style picker_style = reach_settings_muted_button_style(input);
+        reach_ui_button_style picker_style = reach_settings_hover_button_style(
+            input, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN);
         picker_style.radius = layout->top_bar_now_playing_picker_button.height * 0.5f;
         reach_ui_button_render(commands, layout->top_bar_now_playing_picker_button,
                                (const uint16_t *)u"Packaged apps", &picker_style, 1, 2,
@@ -1257,7 +1293,10 @@ static void render_installed_apps_page(const reach_settings_render_input *input,
 
         const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
             model, REACH_SETTINGS_HIT_APPLICATION_UNINSTALL, index);
-        reach_ui_button_style uninstall_style = reach_settings_muted_button_style(input);
+        reach_ui_button_style uninstall_style =
+            model->hovered_button_index == index
+                ? reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_APPLICATION_UNINSTALL)
+                : reach_settings_muted_button_style(input);
         uninstall_style.has_pressed_colors = 1;
         uninstall_style.pressed_background = input->theme->danger;
         uninstall_style.pressed_text = input->theme->on_color;
@@ -1365,8 +1404,9 @@ static void render_reach_section(const reach_settings_render_input *input,
     int32_t enabled = !busy && model->reach_update_state != REACH_SETTINGS_REACH_UPDATE_UP_TO_DATE;
     reach_ui_button_style reach_style =
         model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE
-            ? reach_settings_accent_button_style(input)
-            : reach_settings_button_style(input, input->theme->surface.card);
+            ? reach_settings_filled_hover_style(input, REACH_SETTINGS_HIT_REACH_UPDATE,
+                                                reach_settings_accent_button_style(input))
+            : reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_REACH_UPDATE);
     reach_style.disabled_background = input->theme->surface.card;
     reach_ui_button_render(
         commands, layout->reach_update_button,
@@ -1408,7 +1448,8 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
         model->diagnostics_summary, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
         REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, input->theme->text.secondary, 1);
 
-    reach_ui_button_style style = reach_settings_button_style(input, input->theme->surface.card);
+    reach_ui_button_style style =
+        reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN);
     reach_ui_button_render(
         commands, layout->diagnostics_button, (const uint16_t *)u"Open folder", &style, 1, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN));
@@ -1437,16 +1478,19 @@ static void render_update_page(const reach_settings_render_input *input,
     if (model->update_page_state == REACH_SETTINGS_UPDATE_SCANNING)
         scan_button_text = model->update_scan_completed ? (const uint16_t *)u"Refreshing\u2026"
                                                         : (const uint16_t *)u"Searching\u2026";
-    reach_ui_button_style refresh_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style refresh_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_UPDATE_REFRESH, reach_settings_accent_button_style(input));
     reach_ui_button_render(
         commands, layout->update_refresh_button, scan_button_text, &refresh_style, !busy, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_UPDATE_REFRESH));
-    reach_ui_button_style install_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style install_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_UPDATE_INSTALL, reach_settings_accent_button_style(input));
     reach_ui_button_render(
         commands, layout->update_install_button, (const uint16_t *)u"Install selected",
         &install_style, install_enabled, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_UPDATE_INSTALL));
-    reach_ui_button_style restart_style = reach_settings_danger_button_style(input);
+    reach_ui_button_style restart_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_UPDATE_RESTART, reach_settings_danger_button_style(input));
     reach_ui_button_render(
         commands, layout->update_restart_button, (const uint16_t *)u"Restart now", &restart_style,
         restart_enabled, 2,
@@ -1581,9 +1625,9 @@ static void render_widgets_page(const reach_settings_render_input *input,
     const auto *layout = input->layout;
     const reach_ui_toggle_style style = {theme->text.tertiary, theme->accent.fill, theme->on_color};
     const bool reset_hover = input->model->hovered_button == REACH_SETTINGS_HIT_WIDGET_RESET;
-    reach_settings_push_rect(commands, layout->widget_reset,
-                             reach_settings_scale(input, REACH_RADIUS_SMALL),
-                             reset_hover ? theme->accent.tint : theme->surface.well);
+    reach_settings_push_rect(
+        commands, layout->widget_reset, reach_settings_scale(input, REACH_RADIUS_SMALL),
+        reset_hover ? reach_ui_hover_neutral(theme, theme->fill.secondary) : theme->fill.secondary);
     reach_settings_push_text(commands, layout->widget_reset, (const uint16_t *)u"Reset positions",
                              reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
                              REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER,
@@ -1704,6 +1748,7 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
 
     size_t nav_count = 0;
     const reach_settings_nav_item *items = reach_settings_nav_items(&nav_count);
+    render_nav_hover(input, commands, items, nav_count);
     render_nav_selection_indicator(input, commands, items, nav_count);
     for (size_t index = 0; index < input->layout->nav_item_count && index < nav_count; ++index)
     {

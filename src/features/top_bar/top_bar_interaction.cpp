@@ -403,6 +403,31 @@ static size_t reach_top_bar_pressable_feedback_index(reach_top_bar *top_bar, uin
     }
 }
 
+size_t reach_top_bar_hovered_button(reach_top_bar *top_bar)
+{
+    return reach_top_bar_pressable_feedback_index(top_bar, top_bar->hovered_target);
+}
+
+reach_now_playing_action reach_top_bar_hovered_media_action(const reach_top_bar *top_bar)
+{
+    const uint32_t detail = reach_top_bar_pressable_detail(top_bar->hovered_target);
+    return reach_top_bar_pressable_region(top_bar->hovered_target) ==
+                       REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING &&
+                   detail != 0xFFFF
+               ? static_cast<reach_now_playing_action>(detail)
+               : REACH_NOW_PLAYING_ACTION_NONE;
+}
+
+static void reach_top_bar_set_hovered_target(reach_top_bar *top_bar, uint64_t target,
+                                             reach_top_bar_event_result *out)
+{
+    if (top_bar->hovered_target != target)
+    {
+        top_bar->hovered_target = target;
+        out->redraw = 1;
+    }
+}
+
 static void reach_top_bar_apply_pressable_result(const reach_pressable_result *pressable,
                                                  reach_top_bar_event_result *out)
 {
@@ -712,6 +737,14 @@ void reach_top_bar_pointer_move(reach_top_bar *top_bar, int32_t local_x, int32_t
         }
     }
 
+    reach_top_bar_set_hovered_target(
+        top_bar,
+        reach_draggable_moved(&top_bar->tray_drag.gesture)
+            ? REACH_PRESSABLE_TARGET_NONE
+            : reach_top_bar_pressable_target_at(top_bar, local_x, local_y,
+                                                REACH_POINTER_BUTTON_PRIMARY),
+        out);
+
     int32_t over_now_playing =
         state->layout.now_playing.width > 0.0f && (float)local_x >= state->layout.now_playing.x &&
         (float)local_x <= state->layout.now_playing.x + state->layout.now_playing.width &&
@@ -795,6 +828,7 @@ void reach_top_bar_pointer_leave(reach_top_bar *top_bar, reach_top_bar_event_res
     reach_pressable_result pressable = {};
     reach_pressable_update(&state->pressable, REACH_PRESSABLE_TARGET_NONE, &pressable);
     reach_top_bar_apply_pressable_result(&pressable, out);
+    reach_top_bar_set_hovered_target(top_bar, REACH_PRESSABLE_TARGET_NONE, out);
     if (reach_top_bar_now_playing_set_hovered(reach_top_bar_now_playing_subfeature(top_bar), 0))
     {
         out->redraw = 1;

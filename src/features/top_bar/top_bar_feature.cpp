@@ -226,6 +226,7 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
         reach_motion_set(&motion, 1.0f);
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
+    top_bar->hovered_target = REACH_PRESSABLE_TARGET_NONE;
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
@@ -2207,6 +2208,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
     }
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
+    top_bar->hovered_target = REACH_PRESSABLE_TARGET_NONE;
     top_bar->state.bluetooth_absence_deadline = 0.0;
     top_bar->gpu = {};
 }
@@ -2232,6 +2234,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     }
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
+    top_bar->hovered_target = REACH_PRESSABLE_TARGET_NONE;
 }
 
 static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,

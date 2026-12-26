@@ -762,6 +762,8 @@ reach_result reach_clipboard_build_render_commands(const reach_clipboard_render_
         command.type = REACH_RENDER_COMMAND_RECT;
         command.rect = clear_button;
         command.color = clear_enabled ? theme->fill.secondary : theme->fill.tertiary;
+        if (clear_enabled && model->clear_hovered)
+            command.color = reach_ui_hover_neutral(theme, command.color);
         command.radius = metrics.clear_button_radius;
         result = reach_render_command_buffer_push(commands, &command);
 

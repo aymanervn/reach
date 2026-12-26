@@ -314,6 +314,7 @@ extern "C"
         reach_motion dock_recycle_bin_toggle;
         int32_t dragging_slider;
         int32_t hovered_button;
+        size_t hovered_button_index;
         reach_motion button_press_feedback;
         reach_pressable button_pressable;
         reach_wifi_session wifi;
@@ -832,7 +833,12 @@ extern "C"
                                                                  int32_t hit_type);
     const reach_motion *reach_settings_model_installed_app_button_press_motion(
         const reach_settings_model *model, int32_t hit_type, size_t installed_app_index);
-    int32_t reach_settings_model_set_hovered_button(reach_settings_model *model, int32_t hit_type);
+    int32_t reach_settings_hit_is_button(int32_t hit_type);
+    int32_t reach_settings_hovered_button_at(const reach_settings_layout *layout,
+                                             const reach_settings_hit_result *hit, float x,
+                                             float y);
+    int32_t reach_settings_model_set_hovered_button(reach_settings_model *model, int32_t hit_type,
+                                                    size_t index);
 
     int32_t
     reach_windows_update_matches_security_maintenance(const reach_windows_update_item *update);

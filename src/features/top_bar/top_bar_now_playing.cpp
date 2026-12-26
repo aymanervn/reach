@@ -520,8 +520,23 @@ reach_top_bar_now_playing_build_render_commands(const reach_top_bar_now_playing_
             REACH_VECTOR_ICON_NEXT};
         const int32_t enabled[3] = {input->model->previous_enabled,
                                     input->model->play_pause_enabled, input->model->next_enabled};
+        const reach_now_playing_action actions[3] = {REACH_NOW_PLAYING_ACTION_PREVIOUS,
+                                                     REACH_NOW_PLAYING_ACTION_PLAY_PAUSE,
+                                                     REACH_NOW_PLAYING_ACTION_NEXT};
         for (size_t index = 0; index < 3; ++index)
         {
+            if (enabled[index] && input->hovered_action == actions[index])
+            {
+                const reach_rect_f32 box =
+                    reach_top_bar_now_playing_hit_box(buttons[index], input->layout->bounds);
+                const float extent = fminf(box.width, box.height);
+                reach_top_bar_now_playing_push_rect(
+                    out_commands,
+                    reach_top_bar_now_playing_rect(box.x + (box.width - extent) * 0.5f,
+                                                   box.y + (box.height - extent) * 0.5f, extent,
+                                                   extent),
+                    theme->accent.tint, extent * 0.5f);
+            }
             reach_render_command icon = {};
             icon.type = REACH_RENDER_COMMAND_VECTOR_ICON;
             icon.rect = buttons[index];
@@ -812,6 +827,7 @@ reach_result reach_top_bar_now_playing_append_render_commands(
     input.animate_text = ctx->animate_text;
     input.surface_chip_background = ctx->surface_chip_background;
     input.hovered = now_playing->hovered;
+    input.hovered_action = ctx->hovered_action;
     input.app_icon_id = ctx->app_icon_id;
     input.marquee = now_playing->marquee;
     input.hover_pill_opacity = now_playing->hover_pill_opacity;

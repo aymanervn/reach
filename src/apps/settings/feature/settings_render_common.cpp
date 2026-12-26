@@ -142,6 +142,28 @@ reach_ui_button_style reach_settings_muted_button_style(const reach_settings_ren
     return style;
 }
 
+reach_ui_button_style reach_settings_filled_hover_style(const reach_settings_render_input *input,
+                                                        reach_settings_hit_type type,
+                                                        reach_ui_button_style style)
+{
+    if (input->model->hovered_button == type)
+    {
+        style.background = reach_ui_hover_filled(style.background, style.text);
+    }
+    return style;
+}
+
+reach_ui_button_style reach_settings_hover_button_style(const reach_settings_render_input *input,
+                                                        reach_settings_hit_type type)
+{
+    reach_ui_button_style style = reach_settings_muted_button_style(input);
+    if (input->model->hovered_button == type)
+    {
+        style.background = reach_ui_hover_neutral(input->theme, style.background);
+    }
+    return style;
+}
+
 reach_ui_selection_item_style reach_settings_pill_style(const reach_settings_render_input *input)
 {
     reach_ui_selection_item_style style = {};

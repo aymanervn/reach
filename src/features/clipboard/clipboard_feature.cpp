@@ -522,6 +522,16 @@ void reach_clipboard_feature_track_pointer(reach_clipboard_feature *clipboard, i
     clipboard->pointer_y = y;
 }
 
+int32_t reach_clipboard_feature_set_clear_hovered(reach_clipboard_feature *clipboard,
+                                                  int32_t hovered)
+{
+    reach_clipboard_model *model = &clipboard->state.model;
+    if (model->clear_hovered == hovered)
+        return 0;
+    model->clear_hovered = hovered;
+    return 1;
+}
+
 static int32_t reach_clipboard_feature_refresh_hover(reach_clipboard_feature *clipboard)
 {
     reach_clipboard_state *state = &clipboard->state;
@@ -533,13 +543,15 @@ static int32_t reach_clipboard_feature_refresh_hover(reach_clipboard_feature *cl
         reach_clipboard_feature_input_layout(clipboard, reach_motion_now_seconds());
     reach_clipboard_hit_result hit = reach_clipboard_hit_test(
         &state->model, &layout, clipboard->pointer_x, clipboard->pointer_y);
+    int32_t changed =
+        reach_clipboard_feature_set_clear_hovered(clipboard, hit.type == REACH_CLIPBOARD_HIT_CLEAR);
     size_t next =
         (hit.type == REACH_CLIPBOARD_HIT_ITEM || hit.type == REACH_CLIPBOARD_HIT_ITEM_CLOSE ||
          hit.type == REACH_CLIPBOARD_HIT_ITEM_SAVE)
             ? hit.index
             : REACH_CLIPBOARD_MAX_ITEMS;
     if (next == state->model.hovered_index)
-        return 0;
+        return changed;
     size_t previous = state->model.hovered_index;
     state->model.hovered_index = next;
     reach_clipboard_feature_move_hover(clipboard, previous, next);
@@ -1112,6 +1124,7 @@ int32_t reach_clipboard_set_open(reach_clipboard_feature *clipboard, int32_t ope
     }
     state->model.open = next;
     state->model.hovered_index = REACH_CLIPBOARD_MAX_ITEMS;
+    state->model.clear_hovered = 0;
     reach_pressable_reset(&state->pressable, nullptr);
     state->press_identity = 0;
     (void)reach_scroll_view_pointer_up(&state->model.scroll);
@@ -1181,9 +1194,10 @@ int32_t reach_clipboard_pointer_leave(reach_clipboard_feature *clipboard)
     }
     reach_clipboard_feature_track_pointer(clipboard, 0, 0, 0);
     reach_clipboard_state *state = reach_clipboard_feature_state_mut(clipboard);
+    int32_t changed = reach_clipboard_feature_set_clear_hovered(clipboard, 0);
     if (state->model.hovered_index >= REACH_CLIPBOARD_MAX_ITEMS)
     {
-        return 0;
+        return changed;
     }
     size_t previous = state->model.hovered_index;
     state->model.hovered_index = REACH_CLIPBOARD_MAX_ITEMS;

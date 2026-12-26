@@ -102,6 +102,26 @@ static reach_render_group reach_ui_color_group(uint64_t id, reach_rect_f32 bound
     return group;
 }
 
+reach_color reach_ui_hover_neutral(const reach_theme *theme, reach_color fill)
+{
+    const reach_color tint = theme->accent.tint;
+    const float alpha = tint.a + fill.a * (1.0f - tint.a);
+    if (alpha <= 0.0f)
+    {
+        return fill;
+    }
+    reach_color layered = reach_theme_color_mix(fill, tint, tint.a / alpha);
+    layered.a = alpha;
+    return layered;
+}
+
+reach_color reach_ui_hover_filled(reach_color fill, reach_color text)
+{
+    const float away_from_text = text.r > 0.5f ? 0.0f : 1.0f;
+    return reach_theme_color_mix(fill, {away_from_text, away_from_text, away_from_text, fill.a},
+                                 0.2f);
+}
+
 reach_rect_f32 reach_ui_horizontal_separator_bounds(float x, float y, float width)
 {
     return {x, y, fmaxf(0.0f, width), 1.0f};

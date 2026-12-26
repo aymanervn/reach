@@ -280,13 +280,38 @@ reach_settings_model_installed_app_button_press_motion(const reach_settings_mode
                : nullptr;
 }
 
-int32_t reach_settings_model_set_hovered_button(reach_settings_model *model, int32_t hit_type)
+int32_t reach_settings_hit_is_button(int32_t type)
 {
-    if (model == nullptr || model->hovered_button == hit_type)
+    return type == REACH_SETTINGS_HIT_UPDATE_REFRESH || type == REACH_SETTINGS_HIT_UPDATE_INSTALL ||
+           type == REACH_SETTINGS_HIT_UPDATE_RESTART || type == REACH_SETTINGS_HIT_REACH_UPDATE ||
+           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
+           type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
+           type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_BACK ||
+           type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT ||
+           type == REACH_SETTINGS_HIT_WIFI_SCAN || type == REACH_SETTINGS_HIT_WIFI_ADD ||
+           type == REACH_SETTINGS_HIT_WIFI_KNOWN || type == REACH_SETTINGS_HIT_WIFI_BACK ||
+           type == REACH_SETTINGS_HIT_WIFI_SHOW_KEY || type == REACH_SETTINGS_HIT_WIFI_CONNECT ||
+           type == REACH_SETTINGS_HIT_WIFI_DISCONNECT || type == REACH_SETTINGS_HIT_WIFI_FORGET ||
+           type == REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY ||
+           type == REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT ||
+           type == REACH_SETTINGS_HIT_BLUETOOTH_SCAN ||
+           type == REACH_SETTINGS_HIT_BLUETOOTH_ACTION ||
+           type == REACH_SETTINGS_HIT_BLUETOOTH_PIN_ACCEPT ||
+           type == REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT;
+}
+
+int32_t reach_settings_model_set_hovered_button(reach_settings_model *model, int32_t hit_type,
+                                                size_t index)
+{
+    if (model == nullptr ||
+        (model->hovered_button == hit_type && model->hovered_button_index == index))
     {
         return 0;
     }
     model->hovered_button = hit_type;
+    model->hovered_button_index = index;
     return 1;
 }
 
@@ -1890,6 +1915,26 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         }
     }
     return result;
+}
+
+int32_t reach_settings_hovered_button_at(const reach_settings_layout *layout,
+                                         const reach_settings_hit_result *hit, float x, float y)
+{
+    if (layout == nullptr || hit == nullptr)
+    {
+        return REACH_SETTINGS_HIT_NONE;
+    }
+    if (hit->type == REACH_SETTINGS_HIT_CLOSE || hit->type == REACH_SETTINGS_HIT_MINIMIZE ||
+        hit->type == REACH_SETTINGS_HIT_WIDGET_RESET || hit->type == REACH_SETTINGS_HIT_NAV_ITEM)
+    {
+        return hit->type;
+    }
+    if (hit->type == REACH_SETTINGS_HIT_WIFI_ADD &&
+        !reach_settings_rect_contains(layout->wifi_add_button, x, y))
+    {
+        return REACH_SETTINGS_HIT_NONE;
+    }
+    return reach_settings_hit_is_button(hit->type) ? hit->type : REACH_SETTINGS_HIT_NONE;
 }
 
 static reach_scroll_view *reach_settings_model_scrolls(reach_settings_model *model, size_t index)

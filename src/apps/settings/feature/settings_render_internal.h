@@ -31,6 +31,11 @@ reach_ui_button_style reach_settings_button_style(const reach_settings_render_in
 reach_ui_button_style reach_settings_accent_button_style(const reach_settings_render_input *input);
 reach_ui_button_style reach_settings_danger_button_style(const reach_settings_render_input *input);
 reach_ui_button_style reach_settings_muted_button_style(const reach_settings_render_input *input);
+reach_ui_button_style reach_settings_filled_hover_style(const reach_settings_render_input *input,
+                                                        reach_settings_hit_type type,
+                                                        reach_ui_button_style style);
+reach_ui_button_style reach_settings_hover_button_style(const reach_settings_render_input *input,
+                                                        reach_settings_hit_type type);
 reach_ui_selection_item_style reach_settings_pill_style(const reach_settings_render_input *input);
 
 void reach_settings_render_wifi_page(const reach_settings_render_input *input,

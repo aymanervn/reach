@@ -96,6 +96,11 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
                              background);
     reach_settings_bluetooth_render_row_header(input, commands, row_index);
 
+    if (model->bluetooth.selected < 0 || (size_t)model->bluetooth.selected != index)
+    {
+        return;
+    }
+
     if (layout->bluetooth_pin_accept_button.width > 0.0f)
     {
         reach_settings_push_text(
@@ -107,13 +112,15 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, input->theme->text.primary,
             1);
 
-        reach_ui_button_style accept_style = reach_settings_accent_button_style(input);
+        reach_ui_button_style accept_style =
+            reach_settings_filled_hover_style(input, REACH_SETTINGS_HIT_BLUETOOTH_PIN_ACCEPT,
+                                              reach_settings_accent_button_style(input));
         reach_ui_button_render(commands, layout->bluetooth_pin_accept_button,
                                (const uint16_t *)u"Yes", &accept_style, 1, 2,
                                reach_settings_model_button_press_motion(
                                    model, REACH_SETTINGS_HIT_BLUETOOTH_PIN_ACCEPT));
         reach_ui_button_style reject_style =
-            reach_settings_button_style(input, input->theme->surface.card);
+            reach_settings_hover_button_style(input, REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT);
         reach_ui_button_render(commands, layout->bluetooth_pin_reject_button,
                                (const uint16_t *)u"No", &reject_style, 1, 2,
                                reach_settings_model_button_press_motion(
@@ -123,9 +130,10 @@ static void reach_settings_bluetooth_render_row(const reach_settings_render_inpu
 
     if (layout->bluetooth_action_button.width > 0.0f)
     {
-        reach_ui_button_style action_style = device->paired
-                                                 ? reach_settings_danger_button_style(input)
-                                                 : reach_settings_accent_button_style(input);
+        reach_ui_button_style action_style = reach_settings_filled_hover_style(
+            input, REACH_SETTINGS_HIT_BLUETOOTH_ACTION,
+            device->paired ? reach_settings_danger_button_style(input)
+                           : reach_settings_accent_button_style(input));
         reach_ui_button_render(
             commands, layout->bluetooth_action_button,
             device->paired ? (const uint16_t *)u"Remove" : (const uint16_t *)u"Pair", &action_style,
@@ -181,7 +189,8 @@ void reach_settings_render_bluetooth_page(const reach_settings_render_input *inp
         reach_settings_control_group_id(REACH_SETTINGS_HIT_BLUETOOTH_RADIO_TOGGLE, 0),
         &model->bluetooth_radio_toggle);
 
-    reach_ui_button_style scan_style = reach_settings_accent_button_style(input);
+    reach_ui_button_style scan_style = reach_settings_filled_hover_style(
+        input, REACH_SETTINGS_HIT_BLUETOOTH_SCAN, reach_settings_accent_button_style(input));
     reach_ui_button_render(
         commands, layout->bluetooth_scan_button,
         model->bluetooth.scanning ? (const uint16_t *)u"Stop scanning" : (const uint16_t *)u"Scan",

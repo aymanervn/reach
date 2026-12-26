@@ -72,6 +72,7 @@ extern "C"
     uint64_t reach_quick_settings_press_feedback_target(const reach_quick_settings *quick_settings);
     reach_motion
     reach_quick_settings_press_feedback_motion(const reach_quick_settings *quick_settings);
+    uint64_t reach_quick_settings_hover_target(const reach_quick_settings *quick_settings);
     void reach_quick_settings_page_motions(
         const reach_quick_settings *quick_settings,
         reach_motion out_toggles[REACH_QUICK_SETTINGS_TOGGLE_COUNT],

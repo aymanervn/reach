@@ -56,6 +56,7 @@ typedef struct reach_top_bar_now_playing_render_input
     int32_t animate_text;
     int32_t surface_chip_background;
     int32_t hovered;
+    reach_now_playing_action hovered_action;
     uint64_t app_icon_id;
     reach_motion marquee;
     reach_motion hover_pill_opacity;
@@ -73,6 +74,7 @@ typedef struct reach_top_bar_now_playing_render_context
     float dpi_scale;
     int32_t animate_text;
     int32_t surface_chip_background;
+    reach_now_playing_action hovered_action;
     uint64_t app_icon_id;
     int32_t has_width_motion;
     reach_rect_motion width_bounds;

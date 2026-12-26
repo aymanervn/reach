@@ -44,6 +44,7 @@ struct reach_widgets
     float dpi_scale;
     int32_t drag_index;
     int32_t hovered_index;
+    uint64_t hovered_control;
     int32_t resizing;
     int32_t calendar_month_offset;
     reach_draggable drag_gesture;
@@ -87,6 +88,7 @@ static void reach_widgets_reset(void *capsule)
     (void)reach_widgets_set_enabled(widgets, 0);
     widgets->drag_index = -1;
     widgets->hovered_index = -1;
+    widgets->hovered_control = REACH_PRESSABLE_TARGET_NONE;
     widgets->drag_preview_deadline = 0;
     widgets->analog_hand_epoch_seconds = 0.0;
     widgets->analog_hand_clock_seconds = 0.0;
@@ -544,11 +546,10 @@ static reach_widget_media_layout reach_widgets_media_layout(reach_rect_f32 card,
     return layout;
 }
 
-static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float x, float y)
+static uint64_t reach_widgets_control_at(const reach_widgets *widgets, int32_t index, float x,
+                                         float y)
 {
-    const int32_t index = widgets->drag_index;
-    if (index < 0 || widgets->resizing ||
-        (index == REACH_WIDGET_NOW_PLAYING && !widgets->media_snapshot.has_session) ||
+    if (index < 0 || (index == REACH_WIDGET_NOW_PLAYING && !widgets->media_snapshot.has_session) ||
         (index == REACH_WIDGET_CALENDAR && !widgets->clock_snapshot.valid))
     {
         return REACH_PRESSABLE_TARGET_NONE;
@@ -582,6 +583,12 @@ static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float
         }
     }
     return REACH_PRESSABLE_TARGET_NONE;
+}
+
+static uint64_t reach_widgets_control_target(const reach_widgets *widgets, float x, float y)
+{
+    return widgets->resizing ? REACH_PRESSABLE_TARGET_NONE
+                             : reach_widgets_control_at(widgets, widgets->drag_index, x, y);
 }
 
 static reach_widget_size reach_widgets_closest_size(size_t index, float width, float height)
@@ -644,6 +651,7 @@ static bool reach_widgets_update_drag(reach_widgets *widgets, float x, float y, 
     const bool started = gesture.started != 0;
     if (started)
     {
+        widgets->hovered_control = REACH_PRESSABLE_TARGET_NONE;
         reach_pressable_result ignored = {};
         reach_pressable_disarm(&widgets->control_pressable, nullptr, &ignored);
     }
@@ -696,7 +704,8 @@ static int32_t reach_widgets_desktop_wants_pointer_move(const void *capsule)
     const auto *widgets = static_cast<const reach_widgets *>(capsule);
     for (size_t index = 0; widgets != nullptr && index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {
-        if ((widgets->enabled_mask & (1u << index)) != 0 && reach_widgets_resizable(widgets, index))
+        if ((widgets->enabled_mask & (1u << index)) != 0 &&
+            (reach_widgets_resizable(widgets, index) || reach_widgets_controls[index].count > 0))
         {
             return 1;
         }
@@ -719,10 +728,11 @@ static int32_t reach_widgets_index_at(const reach_widgets *widgets, float x, flo
     return -1;
 }
 
-static bool reach_widgets_set_hovered(reach_widgets *widgets, int32_t index)
+static bool reach_widgets_set_hovered(reach_widgets *widgets, int32_t index, uint64_t control)
 {
-    const bool changed = widgets->hovered_index != index;
+    const bool changed = widgets->hovered_index != index || widgets->hovered_control != control;
     widgets->hovered_index = index;
+    widgets->hovered_control = control;
     return changed;
 }
 
@@ -800,12 +810,14 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
     {
         if (event->kind == REACH_POINTER_EVENT_MOVE)
         {
+            const int32_t hovered =
+                reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds());
             out->redraw = reach_widgets_set_hovered(
-                widgets, reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds()));
+                widgets, hovered, reach_widgets_control_at(widgets, hovered, x, y));
         }
         else if (event->kind == REACH_POINTER_EVENT_LEAVE)
         {
-            out->redraw = reach_widgets_set_hovered(widgets, -1);
+            out->redraw = reach_widgets_set_hovered(widgets, -1, REACH_PRESSABLE_TARGET_NONE);
         }
         return;
     }
@@ -942,10 +954,12 @@ static void reach_widgets_desktop_pointer(void *capsule, const reach_pointer_eve
         }
         widgets->drag_index = -1;
         widgets->drag_preview_deadline = 0;
-        reach_widgets_set_hovered(
-            widgets, event->kind == REACH_POINTER_EVENT_UP
-                         ? reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds(), true)
-                         : -1);
+        const int32_t hovered =
+            event->kind == REACH_POINTER_EVENT_UP
+                ? reach_widgets_index_at(widgets, x, y, reach_motion_now_seconds(), true)
+                : -1;
+        reach_widgets_set_hovered(widgets, hovered,
+                                  reach_widgets_control_at(widgets, hovered, x, y));
         out->relayout = widgets->layout_dirty;
         out->handled = 1;
         out->capture = -1;
@@ -987,6 +1001,7 @@ reach_result reach_widgets_create(reach_widgets **out_widgets)
     }
     (*out_widgets)->drag_index = -1;
     (*out_widgets)->hovered_index = -1;
+    (*out_widgets)->hovered_control = REACH_PRESSABLE_TARGET_NONE;
     reach_pressable_init(&(*out_widgets)->control_pressable);
     reach_draggable_init(&(*out_widgets)->drag_gesture);
     return REACH_OK;
@@ -1742,11 +1757,20 @@ static void reach_widgets_resize_grip(reach_render_command_buffer *commands,
                        scale, theme->text.tertiary);
 }
 
+static bool reach_widgets_control_hovered(const reach_widgets *widgets, size_t index,
+                                          int32_t button)
+{
+    return widgets->hovered_control ==
+           static_cast<uint64_t>(reach_widgets_controls[index].first + button);
+}
+
 static void reach_widgets_footer_button(reach_render_command_buffer *commands,
                                         const reach_theme *theme, reach_rect_f32 bounds,
-                                        const char16_t *label, float scale)
+                                        const char16_t *label, float scale, bool hovered)
 {
-    reach_widgets_rect(commands, bounds, widget_control_radius_dp * scale, theme->accent.tint);
+    reach_widgets_rect(commands, bounds, widget_control_radius_dp * scale,
+                       hovered ? reach_ui_hover_neutral(theme, theme->accent.tint)
+                               : theme->accent.tint);
     reach_widgets_title(commands, theme, bounds, reinterpret_cast<const uint16_t *>(label), scale,
                         REACH_TEXT_ALIGNMENT_CENTER);
 }
@@ -1807,7 +1831,9 @@ static void reach_widgets_pomodoro_render(const reach_widgets *widgets, const re
     for (int32_t button = 0; button < controls.count; ++button)
     {
         const auto bounds = reach_widgets_control_bounds(chrome, controls, button, scale);
-        reach_widgets_footer_button(commands, theme, bounds, labels[button], scale);
+        reach_widgets_footer_button(
+            commands, theme, bounds, labels[button], scale,
+            reach_widgets_control_hovered(widgets, REACH_WIDGET_POMODORO, button));
     }
 }
 
@@ -1881,10 +1907,20 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
     {
         const auto &button = layout.buttons[control];
         const bool play = control == 1;
+        const bool hovered = enabled[control] && reach_widgets_control_hovered(
+                                                     widgets, REACH_WIDGET_NOW_PLAYING, control);
+        reach_color fill = {};
         if (play && !small)
         {
-            reach_widgets_rect(commands, button, button.height * 0.5f,
-                               enabled[control] ? theme->accent.tint : theme->fill.tertiary);
+            fill = enabled[control] ? theme->accent.tint : theme->fill.tertiary;
+        }
+        if (hovered)
+        {
+            fill = reach_ui_hover_neutral(theme, fill);
+        }
+        if (fill.a > 0.0f)
+        {
+            reach_widgets_rect(commands, button, button.height * 0.5f, fill);
         }
         const float extent = (play ? 18.0f : 16.0f) * scale;
         reach_render_command icon = {};
@@ -1965,7 +2001,8 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
             const auto bounds = reach_widgets_control_bounds(chrome, controls, button, scale);
             const char16_t *label =
                 button == 1 ? u"Reset" : (widgets->stopwatch_running ? u"Pause" : u"Start");
-            reach_widgets_footer_button(commands, actual, bounds, label, scale);
+            reach_widgets_footer_button(commands, actual, bounds, label, scale,
+                                        reach_widgets_control_hovered(widgets, index, button));
         }
         return;
     }
@@ -2014,14 +2051,20 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
                 compact ? REACH_TEXT_WEIGHT_SEMIBOLD : REACH_TEXT_WEIGHT_NORMAL,
                 actual->text.secondary, REACH_TEXT_ALIGNMENT_LEADING);
         }
-        reach_widgets_text(
-            commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
-            reinterpret_cast<const uint16_t *>(u"‹"), REACH_TEXT_SIZE_LARGE * scale,
-            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
-        reach_widgets_text(
-            commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
-            reinterpret_cast<const uint16_t *>(u"›"), REACH_TEXT_SIZE_LARGE * scale,
-            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
+        const char16_t *const arrows[] = {u"‹", u"›"};
+        for (int32_t button = 0; button < 2; ++button)
+        {
+            const auto bounds =
+                reach_widgets_control_bounds(chrome, reach_widgets_controls[index], button, scale);
+            if (reach_widgets_control_hovered(widgets, index, button))
+            {
+                reach_widgets_rect(commands, bounds, widget_control_radius_dp * scale,
+                                   actual->accent.tint);
+            }
+            reach_widgets_text(commands, bounds, reinterpret_cast<const uint16_t *>(arrows[button]),
+                               REACH_TEXT_SIZE_LARGE * scale, REACH_TEXT_WEIGHT_SEMIBOLD,
+                               actual->text.secondary, REACH_TEXT_ALIGNMENT_CENTER);
+        }
         const char16_t *weekdays[7] = {u"S", u"M", u"T", u"W", u"T", u"F", u"S"};
         float cell_width = body.width / 7.0f;
         float cell_height = (body.height - grid_top) / 6.0f;
