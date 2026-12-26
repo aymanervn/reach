@@ -22,6 +22,7 @@
 #include "../src/features/stage/stage_internal.h"
 #include "../src/features/switcher/switcher_internal.h"
 #include "../src/features/system_hud/system_hud_internal.h"
+#include "../src/features/top_bar/top_bar_common.h"
 #include "../src/features/top_bar/top_bar_internal.h"
 #include "../src/features/widgets/widgets_internal.h"
 #include "reach/features/window_snap.h"
@@ -3892,6 +3893,49 @@ static void fill_wide_text(uint16_t *text, size_t capacity)
     text[capacity - 1] = 0;
 }
 
+static void test_top_bar_quick_settings_width_motion_renders(void)
+{
+    reach_host *host = &presentation_render_host;
+    init_host_registry(host);
+    const auto id = reach_host_find_surface<reach_top_bar>(host);
+    expect_true(reach_host_create_registered_features(host) == REACH_OK,
+                "the Top Bar is available for the Quick Settings width motion");
+    reach_host_init_layout(host);
+    host->layout_dpi_scale = 1.0f;
+    reach_top_bar *top_bar = reach_host_feature_capsule<reach_top_bar>(host, id);
+    const auto contexts = make_presentation_contexts(1.0f, {0.0f, 0.0f, 1920.0f, 1080.0f});
+    for (auto style : {REACH_CONFIG_TOP_BAR_STYLE_SPLIT, REACH_CONFIG_TOP_BAR_STYLE_UNIFIED,
+                       REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT})
+    {
+        char label[96] = {};
+        snprintf(label, sizeof(label), "Top Bar style %d renders a Quick Settings width motion",
+                 (int)style);
+        const auto render = [&](size_t network_length)
+        {
+            reach_top_bar_state *state = &top_bar->state;
+            state->style = style;
+            state->battery_valid = 1;
+            state->battery_percent = 50;
+            for (size_t index = 0; index < network_length; ++index)
+                state->network_name[index] = 'W';
+            state->network_name[network_length] = 0;
+            render_flat_surface(host, id, contexts.base, label);
+            expect_true(state->layout.battery_shell.width > 0.0f, label);
+        };
+        render(0);
+        tick_presented_surface(host, id, 0.6);
+        render(6);
+        expect_true(top_bar->gpu.qs_active, label);
+        tick_presented_surface(host, id, 0.05);
+        render(6);
+        expect_true(top_bar->gpu.qs_active, label);
+        tick_presented_surface(host, id, 0.6);
+        render(6);
+        tick_presented_surface(host, id, 0.6);
+    }
+    reach_host_destroy_registered_features(host);
+}
+
 static void test_notification_popups_render_worst_case(void)
 {
     reach_host *host = &presentation_render_host;
@@ -4100,6 +4144,7 @@ int main(void)
     test_clipboard_card_motion_renders_worst_case();
     test_open_with_renders_worst_case();
     test_desktop_widgets_render_worst_case();
+    test_top_bar_quick_settings_width_motion_renders();
     test_notification_popups_render_worst_case();
     test_notification_list_render_worst_case();
     test_stage_compositor_tiles_render_worst_case();
