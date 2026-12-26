@@ -62,7 +62,7 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
     {
         return result;
     }
-    if (model->night_light &&
+    if (reach_quick_settings_warmth_visible(model) &&
         reach_quick_settings_hit_pill(&layout->overview_warmth, x, y,
                                       REACH_QUICK_SETTINGS_HIT_WARMTH_SLIDER, 0, 0, &result))
     {

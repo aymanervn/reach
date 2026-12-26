@@ -82,6 +82,11 @@ static int32_t reach_quick_settings_warmth_kelvin(float level)
                      0.5f);
 }
 
+int32_t reach_quick_settings_warmth_visible(const reach_quick_settings_model *model)
+{
+    return model != nullptr && model->night_light && model->night_light_available;
+}
+
 void reach_quick_settings_model_init(reach_quick_settings_model *model)
 {
     if (model == nullptr)
@@ -294,7 +299,7 @@ static float reach_quick_settings_overview_height(const reach_quick_settings_mod
     float brightness = model != nullptr && model->brightness.available
                            ? metrics->overview_row_gap + metrics->overview_pill_height
                            : 0.0f;
-    float warmth = model != nullptr && model->night_light
+    float warmth = reach_quick_settings_warmth_visible(model)
                        ? metrics->toggle_gap + metrics->overview_pill_height
                        : 0.0f;
     return metrics->content_padding * 2.0f + metrics->overview_pill_height + brightness + warmth +
@@ -584,7 +589,7 @@ static void reach_quick_settings_place_overview(reach_quick_settings_layout *lay
     float toggle_width = reach_quick_settings_clamp_min0((grid.width - metrics->toggle_gap) * 0.5f);
     const size_t warmth_line = REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT / 2;
     float warmth_span = 0.0f;
-    if (model != nullptr && model->night_light)
+    if (reach_quick_settings_warmth_visible(model))
     {
         float warmth_y =
             grid.y + (float)(warmth_line + 1) * (metrics->toggle_height + metrics->toggle_gap);
@@ -1712,6 +1717,7 @@ static void reach_quick_settings_save_warmth(reach_quick_settings *quick_setting
 {
     const reach_quick_settings_state &state = quick_settings->state;
     if (reach_quick_settings_warmth_dragging(quick_settings) &&
+        reach_quick_settings_warmth_visible(&state.model) &&
         quick_settings->routes.set_night_light != nullptr)
     {
         quick_settings->routes.set_night_light(quick_settings->routes.user, state.model.night_light,
@@ -2380,9 +2386,12 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
     case REACH_QUICK_SETTINGS_ACTION_SET_WARMTH:
     {
         const int32_t kelvin = reach_quick_settings_warmth_kelvin(action->volume_level);
-        quick_settings->state.model.night_light_kelvin = kelvin;
-        reach_night_light_service_set_temperature(quick_settings->night_light, kelvin);
-        out->redraw = 1;
+        if (quick_settings->state.model.night_light_kelvin != kelvin)
+        {
+            quick_settings->state.model.night_light_kelvin = kelvin;
+            reach_night_light_service_set_temperature(quick_settings->night_light, kelvin);
+            out->redraw = 1;
+        }
         break;
     }
 
@@ -2471,9 +2480,12 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
             reach_quick_settings_sync_tile_states(quick_settings, 1);
             quick_settings->routes.set_night_light(quick_settings->routes.user, enabled,
                                                    quick_settings->state.model.night_light_kelvin);
-            quick_settings->relayout_animate_pending = 1;
+            if (quick_settings->state.model.night_light_available)
+            {
+                quick_settings->relayout_animate_pending = 1;
+                out->relayout = 1;
+            }
             out->redraw = 1;
-            out->relayout = 1;
         }
         break;
 
@@ -2672,6 +2684,15 @@ static void reach_quick_settings_capsule_handle_pointer(void *capsule,
     }
     if (event->kind == REACH_POINTER_EVENT_MOVE && reach_quick_settings_drag_active(quick_settings))
     {
+        if (reach_quick_settings_warmth_dragging(quick_settings) &&
+            !reach_quick_settings_warmth_visible(&quick_settings->state.model))
+        {
+            reach_quick_settings_end_drag(quick_settings);
+            out->handled = 1;
+            out->capture = -1;
+            out->sync_pointer_subscriptions = 1;
+            return;
+        }
         reach_quick_settings_action action =
             reach_quick_settings_drag_move(quick_settings, event->x, event->y);
         if (action.type == REACH_QUICK_SETTINGS_ACTION_NONE)
@@ -2806,8 +2827,13 @@ void reach_quick_settings_set_routes(reach_quick_settings *quick_settings,
 }
 
 int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, int32_t light_theme,
-                                          int32_t night_light, int32_t night_light_kelvin)
+                                          int32_t night_light, int32_t night_light_kelvin,
+                                          int32_t *out_relayout)
 {
+    if (out_relayout != nullptr)
+    {
+        *out_relayout = 0;
+    }
     if (quick_settings == nullptr)
     {
         return 0;
@@ -2816,15 +2842,22 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings, 
     reach_quick_settings_model *model = &quick_settings->state.model;
     int32_t next_light_theme = light_theme ? 1 : 0;
     int32_t next_night_light = night_light ? 1 : 0;
-    int32_t next_kelvin = reach_quick_settings_warmth_dragging(quick_settings)
-                              ? model->night_light_kelvin
-                              : night_light_kelvin;
+    int32_t warmth_visible_before = reach_quick_settings_warmth_visible(model);
+    int32_t warmth_visible_after = next_night_light && model->night_light_available;
+    int32_t keep_warmth_drag =
+        warmth_visible_after && reach_quick_settings_warmth_dragging(quick_settings);
+    int32_t next_kelvin = keep_warmth_drag ? model->night_light_kelvin : night_light_kelvin;
     if (model->light_theme != next_light_theme || model->night_light != next_night_light ||
         model->night_light_kelvin != next_kelvin)
     {
-        if (model->night_light != next_night_light && quick_settings->state.open)
+        int32_t relayout = warmth_visible_before != warmth_visible_after;
+        if (relayout && quick_settings->state.open)
         {
             quick_settings->relayout_animate_pending = 1;
+        }
+        if (out_relayout != nullptr)
+        {
+            *out_relayout = relayout && quick_settings->state.open;
         }
         model->light_theme = next_light_theme;
         model->night_light = next_night_light;
@@ -3024,11 +3057,18 @@ void reach_quick_settings_process_changes(reach_quick_settings *quick_settings,
         out->request_update = 1;
     }
 
+    int32_t warmth_visible_before = reach_quick_settings_warmth_visible(&state->model);
     if (reach_night_light_service_take(quick_settings->night_light,
                                        &state->model.night_light_available))
     {
+        int32_t warmth_visible_after = reach_quick_settings_warmth_visible(&state->model);
         reach_quick_settings_sync_tile_states(quick_settings,
                                               reach_quick_settings_tiles_animate(quick_settings));
+        if (warmth_visible_before != warmth_visible_after && state->open)
+        {
+            quick_settings->relayout_animate_pending = 1;
+            out->relayout = 1;
+        }
         out->redraw = 1;
         out->request_update = 1;
     }

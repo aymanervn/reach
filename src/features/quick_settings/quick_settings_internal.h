@@ -310,9 +310,10 @@ extern "C"
                                                   const reach_brightness_state *brightness,
                                                   int32_t bluetooth_valid, uint32_t change_flags,
                                                   reach_quick_settings_system_apply_result *out);
+    int32_t reach_quick_settings_warmth_visible(const reach_quick_settings_model *model);
     int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
                                               int32_t light_theme, int32_t night_light,
-                                              int32_t night_light_kelvin);
+                                              int32_t night_light_kelvin, int32_t *out_relayout);
     int32_t reach_quick_settings_select_page(reach_quick_settings *quick_settings,
                                              reach_quick_settings_page page);
     void reach_quick_settings_refresh_audio(reach_quick_settings *quick_settings);

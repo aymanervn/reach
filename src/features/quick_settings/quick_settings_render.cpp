@@ -1491,7 +1491,7 @@ reach_quick_settings_push_overview(const reach_quick_settings_render_input *inpu
                 commands, &layout.overview_brightness, input->model.brightness.level, 0,
                 REACH_VECTOR_ICON_BRIGHTNESS, 0, nullptr, &theme, metrics, &input->text_measure);
         }
-        if (input->model.night_light)
+        if (reach_quick_settings_warmth_visible(&input->model))
         {
             static const uint16_t warmth_label[] = {'W', 'a', 'r', 'm', 't', 'h', 0};
             reach_quick_settings_push_pill(
