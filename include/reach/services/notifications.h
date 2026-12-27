@@ -34,7 +34,8 @@ extern "C"
     {
         REACH_NOTIFICATION_LIST_UNREAD = 0,
         REACH_NOTIFICATION_LIST_READY = 1,
-        REACH_NOTIFICATION_LIST_UNAVAILABLE = 2
+        REACH_NOTIFICATION_LIST_UNAVAILABLE = 2,
+        REACH_NOTIFICATION_LIST_TURNED_OFF = 3
     } reach_notification_list_status;
 
     typedef struct reach_notification_list

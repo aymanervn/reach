@@ -1,6 +1,7 @@
 #include "reach/features/common/notification_text.h"
 
 #include <chrono>
+#include <math.h>
 #include <stdio.h>
 
 static const int64_t REACH_NOTIFICATION_MINUTE_MS = 60 * 1000;
@@ -8,6 +9,7 @@ static const int64_t REACH_NOTIFICATION_HOUR_MS = 60 * REACH_NOTIFICATION_MINUTE
 static const int64_t REACH_NOTIFICATION_DAY_MS = 24 * REACH_NOTIFICATION_HOUR_MS;
 static const size_t REACH_NOTIFICATION_AGE_TEXT_CAPACITY = 32;
 static const float REACH_NOTIFICATION_BELL_SCALE = 0.875f;
+static const float REACH_NOTIFICATION_BODY_GLYPH_ADVANCE = 0.55f;
 
 static int32_t reach_notification_is_space(uint16_t value)
 {
@@ -160,30 +162,135 @@ void reach_notification_touch_icon(reach_icon_service *icons, const uint16_t *au
     }
 }
 
-static uintptr_t reach_notification_matching_window(const reach_window_tracking *windows,
-                                                    const reach_application_identity *identity)
+static int32_t reach_notification_splits_pair(const uint16_t *text, size_t at)
 {
-    const uintptr_t *history = reach_window_tracking_focus_history(windows);
-    const size_t history_count = reach_window_tracking_focus_history_count(windows);
-    for (size_t rank = 0; rank <= history_count; ++rank)
+    return at > 0 && text[at - 1] >= 0xD800 && text[at - 1] <= 0xDBFF && text[at] >= 0xDC00 &&
+           text[at] <= 0xDFFF;
+}
+
+static size_t reach_notification_fitting_length(const reach_text_measure_port *measure,
+                                                uint16_t *text, size_t length, float text_size,
+                                                float width)
+{
+    size_t low = 0;
+    size_t high =
+        length < REACH_NOTIFICATION_LINE_CAPACITY ? length : REACH_NOTIFICATION_LINE_CAPACITY - 1;
+    while (low < high)
     {
-        const reach_window_snapshot *window = reach_window_tracking_window_by_id(
-            windows, rank == 0 ? reach_window_tracking_foreground(windows) : history[rank - 1]);
-        if (window != nullptr && reach_application_identity_matches(identity, &window->identity))
+        size_t middle = (low + high + 1) / 2;
+        uint16_t next = text[middle];
+        text[middle] = 0;
+        float measured =
+            reach_text_width_or_estimate(measure, text, text_size, REACH_TEXT_WEIGHT_NORMAL,
+                                         REACH_NOTIFICATION_BODY_GLYPH_ADVANCE);
+        text[middle] = next;
+        if (measured <= width)
         {
-            return window->id;
+            low = middle;
+        }
+        else
+        {
+            high = middle - 1;
         }
     }
-    const reach_window_snapshot *snapshots = reach_window_tracking_windows(windows);
-    const size_t count = reach_window_tracking_window_count(windows);
-    for (size_t index = 0; index < count; ++index)
+    if (reach_notification_splits_pair(text, low))
     {
-        if (reach_application_identity_matches(identity, &snapshots[index].identity))
+        --low;
+    }
+    if (low == 0 && length > 0)
+    {
+        low = reach_notification_splits_pair(text, 1) ? 2 : 1;
+    }
+    return low;
+}
+
+static void reach_notification_copy_line(uint16_t *out, const uint16_t *text, size_t length)
+{
+    if (length >= REACH_NOTIFICATION_LINE_CAPACITY)
+    {
+        length = REACH_NOTIFICATION_LINE_CAPACITY - 1;
+        if (reach_notification_splits_pair(text, length))
         {
-            return snapshots[index].id;
+            --length;
         }
     }
-    return 0;
+    for (size_t index = 0; index < length; ++index)
+    {
+        out[index] = text[index];
+    }
+    out[length] = 0;
+}
+
+uint32_t reach_notification_wrap_body(const reach_notification_record *record,
+                                      const reach_text_measure_port *measure, float text_size,
+                                      float width, reach_notification_body *out)
+{
+    *out = {};
+    uint16_t text[(REACH_NOTIFICATION_LINE_COUNT - 1) * REACH_NOTIFICATION_LINE_CAPACITY] = {};
+    size_t length = 0;
+    for (uint32_t line = 1; line < record->line_count; ++line)
+    {
+        if (length > 0)
+        {
+            text[length++] = ' ';
+        }
+        for (const uint16_t *cursor = record->lines[line]; *cursor != 0; ++cursor)
+        {
+            text[length++] = *cursor;
+        }
+    }
+    if (length == 0)
+    {
+        return 0;
+    }
+
+    size_t end = reach_notification_fitting_length(measure, text, length, text_size, width);
+    size_t next = end;
+    for (size_t at = end + 1; end < length && at > 0; --at)
+    {
+        if (text[at - 1] == ' ')
+        {
+            end = at - 1;
+            next = at;
+            break;
+        }
+    }
+    reach_notification_copy_line(out->lines[0], text, end);
+    out->line_count = 1;
+    if (next < length)
+    {
+        reach_notification_copy_line(out->lines[1], text + next, length - next);
+        out->line_count = 2;
+    }
+    return out->line_count;
+}
+
+reach_result reach_notification_push_close_glyph(reach_render_command_buffer *commands,
+                                                 reach_rect_f32 bounds, float glyph_size,
+                                                 const reach_theme *theme)
+{
+    reach_render_command glyph = {};
+    glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
+    glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
+    glyph.rect = {bounds.x + (bounds.width - glyph_size) * 0.5f,
+                  bounds.y + (bounds.height - glyph_size) * 0.5f, glyph_size, glyph_size};
+    glyph.color = theme->text.secondary;
+    return reach_render_command_buffer_push(commands, &glyph);
+}
+
+reach_result reach_notification_push_close(reach_render_command_buffer *commands,
+                                           reach_rect_f32 bounds, float radius, float glyph_size,
+                                           const reach_theme *theme)
+{
+    reach_render_command shape = {};
+    shape.type = REACH_RENDER_COMMAND_RECT;
+    shape.rect = bounds;
+    shape.radius = fminf(bounds.height * 0.5f, radius);
+    shape.color = theme->fill.tertiary;
+    const reach_result result = reach_render_command_buffer_push(commands, &shape);
+    return result == REACH_OK
+               ? reach_notification_push_close_glyph(commands, bounds, glyph_size, theme)
+               : result;
 }
 
 uintptr_t reach_notification_find_window(reach_notification_service *notifications,
@@ -196,11 +303,11 @@ uintptr_t reach_notification_find_window(reach_notification_service *notificatio
     }
     reach_application_identity identity = {};
     (void)reach_copy_utf16(identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY, aumid);
-    const uintptr_t window = reach_notification_matching_window(windows, &identity);
+    const uintptr_t window = reach_window_tracking_find_app_window(windows, &identity);
     if (window != 0)
     {
         return window;
     }
     reach_notification_service_resolve_identity(notifications, aumid, &identity);
-    return reach_notification_matching_window(windows, &identity);
+    return reach_window_tracking_find_app_window(windows, &identity);
 }

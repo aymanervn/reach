@@ -15,9 +15,6 @@ static const uint64_t REACH_NOTIFICATION_LIST_ROW_ID = UINT64_C(0x76000000000001
 static const uint64_t REACH_NOTIFICATION_LIST_EXIT_ID =
     REACH_NOTIFICATION_LIST_ROW_ID + REACH_NOTIFICATION_LIST_ROW_CAPACITY;
 static const size_t REACH_NOTIFICATION_LIST_LABEL_CAPACITY = 32;
-static const float REACH_NOTIFICATION_LIST_CLOSE_FILL_ALPHA = 0.12f;
-static const size_t REACH_NOTIFICATION_LIST_BODY_CAPACITY =
-    (REACH_NOTIFICATION_LINE_COUNT - 1) * REACH_NOTIFICATION_LINE_CAPACITY;
 
 static reach_result reach_notification_list_push_text(reach_render_command_buffer *commands,
                                                       reach_rect_f32 rect, const uint16_t *text,
@@ -62,127 +59,6 @@ static reach_result reach_notification_list_push_rect(reach_render_command_buffe
     return reach_render_command_buffer_push(commands, &command);
 }
 
-static int32_t reach_notification_list_splits_pair(const uint16_t *text, size_t at)
-{
-    return at > 0 && text[at - 1] >= 0xD800 && text[at - 1] <= 0xDBFF && text[at] >= 0xDC00 &&
-           text[at] <= 0xDFFF;
-}
-
-static size_t reach_notification_list_first_line(const reach_text_measure_port *measure,
-                                                 uint16_t *text, size_t length, float size,
-                                                 float width, size_t *out_next)
-{
-    size_t low = 0;
-    size_t high =
-        length < REACH_NOTIFICATION_LINE_CAPACITY ? length : REACH_NOTIFICATION_LINE_CAPACITY - 1;
-    while (low < high)
-    {
-        const size_t middle = (low + high + 1) / 2;
-        const uint16_t kept = text[middle];
-        text[middle] = 0;
-        const float measured = reach_text_width_or_estimate(
-            measure, text, size, REACH_TEXT_WEIGHT_NORMAL, REACH_NOTIFICATION_LIST_GLYPH_ADVANCE);
-        text[middle] = kept;
-        if (measured <= width)
-        {
-            low = middle;
-        }
-        else
-        {
-            high = middle - 1;
-        }
-    }
-    if (reach_notification_list_splits_pair(text, low))
-    {
-        --low;
-    }
-    if (low == 0 && length > 0)
-    {
-        low = reach_notification_list_splits_pair(text, 1) ? 2 : 1;
-    }
-    *out_next = low;
-    for (size_t at = low + 1; low < length && at > 0; --at)
-    {
-        if (text[at - 1] == ' ')
-        {
-            *out_next = at;
-            return at - 1;
-        }
-    }
-    return low;
-}
-
-static reach_result reach_notification_list_push_body(reach_render_command_buffer *commands,
-                                                      const reach_notification_record *record,
-                                                      const reach_text_measure_port *measure,
-                                                      reach_rect_f32 line, float size,
-                                                      reach_color color)
-{
-    uint16_t text[REACH_NOTIFICATION_LIST_BODY_CAPACITY] = {};
-    size_t length = 0;
-    for (uint32_t index = 1; index < record->line_count; ++index)
-    {
-        if (length > 0 && length + 1 < REACH_NOTIFICATION_LIST_BODY_CAPACITY)
-        {
-            text[length++] = ' ';
-        }
-        for (const uint16_t *cursor = record->lines[index];
-             *cursor != 0 && length + 1 < REACH_NOTIFICATION_LIST_BODY_CAPACITY; ++cursor)
-        {
-            text[length++] = *cursor;
-        }
-    }
-    if (length == 0)
-    {
-        return REACH_OK;
-    }
-    size_t next = 0;
-    const size_t end =
-        reach_notification_list_first_line(measure, text, length, size, line.width, &next);
-    const uint16_t kept = text[end];
-    text[end] = 0;
-    reach_result result = reach_notification_list_push_text(
-        commands, line, text, size, REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_LEADING, color);
-    text[end] = kept;
-    if (result == REACH_OK && next < length)
-    {
-        line.y += line.height;
-        result = reach_notification_list_push_text(commands, line, text + next, size,
-                                                   REACH_TEXT_WEIGHT_NORMAL,
-                                                   REACH_TEXT_ALIGNMENT_LEADING, color);
-    }
-    return result;
-}
-
-static reach_result reach_notification_list_push_close_glyph(reach_render_command_buffer *commands,
-                                                             reach_rect_f32 bounds,
-                                                             const reach_theme *theme, float scale)
-{
-    const float size = REACH_NOTIFICATION_LIST_CLOSE_GLYPH_SIZE * scale;
-    reach_render_command glyph = {};
-    glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
-    glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
-    glyph.rect = {bounds.x + (bounds.width - size) * 0.5f, bounds.y + (bounds.height - size) * 0.5f,
-                  size, size};
-    glyph.color = theme->text.secondary;
-    return reach_render_command_buffer_push(commands, &glyph);
-}
-
-static reach_result reach_notification_list_push_close(reach_render_command_buffer *commands,
-                                                       reach_rect_f32 bounds, float radius,
-                                                       const reach_theme *theme, float scale)
-{
-    reach_color fill = theme->text.secondary;
-    fill.a = REACH_NOTIFICATION_LIST_CLOSE_FILL_ALPHA;
-    reach_result result = reach_notification_list_push_rect(
-        commands, bounds, fminf(bounds.height * 0.5f, radius), fill);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    return reach_notification_list_push_close_glyph(commands, bounds, theme, scale);
-}
-
 static reach_result reach_notification_list_push_item(
     const reach_notification_list_panel *panel, const reach_notification_list_render_context *ctx,
     const reach_notification_record *record, int32_t hovered, int32_t close_shown,
@@ -219,8 +95,9 @@ static reach_result reach_notification_list_push_item(
                               1.0f);
     if (result == REACH_OK && close_shown)
     {
-        result = reach_notification_list_push_close(
-            commands, reach_notification_list_close_rect(panel, bounds), radius, theme, scale);
+        result = reach_notification_push_close(
+            commands, reach_notification_list_close_rect(panel, bounds), radius,
+            REACH_NOTIFICATION_LIST_CLOSE_GLYPH_SIZE * scale, theme);
     }
     else if (result == REACH_OK)
     {
@@ -241,11 +118,14 @@ static reach_result reach_notification_list_push_item(
             commands, title, record->lines[0], medium_size, REACH_TEXT_WEIGHT_BOLD,
             REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
-    if (result == REACH_OK)
+    reach_notification_body body;
+    (void)reach_notification_wrap_body(record, &ctx->text_measure, medium_size, line.width, &body);
+    for (uint32_t index = 0; index < body.line_count && result == REACH_OK; ++index)
     {
         line.y += line.height;
-        result = reach_notification_list_push_body(commands, record, &ctx->text_measure, line,
-                                                   medium_size, theme->text.primary);
+        result = reach_notification_list_push_text(
+            commands, line, body.lines[index], medium_size, REACH_TEXT_WEIGHT_NORMAL,
+            REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
     return result;
 }
@@ -257,7 +137,8 @@ static reach_result reach_notification_list_push_app_clear(reach_render_command_
 {
     if (label_count == 0)
     {
-        return reach_notification_list_push_close_glyph(commands, bounds, theme, scale);
+        return reach_notification_push_close_glyph(
+            commands, bounds, REACH_NOTIFICATION_LIST_CLOSE_GLYPH_SIZE * scale, theme);
     }
     const reach_result result = reach_notification_list_push_rect(
         commands, bounds, bounds.height * 0.5f, theme->accent.selection);
@@ -487,6 +368,10 @@ reach_notification_list_push_message(const reach_notification_list_panel *panel,
     else if (state->status == REACH_NOTIFICATION_LIST_UNAVAILABLE)
     {
         message = "Notifications are not available";
+    }
+    else if (state->status == REACH_NOTIFICATION_LIST_TURNED_OFF)
+    {
+        message = "Notifications are turned off";
     }
     reach_rect_f32 bounds = state->viewport;
     bounds.height = panel->resting_height;

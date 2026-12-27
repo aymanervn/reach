@@ -145,7 +145,7 @@ struct reach_settings_app
     reach_installed_apps_port installed_apps_port;
     reach_app_launcher_port installed_apps_launcher;
     reach_system_sound_port system_sound;
-    reach_sound_file_picker_port sound_file_picker;
+    reach_file_picker_port file_picker;
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
@@ -710,7 +710,6 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     (void)reach_settings_model_set_dock_size(&app->model, snapshot->dock_size);
     reach_settings_model_set_dock_auto_hide(&app->model, snapshot->dock_auto_hide);
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
-    reach_settings_model_set_notifications_enabled(&app->model, snapshot->notifications_enabled);
     reach_settings_model_set_notification_sound(&app->model, snapshot->notification_sound,
                                                 snapshot->notification_sound_path);
 }
@@ -778,7 +777,6 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_dock_size(model) == snapshot->dock_size &&
            reach_settings_model_dock_auto_hide(model) == snapshot->dock_auto_hide &&
            reach_settings_model_dock_recycle_bin(model) == snapshot->dock_recycle_bin &&
-           reach_settings_model_notifications_enabled(model) == snapshot->notifications_enabled &&
            reach_settings_model_notification_sound(model) == snapshot->notification_sound &&
            reach_utf16_equal(reach_settings_model_notification_sound_path(model),
                              snapshot->notification_sound_path) &&
@@ -833,7 +831,6 @@ static void reach_settings_save_notification_config(reach_settings_app *app)
         return;
     }
     reach_config_notification_settings settings = {};
-    settings.enabled = reach_settings_model_notifications_enabled(&app->model);
     settings.sound = reach_settings_model_notification_sound(&app->model);
     reach_copy_utf16(settings.sound_path, 260,
                      reach_settings_model_notification_sound_path(&app->model));
@@ -1956,11 +1953,16 @@ static void reach_settings_play_notification_sound(reach_settings_app *app)
 
 static void reach_settings_browse_notification_sound(reach_settings_app *app)
 {
-    if (REACH_FLAT_PORT_PRESENT(app->sound_file_picker, open))
+    if (REACH_FLAT_PORT_PRESENT(app->file_picker, open))
     {
-        (void)app->sound_file_picker.open(app->sound_file_picker.userdata,
-                                          app->window.ops.native_id(app->window.window),
-                                          reach_settings_async_notify_any_thread, app);
+        reach_file_picker_request request = {};
+        request.owner = app->window.ops.native_id(app->window.window);
+        request.title = (const uint16_t *)u"Choose a notification sound";
+        request.filter_label = (const uint16_t *)u"Sounds (*.wav)";
+        request.filter_pattern = (const uint16_t *)u"*.wav";
+        request.folder = REACH_FILE_PICKER_FOLDER_SYSTEM_SOUNDS;
+        (void)app->file_picker.open(app->file_picker.userdata, &request,
+                                    reach_settings_async_notify_any_thread, app);
     }
 }
 
@@ -1983,8 +1985,8 @@ static void reach_settings_select_notification_sound(reach_settings_app *app,
 static void reach_settings_apply_picked_sound(reach_settings_app *app)
 {
     uint16_t path[260] = {};
-    if (!REACH_FLAT_PORT_PRESENT(app->sound_file_picker, open) ||
-        !app->sound_file_picker.take(app->sound_file_picker.userdata, path, 260))
+    if (!REACH_FLAT_PORT_PRESENT(app->file_picker, open) ||
+        !app->file_picker.take(app->file_picker.userdata, path, 260))
     {
         return;
     }
@@ -2821,12 +2823,6 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             }
             app->dirty = 1;
         }
-        else if (hit.type == REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE)
-        {
-            (void)reach_settings_model_toggle_notifications_enabled(&app->model);
-            reach_settings_save_notification_config(app);
-            app->dirty = 1;
-        }
         else if (hit.type == REACH_SETTINGS_HIT_NOTIFICATION_SOUND)
         {
             reach_settings_select_notification_sound(app, hit.notification_sound);
@@ -3512,7 +3508,7 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     (void)reach_windows_create_app_update(&app->app_update);
     (void)reach_windows_create_startup_apps(&app->startup_apps);
     (void)reach_windows_create_system_sound(&app->system_sound);
-    (void)reach_windows_create_sound_file_picker(&app->sound_file_picker);
+    (void)reach_windows_create_file_picker(&app->file_picker);
     reach_icon_provider_port icon_provider = {};
     if (reach_windows_create_icon_provider(&icon_provider) == REACH_OK)
     {
@@ -4044,10 +4040,10 @@ void reach_settings_app_destroy(reach_settings_app *app)
     }
     reach_icon_service_stop(app->icon_service);
 
-    if (REACH_FLAT_PORT_PRESENT(app->sound_file_picker, open))
+    if (REACH_FLAT_PORT_PRESENT(app->file_picker, open))
     {
-        app->sound_file_picker.destroy(app->sound_file_picker.userdata);
-        app->sound_file_picker = {};
+        app->file_picker.destroy(app->file_picker.userdata);
+        app->file_picker = {};
     }
     if (REACH_FLAT_PORT_PRESENT(app->system_sound, play))
     {

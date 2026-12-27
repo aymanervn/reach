@@ -7,8 +7,6 @@
 
 #include <math.h>
 
-static const float REACH_NOTIFICATION_POPUPS_CLOSE_FILL_ALPHA = 0.12f;
-
 static reach_result reach_notification_popups_push_text(reach_render_command_buffer *commands,
                                                         reach_rect_f32 rect, const uint16_t *text,
                                                         float size, int32_t weight,
@@ -28,34 +26,6 @@ static reach_result reach_notification_popups_push_text(reach_render_command_buf
     command.color = color;
     (void)reach_copy_utf16(command.text, 260, text);
     return reach_render_command_buffer_push(commands, &command);
-}
-
-static reach_result reach_notification_popups_push_close(const reach_notification_card *card,
-                                                         const reach_theme *theme, float scale,
-                                                         reach_render_command_buffer *commands)
-{
-    const reach_rect_f32 bounds = card->layout.close;
-    reach_render_command shape = {};
-    shape.type = REACH_RENDER_COMMAND_RECT;
-    shape.rect = bounds;
-    shape.radius =
-        fminf(bounds.height * 0.5f,
-              reach_nested_radius(reach_popup_radius(scale), bounds.y, REACH_RADIUS_MIN * scale));
-    shape.color = theme->text.secondary;
-    shape.color.a = REACH_NOTIFICATION_POPUPS_CLOSE_FILL_ALPHA;
-    reach_result result = reach_render_command_buffer_push(commands, &shape);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    float size = REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE * scale;
-    reach_render_command glyph = {};
-    glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
-    glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
-    glyph.rect = {bounds.x + (bounds.width - size) * 0.5f, bounds.y + (bounds.height - size) * 0.5f,
-                  size, size};
-    glyph.color = theme->text.secondary;
-    return reach_render_command_buffer_push(commands, &glyph);
 }
 
 static reach_result reach_notification_popups_push_texts(const reach_notification_card *card,
@@ -80,10 +50,10 @@ static reach_result reach_notification_popups_push_texts(const reach_notificatio
             commands, layout->title, card->record.lines[0], medium_size, REACH_TEXT_WEIGHT_BOLD,
             REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
-    for (uint32_t line = 0; line < layout->body_line_count && result == REACH_OK; ++line)
+    for (uint32_t line = 0; line < layout->body_text.line_count && result == REACH_OK; ++line)
     {
         result = reach_notification_popups_push_text(
-            commands, layout->body[line], layout->body_text[line], medium_size,
+            commands, layout->body[line], layout->body_text.lines[line], medium_size,
             REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
     if (result == REACH_OK)
@@ -141,7 +111,11 @@ static reach_result reach_notification_popups_render_card(
     }
     if (result == REACH_OK && card->hovered)
     {
-        result = reach_notification_popups_push_close(card, theme, scale, commands);
+        result = reach_notification_push_close(
+            commands, card->layout.close,
+            reach_nested_radius(reach_popup_radius(scale), card->layout.close.y,
+                                REACH_RADIUS_MIN * scale),
+            REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE * scale, theme);
     }
     reach_render_command_buffer_end_group(commands);
     return result;

@@ -192,12 +192,9 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
     if (event->kind != REACH_POINTER_EVENT_LEAVE && event->kind != REACH_POINTER_EVENT_CANCEL)
     {
         hit = reach_notification_popups_hit_test(popups, event->x, event->y, now);
-    }
-    if (!event->from_other_surface)
-    {
         popups->pointer = {event->x, event->y};
-        popups->pointer_inside = hit.target != REACH_PRESSABLE_TARGET_NONE;
     }
+    popups->pointer_inside = hit.target != REACH_PRESSABLE_TARGET_NONE;
     out->handled = tracking;
 
     reach_pressable_result pressable = {};

@@ -2868,8 +2868,7 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
     const reach_config_night_light_schedule *schedule = &config->night_light_schedule;
     int32_t next_do_not_disturb = config->do_not_disturb ? 1 : 0;
     if (model->light_theme != next_light_theme || model->night_light != next_night_light ||
-        model->night_light_kelvin != next_kelvin ||
-        model->do_not_disturb != next_do_not_disturb ||
+        model->night_light_kelvin != next_kelvin || model->do_not_disturb != next_do_not_disturb ||
         model->night_light_schedule.enabled != schedule->enabled ||
         model->night_light_schedule.from_minute != schedule->from_minute ||
         model->night_light_schedule.to_minute != schedule->to_minute)

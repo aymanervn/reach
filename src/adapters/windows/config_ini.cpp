@@ -422,8 +422,6 @@ static reach_result reach_config_store_load(reach_config_store *store,
                                      : REACH_CONFIG_TOP_BAR_MODE_STATIC;
     out_snapshot->top_bar_overlay =
         GetPrivateProfileIntW(L"top_bar", L"overlay", 0, path) != 0 ? 1 : 0;
-    out_snapshot->notifications_enabled =
-        GetPrivateProfileIntW(L"notifications", L"enabled", 1, path) != 0 ? 1 : 0;
     out_snapshot->do_not_disturb =
         GetPrivateProfileIntW(L"notifications", L"do_not_disturb", 0, path) != 0 ? 1 : 0;
     wchar_t notification_sound[32] = {};
@@ -707,9 +705,7 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(snapshot->top_bar_now_playing_target[0] != 0
                     ? reinterpret_cast<const wchar_t *>(snapshot->top_bar_now_playing_target)
                     : L"last");
-    text.append(L"\r\n\r\n[notifications]\r\nenabled=");
-    text.append(std::to_wstring(snapshot->notifications_enabled));
-    text.append(L"\r\ndo_not_disturb=");
+    text.append(L"\r\n\r\n[notifications]\r\ndo_not_disturb=");
     text.append(std::to_wstring(snapshot->do_not_disturb ? 1 : 0));
     text.append(L"\r\nsound=");
     text.append(snapshot->notification_sound == REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM ? L"custom"

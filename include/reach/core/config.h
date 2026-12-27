@@ -100,7 +100,6 @@ extern "C"
         int32_t top_bar_overlay;
         reach_config_top_bar_transparent_text top_bar_transparent_text;
         uint16_t top_bar_now_playing_target[260];
-        int32_t notifications_enabled;
         int32_t do_not_disturb;
         reach_config_notification_sound notification_sound;
         uint16_t notification_sound_path[260];

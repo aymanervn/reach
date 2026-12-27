@@ -227,11 +227,9 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         return REACH_OK;
     }
     case REACH_CONFIG_OPERATION_SET_NOTIFICATIONS:
-        *out_changed = snapshot->notifications_enabled != operation->notifications.enabled ||
-                       snapshot->notification_sound != operation->notifications.sound ||
+        *out_changed = snapshot->notification_sound != operation->notifications.sound ||
                        !reach_utf16_equal(snapshot->notification_sound_path,
                                           operation->notifications.sound_path);
-        snapshot->notifications_enabled = operation->notifications.enabled;
         snapshot->notification_sound = operation->notifications.sound;
         reach_copy_utf16(snapshot->notification_sound_path, 260,
                          operation->notifications.sound_path);
@@ -912,8 +910,7 @@ reach_result
 reach_config_service_set_notifications(reach_config_service *service,
                                        const reach_config_notification_settings *settings)
 {
-    if (settings == nullptr || settings->enabled < 0 || settings->enabled > 1 ||
-        settings->sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
+    if (settings == nullptr || settings->sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
         settings->sound > REACH_CONFIG_NOTIFICATION_SOUND_NONE)
     {
         return REACH_INVALID_ARGUMENT;

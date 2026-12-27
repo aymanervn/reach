@@ -52,7 +52,6 @@ extern "C"
 
     typedef struct reach_config_notification_settings
     {
-        int32_t enabled;
         reach_config_notification_sound sound;
         uint16_t sound_path[260];
     } reach_config_notification_settings;

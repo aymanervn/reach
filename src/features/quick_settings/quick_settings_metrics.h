@@ -40,8 +40,6 @@ struct reach_quick_settings_metrics
     float toggle_divider_trailing_gap;
     float toggle_divider_height;
     float toggle_divider_width;
-    float toggle_title_overhang_leading;
-    float toggle_title_overhang_trailing;
     float toggle_title_height;
     float toggle_status_height;
 
@@ -111,14 +109,12 @@ static constexpr reach_quick_settings_metrics reach_quick_settings_make_metrics(
     metrics.toggle_height = 40.0f;
     metrics.toggle_gap = 6.0f;
     metrics.toggle_icon_size = 16.0f;
-    metrics.toggle_leading_padding = 13.0f;
-    metrics.toggle_trailing_padding = 10.0f;
-    metrics.toggle_divider_leading_gap = 9.0f;
-    metrics.toggle_divider_trailing_gap = 6.0f;
+    metrics.toggle_leading_padding = 9.0f;
+    metrics.toggle_trailing_padding = 6.0f;
+    metrics.toggle_divider_leading_gap = 6.0f;
+    metrics.toggle_divider_trailing_gap = 4.0f;
     metrics.toggle_divider_height = 20.0f;
     metrics.toggle_divider_width = 1.0f;
-    metrics.toggle_title_overhang_leading = 3.0f;
-    metrics.toggle_title_overhang_trailing = 4.0f;
     metrics.toggle_title_height = 15.0f;
     metrics.toggle_status_height = 13.0f;
 
@@ -223,10 +219,6 @@ static inline reach_quick_settings_metrics reach_quick_settings_metrics_for_scal
         reach_quick_settings_metric_scale_value(metrics.toggle_divider_trailing_gap, dpi_scale);
     metrics.toggle_divider_height =
         reach_quick_settings_metric_scale_value(metrics.toggle_divider_height, dpi_scale);
-    metrics.toggle_title_overhang_leading =
-        reach_quick_settings_metric_scale_value(metrics.toggle_title_overhang_leading, dpi_scale);
-    metrics.toggle_title_overhang_trailing =
-        reach_quick_settings_metric_scale_value(metrics.toggle_title_overhang_trailing, dpi_scale);
     metrics.toggle_title_height =
         reach_quick_settings_metric_scale_value(metrics.toggle_title_height, dpi_scale);
     metrics.toggle_status_height =

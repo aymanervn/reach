@@ -4,6 +4,7 @@
 #include "reach/core/notification.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
+#include "reach/features/common/notification_text.h"
 #include "reach/features/notification_popups.h"
 #include "reach/ports/text_measure.h"
 #include "reach/support/motion.h"
@@ -14,7 +15,6 @@ extern "C"
 #endif
 
 #define REACH_NOTIFICATION_POPUPS_CARD_CAPACITY 3
-#define REACH_NOTIFICATION_POPUPS_BODY_LINE_CAPACITY 2
 #define REACH_NOTIFICATION_POPUPS_LABEL_CAPACITY 32
 
     typedef struct reach_notification_card_layout
@@ -25,11 +25,9 @@ extern "C"
         reach_rect_f32 app_name;
         reach_rect_f32 time;
         reach_rect_f32 title;
-        reach_rect_f32 body[REACH_NOTIFICATION_POPUPS_BODY_LINE_CAPACITY];
+        reach_rect_f32 body[REACH_NOTIFICATION_BODY_LINE_COUNT];
         reach_rect_f32 folded;
-        uint32_t body_line_count;
-        uint16_t body_text[REACH_NOTIFICATION_POPUPS_BODY_LINE_CAPACITY]
-                          [REACH_NOTIFICATION_LINE_CAPACITY];
+        reach_notification_body body_text;
         uint16_t time_text[REACH_NOTIFICATION_POPUPS_LABEL_CAPACITY];
         uint16_t folded_text[REACH_NOTIFICATION_POPUPS_LABEL_CAPACITY];
     } reach_notification_card_layout;

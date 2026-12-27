@@ -40,6 +40,7 @@ struct reach_notification_service
     std::chrono::steady_clock::time_point last_sound;
 
     std::mutex mutex;
+    int32_t turned_off = 0;
     int32_t enabled = 0;
     int32_t held = 0;
     reach_notification_pending pending[REACH_NOTIFICATION_PENDING_CAPACITY] = {};
@@ -152,7 +153,7 @@ static void reach_notification_service_list_insert_locked(reach_notification_ser
 static void reach_notification_service_mark_missed_locked(reach_notification_service *service,
                                                           const reach_notification_record *record)
 {
-    if (service->list_open ||
+    if (service->turned_off || service->list_open ||
         (record->created_unix_ms != 0 && record->created_unix_ms <= service->seen_until_unix_ms) ||
         reach_notification_id_set_has(&service->removing, record->id) ||
         (service->list.status == REACH_NOTIFICATION_LIST_READY &&
@@ -192,7 +193,8 @@ static void reach_notification_service_fail_read_locked(reach_notification_servi
                                                         int32_t initial)
 {
     service->list.count = 0;
-    service->list.status = REACH_NOTIFICATION_LIST_UNAVAILABLE;
+    service->list.status = service->turned_off ? REACH_NOTIFICATION_LIST_TURNED_OFF
+                                               : REACH_NOTIFICATION_LIST_UNAVAILABLE;
     reach_notification_service_end_read_locked(service, initial);
 }
 
@@ -241,10 +243,14 @@ static int32_t reach_notification_service_drop_pending(reach_notification_servic
     return 1;
 }
 
-static void reach_notification_service_add(reach_notification_service *service,
-                                           const reach_notification_record *record)
+static int32_t reach_notification_service_add(reach_notification_service *service,
+                                              const reach_notification_record *record)
 {
     std::lock_guard<std::mutex> lock(service->mutex);
+    if (service->turned_off)
+    {
+        return 0;
+    }
     const uint32_t id = record->id;
     (void)reach_notification_service_list_drop_locked(service, [id](uint32_t listed)
                                                       { return listed == id; });
@@ -259,6 +265,7 @@ static void reach_notification_service_add(reach_notification_service *service,
     {
         reach_notification_service_mark_missed_locked(service, record);
     }
+    return 1;
 }
 
 static int32_t reach_notification_service_lose(reach_notification_service *service, uint32_t id)
@@ -298,7 +305,10 @@ static void reach_notification_service_on_change_any_thread(void *user,
         }
         return;
     }
-    reach_notification_service_add(service, &change->record);
+    if (!reach_notification_service_add(service, &change->record))
+    {
+        return;
+    }
     char line[64] = {};
     snprintf(line, sizeof(line), "notifications: added id=%u", change->record.id);
     reach_log_info(line);
@@ -354,7 +364,11 @@ reach_notification_service_on_list_read_any_thread(void *user,
     }
     {
         std::lock_guard<std::mutex> lock(service->mutex);
-        if (read->result == REACH_OK)
+        if (service->turned_off)
+        {
+            reach_notification_service_end_read_locked(service, read->initial);
+        }
+        else if (read->result == REACH_OK)
         {
             reach_notification_service_merge_read_locked(service, read);
         }
@@ -378,6 +392,39 @@ static void reach_notification_service_send_read(reach_notification_service *ser
         reach_notification_service_fail_read_locked(service, 0);
     }
     reach_notification_service_notify(service);
+}
+
+static void reach_notification_service_on_setting_changed_any_thread(void *user, int32_t enabled)
+{
+    reach_notification_service *service = static_cast<reach_notification_service *>(user);
+    if (service == nullptr)
+    {
+        return;
+    }
+    int32_t read_again = 0;
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->turned_off == !enabled)
+        {
+            return;
+        }
+        service->turned_off = !enabled;
+        service->list.count = 0;
+        service->list.status = service->turned_off ? REACH_NOTIFICATION_LIST_TURNED_OFF
+                                                   : REACH_NOTIFICATION_LIST_UNREAD;
+        ++service->list_generation;
+        service->missed.count = 0;
+        service->pending_count = 0;
+        service->dropped_count = 0;
+        service->dropped_held = 0;
+        read_again = !service->turned_off && !service->read_running;
+        service->read_running |= read_again;
+    }
+    reach_notification_service_notify(service);
+    if (read_again)
+    {
+        reach_notification_service_send_read(service);
+    }
 }
 
 static void reach_notification_service_finish_remove(reach_notification_service *service,
@@ -515,6 +562,7 @@ reach_result reach_notification_service_create(reach_notification_listener_port 
     callbacks.changed_any_thread = reach_notification_service_on_change_any_thread;
     callbacks.list_read_any_thread = reach_notification_service_on_list_read_any_thread;
     callbacks.remove_finished_any_thread = reach_notification_service_on_remove_finished_any_thread;
+    callbacks.setting_changed_any_thread = reach_notification_service_on_setting_changed_any_thread;
     service->has_listener = REACH_FLAT_PORT_PRESENT(service->listener, start);
     service->has_sound = REACH_FLAT_PORT_PRESENT(service->sound, play);
     service->available = service->has_listener && service->has_sound &&

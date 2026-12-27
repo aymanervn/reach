@@ -1,6 +1,6 @@
 #include "reach/adapters/windows/system_adapters.h"
 
-#include "reach/ports/sound_file_picker.h"
+#include "reach/ports/file_picker.h"
 #include "reach/support/lazy_worker.h"
 
 #include <windows.h>
@@ -16,27 +16,36 @@
 
 using Microsoft::WRL::ComPtr;
 
-static constexpr UINT REACH_SOUND_FILE_PICKER_CLOSE = WM_APP + 1;
-static constexpr wchar_t REACH_SOUND_FILE_PICKER_CLASS[] = L"ReachSoundFilePicker";
+static constexpr UINT REACH_FILE_PICKER_CLOSE = WM_APP + 1;
+static constexpr wchar_t REACH_FILE_PICKER_CLASS[] = L"ReachFilePicker";
 
-struct reach_sound_file_picker
+struct reach_file_picker_choice
+{
+    HWND owner = nullptr;
+    std::wstring title;
+    std::wstring filter_label;
+    std::wstring filter_pattern;
+    reach_file_picker_folder folder = REACH_FILE_PICKER_FOLDER_DEFAULT;
+};
+
+struct reach_file_picker
 {
     reach_lazy_worker *worker = nullptr;
     HANDLE idle = nullptr;
     HWND close_window = nullptr;
     std::mutex mutex;
-    reach_sound_file_picker_callback_any_thread notify = nullptr;
+    reach_file_picker_callback_any_thread notify = nullptr;
     void *notify_user = nullptr;
-    HWND owner = nullptr;
+    reach_file_picker_choice choice;
     int32_t open = 0;
     int32_t closing = 0;
     std::wstring picked;
 };
 
-static LRESULT CALLBACK reach_sound_file_picker_close_proc(HWND window, UINT message, WPARAM wparam,
-                                                           LPARAM lparam)
+static LRESULT CALLBACK reach_file_picker_close_proc(HWND window, UINT message, WPARAM wparam,
+                                                     LPARAM lparam)
 {
-    if (message == REACH_SOUND_FILE_PICKER_CLOSE)
+    if (message == REACH_FILE_PICKER_CLOSE)
     {
         IFileOpenDialog *dialog =
             reinterpret_cast<IFileOpenDialog *>(GetWindowLongPtrW(window, GWLP_USERDATA));
@@ -59,55 +68,64 @@ static LRESULT CALLBACK reach_sound_file_picker_close_proc(HWND window, UINT mes
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-static HWND reach_sound_file_picker_create_close_window(void)
+static HWND reach_file_picker_create_close_window(void)
 {
     WNDCLASSW window_class = {};
-    window_class.lpfnWndProc = reach_sound_file_picker_close_proc;
+    window_class.lpfnWndProc = reach_file_picker_close_proc;
     window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.lpszClassName = REACH_SOUND_FILE_PICKER_CLASS;
+    window_class.lpszClassName = REACH_FILE_PICKER_CLASS;
     if (RegisterClassW(&window_class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
     {
         return nullptr;
     }
-    return CreateWindowExW(0, REACH_SOUND_FILE_PICKER_CLASS, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE,
+    return CreateWindowExW(0, REACH_FILE_PICKER_CLASS, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE,
                            nullptr, window_class.hInstance, nullptr);
 }
 
-static int32_t reach_sound_file_picker_closing(reach_sound_file_picker *picker)
+static int32_t reach_file_picker_closing(reach_file_picker *picker)
 {
     std::lock_guard<std::mutex> lock(picker->mutex);
     return picker->closing;
 }
 
-static std::wstring reach_sound_file_picker_show(reach_sound_file_picker *picker, HWND owner)
+static void reach_file_picker_open_at(IFileOpenDialog *dialog, reach_file_picker_folder folder)
+{
+    if (folder != REACH_FILE_PICKER_FOLDER_SYSTEM_SOUNDS)
+    {
+        return;
+    }
+    wchar_t path[MAX_PATH] = {};
+    const UINT length = GetSystemWindowsDirectoryW(path, MAX_PATH);
+    ComPtr<IShellItem> item;
+    if (length > 0 && length < MAX_PATH && wcscat_s(path, L"\\Media") == 0 &&
+        SUCCEEDED(SHCreateItemFromParsingName(path, nullptr, IID_PPV_ARGS(&item))))
+    {
+        (void)dialog->SetFolder(item.Get());
+    }
+}
+
+static std::wstring reach_file_picker_show(reach_file_picker *picker,
+                                           const reach_file_picker_choice &choice)
 {
     ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&dialog))))
     {
-        reach_log_error("notification sound: the file browser did not start");
+        reach_log_error("file picker: the dialog did not start");
         return {};
     }
-    const COMDLG_FILTERSPEC sounds = {L"Sounds (*.wav)", L"*.wav"};
+    const COMDLG_FILTERSPEC filter = {choice.filter_label.c_str(), choice.filter_pattern.c_str()};
     FILEOPENDIALOGOPTIONS options = 0;
     (void)dialog->GetOptions(&options);
     (void)dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST |
                              FOS_STRICTFILETYPES);
-    (void)dialog->SetFileTypes(1, &sounds);
-    (void)dialog->SetTitle(L"Choose a notification sound");
-    wchar_t folder_path[MAX_PATH] = {};
-    const UINT length = GetSystemWindowsDirectoryW(folder_path, MAX_PATH);
-    ComPtr<IShellItem> folder;
-    if (length > 0 && length < MAX_PATH && wcscat_s(folder_path, L"\\Media") == 0 &&
-        SUCCEEDED(SHCreateItemFromParsingName(folder_path, nullptr, IID_PPV_ARGS(&folder))))
-    {
-        (void)dialog->SetFolder(folder.Get());
-    }
+    (void)dialog->SetFileTypes(1, &filter);
+    (void)dialog->SetTitle(choice.title.c_str());
+    reach_file_picker_open_at(dialog.Get(), choice.folder);
     SetWindowLongPtrW(picker->close_window, GWLP_USERDATA,
                       reinterpret_cast<LONG_PTR>(dialog.Get()));
-    const HRESULT shown = reach_sound_file_picker_closing(picker)
-                              ? HRESULT_FROM_WIN32(ERROR_CANCELLED)
-                              : dialog->Show(owner);
+    const HRESULT shown = reach_file_picker_closing(picker) ? HRESULT_FROM_WIN32(ERROR_CANCELLED)
+                                                            : dialog->Show(choice.owner);
     SetWindowLongPtrW(picker->close_window, GWLP_USERDATA, 0);
     ComPtr<IShellItem> item;
     LPWSTR path = nullptr;
@@ -120,28 +138,28 @@ static std::wstring reach_sound_file_picker_show(reach_sound_file_picker *picker
     CoTaskMemFree(path);
     if (picked.size() >= MAX_PATH)
     {
-        reach_log_error("notification sound: the chosen path is too long");
+        reach_log_error("file picker: the chosen path is too long");
         return {};
     }
     return picked;
 }
 
-static std::wstring reach_sound_file_picker_pick_on_worker(reach_sound_file_picker *picker,
-                                                           HWND owner)
+static std::wstring reach_file_picker_pick_on_worker(reach_file_picker *picker,
+                                                     const reach_file_picker_choice &choice)
 {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
     {
         return {};
     }
     std::wstring picked;
-    HWND close_window = reach_sound_file_picker_create_close_window();
+    HWND close_window = reach_file_picker_create_close_window();
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
         picker->close_window = close_window;
     }
     if (close_window != nullptr)
     {
-        picked = reach_sound_file_picker_show(picker, owner);
+        picked = reach_file_picker_show(picker, choice);
     }
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
@@ -155,15 +173,15 @@ static std::wstring reach_sound_file_picker_pick_on_worker(reach_sound_file_pick
     return picked;
 }
 
-static void reach_sound_file_picker_run_on_worker(void *user)
+static void reach_file_picker_run_on_worker(void *user)
 {
-    reach_sound_file_picker *picker = static_cast<reach_sound_file_picker *>(user);
-    HWND owner = nullptr;
+    reach_file_picker *picker = static_cast<reach_file_picker *>(user);
+    reach_file_picker_choice choice;
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
-        owner = picker->owner;
+        choice = picker->choice;
     }
-    std::wstring picked = reach_sound_file_picker_pick_on_worker(picker, owner);
+    std::wstring picked = reach_file_picker_pick_on_worker(picker, choice);
     std::lock_guard<std::mutex> lock(picker->mutex);
     picker->open = 0;
     picker->picked = std::move(picked);
@@ -174,12 +192,12 @@ static void reach_sound_file_picker_run_on_worker(void *user)
     SetEvent(picker->idle);
 }
 
-static reach_result reach_sound_file_picker_open(void *userdata, reach_window_id owner,
-                                                 reach_sound_file_picker_callback_any_thread notify,
-                                                 void *user)
+static reach_result reach_file_picker_open(void *userdata, const reach_file_picker_request *request,
+                                           reach_file_picker_callback_any_thread notify, void *user)
 {
-    reach_sound_file_picker *picker = static_cast<reach_sound_file_picker *>(userdata);
-    if (picker == nullptr || notify == nullptr)
+    reach_file_picker *picker = static_cast<reach_file_picker *>(userdata);
+    if (picker == nullptr || request == nullptr || request->title == nullptr ||
+        request->filter_label == nullptr || request->filter_pattern == nullptr || notify == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -190,7 +208,11 @@ static reach_result reach_sound_file_picker_open(void *userdata, reach_window_id
     }
     picker->notify = notify;
     picker->notify_user = user;
-    picker->owner = reinterpret_cast<HWND>(owner);
+    picker->choice.owner = reinterpret_cast<HWND>(request->owner);
+    picker->choice.title = reinterpret_cast<const wchar_t *>(request->title);
+    picker->choice.filter_label = reinterpret_cast<const wchar_t *>(request->filter_label);
+    picker->choice.filter_pattern = reinterpret_cast<const wchar_t *>(request->filter_pattern);
+    picker->choice.folder = request->folder;
     ResetEvent(picker->idle);
     if (reach_lazy_worker_wake_any_thread(picker->worker) != REACH_OK)
     {
@@ -201,9 +223,9 @@ static reach_result reach_sound_file_picker_open(void *userdata, reach_window_id
     return REACH_OK;
 }
 
-static int32_t reach_sound_file_picker_take(void *userdata, uint16_t *out_path, size_t capacity)
+static int32_t reach_file_picker_take(void *userdata, uint16_t *out_path, size_t capacity)
 {
-    reach_sound_file_picker *picker = static_cast<reach_sound_file_picker *>(userdata);
+    reach_file_picker *picker = static_cast<reach_file_picker *>(userdata);
     if (picker == nullptr || out_path == nullptr)
     {
         return 0;
@@ -219,14 +241,14 @@ static int32_t reach_sound_file_picker_take(void *userdata, uint16_t *out_path, 
     return 1;
 }
 
-static void reach_sound_file_picker_close_dialog(reach_sound_file_picker *picker)
+static void reach_file_picker_close_dialog(reach_file_picker *picker)
 {
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
         picker->closing = 1;
         if (picker->close_window != nullptr)
         {
-            PostMessageW(picker->close_window, REACH_SOUND_FILE_PICKER_CLOSE, 0, 0);
+            PostMessageW(picker->close_window, REACH_FILE_PICKER_CLOSE, 0, 0);
         }
     }
     while (MsgWaitForMultipleObjects(1, &picker->idle, FALSE, INFINITE, QS_SENDMESSAGE) ==
@@ -237,16 +259,16 @@ static void reach_sound_file_picker_close_dialog(reach_sound_file_picker *picker
     }
 }
 
-static void reach_sound_file_picker_destroy(void *userdata)
+static void reach_file_picker_destroy(void *userdata)
 {
-    reach_sound_file_picker *picker = static_cast<reach_sound_file_picker *>(userdata);
+    reach_file_picker *picker = static_cast<reach_file_picker *>(userdata);
     if (picker == nullptr)
     {
         return;
     }
     if (picker->worker != nullptr)
     {
-        reach_sound_file_picker_close_dialog(picker);
+        reach_file_picker_close_dialog(picker);
         reach_lazy_worker_destroy(picker->worker);
     }
     if (picker->idle != nullptr)
@@ -256,30 +278,30 @@ static void reach_sound_file_picker_destroy(void *userdata)
     delete picker;
 }
 
-reach_result reach_windows_create_sound_file_picker(reach_sound_file_picker_port *out_port)
+reach_result reach_windows_create_file_picker(reach_file_picker_port *out_port)
 {
     if (out_port == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
     *out_port = {};
-    reach_sound_file_picker *picker = new (std::nothrow) reach_sound_file_picker();
+    reach_file_picker *picker = new (std::nothrow) reach_file_picker();
     if (picker == nullptr)
     {
         return REACH_ERROR;
     }
     reach_lazy_worker_ops ops = {};
-    ops.run_on_worker = reach_sound_file_picker_run_on_worker;
+    ops.run_on_worker = reach_file_picker_run_on_worker;
     picker->idle = CreateEventW(nullptr, TRUE, TRUE, nullptr);
     if (picker->idle == nullptr ||
         reach_lazy_worker_create(ops, picker, &picker->worker) != REACH_OK)
     {
-        reach_sound_file_picker_destroy(picker);
+        reach_file_picker_destroy(picker);
         return REACH_ERROR;
     }
     out_port->userdata = picker;
-    out_port->open = reach_sound_file_picker_open;
-    out_port->take = reach_sound_file_picker_take;
-    out_port->destroy = reach_sound_file_picker_destroy;
+    out_port->open = reach_file_picker_open;
+    out_port->take = reach_file_picker_take;
+    out_port->destroy = reach_file_picker_destroy;
     return REACH_OK;
 }

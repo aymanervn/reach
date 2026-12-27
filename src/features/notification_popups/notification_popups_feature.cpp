@@ -22,12 +22,6 @@ static const float REACH_NOTIFICATION_POPUPS_TEXT_HEIGHT = 18.0f;
 static const float REACH_NOTIFICATION_POPUPS_TEXT_GAP = 8.0f;
 static const float REACH_NOTIFICATION_POPUPS_GLYPH_ADVANCE = 0.55f;
 
-static int32_t reach_notification_popups_splits_pair(const uint16_t *text, size_t at)
-{
-    return at > 0 && text[at - 1] >= 0xD800 && text[at - 1] <= 0xDBFF && text[at] >= 0xDC00 &&
-           text[at] <= 0xDFFF;
-}
-
 void reach_notification_popups_dismiss(reach_notification_card *card, double now)
 {
     if (reach_notification_card_exiting(card))
@@ -387,6 +381,7 @@ const reach_feature_capsule_ops *reach_notification_popups_capsule_ops(void)
         value.wants_pointer_move = reach_notification_popups_capsule_wants_pointer_move;
         value.handle_pointer = reach_notification_popups_capsule_handle_pointer;
         value.pointer_sequence_active = reach_notification_popups_capsule_pointer_sequence_active;
+        value.pointer_capture_active = reach_notification_popups_capsule_pointer_sequence_active;
         value.surface_geometry = reach_notification_popups_capsule_surface_geometry;
         value.input_regions_at = reach_notification_popups_capsule_input_regions_at;
         return value;
@@ -423,106 +418,6 @@ static float reach_notification_popups_label_width(const reach_text_measure_port
            1.0f;
 }
 
-static size_t reach_notification_popups_fitting_length(const reach_text_measure_port *measure,
-                                                       uint16_t *text, size_t length,
-                                                       float text_size, float width)
-{
-    size_t low = 0;
-    size_t high =
-        length < REACH_NOTIFICATION_LINE_CAPACITY ? length : REACH_NOTIFICATION_LINE_CAPACITY - 1;
-    while (low < high)
-    {
-        size_t middle = (low + high + 1) / 2;
-        uint16_t next = text[middle];
-        text[middle] = 0;
-        float measured =
-            reach_text_width_or_estimate(measure, text, text_size, REACH_TEXT_WEIGHT_NORMAL,
-                                         REACH_NOTIFICATION_POPUPS_GLYPH_ADVANCE);
-        text[middle] = next;
-        if (measured <= width)
-        {
-            low = middle;
-        }
-        else
-        {
-            high = middle - 1;
-        }
-    }
-    if (reach_notification_popups_splits_pair(text, low))
-    {
-        --low;
-    }
-    if (low == 0 && length > 0)
-    {
-        low = reach_notification_popups_splits_pair(text, 1) ? 2 : 1;
-    }
-    return low;
-}
-
-static void reach_notification_popups_copy_line(uint16_t *out, const uint16_t *text, size_t length)
-{
-    if (length >= REACH_NOTIFICATION_LINE_CAPACITY)
-    {
-        length = REACH_NOTIFICATION_LINE_CAPACITY - 1;
-        if (reach_notification_popups_splits_pair(text, length))
-        {
-            --length;
-        }
-    }
-    for (size_t index = 0; index < length; ++index)
-    {
-        out[index] = text[index];
-    }
-    out[length] = 0;
-}
-
-static void reach_notification_popups_break_body(reach_notification_card *card,
-                                                 const reach_text_measure_port *measure,
-                                                 float text_size, float width)
-{
-    reach_notification_card_layout *layout = &card->layout;
-    layout->body_line_count = 0;
-    uint16_t text[(REACH_NOTIFICATION_LINE_COUNT - 1) * REACH_NOTIFICATION_LINE_CAPACITY] = {};
-    size_t length = 0;
-    for (uint32_t line = 1; line < card->record.line_count; ++line)
-    {
-        if (length > 0)
-        {
-            text[length++] = ' ';
-        }
-        for (const uint16_t *cursor = card->record.lines[line]; *cursor != 0; ++cursor)
-        {
-            text[length++] = *cursor;
-        }
-    }
-    if (length == 0)
-    {
-        return;
-    }
-
-    size_t end = reach_notification_popups_fitting_length(measure, text, length, text_size, width);
-    size_t next = end;
-    if (end < length)
-    {
-        for (size_t at = end + 1; at > 0; --at)
-        {
-            if (text[at - 1] == ' ')
-            {
-                end = at - 1;
-                next = at;
-                break;
-            }
-        }
-    }
-    reach_notification_popups_copy_line(layout->body_text[0], text, end);
-    layout->body_line_count = 1;
-    if (next < length)
-    {
-        reach_notification_popups_copy_line(layout->body_text[1], text + next, length - next);
-        layout->body_line_count = 2;
-    }
-}
-
 static void
 reach_notification_popups_arrange_card(reach_notification_card *card,
                                        const reach_notification_popups_arrange_context *ctx,
@@ -549,16 +444,17 @@ reach_notification_popups_arrange_card(reach_notification_card *card,
     float bottom = header.y + header.height;
 
     layout->title = {};
-    layout->body_line_count = 0;
+    layout->body_text.line_count = 0;
     if (card->record.line_count > 0)
     {
         layout->title = {inset, bottom + REACH_NOTIFICATION_POPUPS_HEADER_GAP * scale,
                          content_width, text_height};
         last_row = &layout->title;
         bottom = layout->title.y + text_height;
-        reach_notification_popups_break_body(card, &ctx->text_measure,
-                                             REACH_TEXT_SIZE_MEDIUM * scale, content_width);
-        for (uint32_t line = 0; line < layout->body_line_count; ++line)
+        (void)reach_notification_wrap_body(&card->record, &ctx->text_measure,
+                                           REACH_TEXT_SIZE_MEDIUM * scale, content_width,
+                                           &layout->body_text);
+        for (uint32_t line = 0; line < layout->body_text.line_count; ++line)
         {
             layout->body[line] = {inset, bottom, content_width, text_height};
             last_row = &layout->body[line];

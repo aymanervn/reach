@@ -16,6 +16,7 @@ extern "C"
         void (*list_read_any_thread)(void *user, const reach_notification_list_read *read);
         void (*remove_finished_any_thread)(void *user, const uint32_t *ids,
                                            const reach_result *results, uint32_t count);
+        void (*setting_changed_any_thread)(void *user, int32_t enabled);
     } reach_notification_listener_callbacks;
 
     typedef struct reach_notification_listener_port

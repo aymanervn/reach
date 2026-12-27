@@ -19,9 +19,8 @@ static void reach_notification_popups_notify(void *capsule,
     if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
         notification->config != nullptr)
     {
-        changed = reach_notification_popups_set_enabled(
-            popups,
-            notification->config->notifications_enabled && !notification->config->do_not_disturb);
+        changed =
+            reach_notification_popups_set_enabled(popups, !notification->config->do_not_disturb);
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED)
     {
@@ -93,7 +92,9 @@ reach_surface_traits reach_notification_popups_surface_traits(void)
 {
     reach_surface_traits traits = {};
     traits.shadow = REACH_SURFACE_SHADOW_POPUP;
-    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED;
+    traits.pointer_flags = REACH_SURFACE_POINTER_SOURCE_GATED |
+                           REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE |
+                           REACH_SURFACE_POINTER_CAPTURE_OWNS_MOVE;
     traits.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
     return traits;
 }

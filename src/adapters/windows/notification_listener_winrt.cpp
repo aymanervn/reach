@@ -13,6 +13,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Networking.PushNotifications.h>
 #include <winrt/Windows.UI.Notifications.h>
 #include <winrt/Windows.UI.Notifications.Management.h>
 
@@ -24,20 +25,22 @@
 #include <memory>
 #include <mutex>
 #include <new>
-#include <optional>
 #include <thread>
 #include <vector>
 
 namespace notifications = winrt::Windows::UI::Notifications;
+namespace push = winrt::Windows::Networking::PushNotifications;
 namespace management = winrt::Windows::UI::Notifications::Management;
 
-static constexpr std::chrono::seconds REACH_NOTIFICATION_LISTENER_READ_LIMIT(10);
-static const int REACH_NOTIFICATION_LISTENER_ATTEMPT_DELAY_SECONDS[] = {30, 300};
+static constexpr std::chrono::seconds REACH_NOTIFICATION_LISTENER_WAIT_LIMIT(10);
+static constexpr wchar_t REACH_NOTIFICATION_LISTENER_SETTING_KEY[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications";
 
 struct reach_notification_listener_delivery
 {
     const reach_notification_change *change = nullptr;
     const reach_notification_list_read *read = nullptr;
+    const int32_t *enabled = nullptr;
     const uint32_t *remove_ids = nullptr;
     const reach_result *remove_results = nullptr;
     uint32_t remove_count = 0;
@@ -55,6 +58,7 @@ struct reach_notification_listener_session
     std::condition_variable commands_changed;
     bool closed = false;
     bool list_wanted = false;
+    bool setting_changed = false;
     std::vector<uint32_t> remove_ids;
     std::vector<reach_result> remove_results;
 };
@@ -86,6 +90,10 @@ reach_notification_listener_deliver_any_thread(void *user,
     else if (delivery->read != nullptr)
     {
         callbacks->list_read_any_thread(callbacks->user, delivery->read);
+    }
+    else if (delivery->enabled != nullptr)
+    {
+        callbacks->setting_changed_any_thread(callbacks->user, *delivery->enabled);
     }
     else
     {
@@ -261,11 +269,10 @@ reach_notification_listener_subscribe(std::shared_ptr<reach_notification_listene
     }
 }
 
-static winrt::Windows::Foundation::Collections::IVectorView<notifications::UserNotification>
-reach_notification_listener_read_saved(reach_notification_listener_session &session,
-                                       management::UserNotificationListener const &listener)
+template <typename Operation>
+static auto reach_notification_listener_wait_for(reach_notification_listener_session &session,
+                                                 Operation operation)
 {
-    auto operation = listener.GetNotificationsAsync(notifications::NotificationKinds::Toast);
     auto finished = std::make_shared<std::atomic<bool>>(false);
     operation.Completed(
         [finished, shared = session.shared_from_this()](auto const &, auto const &)
@@ -279,7 +286,7 @@ reach_notification_listener_read_saved(reach_notification_listener_session &sess
     bool closed = false;
     {
         std::unique_lock<std::mutex> lock(session.commands_mutex);
-        (void)session.commands_changed.wait_for(lock, REACH_NOTIFICATION_LISTENER_READ_LIMIT,
+        (void)session.commands_changed.wait_for(lock, REACH_NOTIFICATION_LISTENER_WAIT_LIMIT,
                                                 [&session, &finished]
                                                 { return session.closed || *finished; });
         closed = session.closed;
@@ -316,7 +323,8 @@ static void reach_notification_listener_read_list(reach_notification_listener_se
         {
             winrt::throw_hresult(E_ACCESSDENIED);
         }
-        auto saved = reach_notification_listener_read_saved(session, listener);
+        auto saved = reach_notification_listener_wait_for(
+            session, listener.GetNotificationsAsync(notifications::NotificationKinds::Toast));
         const uint32_t saved_count = saved.Size();
         records.reserve(saved_count);
         for (uint32_t index = 0; index < saved_count; ++index)
@@ -414,34 +422,123 @@ static void reach_notification_listener_remove(reach_notification_listener_sessi
     reach_callback_gate_call(session.gate, &delivery);
 }
 
-static bool reach_notification_listener_serve_until(
-    reach_notification_listener_session &session,
-    std::optional<std::chrono::steady_clock::time_point> deadline, int64_t live_since_unix_ms)
+struct reach_notification_listener_setting_watch
 {
-    const auto woken = [&session]
-    { return session.closed || session.list_wanted || !session.remove_ids.empty(); };
+    reach_notification_listener_session &session;
+    HKEY key = nullptr;
+    HANDLE changed = nullptr;
+    PTP_WAIT wait = nullptr;
+    int32_t enabled = 1;
+
+    ~reach_notification_listener_setting_watch()
+    {
+        if (wait != nullptr)
+        {
+            SetThreadpoolWait(wait, nullptr, nullptr);
+            WaitForThreadpoolWaitCallbacks(wait, TRUE);
+            CloseThreadpoolWait(wait);
+        }
+        if (key != nullptr)
+        {
+            RegCloseKey(key);
+        }
+        if (changed != nullptr)
+        {
+            CloseHandle(changed);
+        }
+    }
+};
+
+static void CALLBACK reach_notification_listener_on_setting_any_thread(PTP_CALLBACK_INSTANCE,
+                                                                       void *user, PTP_WAIT,
+                                                                       TP_WAIT_RESULT)
+{
+    auto *session = static_cast<reach_notification_listener_session *>(user);
+    {
+        std::lock_guard<std::mutex> lock(session->commands_mutex);
+        session->setting_changed = true;
+    }
+    session->commands_changed.notify_all();
+}
+
+static void
+reach_notification_listener_follow_setting(reach_notification_listener_setting_watch &watch)
+{
+    if (watch.wait != nullptr &&
+        RegNotifyChangeKeyValue(watch.key, FALSE,
+                                REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC,
+                                watch.changed, TRUE) == ERROR_SUCCESS)
+    {
+        SetThreadpoolWait(watch.wait, watch.changed, nullptr);
+    }
+    DWORD value = 1;
+    DWORD size = sizeof(value);
+    const LSTATUS read =
+        RegGetValueW(watch.key, nullptr, L"ToastEnabled", RRF_RT_REG_DWORD, nullptr, &value, &size);
+    const int32_t enabled = read != ERROR_SUCCESS || value != 0;
+    if (watch.enabled == enabled)
+    {
+        return;
+    }
+    watch.enabled = enabled;
+    reach_log_info(enabled ? "notifications: turned on in Windows"
+                           : "notifications: turned off in Windows");
+    reach_notification_listener_delivery delivery = {};
+    delivery.enabled = &watch.enabled;
+    reach_callback_gate_call(watch.session.gate, &delivery);
+}
+
+static void
+reach_notification_listener_open_setting(reach_notification_listener_setting_watch &watch)
+{
+    const LSTATUS opened = RegOpenKeyExW(HKEY_CURRENT_USER, REACH_NOTIFICATION_LISTENER_SETTING_KEY,
+                                         0, KEY_QUERY_VALUE | KEY_NOTIFY, &watch.key);
+    if (opened != ERROR_SUCCESS)
+    {
+        watch.key = nullptr;
+        reach_notification_listener_log("setting unreadable", HRESULT_FROM_WIN32(opened));
+        return;
+    }
+    watch.changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (watch.changed != nullptr)
+    {
+        watch.wait = CreateThreadpoolWait(reach_notification_listener_on_setting_any_thread,
+                                          &watch.session, nullptr);
+    }
+    reach_notification_listener_follow_setting(watch);
+}
+
+static void reach_notification_listener_serve(reach_notification_listener_session &session,
+                                              reach_notification_listener_setting_watch &watch,
+                                              int64_t live_since_unix_ms)
+{
     for (;;)
     {
         std::vector<uint32_t> remove_ids;
         std::vector<reach_result> remove_results;
         bool list_wanted = false;
+        bool setting_changed = false;
         {
             std::unique_lock<std::mutex> lock(session.commands_mutex);
-            if (!deadline.has_value())
-            {
-                session.commands_changed.wait(lock, woken);
-            }
-            else if (!session.commands_changed.wait_until(lock, *deadline, woken))
-            {
-                return true;
-            }
+            session.commands_changed.wait(lock,
+                                          [&session]
+                                          {
+                                              return session.closed || session.list_wanted ||
+                                                     session.setting_changed ||
+                                                     !session.remove_ids.empty();
+                                          });
             if (session.closed)
             {
-                return false;
+                return;
             }
             remove_ids.swap(session.remove_ids);
             remove_results.swap(session.remove_results);
             std::swap(list_wanted, session.list_wanted);
+            std::swap(setting_changed, session.setting_changed);
+        }
+        if (setting_changed)
+        {
+            reach_notification_listener_follow_setting(watch);
         }
         if (!remove_ids.empty())
         {
@@ -454,29 +551,43 @@ static bool reach_notification_listener_serve_until(
     }
 }
 
+static void reach_notification_listener_warm_up(reach_notification_listener_session &session)
+{
+    HRESULT outcome = S_OK;
+    try
+    {
+        reach_notification_listener_wait_for(session,
+                                             push::PushNotificationChannelManager::
+                                                 CreatePushNotificationChannelForApplicationAsync())
+            .Close();
+    }
+    catch (...)
+    {
+        outcome = winrt::to_hresult();
+    }
+    char line[96] = {};
+    snprintf(line, sizeof(line), "notifications: warm-up hr=0x%08lX",
+             static_cast<unsigned long>(outcome));
+    reach_log_info(line);
+}
+
 static void
 reach_notification_listener_run(std::shared_ptr<reach_notification_listener_session> session)
 {
+    reach_notification_listener_setting_watch watch{*session};
+    reach_notification_listener_open_setting(watch);
     management::UserNotificationListener listener(nullptr);
     winrt::event_token token{};
     HRESULT outcome = HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE);
     UINT32 length = 0;
     if (GetCurrentPackageFullName(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER)
     {
-        for (int delay_seconds : REACH_NOTIFICATION_LISTENER_ATTEMPT_DELAY_SECONDS)
+        reach_notification_listener_warm_up(*session);
+        if (!reach_callback_gate_is_open(session->gate))
         {
-            const auto due = std::chrono::steady_clock::now() + std::chrono::seconds(delay_seconds);
-            if (!reach_notification_listener_serve_until(*session, due, 0))
-            {
-                return;
-            }
-            outcome = reach_notification_listener_subscribe(session, listener, token);
-            if (outcome == S_OK || outcome == E_ACCESSDENIED)
-            {
-                break;
-            }
-            reach_notification_listener_log("subscribe failed", outcome);
+            return;
         }
+        outcome = reach_notification_listener_subscribe(session, listener, token);
     }
 
     int64_t live_since_unix_ms = 0;
@@ -493,7 +604,7 @@ reach_notification_listener_run(std::shared_ptr<reach_notification_listener_sess
     }
 
     reach_notification_listener_read_list(*session, 1, live_since_unix_ms);
-    reach_notification_listener_serve_until(*session, std::nullopt, live_since_unix_ms);
+    reach_notification_listener_serve(*session, watch, live_since_unix_ms);
     if (outcome != S_OK)
     {
         return;
@@ -568,7 +679,8 @@ reach_notification_listener_start(void *userdata,
         static_cast<reach_notification_listener_adapter *>(userdata);
     if (adapter == nullptr || callbacks == nullptr || callbacks->changed_any_thread == nullptr ||
         callbacks->list_read_any_thread == nullptr ||
-        callbacks->remove_finished_any_thread == nullptr)
+        callbacks->remove_finished_any_thread == nullptr ||
+        callbacks->setting_changed_any_thread == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }

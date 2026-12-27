@@ -16,7 +16,7 @@ Open items only.
 - Validate notification identity setup on a deployed build: fresh install, update from 1.23.0, declined prompt, moved folder (`reach_windows_start_identity_setup`, `reachctl --install`).
 - Validate notification popups on a deployed build: a first start after identity setup, an app that asks for a silent toast, a second monitor, the Top Bar auto-hidden (`src/features/notification_popups/`).
 - Validate the notification list where it was not tried by hand: game mode, a second monitor, a bottom Top Bar, the light theme, an app without an icon, and more than 200 saved notifications (`src/features/notification_list/`).
-- Check the notification subscribe on release Windows builds, with and without an app that uses push notifications. On 10.0.26300 `NotificationChanged` crashes `WpnUserService` (`wpncore.dll+0xd21db`) until another client has made the service create its Global Interface Table, so the listener tries once after 30 seconds and once more after 5 minutes (`notification_listener_winrt.cpp`). The list needs this subscribe even with popups switched off, so those users are now exposed to the crash too.
+- Check the notification warm-up right after sign-in, offline and on release Windows builds (`reach_notification_listener_warm_up`): without it, `NotificationChanged` crashes `WpnUserService` (`wpncore.dll+0xd21db`) on 10.0.26300.
 - Flashing a `ShowInTaskbar = false` owned dialog emits no `HSHELL_FLASH` to `RegisterShellHookWindow` on Windows 11, so its root owner's Dock icon is not marked (measured 2026-12-25; parent-window flashes work via `attention_watcher_win32.cpp`).
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result.
@@ -77,6 +77,7 @@ Open items only.
 ## Not important
 
 - A copy-pasted "push a text command" helper in five features; shell-thumbnail and string-copy helpers duplicated across adapters.
+- `file_handlers_win32.cpp` still opens its own file dialog instead of using the `file_picker` port (`reach_file_handlers_pick_program_on_worker`).
 - `take` means opposite things on two adjacently named services.
 - Quick Settings copies about 20 KB by value per frame for its render input.
 - Accent preset follow-ups, until wallpaper accent work starts. The album-art accent keeps its own sRGB lightness clamp and alpha (`media_controls_win32.cpp:633-709`, currently unused by Top Bar); move it to OKLCH with that work.

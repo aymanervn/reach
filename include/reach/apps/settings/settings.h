@@ -118,7 +118,6 @@ extern "C"
         REACH_SETTINGS_HIT_DOCK_SIZE,
         REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
         REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE,
-        REACH_SETTINGS_HIT_NOTIFICATIONS_TOGGLE,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
@@ -340,8 +339,6 @@ extern "C"
         reach_motion dock_auto_hide_toggle;
         int32_t dock_recycle_bin;
         reach_motion dock_recycle_bin_toggle;
-        int32_t notifications_enabled;
-        reach_motion notifications_toggle;
         reach_config_notification_sound notification_sound;
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
@@ -562,10 +559,6 @@ extern "C"
         reach_rect_f32 dock_recycle_bin_title;
         reach_rect_f32 dock_recycle_bin_subtitle;
         reach_rect_f32 dock_recycle_bin_toggle;
-        reach_rect_f32 notifications_card;
-        reach_rect_f32 notifications_title;
-        reach_rect_f32 notifications_subtitle;
-        reach_rect_f32 notifications_toggle;
         reach_rect_f32 notification_sound_card;
         reach_rect_f32 notification_sound_title;
         reach_rect_f32 notification_sound_subtitle;
@@ -848,10 +841,6 @@ extern "C"
     void reach_settings_model_set_top_bar_overlay(reach_settings_model *model, int32_t overlay);
     int32_t reach_settings_model_top_bar_overlay(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_top_bar_overlay(reach_settings_model *model);
-    void reach_settings_model_set_notifications_enabled(reach_settings_model *model,
-                                                        int32_t enabled);
-    int32_t reach_settings_model_notifications_enabled(const reach_settings_model *model);
-    int32_t reach_settings_model_toggle_notifications_enabled(reach_settings_model *model);
     void reach_settings_model_set_notification_sound(reach_settings_model *model,
                                                      reach_config_notification_sound sound,
                                                      const uint16_t *path);

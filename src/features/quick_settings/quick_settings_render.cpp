@@ -399,20 +399,9 @@ static reach_result reach_quick_settings_push_toggle(
         icon.color = theme->text.primary;
         (void)reach_render_command_buffer_push(commands, &icon);
         (void)reach_ui_separator_render(commands, layout->divider, reach_ui_separator_color(theme));
-        reach_rect_f32 title_rect = layout->title;
-        float title_size = metrics->toggle_title_text_size;
-        const float title_width = reach_text_width_or_estimate(text_measure, title, title_size,
-                                                               REACH_TEXT_WEIGHT_BOLD, 0.62f);
-        if (title_width > title_rect.width)
-        {
-            title_rect.x -= metrics->toggle_title_overhang_leading;
-            title_rect.width +=
-                metrics->toggle_title_overhang_leading + metrics->toggle_title_overhang_trailing;
-            title_size *= fminf(1.0f, 0.99f * title_rect.width / title_width);
-        }
-        reach_quick_settings_push_fitted_text(commands, title_rect, title, title_size,
-                                              REACH_TEXT_WEIGHT_BOLD, REACH_TEXT_ALIGNMENT_CENTER,
-                                              theme->text.primary, text_measure);
+        reach_quick_settings_push_fitted_text(
+            commands, layout->title, title, metrics->toggle_title_text_size, REACH_TEXT_WEIGHT_BOLD,
+            REACH_TEXT_ALIGNMENT_CENTER, theme->text.primary, text_measure);
         reach_quick_settings_push_fitted_text(commands, layout->status, status,
                                               metrics->toggle_status_text_size,
                                               REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_CENTER,
