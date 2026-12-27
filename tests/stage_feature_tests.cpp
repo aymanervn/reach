@@ -819,6 +819,47 @@ static void test_departing_tile_fades_three_times_faster_than_reflow(void)
     reach_stage_destroy(stage);
 }
 
+static void test_transparent_top_bar_shade_survives_dropping_tile(void)
+{
+    reach_stage *stage = nullptr;
+    reach_stage_create(&stage);
+    reach_stage_set_top_bar_style(stage, REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
+    reach_stage_open_window windows[2] = {make_window(1, make_rect(100, 120, 900, 600)),
+                                          make_desktop(2, make_rect(0, 0, 1920, 1080))};
+    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1.0f, windows, 2);
+    advance_stage(stage, 30, 0.016);
+
+    reach_rect_f32 close_button = reach_stage_tile_close_button_rect(stage, 0);
+    reach_pointer_event event = {};
+    event.button = REACH_POINTER_BUTTON_PRIMARY;
+    event.x = (int32_t)(close_button.x + close_button.width * 0.5f);
+    event.y = (int32_t)(close_button.y + close_button.height * 0.5f);
+    event.kind = REACH_POINTER_EVENT_DOWN;
+    reach_capsule_pointer_result result = {};
+    reach_stage_capsule_ops()->handle_pointer(stage, &event, &result);
+    event.kind = REACH_POINTER_EVENT_UP;
+    reach_stage_capsule_ops()->handle_pointer(stage, &event, &result);
+    expect_true(result.action.kind == REACH_FEATURE_ACTION_CLOSE_WINDOW,
+                "the Stage close button starts a window departure");
+    reach_stage_state *state = const_cast<reach_stage_state *>(reach_stage_state_ptr(stage));
+    reach_stage_tile *dropping = &state->tiles[0];
+    dropping->dropping = 1;
+    expect_true(dropping->departing && dropping->dropping && !dropping->desktop,
+                "the dropping tile is marked as a departing non-desktop drop");
+    advance_stage(stage, 1, 0.016);
+
+    reach_stage_render_context ctx = {};
+    ctx.theme = reach_theme_for_mode(REACH_THEME_MODE_DARK);
+    ctx.bounds = make_rect(0, 0, 1920, 1080);
+    ctx.dpi_scale = 1.0f;
+    reach_render_command_buffer_storage commands;
+    expect_true(reach_stage_append_render_commands(stage, &ctx, commands.get()) == REACH_OK,
+                "the transparent top bar stage renders a dropping tile");
+    expect_true(reach_render_command_buffer_validate_groups(commands.get()) == REACH_OK,
+                "the dropping tile emits no duplicate top bar shade group");
+    reach_stage_destroy(stage);
+}
+
 static void test_app_grid_fits_inside_desktop_preview(void)
 {
     reach_stage *stage = nullptr;
@@ -1140,6 +1181,7 @@ int main(void)
     test_minimized_close_exits_top_left_without_expanding();
     test_closing_stage_retargets_newly_minimized_windows();
     test_departing_tile_fades_three_times_faster_than_reflow();
+    test_transparent_top_bar_shade_survives_dropping_tile();
     test_app_grid_fits_inside_desktop_preview();
     test_app_targets_are_visually_centered();
     test_adjacent_apps_use_a_compact_gap();

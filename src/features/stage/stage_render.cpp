@@ -1509,8 +1509,6 @@ static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
             reach_stage_push_compositor_chrome(stage, ctx, index, &motions[index], now, commands);
         if (result == REACH_OK)
             result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
-        if (result == REACH_OK)
-            result = reach_stage_push_top_bar_shade(stage, ctx, &motions[index], commands);
     }
     if (result == REACH_OK)
         result = reach_stage_push_dragged_tile(stage, ctx, commands);
