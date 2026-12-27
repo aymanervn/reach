@@ -32,6 +32,8 @@ static inline int32_t reach_notification_card_exiting(const reach_notification_c
     return card->exit_progress.to > 0.0f;
 }
 
+int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,
+                                               const reach_notification_card *card);
 void reach_notification_popups_dismiss(reach_notification_card *card, double now);
 void reach_notification_popups_mark_showing_missed(reach_notification_popups *popups);
 int32_t reach_notification_popups_refresh_hover(reach_notification_popups *popups, double now);

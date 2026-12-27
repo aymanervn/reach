@@ -34,8 +34,8 @@ reach_notification_popups_presented_rect(const reach_notification_popups *popups
     return rect;
 }
 
-static int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,
-                                                      const reach_notification_card *card)
+int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,
+                                               const reach_notification_card *card)
 {
     return card->hovered ||
            (reach_pressable_tracking(&popups->pressable) &&

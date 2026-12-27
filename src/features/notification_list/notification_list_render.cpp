@@ -68,8 +68,7 @@ static reach_result reach_notification_list_push_item(
     const float scale = panel->state.scale;
     const float inset = reach_border_thickness(scale) + REACH_NOTIFICATION_LIST_PADDING * scale;
     const float radius =
-        fminf(REACH_RADIUS_SMALL * scale,
-              reach_nested_radius(reach_popup_radius(scale), inset, REACH_RADIUS_MIN * scale));
+        reach_nested_radius(reach_popup_radius(scale), inset, REACH_RADIUS_MIN * scale);
     reach_result result =
         reach_notification_list_push_rect(commands, bounds, radius, theme->surface.item);
     if (result == REACH_OK && hovered)
@@ -95,8 +94,10 @@ static reach_result reach_notification_list_push_item(
                               1.0f);
     if (result == REACH_OK && close_shown)
     {
+        const reach_rect_f32 close_bounds = reach_notification_list_close_rect(panel, bounds);
         result = reach_notification_push_close(
-            commands, reach_notification_list_close_rect(panel, bounds), radius,
+            commands, close_bounds,
+            reach_nested_radius(radius, close_bounds.y - bounds.y, REACH_RADIUS_MIN * scale),
             REACH_NOTIFICATION_LIST_CLOSE_GLYPH_SIZE * scale, theme);
     }
     else if (result == REACH_OK)

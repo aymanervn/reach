@@ -3836,52 +3836,12 @@ static reach_result fake_notification_start(void *userdata,
     return REACH_OK;
 }
 
-static void fake_notification_sound(void *userdata, reach_system_sound sound,
-                                    const uint16_t *custom_path)
-{
-    (void)userdata;
-    (void)sound;
-    (void)custom_path;
-}
-
-static reach_result fake_notification_request_list(void *userdata)
-{
-    (void)userdata;
-    return REACH_OK;
-}
-
-static reach_result fake_notification_request_remove(void *userdata, const uint32_t *ids,
-                                                     uint32_t count)
-{
-    (void)userdata;
-    (void)ids;
-    (void)count;
-    return REACH_OK;
-}
-
-static void fake_notification_release(void *userdata)
-{
-    (void)userdata;
-}
-
 static reach_notification_listener_port
 fake_notification_listener(reach_notification_listener_callbacks *callbacks)
 {
-    reach_notification_listener_port port = {};
+    reach_notification_listener_port port = reach_test_stub_notification_listener_port();
     port.userdata = callbacks;
     port.start = fake_notification_start;
-    port.request_list = fake_notification_request_list;
-    port.request_remove = fake_notification_request_remove;
-    port.stop = fake_notification_release;
-    port.destroy = fake_notification_release;
-    return port;
-}
-
-static reach_system_sound_port fake_notification_sound_port(void)
-{
-    reach_system_sound_port port = {};
-    port.play = fake_notification_sound;
-    port.destroy = fake_notification_release;
     return port;
 }
 
@@ -3918,7 +3878,7 @@ static void test_notification_popups_render_worst_case(void)
         reach_notification_listener_callbacks callbacks = {};
         reach_notification_service *service = nullptr;
         expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
-                                                      fake_notification_sound_port(), nullptr,
+                                                      reach_test_stub_system_sound_port(), nullptr,
                                                       nullptr, nullptr, &service) == REACH_OK,
                     label);
         reach_notification_service_set_enabled(service, 1);
@@ -4002,8 +3962,9 @@ static void test_notification_list_render_worst_case(void)
             reach_notification_listener_callbacks callbacks = {};
             reach_notification_service *service = nullptr;
             expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
-                                                          fake_notification_sound_port(), nullptr,
-                                                          nullptr, nullptr, &service) == REACH_OK,
+                                                          reach_test_stub_system_sound_port(),
+                                                          nullptr, nullptr, nullptr,
+                                                          &service) == REACH_OK,
                         label);
             for (uint32_t added = 1; added <= REACH_NOTIFICATION_LIST_CAPACITY; ++added)
             {

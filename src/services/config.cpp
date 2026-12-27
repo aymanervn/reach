@@ -910,6 +910,7 @@ reach_result
 reach_config_service_set_notifications(reach_config_service *service,
                                        const reach_config_notification_settings *settings)
 {
+    REACH_ASSERT_UI_THREAD();
     if (settings == nullptr || settings->sound < REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS ||
         settings->sound > REACH_CONFIG_NOTIFICATION_SOUND_NONE)
     {
@@ -923,6 +924,7 @@ reach_config_service_set_notifications(reach_config_service *service,
 
 reach_result reach_config_service_set_do_not_disturb(reach_config_service *service, int32_t enabled)
 {
+    REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB;
     operation.do_not_disturb = enabled ? 1 : 0;

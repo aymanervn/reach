@@ -29,6 +29,7 @@ static reach_result reach_notification_popups_push_text(reach_render_command_buf
 }
 
 static reach_result reach_notification_popups_push_texts(const reach_notification_card *card,
+                                                         int32_t close_shown,
                                                          const reach_theme *theme, float scale,
                                                          reach_render_command_buffer *commands)
 {
@@ -38,7 +39,7 @@ static reach_result reach_notification_popups_push_texts(const reach_notificatio
     reach_result result = reach_notification_popups_push_text(
         commands, layout->app_name, card->record.app_name, small_size, REACH_TEXT_WEIGHT_NORMAL,
         REACH_TEXT_ALIGNMENT_LEADING, theme->text.secondary);
-    if (result == REACH_OK && !card->hovered)
+    if (result == REACH_OK && !close_shown)
     {
         result = reach_notification_popups_push_text(
             commands, layout->time, layout->time_text, small_size, REACH_TEXT_WEIGHT_NORMAL,
@@ -105,11 +106,13 @@ static reach_result reach_notification_popups_render_card(
         result = reach_notification_push_icon(commands, popups->icons, card->record.aumid,
                                               ctx->icon_size_px, card->layout.icon, theme);
     }
+    const int32_t close_shown = !reach_notification_card_exiting(card) &&
+                                reach_notification_popups_close_active(popups, card);
     if (result == REACH_OK)
     {
-        result = reach_notification_popups_push_texts(card, theme, scale, commands);
+        result = reach_notification_popups_push_texts(card, close_shown, theme, scale, commands);
     }
-    if (result == REACH_OK && card->hovered)
+    if (result == REACH_OK && close_shown)
     {
         result = reach_notification_push_close(
             commands, card->layout.close,
