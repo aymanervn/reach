@@ -14,6 +14,7 @@ extern "C"
 #define REACH_BLUETOOTH_NAME_CAPACITY 128
 #define REACH_BLUETOOTH_ICON_PATH_CAPACITY 260
 #define REACH_BLUETOOTH_PIN_CAPACITY 32
+#define REACH_BLUETOOTH_CONTAINER_SIZE 16
 
     typedef enum reach_bluetooth_device_kind
     {
@@ -41,6 +42,7 @@ extern "C"
         uint16_t id[REACH_BLUETOOTH_DEVICE_ID_CAPACITY];
         uint16_t name[REACH_BLUETOOTH_NAME_CAPACITY];
         uint16_t icon_path[REACH_BLUETOOTH_ICON_PATH_CAPACITY];
+        uint8_t container[REACH_BLUETOOTH_CONTAINER_SIZE];
         reach_bluetooth_device_kind kind;
         int32_t paired;
         int32_t connected;
@@ -67,6 +69,7 @@ extern "C"
     size_t reach_bluetooth_device_list_find(const reach_bluetooth_device_list *list,
                                             const uint16_t *device_id);
     size_t reach_bluetooth_paired_count(const reach_bluetooth_device_list *list);
+    size_t reach_bluetooth_connected_count(const reach_bluetooth_device *devices, size_t count);
 
     typedef struct reach_bluetooth_state
     {

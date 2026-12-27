@@ -156,10 +156,27 @@ void reach_settings_render_bluetooth_page(const reach_settings_render_input *inp
         reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM), REACH_TEXT_WEIGHT_SEMIBOLD,
         input->text_alignment_leading, input->theme->text.primary, 1);
 
+    const size_t connected = reach_bluetooth_connected_count(model->bluetooth.devices.devices,
+                                                             model->bluetooth.devices.count);
+    uint16_t connected_text[REACH_BLUETOOTH_NAME_CAPACITY + 32] = {};
     const uint16_t *subtitle = (const uint16_t *)u"Bluetooth is off";
     if (!model->bluetooth.radio.available)
     {
         subtitle = (const uint16_t *)u"No Bluetooth radio found";
+    }
+    else if (enabled && connected > 0)
+    {
+        reach_copy_utf16(connected_text, REACH_BLUETOOTH_NAME_CAPACITY + 32,
+                         (const uint16_t *)u"Connected to ");
+        (void)reach_append_utf16(connected_text, REACH_BLUETOOTH_NAME_CAPACITY + 32,
+                                 model->bluetooth.devices.devices[0].name);
+        if (connected > 1)
+        {
+            uint16_t suffix[16] = {};
+            (void)reach_format_utf16(suffix, 16, " +%u", (unsigned)(connected - 1));
+            (void)reach_append_utf16(connected_text, REACH_BLUETOOTH_NAME_CAPACITY + 32, suffix);
+        }
+        subtitle = connected_text;
     }
     else if (enabled)
     {

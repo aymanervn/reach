@@ -132,3 +132,38 @@ size_t reach_bluetooth_paired_count(const reach_bluetooth_device_list *list)
     }
     return count;
 }
+
+static int32_t reach_bluetooth_same_container(const reach_bluetooth_device *left,
+                                              const reach_bluetooth_device *right)
+{
+    int32_t known = 0;
+    for (size_t index = 0; index < REACH_BLUETOOTH_CONTAINER_SIZE; ++index)
+    {
+        if (left->container[index] != right->container[index])
+        {
+            return 0;
+        }
+        known = known || left->container[index] != 0;
+    }
+    return known;
+}
+
+size_t reach_bluetooth_connected_count(const reach_bluetooth_device *devices, size_t count)
+{
+    size_t connected = 0;
+    for (size_t index = 0; devices != NULL && index < count; ++index)
+    {
+        if (!devices[index].paired || !devices[index].connected)
+        {
+            continue;
+        }
+        int32_t counted = 0;
+        for (size_t earlier = 0; earlier < index && !counted; ++earlier)
+        {
+            counted = devices[earlier].paired && devices[earlier].connected &&
+                      reach_bluetooth_same_container(&devices[earlier], &devices[index]);
+        }
+        connected += counted ? 0 : 1;
+    }
+    return connected;
+}
