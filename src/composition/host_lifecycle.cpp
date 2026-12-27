@@ -296,7 +296,6 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_system_status_stop(host->system_status);
         reach_wifi_service_stop(host->wifi_service);
         reach_bluetooth_service_stop(host->bluetooth_service);
-        reach_notification_service_stop(host->notification_service);
         reach_profile_service_stop(host->profile_service);
         reach_night_light_service_stop(host->night_light_service);
         reach_recycle_bin_stop(host->recycle_bin);
@@ -317,6 +316,10 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     if (started.file_open)
     {
         reach_file_open_service_stop(host->file_open_service);
+    }
+    if (started.notifications)
+    {
+        reach_notification_service_stop(host->notification_service);
     }
     if (started.shell_window && host->shell_window.window != nullptr &&
         REACH_PORT_PRESENT(host->shell_window))
@@ -458,6 +461,16 @@ static void reach_host_cleanup(reach_host *host)
     host->bluetooth_service = nullptr;
     reach_notification_service_destroy(host->notification_service);
     host->notification_service = nullptr;
+    if (REACH_FLAT_PORT_PRESENT(host->notification_listener, start))
+    {
+        host->notification_listener.destroy(host->notification_listener.userdata);
+    }
+    if (REACH_FLAT_PORT_PRESENT(host->system_sound, play))
+    {
+        host->system_sound.destroy(host->system_sound.userdata);
+    }
+    host->notification_listener = {};
+    host->system_sound = {};
     reach_system_stats_destroy(host->system_stats);
     host->system_stats = nullptr;
     reach_clock_destroy(host->clock);
@@ -679,6 +692,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->audio_volume = dependencies->audio_volume;
     host->system_controls = dependencies->system_controls;
     host->media_controls = dependencies->media_controls;
+    host->notification_listener = dependencies->notification_listener;
+    host->system_sound = dependencies->system_sound;
     host->clipboard = dependencies->clipboard;
     host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
@@ -829,20 +844,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     }
     host->notification_service = nullptr;
     if (result != REACH_OK ||
-        reach_notification_service_create(dependencies->notification_listener,
-                                          dependencies->system_sound, &host->application_resolver,
+        reach_notification_service_create(host->notification_listener, host->system_sound,
+                                          &host->application_resolver,
                                           reach_host_on_system_status_ready_any_thread, host,
                                           &host->notification_service) != REACH_OK)
     {
-        if (REACH_FLAT_PORT_PRESENT(dependencies->notification_listener, start))
-        {
-            dependencies->notification_listener.destroy(
-                dependencies->notification_listener.userdata);
-        }
-        if (REACH_FLAT_PORT_PRESENT(dependencies->system_sound, play))
-        {
-            dependencies->system_sound.destroy(dependencies->system_sound.userdata);
-        }
         result = REACH_ERROR;
     }
     host->recycle_bin = nullptr;
@@ -1171,6 +1177,8 @@ static reach_result reach_host_start_runtime(reach_host *host)
     (void)reach_idle_watch_start(host->idle_watch);
     (void)reach_wifi_service_start(host->wifi_service);
     (void)reach_bluetooth_service_start(host->bluetooth_service);
+    host->started_ports.notifications =
+        reach_notification_service_start(host->notification_service) == REACH_OK;
     (void)reach_system_stats_start(host->system_stats);
     reach_night_light_service_reapply(host->night_light_service);
     if (REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))

@@ -144,6 +144,7 @@ struct reach_notification_list_panel
     float pointer_y;
 };
 
+int32_t reach_notification_list_refresh(reach_notification_list_panel *panel);
 void reach_notification_list_rebuild(reach_notification_list_panel *panel);
 void reach_notification_list_layout_rows(reach_notification_list_panel *panel);
 void reach_notification_list_apply_extents(reach_notification_list_panel *panel);

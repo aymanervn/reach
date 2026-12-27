@@ -4,24 +4,11 @@
 
 #include <math.h>
 
-static const uint64_t REACH_NOTIFICATION_TARGET_CLOSE = 1;
-
 typedef struct reach_notification_hit
 {
     uint32_t index;
     uint64_t target;
 } reach_notification_hit;
-
-static uint64_t reach_notification_card_target(const reach_notification_card *card, uint64_t part)
-{
-    return card->render_id * 2 + part;
-}
-
-static int32_t reach_notification_popups_point_in_rect(reach_rect_f32 rect, float x, float y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x <= rect.x + rect.width &&
-           y >= rect.y && y <= rect.y + rect.height;
-}
 
 static reach_rect_f32
 reach_notification_popups_presented_rect(const reach_notification_popups *popups,
@@ -58,14 +45,14 @@ reach_notification_popups_hit_test(const reach_notification_popups *popups, int3
             continue;
         }
         if (reach_notification_popups_close_active(popups, card) &&
-            reach_notification_popups_point_in_rect(
+            reach_rect_contains_inclusive(
                 reach_notification_popups_presented_rect(popups, card, card->layout.close, now), x,
                 y))
         {
             return {index, reach_notification_card_target(card, REACH_NOTIFICATION_TARGET_CLOSE)};
         }
         if (hit.target == REACH_PRESSABLE_TARGET_NONE &&
-            reach_notification_popups_point_in_rect(
+            reach_rect_contains_inclusive(
                 reach_notification_popups_presented_rect(popups, card, card->layout.bounds, now), x,
                 y))
         {
@@ -187,7 +174,8 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
     }
 
     const double now = reach_motion_now_seconds();
-    const int32_t tracking = reach_pressable_tracking(&popups->pressable);
+    const reach_pressable before = popups->pressable;
+    const int32_t tracking = before.tracking;
     reach_notification_hit hit = {0, REACH_PRESSABLE_TARGET_NONE};
     if (event->kind != REACH_POINTER_EVENT_LEAVE && event->kind != REACH_POINTER_EVENT_CANCEL)
     {
@@ -229,6 +217,9 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
     }
     out->capture = pressable.capture;
     out->sync_pointer_subscriptions = pressable.sync_pointer_subscriptions;
+    out->redraw |= pressable.redraw || before.tracking != popups->pressable.tracking ||
+                   before.activation_blocked != popups->pressable.activation_blocked ||
+                   before.target != popups->pressable.target;
     out->redraw |= reach_notification_popups_refresh_hover(popups, now);
 }
 

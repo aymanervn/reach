@@ -52,6 +52,7 @@ extern "C"
                                                    void *user,
                                                    reach_notification_service **out_service);
     void reach_notification_service_destroy(reach_notification_service *service);
+    reach_result reach_notification_service_start(reach_notification_service *service);
     void reach_notification_service_stop(reach_notification_service *service);
 
     void reach_notification_service_set_enabled(reach_notification_service *service,

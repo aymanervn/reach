@@ -332,6 +332,7 @@ struct reach_host_input_window_factory
 
 struct reach_host_started_ports
 {
+    bool notifications;
     bool shell_window;
     bool window_manager;
     bool foreground_watcher;
@@ -663,6 +664,8 @@ struct reach_host
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
     reach_notification_service *notification_service;
+    reach_notification_listener_port notification_listener;
+    reach_system_sound_port system_sound;
     reach_profile_service *profile_service;
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;

@@ -1,6 +1,7 @@
 #include "reach/features/common/notification_text.h"
 
 #include <chrono>
+#include <iterator>
 #include <math.h>
 #include <stdio.h>
 
@@ -228,14 +229,23 @@ uint32_t reach_notification_wrap_body(const reach_notification_record *record,
     *out = {};
     uint16_t text[(REACH_NOTIFICATION_LINE_COUNT - 1) * REACH_NOTIFICATION_LINE_CAPACITY] = {};
     size_t length = 0;
-    for (uint32_t line = 1; line < record->line_count; ++line)
+    for (uint32_t line = 1; line < record->line_count && line < REACH_NOTIFICATION_LINE_COUNT;
+         ++line)
     {
         if (length > 0)
         {
+            if (length + 1 >= std::size(text))
+            {
+                break;
+            }
             text[length++] = ' ';
         }
         for (const uint16_t *cursor = record->lines[line]; *cursor != 0; ++cursor)
         {
+            if (length + 1 >= std::size(text))
+            {
+                break;
+            }
             text[length++] = *cursor;
         }
     }
@@ -263,6 +273,26 @@ uint32_t reach_notification_wrap_body(const reach_notification_record *record,
         out->line_count = 2;
     }
     return out->line_count;
+}
+
+reach_result reach_notification_push_text(reach_render_command_buffer *commands,
+                                          reach_rect_f32 rect, const uint16_t *text, float size,
+                                          int32_t weight, int32_t alignment, reach_color color)
+{
+    if (text == nullptr || text[0] == 0 || rect.width <= 0.0f || rect.height <= 0.0f)
+    {
+        return REACH_OK;
+    }
+    reach_render_command command = {};
+    command.type = REACH_RENDER_COMMAND_TEXT;
+    command.rect = rect;
+    command.text_size = size;
+    command.text_weight = weight;
+    command.text_alignment = alignment;
+    command.text_ellipsis = 1;
+    command.color = color;
+    (void)reach_copy_utf16(command.text, REACH_NOTIFICATION_LINE_CAPACITY, text);
+    return reach_render_command_buffer_push(commands, &command);
 }
 
 reach_result reach_notification_push_close_glyph(reach_render_command_buffer *commands,

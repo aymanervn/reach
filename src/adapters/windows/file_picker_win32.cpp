@@ -182,14 +182,23 @@ static void reach_file_picker_run_on_worker(void *user)
         choice = picker->choice;
     }
     std::wstring picked = reach_file_picker_pick_on_worker(picker, choice);
-    std::lock_guard<std::mutex> lock(picker->mutex);
-    picker->open = 0;
-    picker->picked = std::move(picked);
-    if (!picker->closing && !picker->picked.empty())
+    reach_file_picker_callback_any_thread notify = nullptr;
+    void *notify_user = nullptr;
     {
-        picker->notify(picker->notify_user);
+        std::lock_guard<std::mutex> lock(picker->mutex);
+        picker->open = 0;
+        picker->picked = std::move(picked);
+        if (!picker->closing && !picker->picked.empty())
+        {
+            notify = picker->notify;
+            notify_user = picker->notify_user;
+        }
+        SetEvent(picker->idle);
     }
-    SetEvent(picker->idle);
+    if (notify != nullptr)
+    {
+        notify(notify_user);
+    }
 }
 
 static reach_result reach_file_picker_open(void *userdata, const reach_file_picker_request *request,

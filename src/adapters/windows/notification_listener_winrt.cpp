@@ -60,7 +60,6 @@ struct reach_notification_listener_session
     bool list_wanted = false;
     bool setting_changed = false;
     std::vector<uint32_t> remove_ids;
-    std::vector<reach_result> remove_results;
 };
 
 struct reach_notification_listener_adapter
@@ -123,7 +122,11 @@ static void reach_notification_listener_read_app(notifications::UserNotification
     }
     catch (...)
     {
-        reach_notification_listener_log("app info read failed", winrt::to_hresult());
+        const HRESULT hr = winrt::to_hresult();
+        if (hr != E_NOTIMPL)
+        {
+            reach_notification_listener_log("app info read failed", hr);
+        }
     }
     if (info == nullptr)
     {
@@ -305,7 +308,8 @@ static auto reach_notification_listener_wait_for(reach_notification_listener_ses
 }
 
 static void reach_notification_listener_read_list(reach_notification_listener_session &session,
-                                                  int32_t initial, int64_t live_since_unix_ms)
+                                                  int32_t packaged, int32_t initial,
+                                                  int64_t live_since_unix_ms)
 {
     if (!reach_callback_gate_is_open(session.gate))
     {
@@ -315,6 +319,13 @@ static void reach_notification_listener_read_list(reach_notification_listener_se
     read.result = REACH_ERROR;
     read.initial = initial;
     read.live_since_unix_ms = live_since_unix_ms;
+    if (!packaged)
+    {
+        reach_notification_listener_delivery delivery = {};
+        delivery.read = &read;
+        reach_callback_gate_call(session.gate, &delivery);
+        return;
+    }
     std::vector<reach_notification_record> records;
     try
     {
@@ -380,46 +391,72 @@ static void reach_notification_listener_read_list(reach_notification_listener_se
 }
 
 static void reach_notification_listener_remove(reach_notification_listener_session &session,
-                                               const std::vector<uint32_t> &ids,
-                                               std::vector<reach_result> &results)
+                                               int32_t packaged, const std::vector<uint32_t> &ids)
 {
+    const uint32_t count = static_cast<uint32_t>(ids.size());
     uint32_t failed_count = 0;
     HRESULT last_failure = S_OK;
-    for (size_t index = 0; index < ids.size(); ++index)
+    auto remove_one = [packaged, &last_failure, &failed_count](uint32_t id)
     {
-        if (!reach_callback_gate_is_open(session.gate))
+        if (!packaged)
         {
-            return;
+            last_failure = HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE);
+            ++failed_count;
+            return REACH_ERROR;
         }
         try
         {
-            management::UserNotificationListener::Current().RemoveNotification(ids[index]);
-            results[index] = REACH_OK;
+            management::UserNotificationListener::Current().RemoveNotification(id);
+            return REACH_OK;
         }
         catch (...)
         {
             last_failure = winrt::to_hresult();
             ++failed_count;
+            return REACH_ERROR;
         }
-    }
-    const uint32_t count = static_cast<uint32_t>(ids.size());
-    char line[128] = {};
-    if (failed_count == 0)
+    };
+    auto log_result = [count, &failed_count, &last_failure]()
     {
-        snprintf(line, sizeof(line), "notifications: removed count=%u failed=0", count);
-        reach_log_info(line);
-    }
-    else
+        char line[128] = {};
+        if (failed_count == 0)
+        {
+            snprintf(line, sizeof(line), "notifications: removed count=%u failed=0", count);
+            reach_log_info(line);
+        }
+        else
+        {
+            snprintf(line, sizeof(line), "removed count=%u failed=%u", count - failed_count,
+                     failed_count);
+            reach_notification_listener_log(line, last_failure);
+        }
+    };
+
+    for (size_t offset = 0; offset < ids.size();)
     {
-        snprintf(line, sizeof(line), "removed count=%u failed=%u", count - failed_count,
-                 failed_count);
-        reach_notification_listener_log(line, last_failure);
+        const size_t remaining = ids.size() - offset;
+        const uint32_t chunk =
+            static_cast<uint32_t>(std::min<size_t>(remaining, REACH_NOTIFICATION_LIST_CAPACITY));
+        reach_result results[REACH_NOTIFICATION_LIST_CAPACITY] = {};
+        for (uint32_t index = 0; index < chunk; ++index)
+        {
+            if (!reach_callback_gate_is_open(session.gate))
+            {
+                return;
+            }
+            results[index] = remove_one(ids[offset + index]);
+        }
+        reach_notification_listener_delivery delivery = {};
+        delivery.remove_ids = ids.data() + offset;
+        delivery.remove_results = results;
+        delivery.remove_count = chunk;
+        {
+            std::lock_guard<std::mutex> lock(session.order);
+            reach_callback_gate_call(session.gate, &delivery);
+        }
+        offset += chunk;
     }
-    reach_notification_listener_delivery delivery = {};
-    delivery.remove_ids = ids.data();
-    delivery.remove_results = results.data();
-    delivery.remove_count = count;
-    reach_callback_gate_call(session.gate, &delivery);
+    log_result();
 }
 
 struct reach_notification_listener_setting_watch
@@ -510,12 +547,11 @@ reach_notification_listener_open_setting(reach_notification_listener_setting_wat
 
 static void reach_notification_listener_serve(reach_notification_listener_session &session,
                                               reach_notification_listener_setting_watch &watch,
-                                              int64_t live_since_unix_ms)
+                                              int32_t packaged, int64_t live_since_unix_ms)
 {
     for (;;)
     {
         std::vector<uint32_t> remove_ids;
-        std::vector<reach_result> remove_results;
         bool list_wanted = false;
         bool setting_changed = false;
         {
@@ -532,7 +568,6 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
                 return;
             }
             remove_ids.swap(session.remove_ids);
-            remove_results.swap(session.remove_results);
             std::swap(list_wanted, session.list_wanted);
             std::swap(setting_changed, session.setting_changed);
         }
@@ -542,11 +577,11 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
         }
         if (!remove_ids.empty())
         {
-            reach_notification_listener_remove(session, remove_ids, remove_results);
+            reach_notification_listener_remove(session, packaged, remove_ids);
         }
         if (list_wanted)
         {
-            reach_notification_listener_read_list(session, 0, live_since_unix_ms);
+            reach_notification_listener_read_list(session, packaged, 0, live_since_unix_ms);
         }
     }
 }
@@ -580,7 +615,9 @@ reach_notification_listener_run(std::shared_ptr<reach_notification_listener_sess
     winrt::event_token token{};
     HRESULT outcome = HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE);
     UINT32 length = 0;
-    if (GetCurrentPackageFullName(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER)
+    const int32_t packaged =
+        GetCurrentPackageFullName(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER;
+    if (packaged)
     {
         reach_notification_listener_warm_up(*session);
         if (!reach_callback_gate_is_open(session->gate))
@@ -603,8 +640,8 @@ reach_notification_listener_run(std::shared_ptr<reach_notification_listener_sess
         reach_notification_listener_log("unavailable", outcome);
     }
 
-    reach_notification_listener_read_list(*session, 1, live_since_unix_ms);
-    reach_notification_listener_serve(*session, watch, live_since_unix_ms);
+    reach_notification_listener_read_list(*session, packaged, 1, live_since_unix_ms);
+    reach_notification_listener_serve(*session, watch, packaged, live_since_unix_ms);
     if (outcome != S_OK)
     {
         return;
@@ -752,7 +789,6 @@ static reach_result reach_notification_listener_request_remove(void *userdata, c
         {
             return REACH_ERROR;
         }
-        session.remove_results.resize(session.remove_ids.size() + count, REACH_ERROR);
         session.remove_ids.insert(session.remove_ids.end(), ids, ids + count);
     }
     catch (...)

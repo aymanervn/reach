@@ -24,6 +24,8 @@ static void reach_notification_list_reset_input(reach_notification_list_panel *p
 {
     reach_pressable_reset(&panel->pressable, nullptr);
     panel->clear_count = 0;
+    panel->clear_released_seconds = 0.0;
+    panel->clear_press_ignored = 0;
     panel->clear_hovered = 0;
     panel->app_clear_count = 0;
     panel->app_clear_shown_key = REACH_NOTIFICATION_LIST_NO_KEY;
@@ -35,6 +37,10 @@ static void reach_notification_list_reset_input(reach_notification_list_panel *p
 
 static void reach_notification_list_check_confirm(reach_notification_list_panel *panel)
 {
+    if (panel->clear_count == 0)
+    {
+        return;
+    }
     const reach_notification_list &list = panel->data->list;
     int32_t same = list.count == panel->clear_count;
     for (uint32_t index = 0; same && index < list.count; ++index)
@@ -73,7 +79,7 @@ static uint64_t reach_notification_list_row_order(const reach_notification_list_
     return hash;
 }
 
-static int32_t reach_notification_list_refresh(reach_notification_list_panel *panel)
+int32_t reach_notification_list_refresh(reach_notification_list_panel *panel)
 {
     const reach_notification_list_anchor anchor = reach_notification_list_capture_anchor(panel);
     reach_notification_list_capture_shown(panel);

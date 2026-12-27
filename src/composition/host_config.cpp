@@ -132,6 +132,7 @@ void reach_host_apply_notification_config(reach_host *host, const reach_config_s
     }
     reach_notification_service_set_sound(host->notification_service, snapshot->notification_sound,
                                          snapshot->notification_sound_path);
+    reach_notification_service_set_enabled(host->notification_service, !snapshot->do_not_disturb);
 }
 
 void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot *snapshot)

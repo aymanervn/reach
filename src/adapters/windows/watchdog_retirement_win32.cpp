@@ -95,26 +95,11 @@ static int32_t reach_watchdog_file_exists(const wchar_t *path)
 
 static void reach_watchdog_request_task_delete(const wchar_t *install_dir)
 {
-    wchar_t elevate[MAX_PATH] = {};
-    if (wcscpy_s(elevate, install_dir) != 0 || !PathAppendW(elevate, L"reachElevate.exe"))
+    uint32_t exit_code = 1;
+    reach_elevate_outcome outcome =
+        reach_windows_run_reach_elevate(install_dir, L"retire-watchdog", &exit_code);
+    if (outcome == REACH_ELEVATE_RAN)
     {
-        return;
-    }
-
-    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    SHELLEXECUTEINFOW info = {};
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
-    info.lpVerb = L"runas";
-    info.lpFile = elevate;
-    info.lpParameters = L"retire-watchdog";
-    info.nShow = SW_HIDE;
-    if (ShellExecuteExW(&info) && info.hProcess != nullptr)
-    {
-        WaitForSingleObject(info.hProcess, INFINITE);
-        DWORD exit_code = 1;
-        GetExitCodeProcess(info.hProcess, &exit_code);
-        CloseHandle(info.hProcess);
         if (exit_code == 0)
         {
             reach_log_info("watchdog task deleted");
@@ -124,17 +109,13 @@ static void reach_watchdog_request_task_delete(const wchar_t *install_dir)
             reach_log_error("watchdog task delete failed");
         }
     }
-    else if (GetLastError() == ERROR_CANCELLED)
+    else if (outcome == REACH_ELEVATE_DECLINED)
     {
         reach_log_info("watchdog task delete declined");
     }
     else
     {
         reach_log_error("watchdog task delete could not start reachElevate");
-    }
-    if (SUCCEEDED(com))
-    {
-        CoUninitialize();
     }
 }
 

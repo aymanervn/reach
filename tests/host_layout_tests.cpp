@@ -3879,7 +3879,8 @@ static void test_notification_popups_render_worst_case(void)
         reach_notification_service *service = nullptr;
         expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
                                                       reach_test_stub_system_sound_port(), nullptr,
-                                                      nullptr, nullptr, &service) == REACH_OK,
+                                                      nullptr, nullptr, &service) == REACH_OK &&
+                        reach_notification_service_start(service) == REACH_OK,
                     label);
         reach_notification_service_set_enabled(service, 1);
         for (uint32_t added = 1; added <= REACH_NOTIFICATION_POPUPS_CARD_CAPACITY + 999; ++added)
@@ -3964,7 +3965,8 @@ static void test_notification_list_render_worst_case(void)
             expect_true(reach_notification_service_create(fake_notification_listener(&callbacks),
                                                           reach_test_stub_system_sound_port(),
                                                           nullptr, nullptr, nullptr,
-                                                          &service) == REACH_OK,
+                                                          &service) == REACH_OK &&
+                            reach_notification_service_start(service) == REACH_OK,
                         label);
             for (uint32_t added = 1; added <= REACH_NOTIFICATION_LIST_CAPACITY; ++added)
             {

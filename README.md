@@ -79,15 +79,21 @@ This produces a zip file with the distributables.
 
 ## Installation
 
-Run as admin:
+Extract Reach to the folder where you want to keep it. Open PowerShell as administrator in that folder and run
 
 ```powershell
 ./reachctl --install
 ```
 
-This configures Windows to launch Reach instead of Explorer. Sign out and back in to start Reach, or, if Explorer is already closed, just open `reach.exe`.
+Windows starts `reach.exe` directly from this folder instead of Explorer. Sign out and back in to start Reach, or, if Explorer is already closed, just run in a *NON* elevated powershell
 
-It also sets up notification access: it signs Reach's identity package with a certificate made on this PC, trusts that certificate on this PC only, and deletes its private key. `--reset` removes both.
+```powershell
+./reachctl --start
+```
+
+**Before moving or renaming the folder**, run `./reachctl --reset` as administrator. Then move the folder and run `./reachctl --install` from the new location. Otherwise Windows may have no shell to start at your next sign-in.
+
+For notifications, Reach signs its identity package locally, deletes the private key and trusts the public certificate on this PC. The package is registered for the current user. An update may request administrator approval to set this up. If you decline, Reach still starts. You can retry by running `./reachctl --install` as administrator. Reset removes this installation's registration and certificate.
 
 You also need the retriever service installed and running to use the launcher feature.
 
@@ -99,7 +105,7 @@ In case of a problem, you can reset Windows Explorer as the shell by running thi
 
 ## Contributing
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) before changing Reach. It describes the working rules, verification and which docs under `docs/` to read for each area.
+If you would like to contribute, read [CONTRIBUTING.md](./CONTRIBUTING.md) before changing Reach. It describes the working rules, verification and which docs under `docs/` to read for each area.
 
 ## License
 

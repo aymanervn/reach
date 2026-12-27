@@ -8,6 +8,7 @@ static const float REACH_NOTIFICATION_POPUPS_SLIDE_DISTANCE = 24.0f;
 static const float REACH_NOTIFICATION_POPUPS_CLOSE_SIZE = 20.0f;
 static const float REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE = 9.0f;
 static const double REACH_NOTIFICATION_POPUPS_MOVED_GUARD_SECONDS = 0.5;
+static const uint64_t REACH_NOTIFICATION_TARGET_CLOSE = 1;
 
 struct reach_notification_popups
 {
@@ -30,6 +31,12 @@ struct reach_notification_popups
 static inline int32_t reach_notification_card_exiting(const reach_notification_card *card)
 {
     return card->exit_progress.to > 0.0f;
+}
+
+static inline uint64_t reach_notification_card_target(const reach_notification_card *card,
+                                                      uint64_t part)
+{
+    return card->render_id * 2 + part;
 }
 
 int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,

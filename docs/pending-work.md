@@ -13,8 +13,9 @@ Open items only.
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
 - Validate that attention raised during a game bounces the icon after the game ends.
-- Validate notification identity setup on a deployed build: fresh install, update from 1.23.0, declined prompt, moved folder (`reach_windows_start_identity_setup`, `reachctl --install`).
-- Validate notification popups on a deployed build: a first start after identity setup, an app that asks for a silent toast, a second monitor, the Top Bar auto-hidden (`src/features/notification_popups/`).
+- Verify the interactive UAC approval path on an unelevated upgrade from a release without notification identity (`reachctl --start` invoking `reachElevate provision-identity`).
+- Validate notification popups on a deployed build: a first start after identity setup, a second monitor, the Top Bar auto-hidden (`src/features/notification_popups/`).
+- Silent and `SuppressPopup` toasts still show a popup and play Reach's notification sound, because WinRT `UserNotificationListener` does not expose `<audio silent="true"/>` or `SuppressPopup` (measured 2026-12-27; use Do Not Disturb or set notification sound to None).
 - Validate the notification list where it was not tried by hand: game mode, a second monitor, the light theme, an app without an icon, and more than 200 saved notifications (`src/features/notification_list/`).
 - Check the notification warm-up right after sign-in, offline and on release Windows builds (`reach_notification_listener_warm_up`): without it, `NotificationChanged` crashes `WpnUserService` (`wpncore.dll+0xd21db`) on 10.0.26300.
 - Flashing a `ShowInTaskbar = false` owned dialog emits no `HSHELL_FLASH` to `RegisterShellHookWindow` on Windows 11, so its root owner's Dock icon is not marked (measured 2026-12-25; parent-window flashes work via `attention_watcher_win32.cpp`).

@@ -3,12 +3,6 @@
 #include "reach/core/typography.h"
 #include "reach/features/common/notification_text.h"
 
-static int32_t reach_notification_list_contains(reach_rect_f32 rect, float x, float y)
-{
-    return rect.width > 0.0f && rect.height > 0.0f && x >= rect.x && x < rect.x + rect.width &&
-           y >= rect.y && y < rect.y + rect.height;
-}
-
 reach_rect_f32 reach_notification_list_row_rect(const reach_notification_list_panel *panel,
                                                 const reach_notification_list_row *row,
                                                 float scroll)
@@ -112,13 +106,12 @@ static reach_notification_list_hit
 reach_notification_list_hit_test(const reach_notification_list_panel *panel, float x, float y)
 {
     reach_notification_list_hit hit = {REACH_PRESSABLE_TARGET_NONE, nullptr};
-    if (panel->state.record_count > 0 &&
-        reach_notification_list_contains(panel->state.clear_all, x, y))
+    if (panel->state.record_count > 0 && reach_rect_contains(panel->state.clear_all, x, y))
     {
         hit.target = REACH_NOTIFICATION_LIST_CLEAR_TARGET;
         return hit;
     }
-    if (panel->data == nullptr || !reach_notification_list_contains(panel->state.viewport, x, y))
+    if (panel->data == nullptr || !reach_rect_contains(panel->state.viewport, x, y))
     {
         return hit;
     }
@@ -133,13 +126,13 @@ reach_notification_list_hit_test(const reach_notification_list_panel *panel, flo
         bounds.y += panel->data->offsets[index] * left;
         const reach_motion opacity =
             reach_notification_list_fade_in(&remaining, panel->data->fades[index]);
-        if (!reach_notification_list_contains(bounds, x, y) || reach_motion_value(&opacity) < 0.5f)
+        if (!reach_rect_contains(bounds, x, y) || reach_motion_value(&opacity) < 0.5f)
         {
             continue;
         }
         if (row->kind == REACH_NOTIFICATION_LIST_ROW_APP &&
             (row->app_count < REACH_NOTIFICATION_LIST_APP_CLEAR_MINIMUM ||
-             !reach_notification_list_contains(
+             !reach_rect_contains(
                  reach_notification_list_app_clear_rect(
                      panel, bounds, reach_notification_list_app_clear_label(panel, row)),
                  x, y)))
@@ -149,8 +142,7 @@ reach_notification_list_hit_test(const reach_notification_list_panel *panel, flo
         hit.row = row;
         hit.target = row->key;
         if (reach_notification_list_close_shown(panel, row) &&
-            reach_notification_list_contains(reach_notification_list_close_rect(panel, bounds), x,
-                                             y))
+            reach_rect_contains(reach_notification_list_close_rect(panel, bounds), x, y))
         {
             hit.target |= REACH_NOTIFICATION_LIST_CLOSE_TARGET_BIT;
         }
@@ -230,11 +222,11 @@ static int32_t reach_notification_list_within(double since, double seconds)
     return since > 0.0 && reach_motion_now_seconds() - since < seconds;
 }
 
-static void reach_notification_list_activate_clear(reach_notification_list_panel *panel)
+static int32_t reach_notification_list_activate_clear(reach_notification_list_panel *panel)
 {
     if (panel->clear_press_ignored)
     {
-        return;
+        return 0;
     }
     if (panel->clear_count == 0)
     {
@@ -244,13 +236,11 @@ static void reach_notification_list_activate_clear(reach_notification_list_panel
             panel->clear_ids[index] = list.records[index].id;
         }
         panel->clear_count = list.count;
+        return 0;
     }
-    else
-    {
-        reach_notification_service_remove(panel->notifications, panel->clear_ids,
-                                          panel->clear_count);
-        panel->clear_count = 0;
-    }
+    reach_notification_service_remove(panel->notifications, panel->clear_ids, panel->clear_count);
+    panel->clear_count = 0;
+    return 1;
 }
 
 static int32_t reach_notification_list_capture_app(reach_notification_list_panel *panel,
@@ -292,7 +282,10 @@ static void reach_notification_list_activate(reach_notification_list_panel *pane
     out->redraw = 1;
     if (hit->target == REACH_NOTIFICATION_LIST_CLEAR_TARGET)
     {
-        reach_notification_list_activate_clear(panel);
+        if (reach_notification_list_activate_clear(panel))
+        {
+            out->relayout |= reach_notification_list_refresh(panel);
+        }
         return;
     }
     if (hit->row->kind == REACH_NOTIFICATION_LIST_ROW_MORE)
@@ -305,6 +298,7 @@ static void reach_notification_list_activate(reach_notification_list_panel *pane
         reach_notification_service_remove(panel->notifications, panel->app_clear_ids,
                                           panel->app_clear_count);
         panel->app_clear_count = 0;
+        out->relayout |= reach_notification_list_refresh(panel);
         return;
     }
     const reach_notification_record *record = &panel->data->list.records[hit->row->record_index];
@@ -321,6 +315,7 @@ static void reach_notification_list_activate(reach_notification_list_panel *pane
         out->action.window = window;
     }
     reach_notification_service_remove(panel->notifications, &id, 1);
+    out->relayout |= reach_notification_list_refresh(panel);
 }
 
 static void reach_notification_list_scrolled(reach_notification_list_panel *panel,
@@ -358,8 +353,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
     {
         out->handled = 1;
         out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
-        out->cancel_source_sequence = event->button == REACH_POINTER_BUTTON_PRIMARY;
-        out->continue_source_sequence = event->button != REACH_POINTER_BUTTON_PRIMARY;
+        out->cancel_source_sequence = 1;
         return;
     }
 
@@ -393,7 +387,12 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             break;
         }
         out->action.kind = REACH_FEATURE_ACTION_TAKE_KEYBOARD_FOCUS;
+        const int32_t had_press = reach_pressable_tracking(&panel->pressable);
         reach_pressable_reset(&panel->pressable, nullptr);
+        if (had_press)
+        {
+            out->redraw = 1;
+        }
         panel->app_clear_press_ignored = 0;
         if (reach_scroll_view_pointer_down(scroll, x, y, now) != 0)
         {
@@ -450,6 +449,10 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
         reach_pressable_press(&panel->pressable, event->button, hit.target,
                               REACH_PRESSABLE_FEEDBACK_NONE, nullptr, &press);
         reach_notification_list_apply_press(&press, out);
+        if (hit.target != REACH_PRESSABLE_TARGET_NONE)
+        {
+            out->redraw = 1;
+        }
         break;
     }
     case REACH_POINTER_EVENT_UP:
@@ -496,10 +499,15 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             out->capture = -1;
             out->sync_pointer_subscriptions = 1;
         }
-        out->handled |= reach_pressable_tracking(&panel->pressable);
+        const int32_t had_press = reach_pressable_tracking(&panel->pressable);
+        out->handled |= had_press;
         reach_pressable_result press = {};
         reach_pressable_cancel(&panel->pressable, nullptr, &press);
         reach_notification_list_apply_press(&press, out);
+        if (had_press)
+        {
+            out->redraw = 1;
+        }
         reach_notification_list_end_confirm(panel, out);
         if (panel->clear_hovered)
         {
@@ -532,6 +540,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             out->handled = 1;
             reach_pressable_result press = {};
             reach_pressable_update(&panel->pressable, hit.target, &press);
+            out->redraw |= press.redraw;
         }
         out->redraw |= reach_notification_list_refresh_hover(panel);
         break;
@@ -540,6 +549,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
     {
         reach_pressable_result press = {};
         reach_pressable_update(&panel->pressable, REACH_PRESSABLE_TARGET_NONE, &press);
+        out->redraw |= press.redraw;
         reach_notification_list_end_confirm(panel, out);
         panel->pointer_inside = 0;
         out->redraw |= reach_notification_list_refresh_hover(panel);

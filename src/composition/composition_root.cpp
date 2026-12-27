@@ -1,7 +1,6 @@
 #include "reach/composition/composition_root.h"
 #include "reach/ports/port_contract.h"
 
-#include "reach/adapters/windows/identity_setup.h"
 #include "reach/adapters/windows/watchdog_retirement.h"
 #include "reach/core/app_update.h"
 #include "reach/adapters/windows/config_adapters.h"
@@ -467,7 +466,6 @@ reach_result reach_app_start(reach_app *app)
     }
 
     reach_app_run_install_cleanup_once(app);
-    reach_windows_start_identity_setup();
     return REACH_OK;
 }
 

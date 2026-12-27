@@ -2,42 +2,89 @@
 #include "reachctl_config_commands.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
+#include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/shell_registration.h"
+#include "reach/adapters/windows/watchdog_retirement.h"
 #include <windows.h>
 #include <shlwapi.h>
+#include <cstdio>
 
-static const wchar_t *reachctl_install_identity(const uint16_t *reach_exe)
+static int32_t reachctl_install_dir(const uint16_t *reach_exe, wchar_t *install_dir)
 {
-    wchar_t install_dir[MAX_PATH] = {};
     if (lstrcpynW(install_dir, reinterpret_cast<const wchar_t *>(reach_exe), MAX_PATH) == nullptr ||
         !PathRemoveFileSpecW(install_dir))
     {
+        return 0;
+    }
+    return 1;
+}
+
+static const wchar_t *reachctl_provision_identity(const uint16_t *reach_exe, int32_t installing)
+{
+    wchar_t install_dir[MAX_PATH] = {};
+    if (!reachctl_install_dir(reach_exe, install_dir))
+    {
         return L"the install folder could not be read";
     }
-    if (reach_windows_identity_registered(install_dir))
+    if (!reach_windows_identity_machine_ready(install_dir))
     {
-        return nullptr;
+        if (reach_windows_process_elevated())
+        {
+            if (reach_windows_identity_provision_machine(install_dir) != REACH_OK)
+            {
+                reach_log_error("identity: machine identity provisioning failed");
+                return L"signing or trusting the identity package failed";
+            }
+        }
+        else
+        {
+            uint32_t exit_code = 1;
+            reach_elevate_outcome outcome =
+                reach_windows_run_reach_elevate(install_dir, L"provision-identity", &exit_code);
+            if (outcome == REACH_ELEVATE_DECLINED)
+            {
+                reach_log_error("identity: administrator approval declined");
+                return L"administrator approval was declined";
+            }
+            if (outcome == REACH_ELEVATE_START_FAILED)
+            {
+                reach_log_error("identity: administrator helper did not start");
+                return L"the administrator helper could not start";
+            }
+            if (exit_code != 0 || !reach_windows_identity_machine_ready(install_dir))
+            {
+                char line[96] = {};
+                snprintf(line, sizeof(line), "identity: administrator helper failed code=%lu",
+                         static_cast<unsigned long>(exit_code));
+                reach_log_error(line);
+                return L"signing or trusting the identity package failed";
+            }
+        }
     }
-    if (reach_windows_identity_sign_and_trust(install_dir) != REACH_OK)
+    int32_t move_deferred = 0;
+    if (reach_windows_identity_register(install_dir, installing && reachctl_identity_can_move(),
+                                        &move_deferred) != REACH_OK)
     {
-        return L"signing the identity package failed";
-    }
-    if (reachctl_reach_is_running() && reach_windows_identity_registered_elsewhere(install_dir))
-    {
-        reachctl_print(L"Notifications will turn on after Reach has been started twice from this "
-                       L"folder.");
-        return nullptr;
-    }
-    if (reach_windows_identity_register(install_dir) != REACH_OK)
-    {
+        if (move_deferred)
+        {
+            reach_log_error("identity: another installation is registered");
+            return L"run reachctl --install from this folder after closing the previous "
+                   L"installation";
+        }
+        reach_log_error("identity: registration failed");
         return L"registering the identity package failed";
+    }
+    if (reach_windows_process_elevated())
+    {
+        (void)reach_windows_identity_cleanup(install_dir);
     }
     return nullptr;
 }
 
 int wmain(int argc, wchar_t **argv)
 {
+    reach_diagnostics_log_install("reachctl");
     uint16_t reach_exe[260] = {};
     if (reachctl_target_exe(reach_exe, 260) != REACH_OK)
     {
@@ -67,7 +114,7 @@ int wmain(int argc, wchar_t **argv)
                                : L"Reach installed. Open reach.exe to start it.");
             if (ok)
             {
-                const wchar_t *identity_failure = reachctl_install_identity(reach_exe);
+                const wchar_t *identity_failure = reachctl_provision_identity(reach_exe, 1);
                 if (identity_failure != nullptr)
                 {
                     wchar_t message[256] = {};
@@ -99,6 +146,15 @@ int wmain(int argc, wchar_t **argv)
                 reachctl_print(L"Run reachctl --start from a terminal without administrator "
                                L"rights so Reach does not run elevated.");
                 return 1;
+            }
+
+            if (reachctl_update_pending())
+            {
+                const wchar_t *identity_failure = reachctl_provision_identity(reach_exe, 0);
+                if (identity_failure != nullptr)
+                {
+                    reach_log_error("identity: update provisioning failed, continuing startup");
+                }
             }
 
             int32_t was_running = reachctl_reach_is_running();
@@ -139,7 +195,10 @@ int wmain(int argc, wchar_t **argv)
             }
 
             int shell_ok = reachctl_reset_to_windows_shell() == REACH_OK;
-            int ok = reach_windows_identity_remove() == REACH_OK && shell_ok;
+            wchar_t install_dir[MAX_PATH] = {};
+            int identity_ok = reachctl_install_dir(reach_exe, install_dir) &&
+                              reach_windows_identity_remove(install_dir) == REACH_OK;
+            int ok = identity_ok && shell_ok;
             reachctl_print(ok ? L"Reach reset complete. Windows shell restored."
                               : L"Reach reset attempted, but one or more steps failed.");
             return ok ? 0 : 1;

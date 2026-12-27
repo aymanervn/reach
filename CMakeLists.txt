@@ -42,6 +42,39 @@ configure_file(
     ${REACH_GENERATED_INCLUDE_DIR}/reach/protocol/version.h
     @ONLY
 )
+
+file(GLOB REACH_WINDOWS_SDK_BIN_DIRS LIST_DIRECTORIES true
+    "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/10.*")
+list(SORT REACH_WINDOWS_SDK_BIN_DIRS COMPARE NATURAL ORDER DESCENDING)
+list(TRANSFORM REACH_WINDOWS_SDK_BIN_DIRS APPEND "/x64")
+find_program(REACH_MAKEAPPX makeappx
+    HINTS "$ENV{WindowsSdkVerBinPath}/x64" ${REACH_WINDOWS_SDK_BIN_DIRS})
+if (NOT REACH_MAKEAPPX)
+    message(FATAL_ERROR "makeappx.exe was not found. Install the Windows 10/11 SDK; it builds the embedded identity package.")
+endif()
+
+set(REACH_GENERATED_IDENTITY_DIR ${CMAKE_BINARY_DIR}/generated/identity)
+set(REACH_IDENTITY_PACKAGE_PATH ${REACH_GENERATED_IDENTITY_DIR}/reach_identity.msix)
+set(REACH_IDENTITY_PACKAGE_CPP ${REACH_GENERATED_IDENTITY_DIR}/reach_identity_package.cpp)
+set(REACH_IDENTITY_PACKAGE_H ${REACH_GENERATED_IDENTITY_DIR}/reach_identity_package.h)
+add_custom_command(
+    OUTPUT ${REACH_IDENTITY_PACKAGE_CPP} ${REACH_IDENTITY_PACKAGE_H}
+    BYPRODUCTS ${REACH_IDENTITY_PACKAGE_PATH}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${REACH_GENERATED_IDENTITY_DIR}
+    COMMAND "${REACH_MAKEAPPX}" pack /o /nv /d "${CMAKE_SOURCE_DIR}/resources/identity"
+        /p "${REACH_IDENTITY_PACKAGE_PATH}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/embed_identity_package.py"
+        --package "${REACH_IDENTITY_PACKAGE_PATH}"
+        --manifest "${CMAKE_SOURCE_DIR}/resources/identity/AppxManifest.xml"
+        --out-cpp "${REACH_IDENTITY_PACKAGE_CPP}"
+        --out-h "${REACH_IDENTITY_PACKAGE_H}"
+    DEPENDS
+        ${CMAKE_SOURCE_DIR}/resources/identity/AppxManifest.xml
+        ${CMAKE_SOURCE_DIR}/resources/identity/logo.png
+        ${CMAKE_SOURCE_DIR}/tools/embed_identity_package.py
+    COMMENT "Embedding identity package"
+    VERBATIM
+)
 add_custom_target(reach_build_info
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -314,8 +347,10 @@ add_library(reach_windows_support STATIC
     src/adapters/windows/crash_local_dumps_win32.cpp
     src/adapters/windows/watchdog_retirement_win32.cpp
     src/adapters/windows/package_identity_win32.cpp
+    ${REACH_IDENTITY_PACKAGE_CPP}
 )
 
+target_include_directories(reach_windows_support PRIVATE ${REACH_GENERATED_IDENTITY_DIR})
 reach_configure_common(reach_windows_support)
 reach_configure_windows(reach_windows_support)
 target_compile_features(reach_windows_support PUBLIC
@@ -333,6 +368,7 @@ target_link_libraries(reach_windows_support PRIVATE
     shell32
     shlwapi
     user32
+    uuid
     wintrust
 )
 
@@ -410,7 +446,6 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/hang_guard_win32.cpp
     src/adapters/windows/install_check_win32.cpp
     src/adapters/windows/shell_session_win32.cpp
-    src/adapters/windows/identity_setup_win32.cpp
     src/adapters/windows/window_win32.cpp
     src/adapters/windows/frame_wait_win32.cpp
     src/adapters/windows/desktop_host_helpers_win32.cpp
@@ -606,23 +641,6 @@ if (MSVC)
         "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/package_identity.manifest"
     )
 endif()
-
-file(GLOB REACH_WINDOWS_SDK_BIN_DIRS LIST_DIRECTORIES true
-    "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/10.*")
-list(SORT REACH_WINDOWS_SDK_BIN_DIRS COMPARE NATURAL ORDER DESCENDING)
-list(TRANSFORM REACH_WINDOWS_SDK_BIN_DIRS APPEND "/x64")
-find_program(REACH_MAKEAPPX makeappx
-    HINTS "$ENV{WindowsSdkVerBinPath}/x64" ${REACH_WINDOWS_SDK_BIN_DIRS})
-if (NOT REACH_MAKEAPPX)
-    message(FATAL_ERROR "makeappx.exe was not found. Install the Windows 10/11 SDK; it builds reach_identity.msix.")
-endif()
-
-add_custom_command(TARGET reach POST_BUILD
-    COMMAND "${REACH_MAKEAPPX}" pack /o /nv /d "${CMAKE_SOURCE_DIR}/resources/identity"
-        /p "$<TARGET_FILE_DIR:reach>/reach_identity.msix"
-    COMMENT "Packing reach_identity.msix"
-    VERBATIM
-)
 
 reach_configure_common(reach)
 reach_release_symbols(reach)
@@ -950,7 +968,6 @@ add_custom_target(reach_release_zip
         "$<TARGET_FILE:reach_update_helper>"
         "$<TARGET_FILE:reach_updater>"
         "$<TARGET_FILE:reach_elevate>"
-        "$<TARGET_FILE_DIR:reach>/reach_identity.msix"
         "${REACH_RELEASE_IMAGE}"
         "${REACH_DIST_DIR}/reach"
 

@@ -211,12 +211,7 @@ void reach_notification_popups_attach_services(reach_notification_popups *popups
 
 int32_t reach_notification_popups_set_enabled(reach_notification_popups *popups, int32_t enabled)
 {
-    if (popups == nullptr)
-    {
-        return 0;
-    }
-    reach_notification_service_set_enabled(popups->notifications, enabled);
-    if (enabled || popups->state.card_count == 0)
+    if (popups == nullptr || enabled || popups->state.card_count == 0)
     {
         return 0;
     }
@@ -278,6 +273,21 @@ static void reach_notification_popups_capsule_reset(void *capsule)
     reach_notification_popups_reset(static_cast<reach_notification_popups *>(capsule));
 }
 
+static int32_t reach_notification_popups_press_target_live(const reach_notification_popups *popups)
+{
+    const uint64_t target = popups->pressable.target;
+    for (uint32_t index = 0; index < popups->state.card_count; ++index)
+    {
+        const reach_notification_card *card = &popups->state.cards[index];
+        if (!reach_notification_card_exiting(card) &&
+            reach_notification_card_target(card, target & 1) == target)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void reach_notification_popups_capsule_tick(void *capsule, double delta_seconds,
                                                    reach_feature_tick_result *out)
 {
@@ -309,6 +319,12 @@ static void reach_notification_popups_capsule_tick(void *capsule, double delta_s
     if (taken)
     {
         reach_notification_popups_apply_added(popups, now);
+        out->redraw = 1;
+    }
+    if (reach_pressable_tracking(&popups->pressable) && !popups->pressable.activation_blocked &&
+        !reach_notification_popups_press_target_live(popups))
+    {
+        reach_pressable_disarm(&popups->pressable, nullptr, nullptr);
         out->redraw = 1;
     }
     if (popups->state.card_count == 0)

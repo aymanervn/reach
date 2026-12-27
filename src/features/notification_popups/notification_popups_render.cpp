@@ -7,27 +7,6 @@
 
 #include <math.h>
 
-static reach_result reach_notification_popups_push_text(reach_render_command_buffer *commands,
-                                                        reach_rect_f32 rect, const uint16_t *text,
-                                                        float size, int32_t weight,
-                                                        int32_t alignment, reach_color color)
-{
-    if (text[0] == 0 || rect.width <= 0.0f)
-    {
-        return REACH_OK;
-    }
-    reach_render_command command = {};
-    command.type = REACH_RENDER_COMMAND_TEXT;
-    command.rect = rect;
-    command.text_size = size;
-    command.text_weight = weight;
-    command.text_alignment = alignment;
-    command.text_ellipsis = 1;
-    command.color = color;
-    (void)reach_copy_utf16(command.text, 260, text);
-    return reach_render_command_buffer_push(commands, &command);
-}
-
 static reach_result reach_notification_popups_push_texts(const reach_notification_card *card,
                                                          int32_t close_shown,
                                                          const reach_theme *theme, float scale,
@@ -36,32 +15,32 @@ static reach_result reach_notification_popups_push_texts(const reach_notificatio
     const reach_notification_card_layout *layout = &card->layout;
     const float small_size = REACH_TEXT_SIZE_SMALL * scale;
     const float medium_size = REACH_TEXT_SIZE_MEDIUM * scale;
-    reach_result result = reach_notification_popups_push_text(
+    reach_result result = reach_notification_push_text(
         commands, layout->app_name, card->record.app_name, small_size, REACH_TEXT_WEIGHT_NORMAL,
         REACH_TEXT_ALIGNMENT_LEADING, theme->text.secondary);
     if (result == REACH_OK && !close_shown)
     {
-        result = reach_notification_popups_push_text(
-            commands, layout->time, layout->time_text, small_size, REACH_TEXT_WEIGHT_NORMAL,
-            REACH_TEXT_ALIGNMENT_TRAILING, theme->text.secondary);
+        result = reach_notification_push_text(commands, layout->time, layout->time_text, small_size,
+                                              REACH_TEXT_WEIGHT_NORMAL,
+                                              REACH_TEXT_ALIGNMENT_TRAILING, theme->text.secondary);
     }
     if (result == REACH_OK && card->record.line_count > 0)
     {
-        result = reach_notification_popups_push_text(
-            commands, layout->title, card->record.lines[0], medium_size, REACH_TEXT_WEIGHT_BOLD,
-            REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
+        result = reach_notification_push_text(commands, layout->title, card->record.lines[0],
+                                              medium_size, REACH_TEXT_WEIGHT_BOLD,
+                                              REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
     for (uint32_t line = 0; line < layout->body_text.line_count && result == REACH_OK; ++line)
     {
-        result = reach_notification_popups_push_text(
+        result = reach_notification_push_text(
             commands, layout->body[line], layout->body_text.lines[line], medium_size,
             REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_LEADING, theme->text.primary);
     }
     if (result == REACH_OK)
     {
-        result = reach_notification_popups_push_text(
-            commands, layout->folded, layout->folded_text, small_size, REACH_TEXT_WEIGHT_NORMAL,
-            REACH_TEXT_ALIGNMENT_TRAILING, theme->text.secondary);
+        result = reach_notification_push_text(commands, layout->folded, layout->folded_text,
+                                              small_size, REACH_TEXT_WEIGHT_NORMAL,
+                                              REACH_TEXT_ALIGNMENT_TRAILING, theme->text.secondary);
     }
     return result;
 }
@@ -108,17 +87,31 @@ static reach_result reach_notification_popups_render_card(
     }
     const int32_t close_shown = !reach_notification_card_exiting(card) &&
                                 reach_notification_popups_close_active(popups, card);
+    const int32_t close_pressed =
+        close_shown && reach_pressable_tracking(&popups->pressable) &&
+        !popups->pressable.activation_blocked &&
+        popups->pressable.target ==
+            reach_notification_card_target(card, REACH_NOTIFICATION_TARGET_CLOSE);
     if (result == REACH_OK)
     {
         result = reach_notification_popups_push_texts(card, close_shown, theme, scale, commands);
     }
     if (result == REACH_OK && close_shown)
     {
-        result = reach_notification_push_close(
-            commands, card->layout.close,
-            reach_nested_radius(reach_popup_radius(scale), card->layout.close.y,
-                                REACH_RADIUS_MIN * scale),
-            REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE * scale, theme);
+        const float close_radius = reach_nested_radius(
+            reach_popup_radius(scale), card->layout.close.y, REACH_RADIUS_MIN * scale);
+        result = reach_notification_push_close(commands, card->layout.close, close_radius,
+                                               REACH_NOTIFICATION_POPUPS_CLOSE_GLYPH_SIZE * scale,
+                                               theme);
+        if (result == REACH_OK && close_pressed)
+        {
+            reach_render_command overlay = {};
+            overlay.type = REACH_RENDER_COMMAND_RECT;
+            overlay.rect = card->layout.close;
+            overlay.radius = close_radius;
+            overlay.color = theme->pressed_overlay;
+            result = reach_render_command_buffer_push(commands, &overlay);
+        }
     }
     reach_render_command_buffer_end_group(commands);
     return result;

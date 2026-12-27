@@ -39,6 +39,9 @@ extern "C"
     uint32_t reach_notification_wrap_body(const reach_notification_record *record,
                                           const reach_text_measure_port *measure, float text_size,
                                           float width, reach_notification_body *out);
+    reach_result reach_notification_push_text(reach_render_command_buffer *commands,
+                                              reach_rect_f32 rect, const uint16_t *text, float size,
+                                              int32_t weight, int32_t alignment, reach_color color);
     reach_result reach_notification_push_close_glyph(reach_render_command_buffer *commands,
                                                      reach_rect_f32 bounds, float glyph_size,
                                                      const reach_theme *theme);

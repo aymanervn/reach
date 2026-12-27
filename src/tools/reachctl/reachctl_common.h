@@ -10,5 +10,6 @@ void reachctl_print(const wchar_t *message);
 
 reach_result reachctl_target_exe(uint16_t *path, DWORD path_count);
 reach_result reachctl_initialize_config(void);
+int32_t reachctl_update_pending(void);
 
 #endif
