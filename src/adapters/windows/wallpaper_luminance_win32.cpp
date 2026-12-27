@@ -932,24 +932,40 @@ struct reach_wallpaper_capture_context
         if (!capabilities_checked)
         {
             capabilities_checked = 1;
+            borderless_supported = 0;
+            min_interval_supported = 0;
             try
             {
                 if (ApiInformation::IsPropertyPresent(
                         L"Windows.Graphics.Capture.GraphicsCaptureSession", L"IsBorderRequired"))
                 {
+                    borderless_supported = 1;
                     if (ApiInformation::IsTypePresent(
                             L"Windows.Graphics.Capture.GraphicsCaptureAccess"))
                     {
-                        auto status = GraphicsCaptureAccess::RequestAccessAsync(
-                                          GraphicsCaptureAccessKind::Borderless)
-                                          .get();
-                        borderless_supported = status == AppCapabilityAccessStatus::Allowed ? 1 : 0;
-                    }
-                    else
-                    {
-                        borderless_supported = 1;
+                        try
+                        {
+                            auto status = GraphicsCaptureAccess::RequestAccessAsync(
+                                              GraphicsCaptureAccessKind::Borderless)
+                                              .get();
+                            if (status == AppCapabilityAccessStatus::DeniedByUser ||
+                                status == AppCapabilityAccessStatus::DeniedBySystem)
+                            {
+                                borderless_supported = 0;
+                            }
+                        }
+                        catch (...)
+                        {
+                        }
                     }
                 }
+            }
+            catch (...)
+            {
+                borderless_supported = 0;
+            }
+            try
+            {
                 min_interval_supported =
                     ApiInformation::IsPropertyPresent(
                         L"Windows.Graphics.Capture.GraphicsCaptureSession", L"MinUpdateInterval")
@@ -958,7 +974,6 @@ struct reach_wallpaper_capture_context
             }
             catch (...)
             {
-                borderless_supported = 0;
                 min_interval_supported = 0;
             }
         }
@@ -1026,6 +1041,10 @@ struct reach_wallpaper_capture_context
         {
             return 0;
         }
+        if (!borderless_supported)
+        {
+            return 0;
+        }
         try
         {
             auto factory =
@@ -1047,15 +1066,35 @@ struct reach_wallpaper_capture_context
                 winrt_device, DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, size);
             auto created_session = created_pool.CreateCaptureSession(created_item);
             created_session.IsCursorCaptureEnabled(false);
-            if (borderless_supported)
+            try
             {
+                created_session.IsBorderRequired(false);
+                if (created_session.IsBorderRequired())
+                {
+                    borderless_supported = 0;
+                    created_session.Close();
+                    created_pool.Close();
+                    return 0;
+                }
+            }
+            catch (...)
+            {
+                borderless_supported = 0;
                 try
                 {
-                    created_session.IsBorderRequired(false);
+                    created_session.Close();
                 }
                 catch (...)
                 {
                 }
+                try
+                {
+                    created_pool.Close();
+                }
+                catch (...)
+                {
+                }
+                return 0;
             }
             if (min_interval_supported)
             {
@@ -1401,8 +1440,10 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                     else
                     {
                         int32_t live_active = !live_targets.empty() ? 1 : 0;
+                        int32_t borderless_unavailable =
+                            capture_ctx.capabilities_checked && !capture_ctx.borderless_supported;
                         int32_t use_fallback_timer =
-                            live_active && has_last_live_measure &&
+                            live_active && has_last_live_measure && !borderless_unavailable &&
                             (!capture_ctx.min_interval_supported || !capture_ctx.session_active);
                         auto safety_deadline =
                             last_live_measure_time +
@@ -1687,14 +1728,16 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                 black_retries.clear();
                 poke_fallback_pending = 0;
             }
+            else if (capture_ctx.capabilities_checked && !capture_ctx.borderless_supported)
+            {
+                dir_watchers.close_all();
+                capture_ctx.reset();
+                has_last_live_measure = 0;
+                black_retries.clear();
+                poke_fallback_pending = 0;
+            }
             else
             {
-                dir_watchers.sync_hwnds(covering_hwnds);
-                if (!has_last_live_measure)
-                {
-                    last_live_measure_time = std::chrono::steady_clock::now();
-                    has_last_live_measure = 1;
-                }
                 if (should_measure)
                 {
                     HWND workerw = reach_wallpaper_luminance_workerw(impl);
@@ -1718,6 +1761,23 @@ static void reach_wallpaper_luminance_worker_main(reach_wallpaper_luminance_impl
                     HWND workerw = reach_wallpaper_luminance_workerw(impl);
                     poke_fallback_pending = 0;
                     capture_ctx.open_session(workerw, impl->wake_event);
+                }
+                if (capture_ctx.capabilities_checked && !capture_ctx.borderless_supported)
+                {
+                    dir_watchers.close_all();
+                    capture_ctx.reset();
+                    has_last_live_measure = 0;
+                    black_retries.clear();
+                    poke_fallback_pending = 0;
+                }
+                else
+                {
+                    dir_watchers.sync_hwnds(covering_hwnds);
+                    if (!has_last_live_measure)
+                    {
+                        last_live_measure_time = std::chrono::steady_clock::now();
+                        has_last_live_measure = 1;
+                    }
                 }
             }
 
