@@ -1450,7 +1450,9 @@ static reach_result reach_helper_execute(const reach_service_request *request,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (!reach_helper_validate_window_identity(request, hwnd))
+    const bool focus_desktop =
+        request->command == REACH_SERVICE_COMMAND_ACTIVATE && hwnd == GetShellWindow();
+    if (!focus_desktop && !reach_helper_validate_window_identity(request, hwnd))
     {
         if (response != nullptr)
         {
@@ -1463,7 +1465,8 @@ static reach_result reach_helper_execute(const reach_service_request *request,
     switch (request->command)
     {
     case REACH_SERVICE_COMMAND_ACTIVATE:
-        result = reach_helper_activate_window(hwnd);
+        result = focus_desktop ? reach_window_management_activate_desktop()
+                               : reach_helper_activate_window(hwnd);
         break;
     case REACH_SERVICE_COMMAND_MINIMIZE:
         result = reach_window_management_minimize(hwnd);
