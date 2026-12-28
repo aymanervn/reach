@@ -122,12 +122,11 @@ static double reach_window_snap_glass_deadline(const reach_window_snap_glass_sta
             deadline = fmax(deadline, reach_motion_deadline(&pane.opacity));
         }
     }
-    const double edge = reach_window_snap_edge_view_deadline(&glass->edge);
     if (glass->edge.shown)
     {
-        return edge;
+        return 0.0;
     }
-    return fmax(deadline, edge);
+    return fmax(deadline, reach_window_snap_edge_view_deadline(&glass->edge));
 }
 
 static void reach_window_snap_glass_capsule_tick(void *capsule, double delta_seconds,

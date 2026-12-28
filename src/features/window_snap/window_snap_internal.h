@@ -121,10 +121,7 @@ struct reach_window_snap_edge_card
 {
     reach_window_id window;
     uint32_t spot;
-    int32_t slow;
     int32_t hidden;
-    int32_t holding;
-    double lag_since;
     reach_rect_f32 rect;
     reach_motion opacity;
 };

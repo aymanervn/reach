@@ -1,6 +1,7 @@
 #include "window_layout_internal.h"
 #include "../app_control_internal.h"
 
+#include <algorithm>
 #include <memory>
 #include <new>
 #include <utility>
@@ -317,6 +318,21 @@ void reach_window_layout_track_request(reach_window_layout *service, uint64_t id
     request.attempt = attempt;
     request.offer_fill = offer_fill;
     request.windows.assign(windows, windows + count);
+    if (kind == REACH_WINDOW_LAYOUT_REQUEST_PLACE)
+    {
+        for (reach_window_layout_request &pending : service->requests)
+        {
+            if (pending.kind != REACH_WINDOW_LAYOUT_REQUEST_PLACE)
+            {
+                continue;
+            }
+            for (reach_window_id window : request.windows)
+            {
+                auto &older = pending.windows;
+                older.erase(std::remove(older.begin(), older.end(), window), older.end());
+            }
+        }
+    }
     service->requests.push_back(std::move(request));
     reach_window_layout_changed(service);
 }
@@ -324,7 +340,7 @@ void reach_window_layout_track_request(reach_window_layout *service, uint64_t id
 static reach_result reach_window_layout_place(reach_window_layout *service, uint32_t group,
                                               uint32_t attempt, int32_t offer_fill,
                                               const reach_window_placement *placements,
-                                              size_t count)
+                                              size_t count, int32_t end_fill = 0)
 {
     if (count == 0)
     {
@@ -335,6 +351,10 @@ static reach_result reach_window_layout_place(reach_window_layout *service, uint
     if (result != REACH_OK)
     {
         return result;
+    }
+    if (end_fill)
+    {
+        reach_window_layout_fill_end(service);
     }
     reach_window_id windows[REACH_WINDOW_MAX_PLACEMENTS] = {};
     for (size_t index = 0; index < count; ++index)
@@ -351,9 +371,14 @@ static int32_t reach_window_layout_spot_placement(const reach_window_layout *ser
                                                   uint32_t spot, int32_t restore,
                                                   reach_window_placement *out)
 {
+    if (group->members[spot] == 0)
+    {
+        return 0;
+    }
+    const reach_monitor_info *monitor = reach_window_layout_monitor(service, group->monitor);
     reach_rect_i32 bounds = {};
-    if (group->members[spot] == 0 ||
-        reach_window_layout_member_bounds(service, group->id, spot, &bounds) != REACH_OK)
+    if (monitor == nullptr ||
+        reach_snap_layout_spot_rect(&group->layout, monitor->work_area, spot, &bounds) != REACH_OK)
     {
         return 0;
     }
@@ -991,15 +1016,19 @@ static uint32_t reach_window_layout_dropped_flag(const reach_window_layout *serv
 static reach_result reach_window_layout_maximize(reach_window_layout *service,
                                                  reach_window_id window, reach_rect_i32 work_area)
 {
-    reach_window_layout_leave(service, window);
-    reach_window_layout_forget_own(service, window);
-    reach_window_layout_drop_empty(service);
     reach_window_placement placement = {};
     placement.window = window;
     placement.bounds = reach_rect_i32_to_f32(work_area);
     placement.flags =
         REACH_WINDOW_PLACE_MAXIMIZE | reach_window_layout_dropped_flag(service, window);
-    return reach_window_layout_place(service, 0, 0, 0, &placement, 1);
+    reach_result result = reach_window_layout_place(service, 0, 0, 0, &placement, 1);
+    if (result == REACH_OK)
+    {
+        reach_window_layout_leave(service, window);
+        reach_window_layout_forget_own(service, window);
+        reach_window_layout_drop_empty(service);
+    }
+    return result;
 }
 
 reach_window_layout_entry *reach_window_layout_add_group(reach_window_layout *service,
@@ -1075,82 +1104,103 @@ static reach_result reach_window_layout_apply(reach_window_layout *service, reac
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_window_layout_fill_end(service);
     if (target->fill_screen)
     {
-        return reach_window_layout_maximize(service, window, plan.bounds);
+        reach_result result = reach_window_layout_maximize(service, window, plan.bounds);
+        if (result == REACH_OK)
+        {
+            reach_window_layout_fill_end(service);
+        }
+        return result;
     }
 
-    uint32_t join = plan.join != nullptr ? plan.join->group.id : 0;
-    uint32_t occupant_group = plan.occupant_group != nullptr ? plan.occupant_group->group.id : 0;
-    int32_t layout_changed =
-        plan.join != nullptr && !reach_snap_layout_equal(&plan.join->group.layout, &plan.layout);
-    reach_window_layout_leave(service, window);
-    if (plan.occupant != 0)
+    reach_window_layout_group proposed = {};
+    uint32_t spots = 1u << target->spot;
+    if (plan.join != nullptr)
     {
-        reach_window_layout_leave(service, plan.occupant);
+        proposed = plan.join->group;
+        if (!reach_snap_layout_equal(&proposed.layout, &plan.layout))
+        {
+            spots = ~0u;
+        }
+        for (reach_window_id &member : proposed.members)
+        {
+            if (member == window)
+            {
+                member = 0;
+            }
+        }
     }
-    if (join == 0)
+    else
     {
-        const reach_monitor_info *monitor = reach_window_layout_monitor(service, target->monitor);
-        join = reach_window_layout_add_group(
-                   service, monitor, &plan.layout,
-                   reach_window_tracking_window_workspace(service->windows, window))
-                   ->group.id;
+        proposed.id = service->next_group;
+        proposed.monitor = target->monitor;
+        proposed.workspace = reach_window_tracking_window_workspace(service->windows, window);
     }
-    reach_window_layout_entry *entry = reach_window_layout_find(service, join);
-    entry->group.layout = plan.layout;
-    entry->group.members[target->spot] = window;
+    proposed.layout = plan.layout;
+    proposed.members[target->spot] = window;
+    if (plan.occupant_group != nullptr && plan.occupant_group == plan.join)
+    {
+        proposed.members[plan.occupant_spot] = plan.occupant;
+        spots |= 1u << plan.occupant_spot;
+    }
 
     reach_window_placement placements[REACH_SNAP_LAYOUT_MAX_SPOTS + 1] = {};
-    uint32_t spots = layout_changed ? ~0u : 1u << target->spot;
-    size_t other = SIZE_MAX;
-    if (occupant_group != 0)
+    size_t count = reach_window_layout_group_placements(service, &proposed, spots, placements);
+    size_t dropped = 0;
+    while (dropped < count && placements[dropped].window != window)
     {
-        reach_window_layout_entry *from = reach_window_layout_find(service, occupant_group);
-        from->group.members[plan.occupant_spot] = plan.occupant;
-        if (occupant_group == join)
-        {
-            spots |= 1u << plan.occupant_spot;
-        }
-        else
-        {
-            other = 0;
-        }
+        ++dropped;
     }
-    size_t count = reach_window_layout_group_placements(service, &entry->group, spots, placements);
-    for (size_t index = 0; index < count; ++index)
+    if (dropped == count)
     {
-        if (placements[index].window == window)
-        {
-            placements[index].flags |= reach_window_layout_dropped_flag(service, window);
-        }
+        return REACH_ERROR;
     }
-    if (other != SIZE_MAX)
+    placements[dropped].flags |= reach_window_layout_dropped_flag(service, window);
+    if (plan.occupant_group != nullptr && plan.occupant_group != plan.join)
     {
-        const reach_window_layout_entry *from = reach_window_layout_find(service, occupant_group);
-        count += (size_t)reach_window_layout_spot_placement(
-            service, &from->group, plan.occupant_spot, 0, &placements[count]);
+        reach_window_layout_group from = plan.occupant_group->group;
+        from.members[plan.occupant_spot] = plan.occupant;
+        count += (size_t)reach_window_layout_spot_placement(service, &from, plan.occupant_spot, 0,
+                                                            &placements[count]);
     }
-    else if (plan.occupant != 0 && plan.occupant_free)
+    else if (plan.occupant_free)
     {
         placements[count].window = plan.occupant;
         placements[count].bounds = reach_rect_i32_to_f32(plan.occupant_bounds);
         placements[count].flags = REACH_WINDOW_PLACE_FREE;
         ++count;
+    }
+    reach_result result =
+        reach_window_layout_place(service, proposed.id, 0, offer_fill, placements, count, 1);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+    reach_window_layout_leave(service, window);
+    if (plan.occupant != 0)
+    {
+        reach_window_layout_leave(service, plan.occupant);
+    }
+    if (plan.occupant_group != nullptr && plan.occupant_group != plan.join)
+    {
+        plan.occupant_group->group.members[plan.occupant_spot] = plan.occupant;
+    }
+    if (plan.occupant_free)
+    {
         reach_window_layout_forget_own(service, plan.occupant);
     }
-
-    reach_window_layout_group group = entry->group;
-    reach_window_layout_raise(service, join);
-    reach_window_layout_drop_empty(service);
-    reach_result result =
-        reach_window_layout_place(service, join, 0, offer_fill, placements, count);
-    if (result == REACH_OK)
+    if (plan.join == nullptr)
     {
-        reach_window_layout_bring_partners(service, &group, window);
+        const reach_monitor_info *monitor = reach_window_layout_monitor(service, proposed.monitor);
+        plan.join =
+            reach_window_layout_add_group(service, monitor, &plan.layout, proposed.workspace);
     }
-    return result;
+    plan.join->group = proposed;
+    reach_window_layout_raise(service, proposed.id);
+    reach_window_layout_drop_empty(service);
+    reach_window_layout_bring_partners(service, &proposed, window);
+    return REACH_OK;
 }
 
 int32_t reach_window_layout_snap_free(reach_window_layout *service, reach_window_id window,
@@ -1572,6 +1622,11 @@ static void reach_window_layout_finish_place(reach_window_layout *service,
     for (size_t index = 0; index < completion->placement_count; ++index)
     {
         const reach_window_placement_result *result = &completion->placements[index];
+        if (std::find(request->windows.begin(), request->windows.end(), result->window) ==
+            request->windows.end())
+        {
+            continue;
+        }
         uint32_t spot = 0;
         reach_window_layout_entry *entry =
             reach_window_layout_find_member(service, result->window, &spot);
@@ -1703,7 +1758,10 @@ int32_t reach_window_layout_complete(reach_window_layout *service,
         reach_window_layout_changed(service);
         if (request.kind == REACH_WINDOW_LAYOUT_REQUEST_PLACE)
         {
-            reach_window_layout_finish_place(service, &request, completion);
+            if (!request.windows.empty())
+            {
+                reach_window_layout_finish_place(service, &request, completion);
+            }
         }
         else if (completion->action == REACH_WINDOW_CONTROL_MEASURE)
         {
