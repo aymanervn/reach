@@ -60,8 +60,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
             float gap = reach_context_menu_scale(input, reach_context_menu_separator_gap);
             reach_rect_f32 line = reach_ui_horizontal_separator_bounds(item.x, item.y, item.width);
             line.y = item.y - (gap + line.height) * 0.5f;
-            (void)reach_ui_separator_render(out_commands, reach_render_pixel_aligned_rect(line),
-                                            separator);
+            (void)reach_ui_separator_render(out_commands, line, separator);
         }
         reach_color foreground = input->theme->text.primary;
 

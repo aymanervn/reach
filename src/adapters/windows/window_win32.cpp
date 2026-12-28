@@ -9,6 +9,7 @@
 #include <windowsx.h>
 #include <wtsapi32.h>
 
+#include <math.h>
 #include <new>
 #include <wchar.h>
 
@@ -957,10 +958,14 @@ static reach_result reach_platform_window_set_bounds(reach_platform_window *wind
         return REACH_INVALID_ARGUMENT;
     }
 
-    int x = (int)bounds.x;
-    int y = (int)bounds.y;
-    int width = (int)bounds.width;
-    int height = (int)bounds.height;
+    int x = (int)floorf(bounds.x);
+    int y = (int)floorf(bounds.y);
+    int width = (int)ceilf(bounds.x + bounds.width) - x;
+    int height = (int)ceilf(bounds.y + bounds.height) - y;
+    if (width < 0)
+        width = 0;
+    if (height < 0)
+        height = 0;
 
     window->setting_bounds = 1;
     BOOL ok =

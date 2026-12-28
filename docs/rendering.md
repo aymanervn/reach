@@ -9,6 +9,7 @@
 - A CPU path chosen for sync with CPU-placed content, exact pixels or rarity is design, not debt: single-epoch layout transitions run on the GPU while rare multi-epoch overlaps, live edge-drag resizes, overflow/scroll clamping and tight-monitor shedding fall back to CPU sampling (model case: `reach_dock_try_build_gpu_slots` in `dock_feature.cpp`). The Top Bar reveal slide stays one CPU path even when nothing is pushed so it stays locked to pushed app windows (`reach_top_bar_bar_position_frame`).
 - Scale animations on raster icons rasterize at `max(start_size, end_size)` (downscale-only in motion) and re-rasterize once at native pixels on settle (`reach_dock_try_build_gpu_size_scale` in `dock_feature.cpp`).
 - Live window thumbnails on every surface (Stage, Switcher, Dock window preview) move on the compositor via `REACH_RENDER_COMMAND_WINDOW_THUMBNAIL` inside retained render groups; when the renderer cannot host thumbnails (ordinal 147 missing), the command draws the app's icon centered on `surface.item`. Stage samples per frame only while one tile is driven by two moving tracks (`stage_motion.cpp`).
+- Retained raster layers align their bitmap origin to integer physical pixels against their settled unit-scale world transform (`reach_d2d_sync_retained`); presentation frames, resting scroll offsets, and settled surface transitions keep integer origins (`reach_host_surface_presentation_frame_compute`, `reach_scroll_view_sync`, `reach_feature_transition_tick`) so features do not hand-align `group.bounds`.
 - Reuse `reach_motion`, retained render groups and the presentation/native-overlay contracts. Never add a parallel animation mechanism.
 
 ## Motion
@@ -34,7 +35,7 @@
 - Text and glyph-like shapes are solid colors at full opacity at rest: one OKLCH lightness per level per mode in `TEXT_LEVELS`, never an alpha. Opacity changes only as a transition (fades, reveals), never as a resting color.
 - Adding a new theme color requires review approval; the theme stays small.
 - Areas behind content use `FILL` at a per-mode strength from `FILL_STRENGTHS` (`fill` roles). Knobs are pure white.
-- Separators are the opaque `border` role at 1 display pixel (`reach_ui_separator_color`, `reach_ui_horizontal_separator_bounds`, `reach_ui_vertical_separator_bounds`).
+- Separators are the opaque `border` role at 1 display pixel (`reach_ui_separator_color`, `reach_ui_horizontal_separator_bounds`, `reach_ui_vertical_separator_bounds`); `reach_ui_separator_render` pixel-aligns separators itself.
 - Exception: Analog time's and Square time's minute ticks use the opaque `border` role instead of a text strength; their hour ticks stay `text.primary` (`reach_widgets_analog_face`).
 - Colors come from the nine families in `HUE_FAMILIES`, each with one hue and deep, bright and ink levels. Fills use deep in dark mode and bright in light mode; colored marks the reverse; small colored text in light mode uses ink. Red buttons with white glyphs stay deep in both modes.
 - Accent washes use one of `ACCENT_STRENGTHS` (faint, tint, selection, muted) on the resolved accent fill or text; `reach_theme_resolve` derives the `accent` roles, and controls take any blend amount from the theme (`accent.tint_amount`, passed as `reach_ui_selection_item_style.selected_tint`).

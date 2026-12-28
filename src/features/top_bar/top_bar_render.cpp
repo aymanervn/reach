@@ -286,7 +286,7 @@ static void reach_top_bar_push_separator(const reach_top_bar_render_input *input
     }
     const reach_color color = input->transparent_bare ? input->theme->text.secondary
                                                       : reach_ui_separator_color(input->theme);
-    (void)reach_ui_separator_render(commands, reach_render_pixel_aligned_rect(bounds), color);
+    (void)reach_ui_separator_render(commands, bounds, color);
 }
 
 static void reach_top_bar_push_button_feedback(const reach_top_bar_render_input *input,

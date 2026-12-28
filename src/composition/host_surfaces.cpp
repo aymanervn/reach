@@ -183,15 +183,24 @@ reach_host_surface_presentation_frame reach_host_surface_presentation_frame_comp
     float maximum_scale = max_scale > 1.0f ? max_scale : 1.0f;
     float minimum_y = translation_bounds.y;
     float maximum_y = translation_bounds.y + translation_bounds.height;
-    frame.window_bounds.width = envelope.width * maximum_scale + translation_bounds.width;
-    frame.window_bounds.height = envelope.height * maximum_scale + maximum_y - minimum_y;
-    frame.window_bounds.x = envelope.x + envelope.width * 0.5f -
-                            envelope.width * maximum_scale * 0.5f + translation_bounds.x;
-    frame.window_bounds.y =
+    float raw_width = envelope.width * maximum_scale + translation_bounds.width;
+    float raw_height = envelope.height * maximum_scale + maximum_y - minimum_y;
+    float raw_left = envelope.x + envelope.width * 0.5f - envelope.width * maximum_scale * 0.5f +
+                     translation_bounds.x;
+    float raw_top =
         envelope.y + envelope.height * 0.5f - envelope.height * maximum_scale * 0.5f + minimum_y;
-    frame.content_rect = {shadow_pad.left + target_bounds.x - frame.window_bounds.x,
-                          shadow_pad.top + target_bounds.y - frame.window_bounds.y,
-                          target_bounds.width, target_bounds.height};
+    float raw_right = raw_left + raw_width;
+    float raw_bottom = raw_top + raw_height;
+    float target_x = roundf(target_bounds.x);
+    float target_y = roundf(target_bounds.y);
+    float win_left = fminf(floorf(raw_left), target_x);
+    float win_top = fminf(floorf(raw_top), target_y);
+    float win_right = fmaxf(ceilf(raw_right), ceilf(target_x + target_bounds.width));
+    float win_bottom = fmaxf(ceilf(raw_bottom), ceilf(target_y + target_bounds.height));
+    frame.window_bounds = {win_left, win_top, win_right - win_left, win_bottom - win_top};
+    frame.content_rect = {ceilf(shadow_pad.left) + target_x - win_left,
+                          ceilf(shadow_pad.top) + target_y - win_top, target_bounds.width,
+                          target_bounds.height};
     frame.render_transform = {1.0f, 1.0f, frame.content_rect.x, frame.content_rect.y};
     return frame;
 }

@@ -124,9 +124,14 @@ reach_result reach_ui_separator_render(reach_render_command_buffer *commands, re
         return REACH_INVALID_ARGUMENT;
     if (bounds.width <= 0.0f || bounds.height <= 0.0f)
         return REACH_OK;
+    reach_rect_f32 aligned = reach_render_pixel_aligned_rect(bounds);
+    if (aligned.width <= 0.0f)
+        aligned.width = 1.0f;
+    if (aligned.height <= 0.0f)
+        aligned.height = 1.0f;
     reach_render_command line = {};
     line.type = REACH_RENDER_COMMAND_RECT;
-    line.rect = bounds;
+    line.rect = aligned;
     line.color = color;
     return reach_render_command_buffer_push(commands, &line);
 }

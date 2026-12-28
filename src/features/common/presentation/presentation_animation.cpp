@@ -154,6 +154,11 @@ int32_t reach_feature_transition_tick(reach_feature_transition *transition, doub
     transition->completion_seconds = 0.0;
     if (!transition->target_open)
         transition->visible = 0;
+    else
+    {
+        reach_motion_set(&transition->opacity, 1.0f);
+        reach_motion_set(&transition->rise, 1.0f);
+    }
     return 1;
 }
 

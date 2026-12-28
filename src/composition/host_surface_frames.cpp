@@ -701,10 +701,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         float maximum_scale = geometry.presentation.max_scale;
         reach_host_surface_presentation_extent(&geometry.presentation.group, &translation,
                                                &maximum_scale);
-        shadow_pad.left *= maximum_scale;
-        shadow_pad.top *= maximum_scale;
-        shadow_pad.right *= maximum_scale;
-        shadow_pad.bottom *= maximum_scale;
+        shadow_pad.left = ceilf(shadow_pad.left * maximum_scale);
+        shadow_pad.top = ceilf(shadow_pad.top * maximum_scale);
+        shadow_pad.right = ceilf(shadow_pad.right * maximum_scale);
+        shadow_pad.bottom = ceilf(shadow_pad.bottom * maximum_scale);
         reach_host_surface_presentation_frame frame = reach_host_surface_presentation_frame_compute(
             geometry.visible_bounds, geometry.envelope_bounds, shadow_pad, translation,
             maximum_scale);

@@ -1434,42 +1434,6 @@ static bool raster_group_fixed(const reach_render_group &group)
            (!group.rotation.generation || fixed(group.rotation, 0, true));
 }
 
-static bool raster_translation_fixed(const reach_render_command_buffer *commands,
-                                     const reach_render_group &source)
-{
-    if (commands->content_transform.scale_x != 1 || commands->content_transform.scale_y != 1)
-        return false;
-    const reach_render_group *group = &source;
-    size_t depth = 0;
-    while (group != nullptr && depth++ <= commands->group_count)
-    {
-        if (!raster_group_fixed(*group))
-            return false;
-        group = reach_render_command_buffer_group(commands, group->parent_id);
-    }
-    return group == nullptr;
-}
-
-static reach_rect_f32 raster_source_bounds(const reach_render_command_buffer *commands,
-                                           const reach_render_group &source)
-{
-    if (source.has_nine_grid || !raster_translation_fixed(commands, source))
-        return source.bounds;
-    auto transform = reach_render_command_buffer_group_transform_at(commands, source.id, 0);
-    float x = transform.offset_x + commands->content_transform.offset_x;
-    float y = transform.offset_y + commands->content_transform.offset_y;
-    reach_rect_f32 bounds = source.bounds;
-    float left = floorf(bounds.x + x), top = floorf(bounds.y + y);
-    bounds.width = ceilf(bounds.x + x + bounds.width) - left;
-    bounds.height = ceilf(bounds.y + y + bounds.height) - top;
-    bounds.x = left - x;
-    bounds.y = top - y;
-    if (bounds.width > REACH_D2D_MAX_SURFACE_DIMENSION ||
-        bounds.height > REACH_D2D_MAX_SURFACE_DIMENSION)
-        return source.bounds;
-    return bounds;
-}
-
 static HRESULT sync_nine_grid(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                               const reach_render_group &group, bool surface_recreated,
                               bool initialized, bool *brush_changed)
@@ -2359,26 +2323,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
         bool raster_finite_translation = false;
     };
     std::vector<retained_plan> plans;
-    auto preserve_raster_bounds = [&](retained_plan &plan)
-    {
-        plan.requested_bounds = plan.group.bounds;
-        plan.requested_bounds_valid = true;
-        auto bounds = raster_source_bounds(commands, plan.group);
-        if (!raster_translation_fixed(commands, plan.group) && plan.count == 1)
-        {
-            auto previous = std::find_if(
-                backend->retained_layers.begin(), backend->retained_layers.end(),
-                [&](const reach_d2d_retained_layer &layer) { return layer.id == plan.group.id; });
-            if (previous != backend->retained_layers.end() && previous->commands.size() == 1)
-            {
-                auto command = plan.commands[0];
-                localize(command, previous->group.bounds);
-                if (memcmp(&command, &previous->commands[0], sizeof(command)) == 0)
-                    bounds = previous->group.bounds;
-            }
-        }
-        plan.group.bounds = bounds;
-    };
     struct text_fit
     {
         uint64_t owner;
@@ -2425,7 +2369,8 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             if (reach_d2d_text_fit_bounds(backend, &envelope, &base->group.bounds) != REACH_OK)
                 return REACH_ERROR;
         }
-        preserve_raster_bounds(*base);
+        base->requested_bounds = base->group.bounds;
+        base->requested_bounds_valid = true;
         backend->requires_content_sampling =
             backend->requires_content_sampling ||
             reach_motion_active_at(&fit.width, motion_sample_time(backend));
@@ -2439,7 +2384,8 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
         base->group.has_clip = 0;
         base->commands = base->owned.data();
         base->count = 1;
-        preserve_raster_bounds(*base);
+        base->requested_bounds = base->group.bounds;
+        base->requested_bounds_valid = true;
         for (const reach_motion *motion : {&fit.source.bounds.x, &fit.source.bounds.y,
                                            &fit.source.bounds.width, &fit.source.bounds.height})
             backend->requires_content_sampling =
@@ -2523,7 +2469,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                                           textbox->source, motion_sample_time(backend)));
                 base->commands = base->owned.data();
                 base->count = 1;
-                preserve_raster_bounds(*base);
                 textbox->expanded = false;
                 backend->requires_content_sampling =
                     backend->requires_content_sampling ||
@@ -2626,12 +2571,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             if (first.group_id != 0)
                 split_glass(group.id, index, end);
         }
-        if (first.type == REACH_RENDER_COMMAND_VECTOR_ICON && end == index + 1)
-        {
-            auto base = plan_for(group.id);
-            if (base != plans.end())
-                preserve_raster_bounds(*base);
-        }
         if (first.type == REACH_RENDER_COMMAND_RECT && first.rect_fit_to_clip && end == index + 1 &&
             first.radius == 0 && !first.has_scissor && group.has_clip && !group.has_shadow &&
             (group.clip_uniform_radius || !reach_render_group_has_rounded_clip(&group)) &&
@@ -2672,7 +2611,8 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                 base->group.has_clip = 0;
                 base->group.clip_radius_motion = {};
                 base->group.bounds = clip;
-                preserve_raster_bounds(*base);
+                base->requested_bounds = clip;
+                base->requested_bounds_valid = true;
             }
         }
         if (first.type == REACH_RENDER_COMMAND_ICON && first.rect_fit_to_clip)
@@ -2984,41 +2924,65 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                                                { return fit.owner == owner.owner; });
                        }),
         backend->text_width_owners.end());
-    auto align_ink_sources = [&]()
+    auto align_raster_sources = [&]()
     {
+        auto settled_axis = [&](const reach_motion &axis, double now)
+        {
+            if (axis.generation == 0)
+                return 0.0f;
+            return reach_motion_value_at(&axis,
+                                         axis.repeating ? now : reach_motion_deadline(&axis));
+        };
+        auto settled_match = [](const reach_motion &motion, float expected)
+        {
+            if (motion.generation == 0)
+                return true;
+            if (motion.repeating)
+            {
+                float minimum = 0, maximum = 0;
+                return reach_motion_range(&motion, &minimum, &maximum) == REACH_OK &&
+                       minimum == expected && maximum == expected;
+            }
+            return reach_motion_value_at(&motion, reach_motion_deadline(&motion)) == expected;
+        };
+        auto constant_match = [](const reach_motion &motion, float expected)
+        {
+            if (motion.generation == 0)
+                return true;
+            float minimum = 0, maximum = 0;
+            return reach_motion_range(&motion, &minimum, &maximum) == REACH_OK &&
+                   minimum == expected && maximum == expected;
+        };
+        double now = motion_sample_time(backend);
         for (auto &plan : plans)
         {
             plan.raster_birth_aligned = false;
             plan.raster_finite_translation = false;
-            if (plan.count == 0 || plan.group.has_shadow ||
-                !std::all_of(plan.commands, plan.commands + plan.count,
-                             [](const reach_render_command &paint)
-                             {
-                                 return paint.type == REACH_RENDER_COMMAND_TEXT ||
-                                        paint.type == REACH_RENDER_COMMAND_VECTOR_ICON ||
-                                        paint.type == REACH_RENDER_COMMAND_ICON ||
-                                        paint.type == REACH_RENDER_COMMAND_ICON_TINT;
-                             }) ||
-                std::any_of(plans.begin(), plans.end(), [&](const retained_plan &child)
-                            { return child.group.parent_id == plan.group.id; }))
+            bool thumbnail = plan.count == 1 &&
+                             plan.commands[0].type == REACH_RENDER_COMMAND_WINDOW_THUMBNAIL &&
+                             reach_d2d_window_thumbnails_supported(backend);
+            if (plan.count == 0 || plan.group.has_nine_grid || plan.group.has_shadow || thumbnail)
                 continue;
             auto requested =
                 plan.requested_bounds_valid ? plan.requested_bounds : plan.group.bounds;
             plan.group.bounds = requested;
-            auto unit = [](const reach_motion &motion)
-            {
-                if (motion.generation == 0)
-                    return true;
-                float minimum = 0, maximum = 0;
-                return reach_motion_range(&motion, &minimum, &maximum) == REACH_OK &&
-                       minimum == 1 && maximum == 1;
-            };
+            plan.requested_bounds = requested;
+            plan.requested_bounds_valid = true;
             bool valid = commands->content_transform.scale_x == 1 &&
-                         commands->content_transform.scale_y == 1;
-            double now = motion_sample_time(backend);
-            float x = commands->content_transform.offset_x,
-                  y = commands->content_transform.offset_y;
-            bool finite_translation = false, constant_translation = true;
+                         commands->content_transform.scale_y == 1 &&
+                         constant_match(plan.group.rotation, 0.0f);
+            bool has_children =
+                std::any_of(plans.begin(), plans.end(), [&](const retained_plan &child)
+                            { return child.group.parent_id == plan.group.id; });
+            if (valid && has_children)
+            {
+                valid = constant_match(plan.group.scale, 1.0f) &&
+                        constant_match(reach_render_group_y_scale(&plan.group), 1.0f);
+            }
+            float wx = commands->content_transform.offset_x;
+            float wy = commands->content_transform.offset_y;
+            bool finite_translation = false, active_translation = false,
+                 constant_translation = true;
             auto inspect_translation = [&](const reach_render_group &transform)
             {
                 for (const auto *axis : {&transform.x, &transform.y})
@@ -3027,6 +2991,7 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                         continue;
                     finite_translation =
                         finite_translation || (axis->duration_seconds > 0 && !axis->repeating);
+                    active_translation = active_translation || reach_motion_active_at(axis, now);
                     constant_translation =
                         constant_translation && axis->duration_seconds <= 0 && !axis->repeating;
                 }
@@ -3036,9 +3001,11 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             while (valid && group != nullptr && depth++ <= plans.size())
             {
                 inspect_translation(*group);
-                valid = unit(group->scale) && unit(reach_render_group_y_scale(group));
-                x += reach_motion_value_at(&group->x, now);
-                y += reach_motion_value_at(&group->y, now);
+                valid = settled_match(group->scale, 1.0f) &&
+                        settled_match(reach_render_group_y_scale(group), 1.0f) &&
+                        settled_match(group->rotation, 0.0f);
+                wx += settled_axis(group->x, now);
+                wy += settled_axis(group->y, now);
                 if (group->parent_id == 0)
                     group = nullptr;
                 else
@@ -3057,23 +3024,34 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             {
                 const auto &root = commands->presentation;
                 inspect_translation(root);
-                valid = unit(root.scale) && unit(reach_render_group_y_scale(&root));
-                x += reach_motion_value_at(&root.x, now);
-                y += reach_motion_value_at(&root.y, now);
+                valid = settled_match(root.scale, 1.0f) &&
+                        settled_match(reach_render_group_y_scale(&root), 1.0f) &&
+                        settled_match(root.rotation, 0.0f);
+                wx += settled_axis(root.x, now);
+                wy += settled_axis(root.y, now);
             }
-            plan.requested_bounds = requested;
-            plan.requested_bounds_valid = true;
             if (!valid)
                 continue;
             plan.raster_finite_translation = finite_translation;
+            auto bounds = requested;
+            float left = floorf(bounds.x + wx), top = floorf(bounds.y + wy);
+            bounds.width = ceilf(bounds.x + wx + bounds.width) - left;
+            bounds.height = ceilf(bounds.y + wy + bounds.height) - top;
+            bounds.x = left - wx;
+            bounds.y = top - wy;
             auto previous = std::find_if(
                 backend->retained_layers.begin(), backend->retained_layers.end(),
                 [&](const reach_d2d_retained_layer &layer) { return layer.id == plan.group.id; });
-            bool same =
+            bool reusable =
                 previous != backend->retained_layers.end() && previous->raster_birth_aligned &&
                 !(previous->raster_finite_translation && constant_translation) &&
                 memcmp(&requested, &previous->raster_requested_bounds, sizeof(requested)) == 0 &&
                 previous->commands.size() == plan.count;
+            bool same = reusable &&
+                        (active_translation || (bounds.x == previous->group.bounds.x &&
+                                                bounds.y == previous->group.bounds.y &&
+                                                bounds.width == previous->group.bounds.width &&
+                                                bounds.height == previous->group.bounds.height));
             for (size_t at = 0; same && at < plan.count; ++at)
             {
                 auto paint = plan.commands[at];
@@ -3086,12 +3064,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                 plan.raster_birth_aligned = true;
                 continue;
             }
-            auto bounds = requested;
-            float left = floorf(bounds.x + x), top = floorf(bounds.y + y);
-            bounds.width = ceilf(bounds.x + x + bounds.width) - left;
-            bounds.height = ceilf(bounds.y + y + bounds.height) - top;
-            bounds.x = left - x;
-            bounds.y = top - y;
             if (bounds.width > 0 && bounds.height > 0 &&
                 bounds.width <= REACH_D2D_MAX_SURFACE_DIMENSION &&
                 bounds.height <= REACH_D2D_MAX_SURFACE_DIMENSION)
@@ -3108,14 +3080,14 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                std::count_if(fitted_images.begin(), fitted_images.end(), expanded) +
                std::count_if(fitted_textboxes.begin(), fitted_textboxes.end(), expanded);
     };
-    align_ink_sources();
+    align_raster_sources();
     while (planned_bytes() > REACH_D2D_MAX_SURFACE_BYTES ||
            plans.size() > REACH_MAX_RENDER_GROUPS * 2 + 1)
     {
         auto expanded = expanded_fit_count();
         if (limit_fit_sources() != REACH_OK || expanded_fit_count() >= expanded)
             return REACH_ERROR;
-        align_ink_sources();
+        align_raster_sources();
     }
     for (const auto &fit : fitted_textboxes)
         if (!fit.expanded &&

@@ -64,7 +64,8 @@ void reach_scroll_view_configure(reach_scroll_view *view, const reach_scroll_vie
     view->config = *config;
     view->model.step = config->step;
     if (unit_changed)
-        reach_motion_set(&view->offset, reach_scroll_view_pixels(view, view->model.position));
+        reach_motion_set(&view->offset,
+                         roundf(reach_scroll_view_pixels(view, view->model.position)));
 }
 
 void reach_scroll_view_set_extents(reach_scroll_view *view, float content_extent,
@@ -108,7 +109,7 @@ int32_t reach_scroll_view_sync(reach_scroll_view *view, reach_scroll_view_mode m
                  mode == REACH_SCROLL_VIEW_WHEEL);
     if (view == nullptr)
         return 0;
-    float target = reach_scroll_view_pixels(view, view->model.position);
+    float target = roundf(reach_scroll_view_pixels(view, view->model.position));
     REACH_ASSERT(isfinite(target) && target >= 0.0f);
     if (!isfinite(target))
         return 0;

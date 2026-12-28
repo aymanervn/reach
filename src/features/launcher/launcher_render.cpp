@@ -524,8 +524,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             reach_rect_f32 line = reach_ui_horizontal_separator_bounds(
                 border_thickness, layout->search_results.y - layout->bounds.y,
                 layout->bounds.width - border_thickness * 2.0f);
-            result = reach_ui_separator_render(out_commands, reach_render_pixel_aligned_rect(line),
-                                               reach_ui_separator_color(theme));
+            result = reach_ui_separator_render(out_commands, line, reach_ui_separator_color(theme));
             if (result == REACH_OK)
                 result =
                     reach_render_retain_commands(out_commands, first, UINT64_C(0x2900000000060040),
@@ -871,8 +870,7 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
 
             reach_rect_f32 line = reach_ui_horizontal_separator_bounds(
                 border_thickness, footer_y, layout->bounds.width - border_thickness * 2.0f);
-            result = reach_ui_separator_render(out_commands, reach_render_pixel_aligned_rect(line),
-                                               reach_ui_separator_color(theme));
+            result = reach_ui_separator_render(out_commands, line, reach_ui_separator_color(theme));
             if (result != REACH_OK)
                 return result;
 

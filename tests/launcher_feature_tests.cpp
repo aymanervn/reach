@@ -200,6 +200,10 @@ int main()
                            geometry.visible_bounds.width * 0.5f);
     failed += expect_close(reach_motion_value(&geometry.presentation.center_y),
                            geometry.visible_bounds.height * 0.5f);
+    double middle = geometry.presentation.group.opacity.started_seconds +
+                    geometry.presentation.group.opacity.duration_seconds * 0.5;
+    float opacity = reach_motion_value_at(&geometry.presentation.group.opacity, middle);
+    failed += expect(opacity > 0.0f && opacity < 1.0f);
 
     reach_feature_tick_result tick = {};
     reach_test_motion_clock_advance(0.08);
@@ -208,10 +212,6 @@ int main()
     failed += expect(
         reach_motion_value(&geometry.input_bounds.height) > expansion_layout.search_box.height &&
         reach_motion_value(&geometry.input_bounds.height) < expansion_layout.bounds.height);
-    double middle = geometry.presentation.group.opacity.started_seconds +
-                    geometry.presentation.group.opacity.duration_seconds * 0.5;
-    float opacity = reach_motion_value_at(&geometry.presentation.group.opacity, middle);
-    failed += expect(opacity > 0.0f && opacity < 1.0f);
     failed += expect(tick.redraw == 0);
     tick = {};
     reach_test_motion_clock_advance(2.0);
