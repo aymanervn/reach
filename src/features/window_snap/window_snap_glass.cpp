@@ -53,7 +53,8 @@ static void reach_window_snap_pane_hide(reach_window_snap *snap, reach_window_sn
     }
     pane->shown = 0;
     reach_rect_f32 frame = {};
-    if (reach_window_snap_window_frame(snap, pane->window, &frame))
+    if (reach_window_snap_window_visible(snap, pane->window) &&
+        reach_window_snap_window_frame(snap, pane->window, &frame))
     {
         reach_window_snap_rect_animate(&pane->rect, reach_window_snap_glass_local(snap, frame),
                                        REACH_MOTION_PRESET_SNAPPY, now);

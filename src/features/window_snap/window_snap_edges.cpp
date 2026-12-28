@@ -50,7 +50,7 @@ static uint32_t reach_window_snap_edge_spots_shown(const reach_window_snap *snap
     for (uint32_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
     {
         taken |= (spots & (1u << spot)) != 0 &&
-                         reach_window_tracking_window_shown(snap->windows, group->members[spot])
+                         reach_window_snap_window_visible(snap, group->members[spot])
                      ? 1u << spot
                      : 0;
     }
@@ -192,7 +192,7 @@ static void reach_window_snap_edge_cards_init(reach_window_snap *snap, reach_win
         const reach_window_id window = group->members[spot];
         reach_rect_i32 bounds = {};
         if (((before | after) & (1u << spot)) == 0 || window == 0 || window == front ||
-            !reach_window_tracking_window_shown(snap->windows, window) ||
+            !reach_window_snap_window_visible(snap, window) ||
             reach_window_layout_member_bounds(snap->layout, group->id, spot, &bounds) != REACH_OK)
         {
             continue;
@@ -453,7 +453,7 @@ static void reach_window_snap_edges_offer(const reach_window_snap *snap, reach_w
     uint32_t spot = 0;
     const reach_window_layout_group *group =
         window != 0 ? reach_window_layout_group_of(snap->layout, window, &spot) : nullptr;
-    if (group == nullptr || !reach_window_tracking_window_shown(snap->windows, window))
+    if (group == nullptr || !reach_window_snap_window_visible(snap, window))
     {
         return;
     }

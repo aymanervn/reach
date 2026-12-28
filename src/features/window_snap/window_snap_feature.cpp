@@ -10,6 +10,16 @@ static const float REACH_WINDOW_SNAP_EDGE_BOTTOM = 4.0f;
 static const float REACH_WINDOW_SNAP_SHARED_EDGE = 18.0f;
 static const float REACH_WINDOW_SNAP_NO_OVERSHOOT = 6.0f;
 static const float REACH_WINDOW_SNAP_ARRIVED = 0.25f;
+static const double REACH_WINDOW_SNAP_SHARED_STABLE = 0.15;
+static const float REACH_WINDOW_SNAP_EXIT_TOLERANCE = 4.0f;
+
+reach_rect_f32 reach_window_snap_rect_union(reach_rect_f32 a, reach_rect_f32 b)
+{
+    const float left = fminf(a.x, b.x);
+    const float top = fminf(a.y, b.y);
+    return {left, top, fmaxf(a.x + a.width, b.x + b.width) - left,
+            fmaxf(a.y + a.height, b.y + b.height) - top};
+}
 
 void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value)
 {
@@ -72,6 +82,13 @@ reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap)
         all.bottom = bounds.bottom > all.bottom ? bounds.bottom : all.bottom;
     }
     return reach_rect_i32_to_f32(all);
+}
+
+int32_t reach_window_snap_window_visible(const reach_window_snap *snap, reach_window_id window)
+{
+    const reach_window_snapshot *member = reach_window_tracking_window_by_id(snap->windows, window);
+    return member != nullptr && !member->behind_desktop &&
+           reach_window_tracking_window_shown(snap->windows, window);
 }
 
 int32_t reach_window_snap_window_frame(const reach_window_snap *snap, reach_window_id window,
@@ -149,6 +166,7 @@ void reach_window_snap_attach_services(reach_window_snap *snap, reach_window_lay
         snap->windows = windows;
         snap->apps = apps;
         snap->icons = icons;
+        reach_window_snap_backing_sync(snap, nullptr);
     }
 }
 
@@ -166,6 +184,12 @@ static void reach_window_snap_clear_target(reach_window_snap *snap)
     snap->drag.picked_layout = -1;
 }
 
+static void reach_window_snap_pending_clear(reach_window_snap *snap)
+{
+    snap->drag.shared_edge = 0;
+    snap->drag.pending_deadline = 0.0;
+}
+
 void reach_window_snap_force_close(reach_window_snap *snap)
 {
     if (snap == nullptr)
@@ -173,6 +197,13 @@ void reach_window_snap_force_close(reach_window_snap *snap)
         return;
     }
     reach_window_snap_release_press_hold_immediately(snap);
+    if (snap->drag.active || ((snap->landing.phase == REACH_WINDOW_SNAP_LANDING_COVERING ||
+                               snap->landing.phase == REACH_WINDOW_SNAP_LANDING_COVERED) &&
+                              (snap->landing.action == REACH_WINDOW_SNAP_LANDING_DROP ||
+                               snap->landing.action == REACH_WINDOW_SNAP_LANDING_CANCEL)))
+    {
+        reach_window_layout_release(snap->layout);
+    }
     snap->drag = {};
     reach_window_snap_clear_target(snap);
     reach_feature_transition_reset(&snap->picker.transition);
@@ -219,6 +250,7 @@ static void reach_window_snap_set_target(reach_window_snap *snap, const reach_sn
     }
     drag->has_target = 1;
     drag->target = *target;
+    drag->preview = preview;
     drag->picked_layout = picked_layout;
     reach_window_snap_picker_select(snap, picked_layout, target->spot);
     reach_window_snap_glass_show(snap, &preview);
@@ -236,9 +268,11 @@ static int32_t reach_window_snap_monitor_beside(const reach_window_snap *snap,
 
 static int32_t reach_window_snap_edge_reached(const reach_window_snap *snap,
                                               const reach_monitor_info *monitor,
-                                              reach_point_i32 pointer, reach_snap_side *out_side)
+                                              reach_point_i32 pointer, reach_snap_side *out_side,
+                                              int32_t *out_shared)
 {
     const float scale = reach_window_snap_scale(monitor);
+    const reach_window_snap_drag *drag = &snap->drag;
     const reach_rect_i32 bounds = monitor->bounds;
     const struct
     {
@@ -257,29 +291,59 @@ static int32_t reach_window_snap_edge_reached(const reach_window_snap *snap,
     };
     for (const auto &edge : edges)
     {
+        float shared_reach = REACH_WINDOW_SNAP_SHARED_EDGE * scale;
+        if (drag->shared_edge && drag->pending_monitor == monitor->id &&
+            drag->pending_side == edge.side)
+        {
+            shared_reach += REACH_WINDOW_SNAP_EXIT_TOLERANCE * scale;
+        }
         const int32_t shared =
-            (float)edge.distance <= REACH_WINDOW_SNAP_SHARED_EDGE * scale &&
+            (float)edge.distance <= shared_reach &&
             reach_window_snap_monitor_beside(snap, monitor, edge.beside_x, edge.beside_y);
         if (shared || (float)edge.distance <= edge.reach * scale)
         {
             *out_side = edge.side;
+            *out_shared = shared;
             return 1;
         }
     }
     return 0;
 }
 
-static int32_t reach_window_snap_border_target(const reach_window_snap *snap,
+static int32_t reach_window_snap_border_target(reach_window_snap *snap,
                                                const reach_monitor_info *monitor,
                                                reach_snap_target *out_target)
 {
-    const reach_window_manipulation *last = &snap->drag.last;
+    reach_window_snap_drag *drag = &snap->drag;
+    const reach_window_manipulation *last = &drag->last;
     reach_snap_side side = REACH_SNAP_SIDE_LEFT;
-    if (reach_window_snap_edge_reached(snap, monitor, last->pointer, &side))
+    int32_t shared = 0;
+    if (reach_window_snap_edge_reached(snap, monitor, last->pointer, &side, &shared))
     {
+        if (!shared)
+        {
+            reach_window_snap_pending_clear(snap);
+            *out_target = reach_window_layout_side_target(monitor, side);
+            return 1;
+        }
+        const double now = reach_motion_now_seconds();
+        if (!drag->shared_edge || drag->pending_monitor != monitor->id ||
+            drag->pending_side != side)
+        {
+            drag->shared_edge = 1;
+            drag->pending_monitor = monitor->id;
+            drag->pending_side = side;
+            drag->pending_deadline = now + REACH_WINDOW_SNAP_SHARED_STABLE;
+        }
+        if (now < drag->pending_deadline)
+        {
+            return 0;
+        }
+        drag->pending_deadline = 0.0;
         *out_target = reach_window_layout_side_target(monitor, side);
         return 1;
     }
+    reach_window_snap_pending_clear(snap);
     if ((last->flags & REACH_WINDOW_MANIPULATION_AT_STOP) != 0)
     {
         *out_target = {};
@@ -299,6 +363,7 @@ static void reach_window_snap_follow_pointer(reach_window_snap *snap,
         reach_window_layout_monitor_at(snap->layout, pointer.x, pointer.y);
     if (monitor == nullptr)
     {
+        reach_window_snap_pending_clear(snap);
         reach_window_snap_set_target(snap, nullptr, -1, out);
         return;
     }
@@ -322,6 +387,7 @@ static void reach_window_snap_follow_pointer(reach_window_snap *snap,
     const int32_t at_stop = (drag->last.flags & REACH_WINDOW_MANIPULATION_AT_STOP) != 0;
     if (!at_stop && reach_window_snap_picker_hit(snap, pointer, &target, &layout))
     {
+        reach_window_snap_pending_clear(snap);
         reach_window_snap_set_target(snap, &target, layout, out);
         return;
     }
@@ -371,8 +437,10 @@ static void reach_window_snap_catch_up(reach_window_snap *snap, reach_feature_ti
     reach_window_snap_note_travel(snap);
     const reach_monitor_info *monitor =
         reach_window_layout_monitor_at(snap->layout, drag->last.pointer.x, drag->last.pointer.y);
-    drag->has_target = drag->showing && monitor != nullptr &&
-                       reach_window_snap_border_target(snap, monitor, &drag->target);
+    drag->has_target =
+        drag->showing && monitor != nullptr &&
+        reach_window_snap_border_target(snap, monitor, &drag->target) &&
+        reach_window_layout_preview_drop(snap->layout, &drag->target, &drag->preview) == REACH_OK;
 }
 
 static int32_t reach_window_snap_return_goal(const reach_window_snap *snap, reach_window_id window,
@@ -410,7 +478,7 @@ static void reach_window_snap_drag_finish(reach_window_snap *snap, reach_feature
     const int32_t cancelled =
         (drag.last.flags & REACH_WINDOW_MANIPULATION_CANCELLED) != 0 ||
         (!drag.showing && (drag.last.flags & REACH_WINDOW_MANIPULATION_FROM_SPOT) != 0);
-    reach_window_layout_preview preview = {};
+    const reach_window_layout_preview &preview = drag.preview;
     reach_rect_i32 goal = {};
     if (cancelled)
     {
@@ -423,7 +491,7 @@ static void reach_window_snap_drag_finish(reach_window_snap *snap, reach_feature
         reach_window_snap_glass_hide(snap);
     }
     else if (drag.has_target &&
-             reach_window_layout_preview_drop(snap->layout, &drag.target, &preview) == REACH_OK)
+             (preview.displaced == 0 || reach_window_snap_window_visible(snap, preview.displaced)))
     {
         if (!reach_window_snap_landing_begin(snap, REACH_WINDOW_SNAP_LANDING_DROP, &drag.target,
                                              window, preview.bounds, preview.displaced,
@@ -458,7 +526,6 @@ void reach_window_snap_note_manipulation(reach_window_snap *snap,
     const int32_t same = drag->active && drag->last.session == manipulation->session;
     if (drag->active && !same)
     {
-        reach_window_layout_release(snap->layout);
         reach_window_snap_force_close(snap);
         reach_window_snap_request_redraw(out);
     }
@@ -532,12 +599,9 @@ static void reach_window_snap_capsule_on_game_mode(void *capsule, int32_t enable
     }
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
     snap->game_mode = enabled;
+    reach_window_snap_backing_sync(snap, nullptr);
     if (enabled)
     {
-        if (snap->drag.active && snap->layout != nullptr)
-        {
-            reach_window_layout_release(snap->layout);
-        }
         reach_window_snap_force_close(snap);
         reach_window_snap_fill_reset(snap);
         reach_window_layout_fill_end(snap->layout);
@@ -555,6 +619,11 @@ static void reach_window_snap_picker_capsule_tick(void *capsule, double delta_se
     if (reach_feature_transition_tick(&snap->picker.transition, delta_seconds))
     {
         out->redraw = 1;
+    }
+    if (snap->drag.active && snap->drag.showing && snap->drag.pending_deadline > 0.0 &&
+        reach_motion_now_seconds() >= snap->drag.pending_deadline)
+    {
+        reach_window_snap_follow_pointer(snap, out);
     }
 }
 
@@ -583,6 +652,11 @@ static void reach_window_snap_picker_capsule_geometry(const void *capsule,
     out->visible_bounds = snap->picker.bounds;
     out->envelope_bounds = snap->picker.bounds;
     reach_feature_transition_presentation(&snap->picker.transition, out);
+    const double pending = snap->drag.pending_deadline;
+    if (pending > 0.0 && (out->deadline_seconds <= 0.0 || pending < out->deadline_seconds))
+    {
+        out->deadline_seconds = pending;
+    }
 }
 
 const reach_feature_capsule_ops *reach_window_snap_picker_capsule_ops(void)

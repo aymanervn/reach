@@ -762,7 +762,7 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
         {
             RECT current = {};
             reach_window_placement_clear(hwnd);
-            if (GetWindowRect(hwnd, &current))
+            if (!IsIconic(hwnd) && GetWindowRect(hwnd, &current))
             {
                 reach_window_placement_unsnap(hwnd, &current);
             }
@@ -1134,6 +1134,12 @@ reach_result reach_window_placement_place(const reach_service_window_placement *
     {
         reach_placement_step *step = &steps[index];
         reach_placing_end(step->hwnd);
+        if (!step->failed && (step->placement->flags & REACH_SERVICE_PLACE_SPOT) != 0 &&
+            reach_window_placement_in_spot(step->hwnd))
+        {
+            reach_placement_set_edges(step->hwnd, REACH_DWM_CORNER_SQUARE,
+                                      step->placement->edge_color);
+        }
         reach_placement_fill_result(step->hwnd, &results[index]);
         if ((step->placement->flags & REACH_SERVICE_PLACE_MAXIMIZE) != 0 && !IsZoomed(step->hwnd))
         {

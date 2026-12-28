@@ -301,7 +301,11 @@ void reach_window_layout_finish_arrival(reach_window_layout *service, reach_wind
         entry->batch = arrival.batch;
         group = entry->group.id;
     }
-    reach_window_layout_join(service, group, arrival.place.spot, window);
+    if (reach_window_layout_join(service, group, arrival.place.spot, window) != REACH_OK)
+    {
+        reach_window_layout_set_arriving(service, window, 0);
+        reach_window_layout_drop_empty(service);
+    }
 }
 
 void reach_window_layout_apply_config(reach_window_layout *service,

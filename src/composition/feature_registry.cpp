@@ -300,6 +300,7 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_WIDGETS = 10,
     REACH_HOST_LAYER_TOP_BAR_SHADE = 8,
     REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
+    REACH_HOST_LAYER_WINDOW_SNAP_BACKING = 4,
 };
 
 enum reach_host_layout_priority : int32_t
@@ -316,6 +317,7 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_BATTERY = 55,
     REACH_HOST_LAYOUT_PRIORITY_NOTIFICATION_LIST = 57,
     REACH_HOST_LAYOUT_PRIORITY_SWITCHER = 60,
+    REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_BACKING = 64,
     REACH_HOST_LAYOUT_PRIORITY_STAGE = 65,
     REACH_HOST_LAYOUT_PRIORITY_WORKSPACE_SLIDE = 66,
     REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_GLASS = 67,
@@ -900,6 +902,20 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_PICKER;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_PICKER;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_window_snap_backing>();
+            definition.capsule_owner = &reach_surface_key_for<reach_window_snap>();
+            definition.capsule_ops = reach_window_snap_backing_capsule_ops();
+            definition.surface_ops = reach_window_snap_backing_surface_ops();
+            reach_feature_set_traits(&definition, reach_window_snap_backing_surface_traits());
+            definition.control_ops = reach_window_snap_backing_control_ops();
+            definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
+            definition.surface.layer = REACH_HOST_LAYER_WINDOW_SNAP_BACKING;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WINDOW_SNAP_BACKING;
             return definition;
         }(),
         []

@@ -204,7 +204,8 @@ void reach_window_snap_picker_open(reach_window_snap *snap, const reach_monitor_
             view->rect = reach_window_snap_picker_spot_rect(layout, spot, cell, scale);
             view->fits = reach_window_layout_fits(snap->layout, snap->drag.last.window, monitor->id,
                                                   is_shown ? &current->layout : layout, spot);
-            if (is_shown && current->members[spot] != snap->drag.last.window)
+            if (is_shown && current->members[spot] != snap->drag.last.window &&
+                reach_window_snap_window_visible(snap, current->members[spot]))
             {
                 view->icon_window = current->members[spot];
             }

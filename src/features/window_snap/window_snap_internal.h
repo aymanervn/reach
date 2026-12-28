@@ -28,6 +28,7 @@ extern "C"
                                              reach_feature_tick_result *out);
     void reach_window_snap_note_layout_changed(reach_window_snap *snap,
                                                reach_feature_tick_result *out);
+    void reach_window_snap_backing_sync(reach_window_snap *snap, reach_feature_tick_result *out);
     void reach_window_snap_fill_sync(reach_window_snap *snap, reach_feature_tick_result *out);
     int32_t reach_window_snap_fill_set_open(reach_window_snap *snap, int32_t open,
                                             reach_feature_tick_result *out);
@@ -44,6 +45,10 @@ extern "C"
     reach_window_snap_glass_append_render_commands(reach_window_snap *snap,
                                                    const reach_window_snap_render_context *ctx,
                                                    reach_render_command_buffer *out);
+    reach_result
+    reach_window_snap_backing_append_render_commands(reach_window_snap *snap,
+                                                     const reach_window_snap_render_context *ctx,
+                                                     reach_render_command_buffer *out);
     reach_result
     reach_window_snap_landing_append_render_commands(reach_window_snap *snap,
                                                      const reach_window_snap_render_context *ctx,
@@ -75,7 +80,12 @@ struct reach_window_snap_drag
     reach_window_manipulation last;
     int32_t has_target;
     reach_snap_target target;
+    reach_window_layout_preview preview;
     int32_t picked_layout;
+    int32_t shared_edge;
+    uint32_t pending_monitor;
+    reach_snap_side pending_side;
+    double pending_deadline;
 };
 
 struct reach_window_snap_spot_view
@@ -203,6 +213,14 @@ struct reach_window_snap_glass_state
     reach_window_snap_edge_view edge;
 };
 
+struct reach_window_snap_backing_state
+{
+    std::vector<reach_rect_f32> bounds;
+    reach_rect_f32 surface_bounds;
+    std::vector<reach_rect_f32> pending;
+    reach_window_id moving;
+};
+
 enum reach_window_snap_landing_phase
 {
     REACH_WINDOW_SNAP_LANDING_CLOSED = 0,
@@ -249,6 +267,8 @@ struct reach_window_snap_landing_state
     reach_rect_f32 bounds;
     reach_window_snap_tile tiles[REACH_WINDOW_SNAP_TILE_COUNT];
     size_t tile_count;
+    reach_window_id covered;
+    int32_t covered_hidden;
     int32_t press_waiting;
 };
 
@@ -265,6 +285,7 @@ struct reach_window_snap
     reach_window_snap_drag drag;
     reach_window_snap_picker picker;
     reach_window_snap_glass_state glass;
+    reach_window_snap_backing_state backing;
     reach_window_snap_landing_state landing;
     reach_window_snap_press_hold press_hold;
     reach_window_snap_edges_state edges;
@@ -283,12 +304,14 @@ static inline void reach_window_snap_request_redraw(reach_feature_tick_result *o
     out->request_update = 1;
 }
 
+reach_rect_f32 reach_window_snap_rect_union(reach_rect_f32 a, reach_rect_f32 b);
 void reach_window_snap_rect_set(reach_rect_motion *rect, reach_rect_f32 value);
 void reach_window_snap_animate_together(reach_motion *const *motions, const float *goals,
                                         size_t count, reach_motion_preset preset, double now);
 void reach_window_snap_rect_animate(reach_rect_motion *rect, reach_rect_f32 target,
                                     reach_motion_preset preset, double now);
 reach_rect_f32 reach_window_snap_all_monitors(const reach_window_snap *snap);
+int32_t reach_window_snap_window_visible(const reach_window_snap *snap, reach_window_id window);
 int32_t reach_window_snap_window_frame(const reach_window_snap *snap, reach_window_id window,
                                        reach_rect_f32 *out_frame);
 uint64_t reach_window_snap_window_icon(reach_window_snap *snap, reach_window_id window,

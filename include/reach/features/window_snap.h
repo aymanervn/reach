@@ -21,6 +21,8 @@ extern "C"
 
     typedef struct reach_window_snap_glass reach_window_snap_glass;
 
+    typedef struct reach_window_snap_backing reach_window_snap_backing;
+
     typedef struct reach_window_snap_landing reach_window_snap_landing;
 
     typedef struct reach_window_snap_fill reach_window_snap_fill;
@@ -42,17 +44,21 @@ extern "C"
     void reach_window_snap_force_close(reach_window_snap *snap);
     const reach_feature_capsule_ops *reach_window_snap_picker_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_glass_capsule_ops(void);
+    const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_landing_capsule_ops(void);
     const reach_feature_capsule_ops *reach_window_snap_fill_capsule_ops(void);
     const reach_ui_event_type *reach_window_snap_glass_events(size_t *out_count);
     const reach_ui_event_type *reach_window_snap_landing_events(size_t *out_count);
     const reach_ui_event_type *reach_window_snap_fill_events(size_t *out_count);
     const reach_feature_control_ops *reach_window_snap_control_ops(void);
+    const reach_feature_control_ops *reach_window_snap_backing_control_ops(void);
     const reach_feature_control_ops *reach_window_snap_fill_control_ops(void);
     const reach_feature_surface_ops *reach_window_snap_picker_surface_ops(void);
     reach_surface_traits reach_window_snap_picker_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_glass_surface_ops(void);
     reach_surface_traits reach_window_snap_glass_surface_traits(void);
+    const reach_feature_surface_ops *reach_window_snap_backing_surface_ops(void);
+    reach_surface_traits reach_window_snap_backing_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_fill_surface_ops(void);
     reach_surface_traits reach_window_snap_fill_surface_traits(void);
     const reach_feature_surface_ops *reach_window_snap_landing_surface_ops(void);

@@ -122,7 +122,7 @@ extern "C"
 
     void reach_window_layout_lift(reach_window_layout *service,
                                   const reach_window_manipulation *manipulation);
-    reach_result reach_window_layout_preview_drop(const reach_window_layout *service,
+    reach_result reach_window_layout_preview_drop(reach_window_layout *service,
                                                   const reach_snap_target *target,
                                                   reach_window_layout_preview *out_preview);
     reach_result reach_window_layout_drop(reach_window_layout *service,

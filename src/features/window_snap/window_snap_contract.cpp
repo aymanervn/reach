@@ -118,6 +118,19 @@ const reach_feature_surface_ops *reach_window_snap_picker_surface_ops(void)
     return &ops;
 }
 
+const reach_feature_surface_ops *reach_window_snap_backing_surface_ops(void)
+{
+    static const reach_feature_surface_ops ops = []
+    {
+        reach_feature_surface_ops value = {};
+        value.arrange = reach_window_snap_surface_arrange;
+        value.append_render_commands =
+            reach_window_snap_surface_render<reach_window_snap_backing_append_render_commands>;
+        return value;
+    }();
+    return &ops;
+}
+
 const reach_feature_surface_ops *reach_window_snap_glass_surface_ops(void)
 {
     static const reach_feature_surface_ops ops = []

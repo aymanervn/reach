@@ -27,6 +27,23 @@ struct reach_window_layout_own
     reach_rect_i32 bounds;
 };
 
+struct reach_window_layout_plan
+{
+    reach_snap_target target;
+    reach_snap_layout layout;
+    reach_snap_layout join_layout;
+    reach_rect_i32 bounds;
+    reach_rect_i32 monitor_bounds;
+    reach_workspace_id workspace;
+    uint32_t join_group;
+    reach_window_id occupant;
+    int32_t occupant_displaceable;
+    uint32_t occupant_group;
+    uint32_t occupant_spot;
+    int32_t occupant_free;
+    reach_rect_i32 occupant_bounds;
+};
+
 struct reach_window_layout_lifted
 {
     reach_window_id window;
@@ -34,12 +51,15 @@ struct reach_window_layout_lifted
     int32_t from_maximized;
     uint32_t group;
     uint32_t spot;
+    int32_t plan_valid;
+    reach_window_layout_plan plan;
 };
 
 enum reach_window_layout_request_kind
 {
     REACH_WINDOW_LAYOUT_REQUEST_PLACE,
     REACH_WINDOW_LAYOUT_REQUEST_RESTACK,
+    REACH_WINDOW_LAYOUT_REQUEST_DROP_RESTACK,
     REACH_WINDOW_LAYOUT_REQUEST_MEASURE,
     REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL,
     REACH_WINDOW_LAYOUT_REQUEST_MEASURE_ARRIVAL,
@@ -125,8 +145,8 @@ reach_window_layout_entry *reach_window_layout_add_group(reach_window_layout *se
                                                          const reach_monitor_info *monitor,
                                                          const reach_snap_layout *layout,
                                                          reach_workspace_id workspace);
-void reach_window_layout_join(reach_window_layout *service, uint32_t group, uint32_t spot,
-                              reach_window_id window);
+reach_result reach_window_layout_join(reach_window_layout *service, uint32_t group, uint32_t spot,
+                                      reach_window_id window);
 int32_t reach_window_layout_snap_free(reach_window_layout *service, reach_window_id window,
                                       const reach_snap_target *target);
 void reach_window_layout_restore_group(reach_window_layout *service, uint32_t group);

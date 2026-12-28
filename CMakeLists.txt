@@ -288,6 +288,7 @@ add_library(reach_features STATIC
     src/features/quick_settings/quick_settings_interaction.cpp
     src/features/quick_settings/quick_settings_render.cpp
     src/features/window_snap/window_snap_contract.cpp
+    src/features/window_snap/window_snap_backing.cpp
     src/features/window_snap/window_snap_edges.cpp
     src/features/window_snap/window_snap_feature.cpp
     src/features/window_snap/window_snap_fill.cpp

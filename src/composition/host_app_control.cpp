@@ -638,7 +638,12 @@ void reach_host_apply_window_control_result(reach_host *host)
         {
             reach_window_parking_complete_one(host->window_parking);
         }
-        reach_host_end_programmatic_window_manipulation(host);
+        if (host->window_manipulation.programmatic.active &&
+            !reach_window_layout_placing(host->window_layout,
+                                         host->window_manipulation.programmatic.window))
+        {
+            reach_host_end_programmatic_window_manipulation(host);
+        }
         reach_host_complete_close_handoff(host, completion.request_id, completion.result);
         reach_host_refresh_window_world(host);
         reach_host_apply_foreground_change(host);
