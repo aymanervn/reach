@@ -125,6 +125,7 @@ void reach_quick_settings_model_init(reach_quick_settings_model *model)
     model->night_light = 0;
     model->night_light_available = 1;
     model->night_light_kelvin = REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT;
+    model->do_not_disturb = 0;
     model->display_name[0] = 0;
     model->picture_image_id = 0;
     model->uptime_minutes = -1;
@@ -1447,6 +1448,7 @@ static void reach_quick_settings_sync_tile_states(reach_quick_settings *quick_se
     active[REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE] = model.light_theme ? 0 : 1;
     active[REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT] =
         model.night_light && model.night_light_available ? 1 : 0;
+    active[REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB] = model.do_not_disturb;
     double now_seconds = reach_motion_now_seconds();
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
@@ -1805,6 +1807,7 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
     reach_quick_settings_save_warmth(quick_settings);
     const int32_t night_light = state->model.night_light;
     const int32_t night_light_available = state->model.night_light_available;
+    const int32_t do_not_disturb = state->model.do_not_disturb;
     const int32_t night_light_kelvin = state->model.night_light_kelvin;
     const reach_config_night_light_schedule night_light_schedule =
         state->model.night_light_schedule;
@@ -1813,6 +1816,7 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
     state->model.night_light_available = night_light_available;
     state->model.night_light_kelvin = night_light_kelvin;
     state->model.night_light_schedule = night_light_schedule;
+    state->model.do_not_disturb = do_not_disturb;
     reach_motion_set(&quick_settings->height, 0);
     reach_motion_set(&quick_settings->layout_progress, 1);
     reach_motion_set(&quick_settings->scroll_maximum, 0);
@@ -2492,6 +2496,17 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
         }
         break;
 
+    case REACH_QUICK_SETTINGS_ACTION_TOGGLE_DO_NOT_DISTURB:
+        if (quick_settings->routes.set_do_not_disturb != nullptr)
+        {
+            int32_t enabled = quick_settings->state.model.do_not_disturb ? 0 : 1;
+            quick_settings->state.model.do_not_disturb = enabled;
+            reach_quick_settings_sync_tile_states(quick_settings, 1);
+            quick_settings->routes.set_do_not_disturb(quick_settings->routes.user, enabled);
+            out->redraw = 1;
+        }
+        break;
+
     case REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH:
         reach_quick_settings_toggle_bluetooth(quick_settings, out);
         break;
@@ -2851,8 +2866,9 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
         warmth_visible_after && reach_quick_settings_warmth_dragging(quick_settings);
     int32_t next_kelvin = keep_warmth_drag ? model->night_light_kelvin : config->night_light_kelvin;
     const reach_config_night_light_schedule *schedule = &config->night_light_schedule;
+    int32_t next_do_not_disturb = config->do_not_disturb ? 1 : 0;
     if (model->light_theme != next_light_theme || model->night_light != next_night_light ||
-        model->night_light_kelvin != next_kelvin ||
+        model->night_light_kelvin != next_kelvin || model->do_not_disturb != next_do_not_disturb ||
         model->night_light_schedule.enabled != schedule->enabled ||
         model->night_light_schedule.from_minute != schedule->from_minute ||
         model->night_light_schedule.to_minute != schedule->to_minute)
@@ -2870,6 +2886,7 @@ int32_t reach_quick_settings_apply_config(reach_quick_settings *quick_settings,
         model->night_light = next_night_light;
         model->night_light_kelvin = next_kelvin;
         model->night_light_schedule = *schedule;
+        model->do_not_disturb = next_do_not_disturb;
         reach_quick_settings_sync_tile_states(quick_settings,
                                               reach_quick_settings_tiles_animate(quick_settings));
         changed = 1;

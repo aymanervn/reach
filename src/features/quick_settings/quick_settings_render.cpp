@@ -268,6 +268,8 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
     static const uint16_t project[] = {'P', 'r', 'o', 'j', 'e', 'c', 't', 0};
     static const uint16_t night_light[] = {'N', 'i', 'g', 'h', 't', ' ',
                                            'l', 'i', 'g', 'h', 't', 0};
+    static const uint16_t do_not_disturb[] = {'D', 'o', ' ', 'n', 'o', 't', ' ', 'd',
+                                              'i', 's', 't', 'u', 'r', 'b', 0};
     static const uint16_t displays[] = {'D', 'i', 's', 'p', 'l', 'a', 'y', 's', 0};
 
     const uint16_t *title = wifi;
@@ -331,6 +333,11 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
             status = night_light_status;
         }
         *out_icon = REACH_VECTOR_ICON_NIGHT_LIGHT;
+        break;
+    case REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB:
+        title = do_not_disturb;
+        status = model->do_not_disturb ? on : off;
+        *out_icon = model->do_not_disturb ? REACH_VECTOR_ICON_BELL_OFF : REACH_VECTOR_ICON_BELL;
         break;
     default:
         title = project;

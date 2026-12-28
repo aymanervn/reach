@@ -65,6 +65,10 @@ reach_top_bar_pointer_region reach_top_bar_hit_test(const reach_top_bar_layout *
     {
         return REACH_TOP_BAR_POINTER_REGION_QUICK_SETTINGS_BUTTON;
     }
+    if (reach_rect_contains_inclusive(layout->notifications_button, (float)local_x, (float)local_y))
+    {
+        return REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON;
+    }
     if (reach_rect_contains_inclusive(layout->language_button, (float)local_x, (float)local_y))
     {
         return REACH_TOP_BAR_POINTER_REGION_LANGUAGE_BUTTON;
@@ -395,6 +399,8 @@ static size_t reach_top_bar_pressable_feedback_index(reach_top_bar *top_bar, uin
         return REACH_TOP_BAR_FEEDBACK_LANGUAGE_BUTTON;
     case REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON:
         return REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON;
+    case REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON:
+        return REACH_TOP_BAR_FEEDBACK_NOTIFICATIONS_BUTTON;
     case REACH_TOP_BAR_POINTER_REGION_WORKSPACE:
     case REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING:
     case REACH_TOP_BAR_POINTER_REGION_NONE:
@@ -478,6 +484,9 @@ void reach_top_bar_pointer_down(reach_top_bar *top_bar, int32_t local_x, int32_t
         return;
     case REACH_TOP_BAR_POINTER_REGION_BATTERY_BUTTON:
         out->control = {REACH_TOP_BAR_CONTROL_BATTERY, 0, 1, 1};
+        return;
+    case REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON:
+        out->control = {REACH_TOP_BAR_CONTROL_NOTIFICATIONS, 0, 1, 1};
         return;
     case REACH_TOP_BAR_POINTER_REGION_NOW_PLAYING:
     case REACH_TOP_BAR_POINTER_REGION_TRAY_ICON:
@@ -676,6 +685,12 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
         if (top_bar->routes.battery_activated != nullptr)
         {
             top_bar->routes.battery_activated(top_bar->routes.user);
+        }
+        return;
+    case REACH_TOP_BAR_POINTER_REGION_NOTIFICATIONS_BUTTON:
+        if (top_bar->routes.notifications_activated != nullptr)
+        {
+            top_bar->routes.notifications_activated(top_bar->routes.user);
         }
         return;
     case REACH_TOP_BAR_POINTER_REGION_NONE:

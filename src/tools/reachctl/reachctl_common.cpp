@@ -1,5 +1,7 @@
 #include "reachctl_common.h"
 #include "reach/adapters/windows/config_adapters.h"
+#include "reach/core/app_update.h"
+#include "reach/protocol/version.h"
 #include <shlwapi.h>
 #include <cwchar>
 #include <memory>
@@ -121,4 +123,81 @@ reach_result reachctl_initialize_config(void)
 
     store.ops.destroy(store.store);
     return result;
+}
+
+static int32_t reachctl_version_stamp_valid(const char *text)
+{
+    if (text == nullptr || text[0] == 0)
+    {
+        return 0;
+    }
+    int32_t components = 0;
+    int32_t digits = 0;
+    for (const char *cursor = text; *cursor != 0; ++cursor)
+    {
+        if (*cursor >= '0' && *cursor <= '9')
+        {
+            ++digits;
+            if (digits > 9)
+            {
+                return 0;
+            }
+        }
+        else if (*cursor == '.' && digits > 0 && components < 2)
+        {
+            ++components;
+            digits = 0;
+        }
+        else
+        {
+            return 0;
+        }
+    }
+    return components == 2 && digits > 0;
+}
+
+int32_t reachctl_update_pending(void)
+{
+    uint16_t config_path[260] = {};
+    if (reach_windows_default_config_path(config_path, 260) != REACH_OK)
+    {
+        return 0;
+    }
+    if (GetFileAttributesW(reinterpret_cast<const wchar_t *>(config_path)) ==
+        INVALID_FILE_ATTRIBUTES)
+    {
+        return 0;
+    }
+    reach_config_store_port store = {};
+    if (reach_windows_create_config_store(config_path, &store) != REACH_OK)
+    {
+        return 0;
+    }
+    std::unique_ptr<reach_config_snapshot> snapshot(new (std::nothrow) reach_config_snapshot{});
+    reach_result result =
+        snapshot != nullptr ? store.ops.load(store.store, snapshot.get()) : REACH_ERROR;
+    store.ops.destroy(store.store);
+    if (result != REACH_OK || snapshot == nullptr)
+    {
+        return 0;
+    }
+    char previous[32] = {};
+    for (size_t index = 0; index < sizeof(previous); ++index)
+    {
+        uint16_t character = snapshot->version[index];
+        if (character == 0)
+        {
+            break;
+        }
+        if (character >= 0x80 || index + 1 == sizeof(previous))
+        {
+            return 0;
+        }
+        previous[index] = static_cast<char>(character);
+    }
+    if (!reachctl_version_stamp_valid(previous))
+    {
+        return 0;
+    }
+    return reach_app_version_compare(previous, REACH_VERSION_STRING) < 0;
 }

@@ -9,6 +9,7 @@
 #include "reach/services/idle_watch.h"
 #include "reach/services/input_language.h"
 #include "reach/services/night_light.h"
+#include "reach/services/notifications.h"
 #include "reach/services/power.h"
 #include "reach/services/profile.h"
 #include "reach/services/recycle_bin.h"
@@ -316,6 +317,10 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     {
         reach_file_open_service_stop(host->file_open_service);
     }
+    if (started.notifications)
+    {
+        reach_notification_service_stop(host->notification_service);
+    }
     if (started.shell_window && host->shell_window.window != nullptr &&
         REACH_PORT_PRESENT(host->shell_window))
     {
@@ -454,6 +459,18 @@ static void reach_host_cleanup(reach_host *host)
     host->wifi_service = nullptr;
     reach_bluetooth_service_destroy(host->bluetooth_service);
     host->bluetooth_service = nullptr;
+    reach_notification_service_destroy(host->notification_service);
+    host->notification_service = nullptr;
+    if (REACH_FLAT_PORT_PRESENT(host->notification_listener, start))
+    {
+        host->notification_listener.destroy(host->notification_listener.userdata);
+    }
+    if (REACH_FLAT_PORT_PRESENT(host->system_sound, play))
+    {
+        host->system_sound.destroy(host->system_sound.userdata);
+    }
+    host->notification_listener = {};
+    host->system_sound = {};
     reach_system_stats_destroy(host->system_stats);
     host->system_stats = nullptr;
     reach_clock_destroy(host->clock);
@@ -675,6 +692,8 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->audio_volume = dependencies->audio_volume;
     host->system_controls = dependencies->system_controls;
     host->media_controls = dependencies->media_controls;
+    host->notification_listener = dependencies->notification_listener;
+    host->system_sound = dependencies->system_sound;
     host->clipboard = dependencies->clipboard;
     host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
@@ -823,6 +842,15 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->notification_service = nullptr;
+    if (result != REACH_OK ||
+        reach_notification_service_create(host->notification_listener, host->system_sound,
+                                          &host->application_resolver,
+                                          reach_host_on_system_status_ready_any_thread, host,
+                                          &host->notification_service) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->recycle_bin = nullptr;
     if (result != REACH_OK || reach_recycle_bin_create(dependencies->recycle_bin,
                                                        reach_host_on_system_status_ready_any_thread,
@@ -969,6 +997,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.wallpaper_tone = host->wallpaper_tone_service;
     feature_dependencies.file_open = host->file_open_service;
     feature_dependencies.window_layout = host->window_layout;
+    feature_dependencies.notifications = host->notification_service;
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);
@@ -1020,6 +1049,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
             }
             reach_host_apply_power_config(host, snapshot.get());
             reach_host_apply_display_config(host, snapshot.get());
+            reach_host_apply_notification_config(host, snapshot.get());
         }
     }
     if (result != REACH_OK)
@@ -1147,6 +1177,8 @@ static reach_result reach_host_start_runtime(reach_host *host)
     (void)reach_idle_watch_start(host->idle_watch);
     (void)reach_wifi_service_start(host->wifi_service);
     (void)reach_bluetooth_service_start(host->bluetooth_service);
+    host->started_ports.notifications =
+        reach_notification_service_start(host->notification_service) == REACH_OK;
     (void)reach_system_stats_start(host->system_stats);
     reach_night_light_service_reapply(host->night_light_service);
     if (REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))

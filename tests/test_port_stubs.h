@@ -533,6 +533,39 @@ static inline reach_monitor_port reach_test_stub_monitor_port(void)
 }
 #endif
 
+#ifdef REACH_PORTS_NOTIFICATION_LISTENER_H
+static inline reach_result
+reach_test_stub_notification_listener_start(void *, const reach_notification_listener_callbacks *)
+{
+    return REACH_OK;
+}
+static inline reach_result reach_test_stub_notification_listener_request_list(void *)
+{
+    return REACH_OK;
+}
+static inline reach_result
+reach_test_stub_notification_listener_request_remove(void *, const uint32_t *, uint32_t)
+{
+    return REACH_OK;
+}
+static inline void reach_test_stub_notification_listener_stop(void *)
+{
+}
+static inline void reach_test_stub_notification_listener_destroy(void *)
+{
+}
+static inline reach_notification_listener_port reach_test_stub_notification_listener_port(void)
+{
+    reach_notification_listener_port port = {};
+    port.start = reach_test_stub_notification_listener_start;
+    port.request_list = reach_test_stub_notification_listener_request_list;
+    port.request_remove = reach_test_stub_notification_listener_request_remove;
+    port.stop = reach_test_stub_notification_listener_stop;
+    port.destroy = reach_test_stub_notification_listener_destroy;
+    return port;
+}
+#endif
+
 #ifdef REACH_PORTS_PLATFORM_WINDOW_H
 static inline reach_result reach_test_stub_platform_window_show(reach_platform_window *)
 {
@@ -923,6 +956,22 @@ static inline reach_system_controls_port reach_test_stub_system_controls_port(vo
     port.start_watching = reach_test_stub_system_controls_start_watching;
     port.stop_watching = reach_test_stub_system_controls_stop_watching;
     port.destroy = reach_test_stub_system_controls_destroy;
+    return port;
+}
+#endif
+
+#ifdef REACH_PORTS_SYSTEM_SOUND_H
+static inline void reach_test_stub_system_sound_play(void *, reach_system_sound, const uint16_t *)
+{
+}
+static inline void reach_test_stub_system_sound_destroy(void *)
+{
+}
+static inline reach_system_sound_port reach_test_stub_system_sound_port(void)
+{
+    reach_system_sound_port port = {};
+    port.play = reach_test_stub_system_sound_play;
+    port.destroy = reach_test_stub_system_sound_destroy;
     return port;
 }
 #endif

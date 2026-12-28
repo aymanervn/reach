@@ -194,6 +194,16 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         dependencies.bluetooth = {};
     }
     if (result == REACH_OK &&
+        reach_windows_create_notification_listener(&dependencies.notification_listener) != REACH_OK)
+    {
+        dependencies.notification_listener = {};
+    }
+    if (result == REACH_OK &&
+        reach_windows_create_system_sound(&dependencies.system_sound) != REACH_OK)
+    {
+        dependencies.system_sound = {};
+    }
+    if (result == REACH_OK &&
         reach_windows_create_user_account(&dependencies.user_account) != REACH_OK)
     {
         dependencies.user_account = {};
@@ -351,6 +361,14 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (REACH_FLAT_PORT_PRESENT(dependencies.bluetooth, thread_attach_on_worker))
         {
             dependencies.bluetooth.destroy(dependencies.bluetooth.userdata);
+        }
+        if (REACH_FLAT_PORT_PRESENT(dependencies.notification_listener, start))
+        {
+            dependencies.notification_listener.destroy(dependencies.notification_listener.userdata);
+        }
+        if (REACH_FLAT_PORT_PRESENT(dependencies.system_sound, play))
+        {
+            dependencies.system_sound.destroy(dependencies.system_sound.userdata);
         }
         if (REACH_PORT_PRESENT(dependencies.user_account))
         {

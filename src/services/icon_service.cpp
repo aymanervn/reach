@@ -23,6 +23,7 @@ typedef struct reach_icon_cache_entry
     int32_t loading = 0;
     double last_used = 0.0;
     double failed_until = 0.0;
+    int32_t failed = 0;
 } reach_icon_cache_entry;
 
 typedef struct reach_icon_load_job
@@ -145,10 +146,12 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
                 entry->handle = handle;
                 entry->id = handle.id;
                 entry->last_used = now;
+                entry->failed = 0;
             }
             else
             {
 
+                entry->failed = 1;
                 entry->failed_until = now + REACH_ICON_FAILURE_COOLDOWN_SECONDS;
             }
             service->loads_completed = 1;
@@ -415,6 +418,27 @@ uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *pat
     return reach_icon_service_get_internal(service, path, size_px, 0);
 }
 
+int32_t reach_icon_service_failed(const reach_icon_service *service, const uint16_t *path,
+                                  int32_t size_px)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || path == nullptr || path[0] == 0)
+    {
+        return 0;
+    }
+
+    std::lock_guard<std::mutex> lock(service->mutex);
+    for (const reach_icon_cache_entry &entry : service->entries)
+    {
+        if (entry.size_px == size_px && !entry.monochrome &&
+            reach_icon_path_matches(entry.path, path))
+        {
+            return entry.failed;
+        }
+    }
+    return 0;
+}
+
 static void reach_icon_service_touch_internal(reach_icon_service *service, const uint16_t *path,
                                               int32_t size_px, int32_t monochrome)
 {
@@ -425,7 +449,7 @@ static void reach_icon_service_touch_internal(reach_icon_service *service, const
 
     std::lock_guard<std::mutex> lock(service->mutex);
     reach_icon_cache_entry *entry = reach_icon_service_find(service, path, size_px, monochrome);
-    if (entry != nullptr && entry->id != 0)
+    if (entry != nullptr && (entry->id != 0 || entry->failed))
     {
         entry->last_used = reach_icon_service_now();
     }

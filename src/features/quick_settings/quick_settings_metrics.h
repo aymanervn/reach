@@ -109,10 +109,10 @@ static constexpr reach_quick_settings_metrics reach_quick_settings_make_metrics(
     metrics.toggle_height = 40.0f;
     metrics.toggle_gap = 6.0f;
     metrics.toggle_icon_size = 16.0f;
-    metrics.toggle_leading_padding = 13.0f;
-    metrics.toggle_trailing_padding = 10.0f;
-    metrics.toggle_divider_leading_gap = 9.0f;
-    metrics.toggle_divider_trailing_gap = 6.0f;
+    metrics.toggle_leading_padding = 9.0f;
+    metrics.toggle_trailing_padding = 6.0f;
+    metrics.toggle_divider_leading_gap = 6.0f;
+    metrics.toggle_divider_trailing_gap = 4.0f;
     metrics.toggle_divider_height = 20.0f;
     metrics.toggle_divider_width = 1.0f;
     metrics.toggle_title_height = 15.0f;

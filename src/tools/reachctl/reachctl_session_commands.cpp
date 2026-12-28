@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>
+#include <appmodel.h>
 #include <shellapi.h>
 #include <cwchar>
 
@@ -157,30 +158,58 @@ static reach_result reachctl_start_userinit(void)
     return reachctl_start_process(userinit_path, nullptr, system_dir);
 }
 
-static int32_t reachctl_process_running(const wchar_t *process_name)
+static int32_t reachctl_find_reach(int32_t packaged_only)
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
     {
-        return 0;
+        return packaged_only;
     }
-
-    int32_t found = 0;
     PROCESSENTRY32W entry = {};
     entry.dwSize = sizeof(entry);
-    for (BOOL more = Process32FirstW(snapshot, &entry); more && !found;
+    int32_t found = 0;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more;
          more = Process32NextW(snapshot, &entry))
     {
-        found = lstrcmpiW(entry.szExeFile, process_name) == 0;
+        if (lstrcmpiW(entry.szExeFile, L"reach.exe") != 0)
+        {
+            continue;
+        }
+        found = 1;
+        if (!packaged_only)
+        {
+            break;
+        }
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+        if (process == nullptr)
+        {
+            break;
+        }
+        UINT32 length = 0;
+        LONG status = GetPackageFullName(process, &length, nullptr);
+        CloseHandle(process);
+        if (status != APPMODEL_ERROR_NO_PACKAGE)
+        {
+            break;
+        }
+        found = 0;
     }
-
+    if (!found && packaged_only && GetLastError() != ERROR_NO_MORE_FILES)
+    {
+        found = 1;
+    }
     CloseHandle(snapshot);
     return found;
 }
 
 int32_t reachctl_reach_is_running(void)
 {
-    return reachctl_process_running(L"reach.exe");
+    return reachctl_find_reach(0);
+}
+
+int32_t reachctl_identity_can_move(void)
+{
+    return !reachctl_find_reach(1);
 }
 
 static reach_result reachctl_launch_reach(const uint16_t *reach_exe)

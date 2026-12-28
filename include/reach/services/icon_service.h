@@ -31,6 +31,8 @@ extern "C"
                                                 int32_t size_px);
     uint64_t reach_icon_service_get(reach_icon_service *service, const uint16_t *path,
                                     int32_t size_px);
+    int32_t reach_icon_service_failed(const reach_icon_service *service, const uint16_t *path,
+                                      int32_t size_px);
 
     void reach_icon_service_touch(reach_icon_service *service, const uint16_t *path,
                                   int32_t size_px);

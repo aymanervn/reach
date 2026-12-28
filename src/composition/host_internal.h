@@ -37,6 +37,7 @@ struct reach_icon_service;
 struct reach_idle_watch;
 struct reach_input_language_service;
 struct reach_night_light_service;
+struct reach_notification_service;
 struct reach_power_service;
 struct reach_profile_service;
 struct reach_recycle_bin;
@@ -133,6 +134,7 @@ typedef struct reach_feature_dependencies
     reach_system_status *system_status;
     reach_wifi_service *wifi;
     reach_bluetooth_service *bluetooth;
+    reach_notification_service *notifications;
     reach_profile_service *profile;
     reach_night_light_service *night_light;
     reach_power_service *power;
@@ -330,6 +332,7 @@ struct reach_host_input_window_factory
 
 struct reach_host_started_ports
 {
+    bool notifications;
     bool shell_window;
     bool window_manager;
     bool foreground_watcher;
@@ -660,6 +663,9 @@ struct reach_host
     reach_system_status *system_status;
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
+    reach_notification_service *notification_service;
+    reach_notification_listener_port notification_listener;
+    reach_system_sound_port system_sound;
     reach_profile_service *profile_service;
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
@@ -914,6 +920,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
                                               const reach_config_snapshot *snapshot,
                                               int32_t apply_pins, int32_t apply_wallpaper);
 void reach_host_apply_power_config(reach_host *host, const reach_config_snapshot *snapshot);
+void reach_host_apply_notification_config(reach_host *host, const reach_config_snapshot *snapshot);
 
 void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot *snapshot);
 
@@ -925,6 +932,7 @@ void reach_host_apply_display_config(reach_host *host, const reach_config_snapsh
 void reach_host_set_light_theme(reach_host *host, int32_t light_theme);
 void reach_host_set_night_light(reach_host *host, int32_t enabled, int32_t kelvin);
 int32_t reach_host_follow_night_light_schedule(reach_host *host);
+void reach_host_set_do_not_disturb(reach_host *host, int32_t enabled);
 void reach_host_take_keyboard_focus(reach_host *host, reach_feature_runtime *runtime);
 
 int32_t reach_host_game_mode_enabled(const reach_host *host);
