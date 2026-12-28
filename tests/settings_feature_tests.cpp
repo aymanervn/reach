@@ -728,6 +728,39 @@ static void test_dock_auto_hide_preference(void)
     expect_true(hit.type == REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
                 "dock auto hide card hit-tests as its toggle");
 }
+static void test_desktop_icons_toggle_on_display_page(void)
+{
+    std::unique_ptr<reach_settings_model> model(new reach_settings_model());
+    reach_settings_model_init(model.get());
+    const reach_rect_f32 bounds = {0.0f, 0.0f, 900.0f, 640.0f};
+    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_THEME);
+    reach_settings_layout layout =
+        reach_settings_layout_for_bounds(bounds, nullptr, 1.0f, model.get());
+    expect_true(layout.desktop_icons_card.width == 0.0f, "theme page has no desktop icons toggle");
+
+    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_DISPLAY);
+    for (int32_t enabled = 0; enabled < 2; ++enabled)
+    {
+        reach_config_night_light_schedule schedule = model->night_light_schedule;
+        schedule.enabled = enabled;
+        reach_settings_model_set_night_light_schedule(model.get(), &schedule, 0);
+        layout = reach_settings_layout_for_bounds(bounds, nullptr, 1.0f, model.get());
+        const reach_rect_f32 card = layout.desktop_icons_card;
+        expect_true(card.width > 0.0f &&
+                        card.y >= layout.night_light_card.y + layout.night_light_card.height,
+                    "display page lays out desktop icons below the night light card");
+        const reach_settings_hit_result hit = reach_settings_hit_test(
+            &layout, card.x + card.width * 0.5f, card.y + card.height * 0.5f);
+        expect_true(hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
+                    "desktop icons card hit-tests as its toggle");
+    }
+
+    const reach_rect_f32 smallest = {0.0f, 0.0f, 520.0f, 360.0f};
+    layout = reach_settings_layout_for_bounds(smallest, nullptr, 1.0f, model.get());
+    expect_true(layout.desktop_icons_card.y + layout.desktop_icons_card.height <= smallest.height,
+                "desktop icons card fits in the smallest window with the schedule open");
+}
+
 static void test_display_scrollbar_hit_testing(void)
 {
     std::unique_ptr<reach_settings_model> model(new reach_settings_model());
@@ -976,6 +1009,7 @@ int main(void)
     test_top_bar_preferences();
     test_top_bar_push_toggle_hit_testing();
     test_dock_auto_hide_preference();
+    test_desktop_icons_toggle_on_display_page();
     test_display_scrollbar_hit_testing();
     test_bluetooth_radio_stops_scan();
     test_installed_apps_loader();

@@ -1040,18 +1040,6 @@ static void render_theme_page(const reach_settings_render_input *input,
                                           &model->dock_recycle_bin_toggle,
                                           REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE};
     render_theme_toggle_card(input, commands, &toggle_style, &dock_recycle_bin);
-    theme_toggle_card desktop_icons = {layout->desktop_icons_card,
-                                       {},
-                                       layout->desktop_icons_title,
-                                       layout->desktop_icons_subtitle,
-                                       layout->desktop_icons_toggle,
-                                       REACH_VECTOR_ICON_NONE,
-                                       nullptr,
-                                       L"Desktop icons",
-                                       L"Show the files on your desktop and the recycle bin",
-                                       &model->desktop_icons_toggle,
-                                       REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &desktop_icons);
     reach_render_command_buffer_clear_scissor(commands);
     if (layout->theme_scrollbar_thumb.height > 0.0f)
     {
@@ -1159,6 +1147,18 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
+    const theme_toggle_card desktop_icons = {layout->desktop_icons_card,
+                                             {},
+                                             layout->desktop_icons_title,
+                                             layout->desktop_icons_subtitle,
+                                             layout->desktop_icons_toggle,
+                                             REACH_VECTOR_ICON_NONE,
+                                             nullptr,
+                                             L"Desktop icons",
+                                             L"Show the files on your desktop and the recycle bin",
+                                             &model->desktop_icons_toggle,
+                                             REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &desktop_icons);
     if (!enabled)
     {
         return;

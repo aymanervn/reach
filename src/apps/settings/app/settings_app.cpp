@@ -2732,6 +2732,15 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             }
             reach_settings_model_step_night_light_part(&app->model, hit.night_light_step);
         }
+        else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
+        {
+            (void)reach_settings_model_toggle_desktop_icons(&app->model);
+            if (app->config_service != nullptr)
+            {
+                (void)reach_config_service_set_desktop_icons(
+                    app->config_service, reach_settings_model_desktop_icons(&app->model));
+            }
+        }
         app->dirty = 1;
     }
     else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
@@ -2836,16 +2845,6 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.type == REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE)
         {
             reach_settings_browse_notification_sound(app);
-        }
-        else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
-        {
-            (void)reach_settings_model_toggle_desktop_icons(&app->model);
-            if (app->config_service != nullptr)
-            {
-                (void)reach_config_service_set_desktop_icons(
-                    app->config_service, reach_settings_model_desktop_icons(&app->model));
-            }
-            app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE)
         {
