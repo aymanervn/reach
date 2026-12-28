@@ -19,7 +19,7 @@ struct reach_recycle_bin
     std::condition_variable cv;
     int32_t stop = 0;
     int32_t pending = 0;
-    int32_t active = 0;
+    uint32_t viewers = 0;
     int32_t watching = 0;
     reach_recycle_bin_snapshot snapshot = {};
 };
@@ -125,7 +125,7 @@ void reach_recycle_bin_stop(reach_recycle_bin *service)
     }
     service->stop = 0;
     service->pending = 0;
-    service->active = 0;
+    service->viewers = 0;
 }
 
 void reach_recycle_bin_destroy(reach_recycle_bin *service)
@@ -143,15 +143,21 @@ void reach_recycle_bin_destroy(reach_recycle_bin *service)
     delete service;
 }
 
-void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
+void reach_recycle_bin_set_viewed(reach_recycle_bin *service, reach_recycle_bin_viewer viewer,
+                                  int32_t viewed)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || service->active == (active ? 1 : 0))
+    if (service == nullptr)
     {
         return;
     }
-    service->active = active ? 1 : 0;
-    if (!service->active)
+    const uint32_t previous = service->viewers;
+    service->viewers = viewed ? previous | viewer : previous & ~(uint32_t)viewer;
+    if ((service->viewers != 0) == (previous != 0))
+    {
+        return;
+    }
+    if (service->viewers == 0)
     {
         reach_recycle_bin_stop_watch(service);
         return;
@@ -165,7 +171,7 @@ void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active)
         }
         catch (...)
         {
-            service->active = 0;
+            service->viewers = 0;
             return;
         }
     }

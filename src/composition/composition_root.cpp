@@ -115,6 +115,19 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         dependencies.recycle_bin = {};
     }
+    if (result == REACH_OK &&
+        reach_windows_create_desktop_items(&dependencies.desktop_items) != REACH_OK)
+    {
+        dependencies.desktop_items = {};
+    }
+    if (result == REACH_OK && reach_windows_create_item_menu(&dependencies.item_menu) != REACH_OK)
+    {
+        dependencies.item_menu = {};
+    }
+    if (result == REACH_OK && reach_windows_create_item_drag(&dependencies.item_drag) != REACH_OK)
+    {
+        dependencies.item_drag = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_windows_create_app_launcher(&dependencies.app_launcher);
@@ -305,6 +318,18 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (REACH_PORT_PRESENT(dependencies.recycle_bin))
         {
             dependencies.recycle_bin.ops.destroy(dependencies.recycle_bin.source);
+        }
+        if (REACH_PORT_PRESENT(dependencies.desktop_items))
+        {
+            dependencies.desktop_items.ops.destroy(dependencies.desktop_items.source);
+        }
+        if (REACH_PORT_PRESENT(dependencies.item_menu))
+        {
+            dependencies.item_menu.ops.destroy(dependencies.item_menu.menu);
+        }
+        if (REACH_PORT_PRESENT(dependencies.item_drag))
+        {
+            dependencies.item_drag.ops.destroy(dependencies.item_drag.drag);
         }
         if (REACH_PORT_PRESENT(dependencies.search_provider))
         {

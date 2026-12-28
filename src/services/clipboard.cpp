@@ -204,6 +204,15 @@ reach_result reach_clipboard_service_capture_current(reach_clipboard_service *se
                               : REACH_ERROR;
 }
 
+reach_result reach_clipboard_service_read_text(reach_clipboard_service *service, uint16_t *out_text,
+                                               size_t capacity)
+{
+    REACH_ASSERT_UI_THREAD();
+    return service != nullptr
+               ? service->port.ops.read_text(service->port.provider, out_text, capacity)
+               : REACH_ERROR;
+}
+
 reach_result reach_clipboard_service_restore(reach_clipboard_service *service, uint64_t item_id)
 {
     REACH_ASSERT_UI_THREAD();

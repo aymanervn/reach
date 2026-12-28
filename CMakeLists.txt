@@ -155,8 +155,11 @@ add_library(reach_services STATIC
     src/services/bluetooth.cpp
     src/services/clipboard.cpp
     src/services/config.cpp
+    src/services/desktop_items.cpp
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
+    src/services/item_drag.cpp
+    src/services/item_menu.cpp
     src/services/monitor_topology.cpp
     src/services/night_light.cpp
     src/services/notifications.cpp
@@ -329,6 +332,15 @@ add_library(reach_features STATIC
     src/features/switcher/switcher_contract.cpp
     src/features/switcher/switcher_feature.cpp
     src/features/switcher/switcher_render.cpp
+    src/features/desktop_icons/desktop_icons_commands.cpp
+    src/features/desktop_icons/desktop_icons_contract.cpp
+    src/features/desktop_icons/desktop_icons_drag.cpp
+    src/features/desktop_icons/desktop_icons_feature.cpp
+    src/features/desktop_icons/desktop_icons_grid.cpp
+    src/features/desktop_icons/desktop_icons_keys.cpp
+    src/features/desktop_icons/desktop_icons_pointer.cpp
+    src/features/desktop_icons/desktop_icons_render.cpp
+    src/features/desktop_icons/desktop_icons_rename.cpp
     src/features/widgets/widgets_contract.cpp
     src/features/widgets/widgets_feature.cpp
 )
@@ -409,6 +421,7 @@ add_library(reach_windows_config STATIC
     src/adapters/windows/shell_registration_win32.cpp
     src/adapters/windows/config_ini.cpp
     src/adapters/windows/config_path_win32.cpp
+    src/adapters/windows/utf16_file_win32.cpp
     src/adapters/windows/display_color_win32.cpp
     src/adapters/windows/display_tint_win32.cpp
     src/adapters/windows/taskbar_pin_blob.cpp
@@ -476,6 +489,10 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/render_d2d/render_d2d_retained_policy.cpp
     src/adapters/windows/render_d2d/render_d2d_thumbnail.cpp
     src/adapters/windows/render_d2d/wallpaper_surface_win32.cpp
+    src/adapters/windows/desktop_cells_win32.cpp
+    src/adapters/windows/desktop_items_win32.cpp
+    src/adapters/windows/item_drag_win32.cpp
+    src/adapters/windows/item_menu_win32.cpp
     src/adapters/windows/recycle_bin_win32.cpp
     src/adapters/windows/search_retriever_win32.cpp
     src/adapters/windows/search_catalog_win32.cpp
@@ -866,7 +883,35 @@ target_link_libraries(reach_uwp PRIVATE
     uuid
 )
 
-add_dependencies(reach reach_uwp)
+add_executable(reach_menu WIN32
+    src/tools/reach_menu/reach_menu.cpp
+)
+set_target_properties(reach_menu PROPERTIES OUTPUT_NAME "reachMenu")
+
+if (MSVC)
+    target_link_options(reach_menu PRIVATE
+        "/MANIFEST:EMBED"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/app.manifest"
+    )
+endif()
+
+reach_configure_common(reach_menu)
+reach_configure_windows(reach_menu)
+target_compile_features(reach_menu PRIVATE cxx_std_17)
+target_link_libraries(reach_menu PRIVATE
+    reach_protocol
+    reach_support
+    reach_windows_support
+    reach_windows_service_core
+    ole32
+    oleaut32
+    shell32
+    shlwapi
+    user32
+    uuid
+)
+
+add_dependencies(reach reach_uwp reach_menu)
 
 add_executable(reach_update_helper WIN32
     src/tools/reach_update_helper.cpp
@@ -951,6 +996,7 @@ set(REACH_RELEASE_TARGETS
     reachctl
     reach_service
     reach_uwp
+    reach_menu
     reach_update_helper
     reach_updater
     reach_elevate
@@ -966,6 +1012,7 @@ add_custom_target(reach_release_zip
         "$<TARGET_FILE:reachctl>"
         "$<TARGET_FILE:reach_service>"
         "$<TARGET_FILE:reach_uwp>"
+        "$<TARGET_FILE:reach_menu>"
         "$<TARGET_FILE:reach_update_helper>"
         "$<TARGET_FILE:reach_updater>"
         "$<TARGET_FILE:reach_elevate>"

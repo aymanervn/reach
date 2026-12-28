@@ -96,6 +96,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_dock_recycle_bin(model, 1);
     reach_settings_model_set_notification_sound(model, REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS,
                                                 nullptr);
+    reach_settings_model_set_desktop_icons(model, 0);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -1294,8 +1295,15 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                           layout.dock_auto_hide_card.y +
                                               layout.dock_auto_hide_card.height + card_spacing,
                                           area_width, card_height, scale);
+        reach_settings_toggle_card_rects desktop_icons = {
+            &layout.desktop_icons_card, nullptr, &layout.desktop_icons_title,
+            &layout.desktop_icons_subtitle, &layout.desktop_icons_toggle};
+        reach_settings_layout_toggle_card(&desktop_icons, area_x,
+                                          layout.dock_recycle_bin_card.y +
+                                              layout.dock_recycle_bin_card.height + card_spacing,
+                                          area_width, card_height, scale);
         layout.theme_content_height =
-            layout.dock_recycle_bin_card.y + layout.dock_recycle_bin_card.height +
+            layout.desktop_icons_card.y + layout.desktop_icons_card.height +
             reach_scroll_view_value_at(&model->theme_scroll, layout.scroll_time) - viewport_y;
         reach_settings_layout_scroll(&model->theme_scroll, layout.theme_viewport,
                                      layout.theme_scrollbar_track, layout.theme_content_height,
@@ -1742,6 +1750,13 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
          reach_settings_rect_contains(layout->dock_recycle_bin_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE;
+        return result;
+    }
+    if (theme_pointer && layout->desktop_icons_toggle.width > 0.0f &&
+        (reach_settings_rect_contains(layout->desktop_icons_toggle, x, y) ||
+         reach_settings_rect_contains(layout->desktop_icons_card, x, y)))
+    {
+        result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE;
         return result;
     }
 

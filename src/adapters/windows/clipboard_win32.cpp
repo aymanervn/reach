@@ -714,6 +714,33 @@ static reach_result reach_clipboard_capture_current(reach_clipboard_provider *pr
     return result;
 }
 
+static reach_result reach_clipboard_read_text(reach_clipboard_provider *provider,
+                                              uint16_t *out_text, size_t capacity)
+{
+    if (provider == nullptr || out_text == nullptr || capacity == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    out_text[0] = 0;
+    if (!OpenClipboard(provider->window))
+    {
+        return REACH_ERROR;
+    }
+    const HANDLE handle = GetClipboardData(CF_UNICODETEXT);
+    const auto *text =
+        handle != nullptr ? static_cast<const wchar_t *>(GlobalLock(handle)) : nullptr;
+    if (text != nullptr)
+    {
+        const size_t length =
+            wcsnlen(text, std::min<size_t>(GlobalSize(handle) / sizeof(wchar_t), capacity - 1));
+        memcpy(out_text, text, length * sizeof(wchar_t));
+        out_text[length] = 0;
+        GlobalUnlock(handle);
+    }
+    CloseClipboard();
+    return REACH_OK;
+}
+
 static reach_result reach_clipboard_restore(reach_clipboard_provider *provider, uint64_t item_id)
 {
     reach_clipboard_payload *payload = reach_clipboard_find_payload(provider, item_id);
@@ -1618,6 +1645,7 @@ extern "C" reach_result reach_windows_create_clipboard_provider(reach_clipboard_
     out_port->ops.start = reach_clipboard_start;
     out_port->ops.stop = reach_clipboard_stop;
     out_port->ops.capture_current = reach_clipboard_capture_current;
+    out_port->ops.read_text = reach_clipboard_read_text;
     out_port->ops.restore = reach_clipboard_restore;
     out_port->ops.release = reach_clipboard_release;
     out_port->ops.destroy = reach_clipboard_destroy;

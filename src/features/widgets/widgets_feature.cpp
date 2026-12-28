@@ -25,6 +25,7 @@ struct reach_widget_snap
 
 struct reach_widgets
 {
+    reach_widgets_routes routes;
     reach_widget_placement_writer placement_writer;
     reach_widget_placement_intent pending_placement;
     reach_rect_f32 previous_placement_bounds;
@@ -73,6 +74,25 @@ struct reach_widgets
     double analog_hand_clock_seconds;
     double analog_hand_deadline;
 };
+
+static void reach_widgets_publish_cards(const reach_widgets *widgets)
+{
+    if (widgets->routes.cards_changed == nullptr)
+    {
+        return;
+    }
+    reach_rect_f32 cards[REACH_MAX_DESKTOP_WIDGETS];
+    size_t count = 0;
+    for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
+    {
+        const auto &card = widgets->cards[index];
+        if ((widgets->enabled_mask & (1u << index)) && card.width > 0.0f && card.height > 0.0f)
+        {
+            cards[count++] = card;
+        }
+    }
+    widgets->routes.cards_changed(widgets->routes.user, cards, count);
+}
 
 static void reach_widgets_reset(void *capsule)
 {
@@ -1040,6 +1060,14 @@ void reach_widgets_touch_icons(reach_widgets *widgets, float dpi_scale)
                                         reach_widgets_source_icon_size_px(dpi_scale));
 }
 
+void reach_widgets_set_routes(reach_widgets *widgets, const reach_widgets_routes *routes)
+{
+    if (widgets != nullptr)
+    {
+        widgets->routes = routes != nullptr ? *routes : reach_widgets_routes{};
+    }
+}
+
 void reach_widgets_bind_placement_writer(reach_widgets *widgets,
                                          reach_widget_placement_writer writer)
 {
@@ -1070,6 +1098,7 @@ reach_result reach_widgets_commit_placement(reach_widgets *widgets)
         widgets->cards[intent.index] = widgets->previous_placement_bounds;
         widgets->snaps[intent.index] = {};
     }
+    reach_widgets_publish_cards(widgets);
     return result;
 }
 
@@ -1163,6 +1192,10 @@ int32_t reach_widgets_set_enabled(reach_widgets *widgets, uint32_t mask)
         widgets->media_snapshot = {};
         (void)reach_widgets_refresh_media(widgets);
     }
+    if (widgets->enabled_mask == 0)
+    {
+        reach_widgets_publish_cards(widgets);
+    }
     return 1;
 }
 
@@ -1218,16 +1251,9 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
         reach_icon_service_prefetch_monochrome(widgets->icons, widgets->media_snapshot.icon_ref,
                                                reach_widgets_source_icon_size_px(scale));
     }
-    const float top_reserved = REACH_TOP_BAR_MAX_RESERVED_HEIGHT * scale;
-    const float bottom_reserved = REACH_DOCK_MAX_RESERVED_HEIGHT * scale;
-    const reach_rect_f32 available = {
-        0.0f, top_reserved, monitor.width,
-        std::max(0.0f, monitor.height - top_reserved - bottom_reserved)};
-    const float edge = 14.0f * scale;
+    const reach_rect_f32 available = reach_desktop_available_rect(monitor, scale);
     const float right_edge = REACH_SHELL_EDGE_INSET * scale;
-    const reach_rect_f32 placement_bounds = {available.x + edge, available.y + edge,
-                                             std::max(0.0f, available.width - edge - right_edge),
-                                             std::max(0.0f, available.height - 2 * edge)};
+    const reach_rect_f32 placement_bounds = reach_desktop_placement_rect(available, scale);
     const bool bounds_changed = !reach_rect_equal(widgets->desktop_bounds, monitor) ||
                                 !reach_rect_equal(widgets->placement_bounds, placement_bounds) ||
                                 widgets->dpi_scale != scale;
@@ -1284,6 +1310,7 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
             widgets->snaps[index] = {};
     }
     std::memcpy(widgets->cards, arranged, sizeof(arranged));
+    reach_widgets_publish_cards(widgets);
     return changed || bounds_changed;
 }
 

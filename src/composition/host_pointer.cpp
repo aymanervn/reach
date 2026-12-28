@@ -68,6 +68,7 @@ reach_pointer_event reach_host_surface_pointer_event(const reach_feature_runtime
     pointer.wheel_delta = event->wheel_delta;
     pointer.modifiers = event->modifiers;
     pointer.button = event->button;
+    pointer.double_click = event->double_click;
     if (desc->surface != nullptr && desc->surface->bounds_valid)
     {
         pointer.surface_relation = reach_rect_contains_inclusive(desc->surface->last_bounds,

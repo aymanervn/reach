@@ -22,6 +22,7 @@ struct reach_desktop_host
     reach_callback_gate<reach_desktop_host_display_callback_on_worker> display_callbacks;
     reach_callback_gate<reach_desktop_host_wallpaper_child_callback_on_worker>
         wallpaper_child_callbacks;
+    reach_callback_gate<reach_desktop_host_key_callback_any_thread> key_callbacks;
     HWINEVENTHOOK wpe_create_hook = nullptr;
     HWINEVENTHOOK wpe_destroy_hook = nullptr;
     HPOWERNOTIFY power_saving_notify = nullptr;
@@ -35,6 +36,7 @@ struct reach_desktop_host
 };
 
 void reach_desktop_host_publish_transparency_policy(void);
+bool reach_desktop_host_take_key(reach_desktop_host *host, UINT message, WPARAM key, LPARAM lparam);
 int32_t reach_desktop_host_process_path(HWND hwnd, wchar_t *path, DWORD path_count);
 void reach_desktop_host_resize_wallpaper_children(reach_desktop_host *host);
 void reach_desktop_host_unhook_winevent(HWINEVENTHOOK *hook);

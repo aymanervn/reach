@@ -12,6 +12,12 @@ extern "C"
 
     typedef struct reach_recycle_bin reach_recycle_bin;
 
+    typedef enum reach_recycle_bin_viewer
+    {
+        REACH_RECYCLE_BIN_VIEWER_DOCK = 1u << 0,
+        REACH_RECYCLE_BIN_VIEWER_DESKTOP = 1u << 1
+    } reach_recycle_bin_viewer;
+
     typedef struct reach_recycle_bin_snapshot
     {
         reach_recycle_bin_sample sample;
@@ -24,7 +30,8 @@ extern "C"
     void reach_recycle_bin_stop(reach_recycle_bin *service);
     void reach_recycle_bin_destroy(reach_recycle_bin *service);
 
-    void reach_recycle_bin_set_active(reach_recycle_bin *service, int32_t active);
+    void reach_recycle_bin_set_viewed(reach_recycle_bin *service, reach_recycle_bin_viewer viewer,
+                                      int32_t viewed);
     void reach_recycle_bin_snapshot_take(reach_recycle_bin *service,
                                          reach_recycle_bin_snapshot *out_snapshot);
     reach_result reach_recycle_bin_request_empty(reach_recycle_bin *service);

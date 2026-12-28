@@ -39,6 +39,9 @@
 #include "reach/ports/screen_hotspot.h"
 #include "reach/ports/surface_stack.h"
 #include "reach/ports/desktop_host.h"
+#include "reach/ports/desktop_items.h"
+#include "reach/ports/item_drag.h"
+#include "reach/ports/item_menu.h"
 #include "reach/ports/attention_watcher.h"
 #include "reach/ports/foreground_watcher.h"
 #include "reach/ports/clipboard.h"
@@ -85,6 +88,9 @@ extern "C"
         reach_config_store_port config_store;
         reach_tray_provider_port tray_provider;
         reach_recycle_bin_port recycle_bin;
+        reach_desktop_items_port desktop_items;
+        reach_item_menu_port item_menu;
+        reach_item_drag_port item_drag;
         reach_search_provider_port search_provider;
         reach_app_launcher_port app_launcher;
         reach_application_resolver_port application_resolver;

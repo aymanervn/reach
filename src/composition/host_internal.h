@@ -35,6 +35,9 @@ struct reach_config_service;
 struct reach_file_open_service;
 struct reach_icon_service;
 struct reach_idle_watch;
+struct reach_desktop_items;
+struct reach_item_drag_service;
+struct reach_item_menu_service;
 struct reach_input_language_service;
 struct reach_night_light_service;
 struct reach_notification_service;
@@ -67,7 +70,7 @@ typedef struct reach_host_surface_presentation_frame
 using reach_surface_id = uint32_t;
 
 constexpr reach_surface_id REACH_SURFACE_ID_INVALID = UINT32_MAX;
-constexpr size_t REACH_HOST_SURFACE_CAPACITY = 24;
+constexpr size_t REACH_HOST_SURFACE_CAPACITY = 28;
 
 struct reach_surface_key
 {
@@ -143,6 +146,9 @@ typedef struct reach_feature_dependencies
     reach_screen_capture_service *screen_capture;
     reach_config_service *config;
     reach_recycle_bin *recycle_bin;
+    reach_desktop_items *desktop_items;
+    reach_item_menu_service *item_menu;
+    reach_item_drag_service *item_drag;
     reach_wallpaper_tone_service *wallpaper_tone;
     reach_file_open_service *file_open;
     reach_window_layout *window_layout;
@@ -374,6 +380,9 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
                                              const reach_capsule_action *action);
 void reach_host_bind_interfeature_routes(reach_host *host);
 void reach_host_clear_interfeature_routes(reach_host *host);
+void reach_host_on_desktop_key_any_thread(void *user, reach_ui_event event);
+void reach_host_clear_desktop_selection(reach_host *host);
+void reach_host_start_item_drag(reach_host *host);
 reach_result reach_host_create_registered_features(reach_host *host);
 reach_result
 reach_host_create_registered_surface_ports(reach_host *host,
@@ -569,6 +578,7 @@ struct reach_host
     reach_host_pending_workspace_change pending_workspace_change;
     uint64_t workspace_switch_request_id;
     int32_t foreground_was_app_window;
+    uintptr_t desktop_focus_from;
     reach_monitor_port monitors;
     int32_t owns_shell;
 
@@ -680,6 +690,9 @@ struct reach_host
     reach_profile_service *profile_service;
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
+    reach_desktop_items *desktop_items;
+    reach_item_menu_service *item_menu;
+    reach_item_drag_service *item_drag;
     reach_system_stats *system_stats;
     reach_popup_capture_port popup_capture;
 };
@@ -859,6 +872,7 @@ void reach_host_drain_now_playing_retired_covers(reach_host *host);
 reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_changed);
 void reach_host_note_foreground_window(reach_host *host, uintptr_t foreground_window);
 void reach_host_apply_foreground_change(reach_host *host);
+void reach_host_focus_desktop(reach_host *host);
 
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,

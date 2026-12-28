@@ -362,11 +362,13 @@ static int32_t reach_host_foreground_fell_back(const reach_host *host)
            (window == nullptr || !window->visible || window->minimized);
 }
 
-static void reach_host_focus_desktop(reach_host *host)
+void reach_host_focus_desktop(reach_host *host)
 {
     const uintptr_t desktop = REACH_PORT_PRESENT(host->desktop_host)
                                   ? host->desktop_host.ops.shell_window(host->desktop_host.host)
                                   : 0;
+    const uintptr_t previous = reach_window_tracking_current_foreground(host->window_tracking);
+    host->desktop_focus_from = previous != 0 ? previous : host->desktop_focus_from;
     reach_window_tracking_note_current_foreground(host->window_tracking, 0);
     host->foreground_was_app_window = 0;
     if (desktop != 0)
@@ -417,6 +419,14 @@ void reach_host_apply_foreground_change(reach_host *host)
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
         host->foreground_was_app_window =
             reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
+        if (foreground != host->desktop_focus_from)
+        {
+            host->desktop_focus_from = 0;
+            if (host->foreground_was_app_window)
+            {
+                reach_host_clear_desktop_selection(host);
+            }
+        }
         reach_host_request_update(host);
     }
     if (reach_window_tracking_window_by_id(host->window_tracking, foreground) == nullptr)

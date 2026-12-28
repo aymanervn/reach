@@ -317,6 +317,10 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         return open_result;
     }
 
+    case REACH_FEATURE_ACTION_FOCUS_DESKTOP:
+        reach_host_focus_desktop(host);
+        return REACH_OK;
+
     case REACH_FEATURE_ACTION_REVEAL_TARGET:
     {
         if ((action->target.kind != REACH_FEATURE_TARGET_APP &&

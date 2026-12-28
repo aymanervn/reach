@@ -34,6 +34,13 @@ extern "C"
         reach_widget_placement_submit *submit;
     } reach_widget_placement_writer;
 
+    typedef struct reach_widgets_routes
+    {
+        void *user;
+        void (*cards_changed)(void *user, const reach_rect_f32 *cards, size_t count);
+    } reach_widgets_routes;
+
+    void reach_widgets_set_routes(reach_widgets *widgets, const reach_widgets_routes *routes);
     void reach_widgets_bind_placement_writer(reach_widgets *widgets,
                                              reach_widget_placement_writer writer);
     reach_result reach_widgets_commit_placement(reach_widgets *widgets);

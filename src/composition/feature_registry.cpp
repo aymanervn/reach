@@ -5,6 +5,7 @@
 #include "reach/features/battery.h"
 #include "reach/features/clipboard.h"
 #include "reach/features/context_menu.h"
+#include "reach/features/desktop_icons.h"
 #include "reach/features/dock.h"
 #include "reach/features/launcher.h"
 #include "reach/features/notification_list.h"
@@ -147,6 +148,31 @@ static reach_result reach_feature_attach_widgets(void *capsule,
             }};
     }
     reach_widgets_bind_placement_writer(widgets, writer);
+    return REACH_OK;
+}
+
+static reach_result
+reach_feature_attach_desktop_icons(void *capsule, const reach_feature_dependencies *dependencies)
+{
+    reach_desktop_icon_size_writer writer = {};
+    if (dependencies != nullptr && dependencies->config != nullptr)
+    {
+        writer = {dependencies->config, [](void *context, int32_t size)
+                  {
+                      return reach_config_service_set_desktop_icon_size(
+                          static_cast<reach_config_service *>(context), size);
+                  }};
+    }
+    reach_desktop_icons_bind_size_writer(static_cast<reach_desktop_icons *>(capsule), writer);
+    reach_desktop_icons_attach_item_drag(static_cast<reach_desktop_icons *>(capsule),
+                                         dependencies != nullptr ? dependencies->item_drag
+                                                                 : nullptr);
+    reach_desktop_icons_attach_services(
+        static_cast<reach_desktop_icons *>(capsule),
+        dependencies != nullptr ? dependencies->desktop_items : nullptr,
+        dependencies != nullptr ? dependencies->item_menu : nullptr,
+        dependencies != nullptr ? dependencies->recycle_bin : nullptr,
+        dependencies != nullptr ? dependencies->icons : nullptr);
     return REACH_OK;
 }
 
@@ -296,6 +322,7 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_STAGE = 50,
     REACH_HOST_LAYER_WIDGETS = 10,
     REACH_HOST_LAYER_TOP_BAR_SHADE = 8,
+    REACH_HOST_LAYER_DESKTOP_ICONS = 6,
     REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
     REACH_HOST_LAYER_WINDOW_SNAP_BACKING = 4,
 };
@@ -309,6 +336,7 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR = 35,
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR_SHADE = 36,
     REACH_HOST_LAYOUT_PRIORITY_WIDGETS = 37,
+    REACH_HOST_LAYOUT_PRIORITY_DESKTOP_ICONS = 38,
     REACH_HOST_LAYOUT_PRIORITY_TRAY_POPUP = 40,
     REACH_HOST_LAYOUT_PRIORITY_QUICK_SETTINGS = 50,
     REACH_HOST_LAYOUT_PRIORITY_BATTERY = 55,
@@ -640,6 +668,25 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.bar_reveal = {reach_top_bar_reveal_ops(), 4.0f};
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TOP_BAR;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_TOP;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_desktop_icons>();
+            definition.factory = {
+                reach_feature_create<reach_desktop_icons, reach_desktop_icons_create>,
+                reach_feature_destroy<reach_desktop_icons, reach_desktop_icons_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_desktop_icons;
+            definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_desktop_icons>;
+            definition.capsule_ops = reach_desktop_icons_capsule_ops();
+            definition.surface_ops = reach_desktop_icons_surface_ops();
+            reach_feature_set_traits(&definition, reach_desktop_icons_surface_traits());
+            definition.control_ops = reach_desktop_icons_control_ops();
+            definition.routed_events = reach_desktop_icons_events(&definition.routed_event_count);
+            definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
+            definition.surface.layer = REACH_HOST_LAYER_DESKTOP_ICONS;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_DESKTOP_ICONS;
             return definition;
         }(),
         []

@@ -243,7 +243,8 @@ void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_
     {
         dock->recycle_bin = recycle_bin;
         dock->icons_dirty = 1;
-        reach_recycle_bin_set_active(recycle_bin, dock->recycle_bin_shown);
+        reach_recycle_bin_set_viewed(recycle_bin, REACH_RECYCLE_BIN_VIEWER_DOCK,
+                                     dock->recycle_bin_shown);
     }
 }
 
@@ -257,7 +258,8 @@ void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown)
             dock->recycle_bin_shown = next;
             dock->icons_dirty = 1;
         }
-        reach_recycle_bin_set_active(dock->recycle_bin, dock->recycle_bin_shown);
+        reach_recycle_bin_set_viewed(dock->recycle_bin, REACH_RECYCLE_BIN_VIEWER_DOCK,
+                                     dock->recycle_bin_shown);
     }
 }
 

@@ -4,6 +4,7 @@
 
 #include "reach/services/bluetooth.h"
 #include "reach/services/clock.h"
+#include "reach/services/desktop_items.h"
 #include "reach/services/file_open.h"
 #include "reach/services/theme.h"
 #include "reach/services/tray.h"
@@ -13,6 +14,7 @@
 #include "../src/features/battery/battery_internal.h"
 #include "../src/features/clipboard/clipboard_internal.h"
 #include "../src/features/context_menu/context_menu_internal.h"
+#include "../src/features/desktop_icons/desktop_icons_internal.h"
 #include "../src/features/dock/dock_internal.h"
 #include "../src/features/launcher/launcher_internal.h"
 #include "../src/features/notification_list/notification_list_internal.h"
@@ -29,6 +31,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <chrono>
+#include <future>
 #include <memory>
 #include <thread>
 #include "reach/core/motion_presets.h"
@@ -3706,6 +3709,113 @@ static void test_desktop_widgets_render_worst_case(void)
     reach_clock_destroy(clock);
 }
 
+static reach_result fake_desktop_items_list(reach_desktop_items_source *,
+                                            reach_desktop_item *out_items, size_t capacity,
+                                            size_t *out_count)
+{
+    for (size_t index = 0; index < capacity; ++index)
+    {
+        reach_desktop_item &item = out_items[index];
+        item.kind = REACH_DESKTOP_ITEM_FILE;
+        for (size_t at = 0; at + 1 < REACH_DESKTOP_ITEM_TEXT_CAPACITY; ++at)
+        {
+            item.name[at] = at % 12 == 11 ? ' ' : 'W';
+            item.path[at] = (uint16_t)('a' + (index >> (at % 8)) % 26);
+        }
+    }
+    *out_count = capacity + 1;
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_start_watch(reach_desktop_items_source *,
+                                                   void (*changed_on_worker)(void *user),
+                                                   void *user)
+{
+    changed_on_worker(user);
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_load(reach_desktop_items_source *, reach_desktop_placement *,
+                                            size_t, size_t *out_count)
+{
+    *out_count = 0;
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_save(reach_desktop_items_source *,
+                                            const reach_desktop_placement *, size_t)
+{
+    return REACH_OK;
+}
+
+static void fake_desktop_items_release(reach_desktop_items_source *)
+{
+}
+
+static void test_desktop_icons_render_worst_case(void)
+{
+    reach_desktop_items_port port = {};
+    port.ops.list_on_worker = fake_desktop_items_list;
+    port.ops.start_watch = fake_desktop_items_start_watch;
+    port.ops.stop_watch = fake_desktop_items_release;
+    port.ops.load_placements_on_worker = fake_desktop_items_load;
+    port.ops.save_placements_on_worker = fake_desktop_items_save;
+    port.ops.destroy = fake_desktop_items_release;
+    std::promise<void> listed;
+    reach_desktop_items *items = nullptr;
+    expect_true(reach_desktop_items_create(
+                    port, [](void *user) { static_cast<std::promise<void> *>(user)->set_value(); },
+                    &listed, &items) == REACH_OK,
+                "a full desktop is available for desktop icons");
+
+    reach_desktop_icons *icons = nullptr;
+    (void)reach_desktop_icons_create(&icons);
+    reach_desktop_icons_attach_services(icons, items, nullptr, nullptr, nullptr);
+    (void)reach_desktop_icons_set_enabled(icons, 1);
+    listed.get_future().wait();
+
+    const reach_feature_capsule_ops *ops = reach_desktop_icons_capsule_ops();
+    const reach_feature_surface_ops *surface = reach_desktop_icons_surface_ops();
+    reach_feature_tick_result tick = {};
+    ops->tick(icons, 0.0, &tick);
+
+    reach_render_command_buffer_storage storage;
+    reach_render_command_buffer *commands = storage.get();
+    size_t max_groups = 0;
+    for (float dpi : {1.0f, 1.25f, 1.5f, 2.0f})
+    {
+        for (reach_rect_f32 monitor : {reach_rect_f32{0.0f, 0.0f, 3840.0f, 2160.0f},
+                                       reach_rect_f32{-1920.0f, 0.0f, 1920.0f, 1080.0f},
+                                       reach_rect_f32{0.0f, 0.0f, 160.0f, 120.0f}})
+        {
+            presentation_contexts contexts = make_presentation_contexts(dpi, monitor);
+            (void)surface->arrange(icons, &contexts.base);
+            for (reach_desktop_icon &icon : icons->list)
+            {
+                icon.selected = true;
+            }
+            icons->gesture = REACH_DESKTOP_ICONS_DRAG;
+            reach_desktop_icons_aim(icons);
+            reach_render_command_buffer_clear(commands);
+            const reach_result result =
+                surface->append_render_commands(icons, &contexts.base, commands);
+            expect_true(result == REACH_OK &&
+                            commands->count + REACH_MAX_DESKTOP_ITEMS < REACH_MAX_RENDER_COMMANDS &&
+                            commands->group_count <= REACH_MAX_RENDER_GROUPS &&
+                            reach_render_command_buffer_validate_groups(commands) == REACH_OK,
+                        "a full desktop of icons renders within budget");
+            reach_desktop_icons_stop_gesture(icons);
+            max_groups = commands->group_count > max_groups ? commands->group_count : max_groups;
+            reach_rect_f32 regions[REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS] = {};
+            (void)ops->input_regions(icons, regions, REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS);
+        }
+    }
+    expect_true(max_groups == 2 * REACH_MAX_DESKTOP_ITEMS + 1,
+                "the worst case includes every icon, drop outline and the overflow cell");
+    reach_desktop_icons_destroy(icons);
+    reach_desktop_items_destroy(items);
+}
+
 static int32_t rect_i32_is(reach_rect_i32 rect, int32_t left, int32_t top, int32_t right,
                            int32_t bottom)
 {
@@ -4063,6 +4173,7 @@ int main(void)
     test_desktop_widgets_render_worst_case();
     test_notification_popups_render_worst_case();
     test_notification_list_render_worst_case();
+    test_desktop_icons_render_worst_case();
     test_stage_compositor_tiles_render_worst_case();
 
     if (failures != 0)

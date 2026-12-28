@@ -121,6 +121,7 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
+        REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -342,6 +343,8 @@ extern "C"
         reach_config_notification_sound notification_sound;
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
+        int32_t desktop_icons;
+        reach_motion desktop_icons_toggle;
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -565,6 +568,10 @@ extern "C"
         reach_rect_f32 notification_sound_selector;
         reach_rect_f32 notification_sound_play_button;
         reach_rect_f32 notification_sound_browse_button;
+        reach_rect_f32 desktop_icons_card;
+        reach_rect_f32 desktop_icons_title;
+        reach_rect_f32 desktop_icons_subtitle;
+        reach_rect_f32 desktop_icons_toggle;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -882,6 +889,9 @@ extern "C"
     void reach_settings_model_set_dock_recycle_bin(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_dock_recycle_bin(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
+    void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);
+    int32_t reach_settings_model_desktop_icons(const reach_settings_model *model);
+    int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model);
     float reach_settings_slider_ratio_at(const reach_settings_slider_card_layout *slider, float x);
     int32_t reach_settings_model_power_dirty(const reach_settings_model *model);
     void reach_settings_model_power_mark_applied(reach_settings_model *model);

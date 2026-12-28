@@ -2,6 +2,7 @@
 #include "windows_messages_internal.h"
 #include "application_resolver_internal.h"
 #include "shortcut_win32.h"
+#include "utf16_file_internal.h"
 
 #include "reach/core/theme.h"
 #include "reach/ports/config_store.h"
@@ -18,37 +19,6 @@
 
 #define REACH_CONFIG_VERSION_WIDE_INNER(text) L##text
 #define REACH_CONFIG_VERSION_WIDE(text) REACH_CONFIG_VERSION_WIDE_INNER(text)
-
-static const wchar_t reach_config_byte_order_mark = 0xFEFF;
-
-static reach_result reach_config_write_utf16_atomic(const wchar_t *path, const std::wstring &text)
-{
-    std::wstring temp_path(path);
-    temp_path.append(L".tmp");
-    HANDLE file = CreateFileW(temp_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        return REACH_ERROR;
-    }
-
-    std::wstring output;
-    output.push_back(reach_config_byte_order_mark);
-    output.append(text);
-
-    DWORD written = 0;
-    DWORD byte_count = (DWORD)(output.size() * sizeof(wchar_t));
-    int32_t ok = WriteFile(file, output.data(), byte_count, &written, nullptr) &&
-                 written == byte_count && FlushFileBuffers(file);
-    CloseHandle(file);
-    if (!ok ||
-        !MoveFileExW(temp_path.c_str(), path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        DeleteFileW(temp_path.c_str());
-        return REACH_ERROR;
-    }
-    return REACH_OK;
-}
 
 struct reach_config_store
 {
@@ -408,6 +378,14 @@ static reach_result reach_config_store_load(reach_config_store *store,
         (int32_t)GetPrivateProfileIntW(L"dock", L"auto_hide", 1, path) != 0;
     out_snapshot->dock_recycle_bin =
         (int32_t)GetPrivateProfileIntW(L"dock", L"recycle_bin", 1, path) != 0;
+    out_snapshot->desktop_icons =
+        (int32_t)GetPrivateProfileIntW(L"desktop", L"icons", 0, path) != 0;
+    const int32_t icon_size = (int32_t)GetPrivateProfileIntW(
+        L"desktop", L"icon_size", REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM, path);
+    out_snapshot->desktop_icon_size = icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL ||
+                                              icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE
+                                          ? icon_size
+                                          : REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM;
     int32_t top_bar_style = (int32_t)GetPrivateProfileIntW(
         L"top_bar", L"style", REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT, path);
     out_snapshot->top_bar_style = top_bar_style >= REACH_CONFIG_TOP_BAR_STYLE_SPLIT &&
@@ -656,6 +634,10 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->dock_auto_hide ? 1 : 0));
     text.append(L"\r\nrecycle_bin=");
     text.append(std::to_wstring(snapshot->dock_recycle_bin ? 1 : 0));
+    text.append(L"\r\n\r\n[desktop]\r\nicons=");
+    text.append(std::to_wstring(snapshot->desktop_icons ? 1 : 0));
+    text.append(L"\r\nicon_size=");
+    text.append(std::to_wstring(snapshot->desktop_icon_size));
     uint32_t saved_widgets = 0;
     uint32_t saved_glass = 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
@@ -808,7 +790,7 @@ static reach_result reach_config_store_save(reach_config_store *store,
     reach_config_append_saved_layouts(&text, snapshot);
     reach_config_append_window_places(&text, snapshot);
 
-    return reach_config_write_utf16_atomic(reinterpret_cast<const wchar_t *>(store->path), text);
+    return reach_utf16_file_write_atomic(reinterpret_cast<const wchar_t *>(store->path), text);
 }
 
 static void reach_config_store_destroy(reach_config_store *store)

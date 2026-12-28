@@ -16,6 +16,9 @@ extern "C"
 #define REACH_MAX_WALLPAPER_MONITORS 8
 #define REACH_CONFIG_DOCK_SIZE_MIN 50
 #define REACH_CONFIG_DOCK_SIZE_MAX 100
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL 32
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM 48
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE 72
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN 3400
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX 6500
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT 3800
@@ -95,6 +98,8 @@ extern "C"
         int32_t dock_size;
         int32_t dock_auto_hide;
         int32_t dock_recycle_bin;
+        int32_t desktop_icons;
+        int32_t desktop_icon_size;
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_mode top_bar_mode;
         int32_t top_bar_overlay;

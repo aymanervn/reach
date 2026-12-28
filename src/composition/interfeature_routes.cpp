@@ -2,6 +2,7 @@
 
 #include "reach/features/battery.h"
 #include "reach/features/context_menu.h"
+#include "reach/features/desktop_icons.h"
 #include "reach/features/dock.h"
 #include "reach/features/notification_list.h"
 #include "reach/features/quick_settings.h"
@@ -11,6 +12,9 @@
 #include "reach/features/top_bar.h"
 #include "reach/features/widgets.h"
 #include "reach/features/window_snap.h"
+#include "reach/services/clipboard.h"
+
+#include <iterator>
 
 static reach_feature_layout_anchor reach_host_dock_item_anchor(const reach_host *host,
                                                                const reach_menu_request *request)
@@ -227,16 +231,95 @@ static void reach_host_route_window_layout_saved(void *user)
     reach_host_show_hud_message(static_cast<reach_host *>(user), message);
 }
 
+static void reach_host_route_desktop_menu_failed(void *user, reach_item_menu_action action)
+{
+    static const char16_t *const messages[] = {
+        u"Could not open the menu", u"Could not copy",   u"Could not cut",  u"Could not paste",
+        u"Could not delete",        u"Could not delete", u"Could not undo", u"Could not rename",
+        u"Could not open",          u"Could not move",   u"Could not copy"};
+    static_assert(std::size(messages) == REACH_ITEM_MENU_ACTION_COUNT,
+                  "every action has a message");
+    reach_host_show_hud_message(static_cast<reach_host *>(user),
+                                reinterpret_cast<const uint16_t *>(messages[action]));
+}
+
 static void reach_host_route_stage_desktop_hidden(void *user, int32_t hidden)
 {
     reach_host *host = static_cast<reach_host *>(user);
     const auto widgets_id = reach_host_find_surface<reach_widgets>(host);
     auto *widgets = reach_host_feature_capsule<reach_widgets>(host, widgets_id);
-    if (widgets == nullptr || !reach_widgets_set_desktop_hidden(widgets, hidden))
+    if (widgets != nullptr && reach_widgets_set_desktop_hidden(widgets, hidden))
     {
-        return;
+        reach_host_notify_surface_route_change(host, widgets_id, 1, 0);
     }
-    reach_host_notify_surface_route_change(host, widgets_id, 1, 0);
+    const auto icons_id = reach_host_find_surface<reach_desktop_icons>(host);
+    auto *icons = reach_host_feature_capsule<reach_desktop_icons>(host, icons_id);
+    if (icons != nullptr && reach_desktop_icons_set_hidden(icons, hidden))
+    {
+        reach_host_notify_surface_route_change(host, icons_id, 1, 0);
+    }
+}
+
+static void reach_host_route_widget_cards_changed(void *user, const reach_rect_f32 *cards,
+                                                  size_t count)
+{
+    reach_host *host = static_cast<reach_host *>(user);
+    const auto icons_id = reach_host_find_surface<reach_desktop_icons>(host);
+    auto *icons = reach_host_feature_capsule<reach_desktop_icons>(host, icons_id);
+    if (icons != nullptr && reach_desktop_icons_set_obstacles(icons, cards, count))
+    {
+        reach_host_notify_surface_route_change(host, icons_id, 1, 1);
+    }
+}
+
+void reach_host_on_desktop_key_any_thread(void *user, reach_ui_event event)
+{
+    auto *host = static_cast<reach_host *>(user);
+    const auto id = reach_host_find_surface<reach_desktop_icons>(host);
+    const reach_surface_runtime *surface =
+        id < host->surface_count ? host->feature_runtimes[id].surface : nullptr;
+    if (surface == nullptr || !REACH_PORT_PRESENT(surface->window) ||
+        surface->window.ops.post_desktop_key_any_thread(surface->window.window, &event) != REACH_OK)
+    {
+        reach_log_error("desktop icons: a key press could not be delivered");
+    }
+}
+
+void reach_host_start_item_drag(reach_host *host)
+{
+    // WORKAROUND: other apps only find the topmost window under the pointer, which is the widgets
+    // window even where it is empty, so files dropped on the icons arrive there.
+    const reach_surface_id surfaces[] = {reach_host_find_surface<reach_desktop_icons>(host),
+                                         reach_host_find_surface<reach_widgets>(host)};
+    reach_window_id windows[2] = {};
+    size_t count = 0;
+    for (const auto id : surfaces)
+    {
+        const reach_surface_runtime *surface =
+            id < host->surface_count ? host->feature_runtimes[id].surface : nullptr;
+        if (surface != nullptr && REACH_PORT_PRESENT(surface->window))
+        {
+            windows[count++] = surface->window.ops.native_id(surface->window.window);
+        }
+    }
+    reach_item_drag_service_start(host->item_drag, windows, count);
+}
+
+static reach_result reach_host_route_desktop_read_text(void *user, uint16_t *out_text,
+                                                       size_t capacity)
+{
+    return reach_clipboard_service_read_text(static_cast<reach_host *>(user)->clipboard_service,
+                                             out_text, capacity);
+}
+
+void reach_host_clear_desktop_selection(reach_host *host)
+{
+    const auto id = reach_host_find_surface<reach_desktop_icons>(host);
+    auto *icons = reach_host_feature_capsule<reach_desktop_icons>(host, id);
+    if (icons != nullptr && reach_desktop_icons_leave(icons))
+    {
+        reach_host_notify_surface_route_change(host, id, 1, 1);
+    }
 }
 
 void reach_host_bind_interfeature_routes(reach_host *host)
@@ -302,6 +385,21 @@ void reach_host_bind_interfeature_routes(reach_host *host)
                                     host, reach_host_find_surface<reach_screenshot>(host)),
                                 &screenshot);
 
+    reach_desktop_icons_routes desktop_icons = {};
+    desktop_icons.user = host;
+    desktop_icons.menu_failed = reach_host_route_desktop_menu_failed;
+    desktop_icons.read_text = reach_host_route_desktop_read_text;
+    reach_desktop_icons_set_routes(reach_host_feature_capsule<reach_desktop_icons>(
+                                       host, reach_host_find_surface<reach_desktop_icons>(host)),
+                                   &desktop_icons);
+
+    reach_widgets_routes widgets = {};
+    widgets.user = host;
+    widgets.cards_changed = reach_host_route_widget_cards_changed;
+    reach_widgets_set_routes(reach_host_feature_capsule<reach_widgets>(
+                                 host, reach_host_find_surface<reach_widgets>(host)),
+                             &widgets);
+
     reach_window_snap_routes window_snap = {};
     window_snap.user = host;
     window_snap.edge_menu = reach_host_route_window_snap_edge_menu;
@@ -345,6 +443,13 @@ void reach_host_clear_interfeature_routes(reach_host *host)
         reach_screenshot_set_routes(reach_host_feature_capsule<reach_screenshot>(
                                         host, reach_host_find_surface<reach_screenshot>(host)),
                                     nullptr);
+        reach_widgets_set_routes(reach_host_feature_capsule<reach_widgets>(
+                                     host, reach_host_find_surface<reach_widgets>(host)),
+                                 nullptr);
+        reach_desktop_icons_set_routes(
+            reach_host_feature_capsule<reach_desktop_icons>(
+                host, reach_host_find_surface<reach_desktop_icons>(host)),
+            nullptr);
         reach_stage_set_routes(reach_host_feature_capsule<reach_stage>(
                                    host, reach_host_find_surface<reach_stage>(host)),
                                nullptr);

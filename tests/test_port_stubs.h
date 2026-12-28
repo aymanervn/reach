@@ -132,6 +132,11 @@ static inline reach_result reach_test_stub_clipboard_capture_current(reach_clipb
 {
     return REACH_NOT_IMPLEMENTED;
 }
+static inline reach_result reach_test_stub_clipboard_read_text(reach_clipboard_provider *,
+                                                               uint16_t *, size_t)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
 static inline reach_result reach_test_stub_clipboard_restore(reach_clipboard_provider *, uint64_t)
 {
     return REACH_OK;
@@ -166,6 +171,7 @@ static inline reach_clipboard_port reach_test_stub_clipboard_port(void)
     port.ops.stop = reach_test_stub_clipboard_stop;
     port.ops.capture_current = reach_test_stub_clipboard_capture_current;
     port.ops.restore = reach_test_stub_clipboard_restore;
+    port.ops.read_text = reach_test_stub_clipboard_read_text;
     port.ops.release = reach_test_stub_clipboard_release;
     port.ops.destroy = reach_test_stub_clipboard_destroy;
     port.ops.set_image = reach_test_stub_clipboard_set_image;
@@ -647,6 +653,12 @@ reach_test_stub_platform_window_post_event_any_thread(reach_platform_window *, r
     return REACH_OK;
 }
 static inline reach_result
+reach_test_stub_platform_window_post_desktop_key_any_thread(reach_platform_window *,
+                                                            const reach_ui_event *)
+{
+    return REACH_OK;
+}
+static inline reach_result
 reach_test_stub_platform_window_set_input_passthrough(reach_platform_window *, int32_t)
 {
     return REACH_OK;
@@ -701,6 +713,8 @@ static inline reach_platform_window_port reach_test_stub_platform_window_port(vo
     port.ops.is_active = reach_test_stub_platform_window_is_active;
     port.ops.native_id = reach_test_stub_platform_window_native_id;
     port.ops.post_event_any_thread = reach_test_stub_platform_window_post_event_any_thread;
+    port.ops.post_desktop_key_any_thread =
+        reach_test_stub_platform_window_post_desktop_key_any_thread;
     port.ops.set_input_passthrough = reach_test_stub_platform_window_set_input_passthrough;
     port.ops.set_input_regions = reach_test_stub_platform_window_set_input_regions;
     port.ops.destroy = reach_test_stub_platform_window_destroy;
