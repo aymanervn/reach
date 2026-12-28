@@ -193,7 +193,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.battery_height = 20.0f;
     metrics.battery_low_percent = 15.0f;
 
-    metrics.notifications_icon_size = 14.0f;
+    metrics.notifications_icon_size = 11.0f;
     metrics.notifications_padding = 4.0f;
     metrics.notification_dot_size = 6.0f;
 
