@@ -244,9 +244,7 @@ static reach_result reach_desktop_icons_render_icon(const reach_desktop_icons *i
     icon.type = REACH_RENDER_COMMAND_ICON;
     icon.rect = {std::floor((cell.width - icon_size) * 0.5f),
                  std::round(reach_desktop_icons_icon_top_dp * icons->scale), icon_size, icon_size};
-    icon.icon_id =
-        reach_icon_service_lookup(icons->icon_service, reach_desktop_icons_icon_ref(icons, index),
-                                  reach_desktop_icons_icon_px(icons));
+    icon.icon_id = reach_desktop_icons_icon_id(icons, index);
     icon.color.a = 1.0f;
     if (icon.icon_id != 0)
     {

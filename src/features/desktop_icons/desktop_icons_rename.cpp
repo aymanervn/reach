@@ -114,6 +114,8 @@ void reach_desktop_icons_end_rename(reach_desktop_icons *icons, bool save)
     }
     *std::copy(typed.begin(), typed.end(), renamed.name) = 0;
     reach_desktop_icons_run(icons, REACH_ITEM_MENU_ACTION_RENAME, {icon.item, renamed}, true);
+    reach_desktop_icons_remember_path(&icon);
+    icon.rename_pending = true;
     icon.item = renamed;
     icon.label.measured = false;
 }

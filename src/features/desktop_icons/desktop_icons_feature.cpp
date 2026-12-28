@@ -34,6 +34,22 @@ size_t reach_desktop_icons_find(const std::vector<reach_desktop_icon> &list,
                                : static_cast<size_t>(found - list.begin());
 }
 
+void reach_desktop_icons_remember_path(reach_desktop_icon *icon)
+{
+    icon->previous_path.assign(std::begin(icon->item.path), std::end(icon->item.path));
+}
+
+uint64_t reach_desktop_icons_icon_id(const reach_desktop_icons *icons, size_t index)
+{
+    const int32_t size = reach_desktop_icons_icon_px(icons);
+    const uint64_t id = reach_icon_service_lookup(icons->icon_service,
+                                                  reach_desktop_icons_icon_ref(icons, index), size);
+    const std::vector<uint16_t> &previous = icons->list[index].previous_path;
+    return id != 0 || previous.empty()
+               ? id
+               : reach_icon_service_lookup(icons->icon_service, previous.data(), size);
+}
+
 static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
 {
     const std::vector<reach_desktop_icon> old = std::move(icons->list);
@@ -90,6 +106,11 @@ static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
             icon = old[origin[index]];
             const bool same = items[index].kind == REACH_DESKTOP_ITEM_RECYCLE_BIN ||
                               reach_path_equals(icon.item.path, items[index].path);
+            if (!same)
+            {
+                reach_desktop_icons_remember_path(&icon);
+            }
+            icon.rename_pending = false;
             icon.selected = icon.selected && same;
             icon.label.measured =
                 icon.label.measured && reach_utf16_equal(icon.item.name, items[index].name);
@@ -559,8 +580,12 @@ int32_t reach_desktop_icons_arrange(reach_desktop_icons *icons, reach_rect_f32 m
         {
             icon.label = reach_desktop_icons_wrap(icons, text_measure, icon.item.name);
         }
-        reach_icon_service_prefetch(icons->icon_service, reach_desktop_icons_icon_ref(icons, index),
-                                    reach_desktop_icons_icon_px(icons));
+        if (!icon.rename_pending)
+        {
+            reach_icon_service_prefetch(icons->icon_service,
+                                        reach_desktop_icons_icon_ref(icons, index),
+                                        reach_desktop_icons_icon_px(icons));
+        }
     }
     reach_desktop_icons_arrange_overlays(icons, text_measure);
     return 1;

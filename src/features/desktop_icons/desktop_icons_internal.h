@@ -23,6 +23,8 @@ struct reach_desktop_icon_label
 struct reach_desktop_icon
 {
     reach_desktop_item item;
+    std::vector<uint16_t> previous_path;
+    bool rename_pending;
     reach_desktop_icon_label label;
     reach_desktop_cell home;
     reach_desktop_cell cell;
@@ -147,6 +149,8 @@ reach_result reach_desktop_icons_render(const reach_desktop_icons *icons, const 
                                         reach_render_command_buffer *commands);
 
 const uint16_t *reach_desktop_icons_icon_ref(const reach_desktop_icons *icons, size_t index);
+uint64_t reach_desktop_icons_icon_id(const reach_desktop_icons *icons, size_t index);
+void reach_desktop_icons_remember_path(reach_desktop_icon *icon);
 int32_t reach_desktop_icons_icon_px(const reach_desktop_icons *icons);
 reach_desktop_icon_label reach_desktop_icons_wrap(const reach_desktop_icons *icons,
                                                   const reach_text_measure_port *text_measure,
