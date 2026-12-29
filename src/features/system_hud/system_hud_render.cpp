@@ -3,11 +3,9 @@
 
 #include "reach/core/typography.h"
 #include "reach/features/common/level_presentation.h"
-#include "reach/features/common/now_playing_artwork.h"
 #include "reach/features/common/progress_bar_render.h"
 #include "reach/core/metrics.h"
 
-static const float REACH_SYSTEM_HUD_ARTWORK_BLUR = 0.8f;
 static const float REACH_SYSTEM_HUD_MEDIA_BUTTON_FILL = 0.78f;
 
 static void reach_system_hud_push_text(reach_render_command_buffer *commands, reach_rect_f32 rect,
@@ -79,27 +77,24 @@ static reach_result reach_system_hud_render_media(const reach_system_hud_state *
                                                   reach_render_command_buffer *commands)
 {
     const reach_theme *theme = ctx->theme;
-    reach_rect_f32 surface_bounds = {0.0f, 0.0f, state->layout.bounds.width,
-                                     state->layout.bounds.height};
-    reach_rect_f32 artwork_bounds = reach_border_content_rect(ctx->dpi_scale, surface_bounds);
-    reach_now_playing_artwork_render_input artwork = {};
-    artwork.bounds = artwork_bounds;
-    artwork.cover_bounds = state->layout.media_cover;
-    artwork.cover_image_id = state->media.cover_image_id;
-    artwork.base_background = theme->surface.raised;
-    artwork.overlay = theme->artwork_scrim;
-    artwork.glass = theme->glass;
-    artwork.radius = artwork_bounds.height * 0.5f;
-    artwork.blur = REACH_SYSTEM_HUD_ARTWORK_BLUR;
-    artwork.cover_radius = state->layout.media_cover.height * 0.5f;
-    artwork.cover_corner_mask = REACH_RENDER_CORNER_ALL;
-    reach_result result = reach_now_playing_artwork_build_render_commands(&artwork, commands);
-    if (result != REACH_OK)
+    if (state->media.cover_image_id != 0 && state->layout.media_cover.width > 0.0f &&
+        state->layout.media_cover.height > 0.0f)
     {
-        return result;
+        reach_render_command cover = {};
+        cover.type = REACH_RENDER_COMMAND_ICON;
+        cover.rect = state->layout.media_cover;
+        cover.icon_id = state->media.cover_image_id;
+        cover.icon_crop_to_fill = 1;
+        cover.radius = state->layout.media_cover.height * 0.5f;
+        cover.corner_mask = REACH_RENDER_CORNER_ALL;
+        cover.color.a = 1.0f;
+        reach_result result = reach_render_command_buffer_push(commands, &cover);
+        if (result != REACH_OK)
+        {
+            return result;
+        }
     }
-
-    if (state->media.cover_image_id == 0)
+    else
     {
         reach_system_hud_push_circle(commands, state->layout.media_cover, theme->surface.well);
         reach_system_hud_push_vector_icon(
@@ -215,7 +210,7 @@ reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = {0.0f, 0.0f, state->layout.bounds.width, state->layout.bounds.height};
     shape.radius = shape.rect.height * 0.5f;
-    shape.glass = render_ctx->theme->glass;
+    shape.glass = render_ctx->theme->liquid_glass;
     reach_render_command shapes[2] = {};
     size_t shape_count = reach_render_bordered_background_shapes(
         &shape, render_ctx->theme->surface.raised, render_ctx->theme->border,
@@ -224,15 +219,15 @@ reach_result reach_system_hud_append_render_commands(const reach_system_hud *hud
     {
         return REACH_OK;
     }
+    if (shape_count == 1 && shapes[0].border_bevel && render_ctx->dpi_scale > 0.0f)
+    {
+        shapes[0].border_dpi_scale = render_ctx->dpi_scale;
+    }
     reach_result result = reach_render_push_shadow(
         out_commands, &shapes[0], &render_ctx->theme->shadow, render_ctx->dpi_scale);
     if (result != REACH_OK)
     {
         return result;
-    }
-    if (state->kind == REACH_SYSTEM_HUD_MEDIA)
-    {
-        shape_count = 1;
     }
     for (size_t index = 0; index < shape_count; ++index)
     {
