@@ -43,7 +43,6 @@ void reach_context_menu_stop_preview_reflow(reach_context_menu *menu)
     for (size_t index = 0; index < menu->previews.count; ++index)
     {
         freeze_rect(menu->previews.cards[index].motion);
-        freeze(menu->previews.cards[index].thumbnail_x);
         freeze(menu->previews.cards[index].size);
     }
     reach_motion_set(&menu->reflow, 1);
@@ -98,9 +97,7 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
             reach_motion_combine(&far, 1, &card.motion.width, -1, 0, &far) != REACH_OK ||
             reach_motion_max(&far, &layout->viewport.x, &far) != REACH_OK ||
             reach_motion_max(&card.motion.x, &layout->viewport.x, &card.motion.x) != REACH_OK ||
-            reach_motion_min(&card.motion.x, &far, &card.motion.x) != REACH_OK ||
-            reach_motion_combine(&card.motion.x, 1, &card.size, card.clip_x, 0,
-                                 &card.thumbnail_x) != REACH_OK)
+            reach_motion_min(&card.motion.x, &far, &card.motion.x) != REACH_OK)
             return REACH_INVALID_ARGUMENT;
     }
     return REACH_OK;

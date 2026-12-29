@@ -197,6 +197,7 @@ reach_surface_traits reach_window_preview_surface_traits(void)
     traits.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
     traits.window_flags = REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS;
     traits.opens_without_control = 1;
+    traits.retarget_in_place = 1;
     return traits;
 }
 

@@ -84,10 +84,15 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     float scale = state.dpi_scale;
     float card_scale = layout.card_scale;
     reach_render_command_buffer_clear(out);
+    float minimum = 0, maximum_width = 0;
+    if (reach_motion_range(&layout.body.width, &minimum, &maximum_width) != REACH_OK)
+        return REACH_INVALID_ARGUMENT;
+    float minimum_height = 0, maximum_height = 0;
+    if (reach_motion_range(&layout.body.height, &minimum_height, &maximum_height) != REACH_OK)
+        return REACH_INVALID_ARGUMENT;
     reach_render_group body = {};
     body.id = 1;
-    body.bounds = {0, 0, fmaxf(1, ceilf(layout.envelope.width)),
-                   fmaxf(1, ceilf(layout.envelope.height))};
+    body.bounds = {0, 0, fmaxf(1, ceilf(maximum_width)), fmaxf(1, ceilf(maximum_height))};
     body.x = layout.body.x;
     body.y = layout.body.y;
     reach_result result = reach_render_command_buffer_begin_group(out, &body);
@@ -95,18 +100,9 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     if (result != REACH_OK)
         return result;
 
-    float minimum = 0, maximum_width = 0;
-    if (reach_motion_range(&layout.body.width, &minimum, &maximum_width) != REACH_OK)
-        return REACH_INVALID_ARGUMENT;
-    float minimum_height = 0, maximum_height = 0;
-    if (reach_motion_range(&layout.body.height, &minimum_height, &maximum_height) != REACH_OK)
-        return REACH_INVALID_ARGUMENT;
     reach_popup_background_input popup = {};
     popup.theme = theme;
-    popup.bounds = {0, 0,
-                    menu->layout_cleanup_pending ? fmaxf(maximum_width, layout.envelope.width)
-                                                 : maximum_width,
-                    maximum_height};
+    popup.bounds = {0, 0, maximum_width, maximum_height};
     popup.notch_side = reach_popup_notch_side(state.drop_direction);
     popup.dpi_scale = scale;
     popup.hide_notch = 1;
@@ -155,13 +151,13 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         const auto *path = reach_context_menu_preview_icon_path(menu, card.window);
         uint64_t icon =
             path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;
-        float icon_size = fminf(48.0f * card_scale, fminf(card.clip_width, card.clip_height));
+        float icon_size = fminf(48.0f * card_scale, fminf(card.slot_width, card.height));
 
         reach_render_group frame = {};
         frame.id = card.render_id;
         frame.parent_id = body.id;
         frame.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(card.slot_width)),
-                        fmaxf(1.0f, ceilf(card.clip_height))};
+                        fmaxf(1.0f, ceilf(card.height))};
         frame.x = card.motion.x;
         frame.y = card.motion.y;
         frame.scale = card.size;
@@ -169,20 +165,20 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         if (result != REACH_OK)
             return result;
 
-        if (!card.live || card.plate)
+        if (!card.live)
         {
             reach_render_command plate = {};
             plate.type = REACH_RENDER_COMMAND_RECT;
-            plate.rect = {card.clip_x, 0.0f, card.clip_width, card.clip_height};
+            plate.rect = {0.0f, 0.0f, card.slot_width, card.height};
             plate.radius = thumb_radius;
             plate.color = theme->surface.item;
             result = reach_render_command_buffer_push(out, &plate);
-            if (!card.live && result == REACH_OK && icon != 0 && icon_size > 0.0f)
+            if (result == REACH_OK && icon != 0 && icon_size > 0.0f)
             {
                 reach_render_command image = {};
                 image.type = REACH_RENDER_COMMAND_ICON;
-                image.rect = {card.clip_x + (card.clip_width - icon_size) * 0.5f,
-                              (card.clip_height - icon_size) * 0.5f, icon_size, icon_size};
+                image.rect = {(card.slot_width - icon_size) * 0.5f,
+                              (card.height - icon_size) * 0.5f, icon_size, icon_size};
                 image.icon_id = icon;
                 image.color = {1, 1, 1, 1};
                 result = reach_render_command_buffer_push(out, &image);
@@ -192,24 +188,23 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         if (result != REACH_OK)
             return result;
 
-        if (card.live && card.window != 0 && card.clip_width > 0.0f && card.clip_height > 0.0f &&
-            card.source_width > 0.0f && card.source_height > 0.0f)
+        if (card.live && card.window != 0 && card.source_width > 0.0f && card.source_height > 0.0f)
         {
             reach_render_group thumb = {};
             thumb.id = card.render_id + 2;
             thumb.parent_id = frame.id;
-            thumb.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(card.clip_width)),
-                            fmaxf(1.0f, ceilf(card.clip_height))};
-            reach_motion_set(&thumb.x, card.clip_x);
-            reach_motion_set(&thumb.y, 0.0f);
+            thumb.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(card.source_width)),
+                            fmaxf(1.0f, ceilf(card.source_height))};
+            reach_motion_set(&thumb.x, card.thumb_x);
+            reach_motion_set(&thumb.y, card.thumb_y);
             thumb.has_clip = 1;
-            thumb.clip = {card.clip_x, 0.0f, card.clip_width, card.clip_height};
+            thumb.clip = {card.thumb_x, card.thumb_y, card.source_width, card.source_height};
             thumb.clip_radius = thumb_radius;
             reach_window_thumbnail thumbnail = {};
             thumbnail.window = card.window;
             thumbnail.icon_id = icon;
             thumbnail.placeholder = theme->surface.item;
-            thumbnail.content = {0.0f, card.thumb_y, card.source_width, card.source_height};
+            thumbnail.content = {0.0f, 0.0f, card.source_width, card.source_height};
             result = reach_window_thumbnail_push(out, &thumb, &thumbnail);
             if (result != REACH_OK)
                 return result;
@@ -301,7 +296,7 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     if (layout.paginated && layout.nav_size > 0.0f && layout.count > 0)
     {
         float nav_width = layout.nav_size;
-        float nav_height = layout.cards[0].clip_height;
+        float nav_height = layout.cards[0].height;
         reach_motion prev_x = {};
         reach_motion_set(&prev_x, layout.border);
         reach_motion next_x =

@@ -537,6 +537,7 @@ reach_host_prepare_registered_popup(reach_host *host, reach_surface_id id,
     }
     else if (decision == REACH_POPUP_ACTIVATION_PRESENT && open && runtime->surface != nullptr &&
              REACH_PORT_PRESENT(runtime->surface->window) &&
+             !runtime->definition->surface.retarget_in_place &&
              runtime->surface->window.ops.hide(runtime->surface->window.window) == REACH_OK)
     {
         runtime->surface->activated = 0;

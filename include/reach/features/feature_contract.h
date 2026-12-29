@@ -248,6 +248,7 @@ extern "C"
         int32_t close_on_persistent_press;
         int32_t refresh_world_on_open;
         int32_t opens_without_control;
+        int32_t retarget_in_place;
     } reach_surface_traits;
 
 #ifdef __cplusplus

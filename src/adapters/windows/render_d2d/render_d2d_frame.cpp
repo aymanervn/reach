@@ -38,7 +38,8 @@ static reach_result reach_d2d_begin_frame_impl(reach_render_backend *backend)
 
     if (width != backend->target_width || height != backend->target_height)
     {
-        if (backend->d2d_context != nullptr && backend->swap_chain != nullptr)
+        if (!reach_d2d_retained_supported(backend) && backend->d2d_context != nullptr &&
+            backend->swap_chain != nullptr)
         {
             backend->d2d_context->SetTarget(nullptr);
 

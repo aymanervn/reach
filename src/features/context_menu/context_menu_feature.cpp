@@ -231,7 +231,7 @@ int32_t reach_context_menu_window_list_hold_shape(const reach_context_menu *menu
         return 0;
     }
     *out_shape = reach_context_menu_hover_shape(
-        menu->previews.envelope, menu->request.anchor_button, menu->request.bar_edge_y,
+        menu->previews.body_envelope, menu->request.anchor_button, menu->request.bar_edge_y,
         menu->state.drop_direction, menu->hover_margin);
     return 1;
 }

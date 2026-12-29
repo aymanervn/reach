@@ -168,10 +168,15 @@ static void test_window_list_remove(void)
 
     const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
     expect_true(state->item_count == 3, "window list opens with every entry");
-    expect_true(state->item_slots[0].x >= 0.0f && state->item_slots[0].y >= 0.0f &&
-                    state->item_slots[0].x + state->item_slots[0].width <= state->bounds.width &&
-                    state->item_slots[0].y + state->item_slots[0].height <= state->bounds.height,
-                "window-list items use surface-local coordinates");
+    reach_feature_surface_geometry geometry = {};
+    reach_context_menu_capsule_ops()->surface_geometry(menu, &geometry);
+    float origin_x = state->bounds.x - geometry.visible_bounds.x;
+    float origin_y = state->bounds.y - geometry.visible_bounds.y;
+    expect_true(
+        state->item_slots[0].x >= origin_x && state->item_slots[0].y >= origin_y &&
+            state->item_slots[0].x + state->item_slots[0].width <= origin_x + state->bounds.width &&
+            state->item_slots[0].y + state->item_slots[0].height <= origin_y + state->bounds.height,
+        "window-list items use surface-local coordinates inside the popup");
 
     size_t remaining = reach_context_menu_window_list_remove(menu, 22);
     expect_true(remaining == 2, "removing an entry drops the item count");
@@ -596,10 +601,12 @@ static void test_preview_row_fits_every_window_across_dpi(void)
                 {
                     common_height = rect.height;
                 }
-                expect_near(rect.height, common_height, 0.01f,
-                            "every preview shares one row height");
-                expect_near(rect.width / rect.height,
-                            reach_window_preview_aspect(preview_frames[window - 1]), 0.001f,
+                float aspect = reach_window_preview_aspect(preview_frames[window - 1]);
+                float expected_height =
+                    aspect > 2.4f ? common_height * 2.4f / aspect : common_height;
+                expect_near(rect.height, expected_height, 0.01f,
+                            "every preview fits one row height within the max card width");
+                expect_near(rect.width / rect.height, aspect, 0.001f,
                             "each preview retains its source ratio");
                 expect_true(rect.x >= previous_right - 0.01f, "previews do not overlap");
                 previous_right = rect.x + rect.width;
@@ -885,13 +892,17 @@ static void test_preview_pagination_and_arrows(void)
     expect_near(first_thumbnail_height(menu), 80.0f, 0.01f,
                 "paginated thumbnails stay at full height");
     reach_rect_f32 first_page_bounds = state->bounds;
+    reach_feature_surface_geometry band = {};
+    reach_context_menu_capsule_ops()->surface_geometry(menu, &band);
+    float surface_origin_x = state->bounds.x - band.visible_bounds.x;
+    float surface_origin_y = state->bounds.y - band.visible_bounds.y;
 
     reach_pointer_event pointer = {};
     pointer.coordinate_space = REACH_POINTER_COORDINATE_SURFACE_LOCAL;
     pointer.surface_relation = REACH_POINTER_SURFACE_INSIDE;
     pointer.button = REACH_POINTER_BUTTON_PRIMARY;
-    pointer.x = (int32_t)(state->bounds.width - 10.0f);
-    pointer.y = (int32_t)(state->bounds.height * 0.5f);
+    pointer.x = (int32_t)(surface_origin_x + state->bounds.width - 10.0f);
+    pointer.y = (int32_t)(surface_origin_y + state->bounds.height * 0.5f);
     reach_capsule_pointer_result result = {};
     pointer.kind = REACH_POINTER_EVENT_DOWN;
     reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
@@ -913,8 +924,8 @@ static void test_preview_pagination_and_arrows(void)
     expect_true(first_on_page_two == 6,
                 "the final page starts at window six to end at twenty-five");
 
-    pointer.x = 10;
-    pointer.y = (int32_t)(state->bounds.height * 0.5f);
+    pointer.x = (int32_t)(surface_origin_x + 10.0f);
+    pointer.y = (int32_t)(surface_origin_y + state->bounds.height * 0.5f);
     pointer.kind = REACH_POINTER_EVENT_DOWN;
     reach_context_menu_capsule_ops()->handle_pointer(menu, &pointer, &result);
     pointer.kind = REACH_POINTER_EVENT_UP;
@@ -955,7 +966,12 @@ static void expect_preview_animation_geometry(const reach_context_menu *menu)
         {
             height = rect.height;
         }
-        expect_near(rect.height, height, 0.01f, "animated previews have a common height");
+        float aspect = window > 0 && window <= REACH_MENU_MAX_WINDOWS
+                           ? reach_window_preview_aspect(preview_frames[window - 1])
+                           : 1.0f;
+        float expected_height = aspect > 2.4f ? height * 2.4f / aspect : height;
+        expect_near(rect.height, expected_height, 0.01f,
+                    "animated previews fit the common row height within the max card width");
         expect_true(rect.width > 0.0f && rect.height > 0.0f && rect.x >= state->bounds.x &&
                         rect.y >= state->bounds.y &&
                         rect.x + rect.width <= state->bounds.x + state->bounds.width + 0.01f &&
@@ -1123,6 +1139,8 @@ static void test_window_list_shape_shrinks_when_reflow_settles(void)
     request.window_count = 3;
     reach_context_menu_open_window_list(menu, 0, &ctx);
     float wide = reach_context_menu_state_ptr(menu)->bounds.width;
+    reach_feature_surface_geometry band = {};
+    reach_context_menu_capsule_ops()->surface_geometry(menu, &band);
     request.window_count = 1;
     reach_context_menu_open_window_list(menu, 0, &ctx);
     advance_preview_layout(menu, &ctx, 0.03);
@@ -1131,17 +1149,23 @@ static void test_window_list_shape_shrinks_when_reflow_settles(void)
     reach_context_menu_window_list_hold_shape(menu, &moving);
     reach_feature_surface_geometry geometry = {};
     reach_context_menu_capsule_ops()->surface_geometry(menu, &geometry);
-    expect_true(geometry.visible_bounds.width > wide * 0.5f,
-                "the wide envelope is kept while the reflow animates");
+    expect_true(reach_rect_equal(geometry.visible_bounds, band.visible_bounds),
+                "the dock-band envelope is held while the reflow animates");
 
     advance_preview_layout(menu, &ctx, 1.0);
     reach_rect_f32 popup = reach_context_menu_state_ptr(menu)->bounds;
     reach_context_menu_capsule_ops()->surface_geometry(menu, &geometry);
-    expect_near(geometry.visible_bounds.x, popup.x, 0.5f,
-                "the settled surface starts at the popup");
-    expect_near(geometry.visible_bounds.width, popup.width, 0.5f,
-                "the settled surface is as wide as the popup");
+    expect_true(reach_rect_equal(geometry.visible_bounds, band.visible_bounds),
+                "the dock-band envelope survives the settled reflow");
     expect_true(popup.width < wide, "the settled popup is narrower than the wide one");
+    expect_true(geometry.has_input_bounds, "the settled surface publishes input bounds");
+    reach_rect_f32 input =
+        reach_rect_motion_value_at(&geometry.input_bounds, reach_motion_now_seconds());
+    input.x += geometry.visible_bounds.x;
+    input.y += geometry.visible_bounds.y;
+    expect_near(input.x, popup.x, 0.5f, "the input bounds start at the settled popup");
+    expect_near(input.width, popup.width, 0.5f,
+                "the input bounds are as wide as the settled popup");
 
     reach_rect_union settled = {};
     reach_context_menu_window_list_hold_shape(menu, &settled);

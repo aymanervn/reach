@@ -134,7 +134,7 @@ static int32_t reach_context_menu_heads_for_window_list(const reach_context_menu
     {
         return 0;
     }
-    const reach_rect_f32 popup = menu->previews.envelope;
+    const reach_rect_f32 popup = menu->previews.body_envelope;
     const int32_t drops_down = menu->state.drop_direction == REACH_POPUP_DROP_DOWN;
     const float approach = drops_down ? aim->pointer.y - aim->samples[first].y
                                       : aim->samples[first].y - aim->pointer.y;
@@ -171,7 +171,7 @@ int32_t reach_context_menu_window_list_track_pointer(reach_context_menu *menu, f
         return 0;
     }
     const float popup_distance =
-        reach_context_menu_rect_distance(menu->previews.envelope, screen_x, screen_y);
+        reach_context_menu_rect_distance(menu->previews.body_envelope, screen_x, screen_y);
     const float anchor_distance =
         reach_context_menu_rect_distance(menu->request.anchor_button, screen_x, screen_y);
     const float progress = reach_context_menu_aim_progress * menu->state.dpi_scale;
