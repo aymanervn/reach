@@ -1,6 +1,7 @@
 #ifndef REACH_FEATURES_DESKTOP_ICONS_H
 #define REACH_FEATURES_DESKTOP_ICONS_H
 
+#include "reach/features/common/menu_commands.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
 #include "reach/services/desktop_items.h"
@@ -23,6 +24,10 @@ extern "C"
         void *user;
         void (*menu_failed)(void *user, reach_item_menu_action action);
         reach_desktop_text_read *read_text;
+        int32_t (*clipboard_has_files)(void *user);
+        void (*open_menu)(void *user, const reach_menu_request *request);
+        void (*open_target)(void *user, const reach_feature_target *target);
+        void (*open_with)(void *user, const uint16_t *path);
     } reach_desktop_icons_routes;
 
     typedef reach_result reach_desktop_icon_size_submit(void *context, int32_t size);

@@ -61,6 +61,11 @@ static void reach_context_menu_open_menu(void *capsule, const reach_menu_request
         reach_context_menu_open_power(menu, &open);
         return;
     }
+    if (request->kind == REACH_MENU_KIND_SUBMENU)
+    {
+        reach_context_menu_open_submenu(menu, &open);
+        return;
+    }
     reach_context_menu_open_for_item(menu, request->target_index, &open);
 }
 
@@ -207,6 +212,7 @@ reach_surface_traits reach_context_menu_surface_traits(void)
     traits.cls = REACH_SURFACE_CLASS_POPUP;
     traits.shadow = REACH_SURFACE_SHADOW_POPUP;
     traits.pointer_flags = REACH_SURFACE_POINTER_EXCLUSIVE_WHILE_OPEN;
+    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE;
     traits.opens_without_control = 1;
     return traits;
 }

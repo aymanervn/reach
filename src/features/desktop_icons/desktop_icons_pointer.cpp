@@ -202,7 +202,7 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
         }
         else if (ctrl)
         {
-            reach_desktop_icons_copy_selection_to(icons, x, y);
+            reach_desktop_icons_copy_to(icons, reach_desktop_icons_selected(icons, false), x, y);
         }
         else
         {
@@ -262,42 +262,6 @@ static void reach_desktop_icons_press_other(reach_desktop_icons *icons,
     icons->menu_armed = true;
     out->redraw = 1;
     out->action.kind = REACH_FEATURE_ACTION_FOCUS_DESKTOP;
-}
-
-static void reach_desktop_icons_open_menu(reach_desktop_icons *icons,
-                                          const reach_pointer_event *event, float x, float y)
-{
-    const size_t pressed = icons->pressed;
-    icons->menu_armed = false;
-    icons->pressed = reach_desktop_icons_none;
-    if (reach_desktop_icons_index_at(icons, x, y) != pressed)
-    {
-        return;
-    }
-    if (pressed == reach_desktop_icons_none)
-    {
-        reach_desktop_icons_open_desktop_menu(icons, event, x, y);
-        return;
-    }
-    if (!icons->list[pressed].selected)
-    {
-        return;
-    }
-    std::vector<reach_desktop_item> items = {icons->list[pressed].item};
-    for (size_t index = 0; index < icons->list.size(); ++index)
-    {
-        if (index != pressed && icons->list[index].selected && icons->list[index].cell.placed)
-        {
-            items.push_back(icons->list[index].item);
-        }
-    }
-    reach_item_menu_request request = {};
-    request.action = REACH_ITEM_MENU_ACTION_OPEN;
-    request.items = items.data();
-    request.count = items.size();
-    request.x = event->x;
-    request.y = event->y;
-    reach_item_menu_service_run(icons->item_menu, &request);
 }
 
 void reach_desktop_icons_handle_pointer(void *capsule, const reach_pointer_event *event,

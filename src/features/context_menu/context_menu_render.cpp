@@ -21,7 +21,6 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         return REACH_INVALID_ARGUMENT;
     }
 
-    reach_render_command_buffer_clear(out_commands);
     reach_render_command command = {};
 
     reach_popup_background_input popup = {};
@@ -34,10 +33,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     popup.corner_radius = reach_context_menu_scale(input, REACH_RADIUS_MEDIUM);
     popup.background_color_override = input->theme->surface.base;
     popup.has_background_color_override = 1;
-    if (input->top_bar_dropdown)
-    {
-        popup.hide_notch = 1;
-    }
+    popup.hide_notch = input->top_bar_dropdown || input->at_pointer;
     reach_result popup_result = reach_popup_push_background(&popup, out_commands);
     if (popup_result != REACH_OK)
     {
@@ -45,13 +41,17 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     }
 
     const reach_color separator = reach_ui_separator_color(input->theme);
-    reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
+    if (!input->at_pointer)
+    {
+        reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
+    }
     float hover_radius =
         reach_nested_radius(popup.corner_radius,
                             reach_border_thickness(input->dpi_scale) +
                                 reach_context_menu_scale(input, reach_context_menu_padding),
                             REACH_RADIUS_MIN * input->dpi_scale);
 
+    const int32_t has_icons = reach_context_menu_has_icons(input->item_icon_ids, input->item_count);
     for (size_t index = 0; index < input->item_count; ++index)
     {
         reach_rect_f32 item = input->item_slots[index];
@@ -91,7 +91,7 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         }
 
         float text_left = reach_context_menu_scale(
-            input, has_icon ? reach_context_menu_icon_text_inset : reach_context_menu_item_inset);
+            input, has_icons ? reach_context_menu_icon_text_inset : reach_context_menu_item_inset);
         float text_right = reach_context_menu_scale(input, reach_context_menu_item_inset);
 
         command = {};
@@ -191,6 +191,50 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     return REACH_OK;
 }
 
+static reach_result reach_context_menu_render_panel(const reach_context_menu_state *state,
+                                                    const reach_context_menu_render_context *ctx,
+                                                    reach_rect_f32 surface, uint64_t group_id,
+                                                    reach_render_command_buffer *out_commands)
+{
+    reach_context_menu_render_input input = {};
+    input.theme = ctx->theme;
+    input.bounds = state->bounds;
+    input.item_viewport = state->item_viewport;
+    input.item_slots = state->item_slots;
+    input.item_commands = state->item_commands;
+    input.item_icon_ids = state->item_icon_ids;
+    input.item_count = state->item_count;
+    input.hovered_index = state->hovered_index;
+    input.notch_center_x = state->notch_anchor_x - state->bounds.x;
+    input.notch_side = reach_popup_notch_side(state->drop_direction);
+    input.top_bar_dropdown = state->power_open;
+    input.at_pointer = state->at_pointer;
+    input.dpi_scale = ctx->dpi_scale;
+    input.text_alignment_leading = REACH_TEXT_ALIGNMENT_LEADING;
+    input.text_measure = ctx->text_measure;
+    if (!state->at_pointer)
+    {
+        return reach_context_menu_build_render_commands(&input, out_commands);
+    }
+
+    const reach_shadow_pad pad = reach_theme_shadow_pad(&ctx->theme->shadow, ctx->dpi_scale);
+    const float left = ceilf(pad.left);
+    const float top = ceilf(pad.top);
+    reach_render_group group = {};
+    group.id = group_id;
+    group.bounds = {-left, -top, left + ceilf(state->bounds.width + pad.right),
+                    top + ceilf(state->bounds.height + pad.bottom)};
+    reach_motion_set(&group.x, roundf(state->bounds.x - surface.x));
+    reach_motion_set(&group.y, roundf(state->bounds.y - surface.y));
+    reach_result result = reach_render_command_buffer_begin_group(out_commands, &group);
+    if (result == REACH_OK)
+    {
+        result = reach_context_menu_build_render_commands(&input, out_commands);
+    }
+    reach_render_command_buffer_end_group(out_commands);
+    return result;
+}
+
 reach_result reach_context_menu_append_render_commands(reach_context_menu *menu,
                                                        const reach_context_menu_render_context *ctx,
                                                        reach_render_command_buffer *out_commands)
@@ -204,23 +248,13 @@ reach_result reach_context_menu_append_render_commands(reach_context_menu *menu,
     {
         return reach_context_menu_render_previews(menu, ctx, out_commands);
     }
-    const reach_context_menu_state *state = reach_context_menu_state_ptr(menu);
-
-    reach_context_menu_render_input input = {};
-    input.theme = ctx->theme;
-    input.bounds = state->bounds;
-    input.item_viewport = state->item_viewport;
-    input.item_slots = state->item_slots;
-    input.item_commands = state->item_commands;
-    input.item_icon_ids = state->item_icon_ids;
-    input.item_count = state->item_count;
-    input.hovered_index = state->hovered_index;
-    input.notch_center_x = state->notch_anchor_x - state->bounds.x;
-    input.notch_side = reach_popup_notch_side(state->drop_direction);
-    input.top_bar_dropdown = state->power_open;
-    input.dpi_scale = ctx->dpi_scale;
-    input.text_alignment_leading = REACH_TEXT_ALIGNMENT_LEADING;
-    input.text_measure = ctx->text_measure;
-
-    return reach_context_menu_build_render_commands(&input, out_commands);
+    const reach_rect_f32 surface = reach_context_menu_surface_bounds(menu);
+    reach_render_command_buffer_clear(out_commands);
+    reach_result result =
+        reach_context_menu_render_panel(&menu->state, ctx, surface, 1, out_commands);
+    if (result == REACH_OK && menu->submenu.open)
+    {
+        result = reach_context_menu_render_panel(&menu->submenu, ctx, surface, 2, out_commands);
+    }
+    return result;
 }

@@ -425,6 +425,8 @@ void reach_host_open_passive_menu(reach_host *host, reach_surface_id id,
 void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              const reach_menu_request *request);
+void reach_host_open_submenu(reach_host *host, reach_surface_id id,
+                             const reach_menu_request *request);
 int32_t reach_host_menu_holds_pointer(reach_host *host, reach_surface_id id);
 void reach_host_pointer_hold_moved(reach_host *host, reach_point_i32 point);
 void reach_host_recheck_pointer_hold(reach_host *host, reach_surface_id id);

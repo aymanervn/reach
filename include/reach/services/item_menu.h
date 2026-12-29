@@ -27,6 +27,8 @@ extern "C"
     int32_t reach_item_menu_service_take_reply(reach_item_menu_service *service,
                                                reach_item_menu_reply *out_reply,
                                                reach_item_menu_request *out_request);
+    uint32_t reach_item_menu_service_find_extras(reach_item_menu_service *service,
+                                                 const uint16_t *path);
     int32_t reach_item_menu_service_is_changing_files(reach_item_menu_service *service);
     int32_t reach_item_menu_service_take_failure(reach_item_menu_service *service,
                                                  reach_item_menu_action *out_action);

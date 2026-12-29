@@ -137,6 +137,10 @@ static inline reach_result reach_test_stub_clipboard_read_text(reach_clipboard_p
 {
     return REACH_NOT_IMPLEMENTED;
 }
+static inline int32_t reach_test_stub_clipboard_has_files(reach_clipboard_provider *)
+{
+    return 0;
+}
 static inline reach_result reach_test_stub_clipboard_restore(reach_clipboard_provider *, uint64_t)
 {
     return REACH_OK;
@@ -172,6 +176,7 @@ static inline reach_clipboard_port reach_test_stub_clipboard_port(void)
     port.ops.capture_current = reach_test_stub_clipboard_capture_current;
     port.ops.restore = reach_test_stub_clipboard_restore;
     port.ops.read_text = reach_test_stub_clipboard_read_text;
+    port.ops.has_files = reach_test_stub_clipboard_has_files;
     port.ops.release = reach_test_stub_clipboard_release;
     port.ops.destroy = reach_test_stub_clipboard_destroy;
     port.ops.set_image = reach_test_stub_clipboard_set_image;

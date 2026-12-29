@@ -116,8 +116,14 @@ struct reach_desktop_icons
     double paste_due;
     double paste_until;
 
+    std::vector<reach_desktop_item> menu_items;
+    uint32_t menu_extras;
+    bool menu_extras_found;
+    reach_point_i32 menu_point;
+
     std::vector<reach_desktop_icon> known;
     double created_until;
+    const char16_t *created_name;
     bool undo_due;
     reach_desktop_cell arrival;
     double arrival_until;
@@ -188,8 +194,12 @@ void reach_desktop_icons_delete(reach_desktop_icons *icons,
                                 const std::vector<reach_desktop_item> &items, bool permanently);
 void reach_desktop_icons_undo_last(reach_desktop_icons *icons);
 void reach_desktop_icons_adopt_created(reach_desktop_icons *icons);
-void reach_desktop_icons_open_desktop_menu(reach_desktop_icons *icons,
-                                           const reach_pointer_event *event, float x, float y);
+void reach_desktop_icons_expect_created(reach_desktop_icons *icons, const char16_t *name);
+void reach_desktop_icons_sort(reach_desktop_icons *icons, reach_item_menu_reply order);
+void reach_desktop_icons_resize(const reach_desktop_icons *icons, int32_t size);
+void reach_desktop_icons_open_menu(reach_desktop_icons *icons, const reach_pointer_event *event,
+                                   float x, float y);
+bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t command);
 void reach_desktop_icons_request_undo(reach_desktop_icons *icons);
 bool reach_desktop_icons_take_replies(reach_desktop_icons *icons);
 
@@ -202,7 +212,8 @@ void reach_desktop_icons_report_failure(reach_desktop_icons *icons, reach_item_m
 size_t reach_desktop_icons_drop_target_at(const reach_desktop_icons *icons, float x, float y,
                                           bool dragging_selection);
 void reach_desktop_icons_drop_selection(reach_desktop_icons *icons, size_t target, bool copy);
-void reach_desktop_icons_copy_selection_to(reach_desktop_icons *icons, float x, float y);
+void reach_desktop_icons_copy_to(reach_desktop_icons *icons,
+                                 const std::vector<reach_desktop_item> &items, float x, float y);
 size_t reach_desktop_icons_file_name(const uint16_t *path);
 bool reach_desktop_icons_drag_out(reach_desktop_icons *icons, const reach_pointer_event *event);
 bool reach_desktop_icons_take_drops(reach_desktop_icons *icons);

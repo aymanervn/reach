@@ -52,11 +52,11 @@ static void reach_desktop_icons_transfer(reach_desktop_icons *icons,
     }
 }
 
-void reach_desktop_icons_copy_selection_to(reach_desktop_icons *icons, float x, float y)
+void reach_desktop_icons_copy_to(reach_desktop_icons *icons,
+                                 const std::vector<reach_desktop_item> &items, float x, float y)
 {
     reach_desktop_icons_expect_arrivals(icons, x, y);
-    reach_desktop_icons_transfer(icons, reach_desktop_icons_selected(icons, false), nullptr, true,
-                                 false);
+    reach_desktop_icons_transfer(icons, items, nullptr, true, false);
 }
 
 void reach_desktop_icons_drop_selection(reach_desktop_icons *icons, size_t target, bool copy)

@@ -1,4 +1,5 @@
 #include "reach/adapters/windows/system_adapters.h"
+#include "shortcut_win32.h"
 #include "user_launch_win32.h"
 #include "window_management/shell_access_win32.h"
 
@@ -162,6 +163,15 @@ static reach_result reach_item_menu_wait(const reach_item_menu *menu, HANDLE rea
     case REACH_ITEM_MENU_ACTION_COPY:
     case REACH_ITEM_MENU_ACTION_CUT:
     case REACH_ITEM_MENU_ACTION_LAUNCH:
+    case REACH_ITEM_MENU_ACTION_PROPERTIES:
+    case REACH_ITEM_MENU_ACTION_RUN_AS_ADMIN:
+    case REACH_ITEM_MENU_ACTION_OPEN_LOCATION:
+    case REACH_ITEM_MENU_ACTION_PRINT:
+    case REACH_ITEM_MENU_ACTION_COPY_PATH:
+        return REACH_OK;
+    case REACH_ITEM_MENU_ACTION_COMPRESS:
+    case REACH_ITEM_MENU_ACTION_CREATE_SHORTCUT:
+        *out_reply = REACH_ITEM_MENU_REPLY_CHANGED;
         return REACH_OK;
     default:
         return reach_item_menu_wait_for_change(menu, process, request, out_reply);
@@ -227,6 +237,39 @@ static void reach_item_menu_win32_destroy(reach_item_menu *menu)
     }
 }
 
+static bool reach_item_menu_is_program(const wchar_t *path)
+{
+    const wchar_t *extension = PathFindExtensionW(path);
+    return lstrcmpiW(extension, L".exe") == 0 || lstrcmpiW(extension, L".bat") == 0 ||
+           lstrcmpiW(extension, L".cmd") == 0;
+}
+
+static uint32_t reach_item_menu_win32_find_extras(reach_item_menu *, const uint16_t *path)
+{
+    const auto *file = reinterpret_cast<const wchar_t *>(path);
+    const wchar_t *extension = PathFindExtensionW(file);
+    uint32_t extras = reach_item_menu_is_program(file) ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN : 0;
+    if (lstrcmpiW(extension, L".lnk") == 0)
+    {
+        reach_windows_shortcut_info shortcut = {};
+        if (reach_windows_read_shortcut(file, &shortcut, false) && shortcut.target_path[0] != 0)
+        {
+            extras |= REACH_ITEM_MENU_EXTRA_OPEN_LOCATION;
+            extras |= reach_item_menu_is_program(shortcut.target_path)
+                          ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN
+                          : 0;
+        }
+        return extras;
+    }
+    DWORD length = 0;
+    if (extension[0] != 0 && SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_COMMAND, extension,
+                                                         L"print", nullptr, &length)))
+    {
+        extras |= REACH_ITEM_MENU_EXTRA_PRINT;
+    }
+    return extras;
+}
+
 reach_result reach_windows_create_item_menu(reach_item_menu_port *out_port)
 {
     if (out_port == nullptr)
@@ -248,6 +291,7 @@ reach_result reach_windows_create_item_menu(reach_item_menu_port *out_port)
     out_port->menu = menu;
     out_port->ops.run_on_worker = reach_item_menu_win32_run;
     out_port->ops.set_cancelled_any_thread = reach_item_menu_win32_set_cancelled;
+    out_port->ops.find_extras = reach_item_menu_win32_find_extras;
     out_port->ops.destroy = reach_item_menu_win32_destroy;
     return REACH_OK;
 }

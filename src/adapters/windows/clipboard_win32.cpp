@@ -741,6 +741,13 @@ static reach_result reach_clipboard_read_text(reach_clipboard_provider *provider
     return REACH_OK;
 }
 
+static int32_t reach_clipboard_has_files(reach_clipboard_provider *)
+{
+    return IsClipboardFormatAvailable(CF_HDROP) ||
+           IsClipboardFormatAvailable(RegisterClipboardFormatW(CFSTR_SHELLIDLIST)) ||
+           IsClipboardFormatAvailable(RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW));
+}
+
 static reach_result reach_clipboard_restore(reach_clipboard_provider *provider, uint64_t item_id)
 {
     reach_clipboard_payload *payload = reach_clipboard_find_payload(provider, item_id);
@@ -1646,6 +1653,7 @@ extern "C" reach_result reach_windows_create_clipboard_provider(reach_clipboard_
     out_port->ops.stop = reach_clipboard_stop;
     out_port->ops.capture_current = reach_clipboard_capture_current;
     out_port->ops.read_text = reach_clipboard_read_text;
+    out_port->ops.has_files = reach_clipboard_has_files;
     out_port->ops.restore = reach_clipboard_restore;
     out_port->ops.release = reach_clipboard_release;
     out_port->ops.destroy = reach_clipboard_destroy;

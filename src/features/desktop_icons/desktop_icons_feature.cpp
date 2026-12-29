@@ -173,6 +173,7 @@ static void reach_desktop_icons_tick(void *capsule, double, reach_feature_tick_r
     {
         reach_desktop_icons_report_failure(icons, failed);
         icons->items_generation = 0;
+        icons->created_until = 0.0;
         icons->undo_due = false;
     }
     bool changed = reach_desktop_icons_take_replies(icons);

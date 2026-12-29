@@ -213,6 +213,12 @@ reach_result reach_clipboard_service_read_text(reach_clipboard_service *service,
                : REACH_ERROR;
 }
 
+int32_t reach_clipboard_service_has_files(reach_clipboard_service *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    return service != nullptr && service->port.ops.has_files(service->port.provider);
+}
+
 reach_result reach_clipboard_service_restore(reach_clipboard_service *service, uint64_t item_id)
 {
     REACH_ASSERT_UI_THREAD();

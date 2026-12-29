@@ -27,6 +27,7 @@ extern "C"
     {
         void *user;
         void (*aim_expired)(void *user);
+        void (*open_submenu)(void *user, uint32_t command);
     } reach_context_menu_routes;
 
     reach_result reach_context_menu_create(reach_context_menu **out_menu);

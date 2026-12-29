@@ -29,6 +29,8 @@ extern "C"
                                        const reach_context_menu_open_context *ctx);
     void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_index,
                                           const reach_context_menu_open_context *ctx);
+    void reach_context_menu_open_submenu(reach_context_menu *menu,
+                                         const reach_context_menu_open_context *ctx);
     void reach_context_menu_open_window_list(reach_context_menu *menu, size_t target_index,
                                              const reach_context_menu_open_context *ctx);
 #define REACH_CONTEXT_MENU_NO_TARGET ((size_t)-1)
@@ -50,6 +52,7 @@ extern "C"
         int32_t open;
         int32_t power_open;
         int32_t window_list_open;
+        int32_t at_pointer;
         size_t target_index;
         reach_rect_f32 bounds;
         reach_rect_f32 item_viewport;

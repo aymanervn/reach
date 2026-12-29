@@ -246,6 +246,14 @@ int32_t reach_item_menu_service_take_reply(reach_item_menu_service *service,
     return 1;
 }
 
+uint32_t reach_item_menu_service_find_extras(reach_item_menu_service *service, const uint16_t *path)
+{
+    REACH_ASSERT_UI_THREAD();
+    return service != nullptr && service->has_port
+               ? service->port.ops.find_extras(service->port.menu, path)
+               : 0;
+}
+
 int32_t reach_item_menu_service_is_changing_files(reach_item_menu_service *service)
 {
     REACH_ASSERT_UI_THREAD();

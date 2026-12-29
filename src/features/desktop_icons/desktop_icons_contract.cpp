@@ -14,6 +14,14 @@ static void reach_desktop_icons_notify(void *capsule,
     {
         reach_desktop_icons_retain(icons);
     }
+    else if (notification->kind == REACH_FEATURE_NOTIFICATION_MENU_COMMAND)
+    {
+        const bool taken = reach_desktop_icons_menu_command(icons, notification->menu_command);
+        const bool changes =
+            taken && notification->menu_command < REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE;
+        out->relayout = changes;
+        out->redraw = changes;
+    }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
              notification->config != nullptr)
     {

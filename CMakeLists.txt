@@ -338,6 +338,7 @@ add_library(reach_features STATIC
     src/features/desktop_icons/desktop_icons_feature.cpp
     src/features/desktop_icons/desktop_icons_grid.cpp
     src/features/desktop_icons/desktop_icons_keys.cpp
+    src/features/desktop_icons/desktop_icons_menu.cpp
     src/features/desktop_icons/desktop_icons_pointer.cpp
     src/features/desktop_icons/desktop_icons_render.cpp
     src/features/desktop_icons/desktop_icons_rename.cpp

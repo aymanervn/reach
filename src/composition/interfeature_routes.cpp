@@ -13,6 +13,7 @@
 #include "reach/features/widgets.h"
 #include "reach/features/window_snap.h"
 #include "reach/services/clipboard.h"
+#include "reach/services/file_open.h"
 
 #include <iterator>
 
@@ -101,6 +102,11 @@ static void reach_host_route_window_preview_aim_expired(void *user)
 {
     auto *host = static_cast<reach_host *>(user);
     reach_host_recheck_pointer_hold(host, reach_host_find_surface<reach_window_preview>(host));
+}
+
+static void reach_host_route_context_menu_open_submenu(void *user, uint32_t command)
+{
+    (void)reach_host_execute_menu_command(static_cast<reach_host *>(user), command);
 }
 
 static void reach_host_route_dock_trigger_activated(void *user, size_t trigger)
@@ -233,10 +239,26 @@ static void reach_host_route_window_layout_saved(void *user)
 
 static void reach_host_route_desktop_menu_failed(void *user, reach_item_menu_action action)
 {
-    static const char16_t *const messages[] = {
-        u"Could not open the menu", u"Could not copy",   u"Could not cut",  u"Could not paste",
-        u"Could not delete",        u"Could not delete", u"Could not undo", u"Could not rename",
-        u"Could not open",          u"Could not move",   u"Could not copy"};
+    static const char16_t *const messages[] = {u"Could not open the menu",
+                                               u"Could not copy",
+                                               u"Could not cut",
+                                               u"Could not paste",
+                                               u"Could not delete",
+                                               u"Could not delete",
+                                               u"Could not undo",
+                                               u"Could not rename",
+                                               u"Could not open",
+                                               u"Could not move",
+                                               u"Could not copy",
+                                               u"Could not create the folder",
+                                               u"Could not open the properties",
+                                               u"Could not create the file",
+                                               u"Could not open",
+                                               u"Could not open the file location",
+                                               u"Could not print",
+                                               u"Could not create the ZIP file",
+                                               u"Could not create the shortcut",
+                                               u"Could not copy the path"};
     static_assert(std::size(messages) == REACH_ITEM_MENU_ACTION_COUNT,
                   "every action has a message");
     reach_host_show_hud_message(static_cast<reach_host *>(user),
@@ -312,6 +334,37 @@ static reach_result reach_host_route_desktop_read_text(void *user, uint16_t *out
                                              out_text, capacity);
 }
 
+static int32_t reach_host_route_desktop_clipboard_has_files(void *user)
+{
+    return reach_clipboard_service_has_files(static_cast<reach_host *>(user)->clipboard_service);
+}
+
+static void reach_host_route_desktop_open_menu(void *user, const reach_menu_request *request)
+{
+    auto *host = static_cast<reach_host *>(user);
+    const auto menu_id = reach_host_find_surface<reach_context_menu>(host);
+    if (request->kind == REACH_MENU_KIND_SUBMENU)
+    {
+        reach_host_open_submenu(host, menu_id, request);
+        return;
+    }
+    const reach_feature_layout_anchor owner = {reach_host_find_surface<reach_desktop_icons>(host),
+                                               0, 0, 0};
+    (void)reach_host_open_menu(host, menu_id, &owner, REACH_POPUP_ACTIVATION_TOGGLE, request);
+}
+
+static void reach_host_route_desktop_open_target(void *user, const reach_feature_target *target)
+{
+    auto *host = static_cast<reach_host *>(user);
+    (void)reach_host_open_feature_target(host, reach_host_find_surface<reach_desktop_icons>(host),
+                                         target, 0, 0);
+}
+
+static void reach_host_route_desktop_open_with(void *user, const uint16_t *path)
+{
+    reach_file_open_service_request(static_cast<reach_host *>(user)->file_open_service, path);
+}
+
 void reach_host_clear_desktop_selection(reach_host *host)
 {
     const auto id = reach_host_find_surface<reach_desktop_icons>(host);
@@ -351,6 +404,13 @@ void reach_host_bind_interfeature_routes(reach_host *host)
                                       &window_preview);
     }
 
+    reach_context_menu_routes context_menu = {};
+    context_menu.user = host;
+    context_menu.open_submenu = reach_host_route_context_menu_open_submenu;
+    reach_context_menu_set_routes(reach_host_feature_capsule<reach_context_menu>(
+                                      host, reach_host_find_surface<reach_context_menu>(host)),
+                                  &context_menu);
+
     reach_top_bar_routes top_bar = {};
     top_bar.user = host;
     top_bar.power_menu = reach_host_route_top_bar_power_menu;
@@ -389,6 +449,10 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     desktop_icons.user = host;
     desktop_icons.menu_failed = reach_host_route_desktop_menu_failed;
     desktop_icons.read_text = reach_host_route_desktop_read_text;
+    desktop_icons.clipboard_has_files = reach_host_route_desktop_clipboard_has_files;
+    desktop_icons.open_menu = reach_host_route_desktop_open_menu;
+    desktop_icons.open_target = reach_host_route_desktop_open_target;
+    desktop_icons.open_with = reach_host_route_desktop_open_with;
     reach_desktop_icons_set_routes(reach_host_feature_capsule<reach_desktop_icons>(
                                        host, reach_host_find_surface<reach_desktop_icons>(host)),
                                    &desktop_icons);
@@ -430,6 +494,9 @@ void reach_host_clear_interfeature_routes(reach_host *host)
             reach_context_menu_set_routes(
                 static_cast<reach_context_menu *>(preview_runtime->capsule), nullptr);
         }
+        reach_context_menu_set_routes(reach_host_feature_capsule<reach_context_menu>(
+                                          host, reach_host_find_surface<reach_context_menu>(host)),
+                                      nullptr);
         reach_top_bar_set_routes(reach_host_feature_capsule<reach_top_bar>(
                                      host, reach_host_find_surface<reach_top_bar>(host)),
                                  nullptr);

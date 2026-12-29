@@ -32,6 +32,7 @@ extern "C"
                                                    const reach_image_view *image);
     reach_result reach_clipboard_service_read_text(reach_clipboard_service *service,
                                                    uint16_t *out_text, size_t capacity);
+    int32_t reach_clipboard_service_has_files(reach_clipboard_service *service);
 
 #ifdef __cplusplus
 }

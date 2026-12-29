@@ -164,6 +164,25 @@ static reach_result reach_host_dispatch_registered_events(reach_host *host,
 static reach_result reach_host_handle_surface_event(reach_host *host, const reach_ui_event *event,
                                                     reach_surface_id source);
 
+static bool reach_host_dismiss_surfaces(reach_host *host, uint32_t class_mask)
+{
+    bool dismissed = false;
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        const reach_feature_runtime &runtime = host->feature_runtimes[index];
+        if ((runtime.definition->surface.behavior_flags &
+             REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE) != 0 &&
+            (class_mask & reach_surface_class_bit(runtime.definition->surface.cls)) != 0 &&
+            reach_host_surface_is_open(&runtime))
+        {
+            reach_host_close_registered_surface(host, runtime.definition->id,
+                                                REACH_SURFACE_CLOSE_DISMISS);
+            dismissed = true;
+        }
+    }
+    return dismissed;
+}
+
 void reach_host_on_registered_surface_event(void *user, const reach_ui_event *event)
 {
     REACH_ASSERT_UI_THREAD();
@@ -443,6 +462,17 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
         return REACH_OK;
     }
 
+    if (event->type == REACH_UI_EVENT_DESKTOP_KEY)
+    {
+        const bool escape = event->id == REACH_DESKTOP_KEY_ESCAPE;
+        const uint32_t classes =
+            escape ? UINT32_MAX : reach_surface_class_bit(REACH_SURFACE_CLASS_POPUP);
+        if (reach_host_dismiss_surfaces(host, classes) && escape)
+        {
+            return REACH_OK;
+        }
+    }
+
     int32_t consumed = 0;
     const reach_result result =
         reach_host_dispatch_registered_events(host, event, source, game_mode, &consumed);
@@ -466,15 +496,7 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_ESCAPE)
     {
-        for (size_t index = 0; index < host->surface_count; ++index)
-        {
-            const auto &definition = *host->feature_runtimes[index].definition;
-            if ((definition.surface.behavior_flags & REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE) != 0)
-            {
-                reach_host_close_registered_surface(host, definition.id,
-                                                    REACH_SURFACE_CLOSE_DISMISS);
-            }
-        }
+        (void)reach_host_dismiss_surfaces(host, UINT32_MAX);
     }
 
     return REACH_OK;
