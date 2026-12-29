@@ -58,7 +58,7 @@ static size_t reach_desktop_icons_beside(const reach_desktop_icons *icons, reach
     for (size_t index = 0; index < icons->list.size(); ++index)
     {
         const reach_desktop_cell cell = icons->list[index].cell;
-        const int64_t right = cell.column - from.column;
+        const int64_t right = from.column - cell.column;
         const int64_t down = cell.row - from.row;
         const int64_t ahead = key == REACH_DESKTOP_KEY_LEFT    ? -right
                               : key == REACH_DESKTOP_KEY_RIGHT ? right

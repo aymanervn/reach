@@ -62,6 +62,15 @@ void reach_desktop_icons_save_places(reach_desktop_icons *icons)
     reach_desktop_items_place(icons->service, placements.data(), placements.size());
 }
 
+void reach_desktop_icons_remember_places(reach_desktop_icons *icons)
+{
+    reach_desktop_undo undo = {};
+    undo.kind = REACH_DESKTOP_UNDO_PLACES;
+    undo.places = reach_desktop_icons_placements(icons);
+    undo.icon_size = icons->icon_size;
+    reach_desktop_icons_remember(icons, std::move(undo));
+}
+
 void reach_desktop_icons_delete(reach_desktop_icons *icons,
                                 const std::vector<reach_desktop_item> &items, bool permanently)
 {
@@ -82,20 +91,40 @@ void reach_desktop_icons_delete(reach_desktop_icons *icons,
 static void reach_desktop_icons_restore_places(reach_desktop_icons *icons,
                                                const std::vector<reach_desktop_placement> &places)
 {
+    reach_desktop_items_place(icons->service, places.data(), places.size());
     for (reach_desktop_icon &icon : icons->list)
     {
-        const auto place =
-            std::find_if(places.begin(), places.end(),
-                         [&](const reach_desktop_placement &placement)
-                         {
-                             return placement.kind == icon.item.kind &&
-                                    reach_utf16_equal(placement.path, icon.item.path);
-                         });
+        const auto find = [&](const uint16_t *path)
+        {
+            return std::find_if(places.begin(), places.end(),
+                                [&](const reach_desktop_placement &placement)
+                                {
+                                    return placement.kind == icon.item.kind &&
+                                           reach_utf16_equal(placement.path, path);
+                                });
+        };
+        auto place = find(icon.item.path);
+        if (place == places.end() && !icon.previous_path.empty())
+        {
+            place = find(icon.previous_path.data());
+        }
         icon.home = place != places.end() ? place->cell : reach_desktop_cell{};
         icon.cell = {};
+        icon.saved = icon.home.placed != 0;
     }
     icons->save_due = true;
     icons->layout_dirty = true;
+}
+
+static bool reach_desktop_icons_write_size(const reach_desktop_icons *icons, int32_t size)
+{
+    if (icons->size_writer.submit == nullptr ||
+        icons->size_writer.submit(icons->size_writer.context, size) != REACH_OK)
+    {
+        reach_log_error("desktop icons: the icon size could not be saved");
+        return false;
+    }
+    return true;
 }
 
 void reach_desktop_icons_request_undo(reach_desktop_icons *icons)
@@ -119,6 +148,11 @@ void reach_desktop_icons_undo_last(reach_desktop_icons *icons)
     icons->undo.pop_back();
     if (undo.kind == REACH_DESKTOP_UNDO_PLACES)
     {
+        if (undo.icon_size != icons->icon_size &&
+            !reach_desktop_icons_write_size(icons, undo.icon_size))
+        {
+            return;
+        }
         reach_desktop_icons_restore_places(icons, undo.places);
         return;
     }
@@ -154,10 +188,7 @@ void reach_desktop_icons_sort(reach_desktop_icons *icons, reach_item_menu_reply 
                                     ? reach_utf16_compare(a.type, b.type) < 0
                                     : false;
                      });
-    reach_desktop_undo undo = {};
-    undo.kind = REACH_DESKTOP_UNDO_PLACES;
-    undo.places = reach_desktop_icons_placements(icons);
-    reach_desktop_icons_remember(icons, std::move(undo));
+    reach_desktop_icons_remember_places(icons);
     reach_desktop_icons_line_up(icons, sorted);
     icons->save_due = true;
     icons->layout_dirty = true;
@@ -245,12 +276,18 @@ static void reach_desktop_icons_remember_delete(reach_desktop_icons *icons,
     reach_desktop_icons_remember(icons, std::move(undo));
 }
 
-void reach_desktop_icons_resize(const reach_desktop_icons *icons, int32_t size)
+void reach_desktop_icons_resize(reach_desktop_icons *icons, int32_t size)
 {
-    if (icons->size_writer.submit != nullptr &&
-        icons->size_writer.submit(icons->size_writer.context, size) != REACH_OK)
+    if (icons->icon_size == size)
     {
-        reach_log_error("desktop icons: the icon size could not be saved");
+        return;
+    }
+    reach_desktop_icons_remember_places(icons);
+    icons->refill_due = true;
+    if (!reach_desktop_icons_write_size(icons, size))
+    {
+        icons->refill_due = false;
+        icons->undo.pop_back();
     }
 }
 

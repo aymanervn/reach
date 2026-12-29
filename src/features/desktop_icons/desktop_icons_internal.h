@@ -58,6 +58,7 @@ struct reach_desktop_undo
     reach_desktop_undo_kind kind;
     std::vector<reach_desktop_item> items;
     std::vector<reach_desktop_placement> places;
+    int32_t icon_size;
     int64_t time;
 };
 
@@ -102,6 +103,7 @@ struct reach_desktop_icons
 
     int32_t icon_size;
     reach_desktop_icon_size_writer size_writer;
+    bool refill_due;
     bool save_due;
     size_t current;
     size_t anchor;
@@ -190,13 +192,14 @@ void reach_desktop_icons_run(reach_desktop_icons *icons, reach_item_menu_action 
                              const std::vector<reach_desktop_item> &items, bool can_undo = false,
                              int64_t deleted_after = 0);
 void reach_desktop_icons_save_places(reach_desktop_icons *icons);
+void reach_desktop_icons_remember_places(reach_desktop_icons *icons);
 void reach_desktop_icons_delete(reach_desktop_icons *icons,
                                 const std::vector<reach_desktop_item> &items, bool permanently);
 void reach_desktop_icons_undo_last(reach_desktop_icons *icons);
 void reach_desktop_icons_adopt_created(reach_desktop_icons *icons);
 void reach_desktop_icons_expect_created(reach_desktop_icons *icons, const char16_t *name);
 void reach_desktop_icons_sort(reach_desktop_icons *icons, reach_item_menu_reply order);
-void reach_desktop_icons_resize(const reach_desktop_icons *icons, int32_t size);
+void reach_desktop_icons_resize(reach_desktop_icons *icons, int32_t size);
 void reach_desktop_icons_open_menu(reach_desktop_icons *icons, const reach_pointer_event *event,
                                    float x, float y);
 bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t command);

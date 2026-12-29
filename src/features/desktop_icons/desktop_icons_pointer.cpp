@@ -167,6 +167,7 @@ static void reach_desktop_icons_drop(reach_desktop_icons *icons)
     {
         return;
     }
+    reach_desktop_icons_remember_places(icons);
     for (reach_desktop_icon &icon : icons->list)
     {
         if (icon.selected && icon.target.placed)

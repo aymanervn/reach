@@ -449,6 +449,13 @@ int32_t reach_desktop_icons_set_obstacles(reach_desktop_icons *icons,
         return 0;
     }
     icons->obstacles.assign(obstacles, obstacles + count);
+    for (reach_desktop_icon &icon : icons->list)
+    {
+        if (!icon.saved && !icon.arriving)
+        {
+            icon.home = {};
+        }
+    }
     icons->layout_dirty = true;
     return icons->enabled;
 }
@@ -462,6 +469,60 @@ static void reach_desktop_icons_forget_labels(reach_desktop_icons *icons)
     }
 }
 
+static void reach_desktop_icons_measure_grid(reach_desktop_icons *icons)
+{
+    const float scale = icons->scale;
+    const reach_desktop_icon_metrics metrics = reach_desktop_icons_metrics(icons);
+    icons->cell_width = std::round(metrics.cell_width * scale);
+    icons->cell_height = std::round(metrics.cell_height * scale);
+    const reach_rect_f32 area =
+        reach_desktop_placement_rect(reach_desktop_available_rect(icons->bounds, scale), scale);
+    const int32_t rows =
+        std::min((int32_t)(area.height / icons->cell_height), REACH_DESKTOP_CELL_LIMIT);
+    const int32_t columns =
+        std::min((int32_t)(area.width / icons->cell_width), REACH_DESKTOP_CELL_LIMIT);
+    icons->grid_origin = {std::round(area.x + area.width - (float)columns * icons->cell_width),
+                          std::round(area.y)};
+    if (rows == icons->rows && columns == icons->columns)
+    {
+        return;
+    }
+    icons->rows = rows;
+    icons->columns = columns;
+    for (reach_desktop_icon &icon : icons->list)
+    {
+        icon.cell = {};
+        if (!icon.saved)
+        {
+            icon.home = {};
+        }
+    }
+}
+
+static void reach_desktop_icons_refill(reach_desktop_icons *icons)
+{
+    std::vector<size_t> order(icons->list.size());
+    for (size_t index = 0; index < order.size(); ++index)
+    {
+        order[index] = index;
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [&](size_t left, size_t right)
+                     {
+                         const reach_desktop_cell a = icons->list[left].cell;
+                         const reach_desktop_cell b = icons->list[right].cell;
+                         if (!a.placed || !b.placed)
+                         {
+                             return a.placed > b.placed;
+                         }
+                         return a.column != b.column ? a.column < b.column : a.row < b.row;
+                     });
+    reach_desktop_icons_measure_grid(icons);
+    icons->more.cell = {};
+    reach_desktop_icons_line_up(icons, order);
+    icons->save_due = true;
+}
+
 int32_t reach_desktop_icons_set_icon_size(reach_desktop_icons *icons, int32_t size)
 {
     if (icons->icon_size == size)
@@ -469,6 +530,10 @@ int32_t reach_desktop_icons_set_icon_size(reach_desktop_icons *icons, int32_t si
         return 0;
     }
     icons->icon_size = size;
+    if (std::exchange(icons->refill_due, false) && icons->scale > 0.0f)
+    {
+        reach_desktop_icons_refill(icons);
+    }
     icons->scale = 0.0f;
     icons->layout_dirty = true;
     return icons->enabled;
@@ -498,35 +563,6 @@ void reach_desktop_icons_retain(reach_desktop_icons *icons)
     {
         reach_icon_service_touch(icons->icon_service, reach_desktop_icons_icon_ref(icons, index),
                                  reach_desktop_icons_icon_px(icons));
-    }
-}
-
-static void reach_desktop_icons_measure_grid(reach_desktop_icons *icons)
-{
-    const float scale = icons->scale;
-    const reach_desktop_icon_metrics metrics = reach_desktop_icons_metrics(icons);
-    icons->cell_width = std::round(metrics.cell_width * scale);
-    icons->cell_height = std::round(metrics.cell_height * scale);
-    const reach_rect_f32 area =
-        reach_desktop_placement_rect(reach_desktop_available_rect(icons->bounds, scale), scale);
-    icons->grid_origin = {std::round(area.x), std::round(area.y)};
-    const int32_t rows =
-        std::min((int32_t)(area.height / icons->cell_height), REACH_DESKTOP_CELL_LIMIT);
-    const int32_t columns =
-        std::min((int32_t)(area.width / icons->cell_width), REACH_DESKTOP_CELL_LIMIT);
-    if (rows == icons->rows && columns == icons->columns)
-    {
-        return;
-    }
-    icons->rows = rows;
-    icons->columns = columns;
-    for (reach_desktop_icon &icon : icons->list)
-    {
-        icon.cell = {};
-        if (!icon.saved)
-        {
-            icon.home = {};
-        }
     }
 }
 

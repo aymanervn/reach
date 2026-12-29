@@ -20,16 +20,23 @@ struct reach_desktop_grid
     int32_t columns;
     int32_t rows;
     std::vector<uint8_t> taken;
+    std::vector<uint8_t> interrupted;
 
     explicit reach_desktop_grid(const reach_desktop_icons *icons)
         : columns(icons->columns), rows(icons->rows),
-          taken(static_cast<size_t>(icons->columns) * static_cast<size_t>(icons->rows))
+          taken(static_cast<size_t>(icons->columns) * static_cast<size_t>(icons->rows)),
+          interrupted(static_cast<size_t>(icons->columns))
     {
         for (int32_t column = 0; column < columns; ++column)
         {
             for (int32_t row = 0; row < rows; ++row)
             {
-                taken[at(column, row)] = reach_desktop_icons_blocked(icons, {1, column, row});
+                const bool blocked = reach_desktop_icons_blocked(icons, {1, column, row});
+                taken[at(column, row)] = blocked;
+                if (blocked)
+                {
+                    interrupted[static_cast<size_t>(column)] = 1;
+                }
             }
         }
     }
@@ -76,12 +83,18 @@ struct reach_desktop_grid
 
     reach_desktop_cell first() const
     {
-        const auto open = std::find(taken.begin(), taken.end(), uint8_t{0});
-        if (open == taken.end())
+        for (const bool any_column : {false, true})
         {
-            return {};
+            for (size_t index = 0; index < taken.size(); ++index)
+            {
+                const reach_desktop_cell cell = cell_at(static_cast<ptrdiff_t>(index));
+                if (!taken[index] && (any_column || !interrupted[static_cast<size_t>(cell.column)]))
+                {
+                    return cell;
+                }
+            }
         }
-        return cell_at(open - taken.begin());
+        return {};
     }
 
     reach_desktop_cell last() const
@@ -104,7 +117,7 @@ struct reach_desktop_grid
 reach_rect_f32 reach_desktop_icons_cell_rect(const reach_desktop_icons *icons,
                                              reach_desktop_cell cell)
 {
-    return {icons->grid_origin.x + (float)cell.column * icons->cell_width,
+    return {icons->grid_origin.x + (float)(icons->columns - 1 - cell.column) * icons->cell_width,
             icons->grid_origin.y + (float)cell.row * icons->cell_height, icons->cell_width,
             icons->cell_height};
 }
@@ -199,10 +212,14 @@ void reach_desktop_icons_line_up(reach_desktop_icons *icons, const std::vector<s
 {
     reach_desktop_grid grid(icons);
     grid.take(icons->more.cell);
+    const reach_desktop_cell last = {grid.columns > 0 && grid.rows > 0, grid.columns - 1,
+                                     grid.rows - 1};
     for (const size_t index : order)
     {
         reach_desktop_icon &icon = icons->list[index];
-        icon.home = icon.cell = grid.first();
+        icon.cell = grid.first();
+        icon.home = icon.cell.placed ? icon.cell : last;
+        icon.saved = icon.home.placed != 0;
         grid.take(icon.cell);
     }
 }
@@ -215,7 +232,7 @@ reach_desktop_cell reach_desktop_icons_cell_at(const reach_desktop_icons *icons,
     }
     const auto at = [](float distance, float size, int32_t count)
     { return std::clamp((int32_t)std::floor(distance / size), 0, count - 1); };
-    return {1, at(x - icons->grid_origin.x, icons->cell_width, icons->columns),
+    return {1, icons->columns - 1 - at(x - icons->grid_origin.x, icons->cell_width, icons->columns),
             at(y - icons->grid_origin.y, icons->cell_height, icons->rows)};
 }
 
@@ -247,7 +264,7 @@ void reach_desktop_icons_aim(reach_desktop_icons *icons)
         return;
     }
     const int32_t columns =
-        std::clamp((int32_t)std::lround(icons->drag_offset.x / icons->cell_width), -left,
+        std::clamp((int32_t)std::lround(-icons->drag_offset.x / icons->cell_width), -left,
                    icons->columns - 1 - right);
     const int32_t rows = std::clamp((int32_t)std::lround(icons->drag_offset.y / icons->cell_height),
                                     -top, icons->rows - 1 - bottom);

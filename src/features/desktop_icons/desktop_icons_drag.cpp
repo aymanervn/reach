@@ -94,6 +94,13 @@ static void reach_desktop_icons_receive_on_desktop(reach_desktop_icons *icons,
                                                    float x, float y, bool copy)
 {
     const reach_desktop_cell cell = reach_desktop_icons_cell_at(icons, x, y);
+    if (!copy &&
+        std::any_of(
+            items.begin(), items.end(), [&](const reach_desktop_item &item)
+            { return reach_desktop_icons_find(icons->list, item) != reach_desktop_icons_none; }))
+    {
+        reach_desktop_icons_remember_places(icons);
+    }
     std::vector<reach_desktop_item> outside;
     for (const reach_desktop_item &item : items)
     {
