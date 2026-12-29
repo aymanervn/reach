@@ -285,6 +285,8 @@ typedef struct reach_feature_runtime
     reach_window_id preferred_front_source;
     int32_t presentation_visible;
     int32_t frame_context_valid;
+    int32_t desktop_blur_active;
+    int32_t pending_layout_sync;
     int32_t frame_retained_supported;
     reach_platform_window *frame_window;
     reach_window_id frame_native_target;
@@ -453,7 +455,9 @@ void reach_host_notify_registered_features(reach_host *host,
                                            const reach_feature_notification *notification);
 
 reach_result reach_host_init_layout(reach_host *host);
-void reach_host_apply_layout(reach_host *host);
+void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise);
+void reach_host_sync_desktop_stack_before_frame(reach_host *host);
+reach_result reach_host_clear_desktop_blur(reach_host *host);
 void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack);
 void reach_host_sync_input_areas(reach_host *host);
 void reach_host_stack_input_areas(reach_host *host, int32_t restack,
@@ -507,6 +511,8 @@ void reach_host_flush_pending_clip_shrinks(reach_host *host);
 
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *runtime,
                                                  const reach_host_frame_context *ctx);
+reach_result reach_host_sync_surface_presentation(reach_host *host, reach_feature_runtime *desc,
+                                                  reach_result result, int32_t notify);
 
 static inline uint32_t reach_surface_class_bit(reach_surface_class cls)
 {
@@ -553,7 +559,7 @@ typedef struct reach_host_pending_workspace_change
     int32_t active;
     int32_t ready;
     reach_workspace_id target;
-    const reach_feature_runtime *cover;
+    reach_feature_runtime *cover;
     uintptr_t focus_window;
     int32_t restore_focus_window;
 } reach_host_pending_workspace_change;
@@ -561,6 +567,7 @@ typedef struct reach_host_pending_workspace_change
 struct reach_host
 {
     reach_host_pending_workspace_change pending_workspace_change;
+    uint64_t workspace_switch_request_id;
     int32_t foreground_was_app_window;
     reach_monitor_port monitors;
     int32_t owns_shell;
@@ -593,6 +600,8 @@ struct reach_host
     reach_host_layout_target layout_targets[REACH_LAYOUT_MAX_PARTICIPANTS];
     reach_layout_plan applied_layout_plan;
     int32_t has_applied_layout_plan;
+    int32_t desktop_stack_raise_valid;
+    int32_t desktop_stack_raised;
     reach_rect_i32 committed_work_area_monitor;
     reach_rect_i32 committed_work_area;
     int32_t has_committed_work_area;

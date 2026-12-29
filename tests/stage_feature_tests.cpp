@@ -819,11 +819,10 @@ static void test_departing_tile_fades_three_times_faster_than_reflow(void)
     reach_stage_destroy(stage);
 }
 
-static void test_transparent_top_bar_shade_survives_dropping_tile(void)
+static void test_dropping_tile_render_groups(void)
 {
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
-    reach_stage_set_top_bar_style(stage, REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
     reach_stage_open_window windows[2] = {make_window(1, make_rect(100, 120, 900, 600)),
                                           make_desktop(2, make_rect(0, 0, 1920, 1080))};
     reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1.0f, windows, 2);
@@ -854,9 +853,9 @@ static void test_transparent_top_bar_shade_survives_dropping_tile(void)
     ctx.dpi_scale = 1.0f;
     reach_render_command_buffer_storage commands;
     expect_true(reach_stage_append_render_commands(stage, &ctx, commands.get()) == REACH_OK,
-                "the transparent top bar stage renders a dropping tile");
+                "Stage renders a dropping tile");
     expect_true(reach_render_command_buffer_validate_groups(commands.get()) == REACH_OK,
-                "the dropping tile emits no duplicate top bar shade group");
+                "the dropping tile emits valid render groups");
     reach_stage_destroy(stage);
 }
 
@@ -1151,8 +1150,8 @@ static void test_stage_settled_commands_match_golden(void)
                 ++thumbnails;
             }
         }
-        expect_true(thumbnails == 3,
-                    "settled stage emits a window thumbnail command for every tile");
+        expect_true(thumbnails == 2,
+                    "settled stage emits thumbnails for the two application windows");
         reach_stage_destroy(stage);
     }
 }
@@ -1181,7 +1180,7 @@ int main(void)
     test_minimized_close_exits_top_left_without_expanding();
     test_closing_stage_retargets_newly_minimized_windows();
     test_departing_tile_fades_three_times_faster_than_reflow();
-    test_transparent_top_bar_shade_survives_dropping_tile();
+    test_dropping_tile_render_groups();
     test_app_grid_fits_inside_desktop_preview();
     test_app_targets_are_visually_centered();
     test_adjacent_apps_use_a_compact_gap();

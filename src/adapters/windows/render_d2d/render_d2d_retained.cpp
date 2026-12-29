@@ -274,32 +274,8 @@ static HRESULT wuc_motion(reach_render_backend *backend, IInspectable *visual,
 static HRESULT dcomp_motion(reach_render_backend *backend, const reach_motion &motion,
                             ComPtr<IDCompositionAnimation> *animation)
 {
-    reach_motion_segment segments[REACH_MOTION_MAX_REPEAT_SEGMENTS] = {};
-    double now = motion_sample_time(backend);
-    size_t count = motion.repeating ? reach_motion_compile_repeat_at(&motion, now, segments)
-                                    : reach_motion_compile_at(&motion, now, segments);
-    if (count == 0)
-    {
-        return S_FALSE;
-    }
-    HRESULT hr = backend->dcomp_device->CreateAnimation(animation->ReleaseAndGetAddressOf());
-    double delay = motion.repeating ? fmax(0.0, motion.started_seconds - now) : 0;
-    if (SUCCEEDED(hr) && delay > 0)
-        hr = (*animation)->AddCubic(0, reach_motion_value_at(&motion, now), 0, 0, 0);
-    for (size_t index = 0; index < count && SUCCEEDED(hr); ++index)
-    {
-        const reach_motion_segment &segment = segments[index];
-        hr = (*animation)
-                 ->AddCubic(delay + segment.start, segment.value, segment.linear, segment.quadratic,
-                            segment.cubic);
-    }
-    if (SUCCEEDED(hr))
-    {
-        hr = motion.repeating
-                 ? (*animation)->AddRepeat(delay + segments[count - 1].end, segments[count - 1].end)
-                 : (*animation)->End(segments[count - 1].end, segments[count - 1].end_value);
-    }
-    return hr;
+    return reach_dcomp_create_motion(backend->dcomp_device, motion, motion_sample_time(backend),
+                                     animation);
 }
 
 static HRESULT sync_tint(reach_render_backend *backend, reach_d2d_retained_layer &layer,
@@ -546,41 +522,10 @@ static HRESULT sync_blur(reach_render_backend *backend, reach_d2d_retained_layer
          reach_motion_equal(&group.blur, &layer.group.blur)))
         return S_OK;
     reach_workload_add(REACH_WORKLOAD_PROPERTY_SUBMISSIONS, 1);
-    if (!blurring)
-    {
-        HRESULT hr = layer.dcomp_visual->SetEffect(nullptr);
-        if (SUCCEEDED(hr))
-            layer.dcomp_blur.Reset();
-        return hr;
-    }
-    HRESULT hr = S_OK;
-    if (layer.dcomp_blur == nullptr)
-    {
-        ComPtr<IDCompositionDevice3> device;
-        hr = backend->dcomp_device->QueryInterface(IID_PPV_ARGS(&device));
-        if (SUCCEEDED(hr))
-            hr = device->CreateGaussianBlurEffect(&layer.dcomp_blur);
-        // WORKAROUND: with a hard border DWM drew black patches where it recomposed part of the
-        // blurred visual; a soft border avoids them.
-        if (SUCCEEDED(hr))
-            hr = layer.dcomp_blur->SetBorderMode(D2D1_BORDER_MODE_SOFT);
-        if (SUCCEEDED(hr))
-            hr = layer.dcomp_visual->SetEffect(layer.dcomp_blur.Get());
-    }
-    if (SUCCEEDED(hr))
-        hr = layer.dcomp_blur->SetStandardDeviation(scalar_value(backend, group.blur, 0.0f));
-    ComPtr<IDCompositionAnimation> animation;
-    HRESULT motion_hr = SUCCEEDED(hr) ? dcomp_motion(backend, group.blur, &animation) : hr;
-    if (FAILED(motion_hr))
-        hr = motion_hr;
-    else if (motion_hr == S_OK)
-        hr = layer.dcomp_blur->SetStandardDeviation(animation.Get());
-    if (FAILED(hr))
-    {
-        (void)layer.dcomp_visual->SetEffect(nullptr);
-        layer.dcomp_blur.Reset();
-    }
-    return hr;
+    double now = motion_sample_time(backend);
+    return reach_dcomp_sync_blur(backend->dcomp_device, layer.dcomp_visual.Get(), layer.dcomp_blur,
+                                 layer.group.blur, group.blur,
+                                 scalar_value(backend, group.blur, 0.0f), now);
 }
 
 static HRESULT sync_rotation(reach_render_backend *backend, reach_d2d_retained_layer &layer,

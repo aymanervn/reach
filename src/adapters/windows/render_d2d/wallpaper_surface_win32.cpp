@@ -1,6 +1,7 @@
 #include "reach/adapters/windows/render_adapters.h"
 #include "reach/core/config.h"
 #include "render_d2d_shared_device.h"
+#include "render_d2d_internal.h"
 #include "../display_color_win32.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 
@@ -40,8 +41,10 @@ struct reach_wallpaper_display_desc
 
 struct reach_wallpaper_monitor
 {
-    IDCompositionVisual *visual;
+    IDCompositionVisual2 *visual;
     IDCompositionSurface *surface;
+    ComPtr<IDCompositionGaussianBlurEffect> blur_effect;
+    reach_motion blur_motion;
     int surface_width;
     int surface_height;
     int32_t surface_hdr;
@@ -92,15 +95,16 @@ struct reach_wallpaper_surface
 {
     reach_render_device *render_device;
     reach_desktop_host_port desktop_host;
-    IDCompositionDevice *dcomp_device;
+    IDCompositionDesktopDevice *dcomp_device;
     IDCompositionTarget *dcomp_target;
-    IDCompositionVisual *root_visual;
+    IDCompositionVisual2 *root_visual;
     HWND target_hwnd;
     HWND message_window;
     int32_t last_worker_origin_x;
     int32_t last_worker_origin_y;
     int32_t worker_origin_valid;
     uint16_t path[260];
+    reach_motion blur_motion;
     uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
     std::vector<reach_wallpaper_monitor *> monitors;
     int32_t visible;
@@ -426,8 +430,11 @@ static void reach_wallpaper_release_monitor_gpu(reach_wallpaper_monitor *monitor
 
     if (monitor->visual != nullptr)
     {
+        (void)monitor->visual->SetEffect(nullptr);
         (void)monitor->visual->SetContent(nullptr);
     }
+    monitor->blur_effect.Reset();
+    monitor->blur_motion = {};
     reach_wallpaper_release(&monitor->surface);
     reach_wallpaper_release(&monitor->visual);
     monitor->surface_width = 0;
@@ -498,7 +505,7 @@ static reach_result reach_wallpaper_ensure_dcomp(reach_wallpaper_surface *surfac
         return REACH_DEVICE_LOST;
     }
 
-    HRESULT hr = DCompositionCreateDevice(dxgi_device, IID_PPV_ARGS(&surface->dcomp_device));
+    HRESULT hr = DCompositionCreateDevice3(dxgi_device, IID_PPV_ARGS(&surface->dcomp_device));
     if (SUCCEEDED(hr))
     {
         hr = surface->dcomp_device->CreateTargetForHwnd(workerw, FALSE, &surface->dcomp_target);
@@ -710,6 +717,15 @@ static reach_result reach_wallpaper_upload_frame(reach_wallpaper_surface *surfac
     }
     monitor->rendered_hdr_enabled = hdr_enabled;
     monitor->rendered_sdr_scale = sdr_scale;
+
+    double now = reach_motion_now_seconds();
+    hr = reach_dcomp_sync_blur(surface->dcomp_device, monitor->visual, monitor->blur_effect,
+                               monitor->blur_motion, surface->blur_motion,
+                               reach_motion_value_at(&surface->blur_motion, now), now);
+    checked =
+        reach_windows_render_device_check_hresult(surface->render_device, hr, L"WallpaperBlur");
+    if (checked != REACH_OK)
+        return checked;
 
     reach_wallpaper_sync_visual_tree(surface);
     return REACH_OK;
@@ -1727,6 +1743,54 @@ static reach_result reach_wallpaper_surface_set_bounds(reach_wallpaper_surface *
     return result;
 }
 
+static reach_result reach_wallpaper_surface_set_blur(reach_wallpaper_surface *surface,
+                                                     const reach_motion *blur)
+{
+    if (surface == nullptr)
+        return REACH_INVALID_ARGUMENT;
+    reach_motion next = blur != nullptr ? *blur : reach_motion{};
+    if (reach_motion_equal(&surface->blur_motion, &next))
+        return REACH_OK;
+    reach_motion previous = surface->blur_motion;
+    surface->blur_motion = next;
+    if (surface->dcomp_device == nullptr)
+        return REACH_OK;
+    HRESULT hr = S_OK;
+    for (reach_wallpaper_monitor *monitor : surface->monitors)
+    {
+        double now = reach_motion_now_seconds();
+        HRESULT monitor_hr = reach_dcomp_sync_blur(
+            surface->dcomp_device, monitor->visual, monitor->blur_effect, monitor->blur_motion,
+            surface->blur_motion, reach_motion_value_at(&surface->blur_motion, now), now);
+        if (FAILED(monitor_hr))
+        {
+            hr = monitor_hr;
+            break;
+        }
+    }
+    reach_result checked =
+        reach_windows_render_device_check_hresult(surface->render_device, hr, L"WallpaperBlur");
+    if (checked == REACH_OK)
+    {
+        checked = reach_windows_render_device_check_hresult(
+            surface->render_device, surface->dcomp_device->Commit(), L"WallpaperBlurCommit");
+    }
+    if (checked != REACH_OK)
+    {
+        surface->blur_motion = previous;
+        for (reach_wallpaper_monitor *monitor : surface->monitors)
+        {
+            double now = reach_motion_now_seconds();
+            (void)reach_dcomp_sync_blur(
+                surface->dcomp_device, monitor->visual, monitor->blur_effect, monitor->blur_motion,
+                surface->blur_motion, reach_motion_value_at(&surface->blur_motion, now), now);
+        }
+        (void)surface->dcomp_device->Commit();
+        return checked;
+    }
+    return REACH_OK;
+}
+
 static reach_result reach_wallpaper_surface_set_wallpaper(reach_wallpaper_surface *surface,
                                                           const uint16_t *path)
 {
@@ -1803,6 +1867,7 @@ static reach_result reach_wallpaper_surface_clear(reach_wallpaper_surface *surfa
     {
         surface->monitor_paths[index][0] = 0;
     }
+    surface->blur_motion = {};
 
     return reach_wallpaper_render_all(surface);
 }
@@ -1919,6 +1984,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
     out_port->ops.show = reach_wallpaper_surface_show;
     out_port->ops.hide = reach_wallpaper_surface_hide;
     out_port->ops.set_bounds = reach_wallpaper_surface_set_bounds;
+    out_port->ops.set_blur = reach_wallpaper_surface_set_blur;
     out_port->ops.set_wallpaper = reach_wallpaper_surface_set_wallpaper;
     out_port->ops.set_monitor_wallpaper = reach_wallpaper_surface_set_monitor_wallpaper;
     out_port->ops.clear_monitor_wallpaper = reach_wallpaper_surface_clear_monitor_wallpaper;

@@ -113,6 +113,9 @@ extern "C"
         int32_t clock_initialized;
 
         uint16_t current_app_icon_ref[260];
+        reach_workspace_id observed_workspace;
+        reach_workspace_id pending_workspace_hint;
+        int32_t observed_workspace_valid;
 
         uint16_t language_code[8];
 
@@ -148,7 +151,8 @@ extern "C"
         uint16_t last_media_app[REACH_APPLICATION_TEXT_CAPACITY];
     } reach_top_bar_state;
 
-    int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout);
+    int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t window_restack_pending,
+                                       int32_t *out_relayout);
     int32_t reach_top_bar_apply_config(reach_top_bar *top_bar, reach_config_top_bar_style style,
                                        reach_config_top_bar_mode mode);
     int32_t

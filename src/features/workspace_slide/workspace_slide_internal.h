@@ -18,8 +18,6 @@ extern "C"
     void reach_workspace_slide_set_display(reach_workspace_slide *slide,
                                            const reach_display_environment *display);
     void reach_workspace_slide_set_animation_seconds(reach_workspace_slide *slide, float seconds);
-    void reach_workspace_slide_set_desktop_layers(reach_workspace_slide *slide,
-                                                  const reach_desktop_layer *layers, size_t count);
     reach_workspace_slide_cover reach_workspace_slide_cover_switch(reach_workspace_slide *slide,
                                                                    reach_workspace_id target,
                                                                    int32_t direction);

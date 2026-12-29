@@ -879,7 +879,9 @@ static inline reach_screen_hotspot_factory_port reach_test_stub_screen_hotspot_f
 #ifdef REACH_PORTS_SURFACE_STACK_H
 static inline reach_result reach_test_stub_surface_stack_commit(reach_surface_stack *,
                                                                 const reach_surface_stack_entry *,
-                                                                size_t)
+                                                                size_t, reach_window_id,
+                                                                reach_window_id, reach_window_id,
+                                                                int32_t)
 {
     return REACH_OK;
 }
@@ -1126,6 +1128,11 @@ static inline reach_result reach_test_stub_wallpaper_surface_set_bounds(reach_wa
 {
     return REACH_OK;
 }
+static inline reach_result reach_test_stub_wallpaper_surface_set_blur(reach_wallpaper_surface *,
+                                                                      const reach_motion *)
+{
+    return REACH_OK;
+}
 static inline reach_result
 reach_test_stub_wallpaper_surface_set_wallpaper(reach_wallpaper_surface *, const uint16_t *)
 {
@@ -1168,6 +1175,7 @@ static inline reach_wallpaper_surface_port reach_test_stub_wallpaper_surface_por
     port.ops.show = reach_test_stub_wallpaper_surface_show;
     port.ops.hide = reach_test_stub_wallpaper_surface_hide;
     port.ops.set_bounds = reach_test_stub_wallpaper_surface_set_bounds;
+    port.ops.set_blur = reach_test_stub_wallpaper_surface_set_blur;
     port.ops.set_wallpaper = reach_test_stub_wallpaper_surface_set_wallpaper;
     port.ops.set_monitor_wallpaper = reach_test_stub_wallpaper_surface_set_monitor_wallpaper;
     port.ops.clear_monitor_wallpaper = reach_test_stub_wallpaper_surface_clear_monitor_wallpaper;

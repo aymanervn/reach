@@ -226,6 +226,7 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
         reach_motion_set(&motion, 1.0f);
     reach_top_bar_reset_workspace_motion(top_bar);
     top_bar->pressed_workspace_slot = SIZE_MAX;
+    top_bar->state.pending_workspace_hint = REACH_WORKSPACE_INVALID;
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
@@ -622,22 +623,40 @@ reach_icon_service *reach_top_bar_icons(reach_top_bar *top_bar)
 static void reach_top_bar_update_current_app(reach_top_bar *top_bar)
 {
     reach_top_bar_state *state = &top_bar->state;
-    state->current_app_icon_ref[0] = 0;
 
-    uintptr_t foreground =
-        top_bar->windows != nullptr ? reach_window_tracking_foreground(top_bar->windows) : 0;
+    if (top_bar->windows == nullptr)
+    {
+        state->current_app_icon_ref[0] = 0;
+        return;
+    }
+    const reach_workspace_id active_workspace =
+        reach_window_tracking_active_workspace(top_bar->windows);
+    uintptr_t foreground = reach_window_tracking_foreground(top_bar->windows);
     const reach_window_snapshot *window =
         foreground != 0 ? reach_window_tracking_window_by_id(top_bar->windows, foreground)
                         : nullptr;
-    if (window == nullptr)
+    if (window != nullptr &&
+        reach_window_tracking_window_in_active_workspace(top_bar->windows, window))
     {
-        return;
+        state->pending_workspace_hint = REACH_WORKSPACE_INVALID;
     }
-    if (!reach_window_tracking_window_in_active_workspace(top_bar->windows, window))
+    else if (state->pending_workspace_hint == active_workspace)
     {
-        return;
+        uintptr_t destination[1] = {};
+        if (reach_window_tracking_collect_restorable_in(top_bar->windows, active_workspace,
+                                                        destination, 1) > 0)
+            window = reach_window_tracking_window_by_id(top_bar->windows, destination[0]);
+        else
+            window = nullptr;
+    }
+    else
+    {
+        window = nullptr;
     }
 
+    state->current_app_icon_ref[0] = 0;
+    if (window == nullptr)
+        return;
     const uint16_t *runtime_path =
         reach_application_identity_primary_runtime_path(&window->identity);
     const uint16_t *icon_ref = window->icon_ref[0] != 0 ? window->icon_ref : runtime_path;
@@ -701,7 +720,8 @@ reach_top_bar_workspace_layout_for(const reach_top_bar *top_bar, int32_t has_ico
     return result;
 }
 
-int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout)
+int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t window_restack_pending,
+                                   int32_t *out_relayout)
 {
     if (out_relayout != nullptr)
     {
@@ -715,6 +735,17 @@ int32_t reach_top_bar_sync_windows(reach_top_bar *top_bar, int32_t *out_relayout
     uint16_t previous_icon_ref[260] = {};
     reach_copy_utf16(previous_icon_ref, 260, state->current_app_icon_ref);
     const int32_t had_icon = previous_icon_ref[0] != 0;
+    const reach_workspace_id active_workspace =
+        top_bar->windows != nullptr ? reach_window_tracking_active_workspace(top_bar->windows)
+                                    : REACH_WORKSPACE_DEFAULT;
+    int32_t workspace_changed =
+        state->observed_workspace_valid && state->observed_workspace != active_workspace;
+    if (window_restack_pending && workspace_changed)
+        state->pending_workspace_hint = active_workspace;
+    else if (!window_restack_pending || workspace_changed)
+        state->pending_workspace_hint = REACH_WORKSPACE_INVALID;
+    state->observed_workspace = active_workspace;
+    state->observed_workspace_valid = 1;
     reach_top_bar_update_current_app(top_bar);
     const int32_t has_icon = reach_top_bar_has_current_app_icon(top_bar);
     int32_t icon_changed = !reach_utf16_equal(previous_icon_ref, state->current_app_icon_ref);

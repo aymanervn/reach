@@ -7,22 +7,22 @@
 #include <math.h>
 #include <stdint.h>
 #include <new>
-#include <stdio.h>
 
 namespace
 {
 enum reach_workspace_slide_phase
 {
     REACH_WORKSPACE_SLIDE_CLOSED = 0,
+    REACH_WORKSPACE_SLIDE_PRE_COVER,
     REACH_WORKSPACE_SLIDE_COVERING,
-    REACH_WORKSPACE_SLIDE_SLIDING
+    REACH_WORKSPACE_SLIDE_SLIDING,
+    REACH_WORKSPACE_SLIDE_EXIT_SYNC,
+    REACH_WORKSPACE_SLIDE_LOWERED
 };
 
 enum
 {
     REACH_WORKSPACE_SLIDE_GROUP_MONITOR = 1,
-    REACH_WORKSPACE_SLIDE_GROUP_DESKTOP,
-    REACH_WORKSPACE_SLIDE_GROUP_DESKTOP_LAYER,
     REACH_WORKSPACE_SLIDE_GROUP_WINDOW
 };
 
@@ -43,8 +43,6 @@ struct reach_workspace_slide
     reach_window_tracking *windows;
     reach_icon_service *icons;
     reach_display_environment display;
-    reach_desktop_layer desktop_layers[REACH_DESKTOP_LAYER_MAX];
-    size_t desktop_layer_count;
     float animation_seconds;
     int32_t game_mode;
 
@@ -53,9 +51,16 @@ struct reach_workspace_slide
     reach_motion track;
     float pending_impulse;
     int32_t handoff_pending;
+    int32_t edge_bouncing;
     reach_workspace_slide_tile tiles[REACH_MAX_OPEN_WINDOWS];
     size_t tile_count;
 };
+
+static int32_t reach_workspace_slide_is_covering(const reach_workspace_slide *slide)
+{
+    return slide->phase == REACH_WORKSPACE_SLIDE_PRE_COVER ||
+           slide->phase == REACH_WORKSPACE_SLIDE_COVERING;
+}
 
 static uint64_t reach_workspace_slide_group_id(uint32_t role, uintptr_t value)
 {
@@ -128,6 +133,12 @@ static void reach_workspace_slide_add_tiles(reach_workspace_slide *slide, const 
 {
     for (size_t at = 0; at < id_count; ++at)
     {
+        reach_workspace_slide_tile *tile = reach_workspace_slide_find(slide, ids[at]);
+        if (tile != nullptr)
+        {
+            tile->page_offset = 0.0f;
+            continue;
+        }
         const reach_window_snapshot *window =
             reach_window_tracking_window_by_id(slide->windows, ids[at]);
         if (window == nullptr || window->id == slide->display.desktop_window)
@@ -141,21 +152,16 @@ static void reach_workspace_slide_add_tiles(reach_workspace_slide *slide, const 
         {
             continue;
         }
-        reach_workspace_slide_tile *tile = reach_workspace_slide_find(slide, window->id);
-        if (tile == nullptr)
+        if (slide->tile_count >= REACH_MAX_OPEN_WINDOWS)
         {
-            if (slide->tile_count >= REACH_MAX_OPEN_WINDOWS)
-            {
-                return;
-            }
-            tile = &slide->tiles[slide->tile_count++];
-            *tile = {};
-            tile->window = window->id;
+            return;
         }
+        tile = &slide->tiles[slide->tile_count++];
+        *tile = {};
+        tile->window = window->id;
         tile->icon_id =
             reach_icon_service_get(slide->icons, window->icon_ref, slide->display.icon_size_px);
         tile->frame = frame;
-        tile->page_offset = 0.0f;
         tile->paged = paged;
         tile->monitor = reach_workspace_slide_monitor_of(slide, frame);
         tile->stack_rank = (size_t)(window - reach_window_tracking_windows(slide->windows));
@@ -175,10 +181,9 @@ static void reach_workspace_slide_collect_restorable(reach_workspace_slide *slid
                                                      reach_workspace_id workspace)
 {
     uintptr_t ids[REACH_MAX_OPEN_WINDOWS] = {};
-    reach_workspace_slide_add_tiles(slide, ids,
-                                    reach_window_tracking_collect_restorable_in(
-                                        slide->windows, workspace, ids, REACH_MAX_OPEN_WINDOWS),
-                                    1);
+    const size_t count = reach_window_tracking_collect_restorable_in(slide->windows, workspace, ids,
+                                                                     REACH_MAX_OPEN_WINDOWS);
+    reach_workspace_slide_add_tiles(slide, ids, count, 1);
 }
 
 static int32_t reach_workspace_slide_can_open(const reach_workspace_slide *slide)
@@ -189,20 +194,10 @@ static int32_t reach_workspace_slide_can_open(const reach_workspace_slide *slide
 static void reach_workspace_slide_open(reach_workspace_slide *slide)
 {
     slide->tile_count = 0;
-    reach_rect_f32 bounds = reach_workspace_slide_monitor(slide, 0);
-    for (size_t index = 1; index < reach_workspace_slide_monitor_count(slide); ++index)
-    {
-        reach_rect_f32 monitor = reach_workspace_slide_monitor(slide, index);
-        const float right = fmaxf(bounds.x + bounds.width, monitor.x + monitor.width);
-        const float bottom = fmaxf(bounds.y + bounds.height, monitor.y + monitor.height);
-        bounds.x = fminf(bounds.x, monitor.x);
-        bounds.y = fminf(bounds.y, monitor.y);
-        bounds.width = right - bounds.x;
-        bounds.height = bottom - bounds.y;
-    }
-    slide->bounds = bounds;
-    slide->phase = REACH_WORKSPACE_SLIDE_COVERING;
+    slide->bounds = reach_display_environment_union_bounds(&slide->display);
+    slide->phase = REACH_WORKSPACE_SLIDE_PRE_COVER;
     slide->pending_impulse = 0.0f;
+    slide->edge_bouncing = 0;
     reach_motion_set(&slide->track, 0.0f);
     reach_workspace_slide_collect_presented(slide);
 }
@@ -230,6 +225,10 @@ reach_workspace_slide_cover reach_workspace_slide_cover_switch(reach_workspace_s
     {
         return REACH_WORKSPACE_SLIDE_DECLINED;
     }
+    if (slide->phase == REACH_WORKSPACE_SLIDE_LOWERED)
+    {
+        reach_workspace_slide_force_close(slide);
+    }
     if (slide->phase == REACH_WORKSPACE_SLIDE_CLOSED)
     {
         reach_workspace_slide_open(slide);
@@ -244,11 +243,14 @@ reach_workspace_slide_cover reach_workspace_slide_cover_switch(reach_workspace_s
     }
     reach_workspace_slide_collect_restorable(slide, target);
     reach_workspace_slide_finish_set(slide);
-    if (slide->phase == REACH_WORKSPACE_SLIDE_COVERING)
+    slide->pending_impulse = 0.0f;
+    slide->edge_bouncing = 0;
+    if (reach_workspace_slide_is_covering(slide))
     {
         reach_motion_set(&slide->track, reach_motion_value(&slide->track) + distance);
         return REACH_WORKSPACE_SLIDE_PENDING;
     }
+    slide->phase = REACH_WORKSPACE_SLIDE_SLIDING;
     reach_page_track_turn(&slide->track, distance, reach_workspace_slide_spec(slide),
                           reach_motion_now_seconds());
     return REACH_WORKSPACE_SLIDE_READY;
@@ -262,6 +264,10 @@ reach_workspace_slide_cover reach_workspace_slide_cover_edge(reach_workspace_sli
     {
         return REACH_WORKSPACE_SLIDE_DECLINED;
     }
+    if (slide->phase == REACH_WORKSPACE_SLIDE_LOWERED)
+    {
+        reach_workspace_slide_force_close(slide);
+    }
     const float impulse = REACH_PAGE_TRACK_BOUNCE_DISTANCE * slide->display.dpi_scale *
                           (direction > 0 ? -1.0f : 1.0f);
     if (slide->phase == REACH_WORKSPACE_SLIDE_CLOSED)
@@ -269,14 +275,19 @@ reach_workspace_slide_cover reach_workspace_slide_cover_edge(reach_workspace_sli
         reach_workspace_slide_open(slide);
         reach_workspace_slide_finish_set(slide);
     }
-    if (slide->phase == REACH_WORKSPACE_SLIDE_COVERING)
+    if (reach_workspace_slide_is_covering(slide))
     {
-        slide->pending_impulse += impulse;
+        slide->pending_impulse = impulse;
     }
     else
     {
-        reach_page_track_bounce(&slide->track, impulse, reach_workspace_slide_spec(slide),
-                                reach_motion_now_seconds());
+        slide->phase = REACH_WORKSPACE_SLIDE_SLIDING;
+        const double now = reach_motion_now_seconds();
+        if (!slide->edge_bouncing || !reach_motion_active_at(&slide->track, now))
+        {
+            reach_page_track_bounce(&slide->track, impulse, reach_workspace_slide_spec(slide), now);
+            slide->edge_bouncing = 1;
+        }
     }
     return REACH_WORKSPACE_SLIDE_READY;
 }
@@ -291,6 +302,7 @@ void reach_workspace_slide_force_close(reach_workspace_slide *slide)
     slide->handoff_pending = 0;
     slide->tile_count = 0;
     slide->pending_impulse = 0.0f;
+    slide->edge_bouncing = 0;
     reach_motion_set(&slide->track, 0.0f);
 }
 
@@ -300,7 +312,7 @@ int32_t reach_workspace_slide_surface_hidden(reach_workspace_slide *slide)
     {
         return 0;
     }
-    const int32_t covering = slide->phase == REACH_WORKSPACE_SLIDE_COVERING;
+    const int32_t covering = reach_workspace_slide_is_covering(slide);
     reach_workspace_slide_force_close(slide);
     return covering;
 }
@@ -348,21 +360,6 @@ void reach_workspace_slide_set_display(reach_workspace_slide *slide,
     }
 }
 
-void reach_workspace_slide_set_desktop_layers(reach_workspace_slide *slide,
-                                              const reach_desktop_layer *layers, size_t count)
-{
-    if (slide == nullptr || slide->phase != REACH_WORKSPACE_SLIDE_CLOSED)
-    {
-        return;
-    }
-    slide->desktop_layer_count = 0;
-    for (size_t index = 0; layers != nullptr && index < count && index < REACH_DESKTOP_LAYER_MAX;
-         ++index)
-    {
-        slide->desktop_layers[slide->desktop_layer_count++] = layers[index];
-    }
-}
-
 void reach_workspace_slide_set_animation_seconds(reach_workspace_slide *slide, float seconds)
 {
     if (slide != nullptr && seconds > 0.0f)
@@ -371,8 +368,7 @@ void reach_workspace_slide_set_animation_seconds(reach_workspace_slide *slide, f
     }
 }
 
-static reach_result reach_workspace_slide_begin_monitor(const reach_workspace_slide *slide,
-                                                        size_t index, reach_rect_f32 local,
+static reach_result reach_workspace_slide_begin_monitor(size_t index, reach_rect_f32 local,
                                                         reach_render_command_buffer *out)
 {
     reach_render_group clip = {};
@@ -384,47 +380,6 @@ static reach_result reach_workspace_slide_begin_monitor(const reach_workspace_sl
     reach_motion_set(&clip.opacity, 1.0f);
     reach_result result = reach_render_command_buffer_begin_group(out, &clip);
     reach_render_command_buffer_end_group(out);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
-    reach_render_group desktop = {};
-    desktop.id = reach_workspace_slide_group_id(REACH_WORKSPACE_SLIDE_GROUP_DESKTOP, index);
-    desktop.parent_id = clip.id;
-    desktop.bounds = {0.0f, 0.0f, ceilf(local.width), ceilf(local.height)};
-    reach_motion_set(&desktop.x, local.x);
-    reach_motion_set(&desktop.y, local.y);
-    reach_motion_set(&desktop.scale, 1.0f);
-    reach_motion_set(&desktop.opacity, 1.0f);
-    reach_window_thumbnail thumbnail = {};
-    thumbnail.window = slide->display.desktop_window;
-    thumbnail.content = {0.0f, 0.0f, local.width, local.height};
-    thumbnail.source_screen = reach_workspace_slide_monitor(slide, index);
-    result = reach_window_thumbnail_push(out, &desktop, &thumbnail);
-    const reach_rect_f32 monitor = reach_workspace_slide_monitor(slide, index);
-    for (size_t layer = 0; layer < slide->desktop_layer_count && result == REACH_OK; ++layer)
-    {
-        const reach_rect_f32 bounds = slide->desktop_layers[layer].bounds;
-        const float left = fmaxf(bounds.x, monitor.x);
-        const float top = fmaxf(bounds.y, monitor.y);
-        const float right = fminf(bounds.x + bounds.width, monitor.x + monitor.width);
-        const float bottom = fminf(bounds.y + bounds.height, monitor.y + monitor.height);
-        if (right <= left || bottom <= top)
-        {
-            continue;
-        }
-        reach_render_group group = desktop;
-        group.id = reach_workspace_slide_group_id(REACH_WORKSPACE_SLIDE_GROUP_DESKTOP_LAYER,
-                                                  index * REACH_DESKTOP_LAYER_MAX + layer);
-        group.bounds = {0.0f, 0.0f, ceilf(right - left), ceilf(bottom - top)};
-        reach_motion_set(&group.x, local.x + left - monitor.x);
-        reach_motion_set(&group.y, local.y + top - monitor.y);
-        reach_window_thumbnail image = {};
-        image.window = slide->desktop_layers[layer].window;
-        image.content = {0.0f, 0.0f, right - left, bottom - top};
-        image.source_screen = {left, top, right - left, bottom - top};
-        result = reach_window_thumbnail_push(out, &group, &image);
-    }
     return result;
 }
 
@@ -449,7 +404,7 @@ reach_result reach_workspace_slide_append_render_commands(reach_workspace_slide 
         reach_rect_f32 local = reach_workspace_slide_monitor(slide, monitor);
         local.x -= bounds.x;
         local.y -= bounds.y;
-        result = reach_workspace_slide_begin_monitor(slide, monitor, local, out);
+        result = reach_workspace_slide_begin_monitor(monitor, local, out);
         const float ratio = local.width / page_width;
         for (int32_t fixed = 0; fixed < 2 && result == REACH_OK; ++fixed)
         {
@@ -505,7 +460,12 @@ static void reach_workspace_slide_capsule_tick(void *capsule, double delta_secon
     {
         return;
     }
-    reach_workspace_slide_force_close(slide);
+    slide->tile_count = 0;
+    reach_workspace_slide_collect_presented(slide);
+    reach_workspace_slide_finish_set(slide);
+    reach_motion_set(&slide->track, 0.0f);
+    slide->phase = REACH_WORKSPACE_SLIDE_EXIT_SYNC;
+    slide->edge_bouncing = 0;
     out->redraw = 1;
     out->request_update = 1;
 }
@@ -533,7 +493,7 @@ static void reach_workspace_slide_capsule_on_game_mode(void *capsule, int32_t en
 static int32_t reach_workspace_slide_capsule_needs_frame(const void *capsule)
 {
     const reach_workspace_slide *slide = static_cast<const reach_workspace_slide *>(capsule);
-    return slide != nullptr && slide->phase == REACH_WORKSPACE_SLIDE_COVERING;
+    return slide != nullptr && reach_workspace_slide_is_covering(slide);
 }
 
 static void reach_workspace_slide_capsule_surface_geometry(const void *capsule,
@@ -550,8 +510,12 @@ static void reach_workspace_slide_capsule_surface_geometry(const void *capsule,
         return;
     }
     out->visible_bounds = slide->bounds;
-    out->synchronize_presentation = slide->phase == REACH_WORKSPACE_SLIDE_COVERING;
-    if (slide->phase == REACH_WORKSPACE_SLIDE_SLIDING)
+    out->synchronize_presentation = reach_workspace_slide_is_covering(slide) ||
+                                    slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC ||
+                                    slide->phase == REACH_WORKSPACE_SLIDE_LOWERED;
+    out->raise_desktop = slide->phase != REACH_WORKSPACE_SLIDE_PRE_COVER &&
+                         slide->phase != REACH_WORKSPACE_SLIDE_LOWERED;
+    if (slide->phase == REACH_WORKSPACE_SLIDE_SLIDING && !slide->handoff_pending)
     {
         out->deadline_seconds = reach_motion_deadline(&slide->track);
     }
@@ -566,7 +530,49 @@ static void reach_workspace_slide_capsule_presentation_committed(void *capsule, 
                                                                  reach_feature_tick_result *out)
 {
     reach_workspace_slide *slide = static_cast<reach_workspace_slide *>(capsule);
-    if (slide == nullptr || slide->phase != REACH_WORKSPACE_SLIDE_COVERING)
+    if (slide == nullptr)
+    {
+        return;
+    }
+    if (slide->phase == REACH_WORKSPACE_SLIDE_PRE_COVER)
+    {
+        if (result == REACH_OK)
+        {
+            slide->phase = REACH_WORKSPACE_SLIDE_COVERING;
+        }
+        else
+        {
+            out->workspace_change_ready = 1;
+            reach_workspace_slide_force_close(slide);
+        }
+        out->redraw = 1;
+        out->request_update = 1;
+        return;
+    }
+    if (slide->phase == REACH_WORKSPACE_SLIDE_LOWERED)
+    {
+        reach_workspace_slide_force_close(slide);
+        out->redraw = 1;
+        out->request_update = 1;
+        return;
+    }
+    if (slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC)
+    {
+        if (result == REACH_OK)
+        {
+            slide->phase = REACH_WORKSPACE_SLIDE_LOWERED;
+            out->redraw = 1;
+            out->request_update = 1;
+        }
+        else
+        {
+            slide->phase = REACH_WORKSPACE_SLIDE_SLIDING;
+            slide->handoff_pending = 0;
+            out->request_update = 1;
+        }
+        return;
+    }
+    if (slide->phase != REACH_WORKSPACE_SLIDE_COVERING)
     {
         return;
     }
@@ -586,6 +592,7 @@ static void reach_workspace_slide_capsule_presentation_committed(void *capsule, 
         reach_page_track_bounce(&slide->track, slide->pending_impulse,
                                 reach_workspace_slide_spec(slide), now);
         slide->pending_impulse = 0.0f;
+        slide->edge_bouncing = 1;
     }
 }
 

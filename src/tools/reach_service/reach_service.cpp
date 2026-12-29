@@ -710,7 +710,7 @@ static int32_t reach_helper_window_is_desktop(HWND hwnd, HWND shell_window, DWOR
     wchar_t class_name[64] = {};
     return process_id == shell_pid && GetClassNameW(hwnd, class_name, 64) > 0 &&
            lstrcmpiW(class_name, L"WorkerW") == 0 &&
-           FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) == nullptr;
+           FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) != nullptr;
 }
 
 static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot *windows,

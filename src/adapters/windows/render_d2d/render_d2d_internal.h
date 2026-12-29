@@ -31,8 +31,88 @@
 #include <vector>
 #include <atomic>
 #include <memory>
+#include <cmath>
 
 using Microsoft::WRL::ComPtr;
+
+inline HRESULT reach_dcomp_create_motion(IDCompositionDesktopDevice *device,
+                                         const reach_motion &motion, double now,
+                                         ComPtr<IDCompositionAnimation> *animation)
+{
+    reach_motion_segment segments[REACH_MOTION_MAX_REPEAT_SEGMENTS] = {};
+    size_t count = motion.repeating ? reach_motion_compile_repeat_at(&motion, now, segments)
+                                    : reach_motion_compile_at(&motion, now, segments);
+    if (count == 0)
+        return S_FALSE;
+    HRESULT hr = device->CreateAnimation(animation->ReleaseAndGetAddressOf());
+    double delay = motion.repeating ? std::fmax(0.0, motion.started_seconds - now) : 0;
+    if (SUCCEEDED(hr) && delay > 0)
+        hr = (*animation)->AddCubic(0, reach_motion_value_at(&motion, now), 0, 0, 0);
+    for (size_t index = 0; index < count && SUCCEEDED(hr); ++index)
+    {
+        const reach_motion_segment &segment = segments[index];
+        hr = (*animation)
+                 ->AddCubic(delay + segment.start, segment.value, segment.linear, segment.quadratic,
+                            segment.cubic);
+    }
+    if (SUCCEEDED(hr))
+        hr = motion.repeating
+                 ? (*animation)->AddRepeat(delay + segments[count - 1].end, segments[count - 1].end)
+                 : (*animation)->End(segments[count - 1].end, segments[count - 1].end_value);
+    return hr;
+}
+
+inline HRESULT reach_dcomp_sync_blur(IDCompositionDesktopDevice *device,
+                                     IDCompositionVisual *visual,
+                                     ComPtr<IDCompositionGaussianBlurEffect> &effect,
+                                     reach_motion &previous, const reach_motion &motion,
+                                     float value, double now)
+{
+    bool blurring = motion.generation != 0;
+    if (visual == nullptr || (!blurring && effect == nullptr) ||
+        (blurring && effect != nullptr && reach_motion_equal(&motion, &previous)))
+        return S_OK;
+    if (!blurring)
+    {
+        HRESULT hr = visual->SetEffect(nullptr);
+        if (SUCCEEDED(hr))
+        {
+            effect.Reset();
+            previous = {};
+        }
+        return hr;
+    }
+    HRESULT hr = S_OK;
+    if (effect == nullptr)
+    {
+        ComPtr<IDCompositionDevice3> blur_device;
+        hr = device->QueryInterface(IID_PPV_ARGS(&blur_device));
+        if (SUCCEEDED(hr))
+            hr = blur_device->CreateGaussianBlurEffect(&effect);
+        if (SUCCEEDED(hr))
+            hr = effect->SetBorderMode(D2D1_BORDER_MODE_SOFT);
+    }
+    if (SUCCEEDED(hr))
+        hr = effect->SetStandardDeviation(value);
+    ComPtr<IDCompositionAnimation> animation;
+    HRESULT motion_hr =
+        SUCCEEDED(hr) ? reach_dcomp_create_motion(device, motion, now, &animation) : hr;
+    if (FAILED(motion_hr))
+        hr = motion_hr;
+    else if (motion_hr == S_OK)
+        hr = effect->SetStandardDeviation(animation.Get());
+    if (SUCCEEDED(hr))
+        hr = visual->SetEffect(effect.Get());
+    if (SUCCEEDED(hr))
+        previous = motion;
+    else
+    {
+        (void)visual->SetEffect(nullptr);
+        effect.Reset();
+        previous = {};
+    }
+    return hr;
+}
 
 constexpr uint64_t REACH_D2D_MAX_SURFACE_BYTES = UINT64_C(128) * 1024 * 1024;
 constexpr float REACH_D2D_MAX_SURFACE_DIMENSION = 16384.0f;

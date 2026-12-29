@@ -139,10 +139,13 @@ static void reach_host_tick_features(reach_host *host, double delta_seconds)
     reach_host_finish_surface_presentations(host);
 }
 
+static int32_t reach_host_recover_failed_frame(reach_host *host, reach_feature_runtime *runtime,
+                                               reach_result result);
+
 static reach_result reach_host_finish_update(reach_host *host)
 {
     const int32_t restack = host->dirty.z_order;
-    reach_host_apply_layout(host);
+    reach_host_apply_layout(host, !reach_host_game_mode_enabled(host));
     reach_host_sync_input_areas(host);
     reach_host_stack_surfaces_among_apps(host, restack);
     reach_host_show_input_areas(host);
@@ -153,10 +156,22 @@ static reach_result reach_host_finish_update(reach_host *host)
     host->dirty.bar_visibility = 0;
     for (size_t index = 0; index < host->surface_count; ++index)
     {
-        reach_surface_runtime *surface = host->feature_runtimes[index].surface;
+        reach_feature_runtime *runtime = &host->feature_runtimes[index];
+        reach_surface_runtime *surface = runtime->surface;
         if (surface != nullptr)
         {
             surface->dirty_flags = 0;
+        }
+        if (runtime->pending_layout_sync)
+        {
+            runtime->pending_layout_sync = 0;
+            const int32_t ready =
+                runtime->frame_geometry.raise_desktop == host->desktop_stack_raised;
+            const reach_result result = reach_host_sync_surface_presentation(
+                host, runtime, ready ? REACH_OK : REACH_ERROR, 1);
+            if (result != REACH_OK && (result == REACH_DEVICE_LOST ||
+                                       !reach_host_recover_failed_frame(host, runtime, result)))
+                return result;
         }
     }
 
@@ -233,6 +248,9 @@ static reach_result reach_host_frame_surfaces(reach_host *host, const reach_moni
 static reach_result reach_host_update_game_mode_surfaces(reach_host *host, double delta_seconds)
 {
     reach_host_flush_pending_clip_shrinks(host);
+    const reach_result blur_result = reach_host_clear_desktop_blur(host);
+    if (blur_result != REACH_OK)
+        return blur_result;
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_feature_runtime *desc = &host->feature_runtimes[index];
@@ -249,11 +267,14 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
         reach_host_apply_feature_tick_result(host, desc, &tick);
     }
 
+    reach_host_apply_layout(host, 0);
+
     if (REACH_PORT_PRESENT(host->monitors))
     {
         reach_monitor_info monitor = {};
         if (host->monitors.ops.primary(host->monitors.list, &monitor))
         {
+            reach_host_sync_desktop_stack_before_frame(host);
             const reach_result result = reach_host_frame_surfaces(host, &monitor, 1);
             if (result != REACH_OK)
             {
@@ -350,6 +371,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     if (host->monitors.list != nullptr && REACH_PORT_PRESENT(host->monitors) &&
         host->monitors.ops.count(host->monitors.list) > 0)
     {
+        reach_host_sync_desktop_stack_before_frame(host);
         reach_monitor_info monitor = {};
         if (!host->monitors.ops.primary(host->monitors.list, &monitor))
         {

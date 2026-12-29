@@ -326,7 +326,8 @@ static size_t committed_stack_count;
 
 static reach_result fake_commit_surface_stack(reach_surface_stack *stack,
                                               const reach_surface_stack_entry *entries,
-                                              size_t count)
+                                              size_t count, reach_window_id, reach_window_id,
+                                              reach_window_id, int32_t)
 {
     (void)stack;
     committed_stack_count = count < 32 ? count : 32;
@@ -434,8 +435,9 @@ static void initialize_host(reach_host *host)
     attach_window(host, reach_host_find_surface<reach_dock>(host), REACH_WINDOW_COMPOSITION_BACKED,
                   102, REACH_SURFACE_PLANE_SHELL, 110);
     attach_window(host, reach_host_find_surface<reach_stage>(host),
-                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS, 103,
-                  REACH_SURFACE_PLANE_SHELL, 50);
+                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
+                      REACH_WINDOW_SHAPED_BY_INPUT,
+                  103, REACH_SURFACE_PLANE_SHELL, 50);
 }
 
 static void test_order_invalidation_rechains_without_replaying_visibility(void)
@@ -445,7 +447,7 @@ static void test_order_invalidation_rechains_without_replaying_visibility(void)
 
     call_count = 0;
     committed_stack_count = 0;
-    reach_host_apply_layout(host);
+    reach_host_apply_layout(host, 1);
     expect_true(count_calls(FAKE_WINDOW_CALL_SHOW) == 3,
                 "the first apply shows every visible surface");
     expect_true(count_calls(FAKE_WINDOW_CALL_STACK_COMMIT) == 1,
@@ -455,7 +457,7 @@ static void test_order_invalidation_rechains_without_replaying_visibility(void)
                 "the committed shell stack matches descending layer order");
 
     call_count = 0;
-    reach_host_apply_layout(host);
+    reach_host_apply_layout(host, 1);
     expect_true(call_count == 0, "an unchanged truthful plan emits no operations");
 
     reach_host_invalidate_surface_z_order(host, reach_host_find_surface<reach_stage>(host));
@@ -464,7 +466,7 @@ static void test_order_invalidation_rechains_without_replaying_visibility(void)
 
     call_count = 0;
     committed_stack_count = 0;
-    reach_host_apply_layout(host);
+    reach_host_apply_layout(host, 1);
     expect_true(count_calls(FAKE_WINDOW_CALL_SHOW) == 0, "order repair does not replay visibility");
     expect_true(count_calls(FAKE_WINDOW_CALL_HIDE) == 0, "order repair does not hide surfaces");
     expect_true(count_calls(FAKE_WINDOW_CALL_STACK_COMMIT) == 1,
@@ -482,7 +484,7 @@ static void test_app_band_surface_does_not_invalidate_topmost_order(void)
     const auto widgets_id = reach_host_find_surface<reach_widgets>(host);
     attach_window(host, widgets_id, REACH_WINDOW_COMPOSITION_BACKED, 104,
                   REACH_SURFACE_PLANE_DESKTOP, 10);
-    reach_host_apply_layout(host);
+    reach_host_apply_layout(host, 1);
 
     host->dirty.update_requested = 0;
     host->dirty.z_order = 0;

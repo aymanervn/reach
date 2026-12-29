@@ -176,7 +176,9 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
         reach_workspace_id target = static_cast<reach_workspace_id>(action->id);
         if (host->window_tracking == nullptr ||
             reach_window_tracking_workspace_index(host->window_tracking, target) == SIZE_MAX ||
-            reach_window_tracking_active_workspace(host->window_tracking) == target)
+            (reach_window_tracking_active_workspace(host->window_tracking) == target &&
+             (!host->pending_workspace_change.active ||
+              host->pending_workspace_change.target == target)))
         {
             return REACH_OK;
         }

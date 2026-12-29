@@ -119,7 +119,8 @@ const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void)
 reach_surface_traits reach_window_snap_backing_surface_traits(void)
 {
     reach_surface_traits traits = {};
-    traits.behavior_flags = REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH;
+    traits.behavior_flags =
+        REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH | REACH_SURFACE_BEHAVIOR_STAY_BELOW_RAISED_DESKTOP;
     traits.window_flags = REACH_WINDOW_CLICK_THROUGH;
     return traits;
 }

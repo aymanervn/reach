@@ -36,8 +36,6 @@ reach_workspace_slide_cover_workspace(void *capsule, const reach_feature_workspa
                                       reach_feature_tick_result *out)
 {
     reach_workspace_slide *slide = static_cast<reach_workspace_slide *>(capsule);
-    reach_workspace_slide_set_desktop_layers(slide, change->desktop_layers,
-                                             change->desktop_layer_count);
     reach_workspace_slide_cover cover =
         change->edge ? reach_workspace_slide_cover_edge(slide, change->direction)
                      : reach_workspace_slide_cover_switch(slide, change->target, change->direction);
@@ -47,6 +45,7 @@ reach_workspace_slide_cover_workspace(void *capsule, const reach_feature_workspa
     }
     out->redraw = 1;
     out->request_update = 1;
+    out->workspace_change_ready = !change->edge && cover == REACH_WORKSPACE_SLIDE_READY;
     return cover == REACH_WORKSPACE_SLIDE_PENDING ? REACH_FEATURE_WORKSPACE_COVER_PENDING
                                                   : REACH_FEATURE_WORKSPACE_COVERED;
 }

@@ -55,8 +55,6 @@ extern "C"
     reach_wallpaper_tone
     reach_wallpaper_tone_service_tone(const reach_wallpaper_tone_service *service,
                                       uint32_t target_id);
-    reach_wallpaper_tone
-    reach_wallpaper_tone_service_primary_tone(const reach_wallpaper_tone_service *service);
 
 #ifdef __cplusplus
 }

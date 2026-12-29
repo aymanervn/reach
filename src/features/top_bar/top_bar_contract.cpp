@@ -33,8 +33,8 @@ static void reach_top_bar_notify(void *capsule, const reach_feature_notification
     if (notification->kind == REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED)
     {
         int32_t relayout = 0;
-        int32_t synced =
-            reach_top_bar_sync_windows(static_cast<reach_top_bar *>(capsule), &relayout);
+        int32_t synced = reach_top_bar_sync_windows(
+            static_cast<reach_top_bar *>(capsule), notification->window_restack_pending, &relayout);
         if (synced || notification->windows.icon_identity_changed)
         {
             out->redraw = 1;

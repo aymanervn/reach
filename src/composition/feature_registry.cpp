@@ -84,8 +84,6 @@ static reach_result reach_feature_attach_stage(void *capsule,
     reach_stage_attach_services(stage, dependencies != nullptr ? dependencies->windows : nullptr,
                                 dependencies != nullptr ? dependencies->icons : nullptr,
                                 dependencies != nullptr ? dependencies->app_control : nullptr);
-    reach_stage_attach_wallpaper_tone(stage, dependencies != nullptr ? dependencies->wallpaper_tone
-                                                                     : nullptr);
     return REACH_OK;
 }
 

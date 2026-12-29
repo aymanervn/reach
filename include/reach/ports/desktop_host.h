@@ -23,7 +23,9 @@ extern "C"
     {
         reach_window_id (*shell_window)(const reach_desktop_host *host);
         reach_window_id (*wallpaper_window)(const reach_desktop_host *host);
+        reach_window_id (*parking_reference)(const reach_desktop_host *host);
         reach_window_id (*primary_surface)(const reach_desktop_host *host);
+        reach_result (*set_raised)(reach_desktop_host *host, int32_t raised);
         reach_result (*sync_monitors)(reach_desktop_host *host, const reach_rect_i32 *monitors,
                                       size_t count, size_t primary_index);
         void (*request_sync)(reach_desktop_host *host);

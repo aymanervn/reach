@@ -221,6 +221,7 @@ void reach_host_notify_windows_changed(reach_host *host)
     reach_feature_notification notification = {};
     notification.kind = REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED;
     notification.windows.changed = 1;
+    notification.window_restack_pending = reach_window_parking_pending(host->window_parking);
     reach_host_notify_registered_features(host, &notification);
 }
 
@@ -235,6 +236,7 @@ void reach_host_notify_windows_refreshed(reach_host *host,
     notification.kind = REACH_FEATURE_NOTIFICATION_WINDOWS_CHANGED;
     notification.windows = *report;
     notification.windows.changed = 0;
+    notification.window_restack_pending = reach_window_parking_pending(host->window_parking);
     reach_host_notify_registered_features(host, &notification);
 }
 

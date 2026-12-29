@@ -16,8 +16,7 @@
 
 #define REACH_STAGE_PRESENCE_MIN_SCALE 0.88f
 #define REACH_STAGE_TILE_MARGIN 4.0f
-#define REACH_STAGE_WALLPAPER_MAX_HEIGHT 1080.0f
-#define REACH_STAGE_WALLPAPER_BLUR 24.0f
+#define REACH_STAGE_DESKTOP_BLUR_DP 24.0f
 #define REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT 36.0f
 #define REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT 112.0f
 #define REACH_STAGE_WORKSPACE_BAR_PADDING 12.0f
@@ -114,8 +113,6 @@ struct reach_stage
     reach_window_tracking *windows;
     reach_icon_service *icons;
     reach_app_control *apps;
-    reach_wallpaper_tone_service *wallpaper_tone;
-    reach_config_top_bar_style top_bar_style;
     reach_display_environment display;
     reach_stage_routes routes;
     int32_t desktop_hidden;

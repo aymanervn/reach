@@ -7,6 +7,7 @@
 #include "reach/core/geometry.h"
 #include "reach/core/wallpaper_luminance.h"
 #include "reach/core/window_id.h"
+#include "reach/support/motion.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -23,6 +24,7 @@ extern "C"
         reach_result (*show)(reach_wallpaper_surface *surface);
         reach_result (*hide)(reach_wallpaper_surface *surface);
         reach_result (*set_bounds)(reach_wallpaper_surface *surface, reach_rect_f32 bounds);
+        reach_result (*set_blur)(reach_wallpaper_surface *surface, const reach_motion *blur);
         reach_result (*set_wallpaper)(reach_wallpaper_surface *surface, const uint16_t *path);
         reach_result (*set_monitor_wallpaper)(reach_wallpaper_surface *surface,
                                               size_t monitor_index, const uint16_t *path);

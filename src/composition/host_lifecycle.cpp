@@ -362,6 +362,7 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
     {
         (void)host->window_manager.ops.stop(host->window_manager.manager);
     }
+    (void)reach_host_clear_desktop_blur(host);
     reach_host_hide_all_surfaces(host);
     if (started.wallpaper && REACH_PORT_PRESENT(host->wallpaper_surface))
     {

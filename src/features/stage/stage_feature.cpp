@@ -6,6 +6,8 @@
 #include <new>
 #include "reach/core/motion_presets.h"
 
+static void reach_stage_set_desktop_hidden(reach_stage *stage, int32_t hidden);
+
 static void reach_stage_reset_workspace_bar(reach_stage *stage)
 {
     reach_motion_set(&stage->workspace_bar_expand, 0.0f);
@@ -169,8 +171,8 @@ reach_result reach_stage_open(reach_stage *stage, reach_rect_f32 monitor_bounds,
         return REACH_ERROR;
     }
 
+    reach_stage_set_desktop_hidden(stage, 1);
     state->open = 1;
-    state->backdrop_opacity = 1.0f;
     state->closing = 0;
     state->progress = 0.0f;
     state->reflow = 1.0f;
@@ -492,7 +494,7 @@ void reach_stage_begin_close(reach_stage *stage)
         return;
     }
 
-    reach_stage_set_desktop_hidden(stage, 1);
+    reach_stage_set_desktop_hidden(stage, 0);
     stage->state.closing = 1;
     stage->state.close_phase = REACH_STAGE_CLOSE_MOVING;
     stage->state.close_aligned_committed = 0;
@@ -540,6 +542,7 @@ static int32_t reach_stage_reopen(reach_stage *stage, const reach_stage_open_win
                                 windows, window_count) == REACH_OK;
     }
 
+    reach_stage_set_desktop_hidden(stage, 1);
     state->closing = 0;
     state->close_phase = REACH_STAGE_CLOSE_NONE;
     state->close_aligned_committed = 0;
@@ -818,7 +821,6 @@ static void reach_stage_capsule_reset(void *capsule)
 static void reach_stage_begin_reveal(reach_stage *stage)
 {
     stage->state.close_phase = REACH_STAGE_CLOSE_TRANSPARENT;
-    stage->state.backdrop_opacity = 0.0f;
 }
 
 static void reach_stage_capsule_presentation_committed(void *capsule, reach_result result,
@@ -1078,6 +1080,28 @@ static int32_t reach_stage_capsule_pointer_sequence_active(const void *capsule)
                                 reach_draggable_tracking(&stage->workspace_drag.gesture));
 }
 
+static reach_rect_f32 reach_stage_canvas(const reach_stage *stage)
+{
+    return stage->state.open && stage->display.monitor_count > 0
+               ? reach_display_environment_union_bounds(&stage->display)
+               : stage->state.bounds;
+}
+
+static size_t reach_stage_capsule_input_regions(const void *capsule, reach_rect_f32 *regions,
+                                                size_t capacity)
+{
+    const reach_stage *stage = static_cast<const reach_stage *>(capsule);
+    if (stage == nullptr || !stage->state.open || regions == nullptr || capacity == 0)
+        return 0;
+    const reach_rect_f32 canvas = reach_stage_canvas(stage);
+    const int32_t moving =
+        stage->state.closing || reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS);
+    regions[0] = moving ? canvas : stage->state.bounds;
+    regions[0].x -= canvas.x;
+    regions[0].y -= canvas.y;
+    return 1;
+}
+
 static void reach_stage_capsule_surface_geometry(const void *capsule,
                                                  reach_feature_surface_geometry *out)
 {
@@ -1089,7 +1113,9 @@ static void reach_stage_capsule_surface_geometry(const void *capsule,
     const reach_stage *stage = static_cast<const reach_stage *>(capsule);
     if (stage != nullptr)
     {
-        out->visible_bounds = stage->state.bounds;
+        out->visible_bounds = reach_stage_canvas(stage);
+        out->raise_desktop =
+            stage->state.open && stage->state.close_phase < REACH_STAGE_CLOSE_TRANSPARENT;
         out->synchronize_presentation = (stage->state.close_phase == REACH_STAGE_CLOSE_ALIGNED &&
                                          !stage->state.close_aligned_committed) ||
                                         stage->state.close_phase == REACH_STAGE_CLOSE_TRANSPARENT;
@@ -1113,23 +1139,6 @@ void reach_stage_attach_services(reach_stage *stage, reach_window_tracking *wind
         stage->windows = windows;
         stage->icons = icons;
         stage->apps = apps;
-    }
-}
-
-void reach_stage_attach_wallpaper_tone(reach_stage *stage,
-                                       reach_wallpaper_tone_service *wallpaper_tone)
-{
-    if (stage != nullptr)
-    {
-        stage->wallpaper_tone = wallpaper_tone;
-    }
-}
-
-void reach_stage_set_top_bar_style(reach_stage *stage, reach_config_top_bar_style style)
-{
-    if (stage != nullptr)
-    {
-        stage->top_bar_style = style;
     }
 }
 
@@ -1448,6 +1457,7 @@ const reach_feature_capsule_ops *reach_stage_capsule_ops(void)
         value.wants_pointer_move = reach_stage_capsule_wants_pointer_move;
         value.handle_pointer = reach_stage_handle_pointer;
         value.pointer_sequence_active = reach_stage_capsule_pointer_sequence_active;
+        value.input_regions = reach_stage_capsule_input_regions;
         value.surface_geometry = reach_stage_capsule_surface_geometry;
         value.presentation_visible = reach_stage_capsule_presentation_visible;
         value.presentation_committed = reach_stage_capsule_presentation_committed;

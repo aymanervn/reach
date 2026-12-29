@@ -450,6 +450,8 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            reach_motion_equal(&a->input_bounds.width, &b->input_bounds.width) &&
            reach_motion_equal(&a->input_bounds.height, &b->input_bounds.height) &&
            a->synchronize_presentation == b->synchronize_presentation &&
+           a->raise_desktop == b->raise_desktop &&
+           reach_motion_equal(&a->desktop_blur, &b->desktop_blur) &&
            a->manage_monitor_work_area == b->manage_monitor_work_area &&
            a->reserve_monitor_work_area == b->reserve_monitor_work_area &&
            a->work_area_clearance == b->work_area_clearance &&
@@ -468,6 +470,56 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            a->cursor_kind == b->cursor_kind &&
            reach_rect_equal(a->cursor_region, b->cursor_region) &&
            a->stack_window == b->stack_window && a->stack_in_front == b->stack_in_front;
+}
+
+static reach_result reach_host_sync_desktop_blur(reach_host *host, reach_feature_runtime *desc,
+                                                 const reach_motion *blur)
+{
+    const int32_t active = blur != nullptr && blur->generation != 0;
+    if (!REACH_PORT_PRESENT(host->wallpaper_surface) ||
+        (active && desc->desktop_blur_active && desc->frame_context_valid &&
+         reach_motion_equal(blur, &desc->frame_geometry.desktop_blur)) ||
+        (!active && !desc->desktop_blur_active))
+    {
+        return REACH_OK;
+    }
+    const reach_result result = host->wallpaper_surface.ops.set_blur(
+        host->wallpaper_surface.surface, active ? blur : nullptr);
+    if (result == REACH_OK)
+        desc->desktop_blur_active = active;
+    return result;
+}
+
+reach_result reach_host_clear_desktop_blur(reach_host *host)
+{
+    if (host == nullptr || !REACH_PORT_PRESENT(host->wallpaper_surface))
+        return REACH_OK;
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        reach_feature_runtime *desc = &host->feature_runtimes[index];
+        const reach_result result = reach_host_sync_desktop_blur(host, desc, nullptr);
+        if (result != REACH_OK)
+            return result;
+    }
+    return REACH_OK;
+}
+
+reach_result reach_host_sync_surface_presentation(reach_host *host, reach_feature_runtime *desc,
+                                                  reach_result result, int32_t notify)
+{
+    if (result == REACH_OK)
+    {
+        result = REACH_PORT_PRESENT(desc->surface->renderer)
+                     ? desc->surface->renderer.ops.synchronize(desc->surface->renderer.backend)
+                     : REACH_ERROR;
+    }
+    if (notify && desc->definition->capsule_ops->presentation_committed != nullptr)
+    {
+        reach_feature_tick_result tick = {};
+        desc->definition->capsule_ops->presentation_committed(desc->capsule, result, &tick);
+        reach_host_apply_feature_tick_result(host, desc, &tick);
+    }
+    return result;
 }
 
 static void reach_host_cache_surface_frame(reach_feature_runtime *desc,
@@ -619,6 +671,9 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     int32_t frame_active = active;
     if (!visible)
     {
+        const reach_result blur_result = reach_host_sync_desktop_blur(host, desc, nullptr);
+        if (blur_result != REACH_OK)
+            return blur_result;
         desc->surface->fallback_animation_active = 0;
         desc->surface->commands_require_content_sampling = 0;
         desc->surface->clip_bounds_valid = 0;
@@ -698,6 +753,10 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
 
     reach_feature_surface_geometry current_geometry = {};
     desc->definition->capsule_ops->surface_geometry(desc->capsule, &current_geometry);
+    const reach_result blur_result =
+        reach_host_sync_desktop_blur(host, desc, &current_geometry.desktop_blur);
+    if (blur_result != REACH_OK)
+        return blur_result;
     int32_t retained_supported =
         REACH_PORT_PRESENT(desc->surface->renderer) &&
         desc->surface->renderer.ops.retained_supported(desc->surface->renderer.backend);
@@ -734,6 +793,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         return sampling_result;
     }
     reach_feature_surface_context layout_context = surface_ctx;
+    const bool first_frame = !desc->frame_context_valid;
     desc->frame_context_valid = 0;
     reach_workload_add(REACH_WORKLOAD_LAYOUTS, 1);
     int32_t layout_changed = desc->definition->surface_ops->arrange(desc->capsule, &surface_ctx);
@@ -1006,20 +1066,19 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     {
         reach_host_apply_or_fence_clip_shrink(desc->surface, window_clip, 1);
     }
-    if (geometry.synchronize_presentation)
+    const int32_t initial_raise_sync = geometry.raise_desktop && !host->desktop_stack_raised;
+    const reach_feature_control_ops *control = desc->definition->control_ops;
+    const bool initial_show_sync = first_frame && !geometry.raise_desktop && control != nullptr &&
+                                   control->cover_workspace_change != nullptr;
+    if (result == REACH_OK && geometry.synchronize_presentation &&
+        (initial_raise_sync || initial_show_sync))
     {
-        if (result == REACH_OK)
-        {
-            result = REACH_PORT_PRESENT(desc->surface->renderer)
-                         ? desc->surface->renderer.ops.synchronize(desc->surface->renderer.backend)
-                         : REACH_ERROR;
-        }
-        if (desc->definition->capsule_ops->presentation_committed != nullptr)
-        {
-            reach_feature_tick_result tick = {};
-            desc->definition->capsule_ops->presentation_committed(desc->capsule, result, &tick);
-            reach_host_apply_feature_tick_result(host, desc, &tick);
-        }
+        desc->pending_layout_sync = 1;
+    }
+    else if (geometry.synchronize_presentation || initial_raise_sync)
+    {
+        result = reach_host_sync_surface_presentation(host, desc, result,
+                                                      geometry.synchronize_presentation);
     }
     if (result == REACH_OK)
         reach_host_cache_surface_frame(desc, &layout_context, &geometry);

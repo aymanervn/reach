@@ -268,7 +268,6 @@ extern "C"
         int32_t selection_end;
         uint16_t placeholder[128];
         uint64_t window_id;
-        reach_rect_f32 source_screen;
         int32_t source_whole;
         int32_t source_frozen;
     } reach_render_command;

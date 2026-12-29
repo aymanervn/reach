@@ -674,8 +674,7 @@ void reach_top_bar_pointer_up(reach_top_bar *top_bar, int32_t local_x, int32_t l
         return;
     case REACH_TOP_BAR_POINTER_REGION_WORKSPACE:
         if (state->layout.workspace_slot_count >= 2 &&
-            state->layout.active_workspace_slot < state->layout.workspace_slot_count &&
-            detail != state->layout.workspace_ids[state->layout.active_workspace_slot])
+            state->layout.active_workspace_slot < state->layout.workspace_slot_count)
         {
             out->action.kind = REACH_FEATURE_ACTION_SWITCH_WORKSPACE;
             out->action.id = detail;

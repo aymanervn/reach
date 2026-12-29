@@ -32,7 +32,8 @@ static reach_result reach_window_parking_schedule(reach_window_parking *service,
     if (lower != nullptr && lower->count > 0)
     {
         request.lower_reference =
-            service->has_desktop ? service->desktop.ops.wallpaper_window(service->desktop.host) : 0;
+            service->has_desktop ? service->desktop.ops.parking_reference(service->desktop.host)
+                                 : 0;
         if (request.lower_reference == 0)
         {
             return REACH_ERROR;

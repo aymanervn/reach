@@ -35,6 +35,7 @@ typedef struct reach_top_bar_render_input
     const uint16_t *date_text;
     float dpi_scale;
     uint64_t current_app_icon_id;
+    int32_t current_app_icon_pending;
     const reach_top_bar_tray_item *tray_items;
     size_t tray_item_count;
     int32_t tray_overflow;
@@ -430,6 +431,13 @@ static void reach_top_bar_push_workspace(const reach_top_bar_render_input *input
             icon.icon_id = input->current_app_icon_id;
             icon.color.a = 1.0f;
             reach_render_command_buffer_push(commands, &icon);
+        }
+        else if (input->current_app_icon_pending)
+        {
+            const reach_rect_f32 dot =
+                reach_top_bar_center_square(local, metrics.workspace_dot_size * input->dpi_scale);
+            reach_top_bar_push_rect(commands, dot, reach_top_bar_workspace_inactive_color(input),
+                                    dot.height * 0.5f);
         }
         else
         {
@@ -934,6 +942,10 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
     {
         input.current_app_icon_id = reach_icon_service_lookup(
             reach_top_bar_icons(top_bar), state->current_app_icon_ref, ctx->icon_size_px);
+        input.current_app_icon_pending =
+            input.current_app_icon_id == 0 &&
+            !reach_icon_service_failed(reach_top_bar_icons(top_bar), state->current_app_icon_ref,
+                                       ctx->icon_size_px);
     }
     uint64_t now_playing_app_icon_id = 0;
     const uint16_t *media_icon_ref =

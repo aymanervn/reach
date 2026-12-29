@@ -124,6 +124,8 @@ extern "C"
         int32_t has_input_bounds;
         reach_rect_motion input_bounds;
         int32_t synchronize_presentation;
+        int32_t raise_desktop;
+        reach_motion desktop_blur;
         int32_t manage_monitor_work_area;
         int32_t reserve_monitor_work_area;
         float work_area_clearance;

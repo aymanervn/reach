@@ -50,7 +50,8 @@ typedef struct reach_stage_notice_layout
     reach_rect_f32 subtitle;
 } reach_stage_notice_layout;
 
-static reach_stage_notice_layout reach_stage_notice_layout_in(const reach_stage_render_context *ctx)
+static reach_stage_notice_layout reach_stage_notice_layout_in(const reach_stage_render_context *ctx,
+                                                              reach_rect_f32 bounds)
 {
     float width = ceilf(reach_stage_scaled(ctx, REACH_STAGE_NOTICE_WIDTH));
     float title = ceilf(reach_stage_scaled(ctx, REACH_STAGE_NOTICE_TITLE_HEIGHT));
@@ -58,8 +59,8 @@ static reach_stage_notice_layout reach_stage_notice_layout_in(const reach_stage_
     float gap = roundf(reach_stage_scaled(ctx, REACH_STAGE_NOTICE_GAP));
     float height = title + gap + subtitle;
     reach_stage_notice_layout layout = {};
-    layout.block = {roundf((ctx->bounds.width - width) * 0.5f),
-                    roundf((ctx->bounds.height - height) * 0.5f), width, height};
+    layout.block = {roundf((bounds.width - width) * 0.5f), roundf((bounds.height - height) * 0.5f),
+                    width, height};
     layout.title = {layout.block.x, layout.block.y, width, title};
     layout.subtitle = {layout.block.x, layout.block.y + title + gap, width, subtitle};
     return layout;
@@ -117,8 +118,7 @@ static float reach_stage_notice_rise_distance(const reach_stage *stage)
 
 enum
 {
-    REACH_STAGE_GROUP_BACKDROP = 1,
-    REACH_STAGE_GROUP_BACKGROUND,
+    REACH_STAGE_GROUP_BACKGROUND = 1,
     REACH_STAGE_GROUP_NAME_PILL,
     REACH_STAGE_GROUP_CLOSE_BACKING,
     REACH_STAGE_GROUP_CLOSE_GLYPH,
@@ -126,7 +126,6 @@ enum
     REACH_STAGE_GROUP_PLACEHOLDER_ICON,
     REACH_STAGE_GROUP_THUMBNAIL,
     REACH_STAGE_GROUP_HOVER_PILL,
-    REACH_STAGE_GROUP_TOP_SHADE,
     REACH_STAGE_GROUP_SCRIM,
     REACH_STAGE_GROUP_NOTICE,
     REACH_STAGE_GROUP_NOTICE_BODY,
@@ -407,7 +406,7 @@ reach_stage_push_compositor_chrome(const reach_stage *stage, const reach_stage_r
     reach_render_group background_group =
         reach_stage_scaled_group(reach_stage_group_id(REACH_STAGE_GROUP_BACKGROUND, tile->window),
                                  &rect, reach_stage_fill_base, &motion->alpha);
-    if (!tile->desktop && reach_stage_round_clip(&background_group, ctx) != REACH_OK)
+    if (reach_stage_round_clip(&background_group, ctx) != REACH_OK)
         return REACH_ERROR;
     reach_result result = reach_stage_push_grouped(commands, &background_group, &shape);
     if (result != REACH_OK)
@@ -427,29 +426,18 @@ static reach_result reach_stage_push_compositor_thumbnail(const reach_stage_rend
         tile->source_rect.height <= 0.0f)
         return REACH_OK;
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
-    float reduction = tile->desktop
-                          ? fminf(1.0f, REACH_STAGE_WALLPAPER_MAX_HEIGHT / tile->source_rect.height)
-                          : 1.0f;
-    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width * reduction),
-                           ceilf(tile->source_rect.height * reduction)};
+    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width),
+                           ceilf(tile->source_rect.height)};
     reach_motion opacity = reach_motion_clamp(&motion->presence, 0.0f, 1.0f);
     reach_render_group group = reach_stage_scaled_group(
         reach_stage_group_id(REACH_STAGE_GROUP_THUMBNAIL, tile->window), &rect, base, &opacity);
-    if (tile->desktop)
-    {
-        reach_motion shown = reach_motion_clamp(&motion->alpha, 0.0f, 1.0f);
-        group.blur = reach_motion_affine(
-            &shown, REACH_STAGE_WALLPAPER_BLUR * ctx->dpi_scale * reduction, 0.0f);
-    }
-    if (!tile->desktop && reach_stage_round_clip(&group, ctx) != REACH_OK)
+    if (reach_stage_round_clip(&group, ctx) != REACH_OK)
         return REACH_ERROR;
     reach_window_thumbnail thumbnail = {};
     thumbnail.window = tile->window;
     thumbnail.icon_id = tile->icon_id;
     thumbnail.placeholder = ctx->theme->surface.item;
     thumbnail.content = base;
-    if (tile->desktop)
-        thumbnail.source_screen = tile->source_rect;
     return reach_window_thumbnail_push(commands, &group, &thumbnail);
 }
 
@@ -479,8 +467,7 @@ void reach_stage_update_hover_pill(reach_stage *stage, double now)
     {
         float scale = reach_stage_dpi_scale(stage);
         float inset = (REACH_STAGE_TILE_MARGIN + REACH_SELECTION_PILL_INSET) * scale;
-        reach_rect_f32 target = {tile->target_rect.x - state->bounds.x - inset,
-                                 tile->target_rect.y - state->bounds.y - inset,
+        reach_rect_f32 target = {tile->target_rect.x - inset, tile->target_rect.y - inset,
                                  tile->target_rect.width + inset * 2.0f,
                                  tile->target_rect.height + inset * 2.0f};
         int32_t shown = stage->hover_pill_opacity.to > 0.0f ||
@@ -526,7 +513,8 @@ static reach_result reach_stage_push_compositor_hover_pill(const reach_stage *st
     pill.id = reach_stage_group_id(REACH_STAGE_GROUP_HOVER_PILL, 0);
     pill.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(width)), fmaxf(1.0f, ceilf(height))};
     pill.opacity = reach_motion_clamp(&stage->hover_pill_opacity, 0.0f, 1.0f);
-    return reach_render_push_rect_motion(commands, &pill, &stage->hover_pill.rect,
+    const reach_rect_motion local = reach_stage_local_rect(&stage->hover_pill.rect, ctx->bounds);
+    return reach_render_push_rect_motion(commands, &pill, &local,
                                          reach_stage_hover_pill_radius(stage, ctx),
                                          ctx->theme->accent.fill);
 }
@@ -1299,46 +1287,6 @@ static reach_motion reach_stage_progress_motion(const reach_stage *stage, double
     return reach_motion_clamp(&progress, 0.0f, 1.0f);
 }
 
-static reach_result reach_stage_push_top_bar_shade(const reach_stage *stage,
-                                                   const reach_stage_render_context *ctx,
-                                                   const reach_stage_tile_motion *desktop_motion,
-                                                   reach_render_command_buffer *commands)
-{
-    if (stage->top_bar_style != REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT)
-    {
-        return REACH_OK;
-    }
-    const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    const float shade_height = roundf(REACH_TOP_BAR_TRANSPARENT_SCRIM_HEIGHT * scale);
-    if (ctx->bounds.width <= 0.0f || shade_height <= 0.0f)
-    {
-        return REACH_OK;
-    }
-    const reach_theme *scrim_theme = ctx->theme;
-    const reach_wallpaper_tone tone =
-        stage->wallpaper_tone != nullptr
-            ? reach_wallpaper_tone_service_primary_tone(stage->wallpaper_tone)
-            : REACH_WALLPAPER_TONE_UNSET;
-    if (tone != REACH_WALLPAPER_TONE_UNSET)
-    {
-        reach_theme_mode tone_mode = tone == REACH_WALLPAPER_TONE_LIGHT_TEXT
-                                         ? REACH_THEME_MODE_DARK
-                                         : REACH_THEME_MODE_LIGHT;
-        scrim_theme = reach_theme_for_mode(tone_mode);
-    }
-    const reach_rect_f32 rect = {0.0f, 0.0f, ctx->bounds.width, shade_height};
-    reach_render_group group = {};
-    group.id = reach_stage_group_id(REACH_STAGE_GROUP_TOP_SHADE, 0);
-    group.bounds = rect;
-    group.opacity = reach_motion_clamp(&desktop_motion->presence, 0.0f, 1.0f);
-    reach_render_command scrim = {};
-    scrim.type = REACH_RENDER_COMMAND_RECT;
-    scrim.rect = rect;
-    scrim.color = scrim_theme->top_bar_transparent_scrim;
-    scrim.fill_gradient = REACH_RENDER_FILL_EASED_FADE_DOWN;
-    return reach_stage_push_grouped(commands, &group, &scrim);
-}
-
 static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
                                                       const reach_stage_render_context *ctx,
                                                       double now,
@@ -1351,8 +1299,10 @@ static reach_result reach_stage_push_compositor_scrim(const reach_stage *stage,
     reach_render_group group = {};
     group.id = reach_stage_group_id(REACH_STAGE_GROUP_SCRIM, 0);
     group.bounds = reach_stage_fill_base;
-    reach_motion_set(&group.scale, ctx->bounds.width / reach_stage_fill_base.width);
-    reach_motion_set(&group.scale_y, ctx->bounds.height / reach_stage_fill_base.height);
+    reach_motion_set(&group.x, stage->state.bounds.x - ctx->bounds.x);
+    reach_motion_set(&group.y, stage->state.bounds.y - ctx->bounds.y);
+    reach_motion_set(&group.scale, stage->state.bounds.width / reach_stage_fill_base.width);
+    reach_motion_set(&group.scale_y, stage->state.bounds.height / reach_stage_fill_base.height);
     group.opacity = reach_stage_progress_motion(stage, now);
     return reach_stage_push_grouped(commands, &group, &scrim);
 }
@@ -1366,17 +1316,19 @@ static reach_result reach_stage_push_compositor_notice(const reach_stage *stage,
     const reach_theme *theme = ctx->theme;
     reach_render_group container = {};
     container.id = reach_stage_group_id(REACH_STAGE_GROUP_NOTICE, page);
-    container.bounds = {0.0f, 0.0f, ctx->bounds.width, ctx->bounds.height};
+    container.bounds = {0.0f, 0.0f, stage->state.bounds.width, stage->state.bounds.height};
     container.opacity = reach_stage_progress_motion(stage, now);
     const reach_motion slide =
         reach_stage_presented_motion(stage, &stage->motions[REACH_STAGE_ANIMATION_PAGE], now);
-    container.x = reach_motion_affine(&slide, 1.0f, page_offset);
+    container.x =
+        reach_motion_affine(&slide, 1.0f, page_offset + stage->state.bounds.x - ctx->bounds.x);
+    reach_motion_set(&container.y, stage->state.bounds.y - ctx->bounds.y);
     reach_result result = reach_render_command_buffer_begin_group(commands, &container);
     reach_render_command_buffer_end_group(commands);
     if (result != REACH_OK)
         return result;
 
-    reach_stage_notice_layout layout = reach_stage_notice_layout_in(ctx);
+    reach_stage_notice_layout layout = reach_stage_notice_layout_in(ctx, stage->state.bounds);
     const reach_shadow *shadow = &theme->shadow;
     int32_t casts = shadow->blur > 0.0f && shadow->color.a > 0.0f;
     reach_shadow_pad pad =
@@ -1452,30 +1404,7 @@ static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
                                                       reach_render_command_buffer *commands)
 {
     const reach_stage_state *state = &stage->state;
-    reach_result result = REACH_OK;
-    for (size_t index = 0; index < state->tile_count && result == REACH_OK; ++index)
-    {
-        const reach_stage_tile *tile = &state->tiles[index];
-        if (!tile->desktop)
-            continue;
-        reach_render_command backdrop = {};
-        backdrop.type = REACH_RENDER_COMMAND_RECT;
-        backdrop.rect = reach_stage_fill_base;
-        backdrop.color = ctx->theme->surface.base;
-        backdrop.color.a = state->backdrop_opacity;
-        reach_render_group group = {};
-        group.id = reach_stage_group_id(REACH_STAGE_GROUP_BACKDROP, tile->window);
-        group.bounds = backdrop.rect;
-        reach_motion_set(&group.scale, ctx->bounds.width / reach_stage_fill_base.width);
-        reach_motion_set(&group.scale_y, ctx->bounds.height / reach_stage_fill_base.height);
-        result = reach_stage_push_grouped(commands, &group, &backdrop);
-        if (result == REACH_OK)
-            result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
-        if (result == REACH_OK)
-            result = reach_stage_push_top_bar_shade(stage, ctx, &motions[index], commands);
-    }
-    if (result == REACH_OK)
-        result = reach_stage_push_compositor_scrim(stage, ctx, now, commands);
+    reach_result result = reach_stage_push_compositor_scrim(stage, ctx, now, commands);
     if (result == REACH_OK)
         result = reach_stage_push_compositor_notices(stage, ctx, now, commands);
     if (result == REACH_OK)

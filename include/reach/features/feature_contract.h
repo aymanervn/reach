@@ -57,6 +57,7 @@ extern "C"
         reach_audio_volume_state volume;
         reach_brightness_state brightness;
         reach_window_tracking_refresh_report windows;
+        int32_t window_restack_pending;
         const reach_pinned_app_model *pinned_apps;
         size_t pinned_app_count;
         int32_t icon_size_px;
@@ -91,8 +92,6 @@ extern "C"
         int32_t edge;
         uintptr_t focus_window;
         int32_t restore_focus_window;
-        reach_desktop_layer desktop_layers[REACH_DESKTOP_LAYER_MAX];
-        size_t desktop_layer_count;
     } reach_feature_workspace_change;
 
     typedef enum reach_feature_workspace_cover
@@ -220,7 +219,8 @@ extern "C"
         REACH_SURFACE_BEHAVIOR_GAME_MODE_VISIBLE = 1u << 1,
         REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH = 1u << 2,
         REACH_SURFACE_BEHAVIOR_DISMISS_ON_ESCAPE = 1u << 3,
-        REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR = 1u << 4
+        REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR = 1u << 4,
+        REACH_SURFACE_BEHAVIOR_STAY_BELOW_RAISED_DESKTOP = 1u << 5
     } reach_surface_behavior_flags;
 
     typedef enum reach_surface_redraw_reason

@@ -987,6 +987,7 @@ reach_result reach_widgets_create(reach_widgets **out_widgets)
     }
     (*out_widgets)->drag_index = -1;
     (*out_widgets)->hovered_index = -1;
+    reach_motion_set(&(*out_widgets)->presence, 1.0f);
     reach_pressable_init(&(*out_widgets)->control_pressable);
     reach_draggable_init(&(*out_widgets)->drag_gesture);
     return REACH_OK;
@@ -1193,12 +1194,11 @@ int32_t reach_widgets_set_desktop_hidden(reach_widgets *widgets, int32_t hidden)
         return 0;
     }
     widgets->desktop_hidden = hidden != 0;
-    if (widgets->desktop_hidden)
-        reach_motion_set(&widgets->presence, 0.0f);
-    else
-        reach_motion_animate_spec_to_at(&widgets->presence, 1.0f,
-                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
-                                        reach_motion_now_seconds());
+    reach_motion_animate_spec_to_at(&widgets->presence, widgets->desktop_hidden ? 0.0f : 1.0f,
+                                    reach_motion_preset_spec(widgets->desktop_hidden
+                                                                 ? REACH_MOTION_PRESET_FADE_OUT
+                                                                 : REACH_MOTION_PRESET_FADE_IN),
+                                    reach_motion_now_seconds());
     return 1;
 }
 

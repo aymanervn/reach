@@ -121,6 +121,18 @@ static LRESULT CALLBACK reach_desktop_focus_barrier_proc(HWND hwnd, UINT message
     }
 }
 
+static void reach_desktop_host_order_new_surface(reach_desktop_host *host, HWND window)
+{
+    if (window == nullptr || !host->wallpaper_raised.load() || host->surfaces.empty())
+        return;
+    const int32_t was_positioning = host->positioning_surfaces;
+    host->positioning_surfaces = 1;
+    if (!SetWindowPos(window, host->surfaces.back(), 0, 0, 0, 0,
+                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER))
+        reach_log_error("desktop hotplug ordering failed");
+    host->positioning_surfaces = was_positioning;
+}
+
 static HWND reach_desktop_host_create_surface_window(reach_desktop_host *host,
                                                      reach_rect_i32 bounds)
 {
@@ -143,10 +155,12 @@ static HWND reach_desktop_host_create_surface_window(reach_desktop_host *host,
         height = 1;
     }
 
-    return CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                           reach_desktop_host_surface_class(), L"",
-                           WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, bounds.left, bounds.top,
-                           width, height, nullptr, nullptr, instance, host);
+    HWND surface = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                                   reach_desktop_host_surface_class(), L"",
+                                   WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, bounds.left,
+                                   bounds.top, width, height, nullptr, nullptr, instance, host);
+    reach_desktop_host_order_new_surface(host, surface);
+    return surface;
 }
 
 static HWND reach_desktop_host_create_focus_barrier_window(reach_desktop_host *host, int x, int y)
@@ -159,10 +173,12 @@ static HWND reach_desktop_host_create_focus_barrier_window(reach_desktop_host *h
         return nullptr;
     }
 
-    return CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT,
-                           reach_desktop_host_focus_barrier_class(), L"",
-                           WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, x, y, 1, 1, nullptr,
-                           nullptr, instance, host);
+    HWND barrier = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT,
+                                   reach_desktop_host_focus_barrier_class(), L"",
+                                   WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, x, y, 1, 1,
+                                   nullptr, nullptr, instance, host);
+    reach_desktop_host_order_new_surface(host, barrier);
+    return barrier;
 }
 
 static void reach_desktop_host_place_surfaces_above_workerw(
@@ -176,16 +192,15 @@ static void reach_desktop_host_place_surfaces_above_workerw(
     HWND workerw = host->workerw_hwnd.load();
     HWND defview_workerw = host->defview_workerw_hwnd.load();
     HWND barrier = host->focus_barrier_hwnd.load();
-    HWND anchor =
-        defview_workerw != nullptr && IsWindow(defview_workerw) ? defview_workerw : workerw;
-    int32_t needs_restack = force_restack;
-    if (!needs_restack && workerw != nullptr && IsWindow(workerw))
+    int32_t raised = host->wallpaper_raised.load();
+    int32_t needs_restack = raised ? 0 : force_restack;
+    if (!needs_restack && !raised && workerw != nullptr && IsWindow(workerw))
     {
-        needs_restack =
-            barrier == nullptr || !IsWindow(barrier) ||
-            GetWindow(host->surfaces.back(), GW_HWNDNEXT) != barrier ||
-            GetWindow(barrier, GW_HWNDNEXT) != anchor ||
-            (anchor == defview_workerw && GetWindow(defview_workerw, GW_HWNDNEXT) != workerw);
+        needs_restack = defview_workerw == nullptr || !IsWindow(defview_workerw) ||
+                        barrier == nullptr || !IsWindow(barrier) ||
+                        GetWindow(host->surfaces.back(), GW_HWNDNEXT) != defview_workerw ||
+                        GetWindow(defview_workerw, GW_HWNDNEXT) != workerw ||
+                        GetWindow(workerw, GW_HWNDNEXT) != barrier;
     }
 
     if (!needs_restack || workerw == nullptr || !IsWindow(workerw))
@@ -254,16 +269,7 @@ static void reach_desktop_host_place_surfaces_above_workerw(
         }
         insert_after = surface;
     }
-    if (barrier != nullptr && IsWindow(barrier))
-    {
-        if (!SetWindowPos(barrier, insert_after, rects[0].left, rects[0].top, 1, 1,
-                          SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW))
-        {
-            reach_log_error("desktop focus barrier positioning failed");
-        }
-        insert_after = barrier;
-    }
-    if (anchor == defview_workerw)
+    if (defview_workerw != nullptr && IsWindow(defview_workerw))
     {
         if (!SetWindowPos(defview_workerw, insert_after, 0, 0, 0, 0,
                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER))
@@ -275,7 +281,16 @@ static void reach_desktop_host_place_surfaces_above_workerw(
     if (!SetWindowPos(workerw, insert_after, 0, 0, 0, 0,
                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER))
     {
-        reach_log_error("desktop wallpaper surface ordering failed");
+        reach_log_error("desktop wallpaper ordering failed");
+    }
+    insert_after = workerw;
+    if (barrier != nullptr && IsWindow(barrier))
+    {
+        if (!SetWindowPos(barrier, insert_after, rects[0].left, rects[0].top, 1, 1,
+                          SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW))
+        {
+            reach_log_error("desktop focus barrier positioning failed");
+        }
     }
     host->positioning_surfaces = 0;
 }
@@ -347,6 +362,10 @@ reach_result reach_desktop_host_sync_monitors(reach_desktop_host *host,
         }
         host->focus_barrier_hwnd.store(barrier);
         created_any = 1;
+    }
+    if (barrier == nullptr || !IsWindow(barrier))
+    {
+        return REACH_ERROR;
     }
 
     host->primary_surface_hwnd.store(host->surfaces.empty() ? nullptr : host->surfaces[0]);

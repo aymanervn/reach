@@ -529,10 +529,33 @@ static reach_window_id reach_desktop_host_wallpaper_window(const reach_desktop_h
     return host == nullptr ? 0 : reinterpret_cast<reach_window_id>(host->workerw_hwnd.load());
 }
 
+static reach_window_id reach_desktop_host_parking_reference(const reach_desktop_host *host)
+{
+    return host == nullptr ? 0 : reinterpret_cast<reach_window_id>(host->focus_barrier_hwnd.load());
+}
+
 static reach_window_id reach_desktop_host_primary_surface(const reach_desktop_host *host)
 {
     return host == nullptr ? 0
                            : reinterpret_cast<reach_window_id>(host->primary_surface_hwnd.load());
+}
+
+static reach_result reach_desktop_host_set_raised(reach_desktop_host *host, int32_t raised)
+{
+    if (host == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    HWND workerw = host->workerw_hwnd.load();
+    HWND defview_workerw = host->defview_workerw_hwnd.load();
+    HWND barrier = host->focus_barrier_hwnd.load();
+    if (workerw == nullptr || !IsWindow(workerw) || defview_workerw == nullptr ||
+        !IsWindow(defview_workerw) || barrier == nullptr || !IsWindow(barrier))
+    {
+        return REACH_ERROR;
+    }
+    host->wallpaper_raised.store(raised != 0 ? 1 : 0);
+    return REACH_OK;
 }
 
 static void reach_desktop_host_request_sync(reach_desktop_host *host)
@@ -680,7 +703,9 @@ reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port
     out_port->host = host;
     out_port->ops.shell_window = reach_desktop_host_shell_window;
     out_port->ops.wallpaper_window = reach_desktop_host_wallpaper_window;
+    out_port->ops.parking_reference = reach_desktop_host_parking_reference;
     out_port->ops.primary_surface = reach_desktop_host_primary_surface;
+    out_port->ops.set_raised = reach_desktop_host_set_raised;
     out_port->ops.sync_monitors = reach_desktop_host_sync_monitors;
     out_port->ops.request_sync = reach_desktop_host_request_sync;
     out_port->ops.set_display_callback = reach_desktop_host_set_display_callback;
