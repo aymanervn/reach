@@ -83,7 +83,7 @@ static constexpr reach_quick_settings_metrics reach_quick_settings_make_metrics(
     metrics.content_padding = 8.0f;
     metrics.scrollbar_track_width = 4.0f;
     metrics.scrollbar_minimum_thumb = 22.0f;
-    metrics.panel_width = 340.0f;
+    metrics.panel_width = 360.0f;
     metrics.avatar_size = 40.0f;
     metrics.avatar_ring = 2.0f;
     metrics.avatar_inset = 10.0f;
@@ -111,7 +111,7 @@ static constexpr reach_quick_settings_metrics reach_quick_settings_make_metrics(
     metrics.toggle_icon_size = 16.0f;
     metrics.toggle_leading_padding = 9.0f;
     metrics.toggle_trailing_padding = 6.0f;
-    metrics.toggle_divider_leading_gap = 6.0f;
+    metrics.toggle_divider_leading_gap = 9.0f;
     metrics.toggle_divider_trailing_gap = 4.0f;
     metrics.toggle_divider_height = 20.0f;
     metrics.toggle_divider_width = 1.0f;
