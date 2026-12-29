@@ -150,7 +150,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
     metrics.clock_date_text_weight = REACH_TEXT_WEIGHT_NORMAL;
 
     metrics.now_playing_height = 22.0f;
-    metrics.now_playing_icon_size = 14.0f;
+    metrics.now_playing_icon_size = 11.0f;
     metrics.now_playing_gap = 6.0f;
     metrics.now_playing_pill_padding = 6.0f;
     metrics.now_playing_controls_size = 11.0f;

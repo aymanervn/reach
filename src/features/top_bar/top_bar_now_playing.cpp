@@ -11,7 +11,7 @@
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
 
-static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 14.0f;
+static const float REACH_NOW_PLAYING_IDLE_GLYPH_DP = 11.0f;
 static const float REACH_NOW_PLAYING_IDLE_ICON_LEFT_PAD_DP = 8.0f;
 static const float REACH_NOW_PLAYING_IDLE_EXPANDED_THRESHOLD_DP = 22.0f;
 static const float REACH_NOW_PLAYING_MAX_TEXT_DP = 220.0f;
