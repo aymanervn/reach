@@ -14,20 +14,23 @@ static void reach_dock_notify(void *capsule, const reach_feature_notification *n
         if (notification->windows.items_changed)
         {
             reach_dock_mark_items_changed(dock);
+            out->relayout = 1;
+            out->redraw = 1;
         }
         if (notification->windows.icon_identity_changed)
         {
+            reach_dock_mark_items_changed(dock);
+            reach_dock_mark_icons_dirty(dock);
+            out->relayout = 1;
             out->redraw = 1;
         }
-    }
-    else if (notification->kind == REACH_FEATURE_NOTIFICATION_MEDIA_ACTION)
-    {
-        out->redraw = 1;
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_PINNED_APPS_CHANGED)
     {
         reach_dock_apply_pinned_apps(dock, notification->pinned_apps,
                                      notification->pinned_app_count);
+        out->relayout = 1;
+        out->redraw = 1;
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_ICONS_RETAIN)
     {
@@ -130,8 +133,5 @@ reach_surface_traits reach_dock_surface_traits(void)
     traits.pointer_flags =
         REACH_SURFACE_POINTER_SOURCE_GATED | REACH_SURFACE_POINTER_CAPTURE_CONSUMES_RELEASE;
     traits.behavior_flags = REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR;
-    traits.redraw_on = REACH_SURFACE_REDRAW_OPEN_WINDOWS | REACH_SURFACE_REDRAW_FOREGROUND |
-                       REACH_SURFACE_REDRAW_ACTIVATION_REQUESTED |
-                       REACH_SURFACE_REDRAW_ACTIVATION_COMPLETED;
     return traits;
 }

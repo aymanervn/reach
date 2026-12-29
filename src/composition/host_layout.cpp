@@ -26,6 +26,8 @@ static void reach_host_layout_apply_visibility(const reach_host_layout_target *t
         if (!visible)
         {
             surface->activated = 0;
+            surface->clip_shrink_pending = 0;
+            surface->pending_clip_fence = 0;
             if (REACH_PORT_PRESENT(surface->window))
                 (void)surface->window.ops.set_input_presentation(surface->window.window, nullptr);
             if (REACH_PORT_PRESENT(surface->renderer))

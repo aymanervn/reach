@@ -443,6 +443,7 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
 {
     return reach_rect_equal(a->visible_bounds, b->visible_bounds) &&
            reach_rect_equal(a->envelope_bounds, b->envelope_bounds) &&
+           reach_rect_equal(a->window_clip_bounds, b->window_clip_bounds) &&
            a->has_input_bounds == b->has_input_bounds &&
            reach_motion_equal(&a->input_bounds.x, &b->input_bounds.x) &&
            reach_motion_equal(&a->input_bounds.y, &b->input_bounds.y) &&
@@ -508,6 +509,85 @@ static void reach_host_resolve_surface_monitor(const reach_host *host, reach_fea
     }
 }
 
+int32_t reach_host_surface_clip_shrink_ready(const reach_surface_runtime *surface)
+{
+    if (surface == nullptr || !surface->clip_shrink_pending)
+    {
+        return 0;
+    }
+    if (!REACH_PORT_PRESENT(surface->renderer))
+    {
+        return 1;
+    }
+    return surface->renderer.ops.commit_complete(surface->renderer.backend,
+                                                 surface->pending_clip_fence);
+}
+
+void reach_host_flush_pending_clip_shrinks(reach_host *host)
+{
+    if (host == nullptr)
+    {
+        return;
+    }
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        reach_surface_runtime *surface = host->feature_runtimes[index].surface;
+        if (!reach_host_surface_clip_shrink_ready(surface))
+        {
+            continue;
+        }
+        if (REACH_PORT_PRESENT(surface->window))
+        {
+            (void)surface->window.ops.set_clip_bounds(surface->window.window,
+                                                      &surface->pending_clip_bounds);
+            surface->last_clip_bounds = surface->pending_clip_bounds;
+            surface->clip_bounds_valid = 1;
+        }
+        surface->clip_shrink_pending = 0;
+        surface->pending_clip_fence = 0;
+    }
+}
+
+static void reach_host_apply_or_fence_clip_shrink(reach_surface_runtime *surface,
+                                                  reach_rect_f32 window_clip, int32_t rendered)
+{
+    if (surface == nullptr || !REACH_PORT_PRESENT(surface->window))
+    {
+        return;
+    }
+    if (!rendered)
+    {
+        if (surface->clip_shrink_pending)
+        {
+            surface->pending_clip_bounds = window_clip;
+            return;
+        }
+        (void)surface->window.ops.set_clip_bounds(surface->window.window, &window_clip);
+        surface->last_clip_bounds = window_clip;
+        surface->clip_bounds_valid = 1;
+        return;
+    }
+    if (surface->clip_shrink_pending && reach_rect_equal(surface->pending_clip_bounds, window_clip))
+    {
+        return;
+    }
+    uint64_t fence = 0;
+    if (REACH_PORT_PRESENT(surface->renderer) &&
+        surface->renderer.ops.request_commit(surface->renderer.backend, &fence) == REACH_OK &&
+        fence != 0)
+    {
+        surface->pending_clip_bounds = window_clip;
+        surface->pending_clip_fence = fence;
+        surface->clip_shrink_pending = 1;
+        return;
+    }
+    (void)surface->window.ops.set_clip_bounds(surface->window.window, &window_clip);
+    surface->last_clip_bounds = window_clip;
+    surface->clip_bounds_valid = 1;
+    surface->clip_shrink_pending = 0;
+    surface->pending_clip_fence = 0;
+}
+
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *desc,
                                                  const reach_host_frame_context *primary)
 {
@@ -541,6 +621,9 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     {
         desc->surface->fallback_animation_active = 0;
         desc->surface->commands_require_content_sampling = 0;
+        desc->surface->clip_bounds_valid = 0;
+        desc->surface->clip_shrink_pending = 0;
+        desc->surface->pending_clip_fence = 0;
         desc->frame_context_valid = 0;
         desc->resolved_anchor_valid = 0;
         if (REACH_PORT_PRESENT(desc->surface->window))
@@ -690,10 +773,6 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             desc->surface->window.window, (desc->definition->surface.behavior_flags &
                                            REACH_SURFACE_BEHAVIOR_INPUT_PASSTHROUGH) != 0 ||
                                               geometry.wait_for_presentation);
-    if ((desc->definition->surface.behavior_flags & REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR) != 0 &&
-        REACH_PORT_PRESENT(desc->surface->window))
-        (void)desc->surface->window.ops.set_clip_bounds(desc->surface->window.window,
-                                                        &ctx->monitor_bounds);
     reach_shadow_pad shadow_pad = reach_host_surface_shadow_pad(host, desc->definition->id);
     if (geometry.presentation.retained)
     {
@@ -782,6 +861,98 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             desc->surface->window.window,
             geometry.has_input_bounds || input.input_regions_at != nullptr ? &input : nullptr);
     }
+    int32_t has_window_clip = 0;
+    reach_rect_f32 window_clip = {};
+    if ((desc->definition->surface.behavior_flags & REACH_SURFACE_BEHAVIOR_CLIP_TO_MONITOR) != 0)
+    {
+        window_clip = ctx->monitor_bounds;
+        has_window_clip = 1;
+    }
+    if (geometry.window_clip_bounds.width > 0.0f && geometry.window_clip_bounds.height > 0.0f)
+    {
+        float min_x = 0.0f, max_x = 0.0f, min_y = 0.0f, max_y = 0.0f;
+        float max_scale =
+            geometry.presentation.max_scale > 1.0f ? geometry.presentation.max_scale : 1.0f;
+        if (geometry.presentation.retained)
+        {
+            if (geometry.presentation.group.x.generation != 0)
+                (void)reach_motion_range(&geometry.presentation.group.x, &min_x, &max_x);
+            if (geometry.presentation.group.y.generation != 0)
+                (void)reach_motion_range(&geometry.presentation.group.y, &min_y, &max_y);
+            reach_rect_f32 unused_translation = {};
+            reach_host_surface_presentation_extent(&geometry.presentation.group,
+                                                   &unused_translation, &max_scale);
+        }
+        float extra_x =
+            max_scale > 1.0f ? geometry.window_clip_bounds.width * (max_scale - 1.0f) * 0.5f : 0.0f;
+        float extra_y = max_scale > 1.0f
+                            ? geometry.window_clip_bounds.height * (max_scale - 1.0f) * 0.5f
+                            : 0.0f;
+        float left = floorf(geometry.window_clip_bounds.x - extra_x - shadow_pad.left + min_x);
+        float top = floorf(geometry.window_clip_bounds.y - extra_y - shadow_pad.top + min_y);
+        float right = ceilf(geometry.window_clip_bounds.x + geometry.window_clip_bounds.width +
+                            extra_x + shadow_pad.right + max_x);
+        float bottom = ceilf(geometry.window_clip_bounds.y + geometry.window_clip_bounds.height +
+                             extra_y + shadow_pad.bottom + max_y);
+        reach_rect_f32 active_clip = {left, top, fmaxf(0.0f, right - left),
+                                      fmaxf(0.0f, bottom - top)};
+        if (has_window_clip)
+        {
+            float clip_left = fmaxf(window_clip.x, active_clip.x);
+            float clip_top = fmaxf(window_clip.y, active_clip.y);
+            float clip_right =
+                fminf(window_clip.x + window_clip.width, active_clip.x + active_clip.width);
+            float clip_bottom =
+                fminf(window_clip.y + window_clip.height, active_clip.y + active_clip.height);
+            window_clip = {clip_left, clip_top, fmaxf(0.0f, clip_right - clip_left),
+                           fmaxf(0.0f, clip_bottom - clip_top)};
+        }
+        else
+        {
+            window_clip = active_clip;
+            has_window_clip = 1;
+        }
+    }
+    int32_t defer_clip_shrink = 0;
+    if (has_window_clip && REACH_PORT_PRESENT(desc->surface->window))
+    {
+        int32_t clip_same = desc->surface->clip_bounds_valid &&
+                            reach_rect_equal(desc->surface->last_clip_bounds, window_clip);
+        int32_t clip_shrinking =
+            desc->surface->clip_bounds_valid && !clip_same &&
+            window_clip.x >= desc->surface->last_clip_bounds.x - 0.5f &&
+            window_clip.y >= desc->surface->last_clip_bounds.y - 0.5f &&
+            window_clip.x + window_clip.width <=
+                desc->surface->last_clip_bounds.x + desc->surface->last_clip_bounds.width + 0.5f &&
+            window_clip.y + window_clip.height <=
+                desc->surface->last_clip_bounds.y + desc->surface->last_clip_bounds.height + 0.5f;
+        if (clip_shrinking)
+        {
+            defer_clip_shrink = 1;
+        }
+        else
+        {
+            desc->surface->clip_shrink_pending = 0;
+            desc->surface->pending_clip_fence = 0;
+            if (!clip_same)
+            {
+                (void)desc->surface->window.ops.set_clip_bounds(desc->surface->window.window,
+                                                                &window_clip);
+                desc->surface->last_clip_bounds = window_clip;
+                desc->surface->clip_bounds_valid = 1;
+            }
+        }
+    }
+    else if (!has_window_clip && REACH_PORT_PRESENT(desc->surface->window))
+    {
+        desc->surface->clip_shrink_pending = 0;
+        desc->surface->pending_clip_fence = 0;
+        if (desc->surface->clip_bounds_valid)
+        {
+            (void)desc->surface->window.ops.set_clip_bounds(desc->surface->window.window, nullptr);
+            desc->surface->clip_bounds_valid = 0;
+        }
+    }
     reach_host_sync_surface_cursor_region(
         desc, &geometry,
         surface_ctx.content_transform_active
@@ -809,10 +980,18 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     }
     if (!frame_active || !render_needed)
     {
+        if (defer_clip_shrink)
+        {
+            reach_host_apply_or_fence_clip_shrink(desc->surface, window_clip, 0);
+        }
         reach_host_cache_surface_frame(desc, &layout_context, &geometry);
         return result;
     }
     result = reach_host_execute_registered_surface(host, desc, &surface_ctx, &geometry);
+    if (defer_clip_shrink && result == REACH_OK)
+    {
+        reach_host_apply_or_fence_clip_shrink(desc->surface, window_clip, 1);
+    }
     if (geometry.synchronize_presentation)
     {
         if (result == REACH_OK)

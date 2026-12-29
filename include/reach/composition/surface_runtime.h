@@ -18,6 +18,11 @@ extern "C"
         reach_render_backend_port renderer;
         reach_rect_f32 last_bounds;
         int32_t bounds_valid;
+        reach_rect_f32 last_clip_bounds;
+        int32_t clip_bounds_valid;
+        reach_rect_f32 pending_clip_bounds;
+        uint64_t pending_clip_fence;
+        int32_t clip_shrink_pending;
         int32_t activated;
         int32_t native_visibility_invalidated;
         uint64_t close_handoff_request_id;

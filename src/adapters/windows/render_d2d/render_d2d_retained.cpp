@@ -2082,6 +2082,8 @@ void reach_d2d_release_retained(reach_render_backend *backend)
     backend->presentation_batch.Reset();
     backend->presentation_commit.Reset();
     backend->presentation_completed.reset();
+    backend->commit_action.Reset();
+    backend->commit_completed.reset();
     backend->submitted_presentation_generation = 0;
     backend->reconciled_presentation_generation = 0;
     backend->presentation_result = REACH_OK;
@@ -2301,6 +2303,79 @@ reach_result reach_d2d_presentation_complete(reach_render_backend *backend, uint
     backend->reconciled_presentation_generation = generation;
     *out_complete = 1;
     return REACH_OK;
+}
+
+reach_result reach_d2d_request_commit(reach_render_backend *backend, uint64_t *out_fence)
+{
+    if (backend == nullptr || out_fence == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    *out_fence = 0;
+    if (backend->compositor == nullptr)
+    {
+        return REACH_OK;
+    }
+    ComPtr<ICompositor5> compositor;
+    HRESULT hr = backend->compositor.As(&compositor);
+    if (FAILED(hr))
+    {
+        return REACH_ERROR;
+    }
+    if (backend->commit_completed == nullptr)
+    {
+        backend->commit_completed =
+            std::make_shared<std::atomic<uint64_t>>(backend->commit_fence_generation);
+    }
+    uint64_t fence = ++backend->commit_fence_generation;
+    if (fence == 0)
+    {
+        fence = ++backend->commit_fence_generation;
+    }
+    ComPtr<ABI::Windows::Foundation::IAsyncAction> action;
+    hr = compositor->RequestCommitAsync(&action);
+    if (FAILED(hr) || action == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    std::weak_ptr<std::atomic<uint64_t>> lifetime = backend->commit_completed;
+    HWND hwnd = backend->hwnd;
+    auto handler = Microsoft::WRL::Callback<Microsoft::WRL::Implements<
+        Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
+        ABI::Windows::Foundation::IAsyncActionCompletedHandler, Microsoft::WRL::FtmBase>>(
+        [lifetime, fence, hwnd](ABI::Windows::Foundation::IAsyncAction *, AsyncStatus) -> HRESULT
+        {
+            if (auto completed = lifetime.lock())
+            {
+                uint64_t current = completed->load();
+                while (current < fence && !completed->compare_exchange_weak(current, fence))
+                {
+                }
+                PostMessageW(hwnd, WM_NULL, 0, 0);
+            }
+            return S_OK;
+        });
+    if (handler == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    hr = action->put_Completed(handler.Get());
+    if (FAILED(hr))
+    {
+        return REACH_ERROR;
+    }
+    backend->commit_action = action;
+    *out_fence = fence;
+    return REACH_OK;
+}
+
+int32_t reach_d2d_commit_complete(const reach_render_backend *backend, uint64_t fence)
+{
+    if (backend == nullptr || fence == 0 || backend->commit_completed == nullptr)
+    {
+        return 1;
+    }
+    return backend->commit_completed->load() >= fence ? 1 : 0;
 }
 
 static reach_result expand_dcomp_nine_grid(const reach_render_command_buffer *source,

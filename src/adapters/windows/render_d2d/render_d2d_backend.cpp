@@ -194,6 +194,8 @@ reach_result reach_windows_create_dcomp_render_backend(reach_render_device *devi
     out_port->ops.synchronize = reach_d2d_synchronize;
     out_port->ops.retained_supported = reach_d2d_retained_supported;
     out_port->ops.presentation_complete = reach_d2d_presentation_complete;
+    out_port->ops.request_commit = reach_d2d_request_commit;
+    out_port->ops.commit_complete = reach_d2d_commit_complete;
     out_port->ops.suspend = reach_d2d_suspend;
     out_port->ops.content_sampling_required = reach_d2d_content_sampling_required;
     out_port->ops.sample_content = reach_d2d_sample_content;

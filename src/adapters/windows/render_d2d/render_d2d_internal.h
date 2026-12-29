@@ -353,6 +353,9 @@ struct reach_render_backend
     uint64_t submitted_presentation_generation = 0;
     uint64_t reconciled_presentation_generation = 0;
     reach_result presentation_result = REACH_OK;
+    ComPtr<ABI::Windows::Foundation::IAsyncAction> commit_action;
+    std::shared_ptr<std::atomic<uint64_t>> commit_completed;
+    uint64_t commit_fence_generation = 0;
 
     std::vector<reach_d2d_text_format_entry> text_formats;
     std::vector<reach_d2d_text_layout_entry> text_layouts;
@@ -390,6 +393,8 @@ reach_result reach_d2d_push_group_masks(reach_render_backend *backend, ID2D1Rend
                                         double now_seconds, uint32_t *out_depth);
 reach_result reach_d2d_presentation_complete(reach_render_backend *backend, uint64_t generation,
                                              int32_t *out_complete);
+reach_result reach_d2d_request_commit(reach_render_backend *backend, uint64_t *out_fence);
+int32_t reach_d2d_commit_complete(const reach_render_backend *backend, uint64_t fence);
 void reach_d2d_suspend(reach_render_backend *backend);
 reach_result reach_d2d_execute_commands(reach_render_backend *backend,
                                         const reach_render_command *commands, size_t count,

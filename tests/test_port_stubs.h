@@ -759,6 +759,20 @@ reach_test_stub_render_backend_presentation_complete(reach_render_backend *, uin
 {
     return REACH_NOT_IMPLEMENTED;
 }
+static inline reach_result reach_test_stub_render_backend_request_commit(reach_render_backend *,
+                                                                         uint64_t *out_fence)
+{
+    if (out_fence != nullptr)
+    {
+        *out_fence = 0;
+    }
+    return REACH_OK;
+}
+static inline int32_t reach_test_stub_render_backend_commit_complete(const reach_render_backend *,
+                                                                     uint64_t)
+{
+    return 1;
+}
 static inline void reach_test_stub_render_backend_suspend(reach_render_backend *)
 {
 }
@@ -789,6 +803,8 @@ static inline reach_render_backend_port reach_test_stub_render_backend_port(void
     port.ops.synchronize = reach_test_stub_render_backend_synchronize;
     port.ops.retained_supported = reach_test_stub_render_backend_retained_supported;
     port.ops.presentation_complete = reach_test_stub_render_backend_presentation_complete;
+    port.ops.request_commit = reach_test_stub_render_backend_request_commit;
+    port.ops.commit_complete = reach_test_stub_render_backend_commit_complete;
     port.ops.suspend = reach_test_stub_render_backend_suspend;
     port.ops.content_sampling_required = reach_test_stub_render_backend_content_sampling_required;
     port.ops.sample_content = reach_test_stub_render_backend_sample_content;

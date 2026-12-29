@@ -150,6 +150,7 @@ static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int
     state->drag.pending_active = 0;
     state->drag.pending_key = 0;
     state->drag.pending_pinned = 0;
+    state->drag.pending_deadline = 0.0;
 }
 
 static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *model,
@@ -363,6 +364,7 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
             state->drag.pending_active = 1;
             state->drag.pending_key = drag_key;
             state->drag.pending_pinned = 0;
+            state->drag.pending_deadline = reach_motion_now_seconds() + 1.0;
         }
         else if (final_pinned && pin_id != 0)
         {
@@ -384,6 +386,7 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
         state->drag.pending_active = 1;
         state->drag.pending_key = drag_key;
         state->drag.pending_pinned = 1;
+        state->drag.pending_deadline = reach_motion_now_seconds() + 1.0;
     }
 }
 
@@ -411,6 +414,7 @@ void reach_dock_drag_cancel(reach_dock *dock, const reach_dock_interaction_conte
     state->drag.pending_active = 0;
     state->drag.pending_key = 0;
     state->drag.pending_pinned = 0;
+    state->drag.pending_deadline = 0.0;
     out->redraw = 1;
     if (compartment_changed)
     {

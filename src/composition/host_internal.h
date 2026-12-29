@@ -502,6 +502,8 @@ typedef struct reach_host_frame_context reach_host_frame_context;
 
 void reach_host_sync_surface_input_regions(const reach_host *host,
                                            const reach_feature_runtime *runtime);
+int32_t reach_host_surface_clip_shrink_ready(const reach_surface_runtime *surface);
+void reach_host_flush_pending_clip_shrinks(reach_host *host);
 
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *runtime,
                                                  const reach_host_frame_context *ctx);

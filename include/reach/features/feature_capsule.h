@@ -120,6 +120,7 @@ extern "C"
     {
         reach_rect_f32 visible_bounds;
         reach_rect_f32 envelope_bounds;
+        reach_rect_f32 window_clip_bounds;
         int32_t has_input_bounds;
         reach_rect_motion input_bounds;
         int32_t synchronize_presentation;

@@ -25,6 +25,8 @@ extern "C"
         int32_t (*retained_supported)(const reach_render_backend *backend);
         reach_result (*presentation_complete)(reach_render_backend *backend, uint64_t generation,
                                               int32_t *out_complete);
+        reach_result (*request_commit)(reach_render_backend *backend, uint64_t *out_fence);
+        int32_t (*commit_complete)(const reach_render_backend *backend, uint64_t fence);
         void (*suspend)(reach_render_backend *backend);
         int32_t (*content_sampling_required)(const reach_render_backend *backend);
         reach_result (*sample_content)(reach_render_backend *backend);

@@ -46,6 +46,7 @@ void reach_host_invalidate_bar_coverage(reach_host *host)
 {
     if (host != nullptr)
     {
+        host->dirty.bar_visibility = 1;
         for (size_t index = 0; index < host->surface_count; ++index)
         {
             const reach_feature_runtime *desc = &host->feature_runtimes[index];

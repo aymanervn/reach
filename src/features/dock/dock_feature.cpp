@@ -41,17 +41,27 @@ struct reach_dock_slot
 
 static const uint32_t REACH_DOCK_RUNNING_SEPARATOR_KEY = UINT32_MAX - 1;
 static const float REACH_DOCK_OUTER_PADDING_SCALE = 1.15f;
+static const size_t REACH_DOCK_DYING_IDENTITY_CAPACITY = 8;
+
+struct reach_dock_dying_identity
+{
+    uint32_t key;
+    reach_application_identity identity;
+};
 
 struct reach_dock;
 static void reach_dock_settle_slots(reach_dock *dock);
 static void reach_dock_snap_slots(reach_dock *dock);
-static void reach_dock_gate_animating_hit(reach_dock *dock, reach_dock_hit_result *hit);
+static void reach_dock_gate_animating_hit(const reach_dock *dock, reach_dock_hit_result *hit);
 
 struct reach_dock
 {
     reach_motion y_motion;
+    reach_motion presentation_y;
+    int32_t presentation_y_valid;
     float reveal_shown_y;
     float reveal_travel;
+    float max_reveal_travel;
     reach_motion slot_motions[REACH_DOCK_SLOT_CAPACITY];
     double sampled_seconds;
     reach_dock_state state;
@@ -61,12 +71,15 @@ struct reach_dock
     uint16_t slot_order[REACH_DOCK_SLOT_CAPACITY];
     size_t slot_order_count;
     int32_t slots_synced;
+    reach_dock_dying_identity dying_identities[REACH_DOCK_DYING_IDENTITY_CAPACITY];
+    size_t dying_identity_count;
 
     reach_icon_service *icons;
     reach_window_tracking *windows;
     reach_recycle_bin *recycle_bin;
     uint32_t recycle_bin_generation;
     int32_t recycle_bin_shown;
+    uint16_t recycle_bin_fallback_icon_ref[REACH_RECYCLE_BIN_ICON_CAPACITY];
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_menu_request action_request;
@@ -80,6 +93,7 @@ struct reach_dock
     int32_t size_configured;
     int32_t auto_hide;
     reach_rect_f32 arranged_monitor_bounds;
+    reach_rect_f32 envelope_bounds;
     reach_rect_f32 settled_bounds;
     int32_t settled_bounds_valid;
     int32_t configured_size;
@@ -88,20 +102,115 @@ struct reach_dock
     int32_t resize_start_setting;
     float resize_start_visible_percent;
     float resize_start_scale;
+    float resize_raster_scale;
     int32_t resize_upper_percent;
     int32_t resize_percent;
     int32_t resize_start_percent;
     double resize_edge_dwell_deadline;
     int32_t resize_edge_armed;
+    int32_t model_dirty;
+    int32_t icons_dirty;
+    int32_t last_prefetch_icon_size_px;
+    const reach_pinned_app_model *last_build_pinned_apps;
+    size_t last_build_pinned_app_count;
     uint32_t next_app_key;
     reach_dock_routes routes;
     reach_dock_size_writer size_writer;
     reach_dock_layout pointer_layout;
     int32_t pointer_layout_valid;
     reach_dock_gpu_motion gpu;
+    reach_dock_render_scratch *render_scratch;
     reach_bar_trespass_cache trespass;
     reach_dock_attention attention;
 };
+
+static reach_rect_f32 reach_dock_rect_union(reach_rect_f32 a, reach_rect_f32 b)
+{
+    if (a.width <= 0.0f || a.height <= 0.0f)
+    {
+        return b;
+    }
+    if (b.width <= 0.0f || b.height <= 0.0f)
+    {
+        return a;
+    }
+    float left = fminf(a.x, b.x);
+    float top = fminf(a.y, b.y);
+    float right = fmaxf(a.x + a.width, b.x + b.width);
+    float bottom = fmaxf(a.y + a.height, b.y + b.height);
+    return {left, top, right - left, bottom - top};
+}
+
+static void reach_dock_reset_gpu(reach_dock_gpu_motion *gpu)
+{
+    if (gpu == nullptr)
+    {
+        return;
+    }
+    size_t count = gpu->item_count < REACH_MAX_DOCK_ITEMS ? gpu->item_count : REACH_MAX_DOCK_ITEMS;
+    for (size_t index = 0; index < count; ++index)
+    {
+        gpu->item_x[index] = {};
+        gpu->item_reveal[index] = {};
+    }
+    gpu->mode = REACH_DOCK_GPU_STATIC;
+    gpu->active_bounds = {};
+    gpu->body_motion = {};
+    gpu->deadline_seconds = 0.0;
+    gpu->raster_layout = {};
+    gpu->content_scale = {};
+    gpu->content_x = {};
+    gpu->content_y = {};
+    gpu->trigger_x = {};
+    gpu->recycle_bin_x = {};
+    gpu->recycle_sep_x = {};
+    gpu->running_sep_x = {};
+    gpu->running_sep_reveal = {};
+    gpu->item_count = 0;
+}
+
+static void reach_dock_sync_presentation_y(reach_dock *dock, double now_seconds)
+{
+    if (dock == nullptr)
+    {
+        return;
+    }
+    if (!dock->state.visibility.animation_initialized)
+    {
+        if (!dock->presentation_y_valid || dock->presentation_y.duration_seconds > 0.0 ||
+            fabsf(dock->presentation_y.to) > 0.001f)
+        {
+            reach_motion_set(&dock->presentation_y, 0.0f);
+            dock->presentation_y_valid = 1;
+        }
+        return;
+    }
+    if (reach_motion_active_at(&dock->y_motion, now_seconds))
+    {
+        reach_motion desired = reach_motion_affine(&dock->y_motion, 1.0f, -dock->reveal_shown_y);
+        if (!dock->presentation_y_valid || !reach_motion_equal(&dock->presentation_y, &desired))
+        {
+            dock->presentation_y = desired;
+            dock->presentation_y_valid = 1;
+        }
+        return;
+    }
+    float target_offset = dock->y_motion.to - dock->reveal_shown_y;
+    if (!dock->presentation_y_valid || dock->presentation_y.duration_seconds > 0.0 ||
+        fabsf(dock->presentation_y.to - target_offset) > 0.001f)
+    {
+        reach_motion_set(&dock->presentation_y, target_offset);
+        dock->presentation_y_valid = 1;
+    }
+}
+
+static void reach_dock_add_deadline(double *out_deadline, double candidate)
+{
+    if (candidate > 0.0 && (*out_deadline <= 0.0 || candidate < *out_deadline))
+    {
+        *out_deadline = candidate;
+    }
+}
 
 static int32_t reach_dock_size_animating(const reach_dock *dock)
 {
@@ -123,6 +232,8 @@ void reach_dock_attach_services(reach_dock *dock, reach_icon_service *icons,
     {
         dock->icons = icons;
         dock->windows = windows;
+        dock->model_dirty = 1;
+        dock->icons_dirty = 1;
     }
 }
 
@@ -131,6 +242,7 @@ void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_
     if (dock != nullptr)
     {
         dock->recycle_bin = recycle_bin;
+        dock->icons_dirty = 1;
         reach_recycle_bin_set_active(recycle_bin, dock->recycle_bin_shown);
     }
 }
@@ -139,7 +251,12 @@ void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown)
 {
     if (dock != nullptr)
     {
-        dock->recycle_bin_shown = shown ? 1 : 0;
+        int32_t next = shown ? 1 : 0;
+        if (dock->recycle_bin_shown != next)
+        {
+            dock->recycle_bin_shown = next;
+            dock->icons_dirty = 1;
+        }
         reach_recycle_bin_set_active(dock->recycle_bin, dock->recycle_bin_shown);
     }
 }
@@ -178,6 +295,46 @@ reach_window_tracking *reach_dock_windows(reach_dock *dock)
     return dock != nullptr ? dock->windows : nullptr;
 }
 
+void reach_dock_mark_icons_dirty(reach_dock *dock)
+{
+    if (dock != nullptr)
+    {
+        dock->icons_dirty = 1;
+    }
+}
+
+reach_dock_render_scratch *reach_dock_render_scratch_mut(reach_dock *dock)
+{
+    return dock != nullptr ? dock->render_scratch : nullptr;
+}
+
+uint64_t reach_dock_resolve_recycle_bin_icon(reach_dock *dock, int32_t icon_size_px)
+{
+    if (dock == nullptr || dock->icons == nullptr)
+    {
+        return 0;
+    }
+    reach_recycle_bin_snapshot recycle_bin = {};
+    reach_recycle_bin_snapshot_take(dock->recycle_bin, &recycle_bin);
+    if (recycle_bin.sample.icon_ref[0] != 0)
+    {
+        uint64_t icon_id =
+            reach_icon_service_lookup(dock->icons, recycle_bin.sample.icon_ref, icon_size_px);
+        if (icon_id != 0)
+        {
+            reach_copy_utf16(dock->recycle_bin_fallback_icon_ref, REACH_RECYCLE_BIN_ICON_CAPACITY,
+                             recycle_bin.sample.icon_ref);
+            return icon_id;
+        }
+    }
+    if (dock->recycle_bin_fallback_icon_ref[0] != 0)
+    {
+        return reach_icon_service_lookup(dock->icons, dock->recycle_bin_fallback_icon_ref,
+                                         icon_size_px);
+    }
+    return 0;
+}
+
 void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
 {
     if (dock == nullptr || dock->icons == nullptr)
@@ -201,11 +358,19 @@ void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
     {
         reach_icon_service_touch(dock->icons, recycle_bin.sample.icon_ref, icon_size_px);
     }
+    if (dock->recycle_bin_shown && dock->recycle_bin_fallback_icon_ref[0] != 0)
+    {
+        reach_icon_service_touch(dock->icons, dock->recycle_bin_fallback_icon_ref, icon_size_px);
+    }
 }
 
 void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px)
 {
     if (dock == nullptr || dock->icons == nullptr)
+    {
+        return;
+    }
+    if (!dock->icons_dirty && dock->last_prefetch_icon_size_px == icon_size_px)
     {
         return;
     }
@@ -226,6 +391,8 @@ void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px)
     {
         reach_icon_service_prefetch(dock->icons, recycle_bin.sample.icon_ref, icon_size_px);
     }
+    dock->icons_dirty = 0;
+    dock->last_prefetch_icon_size_px = icon_size_px;
 }
 
 reach_dock_state *reach_dock_state_mut(reach_dock *animations)
@@ -265,8 +432,15 @@ reach_result reach_dock_create(reach_dock **out_animations)
     {
         return REACH_ERROR;
     }
+    animations->render_scratch = new (std::nothrow) reach_dock_render_scratch();
+    if (animations->render_scratch == nullptr)
+    {
+        delete animations;
+        return REACH_ERROR;
+    }
     if (reach_dock_feature_model_init(&animations->state.model) != REACH_OK)
     {
+        delete animations->render_scratch;
         delete animations;
         return REACH_ERROR;
     }
@@ -274,7 +448,11 @@ reach_result reach_dock_create(reach_dock **out_animations)
     reach_motion_set(&animations->size_scale, 1.0f);
     animations->configured_size = REACH_CONFIG_DOCK_SIZE_MAX;
     reach_motion_set(&animations->y_motion, 0.0f);
+    reach_motion_set(&animations->presentation_y, 0.0f);
+    animations->presentation_y_valid = 1;
     animations->auto_hide = 1;
+    animations->model_dirty = 1;
+    animations->icons_dirty = 1;
     for (reach_motion &motion : animations->slot_motions)
         reach_motion_set(&motion, 0.0f);
     reach_reorder_drag_reset(&animations->state.drag.item);
@@ -292,6 +470,7 @@ void reach_dock_destroy(reach_dock *animations)
     if (animations != nullptr)
     {
         reach_dock_feature_model_destroy(&animations->state.model);
+        delete animations->render_scratch;
     }
     delete animations;
 }
@@ -308,8 +487,13 @@ static void reach_dock_sample_at(reach_dock *animations, double now_seconds,
         return;
     }
     reach_dock_state *state = &animations->state;
-    int32_t slots_were_animating =
+    const int32_t slots_were_animating =
         reach_dock_slots_animating(animations) || reach_dock_size_animating(animations);
+    const int32_t y_was_animating =
+        reach_motion_active_at(&animations->y_motion, animations->sampled_seconds);
+    const int32_t snap_was_active =
+        reach_motion_active_at(&state->drag.item.snap, animations->sampled_seconds);
+    const size_t prev_feedback = reach_pressable_feedback_index(&state->pressable);
 
     animations->sampled_seconds = now_seconds;
 
@@ -317,13 +501,44 @@ static void reach_dock_sample_at(reach_dock *animations, double now_seconds,
 
     reach_pressable_feedback_style feedback = reach_dock_pressable_feedback(animations);
     reach_pressable_settle_feedback(&state->pressable, &feedback);
+    if (prev_feedback != reach_pressable_feedback_index(&state->pressable))
+    {
+        redraw = 1;
+    }
+    if (snap_was_active && !reach_motion_active_at(&state->drag.item.snap, now_seconds))
+    {
+        redraw = 1;
+    }
+    if (y_was_animating && !reach_motion_active_at(&animations->y_motion, now_seconds))
+    {
+        reach_dock_sync_presentation_y(animations, now_seconds);
+        if (out != nullptr)
+        {
+            out->relayout = 1;
+        }
+    }
+    if (state->drag.pending_active && state->drag.pending_deadline > 0.0 &&
+        now_seconds >= state->drag.pending_deadline)
+    {
+        state->drag.pending_active = 0;
+        state->drag.pending_key = 0;
+        state->drag.pending_pinned = 0;
+        state->drag.pending_deadline = 0.0;
+        reach_dock_mark_items_changed(animations);
+        redraw = 1;
+        if (out != nullptr)
+        {
+            out->relayout = 1;
+        }
+    }
 
     reach_dock_settle_slots(animations);
     const int32_t slots_now = reach_dock_slots_animating(animations);
     const int32_t size_now = reach_dock_size_animating(animations);
     const int32_t still_animating = slots_now || size_now;
     const reach_dock_gpu_mode mode = animations->gpu.mode;
-    const int32_t gpu_active = mode == REACH_DOCK_GPU_SLOTS || mode == REACH_DOCK_GPU_SIZE_SCALE;
+    const int32_t gpu_active = !animations->resize_active &&
+                               (mode == REACH_DOCK_GPU_SLOTS || mode == REACH_DOCK_GPU_SIZE_SCALE);
     const int32_t gpu_mismatched = (mode == REACH_DOCK_GPU_SLOTS && size_now) ||
                                    (mode == REACH_DOCK_GPU_SIZE_SCALE && slots_now);
     if ((!gpu_active && (slots_were_animating || still_animating)) ||
@@ -347,6 +562,8 @@ void reach_dock_mark_items_changed(reach_dock *dock)
     if (dock != nullptr)
     {
         dock->state.items_changed = 1;
+        dock->model_dirty = 1;
+        dock->icons_dirty = 1;
     }
 }
 
@@ -397,11 +614,11 @@ static int32_t reach_dock_window_matches_app_thunk(void *user,
 }
 
 static void reach_dock_feature_model_build_items_override(
-    reach_dock_feature_model *model, uint32_t *next_key, const reach_pinned_app_model *pinned_apps,
-    size_t pinned_app_count, const reach_window_snapshot *open_windows,
-    const uint32_t *window_group_ids, size_t open_window_count,
-    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user,
-    uint32_t override_key, int32_t override_pinned);
+    reach_dock *dock, reach_dock_feature_model *model, uint32_t *next_key,
+    const reach_pinned_app_model *pinned_apps, size_t pinned_app_count,
+    const reach_window_snapshot *open_windows, const uint32_t *window_group_ids,
+    size_t open_window_count, reach_dock_window_matches_pinned_fn window_matches_pinned,
+    void *match_user, uint32_t override_key, int32_t override_pinned);
 
 static void reach_dock_build_items(reach_dock *dock, const reach_pinned_app_model *pinned_apps,
                                    size_t pinned_app_count)
@@ -423,7 +640,7 @@ static void reach_dock_build_items(reach_dock *dock, const reach_pinned_app_mode
         override_pinned = dock->state.drag.pending_pinned;
     }
     reach_dock_feature_model_build_items_override(
-        &dock->state.model, &dock->next_app_key, pinned_apps, pinned_app_count,
+        dock, &dock->state.model, &dock->next_app_key, pinned_apps, pinned_app_count,
         reach_window_tracking_windows(dock->windows),
         reach_window_tracking_window_group_ids(dock->windows),
         reach_window_tracking_window_count(dock->windows), reach_dock_window_matches_app_thunk,
@@ -470,6 +687,8 @@ static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_y)
         (float)(dock->configured_size < cap ? dock->configured_size : cap);
     dock->resize_upper_percent =
         cap > REACH_CONFIG_DOCK_SIZE_MIN ? cap : REACH_CONFIG_DOCK_SIZE_MIN;
+    dock->resize_raster_scale =
+        (float)dock->resize_upper_percent / (float)REACH_CONFIG_DOCK_SIZE_MAX;
     int32_t start_percent = (int32_t)lroundf(dock->resize_start_visible_percent);
     if (start_percent < REACH_CONFIG_DOCK_SIZE_MIN)
         start_percent = REACH_CONFIG_DOCK_SIZE_MIN;
@@ -479,13 +698,13 @@ static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_y)
     dock->resize_percent = start_percent;
 }
 
-static void reach_dock_resize_move(reach_dock *dock, int32_t screen_y)
+static int32_t reach_dock_resize_move(reach_dock *dock, int32_t screen_y)
 {
     const float native_height = dock->pointer_layout.native_height > 0.0f
                                     ? dock->pointer_layout.native_height
                                     : dock->pointer_layout.bounds.height;
     if (native_height <= 0.0f)
-        return;
+        return 0;
     float percent = dock->resize_start_visible_percent +
                     (float)(dock->resize_start_y - screen_y) / native_height * 100.0f;
     int32_t rounded = (int32_t)lroundf(percent);
@@ -493,8 +712,11 @@ static void reach_dock_resize_move(reach_dock *dock, int32_t screen_y)
         rounded = REACH_CONFIG_DOCK_SIZE_MIN;
     if (rounded > dock->resize_upper_percent)
         rounded = dock->resize_upper_percent;
+    if (rounded == dock->resize_percent)
+        return 0;
     dock->resize_percent = rounded;
     reach_dock_resize_apply_percent(dock, (float)rounded);
+    return 1;
 }
 
 static void reach_dock_resize_cancel(reach_dock *dock)
@@ -552,7 +774,18 @@ static void reach_dock_capsule_reset(void *capsule)
         reach_dock_resize_cancel(dock);
         (void)reach_dock_resize_edge_disarm(dock);
         dock->pointer_layout_valid = 0;
-        dock->gpu = {};
+        dock->settled_bounds_valid = 0;
+        dock->envelope_bounds = {};
+        dock->max_reveal_travel = 0.0f;
+        reach_motion_set(&dock->presentation_y, 0.0f);
+        dock->presentation_y_valid = 1;
+        dock->model_dirty = 1;
+        dock->icons_dirty = 1;
+        dock->last_prefetch_icon_size_px = 0;
+        dock->last_build_pinned_apps = nullptr;
+        dock->last_build_pinned_app_count = 0;
+        dock->dying_identity_count = 0;
+        reach_dock_reset_gpu(&dock->gpu);
         dock->state.hovered_item = REACH_MAX_DOCK_ITEMS;
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;
@@ -567,6 +800,7 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->state.drag.pending_active = 0;
         dock->state.drag.pending_key = 0;
         dock->state.drag.pending_pinned = 0;
+        dock->state.drag.pending_deadline = 0.0;
         reach_pressable_feedback_style feedback = reach_dock_pressable_feedback(dock);
         reach_pressable_reset(&dock->state.pressable, &feedback);
         reach_bar_trespass_cache_reset(&dock->trespass);
@@ -590,6 +824,7 @@ static void reach_dock_capsule_tick(void *capsule, double, reach_feature_tick_re
         if (out != nullptr && dock->recycle_bin_generation != recycle_bin.generation)
         {
             dock->recycle_bin_generation = recycle_bin.generation;
+            reach_dock_mark_icons_dirty(dock);
             out->redraw = 1;
         }
         if (out != nullptr && dock->resize_edge_dwell_deadline > 0.0 &&
@@ -678,6 +913,11 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     if (dock != nullptr && dock->pointer_layout_valid)
     {
         out->visible_bounds = dock->pointer_layout.bounds;
+        out->envelope_bounds = dock->envelope_bounds;
+        out->window_clip_bounds =
+            dock->gpu.active_bounds.width > 0.0f && dock->gpu.active_bounds.height > 0.0f
+                ? dock->gpu.active_bounds
+                : dock->pointer_layout.bounds;
         if (dock->resize_edge_armed || dock->resize_active)
         {
             out->cursor_region = dock->pointer_layout.resize_edge;
@@ -689,17 +929,27 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
         return;
     }
     out->deadline_seconds = dock->hover_deadline;
-    if (dock->resize_edge_dwell_deadline > 0.0 &&
-        (out->deadline_seconds <= 0.0 || dock->resize_edge_dwell_deadline < out->deadline_seconds))
-        out->deadline_seconds = dock->resize_edge_dwell_deadline;
-    if (dock->attention.hold_deadline > 0.0 &&
-        (out->deadline_seconds <= 0.0 || dock->attention.hold_deadline < out->deadline_seconds))
-        out->deadline_seconds = dock->attention.hold_deadline;
+    reach_dock_add_deadline(&out->deadline_seconds, dock->resize_edge_dwell_deadline);
+    reach_dock_add_deadline(&out->deadline_seconds, dock->attention.hold_deadline);
+    if (dock->state.drag.pending_active)
+    {
+        reach_dock_add_deadline(&out->deadline_seconds, dock->state.drag.pending_deadline);
+    }
+    if (reach_pressable_feedback_index(&dock->state.pressable) != REACH_PRESSABLE_FEEDBACK_NONE &&
+        reach_motion_active_at(&dock->press_feedback, dock->sampled_seconds))
+    {
+        reach_dock_add_deadline(&out->deadline_seconds,
+                                reach_motion_deadline(&dock->press_feedback));
+    }
+    if (reach_motion_active_at(&dock->state.drag.item.snap, dock->sampled_seconds))
+    {
+        reach_dock_add_deadline(&out->deadline_seconds,
+                                reach_motion_deadline(&dock->state.drag.item.snap));
+    }
     for (const reach_dock_slot &slot : dock->slots)
     {
-        const double hop_end = reach_dock_attention_slot_deadline(&slot.attention);
-        if (hop_end > 0.0 && (out->deadline_seconds <= 0.0 || hop_end < out->deadline_seconds))
-            out->deadline_seconds = hop_end;
+        reach_dock_add_deadline(&out->deadline_seconds,
+                                reach_dock_attention_slot_deadline(&slot.attention));
     }
     out->manage_monitor_work_area = 1;
     out->reserve_monitor_work_area = !dock->auto_hide && dock->settled_bounds_valid;
@@ -717,37 +967,25 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
         dock->gpu.mode == REACH_DOCK_GPU_SLOTS || dock->gpu.mode == REACH_DOCK_GPU_SIZE_SCALE;
     if (gpu_animating && dock->pointer_layout_valid)
     {
-        out->envelope_bounds = dock->gpu.envelope_bounds;
         out->has_input_bounds = 1;
         out->input_bounds = dock->gpu.body_motion;
-        if (dock->gpu.deadline_seconds > 0.0 &&
-            (out->deadline_seconds <= 0.0 || dock->gpu.deadline_seconds < out->deadline_seconds))
-            out->deadline_seconds = dock->gpu.deadline_seconds;
+        reach_dock_add_deadline(&out->deadline_seconds, dock->gpu.deadline_seconds);
     }
-    if (!dock->state.visibility.animation_initialized || !(dock->reveal_travel > 0.0f))
+    if (!dock->pointer_layout_valid)
     {
-        if (gpu_animating)
-        {
-            out->presentation.retained = 1;
-            out->presentation.max_scale = 1.0f;
-            reach_motion_set(&out->presentation.group.opacity, 1.0f);
-            reach_motion_set(&out->presentation.group.scale, 1.0f);
-        }
         return;
     }
     out->presentation.retained = 1;
     out->presentation.max_scale = 1.0f;
-    out->presentation.translation_bounds = {0.0f, 0.0f, 0.0f, dock->reveal_travel};
+    out->presentation.translation_bounds = {
+        0.0f, 0.0f, 0.0f, dock->max_reveal_travel > 0.0f ? dock->max_reveal_travel : 0.0f};
     reach_motion_set(&out->presentation.group.opacity, 1.0f);
     reach_motion_set(&out->presentation.group.scale, 1.0f);
-    out->presentation.group.y = reach_motion_affine(&dock->y_motion, 1.0f, -dock->reveal_shown_y);
-    if (reach_motion_active_at(&dock->y_motion, dock->sampled_seconds))
+    out->presentation.group.y = dock->presentation_y;
+    if (dock->state.visibility.animation_initialized &&
+        reach_motion_active_at(&dock->y_motion, dock->sampled_seconds))
     {
-        double reveal_deadline = reach_motion_deadline(&dock->y_motion);
-        if (out->deadline_seconds <= 0.0 || reveal_deadline < out->deadline_seconds)
-        {
-            out->deadline_seconds = reveal_deadline;
-        }
+        reach_dock_add_deadline(&out->deadline_seconds, reach_motion_deadline(&dock->y_motion));
     }
 }
 
@@ -976,13 +1214,17 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
     {
         if (event->kind == REACH_POINTER_EVENT_MOVE)
         {
-            reach_dock_resize_move(dock, event->y);
-            out->handled = out->redraw = out->relayout = 1;
+            out->handled = 1;
+            if (reach_dock_resize_move(dock, event->y))
+            {
+                out->redraw = 1;
+                out->relayout = 1;
+            }
         }
         else if (event->kind == REACH_POINTER_EVENT_UP &&
                  event->button == REACH_POINTER_BUTTON_PRIMARY)
         {
-            reach_dock_resize_move(dock, event->y);
+            (void)reach_dock_resize_move(dock, event->y);
             reach_dock_resize_commit(dock);
             (void)reach_dock_resize_edge_disarm(dock);
             out->handled = out->redraw = out->relayout = 1;
@@ -1027,6 +1269,8 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         {
             reach_dock_resize_begin(dock, raw_screen_y);
             out->handled = 1;
+            out->redraw = 1;
+            out->relayout = 1;
             out->capture = 1;
             out->sync_pointer_subscriptions = 1;
             return;
@@ -1250,6 +1494,7 @@ static int32_t reach_dock_capsule_control_at_point(const void *capsule, int32_t 
 
     reach_point_i32 local = reach_dock_local_point(&dock->pointer_layout, screen_x, screen_y);
     reach_dock_hit_result hit = reach_dock_hit_test(&dock->pointer_layout, local.x, local.y);
+    reach_dock_gate_animating_hit(dock, &hit);
     *out = {};
     switch (hit.type)
     {
@@ -1326,6 +1571,11 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     }
 
     dock->metrics.icon_size = reach_dock_icon_box_size(dock->metrics.height);
+    if (dock->settled_bounds_valid &&
+        !reach_rect_equal(dock->arranged_monitor_bounds, ctx->monitor_bounds))
+    {
+        dock->settled_bounds_valid = 0;
+    }
     dock->arranged_monitor_bounds = ctx->monitor_bounds;
 
     reach_ui_layout_input input = {};
@@ -1382,7 +1632,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
         dock->settled_bounds_valid = 1;
     }
     return !reach_rect_equal(before, dock->pointer_layout.bounds) ||
-           reach_dock_slots_animating(dock);
+           dock->gpu.mode == REACH_DOCK_GPU_CPU_FALLBACK;
 }
 
 const reach_feature_capsule_ops *reach_dock_capsule_ops(void)
@@ -1470,10 +1720,13 @@ reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_reque
     reach_bar_visibility_result result = reach_bar_update_visibility(
         &animations->state.visibility, &animations->y_motion, &bar_request);
     animations->reveal_shown_y = request->shown_bounds.y;
-    animations->reveal_travel =
-        reach_bar_hidden_position(REACH_DOCK_EDGE, request->shown_bounds, request->monitor_bounds,
-                                  request->hidden_clearance) -
-        request->shown_bounds.y;
+    const float hidden_y = reach_bar_hidden_position(
+        REACH_DOCK_EDGE, request->shown_bounds, request->monitor_bounds, request->hidden_clearance);
+    animations->reveal_travel = hidden_y - request->shown_bounds.y;
+    const float env_y = animations->envelope_bounds.height > 0.0f ? animations->envelope_bounds.y
+                                                                  : request->shown_bounds.y;
+    animations->max_reveal_travel = hidden_y > env_y ? hidden_y - env_y : 0.0f;
+    reach_dock_sync_presentation_y(animations, reach_motion_now_seconds());
     if (!result.visible && reach_dock_clear_context_feedback(animations))
     {
         result.redraw = 1;
@@ -1670,7 +1923,57 @@ static void reach_dock_feature_model_build_candidates(
     *item_count = count;
 }
 
-static void reach_dock_assign_keys(reach_dock_feature_model *model,
+static size_t reach_dock_slot_find(const reach_dock *dock, int32_t kind, uint32_t key);
+
+static void reach_dock_dying_identity_remove(reach_dock *dock, uint32_t key)
+{
+    if (dock == nullptr || key == 0)
+    {
+        return;
+    }
+    for (size_t index = 0; index < dock->dying_identity_count; ++index)
+    {
+        if (dock->dying_identities[index].key == key)
+        {
+            for (size_t rest = index + 1; rest < dock->dying_identity_count; ++rest)
+            {
+                dock->dying_identities[rest - 1] = dock->dying_identities[rest];
+            }
+            --dock->dying_identity_count;
+            return;
+        }
+    }
+}
+
+static void reach_dock_dying_identity_record(reach_dock *dock, uint32_t key,
+                                             const reach_application_identity *identity)
+{
+    if (dock == nullptr || key == 0 || identity == nullptr)
+    {
+        return;
+    }
+    for (size_t index = 0; index < dock->dying_identity_count; ++index)
+    {
+        if (dock->dying_identities[index].key == key)
+        {
+            dock->dying_identities[index].identity = *identity;
+            return;
+        }
+    }
+    if (dock->dying_identity_count >= REACH_DOCK_DYING_IDENTITY_CAPACITY)
+    {
+        for (size_t rest = 1; rest < REACH_DOCK_DYING_IDENTITY_CAPACITY; ++rest)
+        {
+            dock->dying_identities[rest - 1] = dock->dying_identities[rest];
+        }
+        dock->dying_identity_count = REACH_DOCK_DYING_IDENTITY_CAPACITY - 1;
+    }
+    dock->dying_identities[dock->dying_identity_count].key = key;
+    dock->dying_identities[dock->dying_identity_count].identity = *identity;
+    ++dock->dying_identity_count;
+}
+
+static void reach_dock_assign_keys(reach_dock *dock, reach_dock_feature_model *model,
                                    reach_dock_item_model *candidates, size_t candidate_count,
                                    uint32_t *next_key)
 {
@@ -1687,9 +1990,60 @@ static void reach_dock_assign_keys(reach_dock_feature_model *model,
                 break;
             }
         }
+        if (candidate->key == 0 && dock != nullptr)
+        {
+            for (size_t at = 0; at < dock->dying_identity_count; ++at)
+            {
+                uint32_t dying_key = dock->dying_identities[at].key;
+                size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, dying_key);
+                if (pool >= REACH_DOCK_SLOT_CAPACITY ||
+                    dock->slots[pool].lifecycle != REACH_DOCK_SLOT_DYING ||
+                    !reach_application_identity_matches(&dock->dying_identities[at].identity,
+                                                        &candidate->application.identity))
+                {
+                    continue;
+                }
+                int32_t already_taken = 0;
+                for (size_t prev = 0; prev < index; ++prev)
+                {
+                    if (candidates[prev].key == dying_key)
+                    {
+                        already_taken = 1;
+                        break;
+                    }
+                }
+                if (!already_taken)
+                {
+                    candidate->key = dying_key;
+                    reach_dock_dying_identity_remove(dock, dying_key);
+                    break;
+                }
+            }
+        }
         if (candidate->key == 0)
         {
             candidate->key = (*next_key)++;
+        }
+    }
+    if (dock != nullptr)
+    {
+        for (size_t at = 0; at < model->item_count; ++at)
+        {
+            uint32_t old_key = model->items[at].key;
+            int32_t survived = 0;
+            for (size_t index = 0; index < candidate_count; ++index)
+            {
+                if (candidates[index].key == old_key)
+                {
+                    survived = 1;
+                    break;
+                }
+            }
+            if (!survived && old_key != 0)
+            {
+                reach_dock_dying_identity_record(dock, old_key,
+                                                 &model->items[at].application.identity);
+            }
         }
     }
 }
@@ -1758,11 +2112,11 @@ static void reach_dock_order_candidates(reach_dock_feature_model *model,
 }
 
 static void reach_dock_feature_model_build_items_override(
-    reach_dock_feature_model *model, uint32_t *next_key, const reach_pinned_app_model *pinned_apps,
-    size_t pinned_app_count, const reach_window_snapshot *open_windows,
-    const uint32_t *window_group_ids, size_t open_window_count,
-    reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user,
-    uint32_t override_key, int32_t override_pinned)
+    reach_dock *dock, reach_dock_feature_model *model, uint32_t *next_key,
+    const reach_pinned_app_model *pinned_apps, size_t pinned_app_count,
+    const reach_window_snapshot *open_windows, const uint32_t *window_group_ids,
+    size_t open_window_count, reach_dock_window_matches_pinned_fn window_matches_pinned,
+    void *match_user, uint32_t override_key, int32_t override_pinned)
 {
     if (model == nullptr || model->items == nullptr || next_key == nullptr)
     {
@@ -1778,7 +2132,7 @@ static void reach_dock_feature_model_build_items_override(
     reach_dock_feature_model_build_candidates(candidates, &candidate_count, pinned_apps,
                                               pinned_app_count, open_windows, window_group_ids,
                                               open_window_count, window_matches_pinned, match_user);
-    reach_dock_assign_keys(model, candidates, candidate_count, next_key);
+    reach_dock_assign_keys(dock, model, candidates, candidate_count, next_key);
     if (override_key != 0)
     {
         for (size_t index = 0; index < candidate_count; ++index)
@@ -1799,9 +2153,9 @@ void reach_dock_feature_model_build_items(
     const uint32_t *window_group_ids, size_t open_window_count,
     reach_dock_window_matches_pinned_fn window_matches_pinned, void *match_user)
 {
-    reach_dock_feature_model_build_items_override(model, next_key, pinned_apps, pinned_app_count,
-                                                  open_windows, window_group_ids, open_window_count,
-                                                  window_matches_pinned, match_user, 0, 0);
+    reach_dock_feature_model_build_items_override(
+        nullptr, model, next_key, pinned_apps, pinned_app_count, open_windows, window_group_ids,
+        open_window_count, window_matches_pinned, match_user, 0, 0);
 }
 
 size_t reach_dock_item_count(reach_dock *dock)
@@ -1882,6 +2236,7 @@ void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model
     dock->state.drag.pending_active = 0;
     dock->state.drag.pending_key = 0;
     dock->state.drag.pending_pinned = 0;
+    dock->state.drag.pending_deadline = 0.0;
     reach_dock_mark_items_changed(dock);
 }
 
@@ -2043,9 +2398,16 @@ static float reach_dock_slot_reveal(const reach_dock *dock, size_t pool_index)
     return reveal > 1.0f ? 1.0f : reveal;
 }
 
-static void reach_dock_gate_animating_hit(reach_dock *dock, reach_dock_hit_result *hit)
+static void reach_dock_gate_animating_hit(const reach_dock *dock, reach_dock_hit_result *hit)
 {
-    if (hit->type == REACH_DOCK_HIT_ITEM && reach_dock_slots_animating(dock))
+    if (dock == nullptr || hit == nullptr || hit->type == REACH_DOCK_HIT_NONE)
+    {
+        return;
+    }
+    const int32_t pointer_active = dock->resize_active ||
+                                   reach_pressable_tracking(&dock->state.pressable) ||
+                                   reach_draggable_tracking(&dock->state.drag.item.gesture);
+    if (!pointer_active && (reach_dock_slots_animating(dock) || reach_dock_size_animating(dock)))
     {
         hit->type = REACH_DOCK_HIT_NONE;
         hit->index = REACH_MAX_DOCK_ITEMS;
@@ -2087,6 +2449,11 @@ static void reach_dock_slot_order_remove(reach_dock *dock, size_t pool_index)
 
 static void reach_dock_slot_free(reach_dock *dock, size_t pool_index)
 {
+    if (dock->slots[pool_index].kind == REACH_DOCK_SLOT_KIND_APP &&
+        dock->slots[pool_index].key != 0)
+    {
+        reach_dock_dying_identity_remove(dock, dock->slots[pool_index].key);
+    }
     dock->slots[pool_index] = {};
     reach_motion_set(&dock->slot_motions[pool_index], 0.0f);
     reach_dock_slot_order_remove(dock, pool_index);
@@ -2213,6 +2580,7 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
     }
 
     const double sync_now = reach_motion_now_seconds();
+    const int32_t drag_active = reach_reorder_drag_active(&state->drag.item);
     for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
     {
         reach_dock_slot *slot = &dock->slots[pool];
@@ -2233,8 +2601,15 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
         }
         if (!found)
         {
-            slot->lifecycle = REACH_DOCK_SLOT_DYING;
-            reach_dock_slot_animate_at(dock, pool, 0.0f, sync_now);
+            if (drag_active && slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
+            {
+                reach_dock_slot_free(dock, pool);
+            }
+            else
+            {
+                slot->lifecycle = REACH_DOCK_SLOT_DYING;
+                reach_dock_slot_animate_at(dock, pool, 0.0f, sync_now);
+            }
         }
     }
 
@@ -2261,21 +2636,31 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
     {
         const int32_t kind = desired[index].kind;
         const uint32_t key = desired[index].key;
+        const int32_t snap_separator =
+            drag_active && kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR;
         size_t pool = reach_dock_slot_find(dock, kind, key);
         if (pool < REACH_DOCK_SLOT_CAPACITY)
         {
             reach_dock_slot *slot = &dock->slots[pool];
             slot->kind = kind;
             slot->key = key;
-            if (slot->lifecycle == REACH_DOCK_SLOT_DYING)
+            if (snap_separator)
             {
-                slot->lifecycle = REACH_DOCK_SLOT_APPEARING;
+                slot->lifecycle = REACH_DOCK_SLOT_STEADY;
+                reach_motion_set(&dock->slot_motions[pool], 1.0f);
             }
-            if (slot->lifecycle != REACH_DOCK_SLOT_STEADY)
+            else
             {
-                if (dock->slot_motions[pool].to != 1.0f)
+                if (slot->lifecycle == REACH_DOCK_SLOT_DYING)
                 {
-                    reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
+                    slot->lifecycle = REACH_DOCK_SLOT_APPEARING;
+                }
+                if (slot->lifecycle != REACH_DOCK_SLOT_STEADY)
+                {
+                    if (dock->slot_motions[pool].to != 1.0f)
+                    {
+                        reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
+                    }
                 }
             }
         }
@@ -2286,11 +2671,19 @@ static void reach_dock_sync_slots(reach_dock *dock, size_t pinned_count, size_t 
             {
                 continue;
             }
-            dock->slots[pool].lifecycle = REACH_DOCK_SLOT_APPEARING;
             dock->slots[pool].kind = kind;
             dock->slots[pool].key = key;
-            reach_motion_set(&dock->slot_motions[pool], 0.0f);
-            reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
+            if (snap_separator)
+            {
+                dock->slots[pool].lifecycle = REACH_DOCK_SLOT_STEADY;
+                reach_motion_set(&dock->slot_motions[pool], 1.0f);
+            }
+            else
+            {
+                dock->slots[pool].lifecycle = REACH_DOCK_SLOT_APPEARING;
+                reach_motion_set(&dock->slot_motions[pool], 0.0f);
+                reach_dock_slot_animate_at(dock, pool, 1.0f, sync_now);
+            }
         }
         new_order[new_count++] = (uint16_t)pool;
         reach_dock_append_dying_for_anchor(dock, dying_anchor, pool, new_order, &new_count);
@@ -2403,9 +2796,11 @@ static void reach_dock_observe_attention(reach_dock *dock)
             continue;
         }
         reach_dock_attention_slot *slot = &dock->slots[pool].attention;
+        const int32_t bar_hidden =
+            dock->state.visibility.target_hidden ||
+            (!dock->state.visibility.animation_initialized && dock->auto_hide);
         started |= reach_dock_attention_slot_observe(
-            slot, reach_dock_attention_newest_request(dock->windows, item),
-            dock->state.visibility.target_hidden, now);
+            slot, reach_dock_attention_newest_request(dock->windows, item), bar_hidden, now);
         asking |= slot->asking;
     }
     reach_dock_attention_update_hold(&dock->attention, asking, started, now);
@@ -2526,7 +2921,7 @@ static void reach_dock_populate_layout(const reach_dock *dock, const reach_dock_
 
     const float icon_size = fit.icon_size;
     const float gap = fit.gap;
-    const float border_thickness = reach_line_thickness(native_border_thickness * fit.scale);
+    const float border_thickness = native_border_thickness * fit.scale;
     const float app_slot_width = icon_size + gap;
 
     const float top = (layout->bounds.height - icon_size) * 0.5f;
@@ -2637,8 +3032,9 @@ static int32_t reach_dock_item_slides_active(const reach_dock *dock)
 
 static void reach_dock_set_static_gpu(reach_dock *dock, const reach_dock_layout *layout)
 {
-    dock->gpu = {};
+    reach_dock_reset_gpu(&dock->gpu);
     dock->gpu.mode = REACH_DOCK_GPU_STATIC;
+    dock->gpu.active_bounds = layout->bounds;
     reach_motion_set(&dock->gpu.body_motion.x, 0.0f);
     reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
     reach_motion_set(&dock->gpu.body_motion.width, layout->bounds.width);
@@ -2657,48 +3053,73 @@ static int32_t reach_dock_try_build_gpu_size_scale(reach_dock *dock,
     {
         return 0;
     }
-    const float s_raster = fmaxf(s_min, s_max);
+    const float desired_raster =
+        dock->resize_active && dock->resize_raster_scale > 0.0f && dock->resize_raster_scale <= 1.0f
+            ? fmaxf(dock->resize_raster_scale, fmaxf(s_min, s_max))
+            : fmaxf(s_min, s_max);
     reach_dock_layout raster_layout = {};
-    reach_dock_populate_layout(dock, ctx, base_layout, sampled_reveals, s_raster, &raster_layout);
-    if (fabsf(raster_layout.content_scale - s_raster) > 0.0001f ||
-        raster_layout.bounds.width <= 0.0f || raster_layout.bounds.height <= 0.0f)
+    reach_dock_populate_layout(dock, ctx, base_layout, sampled_reveals, desired_raster,
+                               &raster_layout);
+    const float s_raster = raster_layout.content_scale;
+    if (s_raster <= 0.0f || raster_layout.bounds.width <= 0.0f ||
+        raster_layout.bounds.height <= 0.0f ||
+        (!dock->resize_active && fabsf(s_raster - desired_raster) > 0.0001f))
     {
         return 0;
     }
     reach_dock_layout end_layout = {};
     reach_dock_populate_layout(dock, ctx, base_layout, sampled_reveals, dock->size_scale.to,
                                &end_layout);
-    if (fabsf(end_layout.content_scale - dock->size_scale.to) > 0.0001f ||
-        end_layout.bounds.width <= 0.0f || end_layout.bounds.height <= 0.0f)
+    if (end_layout.content_scale <= 0.0f || end_layout.bounds.width <= 0.0f ||
+        end_layout.bounds.height <= 0.0f ||
+        (!dock->resize_active && fabsf(end_layout.content_scale - dock->size_scale.to) > 0.0001f))
     {
         return 0;
     }
 
-    const float s1 = dock->size_scale.to;
+    const float s1 = end_layout.content_scale;
     const float end_w = end_layout.bounds.width;
     const float end_h = end_layout.bounds.height;
     const float w_per_scale = end_w / s1;
     const float h_per_scale = end_layout.native_height;
-    const float env_w = fmaxf(w_per_scale * s_max, raster_layout.bounds.width);
-    const float env_h = fmaxf(h_per_scale * s_max, raster_layout.bounds.height);
+    const float env_w = fmaxf(w_per_scale * fmaxf(s_max, s_raster), raster_layout.bounds.width);
+    const float env_h = fmaxf(h_per_scale * fmaxf(s_max, s_raster), raster_layout.bounds.height);
     const float center_x = end_layout.bounds.x + end_w * 0.5f;
     const float bottom = end_layout.bounds.y + end_h;
 
-    dock->gpu = {};
+    reach_dock_reset_gpu(&dock->gpu);
     dock->gpu.mode = REACH_DOCK_GPU_SIZE_SCALE;
-    dock->gpu.envelope_bounds = {center_x - env_w * 0.5f, bottom - env_h, env_w, env_h};
-    dock->gpu.body_motion.width = reach_motion_affine(&dock->size_scale, w_per_scale, 0.0f);
-    dock->gpu.body_motion.height = reach_motion_affine(&dock->size_scale, h_per_scale, 0.0f);
-    dock->gpu.body_motion.x =
-        reach_motion_affine(&dock->size_scale, -w_per_scale * 0.5f, end_w * 0.5f);
-    dock->gpu.body_motion.y = reach_motion_affine(&dock->size_scale, -h_per_scale, end_h);
-    dock->gpu.deadline_seconds = reach_motion_deadline(&dock->size_scale);
+    dock->gpu.active_bounds =
+        dock->resize_active ? raster_layout.bounds
+                            : reach_rect_f32{center_x - env_w * 0.5f, bottom - env_h, env_w, env_h};
     dock->gpu.raster_layout = raster_layout;
-    dock->gpu.content_scale = reach_motion_affine(&dock->size_scale, 1.0f / s_raster, 0.0f);
-    dock->gpu.content_x = reach_motion_affine(&dock->gpu.content_scale,
-                                              -raster_layout.bounds.width * 0.5f, end_w * 0.5f);
-    dock->gpu.content_y =
-        reach_motion_affine(&dock->gpu.content_scale, -raster_layout.bounds.height, end_h);
+    if (dock->resize_active)
+    {
+        const float ratio = s1 / s_raster;
+        reach_motion_set(&dock->gpu.body_motion.x, 0.0f);
+        reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
+        reach_motion_set(&dock->gpu.body_motion.width, end_w);
+        reach_motion_set(&dock->gpu.body_motion.height, end_h);
+        dock->gpu.deadline_seconds = 0.0;
+        reach_motion_set(&dock->gpu.content_scale, ratio);
+        reach_motion_set(&dock->gpu.content_x,
+                         end_w * 0.5f - raster_layout.bounds.width * 0.5f * ratio);
+        reach_motion_set(&dock->gpu.content_y, end_h - raster_layout.bounds.height * ratio);
+    }
+    else
+    {
+        dock->gpu.body_motion.width = reach_motion_affine(&dock->size_scale, w_per_scale, 0.0f);
+        dock->gpu.body_motion.height = reach_motion_affine(&dock->size_scale, h_per_scale, 0.0f);
+        dock->gpu.body_motion.x =
+            reach_motion_affine(&dock->size_scale, -w_per_scale * 0.5f, end_w * 0.5f);
+        dock->gpu.body_motion.y = reach_motion_affine(&dock->size_scale, -h_per_scale, end_h);
+        dock->gpu.deadline_seconds = reach_motion_deadline(&dock->size_scale);
+        dock->gpu.content_scale = reach_motion_affine(&dock->size_scale, 1.0f / s_raster, 0.0f);
+        dock->gpu.content_x = reach_motion_affine(&dock->gpu.content_scale,
+                                                  -raster_layout.bounds.width * 0.5f, end_w * 0.5f);
+        dock->gpu.content_y =
+            reach_motion_affine(&dock->gpu.content_scale, -raster_layout.bounds.height, end_h);
+    }
     *out_layout = end_layout;
     return 1;
 }
@@ -2797,10 +3218,10 @@ static int32_t reach_dock_try_build_gpu_slots(reach_dock *dock, const reach_dock
         return reach_motion_affine(&p, -dx0, dx0);
     };
 
-    dock->gpu = {};
+    reach_dock_reset_gpu(&dock->gpu);
     dock->gpu.mode = REACH_DOCK_GPU_SLOTS;
-    dock->gpu.envelope_bounds = {center_x - w_max * 0.5f, end_layout.bounds.y, w_max,
-                                 end_layout.bounds.height};
+    dock->gpu.active_bounds = {center_x - w_max * 0.5f, end_layout.bounds.y, w_max,
+                               end_layout.bounds.height};
     dock->gpu.body_motion.width = reach_motion_affine(&p, w1 - w0, w0);
     reach_motion_set(&dock->gpu.body_motion.height, end_layout.bounds.height);
     dock->gpu.body_motion.x = reach_motion_affine(&p, -pill_x0, pill_x0);
@@ -2823,8 +3244,10 @@ static int32_t reach_dock_try_build_gpu_slots(reach_dock *dock, const reach_dock
             reach_reorder_open_reveal(&dock->slot_motions[running_sep_pool]);
     }
 
-    for (size_t index = 0; index < end_layout.app_slot_count && index < REACH_MAX_DOCK_ITEMS;
-         ++index)
+    size_t count = end_layout.app_slot_count < REACH_MAX_DOCK_ITEMS ? end_layout.app_slot_count
+                                                                    : REACH_MAX_DOCK_ITEMS;
+    dock->gpu.item_count = count;
+    for (size_t index = 0; index < count; ++index)
     {
         dock->gpu.item_x[index] =
             slot_dx_motion(start_layout.app_slots[index].x, end_layout.app_slots[index].x);
@@ -2849,7 +3272,16 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         return;
     }
 
-    reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
+    const int32_t rebuild_model = dock->model_dirty || !dock->slots_synced ||
+                                  ctx->pinned_apps != dock->last_build_pinned_apps ||
+                                  ctx->pinned_app_count != dock->last_build_pinned_app_count;
+    if (rebuild_model)
+    {
+        reach_dock_build_items(dock, ctx->pinned_apps, ctx->pinned_app_count);
+        dock->model_dirty = 0;
+        dock->last_build_pinned_apps = ctx->pinned_apps;
+        dock->last_build_pinned_app_count = ctx->pinned_app_count;
+    }
 
     layout->app_slot_count = dock->state.model.item_count;
     size_t pinned_count = 0;
@@ -2866,7 +3298,10 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         }
     }
     layout->pinned_slot_count = pinned_count;
-    reach_dock_sync_slots(dock, pinned_count, running_count);
+    if (rebuild_model)
+    {
+        reach_dock_sync_slots(dock, pinned_count, running_count);
+    }
 
     const reach_dock_layout base_layout = *layout;
     float sampled_reveals[REACH_DOCK_SLOT_CAPACITY] = {};
@@ -2878,13 +3313,13 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
     const int32_t slots_animating = reach_dock_slots_animating(dock);
     const int32_t size_animating = reach_dock_size_animating(dock);
 
-    if (!slots_animating && !size_animating)
+    if (!slots_animating && !size_animating && !dock->resize_active)
     {
         reach_dock_populate_layout(dock, ctx, &base_layout, sampled_reveals, ctx->size_scale,
                                    layout);
         reach_dock_set_static_gpu(dock, layout);
     }
-    else if (size_animating && !slots_animating && !dock->resize_active &&
+    else if ((size_animating || dock->resize_active) && !slots_animating &&
              reach_dock_try_build_gpu_size_scale(dock, ctx, &base_layout, sampled_reveals, layout))
     {
     }
@@ -2898,7 +3333,30 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
                                    layout);
         reach_dock_set_static_gpu(dock, layout);
         dock->gpu.mode = REACH_DOCK_GPU_CPU_FALLBACK;
+        float settled_reveals[REACH_DOCK_SLOT_CAPACITY] = {};
+        for (size_t pool = 0; pool < REACH_DOCK_SLOT_CAPACITY; ++pool)
+        {
+            if (dock->slots[pool].lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                dock->slots[pool].lifecycle == REACH_DOCK_SLOT_STEADY)
+            {
+                settled_reveals[pool] = 1.0f;
+            }
+        }
+        reach_dock_layout settled_layout = {};
+        reach_dock_populate_layout(dock, ctx, &base_layout, settled_reveals, dock->size_scale.to,
+                                   &settled_layout);
+        dock->gpu.active_bounds = reach_dock_rect_union(layout->bounds, settled_layout.bounds);
     }
+
+    const float env_center_x = base_layout.bounds.x + base_layout.bounds.width * 0.5f;
+    const float env_bottom = base_layout.bounds.y + base_layout.bounds.height;
+    const float env_height =
+        base_layout.native_height > 0.0f ? base_layout.native_height : base_layout.bounds.height;
+    const float env_width = base_layout.available_width > 0.0f ? ceilf(base_layout.available_width)
+                                                               : ceilf(layout->bounds.width);
+    const float env_left = floorf(env_center_x - env_width * 0.5f);
+    const float env_right = ceilf(env_center_x + env_width * 0.5f);
+    dock->envelope_bounds = {env_left, env_bottom - env_height, env_right - env_left, env_height};
 
     dock->pointer_layout = *layout;
     dock->pointer_layout_valid = 1;

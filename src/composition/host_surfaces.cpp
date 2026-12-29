@@ -797,6 +797,9 @@ void reach_host_invalidate_display_geometry(reach_host *host)
         if (runtime->surface != nullptr)
         {
             runtime->surface->bounds_valid = 0;
+            runtime->surface->clip_bounds_valid = 0;
+            runtime->surface->clip_shrink_pending = 0;
+            runtime->surface->pending_clip_fence = 0;
             runtime->surface->native_visibility_invalidated = 1;
             runtime->surface->dirty_flags = 1;
         }

@@ -121,7 +121,7 @@ extern "C"
     typedef struct reach_dock_gpu_motion
     {
         reach_dock_gpu_mode mode;
-        reach_rect_f32 envelope_bounds;
+        reach_rect_f32 active_bounds;
         reach_rect_motion body_motion;
         double deadline_seconds;
         reach_dock_layout raster_layout;
@@ -133,9 +133,19 @@ extern "C"
         reach_motion recycle_sep_x;
         reach_motion running_sep_x;
         reach_motion running_sep_reveal;
+        size_t item_count;
         reach_motion item_x[REACH_MAX_DOCK_ITEMS];
         reach_motion item_reveal[REACH_MAX_DOCK_ITEMS];
     } reach_dock_gpu_motion;
+
+    typedef struct reach_dock_render_scratch
+    {
+        reach_motion item_motion[REACH_MAX_DOCK_ITEMS];
+        reach_motion item_hop[REACH_MAX_DOCK_ITEMS];
+        int32_t item_attention[REACH_MAX_DOCK_ITEMS];
+        float item_reveal[REACH_MAX_DOCK_ITEMS];
+        reach_dock_render_item render_items[REACH_MAX_DOCK_ITEMS];
+    } reach_dock_render_scratch;
 
     typedef struct reach_dock_render_input
     {
@@ -262,6 +272,7 @@ extern "C"
                                               reach_render_command_buffer *out_commands);
     void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px);
     void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px);
+    void reach_dock_mark_icons_dirty(reach_dock *dock);
 
     typedef struct reach_dock_drag_state
     {
@@ -274,6 +285,7 @@ extern "C"
         int32_t pending_active;
         uint32_t pending_key;
         int32_t pending_pinned;
+        double pending_deadline;
     } reach_dock_drag_state;
 
     typedef struct reach_dock_state

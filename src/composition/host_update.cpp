@@ -232,6 +232,7 @@ static reach_result reach_host_frame_surfaces(reach_host *host, const reach_moni
 
 static reach_result reach_host_update_game_mode_surfaces(reach_host *host, double delta_seconds)
 {
+    reach_host_flush_pending_clip_shrinks(host);
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_feature_runtime *desc = &host->feature_runtimes[index];
@@ -323,6 +324,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
         return reach_host_update_game_mode_surfaces(host, delta_seconds);
     }
 
+    reach_host_flush_pending_clip_shrinks(host);
     reach_host_tick_features(host, delta_seconds);
     reach_host_drain_registered_render_resources(host);
     reach_host_drain_now_playing_retired_covers(host);
@@ -400,7 +402,9 @@ int32_t reach_host_needs_frame(const reach_host *host)
         }
         reach_feature_surface_geometry geometry = {};
         runtime->definition->capsule_ops->surface_geometry(runtime->capsule, &geometry);
-        if ((runtime->surface != nullptr && runtime->surface->fallback_animation_active) ||
+        if ((runtime->surface != nullptr &&
+             (runtime->surface->fallback_animation_active ||
+              reach_host_surface_clip_shrink_ready(runtime->surface))) ||
             (reach_motion_wait_ms(geometry.deadline_seconds) == 0 &&
              reach_host_presentation_ready(const_cast<reach_feature_runtime *>(runtime))))
         {

@@ -140,7 +140,7 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
     const reach_dock_layout *layout = input->layout;
     const int32_t gpu_slots =
         input->gpu_motion != nullptr && input->gpu_motion->mode == REACH_DOCK_GPU_SLOTS;
-    const int32_t gpu_appearing = gpu_slots && index < REACH_MAX_DOCK_ITEMS &&
+    const int32_t gpu_appearing = gpu_slots && index < input->gpu_motion->item_count &&
                                   input->gpu_motion->item_reveal[index].generation != 0;
     float reveal = 1.0f;
     if (!gpu_appearing && input->item_reveal != nullptr && index < input->item_reveal_count)
@@ -167,17 +167,19 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         if (gpu_appearing)
         {
             const reach_motion &item_reveal = input->gpu_motion->item_reveal[index];
+            reach_rect_f32 item_bounds = icon_box;
+            item_bounds.height = layout->bounds.height - icon_box.y;
             reach_render_group outer = {};
             outer.id = input->model->items[index].key | REACH_DOCK_ITEM_POSITION_GROUP_BIT;
             outer.parent_id = content_parent_id;
-            outer.bounds = icon_box;
+            outer.bounds = item_bounds;
             outer.x = input->gpu_motion->item_x[index];
             reach_render_command_buffer_begin_group(commands, &outer);
             reach_render_command_buffer_end_group(commands);
 
             group.id = input->model->items[index].key;
             group.parent_id = outer.id;
-            group.bounds = icon_box;
+            group.bounds = item_bounds;
             group.opacity = item_reveal;
             group.scale = item_reveal;
             group.x =
@@ -200,7 +202,7 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
                 group.bounds.width += overhang;
                 group.bounds.height += overhang;
             }
-            if (gpu_slots && index < REACH_MAX_DOCK_ITEMS)
+            if (gpu_slots && index < input->gpu_motion->item_count)
             {
                 group.x = input->gpu_motion->item_x[index];
             }
@@ -251,7 +253,11 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
         reach_render_command_buffer_push(commands, &command);
     }
 
-    if (!gpu_appearing && reveal >= 1.0f)
+    if (gpu_appearing)
+    {
+        reach_dock_push_running_indicator(input, commands, index, icon_box);
+    }
+    else if (reveal >= 1.0f)
     {
         if (input->item_attention != nullptr && input->item_attention[index])
             reach_dock_push_attention_badge(input, commands, icon_box);
@@ -276,14 +282,14 @@ static void reach_dock_push_item(const reach_dock_render_input *input,
 
 static reach_result reach_dock_push_background(const reach_dock_render_input *input,
                                                reach_render_command_buffer *commands,
-                                               float dock_radius)
+                                               float dock_radius, uint64_t parent_id)
 {
     const reach_theme *theme = input->theme;
     const reach_dock_layout *layout = input->layout;
 
     reach_rect_motion body_motion = {};
-    if (input->gpu_motion != nullptr && (input->gpu_motion->mode == REACH_DOCK_GPU_SLOTS ||
-                                         input->gpu_motion->mode == REACH_DOCK_GPU_SIZE_SCALE))
+    if (parent_id == 0 && input->gpu_motion != nullptr &&
+        input->gpu_motion->mode == REACH_DOCK_GPU_SLOTS)
     {
         body_motion = input->gpu_motion->body_motion;
     }
@@ -296,9 +302,10 @@ static reach_result reach_dock_push_background(const reach_dock_render_input *in
     }
     const float border =
         reach_line_thickness(reach_border_thickness(input->dpi_scale) * layout->content_scale);
-    return reach_ui_motion_background_render(
-        commands, &body_motion, dock_radius, border, theme->surface.base, theme->border,
-        &theme->shadow, input->dpi_scale, REACH_DOCK_BACKGROUND_GROUP_ID, 0, theme->liquid_glass);
+    return reach_ui_motion_background_render(commands, &body_motion, dock_radius, border,
+                                             theme->surface.base, theme->border, &theme->shadow,
+                                             input->dpi_scale, REACH_DOCK_BACKGROUND_GROUP_ID,
+                                             parent_id, theme->liquid_glass);
 }
 
 static void reach_dock_push_trigger_button(const reach_dock_render_input *input,
@@ -478,14 +485,6 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
     }
 
     reach_render_command_buffer_clear(out_commands);
-    const reach_dock_layout *layout = input->layout;
-
-    float dock_radius = reach_dock_corner_radius(layout->bounds.height);
-    reach_result result = reach_dock_push_background(input, out_commands, dock_radius);
-    if (result != REACH_OK)
-    {
-        return result;
-    }
 
     reach_dock_render_input content_input = *input;
     uint64_t content_parent_id = 0;
@@ -498,7 +497,7 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
         scale_group.scale = input->gpu_motion->content_scale;
         scale_group.x = input->gpu_motion->content_x;
         scale_group.y = input->gpu_motion->content_y;
-        result = reach_render_command_buffer_begin_group(out_commands, &scale_group);
+        reach_result result = reach_render_command_buffer_begin_group(out_commands, &scale_group);
         reach_render_command_buffer_end_group(out_commands);
         if (result != REACH_OK)
         {
@@ -509,6 +508,14 @@ reach_result reach_dock_build_render_commands(const reach_dock_render_input *inp
     }
 
     const reach_dock_layout *content_layout = content_input.layout;
+    float dock_radius = reach_dock_corner_radius(content_layout->bounds.height);
+    reach_result result =
+        reach_dock_push_background(&content_input, out_commands, dock_radius, content_parent_id);
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+
     float icon_box_size = reach_dock_icon_box_size(content_layout->bounds.height);
     float icon_box_radius = reach_icon_box_corner_radius(icon_box_size);
 
@@ -565,27 +572,35 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     }
 
     reach_dock_state *state = reach_dock_state_mut(dock);
+    reach_dock_render_scratch *scratch = reach_dock_render_scratch_mut(dock);
+    if (scratch == nullptr)
+    {
+        return REACH_ERROR;
+    }
 
-    reach_motion item_motion[REACH_MAX_DOCK_ITEMS] = {};
-    reach_motion item_hop[REACH_MAX_DOCK_ITEMS] = {};
-    int32_t item_attention[REACH_MAX_DOCK_ITEMS] = {};
-    float item_reveal[REACH_MAX_DOCK_ITEMS] = {};
-    for (size_t index = 0; index < ctx->layout->app_slot_count && index < REACH_MAX_DOCK_ITEMS;
-         ++index)
+    const size_t slot_count = ctx->layout->app_slot_count < REACH_MAX_DOCK_ITEMS
+                                  ? ctx->layout->app_slot_count
+                                  : REACH_MAX_DOCK_ITEMS;
+    for (size_t index = 0; index < slot_count; ++index)
     {
         uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
-        item_motion[index] = reach_reorder_offset(&state->item_slides[index], &state->drag.item,
-                                                  key, reach_dock_slot_box_x(ctx->layout, index));
-        item_reveal[index] = reach_dock_item_reveal(dock, index);
-        item_attention[index] = reach_dock_item_attention(dock, index, &item_hop[index]);
+        scratch->item_motion[index] =
+            reach_reorder_offset(&state->item_slides[index], &state->drag.item, key,
+                                 reach_dock_slot_box_x(ctx->layout, index));
+        scratch->item_reveal[index] = reach_dock_item_reveal(dock, index);
+        scratch->item_hop[index] = {};
+        scratch->item_attention[index] =
+            reach_dock_item_attention(dock, index, &scratch->item_hop[index]);
     }
 
     size_t dragged_render_index = reach_reorder_drag_active(&state->drag.item)
                                       ? reach_dock_feature_model_find_item_key(
                                             &state->model, reach_dock_drag_item_key(&state->drag))
                                       : REACH_MAX_DOCK_ITEMS;
-    reach_dock_render_item render_items[REACH_MAX_DOCK_ITEMS] = {};
-    for (size_t index = 0; index < state->model.item_count && index < REACH_MAX_DOCK_ITEMS; ++index)
+    const size_t item_count = state->model.item_count < REACH_MAX_DOCK_ITEMS
+                                  ? state->model.item_count
+                                  : REACH_MAX_DOCK_ITEMS;
+    for (size_t index = 0; index < item_count; ++index)
     {
         const reach_dock_item_model *item = &state->model.items[index];
         const uint16_t *icon_path = item->application.icon_ref;
@@ -598,12 +613,11 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
         {
             initial = window->title[0];
         }
-        render_items[index].fallback_initial = initial;
-        if (icon_path != nullptr && icon_path[0] != 0)
-        {
-            render_items[index].icon_id =
-                reach_icon_service_lookup(reach_dock_icons(dock), icon_path, ctx->icon_size_px);
-        }
+        scratch->render_items[index].fallback_initial = initial;
+        scratch->render_items[index].icon_id =
+            icon_path != nullptr && icon_path[0] != 0
+                ? reach_icon_service_lookup(reach_dock_icons(dock), icon_path, ctx->icon_size_px)
+                : 0;
     }
 
     float running_separator_reveal = reach_dock_running_separator_reveal(dock);
@@ -611,28 +625,22 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.theme = ctx->theme;
     input.layout = ctx->layout;
     input.model = &state->model;
-    input.render_items = render_items;
-    input.render_item_count = REACH_MAX_DOCK_ITEMS;
-    input.item_motion = item_motion;
-    input.item_hop = item_hop;
-    input.item_attention = item_attention;
+    input.render_items = scratch->render_items;
+    input.render_item_count = item_count;
+    input.item_motion = scratch->item_motion;
+    input.item_hop = scratch->item_hop;
+    input.item_attention = scratch->item_attention;
     input.running_separator_motion = &state->running_separator_x;
     input.running_separator_reveal = &running_separator_reveal;
     input.gpu_motion = reach_dock_gpu_motion_ptr(dock);
-    input.item_reveal = item_reveal;
-    input.item_reveal_count = REACH_MAX_DOCK_ITEMS;
+    input.item_reveal = scratch->item_reveal;
+    input.item_reveal_count = slot_count;
     input.dragged_render_index = dragged_render_index;
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);
     input.click_feedback = reach_dock_press_feedback(dock);
     input.trigger_feedback_index = REACH_DOCK_FEEDBACK_TRIGGER;
     input.recycle_bin_feedback_index = REACH_DOCK_RECYCLE_BIN_INDEX;
-    reach_recycle_bin_snapshot recycle_bin = {};
-    reach_recycle_bin_snapshot_take(reach_dock_recycle_bin(dock), &recycle_bin);
-    if (recycle_bin.sample.icon_ref[0] != 0)
-    {
-        input.recycle_bin_icon_id = reach_icon_service_lookup(
-            reach_dock_icons(dock), recycle_bin.sample.icon_ref, ctx->icon_size_px);
-    }
+    input.recycle_bin_icon_id = reach_dock_resolve_recycle_bin_icon(dock, ctx->icon_size_px);
     input.text_alignment_center = REACH_TEXT_ALIGNMENT_CENTER;
     input.dpi_scale = ctx->dpi_scale;
 

@@ -899,8 +899,10 @@ static reach_result reach_platform_window_hide(reach_platform_window *window)
     return REACH_OK;
 }
 
-static reach_result reach_platform_window_apply_clip(reach_platform_window *window)
+static reach_result reach_platform_window_apply_region(reach_platform_window *window)
 {
+    int32_t shaped = (window->window_flags & REACH_WINDOW_SHAPED_BY_INPUT) != 0 &&
+                     window->input_regions_active != 0;
     int clipped = 0;
     RECT region = {};
     if (window->clip_requested)
@@ -910,11 +912,12 @@ static reach_result reach_platform_window_apply_clip(reach_platform_window *wind
         {
             return REACH_ERROR;
         }
-        RECT clip = {(LONG)window->clip_bounds.x, (LONG)window->clip_bounds.y,
-                     (LONG)(window->clip_bounds.x + window->clip_bounds.width),
-                     (LONG)(window->clip_bounds.y + window->clip_bounds.height)};
+        RECT clip = {(LONG)floorf(window->clip_bounds.x), (LONG)floorf(window->clip_bounds.y),
+                     (LONG)ceilf(window->clip_bounds.x + window->clip_bounds.width),
+                     (LONG)ceilf(window->clip_bounds.y + window->clip_bounds.height)};
         RECT visible = {};
-        if (IntersectRect(&visible, &bounds, &clip))
+        if (clip.right > clip.left && clip.bottom > clip.top &&
+            IntersectRect(&visible, &bounds, &clip))
         {
             OffsetRect(&visible, -bounds.left, -bounds.top);
         }
@@ -923,13 +926,45 @@ static reach_result reach_platform_window_apply_clip(reach_platform_window *wind
         region = visible;
     }
 
-    if (clipped == window->clip_applied && (!clipped || EqualRect(&region, &window->clip_region)))
+    if (!shaped && clipped == window->clip_applied && !window->input_shape_applied &&
+        (!clipped || EqualRect(&region, &window->clip_region)))
     {
         return REACH_OK;
     }
 
     HRGN handle = nullptr;
-    if (clipped)
+    if (shaped)
+    {
+        handle = CreateRectRgn(0, 0, 0, 0);
+        if (handle == nullptr)
+        {
+            return REACH_ERROR;
+        }
+        for (size_t index = 0; index < window->input_region_count; ++index)
+        {
+            const reach_rect_f32 &part_rect = window->input_regions[index];
+            HRGN part = CreateRectRgn((int)floorf(part_rect.x), (int)floorf(part_rect.y),
+                                      (int)ceilf(part_rect.x + part_rect.width),
+                                      (int)ceilf(part_rect.y + part_rect.height));
+            if (part != nullptr)
+            {
+                (void)CombineRgn(handle, handle, part, RGN_OR);
+                DeleteObject(part);
+            }
+        }
+        if (clipped)
+        {
+            HRGN clip_rgn = CreateRectRgn(region.left, region.top, region.right, region.bottom);
+            if (clip_rgn == nullptr)
+            {
+                DeleteObject(handle);
+                return REACH_ERROR;
+            }
+            (void)CombineRgn(handle, handle, clip_rgn, RGN_AND);
+            DeleteObject(clip_rgn);
+        }
+    }
+    else if (clipped)
     {
         handle = CreateRectRgn(region.left, region.top, region.right, region.bottom);
         if (handle == nullptr)
@@ -937,7 +972,9 @@ static reach_result reach_platform_window_apply_clip(reach_platform_window *wind
             return REACH_ERROR;
         }
     }
-    if (SetWindowRgn(window->hwnd, handle, TRUE) == 0)
+
+    BOOL redraw = (window->window_flags & REACH_WINDOW_COMPOSITION_BACKED) == 0 ? TRUE : FALSE;
+    if (SetWindowRgn(window->hwnd, handle, redraw) == 0)
     {
         if (handle != nullptr)
         {
@@ -947,6 +984,7 @@ static reach_result reach_platform_window_apply_clip(reach_platform_window *wind
     }
     window->clip_applied = clipped;
     window->clip_region = region;
+    window->input_shape_applied = shaped ? 1 : 0;
     return REACH_OK;
 }
 
@@ -975,34 +1013,7 @@ static reach_result reach_platform_window_set_bounds(reach_platform_window *wind
     {
         return REACH_ERROR;
     }
-    return reach_platform_window_apply_clip(window);
-}
-
-static reach_result reach_platform_window_apply_input_shape(reach_platform_window *window)
-{
-    HRGN shape = CreateRectRgn(0, 0, 0, 0);
-    if (shape == nullptr)
-    {
-        return REACH_ERROR;
-    }
-    for (size_t index = 0; index < window->input_region_count; ++index)
-    {
-        const reach_rect_f32 &region = window->input_regions[index];
-        HRGN part = CreateRectRgn((int)region.x, (int)region.y, (int)(region.x + region.width),
-                                  (int)(region.y + region.height));
-        if (part != nullptr)
-        {
-            (void)CombineRgn(shape, shape, part, RGN_OR);
-            DeleteObject(part);
-        }
-    }
-    if (SetWindowRgn(window->hwnd, shape, FALSE) == 0)
-    {
-        DeleteObject(shape);
-        return REACH_ERROR;
-    }
-    window->input_shape_applied = 1;
-    return REACH_OK;
+    return reach_platform_window_apply_region(window);
 }
 
 static reach_result reach_platform_window_set_clip_bounds(reach_platform_window *window,
@@ -1015,7 +1026,7 @@ static reach_result reach_platform_window_set_clip_bounds(reach_platform_window 
 
     window->clip_requested = screen_bounds != nullptr ? 1 : 0;
     window->clip_bounds = screen_bounds != nullptr ? *screen_bounds : reach_rect_f32{};
-    return reach_platform_window_apply_clip(window);
+    return reach_platform_window_apply_region(window);
 }
 
 static reach_result reach_platform_window_set_caption(reach_platform_window *window,
@@ -1276,9 +1287,10 @@ static reach_result reach_platform_window_set_input_regions(reach_platform_windo
 
     if (regions == nullptr || region_count == 0)
     {
+        int32_t had_shape = window->input_shape_applied;
         window->input_region_count = 0;
         window->input_regions_active = 0;
-        return REACH_OK;
+        return had_shape ? reach_platform_window_apply_region(window) : REACH_OK;
     }
 
     int32_t shaped = (window->window_flags & REACH_WINDOW_SHAPED_BY_INPUT) != 0;
@@ -1297,7 +1309,7 @@ static reach_result reach_platform_window_set_input_regions(reach_platform_windo
     }
     window->input_region_count = region_count;
     window->input_regions_active = 1;
-    return shape_changed ? reach_platform_window_apply_input_shape(window) : REACH_OK;
+    return shape_changed ? reach_platform_window_apply_region(window) : REACH_OK;
 }
 
 static void reach_platform_window_refresh_cursor(reach_platform_window *window)
