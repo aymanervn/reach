@@ -32,10 +32,10 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     popup.dpi_scale = input->dpi_scale;
     popup.glass = input->theme->glass;
     popup.corner_radius = reach_context_menu_scale(input, REACH_RADIUS_MEDIUM);
+    popup.background_color_override = input->theme->surface.base;
+    popup.has_background_color_override = 1;
     if (input->top_bar_dropdown)
     {
-        popup.background_color_override = input->theme->surface.base;
-        popup.has_background_color_override = 1;
         popup.hide_notch = 1;
     }
     reach_result popup_result = reach_popup_push_background(&popup, out_commands);
