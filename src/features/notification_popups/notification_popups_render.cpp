@@ -76,7 +76,7 @@ static reach_result reach_notification_popups_render_card(
     shape.type = REACH_RENDER_COMMAND_RECT;
     shape.rect = bounds;
     shape.radius = fminf(reach_popup_radius(scale), bounds.height * 0.5f);
-    shape.glass = theme->glass;
+    shape.glass = theme->liquid_glass;
     result = reach_render_push_bordered_background(commands, &shape, theme->surface.raised,
                                                    theme->border, reach_border_thickness(scale),
                                                    &theme->shadow, scale);

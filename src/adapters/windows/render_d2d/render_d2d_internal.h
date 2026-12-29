@@ -161,6 +161,13 @@ struct reach_d2d_window_thumbnail
     ~reach_d2d_window_thumbnail();
 };
 
+struct reach_d2d_glass_factory_entry
+{
+    reach_glass glass = {};
+    bool has_rim = false;
+    ComPtr<ABI::Windows::UI::Composition::ICompositionEffectFactory> factory;
+};
+
 struct reach_d2d_retained_layer
 {
     uint64_t id = 0;
@@ -174,6 +181,9 @@ struct reach_d2d_retained_layer
     ComPtr<ABI::Windows::UI::Composition::ICompositionDrawingSurface> surface;
     ComPtr<ABI::Windows::UI::Composition::ICompositionSurfaceBrush> surface_brush;
     ComPtr<ABI::Windows::UI::Composition::ICompositionNineGridBrush> nine_grid_brush;
+    ComPtr<ABI::Windows::UI::Composition::ICompositionDrawingSurface> rim_surface;
+    ComPtr<ABI::Windows::UI::Composition::ICompositionSurfaceBrush> rim_surface_brush;
+    ComPtr<ABI::Windows::UI::Composition::ICompositionNineGridBrush> rim_nine_grid_brush;
     ComPtr<ABI::Windows::UI::Composition::ICompositionMaskBrush> tint_mask;
     ComPtr<ABI::Windows::UI::Composition::ICompositionColorBrush> tint_brush;
     ComPtr<ABI::Windows::UI::Composition::ICompositionPropertySet> tint_properties;
@@ -193,8 +203,11 @@ struct reach_d2d_retained_layer
     UINT height = 0;
     UINT capacity_width = 0;
     UINT capacity_height = 0;
+    UINT rim_width = 0;
+    UINT rim_height = 0;
     bool initialized = false;
     reach_glass glass = {};
+    bool has_rim = false;
     bool raster_birth_aligned = false;
     bool raster_finite_translation = false;
     bool has_children = false;
@@ -306,8 +319,8 @@ struct reach_render_backend
     ComPtr<ABI::Windows::UI::Composition::ICompositionTarget> composition_target;
     ComPtr<ABI::Windows::UI::Composition::IContainerVisual> root_visual;
     ComPtr<ABI::Windows::UI::Composition::ICompositionBrush> host_backdrop_brush;
-    ComPtr<ABI::Windows::UI::Composition::ICompositionEffectFactory> glass_factory;
-    reach_glass glass_factory_glass = {};
+    std::vector<reach_d2d_glass_factory_entry> glass_factories;
+    bool drawing_wuc_glass_paint = false;
     ComPtr<ABI::Windows::UI::Composition::ISpriteVisual> swap_chain_visual;
     ComPtr<ABI::Windows::UI::Composition::ICompositionSurface> composition_surface;
     ComPtr<ABI::Windows::UI::Composition::ICompositionGraphicsDevice> composition_graphics_device;
@@ -444,7 +457,8 @@ reach_result reach_d2d_create_notched_rounded_rect_geometry(ID2D1Factory *factor
                                                             ID2D1PathGeometry **out_geometry);
 
 reach_result reach_d2d_fill_notched_rounded_rect(ID2D1RenderTarget *target,
-                                                 const reach_render_command *command);
+                                                 const reach_render_command *command,
+                                                 bool glass_paint_only = false);
 
 reach_result reach_d2d_draw_shadow(reach_render_backend *backend,
                                    const reach_render_command *command);
@@ -461,11 +475,15 @@ reach_result reach_d2d_execute_fallback(reach_render_backend *backend,
                                         const reach_render_command_buffer *commands,
                                         double now_seconds);
 HRESULT reach_wuc_sync_glass(reach_render_backend *backend, reach_d2d_retained_layer &layer,
-                             reach_glass glass, bool surface_recreated);
+                             reach_glass glass, bool has_rim, bool surface_recreated);
 reach_result reach_d2d_draw_triangle(ID2D1RenderTarget *target,
                                      const reach_render_command *command);
 reach_result reach_d2d_fill_rect_or_rounded_rect(ID2D1RenderTarget *target,
-                                                 const reach_render_command *command);
+                                                 const reach_render_command *command,
+                                                 bool glass_paint_only = false);
+reach_result reach_d2d_draw_bevel_rim(ID2D1DeviceContext *context,
+                                      const reach_render_command *commands, size_t count,
+                                      UINT width, UINT height);
 reach_result reach_d2d_draw_arc_stroke(ID2D1RenderTarget *target,
                                        const reach_render_command *command);
 reach_result reach_d2d_draw_clipped_rounded_rect(ID2D1RenderTarget *target,

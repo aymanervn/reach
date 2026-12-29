@@ -220,6 +220,7 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
     (void)reach_motion_range(&paint.width, &paint_min_width, &paint_width);
     (void)reach_motion_range(&paint.height, &paint_min_height, &paint_height);
     bool bordered = border > 0 && outline.a > 0;
+    bool bevel_border = bordered && reach_theme_is_neutral_border(outline);
     bool glass_active = glass.intensity != 0;
     background.a = outline.a = 1;
     float pad_l = ceilf(pad.left), pad_t = ceilf(pad.top), pad_r = ceilf(pad.right),
@@ -228,21 +229,38 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
     float clamped_radius = fminf(radius, fminf(paint_min_width, paint_min_height) * 0.5f);
     if (clamped_radius < 0.0f)
         clamped_radius = 0.0f;
-    float corner_cap = ceilf(fmaxf(clamped_radius, bordered ? border : 0.0f));
+    float bevel_cap = fmaxf(ceilf(clamped_radius), ceilf(6.0f * dpi_scale)) + 1.0f;
+    if (paint_min_width < 2.0f * bevel_cap + 1.0f)
+        bevel_cap = fmaxf(1.0f, ceilf(clamped_radius) + 1.0f);
+    float corner_cap =
+        bevel_border && paint_min_width >= 2.0f * (bevel_cap + ceilf(shadow_extent)) + 1.0f &&
+                paint_min_height >= 2.0f * (bevel_cap + ceilf(shadow_extent)) + 1.0f
+            ? bevel_cap
+            : ceilf(fmaxf(clamped_radius, bordered ? border : 0.0f));
     float cap_x = corner_cap + ceilf(shadow_extent);
     float cap_y = corner_cap + ceilf(shadow_extent);
     float inner_border = bordered ? border : 0.0f;
     float inner_radius = fmaxf(0.0f, clamped_radius - inner_border);
     float inner_cap = fmaxf(1.0f, ceilf(inner_radius));
-    bool can_nine_grid_x =
-        paint_min_width >= 2.0f * cap_x + 1.0f &&
-        (!glass_active || paint_min_width - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f);
-    bool can_nine_grid_y =
-        paint_min_height >= 2.0f * cap_y + 1.0f &&
-        (!glass_active || paint_min_height - inner_border * 2.0f >= 2.0f * inner_cap + 1.0f);
-    bool horiz_only_nine_grid = !can_nine_grid_y && paint_min_height == paint_height &&
-                                paint_height >= 2.0f * fmaxf(1.0f, ceilf(inner_border)) + 1.0f &&
-                                (!glass_active || paint_height - inner_border * 2.0f >= 2.0f);
+    bool can_nine_grid_x = glass_active && bevel_border
+                               ? paint_min_width >= 2.0f * bevel_cap + 1.0f &&
+                                     (!casts || paint_min_width >= 2.0f * cap_x + 1.0f)
+                               : paint_min_width >= 2.0f * cap_x + 1.0f &&
+                                     (!glass_active || paint_min_width - inner_border * 2.0f >=
+                                                           2.0f * inner_cap + 1.0f);
+    bool can_nine_grid_y = glass_active && bevel_border
+                               ? paint_min_height >= 2.0f * bevel_cap + 1.0f &&
+                                     (!casts || paint_min_height >= 2.0f * cap_y + 1.0f)
+                               : paint_min_height >= 2.0f * cap_y + 1.0f &&
+                                     (!glass_active || paint_min_height - inner_border * 2.0f >=
+                                                           2.0f * inner_cap + 1.0f);
+    bool horiz_only_nine_grid =
+        glass_active && bevel_border
+            ? !can_nine_grid_y && paint_min_height == paint_height &&
+                  paint_height >= 2.0f * fmaxf(1.0f, ceilf(border)) + 1.0f
+            : !can_nine_grid_y && paint_min_height == paint_height &&
+                  paint_height >= 2.0f * fmaxf(1.0f, ceilf(inner_border)) + 1.0f &&
+                  (!glass_active || paint_height - inner_border * 2.0f >= 2.0f);
     bool can_nine_grid =
         result == REACH_OK && can_nine_grid_x && (can_nine_grid_y || horiz_only_nine_grid);
     if (can_nine_grid)
@@ -279,6 +297,75 @@ reach_result reach_ui_motion_background_render(reach_render_command_buffer *comm
                 result = reach_render_push_bordered_background(commands, &shape, background,
                                                                outline, border, shadow, dpi_scale);
             reach_render_command_buffer_end_group(commands);
+        }
+        else if (bevel_border)
+        {
+            if (casts)
+            {
+                float left_inset = pad_l + cap_x;
+                float right_inset = pad_r + cap_x;
+                float top_inset = horiz_only_nine_grid ? pad_t + ceilf(border) : pad_t + cap_y;
+                float bottom_inset = horiz_only_nine_grid ? pad_b + ceilf(border) : pad_b + cap_y;
+                float source_w = left_inset + right_inset + 2.0f;
+                float source_h = horiz_only_nine_grid ? pad_t + paint_height + pad_b
+                                                      : top_inset + bottom_inset + 2.0f;
+                reach_render_group frame = {};
+                frame.id = first_id;
+                frame.parent_id = parent_id;
+                frame.bounds = {0.0f, 0.0f, source_w, source_h};
+                frame.x = reach_motion_affine(&paint.x, 1.0f, -pad_l);
+                frame.y = reach_motion_affine(&paint.y, 1.0f, -pad_t);
+                frame.has_nine_grid = 1;
+                frame.nine_grid_left = left_inset;
+                frame.nine_grid_top = top_inset;
+                frame.nine_grid_right = right_inset;
+                frame.nine_grid_bottom = bottom_inset;
+                frame.nine_grid_hollow = 1;
+                frame.nine_grid_width = reach_motion_affine(&paint.width, 1.0f, pad_l + pad_r);
+                frame.nine_grid_height = reach_motion_affine(&paint.height, 1.0f, pad_t + pad_b);
+                result = reach_render_command_buffer_begin_group(commands, &frame);
+                reach_render_command outer = {};
+                outer.type = REACH_RENDER_COMMAND_RECT;
+                outer.rect = {pad_l, pad_t, source_w - pad_l - pad_r, source_h - pad_t - pad_b};
+                outer.radius = clamped_radius;
+                if (result == REACH_OK)
+                    result = reach_render_push_shadow(commands, &outer, shadow, dpi_scale);
+                reach_render_command_buffer_end_group(commands);
+            }
+            if (result == REACH_OK)
+            {
+                float fill_cap_x = bevel_cap;
+                float fill_cap_y = horiz_only_nine_grid ? 0.0f : bevel_cap;
+                float fill_source_w = 2.0f * fill_cap_x + 2.0f;
+                float fill_source_h = horiz_only_nine_grid ? paint_height : 2.0f * bevel_cap + 2.0f;
+                reach_render_group fill_group = {};
+                fill_group.id = first_id + 1;
+                fill_group.parent_id = parent_id;
+                fill_group.bounds = {0.0f, 0.0f, fill_source_w, fill_source_h};
+                fill_group.x = paint.x;
+                fill_group.y = paint.y;
+                fill_group.has_nine_grid = 1;
+                fill_group.nine_grid_left = fill_cap_x;
+                fill_group.nine_grid_top = fill_cap_y;
+                fill_group.nine_grid_right = fill_cap_x;
+                fill_group.nine_grid_bottom = fill_cap_y;
+                fill_group.nine_grid_hollow = 0;
+                fill_group.nine_grid_width = paint.width;
+                fill_group.nine_grid_height = paint.height;
+                result = reach_render_command_buffer_begin_group(commands, &fill_group);
+                reach_render_command fill = {};
+                fill.type = REACH_RENDER_COMMAND_RECT;
+                fill.rect = {0.0f, 0.0f, fill_source_w, fill_source_h};
+                fill.radius = clamped_radius;
+                fill.color = background;
+                fill.glass = glass;
+                fill.border_bevel = 1;
+                fill.border_width = border;
+                fill.border_dpi_scale = dpi_scale;
+                if (result == REACH_OK)
+                    result = reach_render_command_buffer_push(commands, &fill);
+                reach_render_command_buffer_end_group(commands);
+            }
         }
         else
         {

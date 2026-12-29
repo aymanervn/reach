@@ -42,7 +42,8 @@ static reach_result reach_d2d_execute_command(reach_render_backend *backend,
 
     if (command->type == REACH_RENDER_COMMAND_NOTCHED_ROUNDED_RECT)
     {
-        return reach_d2d_fill_notched_rounded_rect(target, command);
+        return reach_d2d_fill_notched_rounded_rect(target, command,
+                                                   backend->drawing_wuc_glass_paint);
     }
 
     if (command->type == REACH_RENDER_COMMAND_TRIANGLE)
@@ -66,7 +67,8 @@ static reach_result reach_d2d_execute_command(reach_render_backend *backend,
 
     if (command->type == REACH_RENDER_COMMAND_RECT)
     {
-        return reach_d2d_fill_rect_or_rounded_rect(target, command);
+        return reach_d2d_fill_rect_or_rounded_rect(target, command,
+                                                   backend->drawing_wuc_glass_paint);
     }
 
     if (command->type == REACH_RENDER_COMMAND_ARC_STROKE)

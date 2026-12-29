@@ -3,6 +3,7 @@
 #include "../src/features/launcher/launcher_internal.h"
 #include "reach/core/render_commands.h"
 #include "reach/features/common/popup.h"
+#include "reach/features/common/ui_controls.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -1758,8 +1759,139 @@ static void test_presentation_center_uses_canonical_motion(void)
                 "clearing the render buffer retires root center ownership");
 }
 
+static void test_bevel_border_and_glass_presets(void)
+{
+    reach_theme dark = {};
+    reach_theme light = {};
+    reach_theme_resolve(REACH_THEME_MODE_DARK, nullptr, &dark);
+    reach_theme_resolve(REACH_THEME_MODE_LIGHT, nullptr, &light);
+
+    expect_int(dark.glass.preset, REACH_GLASS_PRESET_DEFAULT, "dark default glass preset");
+    expect_int(dark.glass.light, 0, "dark default glass light flag");
+    expect_int(dark.liquid_glass.preset, REACH_GLASS_PRESET_LIQUID, "dark liquid glass preset");
+    expect_int(dark.liquid_glass.light, 0, "dark liquid glass light flag");
+
+    expect_int(light.glass.preset, REACH_GLASS_PRESET_DEFAULT, "light default glass preset");
+    expect_int(light.glass.light, 1, "light default glass light flag");
+    expect_int(light.liquid_glass.preset, REACH_GLASS_PRESET_LIQUID, "light liquid glass preset");
+    expect_int(light.liquid_glass.light, 1, "light liquid glass light flag");
+
+    reach_glass g = dark.glass;
+    g.intensity = 0;
+    expect_near(reach_glass_backdrop_weight(g), 0.0f, 0.0001f, "default glass weight at 0");
+    g.intensity = 64;
+    expect_near(reach_glass_backdrop_weight(g), 0.20f, 0.0001f, "default glass weight at 64");
+    g.intensity = 100;
+    expect_near(reach_glass_backdrop_weight(g), 0.28f, 0.0001f, "default glass weight at 100");
+
+    reach_glass lg = dark.liquid_glass;
+    lg.intensity = 0;
+    expect_near(reach_glass_backdrop_weight(lg), 0.0f, 0.0001f, "liquid glass weight at 0");
+    lg.intensity = 64;
+    expect_near(reach_glass_backdrop_weight(lg), 1.0f, 0.0001f, "liquid glass weight at 64");
+    lg.intensity = 100;
+    expect_near(reach_glass_backdrop_weight(lg), 1.0f, 0.0001f, "liquid glass weight at 100");
+
+    expect_int(reach_theme_is_neutral_border(dark.border), 1, "dark border is neutral");
+    expect_int(reach_theme_is_neutral_border(light.border), 1, "light border is neutral");
+    expect_int(reach_theme_is_neutral_border(dark.accent.fill), 0, "accent fill is not neutral");
+    expect_int(reach_theme_is_neutral_border(dark.surface.base), 0, "surface base is not neutral");
+    expect_int(reach_theme_is_neutral_border({1.0f, 1.0f, 1.0f, 1.0f}), 0, "white is not neutral");
+
+    reach_render_command shape = {};
+    shape.type = REACH_RENDER_COMMAND_RECT;
+    shape.rect = {0.0f, 0.0f, 200.0f, 80.0f};
+    shape.radius = 12.0f;
+    shape.glass = dark.glass;
+    reach_render_command out[2] = {};
+    size_t count =
+        reach_render_bordered_background_shapes(&shape, dark.surface.base, dark.border, 1.0f, out);
+    expect_int((int32_t)count, 1, "neutral border emits single bevel shape");
+    expect_int(out[0].border_bevel, 1, "neutral border sets border_bevel");
+    expect_true(reach_glass_equal(out[0].glass, dark.glass), "neutral border preserves glass");
+
+    count = reach_render_bordered_background_shapes(&shape, dark.surface.base, dark.accent.fill,
+                                                    1.0f, out);
+    expect_int((int32_t)count, 2, "accent border emits outer and inner shapes");
+    expect_int(out[0].border_bevel, 0, "accent border outer does not set border_bevel");
+    expect_int(out[1].border_bevel, 0, "accent border inner does not set border_bevel");
+
+    reach_render_command_buffer_storage buffer;
+    reach_render_command_buffer_clear(buffer.get());
+    reach_rect_motion bounds = {};
+    reach_motion_set(&bounds.x, 10.0f);
+    reach_motion_set(&bounds.y, 20.0f);
+    reach_motion_set(&bounds.width, 240.0f);
+    reach_motion_set(&bounds.height, 80.0f);
+    reach_result res =
+        reach_ui_motion_background_render(buffer.get(), &bounds, 16.0f, 1.0f, dark.surface.base,
+                                          dark.border, &dark.shadow, 1.0f, 100, 0, dark.glass);
+    expect_int(res, REACH_OK, "bevel glass nine-grid renders ok");
+    expect_int(reach_render_command_buffer_validate_groups(buffer.get()), REACH_OK,
+               "bevel glass nine-grid validates");
+    int32_t saw_border_ring = 0;
+    int32_t saw_bevel_fill = 0;
+    for (size_t i = 0; i < buffer->count; ++i)
+    {
+        if (buffer->commands[i].fill_gradient == REACH_RENDER_FILL_BORDER_RING)
+            saw_border_ring = 1;
+        if (buffer->commands[i].border_bevel == 1 &&
+            reach_glass_equal(buffer->commands[i].glass, dark.glass))
+            saw_bevel_fill = 1;
+    }
+    expect_int(saw_border_ring, 0, "bevel glass nine-grid emits no border ring");
+    expect_int(saw_bevel_fill, 1, "bevel glass nine-grid emits bevel glass fill");
+
+    const reach_render_group *fill_group = reach_render_command_buffer_group(buffer.get(), 101);
+    expect_true(fill_group != nullptr, "bevel glass nine-grid has fill group");
+    if (fill_group != nullptr)
+    {
+        expect_near(reach_motion_value_at(&fill_group->x, 0.0), 10.0f, 0.01f,
+                    "bevel glass fill group x matches full outer bounds");
+        expect_near(reach_motion_value_at(&fill_group->y, 0.0), 20.0f, 0.01f,
+                    "bevel glass fill group y matches full outer bounds");
+        expect_near(reach_motion_value_at(&fill_group->nine_grid_width, 0.0), 240.0f, 0.01f,
+                    "bevel glass fill group width matches full outer bounds");
+        expect_near(reach_motion_value_at(&fill_group->nine_grid_height, 0.0), 80.0f, 0.01f,
+                    "bevel glass fill group height matches full outer bounds");
+    }
+
+    reach_render_command_buffer_clear(buffer.get());
+    reach_render_command valid = {};
+    valid.type = REACH_RENDER_COMMAND_RECT;
+    valid.rect = {0.0f, 0.0f, 40.0f, 40.0f};
+    valid.border_bevel = 1;
+    valid.border_width = 1.0f;
+    valid.border_dpi_scale = 1.0f;
+    reach_render_command_buffer_push(buffer.get(), &valid);
+    expect_int(reach_render_command_buffer_validate_groups(buffer.get()), REACH_OK,
+               "valid border_bevel command accepted");
+
+    reach_render_command_buffer_clear(buffer.get());
+    reach_render_command invalid = valid;
+    invalid.border_bevel = 2;
+    reach_render_command_buffer_push(buffer.get(), &invalid);
+    expect_int(reach_render_command_buffer_validate_groups(buffer.get()), REACH_INVALID_ARGUMENT,
+               "invalid border_bevel value rejected");
+
+    reach_render_command_buffer_clear(buffer.get());
+    invalid = valid;
+    invalid.border_width = 0.0f;
+    reach_render_command_buffer_push(buffer.get(), &invalid);
+    expect_int(reach_render_command_buffer_validate_groups(buffer.get()), REACH_INVALID_ARGUMENT,
+               "zero border_width rejected when border_bevel set");
+
+    reach_render_command_buffer_clear(buffer.get());
+    invalid = valid;
+    invalid.border_dpi_scale = 0.0f;
+    reach_render_command_buffer_push(buffer.get(), &invalid);
+    expect_int(reach_render_command_buffer_validate_groups(buffer.get()), REACH_INVALID_ARGUMENT,
+               "zero border_dpi_scale rejected when border_bevel set");
+}
+
 int main(void)
 {
+    test_bevel_border_and_glass_presets();
     test_presentation_center_uses_canonical_motion();
     test_rect_motion_source_ownership();
     test_width_text_source_ownership();

@@ -298,7 +298,7 @@ static reach_result reach_dock_push_background(const reach_dock_render_input *in
         reach_line_thickness(reach_border_thickness(input->dpi_scale) * layout->content_scale);
     return reach_ui_motion_background_render(
         commands, &body_motion, dock_radius, border, theme->surface.base, theme->border,
-        &theme->shadow, input->dpi_scale, REACH_DOCK_BACKGROUND_GROUP_ID, 0, theme->glass);
+        &theme->shadow, input->dpi_scale, REACH_DOCK_BACKGROUND_GROUP_ID, 0, theme->liquid_glass);
 }
 
 static void reach_dock_push_trigger_button(const reach_dock_render_input *input,

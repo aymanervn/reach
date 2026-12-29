@@ -1187,15 +1187,24 @@ static HRESULT create_layer(reach_render_backend *backend, reach_d2d_retained_la
     return hr;
 }
 
+static uint64_t layer_surface_bytes(const reach_d2d_retained_layer &layer)
+{
+    uint64_t bytes = reach_d2d_layer_bytes((float)layer.capacity_width,
+                                           (float)layer.capacity_height, true, false) +
+                     layer.shadow_bytes;
+    if (layer.rim_surface != nullptr)
+        bytes +=
+            reach_d2d_layer_bytes((float)layer.rim_width, (float)layer.rim_height, true, false);
+    return bytes;
+}
+
 static void record_retained_bytes(reach_render_backend *backend)
 {
     if (!reach_workload_enabled())
         return;
     uint64_t bytes = 0;
     for (const auto &layer : backend->retained_layers)
-        bytes += reach_d2d_layer_bytes((float)layer.capacity_width, (float)layer.capacity_height,
-                                       true, false) +
-                 layer.shadow_bytes;
+        bytes += layer_surface_bytes(layer);
     reach_workload_adjust_retained_bytes((int64_t)bytes -
                                          (int64_t)backend->reported_retained_bytes);
     backend->reported_retained_bytes = bytes;
@@ -1207,15 +1216,14 @@ static uint64_t surface_budget_left(const reach_render_backend *backend,
     uint64_t used = layer.shadow_bytes;
     for (const auto &other : backend->retained_layers)
         if (&other != &layer)
-            used += reach_d2d_layer_bytes((float)other.capacity_width, (float)other.capacity_height,
-                                          true, false) +
-                    other.shadow_bytes;
+            used += layer_surface_bytes(other);
     return used < REACH_D2D_MAX_SURFACE_BYTES ? REACH_D2D_MAX_SURFACE_BYTES - used : 0;
 }
 
 static HRESULT draw_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                           const std::vector<reach_render_command> &commands, UINT width,
-                          UINT height, bool *recreated = nullptr, bool exact_size = false)
+                          UINT height, bool *recreated = nullptr, bool exact_size = false,
+                          bool glass_paint_only = false)
 {
     HRESULT hr = S_OK;
     ComPtr<ID2D1DeviceContext> context;
@@ -1298,7 +1306,10 @@ static HRESULT draw_layer(reach_render_backend *backend, reach_d2d_retained_laye
     context->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
     ID2D1DeviceContext *previous = backend->d2d_context;
     backend->d2d_context = context.Get();
+    bool previous_glass_paint = backend->drawing_wuc_glass_paint;
+    backend->drawing_wuc_glass_paint = glass_paint_only;
     reach_result result = reach_d2d_execute_commands(backend, commands.data(), commands.size());
+    backend->drawing_wuc_glass_paint = previous_glass_paint;
     backend->d2d_context = previous;
     HRESULT end_hr = interop != nullptr ? interop->EndDraw() : layer.dcomp_surface->EndDraw();
     reach_result end_result = reach_d2d_device_check(backend->device, end_hr, L"EndDraw");
@@ -1503,6 +1514,147 @@ static HRESULT sync_nine_grid(reach_render_backend *backend, reach_d2d_retained_
     return hr;
 }
 
+static void reset_rim_layer(reach_d2d_retained_layer &layer)
+{
+    layer.rim_surface.Reset();
+    layer.rim_surface_brush.Reset();
+    layer.rim_nine_grid_brush.Reset();
+    layer.rim_width = layer.rim_height = 0;
+}
+
+static HRESULT sync_rim_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
+                              const reach_render_group &group,
+                              const std::vector<reach_render_command> &local, bool redraw,
+                              bool initialized, bool *needs_rim_out, bool *rim_changed_out)
+{
+    *needs_rim_out = false;
+    *rim_changed_out = false;
+    if (backend->compositor == nullptr)
+        return S_OK;
+    bool needs_rim = !local.empty() && local.front().glass.intensity != 0 &&
+                     std::any_of(local.begin(), local.end(),
+                                 [](const reach_render_command &c) { return c.border_bevel != 0; });
+    *needs_rim_out = needs_rim;
+    if (!needs_rim)
+    {
+        if (layer.has_rim || layer.rim_surface != nullptr)
+        {
+            *rim_changed_out = true;
+            reset_rim_layer(layer);
+            record_retained_bytes(backend);
+        }
+        return S_OK;
+    }
+
+    UINT target_w = layer.capacity_width;
+    UINT target_h = layer.capacity_height;
+    if (target_w == 0 || target_h == 0)
+        return S_OK;
+
+    HRESULT hr = S_OK;
+    bool rim_recreated =
+        layer.rim_surface == nullptr || layer.rim_width != target_w || layer.rim_height != target_h;
+    if (rim_recreated)
+    {
+        *rim_changed_out = true;
+        reset_rim_layer(layer);
+        hr = backend->composition_graphics_device->CreateDrawingSurface(
+            {(float)target_w, (float)target_h},
+            ABI::Windows::Graphics::DirectX::DirectXPixelFormat_B8G8R8A8UIntNormalized,
+            ABI::Windows::Graphics::DirectX::DirectXAlphaMode_Premultiplied, &layer.rim_surface);
+        (void)reach_d2d_device_check(backend->device, hr, L"CreateDrawingSurface");
+        ComPtr<ICompositionSurface> surface;
+        if (SUCCEEDED(hr))
+            hr = layer.rim_surface.As(&surface);
+        if (SUCCEEDED(hr))
+            hr = backend->compositor->CreateSurfaceBrushWithSurface(surface.Get(),
+                                                                    &layer.rim_surface_brush);
+        if (SUCCEEDED(hr))
+            hr = layer.rim_surface_brush->put_HorizontalAlignmentRatio(0.0f);
+        if (SUCCEEDED(hr))
+            hr = layer.rim_surface_brush->put_VerticalAlignmentRatio(0.0f);
+        if (SUCCEEDED(hr))
+        {
+            layer.rim_width = target_w;
+            layer.rim_height = target_h;
+        }
+    }
+
+    if (SUCCEEDED(hr) && (redraw || rim_recreated))
+    {
+        ComPtr<ICompositionDrawingSurfaceInterop> interop;
+        ComPtr<ID2D1DeviceContext> context;
+        POINT offset = {};
+        hr = layer.rim_surface.As(&interop);
+        if (SUCCEEDED(hr))
+            hr = interop->BeginDraw(nullptr, IID_PPV_ARGS(&context), &offset);
+        if (SUCCEEDED(hr))
+        {
+            context->SetTransform(D2D1::Matrix3x2F::Translation((float)offset.x, (float)offset.y));
+            reach_result result = reach_d2d_draw_bevel_rim(context.Get(), local.data(),
+                                                           local.size(), layer.width, layer.height);
+            HRESULT end_hr = interop->EndDraw();
+            reach_result end_result = reach_d2d_device_check(backend->device, end_hr, L"EndDraw");
+            if (result != REACH_OK)
+                hr = end_result == REACH_DEVICE_LOST ? DXGI_ERROR_DEVICE_REMOVED : E_FAIL;
+            else
+                hr = end_hr;
+        }
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        if (!group.has_nine_grid)
+        {
+            if (layer.rim_nine_grid_brush != nullptr)
+            {
+                layer.rim_nine_grid_brush.Reset();
+                *rim_changed_out = true;
+            }
+            hr = layer.rim_surface_brush->put_Stretch(CompositionStretch_None);
+        }
+        else
+        {
+            bool created = rim_recreated || layer.rim_nine_grid_brush == nullptr;
+            if (created)
+            {
+                *rim_changed_out = true;
+                hr = layer.rim_surface_brush->put_Stretch(CompositionStretch_Fill);
+                ComPtr<ICompositor2> compositor2;
+                if (SUCCEEDED(hr))
+                    hr = backend->compositor.As(&compositor2);
+                if (SUCCEEDED(hr))
+                    hr = compositor2->CreateNineGridBrush(&layer.rim_nine_grid_brush);
+                ComPtr<ICompositionBrush> source_brush;
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_surface_brush.As(&source_brush);
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_nine_grid_brush->put_Source(source_brush.Get());
+            }
+            bool params_changed = created || !initialized || !layer.group.has_nine_grid ||
+                                  layer.group.nine_grid_left != group.nine_grid_left ||
+                                  layer.group.nine_grid_top != group.nine_grid_top ||
+                                  layer.group.nine_grid_right != group.nine_grid_right ||
+                                  layer.group.nine_grid_bottom != group.nine_grid_bottom;
+            if (SUCCEEDED(hr) && params_changed)
+            {
+                hr = layer.rim_nine_grid_brush->put_LeftInset(group.nine_grid_left);
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_nine_grid_brush->put_TopInset(group.nine_grid_top);
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_nine_grid_brush->put_RightInset(group.nine_grid_right);
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_nine_grid_brush->put_BottomInset(group.nine_grid_bottom);
+                if (SUCCEEDED(hr))
+                    hr = layer.rim_nine_grid_brush->put_IsCenterHollow(0);
+            }
+        }
+    }
+    if (SUCCEEDED(hr))
+        record_retained_bytes(backend);
+    return hr;
+}
+
 static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                           const reach_render_group &group, const reach_render_command *commands,
                           size_t count, reach_point_f32 parent_origin, bool allow_text_snap)
@@ -1536,6 +1688,8 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
         layer.surface.Reset();
         layer.surface_brush.Reset();
         layer.nine_grid_brush.Reset();
+        reset_rim_layer(layer);
+        layer.has_rim = false;
         layer.dcomp_surface.Reset();
         layer.capacity_width = layer.capacity_height = 0;
         hr = reach_d2d_sync_window_thumbnail(backend, layer, local[0]);
@@ -1551,17 +1705,23 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
     {
         bool exact_changed = initialized && layer.group.has_nine_grid != group.has_nine_grid &&
                              (layer.capacity_width != width || layer.capacity_height != height);
+        bool layer_has_glass = backend->compositor != nullptr && local.front().glass.intensity != 0;
         if (content_changed || exact_changed)
             hr = draw_layer(backend, layer, local, width, height, &surface_recreated,
-                            group.has_nine_grid != 0);
+                            group.has_nine_grid != 0, layer_has_glass);
         bool brush_changed = false;
         if (SUCCEEDED(hr) && backend->compositor != nullptr)
             hr = sync_nine_grid(backend, layer, group, surface_recreated, initialized,
                                 &brush_changed);
+        bool needs_rim = false;
+        bool rim_changed = false;
+        if (SUCCEEDED(hr) && backend->compositor != nullptr)
+            hr = sync_rim_layer(backend, layer, group, local, content_changed || exact_changed,
+                                initialized, &needs_rim, &rim_changed);
         if (SUCCEEDED(hr) && backend->compositor != nullptr &&
-            (content_changed || exact_changed || brush_changed))
-            hr = reach_wuc_sync_glass(backend, layer, local.front().glass,
-                                      surface_recreated || brush_changed);
+            (content_changed || exact_changed || brush_changed || rim_changed))
+            hr = reach_wuc_sync_glass(backend, layer, local.front().glass, needs_rim,
+                                      surface_recreated || brush_changed || rim_changed);
     }
     else if (content_changed)
     {
@@ -1572,7 +1732,9 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
             layer.surface.Reset();
             layer.surface_brush.Reset();
             layer.nine_grid_brush.Reset();
+            reset_rim_layer(layer);
             layer.glass = {};
+            layer.has_rim = false;
             layer.dcomp_surface.Reset();
             layer.commands.clear();
             layer.width = layer.height = 0;

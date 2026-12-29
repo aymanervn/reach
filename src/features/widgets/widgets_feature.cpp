@@ -2449,7 +2449,7 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         rect.x = 0;
         rect.y = 0;
         const reach_glass glass =
-            (widgets->glass_mask & (1u << index)) != 0 ? theme->glass : reach_glass{};
+            (widgets->glass_mask & (1u << index)) != 0 ? theme->liquid_glass : reach_glass{};
         reach_widgets_card(commands, theme, rect, card_radius, scale, glass);
         const auto inner = reach_border_content_rect(scale, rect);
         const float inner_radius = reach_nested_radius(card_radius, reach_border_thickness(scale),
@@ -2466,7 +2466,8 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
             artwork.blur = REACH_NOW_PLAYING_ARTWORK_BLUR;
             artwork.cover_image_id = widgets->media_snapshot.cover_image_id;
             artwork.overlay = theme->widgets_artwork_overlay;
-            artwork.glass = glass;
+            artwork.glass =
+                (widgets->glass_mask & (1u << index)) != 0 ? theme->glass : reach_glass{};
             (void)reach_now_playing_artwork_build_render_commands(&artwork, commands);
         }
         if ((widgets->glass_mask & (1u << index)) == 0)

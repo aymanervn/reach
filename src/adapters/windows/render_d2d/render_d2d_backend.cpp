@@ -41,8 +41,7 @@ void reach_d2d_destroy(reach_render_backend *backend)
     backend->composition_graphics_device.Reset();
     backend->swap_chain_visual.Reset();
     backend->host_backdrop_brush.Reset();
-    backend->glass_factory.Reset();
-    backend->glass_factory_glass = {};
+    backend->glass_factories.clear();
     backend->root_visual.Reset();
     backend->composition_target.Reset();
     backend->compositor.Reset();

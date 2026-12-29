@@ -649,6 +649,15 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
              command->type != REACH_RENDER_COMMAND_RECT || command->rect_fit_to_clip ||
              command->stroke_width != 0.0f))
             return REACH_INVALID_ARGUMENT;
+        if (command->border_bevel != 0 && command->border_bevel != 1)
+            return REACH_INVALID_ARGUMENT;
+        if (command->border_bevel == 1 &&
+            ((command->type != REACH_RENDER_COMMAND_RECT &&
+              command->type != REACH_RENDER_COMMAND_NOTCHED_ROUNDED_RECT) ||
+             !isfinite(command->border_width) || command->border_width <= 0.0f ||
+             !isfinite(command->border_dpi_scale) || command->border_dpi_scale <= 0.0f ||
+             command->rect_fit_to_clip))
+            return REACH_INVALID_ARGUMENT;
         if (command->rect_fit_to_clip)
         {
             const reach_render_group *source =
@@ -1125,6 +1134,9 @@ reach_result reach_render_push_shadow(reach_render_command_buffer *buffer,
     command = *shape;
     command.type = REACH_RENDER_COMMAND_SHADOW;
     command.glass = (reach_glass){0};
+    command.border_bevel = 0;
+    command.border_width = 0.0f;
+    command.border_dpi_scale = 0.0f;
     command.color = shadow->color;
     command.stroke_width = 0.0f;
     command.blur_radius = shadow->blur * scale;
@@ -1179,8 +1191,20 @@ size_t reach_render_bordered_background_shapes(const reach_render_command *shape
         out_shapes[0] = outer;
         return 1;
     }
+    if (reach_theme_is_neutral_border(border_color))
+    {
+        outer.color = background_color;
+        outer.border_bevel = 1;
+        outer.border_width = border_thickness;
+        outer.border_dpi_scale = 1.0f;
+        out_shapes[0] = outer;
+        return 1;
+    }
     border_color.a = 1;
     outer.color = border_color;
+    outer.border_bevel = 0;
+    outer.border_width = 0.0f;
+    outer.border_dpi_scale = 0.0f;
     inner = reach_render_inset_shape(&outer, border_thickness);
     outer.glass = (reach_glass){0};
     out_shapes[0] = outer;
@@ -1209,6 +1233,8 @@ reach_result reach_render_push_bordered_background(reach_render_command_buffer *
                                                     border_thickness, shapes);
     if (count == 0)
         return REACH_OK;
+    if (count == 1 && shapes[0].border_bevel)
+        shapes[0].border_dpi_scale = (isfinite(dpi_scale) && dpi_scale > 0.0f) ? dpi_scale : 1.0f;
     if (shadow != 0)
     {
         result = reach_render_push_shadow(buffer, &shapes[0], shadow, dpi_scale);

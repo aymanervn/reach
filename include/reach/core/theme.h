@@ -60,11 +60,17 @@ extern "C"
 #define REACH_GLASS_INTENSITY_MAX 100
 #define REACH_GLASS_INTENSITY_DEFAULT 64
 
+    typedef enum reach_glass_preset
+    {
+        REACH_GLASS_PRESET_DEFAULT = 0,
+        REACH_GLASS_PRESET_LIQUID = 1
+    } reach_glass_preset;
+
     typedef struct reach_glass
     {
         int32_t intensity;
-        float floor;
-        float ceiling;
+        reach_glass_preset preset;
+        int32_t light;
     } reach_glass;
 
     typedef struct reach_theme_surfaces
@@ -123,6 +129,7 @@ extern "C"
     {
         reach_theme_mode mode;
         reach_glass glass;
+        reach_glass liquid_glass;
 
         reach_theme_surfaces surface;
         reach_theme_text text;
@@ -160,9 +167,10 @@ extern "C"
     reach_color reach_theme_color_alpha(reach_color color, float alpha);
     static inline int32_t reach_glass_equal(reach_glass first, reach_glass second)
     {
-        return first.intensity == second.intensity && first.floor == second.floor &&
-               first.ceiling == second.ceiling;
+        return first.intensity == second.intensity && first.preset == second.preset &&
+               first.light == second.light;
     }
+    int32_t reach_theme_is_neutral_border(reach_color color);
     float reach_glass_backdrop_weight(reach_glass glass);
     reach_color reach_theme_color_mix(reach_color from, reach_color to, float t);
     float reach_theme_shadow_extent(const reach_shadow *shadow, float dpi_scale);

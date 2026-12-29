@@ -4,9 +4,6 @@
 
 #include <math.h>
 
-#define REACH_THEME_GLASS_PRIMARY_CONTRAST 4.5f
-#define REACH_THEME_GLASS_SECONDARY_CONTRAST 3.0f
-
 #define REACH_SHADOW_AMBIENT                                                                       \
     {.offset_x = 0.0f, .offset_y = 0.0f, .blur = 5.0f, .color = REACH_PURE_BLACK(0.30f)}
 
@@ -26,7 +23,12 @@
 
 static const reach_theme reach_theme_dark = {
     .mode = REACH_THEME_MODE_DARK,
-    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
+    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT,
+              .preset = REACH_GLASS_PRESET_DEFAULT,
+              .light = 0},
+    .liquid_glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT,
+                     .preset = REACH_GLASS_PRESET_LIQUID,
+                     .light = 0},
 
     .text = {.primary = REACH_DARK_TEXT_PRIMARY,
              .secondary = REACH_DARK_TEXT_SECONDARY,
@@ -78,7 +80,12 @@ static const reach_theme reach_theme_dark = {
 
 static const reach_theme reach_theme_light = {
     .mode = REACH_THEME_MODE_LIGHT,
-    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT, .floor = 0.0f, .ceiling = 1.0f},
+    .glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT,
+              .preset = REACH_GLASS_PRESET_DEFAULT,
+              .light = 1},
+    .liquid_glass = {.intensity = REACH_GLASS_INTENSITY_DEFAULT,
+                     .preset = REACH_GLASS_PRESET_LIQUID,
+                     .light = 1},
 
     .text = {.primary = REACH_LIGHT_TEXT_PRIMARY,
              .secondary = REACH_LIGHT_TEXT_SECONDARY,
@@ -209,37 +216,22 @@ static reach_color reach_theme_meet_contrast(reach_color color, reach_color refe
     return reach_theme_color_mix(color, toward, high);
 }
 
-static int32_t reach_theme_glass_surface_readable(const reach_theme *theme, float level)
-{
-    const reach_color surface = {level, level, level, 1.0f};
-    return reach_theme_contrast(theme->text.primary, surface) >=
-               REACH_THEME_GLASS_PRIMARY_CONTRAST &&
-           reach_theme_contrast(theme->text.secondary, surface) >=
-               REACH_THEME_GLASS_SECONDARY_CONTRAST;
-}
-
-static float reach_theme_glass_limit(const reach_theme *theme, int32_t light)
-{
-    float readable = light ? 1.0f : 0.0f;
-    float unreadable = light ? 0.0f : 1.0f;
-    if (reach_theme_glass_surface_readable(theme, unreadable))
-        return unreadable;
-    for (int32_t step = 0; step < 24; ++step)
-    {
-        float middle = (readable + unreadable) * 0.5f;
-        if (reach_theme_glass_surface_readable(theme, middle))
-            readable = middle;
-        else
-            unreadable = middle;
-    }
-    return readable;
-}
-
 static int32_t reach_theme_color_close(reach_color a, reach_color b)
 {
     const float tolerance = 0.5f / 255.0f;
     return fabsf(a.r - b.r) <= tolerance && fabsf(a.g - b.g) <= tolerance &&
            fabsf(a.b - b.b) <= tolerance && fabsf(a.a - b.a) <= tolerance;
+}
+
+int32_t reach_theme_is_neutral_border(reach_color color)
+{
+    if (color.a <= 0.0f)
+    {
+        return 0;
+    }
+    const reach_color opaque = {color.r, color.g, color.b, 1.0f};
+    return reach_theme_color_close(opaque, (reach_color)REACH_DARK_BORDER(1.0f)) ||
+           reach_theme_color_close(opaque, (reach_color)REACH_LIGHT_BORDER(1.0f));
 }
 
 void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
@@ -283,22 +275,25 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
                   reach_theme_color_close(resolved->faint, base->faint) &&
                   reach_theme_color_close(resolved->text_tint, base->text_tint) &&
                   reach_theme_color_close(resolved->text_muted, base->text_muted)));
-    float limit = reach_theme_glass_limit(out_theme, light);
-    out_theme->glass.floor = light ? fmaxf(limit, REACH_LIGHT_GLASS_FLOOR) : 0.0f;
-    out_theme->glass.ceiling = light ? 1.0f : fminf(limit, REACH_DARK_GLASS_CEILING);
+    out_theme->glass.light = light ? 1 : 0;
+    out_theme->liquid_glass.light = light ? 1 : 0;
 }
 
 float reach_glass_backdrop_weight(reach_glass glass)
 {
-    const float default_weight = 0.36f;
-    const float maximum_weight = 0.60f;
-    const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
-    const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
-    float intensity = (float)glass.intensity;
-    if (intensity <= 0.0f)
+    if (glass.intensity <= 0)
     {
         return 0.0f;
     }
+    if (glass.preset == REACH_GLASS_PRESET_LIQUID)
+    {
+        return 1.0f;
+    }
+    const float default_weight = 0.20f;
+    const float maximum_weight = 0.28f;
+    const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
+    const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
+    float intensity = (float)glass.intensity;
     if (intensity > (float)REACH_GLASS_INTENSITY_MAX)
     {
         intensity = (float)REACH_GLASS_INTENSITY_MAX;

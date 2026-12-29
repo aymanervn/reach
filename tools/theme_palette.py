@@ -37,11 +37,6 @@ TEXT_LEVELS = [
     ("TOP_BAR_SECONDARY", 0.860, 0.500),
 ]
 
-GLASS_BANDS = [
-    ("DARK_GLASS_CEILING", 0.288),
-    ("LIGHT_GLASS_FLOOR", 0.892),
-]
-
 ACCENT_CONTRAST = 4.5
 
 ACCENT_STRENGTHS = [
@@ -164,8 +159,6 @@ def render() -> str:
             r, g, b = oklch_to_rgb8(name, level[index], _neutral_chroma(level[index]), NEUTRAL_TINT[1])
             lines.append(f"#define REACH_{name} REACH_RGB8({r}, {g}, {b}, 1.0f)")
     lines.append("")
-    for name, lightness in GLASS_BANDS:
-        lines.append(f"#define REACH_{name} {_encode(lightness**3):.3f}f")
     lines.append(f"#define REACH_THEME_ACCENT_CONTRAST {ACCENT_CONTRAST:.1f}f")
     for name, opacity in ACCENT_STRENGTHS:
         lines.append(f"#define REACH_ACCENT_{name} {opacity:.2f}f")

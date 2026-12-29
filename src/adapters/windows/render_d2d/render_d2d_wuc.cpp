@@ -15,44 +15,12 @@ static constexpr float REACH_WUC_LUMA_R = 0.2126f;
 static constexpr float REACH_WUC_LUMA_G = 0.7152f;
 static constexpr float REACH_WUC_LUMA_B = 0.0722f;
 
-static reach_wuc_source reach_wuc_glass_luma_matrix(winrt::hstring name, reach_wuc_source input,
-                                                    float scale, float alpha_weight,
-                                                    float alpha_scale)
-{
-    using winrt::Windows::Foundation::PropertyValue;
-    const float r = scale * REACH_WUC_LUMA_R;
-    const float g = scale * REACH_WUC_LUMA_G;
-    const float b = scale * REACH_WUC_LUMA_B;
-    float matrix[20] = {
-        r,           r, r, 0, g, g, g, 0, b, b, b, 0, alpha_weight, alpha_weight, alpha_weight,
-        alpha_scale, 0, 0, 0, 0,
-    };
-    return winrt::make<reach_wuc_effect>(
-        CLSID_D2D1ColorMatrix, std::move(name),
-        std::vector<reach_wuc_value>{
-            PropertyValue::CreateSingleArray(matrix),
-            PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_STRAIGHT),
-            PropertyValue::CreateBoolean(true)},
-        std::vector<reach_wuc_source>{std::move(input)});
-}
-
 static reach_wuc_source reach_wuc_glass_backdrop(winrt::hstring name, reach_glass glass)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    float luma_scale = 1.0f;
-    float chroma_scale = 1.0f;
-    float offset = 0.0f;
-    if (glass.ceiling < 1.0f)
-    {
-        luma_scale = 0.22f;
-        chroma_scale = 1.20f;
-    }
-    else if (glass.floor > 0.0f)
-    {
-        luma_scale = 0.25f;
-        chroma_scale = 1.00f;
-        offset = 1.0f - luma_scale;
-    }
+    const float luma_scale = 1.00f;
+    const float chroma_scale = glass.preset == REACH_GLASS_PRESET_LIQUID ? 1.65f : 1.70f;
+    const float offset = 0.00f;
     const float delta = luma_scale - chroma_scale;
     const float r = delta * REACH_WUC_LUMA_R;
     const float g = delta * REACH_WUC_LUMA_G;
@@ -88,95 +56,38 @@ static reach_wuc_source reach_wuc_glass_backdrop(winrt::hstring name, reach_glas
         std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Backdrop")});
 }
 
-static reach_wuc_source reach_wuc_glass_composite(winrt::hstring name, winrt::hstring backdrop_name,
-                                                  reach_glass glass)
+static composition::CompositionEffectFactory
+reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_glass glass,
+                               bool has_rim)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    return winrt::make<reach_wuc_effect>(
-        CLSID_D2D1Composite, std::move(name),
+    auto glass_body = winrt::make<reach_wuc_effect>(
+        CLSID_D2D1Composite, L"GlassBody",
         std::vector<reach_wuc_value>{PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_ATOP)},
         std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Paint"),
-                                      reach_wuc_glass_backdrop(std::move(backdrop_name), glass)});
-}
-
-static reach_wuc_source reach_wuc_glass_sum(winrt::hstring name, reach_wuc_source first,
-                                            reach_wuc_source second, float second_weight)
-{
-    using winrt::Windows::Foundation::PropertyValue;
-    float coefficients[4] = {0, 1, second_weight, 0};
-    return winrt::make<reach_wuc_effect>(
-        CLSID_D2D1ArithmeticComposite, std::move(name),
-        std::vector<reach_wuc_value>{PropertyValue::CreateSingleArray(coefficients),
-                                     PropertyValue::CreateBoolean(true)},
-        std::vector<reach_wuc_source>{std::move(first), std::move(second)});
-}
-
-static reach_wuc_source reach_wuc_glass_bound(winrt::hstring prefix, float level, bool ceiling)
-{
-    auto luma = reach_wuc_glass_luma_matrix(prefix + L"PaintLuma",
-                                            composition::CompositionEffectSourceParameter(L"Paint"),
-                                            1.0f, 0.0f, 1.0f);
-    auto offset = reach_wuc_glass_luma_matrix(
-        prefix + L"Offset", composition::CompositionEffectSourceParameter(L"Paint"),
-        ceiling ? -1.0f : 1.0f, ceiling ? level : -level, 0.0f);
-    return reach_wuc_glass_sum(prefix + L"Bound", std::move(luma), std::move(offset),
-                               ceiling ? 1.0f : -1.0f);
-}
-
-static reach_wuc_source reach_wuc_glass_ceiling(reach_glass glass)
-{
-    auto base = reach_wuc_glass_composite(L"GlassCeilingBase", L"GlassCeilingBackdropA", glass);
-    auto luma = reach_wuc_glass_luma_matrix(
-        L"GlassCeilingLuma",
-        reach_wuc_glass_composite(L"GlassCeilingLumaBase", L"GlassCeilingBackdropB", glass), 1.0f,
-        0.0f, 1.0f);
-    auto bound = reach_wuc_glass_bound(L"GlassCeiling", glass.ceiling, true);
-    auto excess = reach_wuc_glass_sum(L"GlassCeilingExcess", std::move(luma), std::move(bound), -1);
-    return reach_wuc_glass_sum(L"GlassCeiling", std::move(base), std::move(excess), -1);
-}
-
-static reach_wuc_source reach_wuc_glass_floor_lift(winrt::hstring prefix, reach_glass glass)
-{
-    auto base = reach_wuc_glass_composite(prefix + L"Base", prefix + L"BackdropA", glass);
-    auto luma = reach_wuc_glass_luma_matrix(
-        prefix + L"Luma",
-        reach_wuc_glass_composite(prefix + L"LumaBase", prefix + L"BackdropB", glass), 1.0f, 0.0f,
-        1.0f);
-    auto bound = reach_wuc_glass_bound(prefix, glass.floor, false);
-    auto deficit =
-        reach_wuc_glass_sum(prefix + L"Deficit", std::move(bound), std::move(luma), -1.0f);
-    return reach_wuc_glass_sum(prefix + L"Lift", std::move(base), std::move(deficit), 1.0f);
-}
-
-static reach_wuc_source reach_wuc_glass_floor(reach_glass glass)
-{
-    auto lifted_a = reach_wuc_glass_floor_lift(L"GlassFloorA", glass);
-    auto lifted_b = reach_wuc_glass_floor_lift(L"GlassFloorB", glass);
-    auto alpha = reach_wuc_glass_luma_matrix(
-        L"GlassFloorAlpha", composition::CompositionEffectSourceParameter(L"Paint"), 0.0f, 1.0f,
-        1.0f);
-    auto over = reach_wuc_glass_sum(L"GlassFloorOver", std::move(lifted_b), std::move(alpha), -1);
-    return reach_wuc_glass_sum(L"GlassFloor", std::move(lifted_a), std::move(over), -1);
-}
-
-static composition::CompositionEffectFactory
-reach_wuc_create_glass_factory(const composition::Compositor &compositor, reach_glass glass)
-{
-    reach_wuc_source result =
-        glass.ceiling < 1.0f
-            ? reach_wuc_glass_ceiling(glass)
-            : (glass.floor > 0.0f ? reach_wuc_glass_floor(glass)
-                                  : reach_wuc_glass_composite(L"Glass", L"GlassBackdrop", glass));
+                                      reach_wuc_glass_backdrop(L"GlassBackdrop", glass)});
+    reach_wuc_source final_node =
+        has_rim
+            ? winrt::make<reach_wuc_effect>(
+                  CLSID_D2D1Composite, L"GlassWithRim",
+                  std::vector<reach_wuc_value>{
+                      PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_ATOP)},
+                  std::vector<reach_wuc_source>{
+                      std::move(glass_body), composition::CompositionEffectSourceParameter(L"Rim")})
+            : reach_wuc_source(std::move(glass_body));
     return compositor.CreateEffectFactory(
-        result.as<winrt::Windows::Graphics::Effects::IGraphicsEffect>());
+        final_node.as<winrt::Windows::Graphics::Effects::IGraphicsEffect>());
 }
 
 HRESULT reach_wuc_sync_glass(reach_render_backend *backend, reach_d2d_retained_layer &layer,
-                             reach_glass glass, bool surface_recreated)
+                             reach_glass glass, bool has_rim, bool surface_recreated)
 {
     if (surface_recreated)
+    {
         layer.glass = {};
-    if (reach_glass_equal(layer.glass, glass))
+        layer.has_rim = false;
+    }
+    if (reach_glass_equal(layer.glass, glass) && layer.has_rim == has_rim)
         return S_OK;
 
     ComPtr<ABI::Windows::UI::Composition::ICompositionBrush> paint;
@@ -190,54 +101,79 @@ HRESULT reach_wuc_sync_glass(reach_render_backend *backend, reach_d2d_retained_l
         if (FAILED(hr))
             return hr;
         layer.glass = {};
+        layer.has_rim = false;
     }
     if (glass.intensity == 0)
         return S_OK;
 
     try
     {
-        if (!reach_glass_equal(backend->glass_factory_glass, glass))
+        composition::Compositor compositor{nullptr};
+        winrt::copy_from_abi(compositor, backend->compositor.Get());
+        if (backend->host_backdrop_brush == nullptr)
         {
-            backend->glass_factory_glass = glass;
-            backend->glass_factory.Reset();
-            composition::Compositor compositor{nullptr};
-            winrt::copy_from_abi(compositor, backend->compositor.Get());
-            if (backend->host_backdrop_brush == nullptr)
-            {
-                BOOL use_host_backdrop = TRUE;
-                HRESULT backdrop_result =
-                    DwmSetWindowAttribute(backend->hwnd, DWMWA_USE_HOSTBACKDROPBRUSH,
-                                          &use_host_backdrop, sizeof(use_host_backdrop));
-                reach_d2d_log_hresult(L"DWMWA_USE_HOSTBACKDROPBRUSH", backdrop_result);
-                if (FAILED(backdrop_result))
-                    return S_OK;
+            BOOL use_host_backdrop = TRUE;
+            HRESULT backdrop_result =
+                DwmSetWindowAttribute(backend->hwnd, DWMWA_USE_HOSTBACKDROPBRUSH,
+                                      &use_host_backdrop, sizeof(use_host_backdrop));
+            reach_d2d_log_hresult(L"DWMWA_USE_HOSTBACKDROPBRUSH", backdrop_result);
+            if (FAILED(backdrop_result))
+                return S_OK;
 
-                auto backdrop =
-                    compositor.CreateHostBackdropBrush().as<composition::ICompositionBrush>();
-                backend->host_backdrop_brush =
-                    static_cast<ABI::Windows::UI::Composition::ICompositionBrush *>(
-                        winrt::get_abi(backdrop));
+            auto backdrop =
+                compositor.CreateHostBackdropBrush().as<composition::ICompositionBrush>();
+            backend->host_backdrop_brush =
+                static_cast<ABI::Windows::UI::Composition::ICompositionBrush *>(
+                    winrt::get_abi(backdrop));
+        }
+
+        ComPtr<ABI::Windows::UI::Composition::ICompositionEffectFactory> cached_factory;
+        for (const auto &entry : backend->glass_factories)
+        {
+            if (reach_glass_equal(entry.glass, glass) && entry.has_rim == has_rim)
+            {
+                cached_factory = entry.factory;
+                break;
             }
-            auto factory = reach_wuc_create_glass_factory(compositor, glass);
+        }
+        if (cached_factory == nullptr)
+        {
+            auto factory = reach_wuc_create_glass_factory(compositor, glass, has_rim);
             winrt::check_hresult(factory.ExtendedError());
-            backend->glass_factory =
+            cached_factory =
                 static_cast<ABI::Windows::UI::Composition::ICompositionEffectFactory *>(
                     winrt::get_abi(factory));
+            if (backend->glass_factories.size() >= 16)
+                backend->glass_factories.erase(backend->glass_factories.begin());
+            backend->glass_factories.push_back({glass, has_rim, cached_factory});
         }
-        if (backend->glass_factory != nullptr)
+
+        if (cached_factory != nullptr)
         {
             composition::CompositionEffectFactory factory{nullptr};
             composition::CompositionBrush backdrop{nullptr}, surface{nullptr};
-            winrt::copy_from_abi(factory, backend->glass_factory.Get());
+            winrt::copy_from_abi(factory, cached_factory.Get());
             winrt::copy_from_abi(backdrop, backend->host_backdrop_brush.Get());
             winrt::copy_from_abi(surface, paint.Get());
             auto effect = factory.CreateBrush();
             effect.SetSourceParameter(L"Backdrop", backdrop);
             effect.SetSourceParameter(L"Paint", surface);
+            if (has_rim)
+            {
+                ComPtr<ABI::Windows::UI::Composition::ICompositionBrush> rim_abi;
+                HRESULT rim_hr = layer.rim_nine_grid_brush != nullptr
+                                     ? layer.rim_nine_grid_brush.As(&rim_abi)
+                                     : layer.rim_surface_brush.As(&rim_abi);
+                winrt::check_hresult(rim_hr);
+                composition::CompositionBrush rim{nullptr};
+                winrt::copy_from_abi(rim, rim_abi.Get());
+                effect.SetSourceParameter(L"Rim", rim);
+            }
             composition::SpriteVisual visual{nullptr};
             winrt::copy_from_abi(visual, layer.visual.Get());
             visual.Brush(effect);
             layer.glass = glass;
+            layer.has_rim = has_rim;
         }
     }
     catch (...)

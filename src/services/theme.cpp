@@ -48,7 +48,9 @@ reach_theme_change reach_theme_service_apply_config(reach_theme_service *service
     reach_theme next = {};
     reach_theme_resolve(config->light_theme ? REACH_THEME_MODE_LIGHT : REACH_THEME_MODE_DARK,
                         &accent, &next);
-    next.glass.intensity = config->glass.enabled ? config->glass.intensity : 0;
+    const int32_t glass_intensity = config->glass.enabled ? config->glass.intensity : 0;
+    next.glass.intensity = glass_intensity;
+    next.liquid_glass.intensity = glass_intensity;
 
     reach_theme_change change = REACH_THEME_CHANGE_NONE;
     if (!reach_theme_service_same_colors(&service->theme, &next))
