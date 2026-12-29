@@ -427,11 +427,20 @@ static reach_result reach_stage_push_compositor_thumbnail(const reach_stage_rend
         tile->source_rect.height <= 0.0f)
         return REACH_OK;
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
-    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width),
-                           ceilf(tile->source_rect.height)};
+    float reduction = tile->desktop
+                          ? fminf(1.0f, REACH_STAGE_WALLPAPER_MAX_HEIGHT / tile->source_rect.height)
+                          : 1.0f;
+    reach_rect_f32 base = {0.0f, 0.0f, ceilf(tile->source_rect.width * reduction),
+                           ceilf(tile->source_rect.height * reduction)};
     reach_motion opacity = reach_motion_clamp(&motion->presence, 0.0f, 1.0f);
     reach_render_group group = reach_stage_scaled_group(
         reach_stage_group_id(REACH_STAGE_GROUP_THUMBNAIL, tile->window), &rect, base, &opacity);
+    if (tile->desktop)
+    {
+        reach_motion shown = reach_motion_clamp(&motion->alpha, 0.0f, 1.0f);
+        group.blur = reach_motion_affine(
+            &shown, REACH_STAGE_WALLPAPER_BLUR * ctx->dpi_scale * reduction, 0.0f);
+    }
     if (!tile->desktop && reach_stage_round_clip(&group, ctx) != REACH_OK)
         return REACH_ERROR;
     reach_window_thumbnail thumbnail = {};
