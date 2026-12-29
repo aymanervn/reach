@@ -206,6 +206,13 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
     {
         reach_desktop_icons_name_more(icons);
     }
+    for (reach_desktop_icon &icon : icons->list)
+    {
+        if (icon.leaving)
+        {
+            icon.cell = {};
+        }
+    }
 }
 
 void reach_desktop_icons_line_up(reach_desktop_icons *icons, const std::vector<size_t> &order)

@@ -31,6 +31,7 @@ struct reach_desktop_icon
     reach_desktop_cell target;
     bool saved;
     bool arriving;
+    bool leaving;
     bool selected;
     bool selected_before_box;
     bool selected_before_press;
@@ -71,6 +72,7 @@ struct reach_desktop_icons
     reach_recycle_bin *recycle_bin;
     reach_icon_service *icon_service;
     std::vector<reach_desktop_icon> list;
+    std::vector<reach_desktop_icon> departed;
     size_t total;
     reach_desktop_icon more;
     std::vector<reach_rect_f32> obstacles;
@@ -129,6 +131,7 @@ struct reach_desktop_icons
     bool undo_due;
     reach_desktop_cell arrival;
     double arrival_until;
+    double leaving_until;
 
     size_t drop_target;
     bool dock_told;

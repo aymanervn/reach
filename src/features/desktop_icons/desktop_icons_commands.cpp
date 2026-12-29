@@ -9,6 +9,7 @@ static constexpr size_t reach_desktop_icons_undo_limit = 20;
 static constexpr double reach_desktop_icons_created_seconds = 1.5;
 static constexpr double reach_desktop_icons_new_item_seconds = 5.0;
 static constexpr double reach_desktop_icons_arrival_seconds = 60.0;
+static constexpr double reach_desktop_icons_leaving_seconds = 2.0;
 
 void reach_desktop_icons_run(reach_desktop_icons *icons, reach_item_menu_action action,
                              const std::vector<reach_desktop_item> &items, bool can_undo,
@@ -56,6 +57,10 @@ void reach_desktop_icons_save_places(reach_desktop_icons *icons)
 {
     for (reach_desktop_icon &icon : icons->list)
     {
+        if (!icon.saved && icon.cell.placed)
+        {
+            icon.home = icon.cell;
+        }
         icon.saved = icon.home.placed != 0;
     }
     const std::vector<reach_desktop_placement> placements = reach_desktop_icons_placements(icons);
@@ -69,6 +74,23 @@ void reach_desktop_icons_remember_places(reach_desktop_icons *icons)
     undo.places = reach_desktop_icons_placements(icons);
     undo.icon_size = icons->icon_size;
     reach_desktop_icons_remember(icons, std::move(undo));
+}
+
+static void reach_desktop_icons_hide(reach_desktop_icons *icons,
+                                     const std::vector<reach_desktop_item> &items)
+{
+    for (const reach_desktop_item &item : items)
+    {
+        const size_t index = reach_desktop_icons_find(icons->list, item);
+        if (index != reach_desktop_icons_none)
+        {
+            icons->list[index].leaving = true;
+            icons->list[index].selected = false;
+            icons->list[index].cell = {};
+        }
+    }
+    icons->leaving_until = 0.0;
+    icons->layout_dirty = true;
 }
 
 void reach_desktop_icons_delete(reach_desktop_icons *icons,
@@ -85,6 +107,10 @@ void reach_desktop_icons_delete(reach_desktop_icons *icons,
                             permanently ? REACH_ITEM_MENU_ACTION_DELETE_PERMANENTLY
                                         : REACH_ITEM_MENU_ACTION_DELETE,
                             items, false, now);
+    if (!permanently)
+    {
+        reach_desktop_icons_hide(icons, items);
+    }
     (void)reach_desktop_icons_clear_selection(icons);
 }
 
@@ -156,6 +182,8 @@ void reach_desktop_icons_undo_last(reach_desktop_icons *icons)
         reach_desktop_icons_restore_places(icons, undo.places);
         return;
     }
+    icons->leaving_until = 0.0;
+    icons->arrival_until = 0.0;
     reach_desktop_icons_run(icons,
                             undo.kind == REACH_DESKTOP_UNDO_DELETE ? REACH_ITEM_MENU_ACTION_RESTORE
                                                                    : REACH_ITEM_MENU_ACTION_RENAME,
@@ -313,6 +341,7 @@ static void reach_desktop_icons_handle_reply(reach_desktop_icons *icons,
         break;
     case REACH_ITEM_MENU_REPLY_DELETED:
         reach_desktop_icons_remember_delete(icons, items, time);
+        icons->leaving_until = reach_motion_now_seconds() + reach_desktop_icons_leaving_seconds;
         break;
     case REACH_ITEM_MENU_REPLY_PASTE:
         reach_desktop_icons_run(icons, REACH_ITEM_MENU_ACTION_PASTE, {});
@@ -322,6 +351,7 @@ static void reach_desktop_icons_handle_reply(reach_desktop_icons *icons,
         break;
     case REACH_ITEM_MENU_REPLY_CHANGED:
         icons->undo.clear();
+        icons->leaving_until = reach_motion_now_seconds() + reach_desktop_icons_leaving_seconds;
         icons->items_generation = 0;
         break;
     case REACH_ITEM_MENU_REPLY_CREATED:

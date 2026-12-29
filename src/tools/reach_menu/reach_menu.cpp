@@ -1351,8 +1351,9 @@ static bool reach_menu_delete(HWND owner, IContextMenu *context,
     {
         reach_menu_log("delete failed", result);
     }
-    const size_t left = reach_menu_wait_for_existing(owner, reference, own_holders, entries, 0,
-                                                     result == HRESULT_FROM_WIN32(ERROR_CANCELLED));
+    reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_FOCUS_RETURN_MS,
+                                REACH_MENU_FOCUS_RETURN_MS);
+    const size_t left = reach_menu_count_existing(entries);
     reach_menu_reply = left == entries.size()      ? REACH_ITEM_MENU_REPLY_NONE
                        : left == 0 && !permanently ? REACH_ITEM_MENU_REPLY_DELETED
                                                    : REACH_ITEM_MENU_REPLY_CHANGED;
