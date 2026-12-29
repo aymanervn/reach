@@ -47,13 +47,20 @@ static reach_wuc_source reach_wuc_glass_backdrop(winrt::hstring name, reach_glas
         0,
         0,
     };
+    auto blurred_backdrop = winrt::make<reach_wuc_effect>(
+        CLSID_D2D1GaussianBlur, name + L"Blur",
+        std::vector<reach_wuc_value>{
+            PropertyValue::CreateSingle(1.5f),
+            PropertyValue::CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED),
+            PropertyValue::CreateUInt32(D2D1_BORDER_MODE_SOFT)},
+        std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Backdrop")});
     return winrt::make<reach_wuc_effect>(
         CLSID_D2D1ColorMatrix, std::move(name),
         std::vector<reach_wuc_value>{
             PropertyValue::CreateSingleArray(matrix),
             PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED),
             PropertyValue::CreateBoolean(true)},
-        std::vector<reach_wuc_source>{composition::CompositionEffectSourceParameter(L"Backdrop")});
+        std::vector<reach_wuc_source>{std::move(blurred_backdrop)});
 }
 
 static composition::CompositionEffectFactory
