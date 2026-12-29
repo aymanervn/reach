@@ -413,17 +413,13 @@ reach_notification_list_push_header(const reach_notification_list_panel *panel,
     {
         return result;
     }
-    const int32_t confirming = panel->clear_count > 0;
     const int32_t clear_pressed = reach_pressable_tracking(&panel->pressable) &&
                                   !panel->pressable.activation_blocked &&
-                                  !panel->clear_press_ignored &&
                                   panel->pressable.target == REACH_NOTIFICATION_LIST_CLEAR_TARGET;
     const reach_color clear_fill =
-        confirming ? theme->accent.fill
-                   : (panel->clear_hovered ? theme->accent.selection : theme->fill.secondary);
+        panel->clear_hovered ? theme->accent.selection : theme->fill.secondary;
     const reach_color clear_text =
-        confirming ? theme->text.primary
-                   : (panel->clear_hovered ? theme->text.primary : theme->text.secondary);
+        panel->clear_hovered ? theme->text.primary : theme->text.secondary;
     result = reach_notification_list_push_rect(commands, state->clear_all,
                                                state->clear_all.height * 0.5f, clear_fill);
     if (result == REACH_OK && clear_pressed)
@@ -433,15 +429,9 @@ reach_notification_list_push_header(const reach_notification_list_panel *panel,
     }
     if (result == REACH_OK)
     {
-        char label[REACH_NOTIFICATION_LIST_LABEL_CAPACITY] = "Clear all";
-        if (confirming)
-        {
-            snprintf(label, sizeof(label), "Clear %u?", panel->clear_count);
-        }
         result = reach_notification_list_push_label(
-            commands, state->clear_all, label, REACH_TEXT_SIZE_SMALL * scale,
-            confirming ? REACH_TEXT_WEIGHT_DEMIBOLD : REACH_TEXT_WEIGHT_NORMAL,
-            REACH_TEXT_ALIGNMENT_CENTER, clear_text);
+            commands, state->clear_all, "Clear all", REACH_TEXT_SIZE_SMALL * scale,
+            REACH_TEXT_WEIGHT_NORMAL, REACH_TEXT_ALIGNMENT_CENTER, clear_text);
     }
     return result;
 }

@@ -126,10 +126,6 @@ struct reach_notification_list_panel
     double age_deadline;
     double scroll_deadline;
     reach_pressable pressable;
-    uint32_t clear_ids[REACH_NOTIFICATION_LIST_CAPACITY];
-    uint32_t clear_count;
-    double clear_released_seconds;
-    int32_t clear_press_ignored;
     int32_t clear_hovered;
     uint32_t app_clear_ids[REACH_NOTIFICATION_LIST_CAPACITY];
     uint32_t app_clear_count;

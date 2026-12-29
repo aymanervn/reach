@@ -23,9 +23,6 @@ static void reach_notification_list_release_data(reach_notification_list_panel *
 static void reach_notification_list_reset_input(reach_notification_list_panel *panel)
 {
     reach_pressable_reset(&panel->pressable, nullptr);
-    panel->clear_count = 0;
-    panel->clear_released_seconds = 0.0;
-    panel->clear_press_ignored = 0;
     panel->clear_hovered = 0;
     panel->app_clear_count = 0;
     panel->app_clear_shown_key = REACH_NOTIFICATION_LIST_NO_KEY;
@@ -33,26 +30,6 @@ static void reach_notification_list_reset_input(reach_notification_list_panel *p
     panel->app_clear_shown_seconds = 0.0;
     panel->app_clear_ignored_seconds = 0.0;
     panel->app_clear_press_ignored = 0;
-}
-
-static void reach_notification_list_check_confirm(reach_notification_list_panel *panel)
-{
-    if (panel->clear_count == 0)
-    {
-        return;
-    }
-    const reach_notification_list &list = panel->data->list;
-    int32_t same = list.count == panel->clear_count;
-    for (uint32_t index = 0; same && index < list.count; ++index)
-    {
-        const uint32_t *end = panel->clear_ids + panel->clear_count;
-        same = std::find(static_cast<const uint32_t *>(panel->clear_ids), end,
-                         list.records[index].id) != end;
-    }
-    if (!same)
-    {
-        panel->clear_count = 0;
-    }
 }
 
 static int32_t reach_notification_list_copy(reach_notification_list_panel *panel)
@@ -87,7 +64,6 @@ int32_t reach_notification_list_refresh(reach_notification_list_panel *panel)
     {
         return 0;
     }
-    reach_notification_list_check_confirm(panel);
     const int32_t guarded =
         panel->state.status != REACH_NOTIFICATION_LIST_UNREAD || panel->state.row_count > 0;
     const uint64_t order = reach_notification_list_row_order(panel);
