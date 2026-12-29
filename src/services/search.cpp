@@ -409,8 +409,11 @@ void reach_search_service_cancel(reach_search_service *service)
     }
 }
 
-size_t reach_search_service_match_names(reach_search_service *service, const uint16_t *query,
-                                        reach_search_candidate *out_results, size_t capacity)
+static size_t reach_search_service_match_names_at(reach_search_service *service,
+                                                  const uint16_t *query,
+                                                  reach_search_category category,
+                                                  reach_search_candidate *out_results,
+                                                  size_t capacity)
 {
     REACH_ASSERT_UI_THREAD();
     if (service == nullptr || query == nullptr || query[0] == 0 || out_results == nullptr)
@@ -422,9 +425,18 @@ size_t reach_search_service_match_names(reach_search_service *service, const uin
         std::lock_guard<std::mutex> lock(service->mutex);
         list = service->list;
     }
-    return list != nullptr ? reach_search_service_match(*list, query, REACH_SEARCH_CATEGORY_ALL,
-                                                        out_results, capacity)
-                           : 0;
+    return list != nullptr
+               ? reach_search_service_match(*list, query, category, out_results, capacity)
+               : 0;
+}
+
+size_t reach_search_service_match_names_category(reach_search_service *service,
+                                                 const uint16_t *query,
+                                                 reach_search_category category,
+                                                 reach_search_candidate *out_results,
+                                                 size_t capacity)
+{
+    return reach_search_service_match_names_at(service, query, category, out_results, capacity);
 }
 
 static int32_t reach_search_service_take(reach_search_service *service, reach_search_lane *lane,

@@ -38,7 +38,8 @@ reach_launcher_hit_result reach_launcher_hit_test(const reach_launcher_state *st
     if (reach_rect_contains_inclusive(layout->search_result_items, (float)x, (float)y))
     {
         float scale = state->scroll.config.unit > 0.0f ? state->scroll.config.unit : 1.0f;
-        float scroll_dp = reach_scroll_view_position(&state->scroll);
+        float scroll_dp =
+            reach_scroll_view_value_at(&state->scroll, reach_motion_now_seconds()) / scale;
         float content_y_dp = ((float)y - layout->search_result_items.y) / scale + scroll_dp;
         for (size_t index = 0; index < model->result_count; ++index)
         {
@@ -65,7 +66,7 @@ static uint64_t reach_launcher_pressable_target(const reach_launcher *launcher,
         hit.index < REACH_SEARCH_CATEGORY_COUNT && button == REACH_POINTER_BUTTON_PRIMARY)
     {
         return (static_cast<uint64_t>(hit.type) << 56) |
-               (static_cast<uint64_t>(reach_launcher_search_generation(launcher)) << 24) |
+               (static_cast<uint64_t>(reach_launcher_results_revision(launcher)) << 24) |
                static_cast<uint32_t>(hit.index);
     }
     if (state != nullptr && hit.type == REACH_LAUNCHER_HIT_SEARCH_RESULT &&
@@ -78,7 +79,7 @@ static uint64_t reach_launcher_pressable_target(const reach_launcher *launcher,
             return REACH_PRESSABLE_TARGET_NONE;
         }
         return (static_cast<uint64_t>(hit.type) << 56) |
-               (static_cast<uint64_t>(reach_launcher_search_generation(launcher)) << 24) |
+               (static_cast<uint64_t>(reach_launcher_results_revision(launcher)) << 24) |
                static_cast<uint32_t>(hit.index);
     }
     return REACH_PRESSABLE_TARGET_NONE;

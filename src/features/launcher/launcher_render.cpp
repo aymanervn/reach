@@ -41,17 +41,16 @@ static int32_t reach_launcher_query_overflows_slot(const reach_launcher_render_i
 {
     float size = reach_launcher_scale(input, REACH_TEXT_SIZE_LARGE);
     float inner = input->layout->search_text_input.width - size * REACH_TEXTBOX_INSET_RATIO * 2.0f;
-    return input->model->query[0] != 0 &&
-           reach_text_width_or_estimate(&input->text_measure, input->model->query, size,
-                                        REACH_TEXT_WEIGHT_NORMAL, 0.6f) > inner;
+    return input->model->query[0] != 0 && input->query_width > inner;
 }
 
 static float reach_launcher_key_cap_width(const reach_launcher_render_input *input,
                                           const uint16_t *label, float label_size)
 {
     float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
-    float text_w = ceilf(reach_text_width_or_estimate(
-        &input->text_measure, label, label_size * scale, REACH_TEXT_WEIGHT_DEMIBOLD, 0.58f));
+    float text_w =
+        ceilf(reach_launcher_text_width(input->text_cache, &input->text_measure, label,
+                                        label_size * scale, REACH_TEXT_WEIGHT_DEMIBOLD, 0.58f));
     float width = text_w + 10.0f * scale;
     float min_w = 18.0f * scale;
     return width > min_w ? width : min_w;
@@ -69,8 +68,9 @@ static float reach_launcher_combo_icon_key_cap_width(const reach_launcher_render
                                                      const uint16_t *prefix, float label_size)
 {
     float scale = input->dpi_scale > 0.0f ? input->dpi_scale : 1.0f;
-    float text_w = ceilf(reach_text_width_or_estimate(
-        &input->text_measure, prefix, label_size * scale, REACH_TEXT_WEIGHT_DEMIBOLD, 0.58f));
+    float text_w =
+        ceilf(reach_launcher_text_width(input->text_cache, &input->text_measure, prefix,
+                                        label_size * scale, REACH_TEXT_WEIGHT_DEMIBOLD, 0.58f));
     return (10.0f + 4.0f + reach_launcher_key_cap_icon_dp) * scale + text_w;
 }
 
@@ -89,8 +89,8 @@ reach_launcher_completion_hint_at(const reach_launcher_render_input *input)
 {
     reach_launcher_completion_hint hint = {};
     hint.cap_width = reach_launcher_icon_key_cap_width(input);
-    hint.caption_width = ceilf(reach_text_width_or_estimate(
-        &input->text_measure, reach_launcher_completion_caption,
+    hint.caption_width = ceilf(reach_launcher_text_width(
+        input->text_cache, &input->text_measure, reach_launcher_completion_caption,
         reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL), REACH_TEXT_WEIGHT_NORMAL, 0.55f));
     hint.caption_x =
         input->layout->bounds.width - reach_launcher_scale(input, 22.0f) - hint.caption_width;
@@ -224,6 +224,10 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
         return reach_text_width_or_estimate(&input->text_measure, text, size,
                                             REACH_TEXT_WEIGHT_NORMAL, 0.6f);
     };
+    float label_width_cached =
+        ceilf(reach_launcher_text_width(input->text_cache, &input->text_measure, label, size,
+                                        REACH_TEXT_WEIGHT_NORMAL, 0.6f)) +
+        1.0f;
     int32_t prefix = reach_search_match_name(name, query) >= REACH_SEARCH_MATCH_PREFIX;
     if (prefix)
         name += input->model->query_length;
@@ -238,10 +242,10 @@ static void reach_launcher_push_completion(const reach_launcher_render_input *in
     if (replaces)
         x -= lead;
     else
-        x += measure(query) + (prefix ? 0.0f : reach_launcher_scale(input, 8.0f));
+        x += input->query_width + (prefix ? 0.0f : reach_launcher_scale(input, 8.0f));
     float name_width = name[0] != 0 ? ceilf(measure(name)) + 1.0f : 0.0f;
     float label_gap = name[0] != 0 ? size * 0.4f : 0.0f;
-    float label_width = ceilf(measure(label)) + 1.0f;
+    float label_width = label_width_cached;
     float fixed_width = lead + padding + label_gap + label_width;
     float available = right - x - fixed_width;
     if (available < fminf(name_width, size * 2.0f))
@@ -376,10 +380,10 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
         rows_held |= input->rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY;
     int32_t results_attached = model->result_count > 0 || message_row_visible || rows_held ? 1 : 0;
     auto bounds = reach_launcher_body_motion(layout, &input->body_height);
-    reach_result result = reach_ui_motion_background_render(
+    reach_result result = reach_ui_motion_background_render_stable_vertical(
         out_commands, &bounds, launcher_radius, border_thickness, theme->surface.base,
         theme->border, &theme->shadow, input->dpi_scale, UINT64_C(0x2900000000040000), 0,
-        theme->glass);
+        theme->glass, layout->search_box.height);
     reach_render_command command = {};
     if (result != REACH_OK)
     {
@@ -722,9 +726,9 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                 const uint16_t *open_label = (const uint16_t *)u"Open";
                 open_cap_width = reach_launcher_icon_key_cap_width(input);
                 open_caption_width = ceilf(
-                    reach_text_width_or_estimate(&input->text_measure, open_label,
-                                                 reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL),
-                                                 REACH_TEXT_WEIGHT_NORMAL, 0.55f));
+                    reach_launcher_text_width(input->text_cache, &input->text_measure, open_label,
+                                              reach_launcher_scale(input, REACH_TEXT_SIZE_SMALL),
+                                              REACH_TEXT_WEIGHT_NORMAL, 0.55f));
                 float panel_right_inset = layout->bounds.width - reach_launcher_scale(input, 24.0f);
                 float max_right = row_x + row_width - reach_launcher_scale(input, 12.0f);
                 float hint_right = panel_right_inset < max_right ? panel_right_inset : max_right;
@@ -878,8 +882,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             {
                 const uint16_t *caption_u16 = reinterpret_cast<const uint16_t *>(caption);
                 float caption_w = ceilf(
-                    reach_text_width_or_estimate(&input->text_measure, caption_u16, caption_size,
-                                                 REACH_TEXT_WEIGHT_NORMAL, 0.55f));
+                    reach_launcher_text_width(input->text_cache, &input->text_measure, caption_u16,
+                                              caption_size, REACH_TEXT_WEIGHT_NORMAL, 0.55f));
                 command = {};
                 command.type = REACH_RENDER_COMMAND_TEXT;
                 command.rect = {cursor_x, center_y - caption_h * 0.5f, caption_w, caption_h};
@@ -943,8 +947,9 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
             const uint16_t *esc_u16 = (const uint16_t *)u"Esc";
             const uint16_t *close_u16 = (const uint16_t *)u"Close";
             float esc_w = reach_launcher_key_cap_width(input, esc_u16, REACH_TEXT_SIZE_XSMALL);
-            float close_w = ceilf(reach_text_width_or_estimate(
-                &input->text_measure, close_u16, caption_size, REACH_TEXT_WEIGHT_NORMAL, 0.55f));
+            float close_w =
+                ceilf(reach_launcher_text_width(input->text_cache, &input->text_measure, close_u16,
+                                                caption_size, REACH_TEXT_WEIGHT_NORMAL, 0.55f));
             float right_x =
                 layout->bounds.width - border_thickness - reach_launcher_scale(input, 22.0f);
             float close_x = right_x - close_w;
@@ -1079,6 +1084,10 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
     input.body_height = reach_launcher_body_height_motion(launcher);
     input.results_opacity = reach_launcher_results_opacity_motion(launcher);
     input.text_measure = ctx->text_measure;
+    input.text_cache = reach_launcher_text_cache_mut(launcher);
+    input.query_width = reach_text_width_or_estimate(
+        &input.text_measure, state->model.query,
+        reach_launcher_scale(&input, REACH_TEXT_SIZE_LARGE), REACH_TEXT_WEIGHT_NORMAL, 0.6f);
     input.suggestion = reach_launcher_suggestion(launcher);
     input.completion_visible = reach_launcher_completion_visible(launcher);
     input.completion_replaces_query = reach_launcher_completion_replaces_query(launcher);

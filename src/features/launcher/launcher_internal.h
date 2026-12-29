@@ -121,6 +121,33 @@ extern "C"
 
 #define REACH_LAUNCHER_ROW_CAPACITY 32
 
+#define REACH_LAUNCHER_TEXT_CACHE_SLOTS 64
+
+    typedef struct reach_launcher_text_cache_entry
+    {
+        const uint16_t *text;
+        float size;
+        int32_t weight;
+        float tracking;
+        float width;
+    } reach_launcher_text_cache_entry;
+
+    typedef struct reach_launcher_text_cache
+    {
+        int32_t valid;
+        float dpi_scale;
+        reach_text_measure_port measure;
+        size_t entry_count;
+        reach_launcher_text_cache_entry entries[REACH_LAUNCHER_TEXT_CACHE_SLOTS];
+    } reach_launcher_text_cache;
+
+    void reach_launcher_text_cache_reset(reach_launcher_text_cache *cache, float dpi_scale,
+                                         const reach_text_measure_port *measure);
+    reach_launcher_text_cache *reach_launcher_text_cache_mut(reach_launcher *launcher);
+    float reach_launcher_text_width(reach_launcher_text_cache *cache,
+                                    const reach_text_measure_port *measure, const uint16_t *text,
+                                    float size, int32_t weight, float tracking);
+
     typedef struct reach_launcher_state reach_launcher_state;
 
     const reach_launcher_state *reach_launcher_state_ptr(reach_launcher *launcher);
@@ -157,8 +184,8 @@ extern "C"
         const reach_scroll_view *scroll;
         reach_rect_motion selection;
         int32_t has_selection;
-        reach_motion selection_accent;
-        const reach_motion *row_selected;
+        reach_launcher_text_cache *text_cache;
+        float query_width;
         reach_motion press_feedback;
         size_t press_index;
         int32_t has_press;

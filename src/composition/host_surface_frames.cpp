@@ -871,8 +871,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     if (geometry.window_clip_bounds.width > 0.0f && geometry.window_clip_bounds.height > 0.0f)
     {
         float min_x = 0.0f, max_x = 0.0f, min_y = 0.0f, max_y = 0.0f;
-        float max_scale =
-            geometry.presentation.max_scale > 1.0f ? geometry.presentation.max_scale : 1.0f;
+        float max_scale = 1.0f;
         if (geometry.presentation.retained)
         {
             if (geometry.presentation.group.x.generation != 0)
@@ -883,17 +882,32 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             reach_host_surface_presentation_extent(&geometry.presentation.group,
                                                    &unused_translation, &max_scale);
         }
-        float extra_x =
-            max_scale > 1.0f ? geometry.window_clip_bounds.width * (max_scale - 1.0f) * 0.5f : 0.0f;
-        float extra_y = max_scale > 1.0f
-                            ? geometry.window_clip_bounds.height * (max_scale - 1.0f) * 0.5f
-                            : 0.0f;
-        float left = floorf(geometry.window_clip_bounds.x - extra_x - shadow_pad.left + min_x);
-        float top = floorf(geometry.window_clip_bounds.y - extra_y - shadow_pad.top + min_y);
+        float extra_left = 0.0f, extra_right = 0.0f, extra_top = 0.0f, extra_bottom = 0.0f;
+        if (max_scale > 1.0f)
+        {
+            float cx = geometry.visible_bounds.width * 0.5f;
+            float cy = geometry.visible_bounds.height * 0.5f;
+            if (geometry.presentation.retained)
+            {
+                if (geometry.presentation.center_x.generation != 0)
+                    cx = reach_motion_value(&geometry.presentation.center_x);
+                if (geometry.presentation.center_y.generation != 0)
+                    cy = reach_motion_value(&geometry.presentation.center_y);
+            }
+            float clip_cx = cx + geometry.visible_bounds.x - geometry.window_clip_bounds.x;
+            float clip_cy = cy + geometry.visible_bounds.y - geometry.window_clip_bounds.y;
+            float grow = max_scale - 1.0f;
+            extra_left = fmaxf(0.0f, clip_cx) * grow;
+            extra_right = fmaxf(0.0f, geometry.window_clip_bounds.width - clip_cx) * grow;
+            extra_top = fmaxf(0.0f, clip_cy) * grow;
+            extra_bottom = fmaxf(0.0f, geometry.window_clip_bounds.height - clip_cy) * grow;
+        }
+        float left = floorf(geometry.window_clip_bounds.x - extra_left - shadow_pad.left + min_x);
+        float top = floorf(geometry.window_clip_bounds.y - extra_top - shadow_pad.top + min_y);
         float right = ceilf(geometry.window_clip_bounds.x + geometry.window_clip_bounds.width +
-                            extra_x + shadow_pad.right + max_x);
+                            extra_right + shadow_pad.right + max_x);
         float bottom = ceilf(geometry.window_clip_bounds.y + geometry.window_clip_bounds.height +
-                             extra_y + shadow_pad.bottom + max_y);
+                             extra_bottom + shadow_pad.bottom + max_y);
         reach_rect_f32 active_clip = {left, top, fmaxf(0.0f, right - left),
                                       fmaxf(0.0f, bottom - top)};
         if (has_window_clip)

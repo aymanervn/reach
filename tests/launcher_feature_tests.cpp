@@ -189,17 +189,18 @@ int main()
                            expansion_layout.search_box.height);
     failed += expect_close(geometry.envelope_bounds.x, expansion_layout.bounds.x);
     failed += expect_close(geometry.envelope_bounds.y, expansion_layout.bounds.y);
-    failed += expect_close(geometry.envelope_bounds.height, geometry.visible_bounds.height);
+    failed +=
+        expect_close(geometry.envelope_bounds.height, expansion_layout.envelope_bounds.height);
     failed += expect(geometry.envelope_bounds.height <= expansion_layout.envelope_bounds.height);
     failed += expect(geometry.presentation.retained == 1);
     failed += expect_close(geometry.presentation.group.opacity.from, 0.0f);
     failed += expect_close(reach_motion_value(&geometry.presentation.group.y), 0.0f);
     failed += expect(reach_motion_value(&geometry.presentation.group.scale) > 1.0f);
-    failed += expect_close(geometry.presentation.max_scale, 1.0f);
+    failed += expect_close(geometry.presentation.max_scale, 1.06f);
     failed += expect_close(reach_motion_value(&geometry.presentation.center_x),
                            geometry.visible_bounds.width * 0.5f);
     failed += expect_close(reach_motion_value(&geometry.presentation.center_y),
-                           geometry.visible_bounds.height * 0.5f);
+                           expansion_layout.search_box.height * 0.5f);
     double middle = geometry.presentation.group.opacity.started_seconds +
                     geometry.presentation.group.opacity.duration_seconds * 0.5;
     float opacity = reach_motion_value_at(&geometry.presentation.group.opacity, middle);

@@ -140,6 +140,11 @@ extern "C"
                                                    reach_color outline, const reach_shadow *shadow,
                                                    float dpi_scale, uint64_t first_id,
                                                    uint64_t parent_id, reach_glass glass);
+    reach_result reach_ui_motion_background_render_stable_vertical(
+        reach_render_command_buffer *commands, const reach_rect_motion *bounds, float radius,
+        float border, reach_color background, reach_color outline, const reach_shadow *shadow,
+        float dpi_scale, uint64_t first_id, uint64_t parent_id, reach_glass glass,
+        float min_height);
     reach_result reach_ui_bordered_motion_color_feedback_render(
         reach_render_command_buffer *commands, uint64_t first_id, const reach_rect_motion *bounds,
         float radius, float border, reach_color from, reach_color to, reach_color outline,

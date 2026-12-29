@@ -84,8 +84,13 @@ reach_result reach_launcher_layout_compute(const reach_launcher_model *launcher,
         out_layout->search_box.y = input->monitor_bounds.y + screen_margin;
     }
     out_layout->envelope_bounds = out_layout->search_box;
-    out_layout->envelope_bounds.height =
-        envelope_height + reach_scale(REACH_LAUNCHER_BOUNCE_HEADROOM_DP, scale);
+    float envelope_total = envelope_height + reach_scale(REACH_LAUNCHER_BOUNCE_HEADROOM_DP, scale);
+    float envelope_bottom = input->monitor_bounds.y + input->monitor_bounds.height;
+    if (out_layout->envelope_bounds.y + envelope_total > envelope_bottom)
+    {
+        envelope_total = fmaxf(0.0f, envelope_bottom - out_layout->envelope_bounds.y);
+    }
+    out_layout->envelope_bounds.height = envelope_total;
 
     float search_right_padding_x = reach_scale(22.0f, scale);
     float search_text_padding_y = reach_scale(8.0f, scale);
