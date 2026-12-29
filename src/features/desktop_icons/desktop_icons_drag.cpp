@@ -1,6 +1,57 @@
 #include "desktop_icons_internal.h"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
+
+static reach_rect_f32 reach_desktop_icons_dragged_bounds(const reach_desktop_icons *icons)
+{
+    reach_rect_f32 dragged = {};
+    for (const reach_desktop_icon &icon : icons->list)
+    {
+        if (icons->gesture != REACH_DESKTOP_ICONS_DRAG || !icon.selected || !icon.cell.placed)
+        {
+            continue;
+        }
+        reach_rect_f32 cell = reach_desktop_icons_cell_rect(icons, icon.cell);
+        cell.x += icons->bounds.x + icons->drag_offset.x;
+        cell.y += icons->bounds.y + icons->drag_offset.y;
+        if (dragged.width <= 0.0f)
+        {
+            dragged = cell;
+            continue;
+        }
+        const float right = std::max(dragged.x + dragged.width, cell.x + cell.width);
+        const float bottom = std::max(dragged.y + dragged.height, cell.y + cell.height);
+        dragged.x = std::min(dragged.x, cell.x);
+        dragged.y = std::min(dragged.y, cell.y);
+        dragged.width = right - dragged.x;
+        dragged.height = bottom - dragged.y;
+    }
+    return dragged;
+}
+
+void reach_desktop_icons_aim_dock(reach_desktop_icons *icons, float x, float y)
+{
+    if (icons->routes.drag_over_dock == nullptr)
+    {
+        return;
+    }
+    const reach_point_i32 point = {(int32_t)std::lround(x + icons->bounds.x),
+                                   (int32_t)std::lround(y + icons->bounds.y)};
+    icons->dock_told = true;
+    icons->dock_spot = icons->routes.drag_over_dock(icons->routes.user, &point,
+                                                    reach_desktop_icons_dragged_bounds(icons));
+}
+
+void reach_desktop_icons_leave_dock(reach_desktop_icons *icons)
+{
+    icons->dock_spot = REACH_DESKTOP_DOCK_NONE;
+    if (std::exchange(icons->dock_told, false) && icons->routes.drag_over_dock != nullptr)
+    {
+        (void)icons->routes.drag_over_dock(icons->routes.user, nullptr, {});
+    }
+}
 
 size_t reach_desktop_icons_drop_target_at(const reach_desktop_icons *icons, float x, float y,
                                           bool dragging_selection)
@@ -122,18 +173,38 @@ static void reach_desktop_icons_receive_on_desktop(reach_desktop_icons *icons,
     }
 }
 
+static void reach_desktop_icons_recycle(reach_desktop_icons *icons,
+                                        const std::vector<reach_desktop_item> &items, bool copy)
+{
+    if (copy)
+    {
+        reach_desktop_icons_report_failure(icons, REACH_ITEM_MENU_ACTION_DELETE);
+        return;
+    }
+    reach_desktop_icons_delete(icons, items, false);
+}
+
 static void reach_desktop_icons_receive(reach_desktop_icons *icons, const reach_item_drop &drop,
                                         const reach_desktop_item *aimed)
 {
     const std::vector<reach_desktop_item> items(drop.items, drop.items + drop.count);
     const float x = (float)drop.x - icons->bounds.x;
     const float y = (float)drop.y - icons->bounds.y;
+    if (drop.saved ? aimed->kind == REACH_DESKTOP_ITEM_RECYCLE_BIN
+                   : icons->dock_spot == REACH_DESKTOP_DOCK_RECYCLE_BIN)
+    {
+        reach_desktop_icons_recycle(icons, items, drop.copy != 0);
+        return;
+    }
+    if (!drop.saved && icons->dock_spot == REACH_DESKTOP_DOCK_REFUSED)
+    {
+        return;
+    }
     size_t target = reach_desktop_icons_drop_target_at(icons, x, y, false);
     if (drop.saved)
     {
-        target = aimed->kind == REACH_DESKTOP_ITEM_RECYCLE_BIN || aimed->path[0] != 0
-                     ? reach_desktop_icons_find(icons->list, *aimed)
-                     : reach_desktop_icons_none;
+        target = aimed->path[0] != 0 ? reach_desktop_icons_find(icons->list, *aimed)
+                                     : reach_desktop_icons_none;
     }
     if (target == reach_desktop_icons_none)
     {
@@ -150,13 +221,9 @@ static void reach_desktop_icons_receive(reach_desktop_icons *icons, const reach_
     {
         reach_desktop_icons_transfer(icons, items, folder.path, drop.copy != 0, false);
     }
-    else if (drop.copy)
-    {
-        reach_desktop_icons_report_failure(icons, REACH_ITEM_MENU_ACTION_DELETE);
-    }
     else
     {
-        reach_desktop_icons_delete(icons, items, false);
+        reach_desktop_icons_recycle(icons, items, drop.copy != 0);
     }
 }
 
@@ -173,19 +240,34 @@ bool reach_desktop_icons_take_drops(reach_desktop_icons *icons)
             aimed = icons->saving_targets.front();
             icons->saving_targets.erase(icons->saving_targets.begin());
         }
+        const float x = (float)drop.x - icons->bounds.x;
+        const float y = (float)drop.y - icons->bounds.y;
         icons->drop_target = reach_desktop_icons_none;
+        if (icons->enabled && !icons->hidden && !drop.saved && drop.kind != REACH_ITEM_DROP_LEFT &&
+            drop.kind != REACH_ITEM_DROP_FAILED)
+        {
+            reach_desktop_icons_aim_dock(icons, x, y);
+        }
         if (icons->enabled && !icons->hidden && drop.kind == REACH_ITEM_DROP_OVER)
         {
-            icons->drop_target = reach_desktop_icons_drop_target_at(
-                icons, (float)drop.x - icons->bounds.x, (float)drop.y - icons->bounds.y, false);
+            icons->drop_target = icons->dock_spot == REACH_DESKTOP_DOCK_NONE
+                                     ? reach_desktop_icons_drop_target_at(icons, x, y, false)
+                                     : reach_desktop_icons_none;
         }
         else if (drop.kind == REACH_ITEM_DROP_SAVING)
         {
-            const size_t target = reach_desktop_icons_drop_target_at(
-                icons, (float)drop.x - icons->bounds.x, (float)drop.y - icons->bounds.y, false);
-            icons->saving_targets.push_back(target != reach_desktop_icons_none
-                                                ? icons->list[target].item
-                                                : reach_desktop_item{});
+            const size_t target = reach_desktop_icons_drop_target_at(icons, x, y, false);
+            reach_desktop_item item = {};
+            if (icons->dock_spot == REACH_DESKTOP_DOCK_RECYCLE_BIN)
+            {
+                item.kind = REACH_DESKTOP_ITEM_RECYCLE_BIN;
+            }
+            else if (icons->dock_spot == REACH_DESKTOP_DOCK_NONE &&
+                     target != reach_desktop_icons_none)
+            {
+                item = icons->list[target].item;
+            }
+            icons->saving_targets.push_back(item);
         }
         else if (drop.kind == REACH_ITEM_DROP_FAILED)
         {
@@ -197,6 +279,12 @@ bool reach_desktop_icons_take_drops(reach_desktop_icons *icons)
             icons->layout_dirty = true;
             changed = true;
         }
+        if (drop.kind != REACH_ITEM_DROP_OVER && !drop.saved)
+        {
+            reach_desktop_icons_leave_dock(icons);
+        }
+        reach_item_drag_service_set_refusing(icons->item_drag,
+                                             icons->dock_spot == REACH_DESKTOP_DOCK_REFUSED);
         changed |= icons->drop_target != before;
     }
     return changed;

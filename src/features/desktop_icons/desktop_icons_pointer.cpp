@@ -41,6 +41,7 @@ int32_t reach_desktop_icons_tracking(const void *capsule)
 void reach_desktop_icons_stop_gesture(reach_desktop_icons *icons)
 {
     reach_draggable_end(&icons->drag, nullptr);
+    reach_desktop_icons_leave_dock(icons);
     icons->drop_target = reach_desktop_icons_none;
     icons->gesture = REACH_DESKTOP_ICONS_IDLE;
     icons->drag_offset = {};
@@ -150,6 +151,16 @@ static bool reach_desktop_icons_track(reach_desktop_icons *icons, float x, float
     }
     icons->gesture = REACH_DESKTOP_ICONS_DRAG;
     icons->drag_offset = {x - (float)icons->drag.start_x, y - (float)icons->drag.start_y};
+    reach_desktop_icons_aim_dock(icons, x, y);
+    if (icons->dock_spot != REACH_DESKTOP_DOCK_NONE)
+    {
+        icons->drop_target = reach_desktop_icons_none;
+        for (reach_desktop_icon &icon : icons->list)
+        {
+            icon.target = {};
+        }
+        return true;
+    }
     icons->drop_target = reach_desktop_icons_drop_target_at(icons, x, y, true);
     reach_desktop_icons_aim(icons);
     return true;
@@ -197,11 +208,15 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
     }
     if (icons->gesture == REACH_DESKTOP_ICONS_DRAG)
     {
-        if (icons->drop_target != reach_desktop_icons_none)
+        if (icons->dock_spot == REACH_DESKTOP_DOCK_RECYCLE_BIN)
+        {
+            reach_desktop_icons_delete(icons, reach_desktop_icons_selected(icons, false), false);
+        }
+        else if (icons->drop_target != reach_desktop_icons_none)
         {
             reach_desktop_icons_drop_selection(icons, icons->drop_target, ctrl);
         }
-        else if (ctrl)
+        else if (ctrl && icons->dock_spot == REACH_DESKTOP_DOCK_NONE)
         {
             reach_desktop_icons_copy_to(icons, reach_desktop_icons_selected(icons, false), x, y);
         }

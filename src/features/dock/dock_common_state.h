@@ -19,6 +19,9 @@ reach_icon_service *reach_dock_icons(reach_dock *dock);
 reach_window_tracking *reach_dock_windows(reach_dock *dock);
 
 reach_recycle_bin *reach_dock_recycle_bin(reach_dock *dock);
+int32_t reach_dock_recycle_bin_aimed(const reach_dock *dock);
+void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme, uint64_t clip_id,
+                               uint64_t first_id, reach_render_command_buffer *commands);
 const reach_motion *reach_dock_press_feedback(const reach_dock *dock);
 const reach_dock_gpu_motion *reach_dock_gpu_motion_ptr(const reach_dock *dock);
 reach_dock_render_scratch *reach_dock_render_scratch_mut(reach_dock *dock);

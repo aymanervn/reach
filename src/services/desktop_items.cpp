@@ -143,6 +143,19 @@ static void reach_desktop_items_follow_rename(reach_desktop_items *service,
     service->placements_dirty = 1;
 }
 
+static void reach_desktop_items_update_cells(reach_desktop_items *service)
+{
+    service->cells.assign(service->items.size(), {});
+    for (size_t index = 0; index < service->items.size(); ++index)
+    {
+        const auto placement = reach_desktop_items_find(service->placements, service->items[index]);
+        if (placement != service->placements.end())
+        {
+            service->cells[index] = placement->cell;
+        }
+    }
+}
+
 static bool reach_desktop_items_publish(reach_desktop_items *service,
                                         std::vector<reach_desktop_item> *listed, size_t total)
 {
@@ -170,15 +183,7 @@ static bool reach_desktop_items_publish(reach_desktop_items *service,
     }
     service->items.swap(*listed);
     service->total = total;
-    service->cells.assign(service->items.size(), {});
-    for (size_t index = 0; index < service->items.size(); ++index)
-    {
-        const auto placement = reach_desktop_items_find(service->placements, service->items[index]);
-        if (placement != service->placements.end())
-        {
-            service->cells[index] = placement->cell;
-        }
-    }
+    reach_desktop_items_update_cells(service);
     service->generation += 1;
     return true;
 }
@@ -439,6 +444,7 @@ void reach_desktop_items_place(reach_desktop_items *service,
         std::lock_guard<std::mutex> lock(service->mutex);
         reach_desktop_items_merge(&placed, service->placements);
         service->placements.swap(placed);
+        reach_desktop_items_update_cells(service);
         service->placements_dirty = 1;
     }
     service->cv.notify_one();

@@ -19,6 +19,13 @@ extern "C"
 
     typedef reach_result reach_desktop_text_read(void *user, uint16_t *out_text, size_t capacity);
 
+    typedef enum reach_desktop_dock_spot
+    {
+        REACH_DESKTOP_DOCK_NONE = 0,
+        REACH_DESKTOP_DOCK_REFUSED,
+        REACH_DESKTOP_DOCK_RECYCLE_BIN
+    } reach_desktop_dock_spot;
+
     typedef struct reach_desktop_icons_routes
     {
         void *user;
@@ -28,6 +35,8 @@ extern "C"
         void (*open_menu)(void *user, const reach_menu_request *request);
         void (*open_target)(void *user, const reach_feature_target *target);
         void (*open_with)(void *user, const uint16_t *path);
+        reach_desktop_dock_spot (*drag_over_dock)(void *user, const reach_point_i32 *point,
+                                                  reach_rect_f32 dragged);
     } reach_desktop_icons_routes;
 
     typedef reach_result reach_desktop_icon_size_submit(void *context, int32_t size);
@@ -53,6 +62,10 @@ extern "C"
     int32_t reach_desktop_icons_set_hidden(reach_desktop_icons *icons, int32_t hidden);
     int32_t reach_desktop_icons_set_obstacles(reach_desktop_icons *icons,
                                               const reach_rect_f32 *obstacles, size_t count);
+    void reach_desktop_icons_render_dragged(const reach_desktop_icons *icons,
+                                            const reach_theme *theme, reach_rect_f32 area,
+                                            uint64_t parent_id, uint64_t first_id,
+                                            reach_render_command_buffer *commands);
     int32_t reach_desktop_icons_leave(reach_desktop_icons *icons);
     const reach_ui_event_type *reach_desktop_icons_events(size_t *out_count);
     const reach_feature_capsule_ops *reach_desktop_icons_capsule_ops(void);

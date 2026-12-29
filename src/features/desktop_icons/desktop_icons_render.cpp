@@ -199,10 +199,12 @@ static void reach_desktop_icons_render_label(const reach_desktop_icons *icons,
 
 static reach_result reach_desktop_icons_begin_group(const reach_desktop_icons *icons,
                                                     reach_render_command_buffer *commands,
-                                                    uint64_t id, reach_rect_f32 rect)
+                                                    uint64_t id, reach_rect_f32 rect,
+                                                    uint64_t parent_id = 0)
 {
     reach_render_group group = {};
     group.id = id;
+    group.parent_id = parent_id;
     group.bounds = {0.0f, 0.0f, rect.width, rect.height};
     group.opacity = icons->presence;
     reach_motion_set(&group.x, std::round(rect.x));
@@ -238,18 +240,19 @@ static reach_result reach_desktop_icons_render_selection(const reach_desktop_ico
 }
 
 static reach_result reach_desktop_icons_render_icon(const reach_desktop_icons *icons, size_t index,
-                                                    const reach_theme *theme,
-                                                    reach_render_command_buffer *commands)
+                                                    const reach_theme *theme, uint64_t group_id,
+                                                    reach_rect_f32 cell,
+                                                    reach_render_command_buffer *commands,
+                                                    uint64_t parent_id = 0)
 {
     const reach_desktop_icon &source = icons->list[index];
-    reach_rect_f32 cell = reach_desktop_icons_cell_rect(icons, source.cell);
     if (source.selected)
     {
         cell.x += icons->drag_offset.x;
         cell.y += icons->drag_offset.y;
     }
-    const reach_result result = reach_desktop_icons_begin_group(
-        icons, commands, reach_desktop_icons_icon_group + index, cell);
+    const reach_result result =
+        reach_desktop_icons_begin_group(icons, commands, group_id, cell, parent_id);
     if (result != REACH_OK)
     {
         return result;
@@ -430,6 +433,36 @@ static reach_result reach_desktop_icons_render_tip(const reach_desktop_icons *ic
     return REACH_OK;
 }
 
+void reach_desktop_icons_render_dragged(const reach_desktop_icons *icons, const reach_theme *theme,
+                                        reach_rect_f32 area, uint64_t parent_id, uint64_t first_id,
+                                        reach_render_command_buffer *commands)
+{
+    if (icons == nullptr || theme == nullptr || commands == nullptr ||
+        icons->gesture != REACH_DESKTOP_ICONS_DRAG)
+    {
+        return;
+    }
+    for (size_t index = 0; index < icons->list.size(); ++index)
+    {
+        const reach_desktop_icon &icon = icons->list[index];
+        if (icon.selected && icon.cell.placed)
+        {
+            reach_rect_f32 cell = reach_desktop_icons_cell_rect(icons, icon.cell);
+            cell.x += icons->bounds.x;
+            cell.y += icons->bounds.y;
+            const float x = cell.x + icons->drag_offset.x;
+            const float y = cell.y + icons->drag_offset.y;
+            if (x >= area.x + area.width || area.x >= x + cell.width || y >= area.y + area.height ||
+                area.y >= y + cell.height)
+            {
+                continue;
+            }
+            (void)reach_desktop_icons_render_icon(icons, index, theme, first_id + index, cell,
+                                                  commands, parent_id);
+        }
+    }
+}
+
 reach_result reach_desktop_icons_render(const reach_desktop_icons *icons, const reach_theme *theme,
                                         reach_render_command_buffer *commands)
 {
@@ -464,7 +497,9 @@ reach_result reach_desktop_icons_render(const reach_desktop_icons *icons, const 
             const reach_desktop_icon &icon = icons->list[index];
             if (icon.cell.placed && (dragging && icon.selected) == lifted)
             {
-                result = reach_desktop_icons_render_icon(icons, index, theme, commands);
+                result = reach_desktop_icons_render_icon(
+                    icons, index, theme, reach_desktop_icons_icon_group + index,
+                    reach_desktop_icons_cell_rect(icons, icon.cell), commands);
             }
         }
     }

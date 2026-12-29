@@ -131,6 +131,9 @@ struct reach_desktop_icons
     double arrival_until;
 
     size_t drop_target;
+    bool dock_told;
+    reach_desktop_dock_spot dock_spot;
+    int32_t dock_has_bin;
     std::vector<reach_desktop_item> saving_targets;
     size_t hovered;
     double hover_due;
@@ -212,6 +215,9 @@ size_t reach_desktop_icons_index_at(const reach_desktop_icons *icons, float x, f
 void reach_desktop_icons_expect_arrivals(reach_desktop_icons *icons, float x, float y);
 void reach_desktop_icons_report_failure(reach_desktop_icons *icons, reach_item_menu_action action);
 
+void reach_desktop_icons_aim_dock(reach_desktop_icons *icons, float x, float y);
+void reach_desktop_icons_leave_dock(reach_desktop_icons *icons);
+int32_t reach_desktop_icons_set_dock_has_bin(reach_desktop_icons *icons, int32_t has_bin);
 size_t reach_desktop_icons_drop_target_at(const reach_desktop_icons *icons, float x, float y,
                                           bool dragging_selection);
 void reach_desktop_icons_drop_selection(reach_desktop_icons *icons, size_t target, bool copy);

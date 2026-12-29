@@ -23,6 +23,7 @@ extern "C"
     void reach_item_drag_service_destroy(reach_item_drag_service *service);
 
     void reach_item_drag_service_set_accepting(reach_item_drag_service *service, int32_t accepting);
+    void reach_item_drag_service_set_refusing(reach_item_drag_service *service, int32_t refusing);
     int32_t reach_item_drag_service_is_over_other_app(reach_item_drag_service *service, int32_t x,
                                                       int32_t y);
     void reach_item_drag_service_begin(reach_item_drag_service *service,

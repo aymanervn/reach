@@ -80,6 +80,8 @@ struct reach_dock
     uint32_t recycle_bin_generation;
     int32_t recycle_bin_shown;
     uint16_t recycle_bin_fallback_icon_ref[REACH_RECYCLE_BIN_ICON_CAPACITY];
+    int32_t recycle_bin_aimed;
+    int32_t dragged_over;
     reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
     size_t pinned_app_count;
     reach_menu_request action_request;
@@ -261,6 +263,87 @@ void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown)
         reach_recycle_bin_set_viewed(dock->recycle_bin, REACH_RECYCLE_BIN_VIEWER_DOCK,
                                      dock->recycle_bin_shown);
     }
+}
+
+reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32 *point,
+                                         reach_rect_f32 dragged, int32_t *out_redraw)
+{
+    if (dock == nullptr || out_redraw == nullptr)
+    {
+        return REACH_DOCK_DROP_NONE;
+    }
+    reach_dock_drop_spot spot = REACH_DOCK_DROP_NONE;
+    if (point != nullptr && dock->pointer_layout_valid &&
+        reach_rect_contains(dock->arranged_monitor_bounds, (float)point->x, (float)point->y))
+    {
+        const reach_dock_layout *layout = &dock->pointer_layout;
+        const double now = reach_motion_now_seconds();
+        const int32_t revealing = dock->state.visibility.animation_initialized;
+        const float hidden_by =
+            revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
+        const bool sliding = revealing && reach_motion_active_at(&dock->y_motion, now);
+        const float x = (float)point->x - layout->bounds.x;
+        const float y = (float)point->y - layout->bounds.y - hidden_by;
+        const reach_rect_f32 bin = layout->recycle_bin;
+        if (x >= 0.0f && x < layout->bounds.width && y >= 0.0f)
+        {
+            spot = !sliding && bin.width > 0.0f && x >= bin.x && x < bin.x + bin.width
+                       ? REACH_DOCK_DROP_RECYCLE_BIN
+                       : REACH_DOCK_DROP_REFUSED;
+        }
+    }
+    const int32_t aimed = spot == REACH_DOCK_DROP_RECYCLE_BIN;
+    const reach_rect_f32 bounds = dock->pointer_layout.bounds;
+    const int32_t over =
+        point != nullptr && dock->pointer_layout_valid && dragged.width > 0.0f &&
+        dragged.x < bounds.x + bounds.width && bounds.x < dragged.x + dragged.width &&
+        dragged.y < bounds.y + bounds.height && bounds.y < dragged.y + dragged.height;
+    *out_redraw = dock->recycle_bin_aimed != aimed || dock->dragged_over || over;
+    dock->recycle_bin_aimed = aimed;
+    dock->dragged_over = over;
+    return spot;
+}
+
+void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme, uint64_t clip_id,
+                               uint64_t first_id, reach_render_command_buffer *commands)
+{
+    if (dock == nullptr || !dock->dragged_over || dock->routes.render_dragged == nullptr)
+    {
+        return;
+    }
+    const reach_rect_f32 bounds = dock->pointer_layout.bounds;
+    reach_render_group clip = {};
+    clip.id = clip_id;
+    clip.bounds = {0.0f, 0.0f, bounds.width, bounds.height};
+    clip.has_clip = 1;
+    clip.clip = clip.bounds;
+    clip.clip_radius = reach_dock_corner_radius(bounds.height);
+    reach_result result = reach_render_command_buffer_begin_group(commands, &clip);
+    reach_render_command_buffer_end_group(commands);
+    reach_render_group still = {};
+    still.id = clip_id + 1;
+    still.parent_id = clip_id;
+    still.bounds = clip.bounds;
+    reach_motion_set(&still.x, -bounds.x);
+    reach_motion_set(&still.y, -bounds.y);
+    if (dock->state.visibility.animation_initialized)
+    {
+        still.y = reach_motion_affine(&dock->y_motion, -1.0f, dock->reveal_shown_y - bounds.y);
+    }
+    if (result == REACH_OK)
+    {
+        result = reach_render_command_buffer_begin_group(commands, &still);
+        reach_render_command_buffer_end_group(commands);
+    }
+    if (result == REACH_OK)
+    {
+        dock->routes.render_dragged(dock->routes.user, theme, bounds, still.id, first_id, commands);
+    }
+}
+
+int32_t reach_dock_recycle_bin_aimed(const reach_dock *dock)
+{
+    return dock != nullptr && dock->recycle_bin_aimed;
 }
 
 reach_recycle_bin *reach_dock_recycle_bin(reach_dock *dock)

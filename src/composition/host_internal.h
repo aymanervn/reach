@@ -485,6 +485,7 @@ void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id
 void reach_host_hide_all_surfaces(reach_host *host);
 reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *host,
                                                                    reach_surface_id id);
+void reach_host_drag_over_edge_reveal(reach_host *host, reach_surface_id id, reach_point_i32 point);
 reach_result reach_host_create_edge_reveals(reach_host *host);
 reach_result reach_host_start_edge_reveals(reach_host *host);
 void reach_host_stop_edge_reveals(reach_host *host);

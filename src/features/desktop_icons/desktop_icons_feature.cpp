@@ -50,6 +50,12 @@ uint64_t reach_desktop_icons_icon_id(const reach_desktop_icons *icons, size_t in
                : reach_icon_service_lookup(icons->icon_service, previous.data(), size);
 }
 
+static bool reach_desktop_icons_has_bin(const std::vector<reach_desktop_icon> &list)
+{
+    return std::any_of(list.begin(), list.end(), [](const reach_desktop_icon &icon)
+                       { return icon.item.kind == REACH_DESKTOP_ITEM_RECYCLE_BIN; });
+}
+
 static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
 {
     const std::vector<reach_desktop_icon> old = std::move(icons->list);
@@ -61,9 +67,18 @@ static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
     const size_t old_total = icons->total;
     std::vector<reach_desktop_item> items(REACH_MAX_DESKTOP_ITEMS);
     std::vector<reach_desktop_cell> cells(REACH_MAX_DESKTOP_ITEMS);
-    const size_t count =
-        reach_desktop_items_copy(icons->service, items.data(), cells.data(), items.size(),
-                                 &icons->total, &icons->items_generation);
+    size_t count = reach_desktop_items_copy(icons->service, items.data(), cells.data(),
+                                            items.size(), &icons->total, &icons->items_generation);
+    for (size_t index = 0; icons->dock_has_bin && index < count; ++index)
+    {
+        if (items[index].kind == REACH_DESKTOP_ITEM_RECYCLE_BIN)
+        {
+            items.erase(items.begin() + (ptrdiff_t)index);
+            cells.erase(cells.begin() + (ptrdiff_t)index);
+            --count;
+            --icons->total;
+        }
+    }
     std::vector<size_t> origin(count);
     std::vector<bool> kept(old.size());
     for (size_t index = 0; index < count; ++index)
@@ -78,8 +93,13 @@ static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
         std::count(kept.begin(), kept.end(), false) == 1 &&
         std::count(origin.begin(), origin.end(), reach_desktop_icons_none) == 1)
     {
-        *std::find(origin.begin(), origin.end(), reach_desktop_icons_none) =
+        const auto appeared = std::find(origin.begin(), origin.end(), reach_desktop_icons_none);
+        const auto gone =
             static_cast<size_t>(std::find(kept.begin(), kept.end(), false) - kept.begin());
+        if (items[(size_t)(appeared - origin.begin())].kind == old[gone].item.kind)
+        {
+            *appeared = gone;
+        }
     }
     icons->list.assign(count, {});
     for (size_t *index : followed)
@@ -124,6 +144,17 @@ static void reach_desktop_icons_take_items(reach_desktop_icons *icons)
         }
         icon.item = items[index];
     }
+    if (reach_desktop_icons_has_bin(icons->list) != reach_desktop_icons_has_bin(old))
+    {
+        for (reach_desktop_icon &icon : icons->list)
+        {
+            icon.cell = {};
+            if (!icon.saved && !icon.arriving)
+            {
+                icon.home = {};
+            }
+        }
+    }
     icons->tip_shown = icons->tip_shown && icons->hovered != reach_desktop_icons_none;
     reach_desktop_icons_adopt_created(icons);
 }
@@ -161,12 +192,21 @@ void reach_desktop_icons_report_failure(reach_desktop_icons *icons, reach_item_m
     }
 }
 
+static bool reach_desktop_icons_dock_waits(const reach_desktop_icons *icons)
+{
+    return icons->dock_told && icons->gesture == REACH_DESKTOP_ICONS_INTERRUPTED;
+}
+
 static void reach_desktop_icons_tick(void *capsule, double, reach_feature_tick_result *out)
 {
     auto *icons = static_cast<reach_desktop_icons *>(capsule);
     if (icons == nullptr || out == nullptr)
     {
         return;
+    }
+    if (reach_desktop_icons_dock_waits(icons))
+    {
+        reach_desktop_icons_leave_dock(icons);
     }
     reach_item_menu_action failed = REACH_ITEM_MENU_ACTION_OPEN;
     if (reach_item_menu_service_take_failure(icons->item_menu, &failed))
@@ -269,7 +309,9 @@ static void reach_desktop_icons_geometry(const void *capsule, reach_feature_surf
     *out = {};
     out->visible_bounds = icons->bounds;
     out->envelope_bounds = icons->bounds;
-    out->deadline_seconds = icons->paste_due > 0.0 ? icons->paste_due : icons->hover_due;
+    out->deadline_seconds = reach_desktop_icons_dock_waits(icons) ? reach_motion_now_seconds()
+                            : icons->paste_due > 0.0              ? icons->paste_due
+                                                                  : icons->hover_due;
 }
 
 static size_t reach_desktop_icons_input_regions(const void *capsule, reach_rect_f32 *out_regions,
@@ -396,6 +438,21 @@ int32_t reach_desktop_icons_set_enabled(reach_desktop_icons *icons, int32_t enab
     (void)reach_desktop_icons_forget_hover(icons);
     icons->layout_dirty = true;
     return 1;
+}
+
+int32_t reach_desktop_icons_set_dock_has_bin(reach_desktop_icons *icons, int32_t has_bin)
+{
+    if (icons->dock_has_bin == (has_bin ? 1 : 0))
+    {
+        return 0;
+    }
+    icons->dock_has_bin = has_bin ? 1 : 0;
+    auto &undo = icons->undo;
+    undo.erase(std::remove_if(undo.begin(), undo.end(), [](const reach_desktop_undo &step)
+                              { return step.kind == REACH_DESKTOP_UNDO_PLACES; }),
+               undo.end());
+    icons->items_generation = 0;
+    return icons->enabled;
 }
 
 void reach_desktop_icons_attach_item_drag(reach_desktop_icons *icons,
@@ -584,7 +641,9 @@ int32_t reach_desktop_icons_arrange(reach_desktop_icons *icons, reach_rect_f32 m
     {
         if (reach_desktop_icons_tracking(icons))
         {
+            const bool dock_told = std::exchange(icons->dock_told, false);
             reach_desktop_icons_stop_gesture(icons);
+            icons->dock_told = dock_told;
             icons->gesture = REACH_DESKTOP_ICONS_INTERRUPTED;
         }
         reach_desktop_icons_forget_labels(icons);
@@ -597,7 +656,7 @@ int32_t reach_desktop_icons_arrange(reach_desktop_icons *icons, reach_rect_f32 m
     {
         reach_desktop_icons_save_places(icons);
     }
-    if (icons->gesture == REACH_DESKTOP_ICONS_DRAG)
+    if (icons->gesture == REACH_DESKTOP_ICONS_DRAG && icons->dock_spot == REACH_DESKTOP_DOCK_NONE)
     {
         reach_desktop_icons_aim(icons);
     }

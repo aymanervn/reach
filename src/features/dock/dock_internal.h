@@ -169,6 +169,7 @@ extern "C"
         size_t trigger_feedback_index;
         uint64_t recycle_bin_icon_id;
         size_t recycle_bin_feedback_index;
+        int32_t recycle_bin_aimed;
         int32_t text_alignment_center;
         float dpi_scale;
     } reach_dock_render_input;

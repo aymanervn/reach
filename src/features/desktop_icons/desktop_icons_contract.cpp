@@ -28,6 +28,7 @@ static void reach_desktop_icons_notify(void *capsule,
         const int32_t changed =
             reach_desktop_icons_set_enabled(icons, notification->config->desktop_icons) |
             reach_desktop_icons_set_icon_size(icons, notification->config->desktop_icon_size) |
+            reach_desktop_icons_set_dock_has_bin(icons, notification->config->dock_recycle_bin) |
             reach_desktop_icons_set_bundled_font(icons, notification->config->bundled_font);
         out->relayout = changed;
         out->redraw = changed;

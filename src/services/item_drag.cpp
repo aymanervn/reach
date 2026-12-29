@@ -27,6 +27,7 @@ struct reach_item_drag_service
     std::vector<reach_item_drag_received> received;
     reach_item_drag_received taken = {};
     int32_t accepting = 0;
+    int32_t refusing = 0;
 
     std::mutex mutex;
     std::vector<reach_desktop_item> dragged;
@@ -101,7 +102,7 @@ static int32_t reach_item_drag_service_receive(void *user, const reach_item_drop
     {
         service->notify(service->notify_user);
     }
-    return 1;
+    return drop->kind != REACH_ITEM_DROP_OVER || !service->refusing;
 }
 
 reach_result reach_item_drag_service_create(reach_item_drag_port port,
@@ -197,6 +198,15 @@ void reach_item_drag_service_set_accepting(reach_item_drag_service *service, int
     if (service != nullptr)
     {
         service->accepting = accepting;
+    }
+}
+
+void reach_item_drag_service_set_refusing(reach_item_drag_service *service, int32_t refusing)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service != nullptr)
+    {
+        service->refusing = refusing;
     }
 }
 

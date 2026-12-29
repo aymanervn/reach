@@ -9,6 +9,7 @@
 #include "reach/features/common/ui_controls.h"
 
 static const uint64_t REACH_DOCK_ITEM_POSITION_GROUP_BIT = UINT64_C(0x1000000000000000);
+static constexpr float REACH_DOCK_AIM_MARGIN_DP = 4.0f;
 static const uint64_t REACH_DOCK_INDICATOR_GROUP_ID = UINT64_C(0x2000000000000000);
 static const uint64_t REACH_DOCK_FEEDBACK_GROUP_ID = UINT64_C(0x4000000000000000);
 static const uint64_t REACH_DOCK_RUNNING_SEPARATOR_GROUP_ID = UINT64_C(0x4000000000000001);
@@ -17,6 +18,8 @@ static const uint64_t REACH_DOCK_RECYCLE_BIN_GROUP_ID = UINT64_C(0x4000000000000
 static const uint64_t REACH_DOCK_RECYCLE_SEP_GROUP_ID = UINT64_C(0x4000000000000004);
 static const uint64_t REACH_DOCK_CONTENT_SCALE_GROUP_ID = UINT64_C(0x4000000000000005);
 static const uint64_t REACH_DOCK_BACKGROUND_GROUP_ID = UINT64_C(0x4000000000000010);
+static const uint64_t REACH_DOCK_DRAGGED_CLIP_GROUP_ID = UINT64_C(0x4000000000000020);
+static const uint64_t REACH_DOCK_DRAGGED_GROUP_ID = UINT64_C(0x4000000000000100);
 #include "reach/core/typography.h"
 #include "reach/core/metrics.h"
 
@@ -456,12 +459,25 @@ static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
     reach_render_group bin_group = {};
     bin_group.id = REACH_DOCK_RECYCLE_BIN_GROUP_ID;
     bin_group.parent_id = content_parent_id;
-    bin_group.bounds = icon_box;
+    const float aim_margin = REACH_DOCK_AIM_MARGIN_DP * input->dpi_scale;
+    const reach_rect_f32 aim_box = {icon_box.x - aim_margin, icon_box.y - aim_margin,
+                                    icon_box.width + 2.0f * aim_margin,
+                                    icon_box.height + 2.0f * aim_margin};
+    bin_group.bounds = input->recycle_bin_aimed ? aim_box : icon_box;
     if (gpu_slots)
     {
         bin_group.x = input->gpu_motion->recycle_bin_x;
     }
     reach_render_command_buffer_begin_group(commands, &bin_group);
+    if (input->recycle_bin_aimed)
+    {
+        reach_render_command aim = {};
+        aim.type = REACH_RENDER_COMMAND_RECT;
+        aim.rect = aim_box;
+        aim.radius = icon_box_radius + aim_margin;
+        aim.color = input->theme->accent.selection;
+        (void)reach_render_command_buffer_push(commands, &aim);
+    }
     reach_color color = {};
     color.a = 1.0f;
     reach_dock_push_icon(commands, icon_box, input->recycle_bin_icon_id, color);
@@ -640,9 +656,16 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.click_feedback = reach_dock_press_feedback(dock);
     input.trigger_feedback_index = REACH_DOCK_FEEDBACK_TRIGGER;
     input.recycle_bin_feedback_index = REACH_DOCK_RECYCLE_BIN_INDEX;
+    input.recycle_bin_aimed = reach_dock_recycle_bin_aimed(dock);
     input.recycle_bin_icon_id = reach_dock_resolve_recycle_bin_icon(dock, ctx->icon_size_px);
     input.text_alignment_center = REACH_TEXT_ALIGNMENT_CENTER;
     input.dpi_scale = ctx->dpi_scale;
 
-    return reach_dock_build_render_commands(&input, out_commands);
+    const reach_result result = reach_dock_build_render_commands(&input, out_commands);
+    if (result == REACH_OK)
+    {
+        reach_dock_render_dragged(dock, ctx->theme, REACH_DOCK_DRAGGED_CLIP_GROUP_ID,
+                                  REACH_DOCK_DRAGGED_GROUP_ID, out_commands);
+    }
+    return result;
 }

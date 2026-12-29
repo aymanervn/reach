@@ -311,9 +311,10 @@ void reach_host_start_item_drag(reach_host *host)
 {
     // WORKAROUND: other apps only find the topmost window under the pointer, which is the widgets
     // window even where it is empty, so files dropped on the icons arrive there.
+    const auto dock_id = reach_host_find_surface<reach_dock>(host);
     const reach_surface_id surfaces[] = {reach_host_find_surface<reach_desktop_icons>(host),
-                                         reach_host_find_surface<reach_widgets>(host)};
-    reach_window_id windows[2] = {};
+                                         reach_host_find_surface<reach_widgets>(host), dock_id};
+    reach_window_id windows[4] = {};
     size_t count = 0;
     for (const auto id : surfaces)
     {
@@ -323,6 +324,11 @@ void reach_host_start_item_drag(reach_host *host)
         {
             windows[count++] = surface->window.ops.native_id(surface->window.window);
         }
+    }
+    const reach_host_edge_reveal_runtime *edge = reach_host_edge_reveal_for_surface(host, dock_id);
+    if (edge != nullptr && REACH_PORT_PRESENT(edge->port))
+    {
+        windows[count++] = edge->port.ops.native_id(edge->port.hotspot);
     }
     reach_item_drag_service_start(host->item_drag, windows, count);
 }
@@ -365,6 +371,44 @@ static void reach_host_route_desktop_open_with(void *user, const uint16_t *path)
     reach_file_open_service_request(static_cast<reach_host *>(user)->file_open_service, path);
 }
 
+static reach_desktop_dock_spot reach_host_route_desktop_drag_over_dock(void *user,
+                                                                       const reach_point_i32 *point,
+                                                                       reach_rect_f32 dragged)
+{
+    auto *host = static_cast<reach_host *>(user);
+    const auto id = reach_host_find_surface<reach_dock>(host);
+    int32_t redraw = 0;
+    const reach_dock_drop_spot spot = reach_dock_aim_drop(
+        reach_host_feature_capsule<reach_dock>(host, id), point, dragged, &redraw);
+    if (redraw)
+    {
+        reach_host_notify_surface_route_change(host, id, 1, 0);
+    }
+    if (point != nullptr)
+    {
+        reach_host_drag_over_edge_reveal(host, id, *point);
+    }
+    else
+    {
+        reach_host_request_bar_visibility_update(host);
+    }
+    return spot == REACH_DOCK_DROP_RECYCLE_BIN ? REACH_DESKTOP_DOCK_RECYCLE_BIN
+           : spot == REACH_DOCK_DROP_REFUSED   ? REACH_DESKTOP_DOCK_REFUSED
+                                               : REACH_DESKTOP_DOCK_NONE;
+}
+
+static void reach_host_route_dock_render_dragged(void *user, const reach_theme *theme,
+                                                 reach_rect_f32 area, uint64_t parent_id,
+                                                 uint64_t first_id,
+                                                 reach_render_command_buffer *commands)
+{
+    auto *host = static_cast<reach_host *>(user);
+    reach_desktop_icons_render_dragged(
+        reach_host_feature_capsule<reach_desktop_icons>(
+            host, reach_host_find_surface<reach_desktop_icons>(host)),
+        theme, area, parent_id, first_id, commands);
+}
+
 void reach_host_clear_desktop_selection(reach_host *host)
 {
     const auto id = reach_host_find_surface<reach_desktop_icons>(host);
@@ -389,6 +433,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     dock.hover_takeover_seconds = reach_host_route_dock_hover_takeover_seconds;
     dock.item_windows_changed = reach_host_route_dock_windows_changed;
     dock.trigger_activated = reach_host_route_dock_trigger_activated;
+    dock.render_dragged = reach_host_route_dock_render_dragged;
     reach_dock_set_routes(
         reach_host_feature_capsule<reach_dock>(host, reach_host_find_surface<reach_dock>(host)),
         &dock);
@@ -453,6 +498,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     desktop_icons.open_menu = reach_host_route_desktop_open_menu;
     desktop_icons.open_target = reach_host_route_desktop_open_target;
     desktop_icons.open_with = reach_host_route_desktop_open_with;
+    desktop_icons.drag_over_dock = reach_host_route_desktop_drag_over_dock;
     reach_desktop_icons_set_routes(reach_host_feature_capsule<reach_desktop_icons>(
                                        host, reach_host_find_surface<reach_desktop_icons>(host)),
                                    &desktop_icons);
