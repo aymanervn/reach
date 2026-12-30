@@ -58,11 +58,12 @@ static BOOL reach_service_wait_for_overlapped(HANDLE pipe, OVERLAPPED *overlappe
         return ok;
     }
 
-    CancelIo(pipe);
+    CancelIoEx(pipe, overlapped);
+    (void)GetOverlappedResult(pipe, overlapped, &transferred, TRUE);
     return FALSE;
 }
 
-static BOOL reach_service_write_request(HANDLE pipe, const reach_service_request *request,
+static BOOL reach_service_write_request(HANDLE pipe, const void *request, DWORD bytes,
                                         DWORD *out_written)
 {
     if (pipe == INVALID_HANDLE_VALUE || request == nullptr || out_written == nullptr)
@@ -79,7 +80,7 @@ static BOOL reach_service_write_request(HANDLE pipe, const reach_service_request
     }
 
     DWORD written = 0;
-    BOOL ok = WriteFile(pipe, request, sizeof(*request), nullptr, &overlapped);
+    BOOL ok = WriteFile(pipe, request, bytes, nullptr, &overlapped);
     if (ok)
     {
         ok = GetOverlappedResult(pipe, &overlapped, &written, FALSE);
@@ -133,19 +134,23 @@ static BOOL reach_service_read_response(HANDLE pipe, reach_service_response *res
 }
 
 reach_result reach_service_send_request(const reach_service_request *request,
-                                        reach_service_response *out_response)
+                                        reach_service_response *out_response,
+                                        const uint64_t *targets)
 {
-    if (!reach_service_request_valid(request))
+    if (!reach_service_request_valid(request) ||
+        (request->command == REACH_SERVICE_COMMAND_RESTACK && !targets))
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (!WaitNamedPipeW(REACH_SERVICE_PIPE_NAME, 50))
+    auto open_pipe = []
     {
-        return REACH_ERROR;
-    }
-
-    HANDLE pipe = CreateFileW(REACH_SERVICE_PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                              OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+        return CreateFileW(REACH_SERVICE_PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    };
+    HANDLE pipe = open_pipe();
+    if (pipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY &&
+        WaitNamedPipeW(REACH_SERVICE_PIPE_NAME, 50))
+        pipe = open_pipe();
     if (pipe == INVALID_HANDLE_VALUE)
     {
         return REACH_ERROR;
@@ -169,13 +174,27 @@ reach_result reach_service_send_request(const reach_service_request *request,
     }
 
     DWORD written = 0;
-    BOOL ok = reach_service_write_request(pipe, request, &written);
+    BOOL ok = reach_service_write_request(pipe, request, sizeof(*request), &written);
     if (!ok || written != sizeof(*request))
     {
         CloseHandle(pipe);
         return REACH_ERROR;
     }
 
+    uint32_t remaining = request->lower_count + request->raise_count;
+    while (remaining != 0)
+    {
+        const uint32_t count =
+            remaining < REACH_SERVICE_RESTACK_CHUNK ? remaining : REACH_SERVICE_RESTACK_CHUNK;
+        const DWORD bytes = count * sizeof(*targets);
+        if (!reach_service_write_request(pipe, targets, bytes, &written) || written != bytes)
+        {
+            CloseHandle(pipe);
+            return REACH_ERROR;
+        }
+        remaining -= count;
+        targets += count;
+    }
     reach_service_response response = {};
     DWORD read = 0;
     ok = reach_service_read_response(pipe, &response, &read);

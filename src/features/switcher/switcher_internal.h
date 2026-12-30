@@ -14,7 +14,7 @@ extern "C"
         int32_t fse_bypass_active;
         reach_rect_f32 bounds;
         size_t selected_index;
-        uintptr_t windows[REACH_MAX_OPEN_WINDOWS];
+        uintptr_t *windows;
         size_t window_count;
         size_t visible_count;
     } reach_switcher_state;

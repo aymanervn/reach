@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <new>
+#include <vector>
 
 #include "reach/core/typography.h"
 #include "reach/features/common/presentation.h"
@@ -21,7 +22,7 @@ static constexpr size_t reach_launcher_row_window = REACH_LAUNCHER_ROW_CAPACITY 
 
 struct reach_launcher_found
 {
-    reach_search_candidate results[REACH_SEARCH_MAX_RESULTS];
+    std::vector<reach_search_candidate> results;
     size_t count;
     int32_t ready;
 };
@@ -34,7 +35,7 @@ struct reach_launcher
     float dpi_scale;
     float row_pitch;
     reach_keyed_row rows[REACH_LAUNCHER_ROW_CAPACITY];
-    reach_launcher_result row_results[REACH_LAUNCHER_ROW_CAPACITY];
+    std::vector<reach_launcher_result> row_results;
     reach_selection_pill selection;
     int32_t selection_valid;
     reach_motion press_feedback;
@@ -57,7 +58,6 @@ struct reach_launcher
     reach_launcher_found names;
     reach_launcher_found files;
     int32_t files_error;
-    reach_search_candidate merged[REACH_SEARCH_MERGE_CAPACITY];
     int32_t results_open;
     double open_deadline;
     double files_deadline;
@@ -235,6 +235,9 @@ struct reach_launcher_row_match
 static int32_t reach_launcher_row_same(const void *context, size_t slot, size_t item_index)
 {
     const reach_launcher_row_match *match = static_cast<const reach_launcher_row_match *>(context);
+    if (slot >= match->launcher->row_results.size() ||
+        match->start + item_index >= match->launcher->state.model.results.size())
+        return 0;
     const reach_launcher_result &held = match->launcher->row_results[slot];
     const reach_launcher_result &item =
         match->launcher->state.model.results[match->start + item_index];
@@ -341,7 +344,11 @@ static void reach_launcher_sync_rows(reach_launcher *launcher, int32_t refill = 
         {
             const reach_keyed_row &row = launcher->rows[slot];
             if (row.lifecycle == REACH_KEYED_ROW_LIVE && first + row.index < model.result_count)
+            {
+                if (launcher->row_results.size() < REACH_LAUNCHER_ROW_CAPACITY)
+                    launcher->row_results.resize(REACH_LAUNCHER_ROW_CAPACITY);
                 launcher->row_results[slot] = model.results[first + row.index];
+            }
         }
         launcher->synced_first = first;
     }
@@ -372,7 +379,7 @@ void reach_launcher_fill_row_render_input(const reach_launcher *launcher,
     if (launcher == nullptr || input == nullptr)
         return;
     input->rows = launcher->rows;
-    input->row_results = launcher->row_results;
+    input->row_results = launcher->row_results.data();
     input->row_start = launcher->synced_first;
     input->row_pitch = launcher->row_pitch;
     input->scroll = &launcher->state.scroll;
@@ -758,10 +765,7 @@ reach_result reach_launcher_clear_results_state(reach_launcher_state *state)
         return REACH_INVALID_ARGUMENT;
     }
 
-    for (size_t index = 0; index < REACH_SEARCH_MAX_RESULTS; ++index)
-    {
-        state->model.results[index] = reach_launcher_result{};
-    }
+    std::vector<reach_launcher_result>().swap(state->model.results);
     for (size_t g = 0; g < REACH_LAUNCHER_GROUP_COUNT; ++g)
     {
         state->model.groups[g] = reach_launcher_group_info{};
@@ -972,6 +976,7 @@ static void reach_launcher_populate_results(reach_launcher_state *state,
             {
                 continue;
             }
+            model->results.emplace_back();
             reach_launcher_fill_candidate_row(&model->results[out++], &results[index],
                                               reach_launcher_candidate_group(&results[index]),
                                               y_dp);
@@ -1010,6 +1015,7 @@ static void reach_launcher_populate_results(reach_launcher_state *state,
             for (size_t i = 0; i < member_count[g]; ++i)
             {
                 size_t index = g == REACH_LAUNCHER_GROUP_BEST_MATCH ? 0 : members[g][i];
+                model->results.emplace_back();
                 reach_launcher_fill_candidate_row(&model->results[out++], &results[index],
                                                   (reach_launcher_group_kind)g, y_dp);
                 y_dp += REACH_LAUNCHER_ROW_HEIGHT_DP;
@@ -1106,6 +1112,7 @@ static void reach_launcher_populate_layouts(reach_launcher_state *state,
             const reach_saved_layout *layout = reach_window_layout_saved_at(layouts, index - 1);
             if (reach_launcher_layout_matches(layout, model->query) == matching)
             {
+                model->results.emplace_back();
                 reach_launcher_fill_layout_row(&model->results[out++], layout, y_dp);
                 y_dp += REACH_LAUNCHER_ROW_HEIGHT_DP;
             }
@@ -1134,6 +1141,7 @@ reach_result reach_launcher_set_terminal_command_result_state(reach_launcher_sta
     state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].first_row = 0;
     state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].row_count = 1;
     state->model.groups[REACH_LAUNCHER_GROUP_BEST_MATCH].header_y_dp = 0.0f;
+    state->model.results.resize(1);
     reach_launcher_result *result = &state->model.results[0];
     reach_copy_utf16(result->title, REACH_SEARCH_RESULT_NAME_CAPACITY,
                      (const uint16_t *)u"Run in Windows Terminal");
@@ -1423,10 +1431,12 @@ static int32_t reach_launcher_apply_found(reach_launcher *launcher, int32_t wait
     {
         selected = model->results[model->selected_result_index].payload.search;
     }
+    std::vector<reach_search_candidate> merged(REACH_SEARCH_MERGE_CAPACITY);
     size_t count = reach_search_merge_candidates(
-        model->query, launcher->names.results, launcher->names.count, launcher->files.results,
-        launcher->files.ready ? launcher->files.count : 0, launcher->merged);
-    (void)reach_launcher_set_results(launcher, launcher->merged, count);
+        model->query, launcher->names.results.data(), launcher->names.count,
+        launcher->files.results.data(), launcher->files.ready ? launcher->files.count : 0,
+        merged.data());
+    (void)reach_launcher_set_results(launcher, merged.data(), count);
     int32_t names_full = launcher->names.count >= REACH_SEARCH_MAX_RESULTS;
     int32_t files_full = launcher->files.ready && launcher->files.count >= REACH_SEARCH_MAX_RESULTS;
     model->groups[REACH_LAUNCHER_GROUP_APPS].match_count_open = names_full;
@@ -1573,6 +1583,7 @@ void reach_launcher_surface_hidden(reach_launcher *launcher)
     reach_motion_set(&launcher->body_height, launcher->body_height.to);
     for (reach_keyed_row &row : launcher->rows)
         row = {};
+    std::vector<reach_launcher_result>().swap(launcher->row_results);
     (void)reach_scroll_view_sync(&launcher->state.scroll, REACH_SCROLL_VIEW_SET,
                                  reach_motion_now_seconds());
     launcher->synced_first = 0;
@@ -1659,7 +1670,11 @@ void reach_launcher_cancel_search(reach_launcher *launcher)
     }
     ++launcher->search_generation;
     launcher->names.ready = 0;
+    launcher->names.count = 0;
+    std::vector<reach_search_candidate>().swap(launcher->names.results);
     launcher->files.ready = 0;
+    launcher->files.count = 0;
+    std::vector<reach_search_candidate>().swap(launcher->files.results);
     if (launcher->search != nullptr)
     {
         reach_search_service_cancel(launcher->search);
@@ -1670,21 +1685,27 @@ static int32_t reach_launcher_take_found(reach_launcher *launcher)
 {
     uint32_t generation = 0;
     int32_t taken = 0;
-    if (launcher->search == nullptr)
+    if (launcher->search == nullptr || (launcher->names.ready && launcher->files.ready))
     {
         return 0;
     }
-    if (reach_search_service_take_names(launcher->search, &generation, launcher->names.results,
-                                        &launcher->names.count) &&
+    std::vector<reach_search_candidate> scratch(REACH_SEARCH_MAX_RESULTS);
+    size_t count = 0;
+    if (reach_search_service_take_names(launcher->search, &generation, scratch.data(), &count) &&
         generation == launcher->search_generation)
     {
+        launcher->names.results.assign(scratch.begin(), scratch.begin() + count);
+        launcher->names.count = count;
         launcher->names.ready = 1;
         taken = 1;
     }
-    if (reach_search_service_take_files(launcher->search, &generation, launcher->files.results,
-                                        &launcher->files.count, &launcher->files_error) &&
+    count = 0;
+    if (reach_search_service_take_files(launcher->search, &generation, scratch.data(), &count,
+                                        &launcher->files_error) &&
         generation == launcher->search_generation)
     {
+        launcher->files.results.assign(scratch.begin(), scratch.begin() + count);
+        launcher->files.count = count;
         launcher->files.ready = 1;
         taken = 1;
     }
@@ -2183,11 +2204,20 @@ static void reach_launcher_enter(reach_launcher *launcher, reach_capsule_event_r
     }
     if (!launcher->names.ready)
     {
-        launcher->names.count = launcher->search != nullptr
-                                    ? reach_search_service_match_names_category(
-                                          launcher->search, model->query, model->category,
-                                          launcher->names.results, REACH_SEARCH_MAX_RESULTS)
-                                    : 0;
+        if (launcher->search != nullptr)
+        {
+            std::vector<reach_search_candidate> scratch(REACH_SEARCH_MAX_RESULTS);
+            launcher->names.count = reach_search_service_match_names_category(
+                launcher->search, model->query, model->category, scratch.data(),
+                REACH_SEARCH_MAX_RESULTS);
+            launcher->names.results.assign(scratch.begin(),
+                                           scratch.begin() + launcher->names.count);
+        }
+        else
+        {
+            launcher->names.count = 0;
+            std::vector<reach_search_candidate>().swap(launcher->names.results);
+        }
         launcher->names.ready = 1;
     }
     if (launcher->names.count > 0 &&

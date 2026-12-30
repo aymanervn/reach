@@ -118,7 +118,7 @@ struct reach_stage
     int32_t desktop_hidden;
     int32_t workspace_icons_dirty;
 
-    reach_stage_tile_motion *prepared_motions;
+    std::vector<reach_stage_tile_motion> prepared_motions;
     size_t prepared_motion_count;
     int32_t frame_prepared;
     double prepared_seconds;

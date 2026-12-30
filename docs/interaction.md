@@ -7,6 +7,12 @@
 - Sliders, scrollbars and drag handles are not pressables. A pressable that can become a drag rearms only until dragging starts.
 - Pointer capture is event-driven and held only while the sequence needs it. Never poll the pointer or treat captured movement outside the surface as hover.
 
+## Button feedback
+
+- Ordinary action buttons must be recognizable at rest through shape, spacing, labels or icons. Passing the pointer over them leaves their appearance unchanged (`reach_ui_button_render`).
+- Show press feedback on pointer down and keep it for the press sequence defined above, even while disarmed. See [Rendering](rendering.md#theme) for colors.
+- Use a hover highlight only when it helps identify the target, as in closely spaced menu rows (`hovered_index` in `context_menu_render.cpp`). Keep hover tracking for hit testing, previews and [scroll settling](rendering.md#scrolling).
+
 ## Bar-owned popups
 
 - Top Bar dropdowns and Dock popups share one owner-activation contract keyed by `reach_feature_layout_anchor`. Direction (down or up) never forks toggle, dismissal, replacement or transitions.

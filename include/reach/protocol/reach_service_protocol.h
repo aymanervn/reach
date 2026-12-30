@@ -11,6 +11,8 @@ static const wchar_t REACH_SERVICE_UPDATE_EVENT_NAME[] = L"Local\\ReachServiceUp
 static const wchar_t REACH_SERVICE_PLACEMENTS_NAME[] = L"Local\\ReachServicePlacements";
 static const wchar_t REACH_SERVICE_PLACEMENTS_EVENT_NAME[] =
     L"Local\\ReachServicePlacementsPending";
+static const wchar_t REACH_SERVICE_PLACEMENTS_DRAINED_EVENT_NAME[] =
+    L"Local\\ReachServicePlacementsDrained";
 
 static const wchar_t REACH_SHELL_INSTANCE_MUTEX_NAME[] = L"Local\\Reach.Shell.Instance";
 
@@ -87,7 +89,7 @@ enum reach_service_action_result_code : uint32_t
     REACH_SERVICE_ACTION_TIMED_OUT = 7,
 };
 
-static const uint32_t REACH_SERVICE_MAX_WINDOWS = 192;
+static const uint32_t REACH_SERVICE_RESTACK_CHUNK = 256;
 static const uint32_t REACH_SERVICE_HOTKEY_QUEUE_CAPACITY = 256;
 static const uint32_t REACH_SERVICE_MAX_PLACEMENTS = 32;
 static const uint32_t REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY = 8;
@@ -154,7 +156,6 @@ struct reach_service_request
     uint32_t raise_count;
     uint32_t restack_flags;
     uint32_t placement_count;
-    uint64_t targets[REACH_SERVICE_MAX_WINDOWS];
     reach_service_window_placement placements[REACH_SERVICE_MAX_PLACEMENTS];
 };
 
@@ -287,7 +288,8 @@ struct reach_service_shared_state
     uint32_t reserved;
     uint64_t first_hotkey_event_number;
     uint64_t last_hotkey_event_number;
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS];
+    uint64_t window_mapping_id;
+    uint32_t window_capacity;
     reach_service_hotkey_record hotkeys[REACH_SERVICE_HOTKEY_QUEUE_CAPACITY];
 };
 
@@ -321,6 +323,7 @@ struct reach_service_placement_queue
     uint32_t layout_size;
     volatile uint64_t publish_sequence;
     uint64_t next_batch_sequence;
+    volatile uint64_t consumed_batch_sequence;
     uint32_t ring_start;
     uint32_t ring_count;
     reach_service_placement_batch batches[REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY];

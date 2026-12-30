@@ -118,6 +118,7 @@ struct reach_window_layout
     reach_window_layout_lifted lifted = {};
     reach_window_layout_edge_drag edge = {};
     reach_window_layout_fill fill = {};
+    std::vector<reach_window_id> fill_candidates;
     int32_t fill_open = 0;
     reach_window_id foreground = 0;
     reach_window_id brought = 0;

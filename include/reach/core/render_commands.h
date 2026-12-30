@@ -12,9 +12,6 @@ extern "C"
 {
 #endif
 
-#define REACH_MAX_RENDER_COMMANDS 2048
-#define REACH_MAX_RENDER_GROUPS 1200
-
     typedef enum reach_render_clip_edge
     {
         REACH_RENDER_CLIP_LEFT,
@@ -271,6 +268,9 @@ extern "C"
         int32_t source_whole;
         int32_t source_frozen;
     } reach_render_command;
+
+#define REACH_MAX_RENDER_COMMANDS (PTRDIFF_MAX / sizeof(reach_render_command))
+#define REACH_MAX_RENDER_GROUPS (PTRDIFF_MAX / sizeof(reach_render_group))
 
     typedef struct reach_render_command_buffer
     {

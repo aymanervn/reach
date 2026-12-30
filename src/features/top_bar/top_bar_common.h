@@ -9,6 +9,8 @@
 #include "top_bar_tray.h"
 #include "top_bar_window_push.h"
 
+#include <vector>
+
 #define REACH_TOP_BAR_STATS_SLOT_COUNT 4
 
 enum reach_top_bar_animation_id
@@ -75,8 +77,8 @@ struct reach_top_bar
     reach_wallpaper_tone_service *wallpaper_tone;
     uint32_t wallpaper_tone_target;
     reach_top_bar_routes routes;
-    uint32_t tray_order[REACH_MAX_TRAY_ITEMS];
-    size_t tray_order_count;
+    std::vector<uint32_t> tray_order;
+    std::vector<size_t> tray_provider_indices;
     reach_reorder_drag tray_drag;
     reach_reorder_slide tray_slides[REACH_TOP_BAR_MAX_TRAY_ICONS];
     float now_playing_target_width;
@@ -84,6 +86,10 @@ struct reach_top_bar
     float current_app_target_width;
     float tray_target_width;
     float quick_settings_target_width;
+    reach_text_measure_port stats_measure;
+    float stats_measure_scale;
+    float stats_minimum[REACH_TOP_BAR_STATS_SLOT_COUNT];
+    uint16_t stats_layout_text[REACH_TOP_BAR_STATS_SLOT_COUNT][16];
     float stats_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     float stats_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     reach_rect_f32 push_monitor_bounds;

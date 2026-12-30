@@ -1,5 +1,6 @@
 #include "host_internal.h"
 
+#include "reach/services/tray.h"
 #include "reach/services/window_tracking.h"
 
 #include <math.h>
@@ -14,6 +15,44 @@ const reach_window_snapshot *reach_host_open_windows(const reach_host *host)
 size_t reach_host_open_window_count(const reach_host *host)
 {
     return reach_window_tracking_window_count(host->window_tracking);
+}
+
+size_t reach_host_collect_workload_metrics(const reach_host *host, reach_workload_metric *out,
+                                           size_t capacity)
+{
+    if (host == nullptr || out == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    size_t count = 0;
+    auto push = [&](const char *name, uint64_t value)
+    {
+        if (count < capacity)
+        {
+            out[count++] = {name, value};
+        }
+    };
+
+    push("tracked_windows",
+         host->window_tracking != nullptr
+             ? static_cast<uint64_t>(reach_window_tracking_window_count(host->window_tracking))
+             : 0);
+    push("tray_items",
+         host->tray_service != nullptr
+             ? static_cast<uint64_t>(reach_tray_service_item_count(host->tray_service))
+             : 0);
+    push("pinned_apps", static_cast<uint64_t>(host->pinned_apps.size()));
+    push("pinned_apps_capacity", static_cast<uint64_t>(host->pinned_apps.capacity()));
+    push("surface_count", static_cast<uint64_t>(host->surface_count));
+    push("render_cmd_capacity",
+         static_cast<uint64_t>(host->render_commands.storage.get()->command_capacity));
+    push("render_group_capacity",
+         static_cast<uint64_t>(host->render_commands.storage.get()->group_capacity));
+    push("popup_cmd_capacity",
+         static_cast<uint64_t>(host->popup_render_commands.storage.get()->command_capacity));
+    push("popup_group_capacity",
+         static_cast<uint64_t>(host->popup_render_commands.storage.get()->group_capacity));
+    return count;
 }
 
 uintptr_t reach_host_foreground_window(const reach_host *host)

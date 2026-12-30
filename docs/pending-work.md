@@ -32,7 +32,6 @@ Open items only.
 - Picking a window in the window snap fill panel places it before the landing covers it, so its card shows the resized app squashed for about two frames; placing it later needs a tick result that can return a focus action (`reach_window_snap_fill_pick`).
 - Editing an embedded SVG does not rebuild `reach.exe` resources.
 - Product-composed opacity motions fail render validation; worked around in the Dock window list.
-- Game mode skips releasing retired resources (`reach_host_update_pass` returns before `reach_host_drain_registered_render_resources`): Now Playing covers from tracks played in a game stay in memory until it ends, and the tray retire queue fills and then releases icons directly. Fold into the game mode rendering rework.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.

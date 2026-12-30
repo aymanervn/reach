@@ -13,6 +13,7 @@ extern "C"
 
     void *reach_windows_render_device_d3d_device(reach_render_device *device);
     void *reach_windows_render_device_dxgi_device(reach_render_device *device);
+    void reach_windows_render_device_trim(reach_render_device *device);
     reach_result reach_windows_render_device_check_hresult(reach_render_device *device, int32_t hr,
                                                            const wchar_t *operation);
 

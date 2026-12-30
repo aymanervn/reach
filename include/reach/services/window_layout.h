@@ -19,8 +19,6 @@ extern "C"
 {
 #endif
 
-#define REACH_WINDOW_LAYOUT_MAX_CANDIDATES REACH_WINDOW_MAX_PLACEMENTS
-
     typedef struct reach_window_layout reach_window_layout;
 
     typedef enum reach_snap_side
@@ -62,7 +60,7 @@ extern "C"
         uint32_t spot;
         uint32_t monitor;
         reach_rect_i32 bounds;
-        reach_window_id candidates[REACH_WINDOW_LAYOUT_MAX_CANDIDATES];
+        const reach_window_id *candidates;
         size_t candidate_count;
     } reach_window_layout_fill;
 

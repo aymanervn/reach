@@ -76,10 +76,7 @@ extern "C"
     reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32 *point,
                                              reach_rect_f32 dragged, int32_t *out_redraw);
 
-    enum
-    {
-        REACH_DOCK_FEEDBACK_TRIGGER = REACH_MAX_DOCK_ITEMS
-    };
+#define REACH_DOCK_FEEDBACK_TRIGGER (SIZE_MAX - 2)
     int32_t reach_dock_retain_context_feedback(reach_dock *dock);
     const reach_feature_control_ops *reach_dock_control_ops(void);
     const reach_feature_surface_ops *reach_dock_surface_ops(void);

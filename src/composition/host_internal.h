@@ -58,7 +58,6 @@ struct reach_window_parking;
 struct reach_window_tracking;
 
 #define REACH_HOST_MAX_ITEM_WINDOWS 16
-#define REACH_SURFACE_NATIVE_OVERLAY_CAPACITY (REACH_MAX_OPEN_WINDOWS + 1)
 
 typedef struct reach_host_surface_presentation_frame
 {
@@ -576,6 +575,31 @@ typedef struct reach_host_pending_workspace_change
     int32_t restore_focus_window;
 } reach_host_pending_workspace_change;
 
+struct reach_host_render_storage
+{
+    reach_render_command_buffer_storage storage;
+    size_t small_builds = 0;
+
+    void release()
+    {
+        reach_render_command_buffer_release(storage.get());
+        small_builds = 0;
+    }
+
+    reach_render_command_buffer *begin()
+    {
+        auto *buffer = storage.get();
+        const bool oversized = (buffer->command_capacity >= 128 || buffer->group_capacity >= 64) &&
+                               buffer->count <= buffer->command_capacity / 4 &&
+                               buffer->group_count <= buffer->group_capacity / 4;
+        small_builds = oversized ? small_builds + 1 : 0;
+        if (small_builds >= 32)
+            release();
+        reach_render_command_buffer_clear(buffer);
+        return buffer;
+    }
+};
+
 struct reach_host
 {
     reach_host_pending_workspace_change pending_workspace_change;
@@ -588,7 +612,7 @@ struct reach_host
     size_t surface_count;
     reach_surface_runtime surfaces[REACH_HOST_SURFACE_CAPACITY];
 
-    reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
+    std::vector<reach_pinned_app_model> pinned_apps;
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
     reach_host_input_window_factory input_window_factory;
@@ -601,8 +625,8 @@ struct reach_host
     reach_surface_stack_port surface_stack;
     reach_desktop_host_port desktop_host;
     reach_image_loader_port image_loader;
-    reach_render_command_buffer_storage render_commands;
-    reach_render_command_buffer_storage popup_render_commands;
+    reach_host_render_storage render_commands;
+    reach_host_render_storage popup_render_commands;
 
     reach_feature_definition feature_definitions[REACH_HOST_SURFACE_CAPACITY];
     reach_feature_links feature_links[REACH_HOST_SURFACE_CAPACITY];
@@ -636,6 +660,7 @@ struct reach_host
     reach_file_browser_port file_browser;
     reach_settings_launcher_port settings_launcher;
     reach_icon_service *icon_service;
+    double next_icon_trim_seconds;
     reach_wallpaper_service_port wallpaper_service;
     reach_wallpaper_surface_port wallpaper_surface;
     reach_power_session_port power_session;
@@ -718,7 +743,11 @@ static inline Feature *reach_host_feature_capsule(reach_host *host, reach_surfac
                : nullptr;
 }
 
+#include "reach/support/workload.h"
+
 const reach_window_snapshot *reach_host_open_windows(const reach_host *host);
+size_t reach_host_collect_workload_metrics(const reach_host *host, reach_workload_metric *out,
+                                           size_t capacity);
 size_t reach_host_open_window_count(const reach_host *host);
 uintptr_t reach_host_foreground_window(const reach_host *host);
 

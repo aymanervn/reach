@@ -356,6 +356,30 @@ void reach_d2d_device_release_device_resources(reach_render_device *device)
     device->shadow_fallback_parent_device = nullptr;
 }
 
+extern "C" void reach_windows_render_device_trim(reach_render_device *device)
+{
+    if (device == nullptr || device->lost)
+    {
+        return;
+    }
+
+    if (device->d3d_device != nullptr)
+    {
+        ComPtr<ID3D11DeviceContext> immediate;
+        device->d3d_device->GetImmediateContext(&immediate);
+        if (immediate != nullptr)
+        {
+            immediate->Flush();
+        }
+    }
+    ComPtr<IDXGIDevice3> dxgi_device;
+    if (device->dxgi_device != nullptr &&
+        SUCCEEDED(device->dxgi_device->QueryInterface(IID_PPV_ARGS(&dxgi_device))))
+    {
+        dxgi_device->Trim();
+    }
+}
+
 void reach_d2d_device_trim_if_idle(reach_render_device *device)
 {
     if (device == nullptr || device->active_surfaces != 0)
@@ -374,15 +398,9 @@ void reach_d2d_device_trim_if_idle(reach_render_device *device)
         if (immediate != nullptr)
         {
             immediate->ClearState();
-            immediate->Flush();
         }
     }
-    ComPtr<IDXGIDevice3> dxgi_device;
-    if (device->dxgi_device != nullptr &&
-        SUCCEEDED(device->dxgi_device->QueryInterface(IID_PPV_ARGS(&dxgi_device))))
-    {
-        dxgi_device->Trim();
-    }
+    reach_windows_render_device_trim(device);
 }
 
 extern "C" void *reach_windows_render_device_d3d_device(reach_render_device *device)
@@ -400,4 +418,44 @@ extern "C" reach_result reach_windows_render_device_check_hresult(reach_render_d
                                                                   const wchar_t *operation)
 {
     return reach_d2d_device_check(device, static_cast<HRESULT>(hr), operation);
+}
+
+extern "C" void reach_windows_render_device_query_stats(const reach_render_device *device,
+                                                        reach_render_device_stats *out_stats)
+{
+    if (out_stats == nullptr)
+    {
+        return;
+    }
+    *out_stats = {};
+    if (device == nullptr)
+    {
+        return;
+    }
+    out_stats->active_surfaces = static_cast<uint64_t>(device->active_surfaces);
+    out_stats->icon_cache_count = static_cast<uint64_t>(device->icon_cache.size());
+    out_stats->shadow_cache_count = static_cast<uint64_t>(device->shadow_cache.size());
+    out_stats->cover_cache_count = static_cast<uint64_t>(device->cover_cache.size());
+
+    if (device->dxgi_device != nullptr)
+    {
+        ComPtr<IDXGIAdapter> adapter;
+        ComPtr<IDXGIAdapter3> adapter3;
+        if (SUCCEEDED(device->dxgi_device->GetAdapter(&adapter)) && adapter != nullptr &&
+            SUCCEEDED(adapter.As(&adapter3)) && adapter3 != nullptr)
+        {
+            DXGI_QUERY_VIDEO_MEMORY_INFO local_info = {};
+            if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+                                                         &local_info)))
+            {
+                out_stats->gpu_local_bytes = local_info.CurrentUsage;
+            }
+            DXGI_QUERY_VIDEO_MEMORY_INFO shared_info = {};
+            if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
+                                                         &shared_info)))
+            {
+                out_stats->gpu_shared_bytes = shared_info.CurrentUsage;
+            }
+        }
+    }
 }

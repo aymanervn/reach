@@ -1,6 +1,8 @@
 #ifndef REACH_FEATURES_CONTEXT_MENU_COMMON_H
 #define REACH_FEATURES_CONTEXT_MENU_COMMON_H
 
+#include <vector>
+#include <memory>
 #include "context_menu_metrics.h"
 #include "context_menu_internal.h"
 #include "reach/features/common/pressable.h"
@@ -87,7 +89,7 @@ typedef struct reach_context_menu_preview_placement
 
 typedef struct reach_context_menu_preview_layout
 {
-    reach_context_menu_preview_card cards[REACH_MENU_MAX_WINDOWS];
+    std::vector<reach_context_menu_preview_card> cards;
     size_t count;
     size_t page_start;
     size_t prev_start;
@@ -150,7 +152,12 @@ struct reach_context_menu
     reach_pressable pressable;
     uint64_t pressable_identity;
     reach_menu_request request;
-    uintptr_t request_windows[REACH_MENU_MAX_WINDOWS];
+    std::vector<uintptr_t> request_windows;
+    std::vector<reach_rect_f32> slots;
+    std::vector<uintptr_t> preview_windows;
+    using title = uint16_t[REACH_MENU_TEXT_CAPACITY];
+    std::unique_ptr<title[]> titles;
+    size_t title_capacity;
     float hover_margin;
     reach_context_menu_routes routes;
     reach_context_menu_aim aim;
@@ -161,7 +168,7 @@ struct reach_context_menu
     size_t preview_generation;
     size_t preview_page_start;
     int32_t nav_hovered;
-    reach_context_menu_preview_origin preview_origins[REACH_MENU_MAX_WINDOWS];
+    std::vector<reach_context_menu_preview_origin> preview_origins;
     size_t preview_origin_count;
 };
 

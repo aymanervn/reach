@@ -361,6 +361,7 @@ add_library(reach_windows_support STATIC
     src/adapters/windows/crash_local_dumps_win32.cpp
     src/adapters/windows/watchdog_retirement_win32.cpp
     src/adapters/windows/package_identity_win32.cpp
+    src/adapters/windows/workload_metrics_win32.cpp
     ${REACH_IDENTITY_PACKAGE_CPP}
 )
 
@@ -378,6 +379,7 @@ target_link_libraries(reach_windows_support PRIVATE
     crypt32
     ncrypt
     ole32
+    psapi
     runtimeobject
     shell32
     shlwapi

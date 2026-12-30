@@ -36,7 +36,7 @@ float reach_dock_item_current_x(reach_dock *dock, const reach_dock_layout *layou
 
 typedef struct reach_dock_item_x_snapshot
 {
-    reach_reorder_position items[REACH_MAX_DOCK_ITEMS];
+    std::vector<reach_reorder_position> items;
     size_t count;
     float running_separator_x;
     int32_t running_separator_present;

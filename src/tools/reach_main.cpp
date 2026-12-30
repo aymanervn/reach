@@ -19,6 +19,7 @@
 #include "reach/adapters/windows/install_check.h"
 #include "reach/adapters/windows/shell_session.h"
 #include "reach/adapters/windows/shell_registration.h"
+#include "reach/adapters/windows/workload_metrics.h"
 #include "reach/protocol/build_info.h"
 #include "reach/protocol/reach_service_protocol.h"
 #include "reach/protocol/version.h"
@@ -220,9 +221,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     }
 
     reach_workload_session workload("reach");
+    reach_windows_workload_monitor *workload_monitor =
+        reach_windows_workload_monitor_create("reach", 0);
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr))
     {
+        reach_windows_workload_monitor_destroy(workload_monitor);
         reach_end_after_fatal_error("com initialization", (int)hr);
     }
 
@@ -238,11 +242,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         if (result == REACH_OK)
         {
             (void)reach_app_update(app, 0.0);
+            reach_workload_record_phase("first_frame");
         }
     }
 
     if (result != REACH_OK)
     {
+        reach_windows_workload_monitor_destroy(workload_monitor);
         reach_end_after_fatal_error("start", (int)result);
     }
 
@@ -255,8 +261,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     reach_frame_clock frame_clock = {};
     void *frame_timer = reach_windows_frame_timer_create();
     const reach_render_device_port *device_port = reach_app_render_device(app);
-    void *device_wait_handles[1] = {device_port->ops.wait_handle(device_port->device)};
-    uint32_t device_wait_count = device_wait_handles[0] != nullptr ? 1 : 0;
+    void *wait_handles[2] = {};
+    uint32_t wait_count = 0;
+    uint32_t device_wait_index = UINT32_MAX;
+    uint32_t snapshot_wait_index = UINT32_MAX;
+    void *device_handle = device_port->ops.wait_handle(device_port->device);
+    if (device_handle != nullptr)
+    {
+        device_wait_index = wait_count;
+        wait_handles[wait_count++] = device_handle;
+    }
+    void *snapshot_handle = reach_windows_workload_monitor_event(workload_monitor);
+    if (snapshot_handle != nullptr)
+    {
+        snapshot_wait_index = wait_count;
+        wait_handles[wait_count++] = snapshot_handle;
+    }
     int running = 1;
     reach_hang_guard_start(reach_hang_history_allow_restart);
     while (running)
@@ -285,10 +305,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         }
         reach_hang_guard_idle();
         DWORD wait_result = reach_windows_frame_wait(
-            frame_timer, device_wait_handles, device_wait_count, wait_ms,
+            frame_timer, wait_handles, wait_count, wait_ms,
             needed_frame_before_wait ? frame_clock.next_frame_seconds : -1.0);
         reach_hang_guard_busy();
-        int32_t device_signalled = device_wait_count != 0 && wait_result == WAIT_OBJECT_0;
+        int32_t device_signalled =
+            device_wait_index != UINT32_MAX && wait_result == WAIT_OBJECT_0 + device_wait_index;
+        int32_t snapshot_signalled =
+            snapshot_wait_index != UINT32_MAX && wait_result == WAIT_OBJECT_0 + snapshot_wait_index;
+        if (snapshot_signalled)
+        {
+            reach_workload_record_phase("on_demand");
+        }
         reach_workload_add(REACH_WORKLOAD_WAKEUPS, 1);
 
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -362,6 +389,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         (void)reach_app_stop(app);
         reach_app_destroy(app);
     }
+    reach_windows_workload_monitor_destroy(workload_monitor);
     reach_windows_frame_timer_destroy(frame_timer);
     CoUninitialize();
     CloseHandle(instance_mutex);

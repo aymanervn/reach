@@ -634,8 +634,9 @@ static void reach_placement_refit_work_area(const RECT *work_area)
         return;
     }
 
-    HWND windows[REACH_SERVICE_MAX_WINDOWS] = {};
-    size_t count = g_callbacks.list_tracked_any_thread(windows, REACH_SERVICE_MAX_WINDOWS);
+    std::vector<HWND> windows;
+    g_callbacks.list_tracked_any_thread(windows);
+    const size_t count = windows.size();
     HWND dragged = g_callbacks.manipulated_any_thread != nullptr
                        ? g_callbacks.manipulated_any_thread()
                        : nullptr;
@@ -824,31 +825,37 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
 static void reach_placement_drain(const reach_service_window_placement *superseding,
                                   uint32_t superseding_count)
 {
-    reach_service_window_placement pending[REACH_SERVICE_MAX_WINDOWS] = {};
-    uint32_t count = 0;
-    if (reach_service_shared_drain_placements(&g_last_batch, pending, REACH_SERVICE_MAX_WINDOWS,
-                                              &count) != REACH_OK)
+    constexpr uint32_t capacity =
+        REACH_SERVICE_MAX_PLACEMENTS * REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
+    reach_service_window_placement pending[capacity];
+    for (;;)
     {
-        return;
-    }
-    uint32_t kept = 0;
-    for (uint32_t index = 0; index < count; ++index)
-    {
-        int32_t superseded = 0;
-        for (uint32_t other = 0; other < superseding_count; ++other)
+        uint32_t count = 0;
+        if (reach_service_shared_drain_placements(&g_last_batch, pending, capacity, &count) !=
+                REACH_OK ||
+            count == 0)
         {
-            superseded |= pending[index].window != 0 &&
-                          superseding[other].window == pending[index].window &&
-                          (pending[index].flags & REACH_SERVICE_PLACE_STACK_KINDS) == 0;
+            return;
         }
-        if (!superseded)
+        uint32_t kept = 0;
+        for (uint32_t index = 0; index < count; ++index)
         {
-            pending[kept++] = pending[index];
+            int32_t superseded = 0;
+            for (uint32_t other = 0; other < superseding_count; ++other)
+            {
+                superseded |= pending[index].window != 0 &&
+                              superseding[other].window == pending[index].window &&
+                              (pending[index].flags & REACH_SERVICE_PLACE_STACK_KINDS) == 0;
+            }
+            if (!superseded)
+            {
+                pending[kept++] = pending[index];
+            }
         }
-    }
-    if (kept > 0)
-    {
-        reach_placement_apply_batch(pending, kept);
+        if (kept > 0)
+        {
+            reach_placement_apply_batch(pending, kept);
+        }
     }
 }
 

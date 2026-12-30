@@ -525,9 +525,9 @@ static size_t reach_stage_collect_workspace_icons(const reach_stage *stage,
     {
         return 0;
     }
-    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+    std::vector<uintptr_t> windows(reach_window_tracking_window_count(stage->windows));
     size_t count = reach_window_tracking_collect_workspace_windows(stage->windows, workspace,
-                                                                   windows, REACH_MAX_OPEN_WINDOWS);
+                                                                   windows.data(), windows.size());
     size_t found = 0;
     for (size_t index = 0; index < count && found < capacity; ++index)
     {
@@ -655,11 +655,11 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
     }
     if (stage->workspace_icons_dirty && stage->windows != nullptr && stage->icons != nullptr)
     {
-        uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+        std::vector<uintptr_t> windows(reach_window_tracking_window_count(stage->windows));
         for (size_t workspace = 0; workspace < stage->workspace_count; ++workspace)
         {
             size_t count = reach_window_tracking_collect_workspace_windows(
-                stage->windows, stage->workspace_ids[workspace], windows, REACH_MAX_OPEN_WINDOWS);
+                stage->windows, stage->workspace_ids[workspace], windows.data(), windows.size());
             for (size_t index = 0; index < count; ++index)
             {
                 const reach_window_snapshot *snapshot =
@@ -1455,13 +1455,8 @@ void reach_stage_prepare_frame(reach_stage *stage, double now)
         return;
 
     reach_stage_sample_at(stage, now);
-    if (state->tile_count > 0 && stage->prepared_motions == nullptr)
-    {
-        stage->prepared_motions =
-            new (std::nothrow) reach_stage_tile_motion[REACH_STAGE_MAX_TILES]();
-    }
-
-    int32_t sampled = state->tile_count > 0 && stage->prepared_motions == nullptr;
+    stage->prepared_motions.resize(state->tile_count);
+    int32_t sampled = 0;
     for (size_t index = 0; index < state->tile_count && !sampled; ++index)
     {
         if (!reach_stage_tile_motion_at(stage, index, now, &stage->prepared_motions[index]) ||
@@ -1473,10 +1468,7 @@ void reach_stage_prepare_frame(reach_stage *stage, double now)
 
     if (sampled)
     {
-        if (stage->prepared_motions != nullptr)
-        {
-            reach_stage_sampled_motions(stage, stage->prepared_motions);
-        }
+        reach_stage_sampled_motions(stage, stage->prepared_motions.data());
         stage->compositor_sampled = 1;
     }
     else
@@ -1496,11 +1488,13 @@ static reach_result reach_stage_append_compositor_commands(const reach_stage *st
     const reach_stage_state *state = &stage->state;
     if (!state->open || state->close_failed)
         return REACH_OK;
-    if (state->tile_count > 0 && (!stage->frame_prepared || stage->prepared_motions == nullptr ||
-                                  stage->prepared_motion_count < state->tile_count))
+    if (state->tile_count > 0 &&
+        (!stage->frame_prepared || stage->prepared_motions.size() != state->tile_count ||
+         stage->prepared_motion_count < state->tile_count))
         return REACH_ERROR;
     double now = stage->frame_prepared ? stage->prepared_seconds : stage->sampled_seconds;
-    return reach_stage_push_compositor_scene(stage, ctx, stage->prepared_motions, now, commands);
+    return reach_stage_push_compositor_scene(stage, ctx, stage->prepared_motions.data(), now,
+                                             commands);
 }
 
 reach_result reach_stage_append_render_commands(const reach_stage *stage,

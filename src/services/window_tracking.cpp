@@ -2,12 +2,59 @@
 #include "reach/ports/port_contract.h"
 #include "window_tracking_internal.h"
 
+#include "reach/support/buffer_capacity.h"
 #include "reach/support/util.h"
 
+#include <algorithm>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <thread>
+#include <vector>
+
+template <typename T> class reach_tracking_buffer
+{
+  public:
+    bool prepare(size_t required, size_t preserve = 0)
+    {
+        required = std::max(required, preserve);
+        if (required > SIZE_MAX / sizeof(T))
+            return false;
+        const size_t next = reach_buffer_capacity(capacity, required, SIZE_MAX / sizeof(T));
+        if (next == capacity)
+            return true;
+        std::unique_ptr<T[]> replacement(next != 0 ? new (std::nothrow) T[next] : nullptr);
+        if (next != 0 && !replacement)
+            return required <= capacity;
+        if (preserve != 0)
+            std::copy_n(storage.get(), preserve, replacement.get());
+        storage.swap(replacement);
+        capacity = next;
+        return true;
+    }
+
+    T *get()
+    {
+        return storage.get();
+    }
+    const T *get() const
+    {
+        return storage.get();
+    }
+    T &operator[](size_t index)
+    {
+        return storage[index];
+    }
+    const T &operator[](size_t index) const
+    {
+        return storage[index];
+    }
+
+  private:
+    std::unique_ptr<T[]> storage;
+    size_t capacity = 0;
+};
 
 struct reach_window_attention
 {
@@ -15,29 +62,38 @@ struct reach_window_attention
     uint32_t request;
 };
 
+struct reach_window_index_entry
+{
+    uintptr_t id;
+    size_t window;
+    size_t workspace;
+};
+
 struct reach_window_tracking
 {
+    reach_tracking_buffer<reach_window_index_entry> index_entries;
+    size_t index_size;
+
     reach_window_manager_port window_manager;
 
-    reach_window_snapshot window_sets[2][REACH_MAX_OPEN_WINDOWS];
-    reach_rect_f32 frame_sets[2][REACH_MAX_OPEN_WINDOWS];
-    uint32_t group_id_sets[2][REACH_MAX_OPEN_WINDOWS];
+    reach_tracking_buffer<reach_window_snapshot> snapshots;
+    bool retry_refresh;
+    reach_tracking_buffer<reach_rect_f32> frame_sets[2];
+    reach_tracking_buffer<uint32_t> group_id_sets[2];
+    reach_tracking_buffer<size_t> parents;
+    reach_tracking_buffer<uint32_t> component_group_ids;
     size_t active_set;
 
     reach_window_snapshot *open_windows;
     uint32_t *group_ids;
     size_t open_window_count;
 
-    const reach_window_snapshot *previous_windows;
-    const uint32_t *previous_group_ids;
-    size_t previous_window_count;
-
     uint32_t next_group_id;
     uintptr_t foreground_window;
     uintptr_t current_foreground_window;
-    uintptr_t focus_history[REACH_MAX_OPEN_WINDOWS];
+    reach_tracking_buffer<uintptr_t> focus_history;
     size_t focus_history_count;
-    reach_window_attention attention[REACH_MAX_OPEN_WINDOWS];
+    reach_tracking_buffer<reach_window_attention> attention;
     size_t attention_count;
     uint32_t attention_generation;
 
@@ -45,8 +101,8 @@ struct reach_window_tracking
     size_t workspace_list_count;
     reach_workspace_id next_workspace_id;
     reach_workspace_id active_workspace;
-    uintptr_t workspace_windows[REACH_MAX_OPEN_WINDOWS];
-    reach_workspace_id workspace_ids[REACH_MAX_OPEN_WINDOWS];
+    reach_tracking_buffer<uintptr_t> workspace_windows;
+    reach_tracking_buffer<reach_workspace_id> workspace_ids;
     size_t workspace_window_count;
 };
 
@@ -73,10 +129,6 @@ reach_result reach_window_tracking_create(reach_window_manager_port window_manag
     service->window_manager = window_manager;
     service->next_group_id = 1;
     service->active_set = 0;
-    service->open_windows = service->window_sets[0];
-    service->group_ids = service->group_id_sets[0];
-    service->previous_windows = service->window_sets[1];
-    service->previous_group_ids = service->group_id_sets[1];
     service->workspaces[0] = REACH_WORKSPACE_DEFAULT;
     service->workspace_list_count = 1;
     service->next_workspace_id = 1u;
@@ -95,7 +147,10 @@ void reach_window_tracking_destroy(reach_window_tracking *service)
 const reach_window_snapshot *reach_window_tracking_windows(const reach_window_tracking *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr ? service->open_windows : nullptr;
+    static const reach_window_snapshot empty = {};
+    if (service == nullptr)
+        return nullptr;
+    return service->open_windows != nullptr ? service->open_windows : &empty;
 }
 
 size_t reach_window_tracking_window_count(const reach_window_tracking *service)
@@ -352,22 +407,65 @@ int32_t reach_window_tracking_front_non_game_fullscreen(const reach_window_track
     return 0;
 }
 
-const reach_window_snapshot *
-reach_window_tracking_window_by_id(const reach_window_tracking *service, uintptr_t window_id)
+static size_t reach_tracking_index_slot(const reach_window_tracking *service, uintptr_t id)
 {
-    REACH_ASSERT_UI_THREAD();
+    size_t slot = (id ^ (id >> 16)) % service->index_size;
+    while (service->index_entries[slot].id && service->index_entries[slot].id != id)
+        if (++slot == service->index_size)
+            slot = 0;
+    return slot;
+}
+
+static void reach_tracking_index_workspace(reach_window_tracking *service, size_t index)
+{
+    if (!service->index_size)
+        return;
+    auto &entry =
+        service
+            ->index_entries[reach_tracking_index_slot(service, service->workspace_windows[index])];
+    if (entry.id)
+        entry.workspace = index;
+}
+
+static int32_t reach_window_tracking_open_window_index(const reach_window_tracking *service,
+                                                       uintptr_t window_id, size_t *out_index)
+{
     if (service == nullptr || window_id == 0)
     {
-        return nullptr;
+        return 0;
+    }
+
+    if (service->index_size)
+    {
+        auto &entry = service->index_entries[reach_tracking_index_slot(service, window_id)];
+        if (!entry.id)
+            return 0;
+        if (out_index)
+            *out_index = entry.window;
+        return 1;
     }
     for (size_t index = 0; index < service->open_window_count; ++index)
     {
         if (service->open_windows[index].id == window_id)
         {
-            return &service->open_windows[index];
+            if (out_index != nullptr)
+            {
+                *out_index = index;
+            }
+            return 1;
         }
     }
-    return nullptr;
+    return 0;
+}
+
+const reach_window_snapshot *
+reach_window_tracking_window_by_id(const reach_window_tracking *service, uintptr_t window_id)
+{
+    REACH_ASSERT_UI_THREAD();
+    size_t index;
+    return reach_window_tracking_open_window_index(service, window_id, &index)
+               ? &service->open_windows[index]
+               : nullptr;
 }
 
 reach_result reach_window_tracking_window_frame_bounds(const reach_window_tracking *service,
@@ -380,15 +478,11 @@ reach_result reach_window_tracking_window_frame_bounds(const reach_window_tracki
         return REACH_INVALID_ARGUMENT;
     }
     *out_bounds = {};
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        if (service->open_windows[index].id == window_id)
-        {
-            *out_bounds = service->frame_sets[service->active_set][index];
-            return out_bounds->width > 0.0f && out_bounds->height > 0.0f ? REACH_OK : REACH_ERROR;
-        }
-    }
-    return REACH_ERROR;
+    size_t index;
+    if (!reach_window_tracking_open_window_index(service, window_id, &index))
+        return REACH_ERROR;
+    *out_bounds = service->frame_sets[service->active_set][index];
+    return out_bounds->width > 0.0f && out_bounds->height > 0.0f ? REACH_OK : REACH_ERROR;
 }
 
 int32_t reach_window_tracking_window_matches_app(const reach_pinned_app_model *app,
@@ -519,31 +613,15 @@ uint32_t reach_window_tracking_window_group_id(const reach_window_tracking *serv
     return 0;
 }
 
-static int32_t reach_window_tracking_open_window_index(const reach_window_tracking *service,
-                                                       uintptr_t window_id, size_t *out_index)
-{
-    if (service == nullptr || window_id == 0)
-    {
-        return 0;
-    }
-
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        if (service->open_windows[index].id == window_id)
-        {
-            if (out_index != nullptr)
-            {
-                *out_index = index;
-            }
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static size_t reach_window_tracking_window_entry_index(const reach_window_tracking *service,
                                                        uintptr_t window_id)
 {
+    if (service->index_size)
+    {
+        const auto &entry = service->index_entries[reach_tracking_index_slot(service, window_id)];
+        if (entry.id)
+            return entry.workspace;
+    }
     for (size_t index = 0; index < service->workspace_window_count; ++index)
     {
         if (service->workspace_windows[index] == window_id)
@@ -551,7 +629,7 @@ static size_t reach_window_tracking_window_entry_index(const reach_window_tracki
             return index;
         }
     }
-    return REACH_MAX_OPEN_WINDOWS;
+    return SIZE_MAX;
 }
 
 static void reach_window_tracking_push_focus_history_front(reach_window_tracking *service,
@@ -617,9 +695,11 @@ size_t reach_window_tracking_collect_workspace_windows(const reach_window_tracki
     size_t window_count = 0;
     for (size_t entry = 0; entry < service->workspace_window_count && window_count < cap; ++entry)
     {
+        if (service->workspace_ids[entry] != workspace)
+            continue;
         const reach_window_snapshot *window =
             reach_window_tracking_window_by_id(service, service->workspace_windows[entry]);
-        if (service->workspace_ids[entry] == workspace && window != nullptr && window->visible)
+        if (window != nullptr && window->visible)
         {
             out_windows[window_count++] = window->id;
         }
@@ -817,10 +897,11 @@ reach_result reach_window_tracking_move_window_to_workspace(reach_window_trackin
         }
     }
     if (!found && reach_window_tracking_open_window_index(service, window_id, nullptr) &&
-        service->workspace_window_count < REACH_MAX_OPEN_WINDOWS)
+        service->workspace_window_count < service->open_window_count)
     {
         service->workspace_windows[service->workspace_window_count] = window_id;
         service->workspace_ids[service->workspace_window_count] = target_workspace;
+        reach_tracking_index_workspace(service, service->workspace_window_count);
         service->workspace_window_count++;
     }
     return REACH_OK;
@@ -860,9 +941,9 @@ static void reach_window_tracking_push_focus_history_front(reach_window_tracking
 
     reach_window_tracking_remove_focus_history_window(service, window_id);
     size_t count = service->focus_history_count;
-    if (count >= REACH_MAX_OPEN_WINDOWS)
+    if (count >= service->open_window_count)
     {
-        count = REACH_MAX_OPEN_WINDOWS - 1;
+        count = service->open_window_count - 1;
     }
     for (size_t index = count; index > 0; --index)
     {
@@ -968,7 +1049,7 @@ int32_t reach_window_tracking_note_attention(reach_window_tracking *service, uin
     if (!reach_window_tracking_open_window_index(service, target, nullptr) ||
         reach_window_tracking_window_visited(service, target) ||
         reach_window_tracking_attention_request(service, target) != 0 ||
-        service->attention_count >= REACH_MAX_OPEN_WINDOWS)
+        service->attention_count >= service->open_window_count)
     {
         return 0;
     }
@@ -1038,7 +1119,7 @@ uintptr_t reach_window_tracking_foreground(const reach_window_tracking *service)
 const uintptr_t *reach_window_tracking_focus_history(const reach_window_tracking *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr ? service->focus_history : nullptr;
+    return service != nullptr ? service->focus_history.get() : nullptr;
 }
 
 size_t reach_window_tracking_focus_history_count(const reach_window_tracking *service)
@@ -1057,6 +1138,288 @@ static int32_t reach_window_tracking_foreground_candidate(const reach_window_tra
     return reach_window_tracking_window_in_active_workspace(service, window);
 }
 
+static uint64_t reach_window_tracking_hash_text(const uint16_t *text, int32_t path)
+{
+    uint64_t hash = 14695981039346656037ull ^ (path ? 1ull : 0ull);
+    for (size_t index = 0; text[index] != 0; ++index)
+    {
+        uint16_t ch = reach_ascii_lower(text[index]);
+        if (path && ch == '/')
+        {
+            ch = '\\';
+        }
+        hash ^= static_cast<uint64_t>(ch);
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static int32_t reach_window_tracking_text_equal(const uint16_t *a, const uint16_t *b, int32_t path)
+{
+    size_t index = 0;
+    while (a[index] != 0 && b[index] != 0)
+    {
+        uint16_t left = reach_ascii_lower(a[index]);
+        uint16_t right = reach_ascii_lower(b[index]);
+        if (path)
+        {
+            left = left == '/' ? '\\' : left;
+            right = right == '/' ? '\\' : right;
+        }
+        if (left != right)
+        {
+            return 0;
+        }
+        ++index;
+    }
+    return a[index] == b[index];
+}
+
+struct reach_tracking_key_entry
+{
+    const uint16_t *text;
+    uint64_t hash;
+    int32_t path;
+    uint32_t value;
+};
+
+struct reach_tracking_u64_entry
+{
+    uint64_t key;
+    uint32_t value;
+};
+
+static size_t reach_tracking_table_size(size_t items)
+{
+    size_t capacity = 16;
+    while (capacity < items * 2 + 2)
+    {
+        capacity *= 2;
+    }
+    return capacity;
+}
+
+static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
+                                                 const reach_window_snapshot *old_windows,
+                                                 const uint32_t *old_group_ids, size_t old_count)
+{
+    const size_t open_count = service->open_window_count;
+    size_t *parents = service->parents.get();
+    uint32_t *component_group_ids = service->component_group_ids.get();
+    for (size_t index = 0; index < open_count; ++index)
+    {
+        parents[index] = index;
+        component_group_ids[index] = 0;
+    }
+    if (open_count == 0)
+    {
+        return;
+    }
+
+    const size_t key_cap =
+        reach_tracking_table_size(open_count * (REACH_APPLICATION_RUNTIME_PATH_CAPACITY + 1));
+    const size_t key_mask = key_cap - 1;
+    std::vector<reach_tracking_key_entry> open_keys(key_cap);
+    auto bind_open_key = [&](const uint16_t *text, int32_t path, size_t index)
+    {
+        if (text[0] == 0)
+        {
+            return;
+        }
+        const uint64_t hash = reach_window_tracking_hash_text(text, path);
+        size_t slot = static_cast<size_t>(hash) & key_mask;
+        for (;;)
+        {
+            reach_tracking_key_entry &entry = open_keys[slot];
+            if (entry.text == nullptr)
+            {
+                entry = {text, hash, path, static_cast<uint32_t>(index)};
+                return;
+            }
+            if (entry.hash == hash && entry.path == path &&
+                reach_window_tracking_text_equal(entry.text, text, path))
+            {
+                reach_window_tracking_group_union(parents, index, entry.value);
+                return;
+            }
+            slot = (slot + 1) & key_mask;
+        }
+    };
+
+    for (size_t index = 0; index < open_count; ++index)
+    {
+        const reach_application_identity &identity = service->open_windows[index].identity;
+        bind_open_key(identity.app_user_model_id, 0, index);
+        for (size_t path = 0; path < identity.runtime_path_count; ++path)
+        {
+            bind_open_key(identity.runtime_paths[path], 1, index);
+        }
+    }
+
+    if (old_count > 0 && old_windows != nullptr && old_group_ids != nullptr)
+    {
+        const size_t id_cap = reach_tracking_table_size(old_count);
+        const size_t id_mask = id_cap - 1;
+        std::vector<reach_tracking_u64_entry> old_by_id(id_cap);
+        for (size_t old_index = 0; old_index < old_count; ++old_index)
+        {
+            const uint64_t id = static_cast<uint64_t>(old_windows[old_index].id);
+            if (id == 0)
+            {
+                continue;
+            }
+            size_t slot = static_cast<size_t>((id * 11400714819323198485ull) >> 32) & id_mask;
+            while (old_by_id[slot].key != 0 && old_by_id[slot].key != id)
+            {
+                slot = (slot + 1) & id_mask;
+            }
+            if (old_by_id[slot].key == 0)
+            {
+                old_by_id[slot] = {id, old_group_ids[old_index]};
+            }
+        }
+        for (size_t index = 0; index < open_count; ++index)
+        {
+            const uint64_t id = static_cast<uint64_t>(service->open_windows[index].id);
+            if (id == 0)
+            {
+                continue;
+            }
+            size_t slot = static_cast<size_t>((id * 11400714819323198485ull) >> 32) & id_mask;
+            while (old_by_id[slot].key != 0)
+            {
+                if (old_by_id[slot].key == id)
+                {
+                    size_t root = reach_window_tracking_group_root(parents, index);
+                    uint32_t old_group_id = old_by_id[slot].value;
+                    if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
+                    {
+                        component_group_ids[root] = old_group_id;
+                    }
+                    break;
+                }
+                slot = (slot + 1) & id_mask;
+            }
+        }
+
+        const size_t old_key_cap =
+            reach_tracking_table_size(old_count * (REACH_APPLICATION_RUNTIME_PATH_CAPACITY + 1));
+        const size_t old_key_mask = old_key_cap - 1;
+        std::vector<reach_tracking_key_entry> old_keys(old_key_cap);
+        auto insert_old_key = [&](const uint16_t *text, int32_t path, uint32_t group_id)
+        {
+            if (text[0] == 0 || group_id == 0)
+            {
+                return;
+            }
+            const uint64_t hash = reach_window_tracking_hash_text(text, path);
+            size_t slot = static_cast<size_t>(hash) & old_key_mask;
+            for (;;)
+            {
+                reach_tracking_key_entry &entry = old_keys[slot];
+                if (entry.text == nullptr)
+                {
+                    entry = {text, hash, path, group_id};
+                    return;
+                }
+                if (entry.hash == hash && entry.path == path &&
+                    reach_window_tracking_text_equal(entry.text, text, path))
+                {
+                    if (group_id < entry.value)
+                    {
+                        entry.value = group_id;
+                    }
+                    return;
+                }
+                slot = (slot + 1) & old_key_mask;
+            }
+        };
+        auto lookup_old_key = [&](const uint16_t *text, int32_t path, size_t root)
+        {
+            if (text[0] == 0)
+            {
+                return;
+            }
+            const uint64_t hash = reach_window_tracking_hash_text(text, path);
+            size_t slot = static_cast<size_t>(hash) & old_key_mask;
+            while (old_keys[slot].text != nullptr)
+            {
+                const reach_tracking_key_entry &entry = old_keys[slot];
+                if (entry.hash == hash && entry.path == path &&
+                    reach_window_tracking_text_equal(entry.text, text, path))
+                {
+                    if (component_group_ids[root] == 0 || entry.value < component_group_ids[root])
+                    {
+                        component_group_ids[root] = entry.value;
+                    }
+                    return;
+                }
+                slot = (slot + 1) & old_key_mask;
+            }
+        };
+
+        for (size_t old_index = 0; old_index < old_count; ++old_index)
+        {
+            const reach_application_identity &identity = old_windows[old_index].identity;
+            const uint32_t group_id = old_group_ids[old_index];
+            insert_old_key(identity.app_user_model_id, 0, group_id);
+            for (size_t path = 0; path < identity.runtime_path_count; ++path)
+            {
+                insert_old_key(identity.runtime_paths[path], 1, group_id);
+            }
+        }
+        for (size_t index = 0; index < open_count; ++index)
+        {
+            const size_t root = reach_window_tracking_group_root(parents, index);
+            const reach_application_identity &identity = service->open_windows[index].identity;
+            lookup_old_key(identity.app_user_model_id, 0, root);
+            for (size_t path = 0; path < identity.runtime_path_count; ++path)
+            {
+                lookup_old_key(identity.runtime_paths[path], 1, root);
+            }
+        }
+    }
+
+    const size_t used_cap = reach_tracking_table_size(open_count);
+    const size_t used_mask = used_cap - 1;
+    std::vector<uint32_t> used_group_ids(used_cap, 0);
+    for (size_t root = 0; root < open_count; ++root)
+    {
+        if (reach_window_tracking_group_root(parents, root) != root ||
+            component_group_ids[root] == 0)
+        {
+            continue;
+        }
+        const uint32_t group_id = component_group_ids[root];
+        size_t slot = static_cast<size_t>((static_cast<uint64_t>(group_id) * 2654435761ull) >> 16) &
+                      used_mask;
+        for (;;)
+        {
+            if (used_group_ids[slot] == 0)
+            {
+                used_group_ids[slot] = group_id;
+                break;
+            }
+            if (used_group_ids[slot] == group_id)
+            {
+                component_group_ids[root] = 0;
+                break;
+            }
+            slot = (slot + 1) & used_mask;
+        }
+    }
+
+    for (size_t index = 0; index < open_count; ++index)
+    {
+        size_t root = reach_window_tracking_group_root(parents, index);
+        if (component_group_ids[root] == 0)
+        {
+            component_group_ids[root] = service->next_group_id++;
+        }
+        service->group_ids[index] = component_group_ids[root];
+    }
+}
+
 reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                                            reach_window_tracking_refresh_report *out_report)
 {
@@ -1070,22 +1433,33 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         return REACH_OK;
     }
 
-    service->previous_windows = service->window_sets[service->active_set];
-    service->previous_group_ids = service->group_id_sets[service->active_set];
-    service->previous_window_count = service->open_window_count;
+    const size_t count = service->window_manager.ops.window_count(service->window_manager.manager);
+    const size_t next = service->active_set ^ 1;
+    const size_t live = std::max(count, service->open_window_count);
+    if (count > SIZE_MAX / sizeof(reach_window_snapshot))
+        return REACH_ERROR;
+    const size_t index_size = count >= 16 ? count * 2 + 1 : 0;
+    reach_tracking_buffer<reach_window_snapshot> replacement;
+    bool replace = count != service->open_window_count;
+    if ((replace && !replacement.prepare(count)) || !service->frame_sets[next].prepare(count) ||
+        !service->group_id_sets[next].prepare(count) || !service->parents.prepare(count) ||
+        !service->component_group_ids.prepare(count) ||
+        !service->focus_history.prepare(live, service->focus_history_count) ||
+        !service->attention.prepare(live, service->attention_count) ||
+        !service->workspace_windows.prepare(live, service->workspace_window_count) ||
+        !service->workspace_ids.prepare(live, service->workspace_window_count) ||
+        !service->index_entries.prepare(index_size))
+        return REACH_ERROR;
 
-    service->active_set ^= 1;
-    service->open_windows = service->window_sets[service->active_set];
-    service->group_ids = service->group_id_sets[service->active_set];
-
-    const reach_window_snapshot *old_windows = service->previous_windows;
-    const uint32_t *old_group_ids = service->previous_group_ids;
-    size_t old_count = service->previous_window_count;
-
-    service->open_window_count = 0;
-    size_t count = service->window_manager.ops.window_count(service->window_manager.manager);
-    for (size_t index = 0; index < count && service->open_window_count < REACH_MAX_OPEN_WINDOWS;
-         ++index)
+    const reach_window_snapshot *old_windows = service->open_windows;
+    const uint32_t *old_group_ids = service->group_ids;
+    const size_t old_count = service->open_window_count;
+    int32_t changed = service->retry_refresh;
+    int32_t items_changed = changed;
+    int32_t icon_identity_changed = changed;
+    size_t accepted = 0;
+    service->index_size = 0;
+    for (size_t index = 0; index < count; ++index)
     {
         reach_window_snapshot snapshot = {};
         if (service->window_manager.ops.window_at(service->window_manager.manager, index,
@@ -1097,19 +1471,91 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             continue;
         }
 
-        size_t out_index = service->open_window_count++;
-        service->open_windows[out_index] = snapshot;
+        const size_t out_index = accepted++;
         reach_rect_f32 frame = {};
         if (service->window_manager.ops.frame_bounds(service->window_manager.manager, snapshot.id,
                                                      &frame) != REACH_OK)
         {
             frame = {};
         }
-        service->frame_sets[service->active_set][out_index] = frame;
+        service->frame_sets[next][out_index] = frame;
+        if (out_index < old_count)
+        {
+            int32_t item_changed = old_windows[out_index].id != snapshot.id ||
+                                   !reach_application_identity_same(
+                                       &old_windows[out_index].identity, &snapshot.identity);
+            int32_t icon_ref_changed =
+                !reach_utf16_equal(reach_window_tracking_icon_ref(&old_windows[out_index]),
+                                   reach_window_tracking_icon_ref(&snapshot));
+
+            if (item_changed)
+            {
+                items_changed = 1;
+                icon_identity_changed = 1;
+            }
+            if (icon_ref_changed)
+            {
+                icon_identity_changed = 1;
+            }
+
+            if (item_changed ||
+                !reach_rect_equal(service->frame_sets[service->active_set][out_index], frame) ||
+                old_windows[out_index].minimized != snapshot.minimized ||
+                old_windows[out_index].maximized != snapshot.maximized ||
+                old_windows[out_index].fullscreen != snapshot.fullscreen ||
+                old_windows[out_index].fullscreen_game != snapshot.fullscreen_game ||
+                old_windows[out_index].visible != snapshot.visible ||
+                old_windows[out_index].behind_desktop != snapshot.behind_desktop ||
+                old_windows[out_index].topmost != snapshot.topmost ||
+                old_windows[out_index].dialog != snapshot.dialog ||
+                old_windows[out_index].owner_window != snapshot.owner_window ||
+                !reach_utf16_equal(old_windows[out_index].title, snapshot.title))
+            {
+                changed = 1;
+            }
+            if (item_changed && !replace)
+            {
+                if (!replacement.prepare(count))
+                {
+                    service->retry_refresh = true;
+                    return REACH_ERROR;
+                }
+                std::copy_n(old_windows, out_index, replacement.get());
+                replace = true;
+            }
+        }
+        if (replace)
+            replacement[out_index] = snapshot;
+        else
+            service->snapshots[out_index] = snapshot;
     }
 
+    if (accepted != old_count)
+        changed = items_changed = icon_identity_changed = 1;
+    if (replace)
+        std::swap(service->snapshots, replacement);
+    service->open_windows = service->snapshots.get();
+    service->open_window_count = accepted;
+    service->active_set = next;
+    service->group_ids = service->group_id_sets[next].get();
+    service->retry_refresh = false;
+    if (index_size)
+    {
+        std::fill_n(service->index_entries.get(), index_size, reach_window_index_entry{});
+        service->index_size = index_size;
+        for (size_t i = 0; i < service->open_window_count; ++i)
+        {
+            uintptr_t id = service->open_windows[i].id;
+            auto &entry = service->index_entries[reach_tracking_index_slot(service, id)];
+            if (!entry.id)
+                entry = {id, i, SIZE_MAX};
+        }
+    }
     int32_t connected =
         service->window_manager.ops.window_control_ready(service->window_manager.manager);
+    if (!connected && service->index_size)
+        for (size_t i = 0; i < service->workspace_window_count; ++i)
+            reach_tracking_index_workspace(service, i);
     if (connected)
     {
         size_t write = 0;
@@ -1120,6 +1566,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             {
                 service->workspace_windows[write] = service->workspace_windows[index];
                 service->workspace_ids[write] = service->workspace_ids[index];
+                reach_tracking_index_workspace(service, write);
                 ++write;
             }
         }
@@ -1136,12 +1583,13 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             {
                 continue;
             }
-            if (service->workspace_window_count >= REACH_MAX_OPEN_WINDOWS)
+            if (service->workspace_window_count >= service->open_window_count)
             {
                 continue;
             }
             service->workspace_windows[service->workspace_window_count] = window->id;
             service->workspace_ids[service->workspace_window_count] = service->active_workspace;
+            reach_tracking_index_workspace(service, service->workspace_window_count);
             service->workspace_window_count++;
         }
         for (size_t index = 0; index < service->open_window_count; ++index)
@@ -1156,7 +1604,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             {
                 continue;
             }
-            if (service->workspace_window_count >= REACH_MAX_OPEN_WINDOWS)
+            if (service->workspace_window_count >= service->open_window_count)
             {
                 continue;
             }
@@ -1169,132 +1617,18 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             }
             service->workspace_windows[service->workspace_window_count] = window->id;
             service->workspace_ids[service->workspace_window_count] = workspace;
+            reach_tracking_index_workspace(service, service->workspace_window_count);
             service->workspace_window_count++;
         }
     }
 
-    size_t parents[REACH_MAX_OPEN_WINDOWS] = {};
-    uint32_t component_group_ids[REACH_MAX_OPEN_WINDOWS] = {};
-    for (size_t index = 0; index < service->open_window_count; ++index)
+    if (items_changed)
     {
-        parents[index] = index;
+        reach_window_tracking_rebuild_groups(service, old_windows, old_group_ids, old_count);
     }
-    for (size_t index = 0; index < service->open_window_count; ++index)
+    else if (old_count != 0)
     {
-        for (size_t prior = 0; prior < index; ++prior)
-        {
-            if (reach_window_tracking_windows_same_app(&service->open_windows[index],
-                                                       &service->open_windows[prior]))
-            {
-                reach_window_tracking_group_union(parents, index, prior);
-            }
-        }
-    }
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        size_t root = reach_window_tracking_group_root(parents, index);
-        for (size_t old_index = 0; old_index < old_count; ++old_index)
-        {
-            if (old_windows[old_index].id != service->open_windows[index].id)
-            {
-                continue;
-            }
-            uint32_t old_group_id = old_group_ids[old_index];
-            if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
-            {
-                component_group_ids[root] = old_group_id;
-            }
-            break;
-        }
-    }
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        size_t root = reach_window_tracking_group_root(parents, index);
-        for (size_t old_index = 0; old_index < old_count; ++old_index)
-        {
-            if (!reach_application_identity_matches(&service->open_windows[index].identity,
-                                                    &old_windows[old_index].identity))
-            {
-                continue;
-            }
-            uint32_t old_group_id = old_group_ids[old_index];
-            if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
-            {
-                component_group_ids[root] = old_group_id;
-            }
-        }
-    }
-    for (size_t root = 0; root < service->open_window_count; ++root)
-    {
-        if (reach_window_tracking_group_root(parents, root) != root ||
-            component_group_ids[root] == 0)
-        {
-            continue;
-        }
-        for (size_t prior = 0; prior < root; ++prior)
-        {
-            if (reach_window_tracking_group_root(parents, prior) == prior &&
-                component_group_ids[prior] == component_group_ids[root])
-            {
-                component_group_ids[root] = 0;
-                break;
-            }
-        }
-    }
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        size_t root = reach_window_tracking_group_root(parents, index);
-        if (component_group_ids[root] == 0)
-        {
-            component_group_ids[root] = service->next_group_id++;
-        }
-        service->group_ids[index] = component_group_ids[root];
-    }
-
-    int32_t changed = old_count != service->open_window_count;
-    int32_t items_changed = changed;
-    int32_t icon_identity_changed = changed;
-
-    if (!changed)
-    {
-        for (size_t index = 0; index < service->open_window_count; ++index)
-        {
-            int32_t item_changed =
-                old_windows[index].id != service->open_windows[index].id ||
-                !reach_application_identity_same(&old_windows[index].identity,
-                                                 &service->open_windows[index].identity);
-            int32_t icon_ref_changed =
-                !reach_utf16_equal(reach_window_tracking_icon_ref(&old_windows[index]),
-                                   reach_window_tracking_icon_ref(&service->open_windows[index]));
-
-            if (item_changed)
-            {
-                items_changed = 1;
-                icon_identity_changed = 1;
-            }
-            if (icon_ref_changed)
-            {
-                icon_identity_changed = 1;
-            }
-
-            if (item_changed ||
-                !reach_rect_equal(service->frame_sets[service->active_set ^ 1][index],
-                                  service->frame_sets[service->active_set][index]) ||
-                old_windows[index].minimized != service->open_windows[index].minimized ||
-                old_windows[index].maximized != service->open_windows[index].maximized ||
-                old_windows[index].fullscreen != service->open_windows[index].fullscreen ||
-                old_windows[index].fullscreen_game !=
-                    service->open_windows[index].fullscreen_game ||
-                old_windows[index].visible != service->open_windows[index].visible ||
-                old_windows[index].behind_desktop != service->open_windows[index].behind_desktop ||
-                old_windows[index].topmost != service->open_windows[index].topmost ||
-                old_windows[index].dialog != service->open_windows[index].dialog ||
-                old_windows[index].owner_window != service->open_windows[index].owner_window ||
-                !reach_utf16_equal(old_windows[index].title, service->open_windows[index].title))
-            {
-                changed = 1;
-            }
-        }
+        std::copy_n(old_group_ids, old_count, service->group_ids);
     }
 
     const reach_window_snapshot *current_window =

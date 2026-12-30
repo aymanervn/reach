@@ -594,9 +594,11 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
         return REACH_ERROR;
     }
 
-    const size_t slot_count = ctx->layout->app_slot_count < REACH_MAX_DOCK_ITEMS
-                                  ? ctx->layout->app_slot_count
-                                  : REACH_MAX_DOCK_ITEMS;
+    const size_t slot_count = ctx->layout->app_slot_count;
+    scratch->item_motion.resize(slot_count);
+    scratch->item_hop.resize(slot_count);
+    scratch->item_attention.resize(slot_count);
+    scratch->item_reveal.resize(slot_count);
     for (size_t index = 0; index < slot_count; ++index)
     {
         uint64_t key = reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index));
@@ -612,10 +614,9 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     size_t dragged_render_index = reach_reorder_drag_active(&state->drag.item)
                                       ? reach_dock_feature_model_find_item_key(
                                             &state->model, reach_dock_drag_item_key(&state->drag))
-                                      : REACH_MAX_DOCK_ITEMS;
-    const size_t item_count = state->model.item_count < REACH_MAX_DOCK_ITEMS
-                                  ? state->model.item_count
-                                  : REACH_MAX_DOCK_ITEMS;
+                                      : SIZE_MAX;
+    const size_t item_count = state->model.item_count;
+    scratch->render_items.resize(item_count);
     for (size_t index = 0; index < item_count; ++index)
     {
         const reach_dock_item_model *item = &state->model.items[index];
@@ -641,15 +642,15 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
     input.theme = ctx->theme;
     input.layout = ctx->layout;
     input.model = &state->model;
-    input.render_items = scratch->render_items;
+    input.render_items = scratch->render_items.data();
     input.render_item_count = item_count;
-    input.item_motion = scratch->item_motion;
-    input.item_hop = scratch->item_hop;
-    input.item_attention = scratch->item_attention;
+    input.item_motion = scratch->item_motion.data();
+    input.item_hop = scratch->item_hop.data();
+    input.item_attention = scratch->item_attention.data();
     input.running_separator_motion = &state->running_separator_x;
     input.running_separator_reveal = &running_separator_reveal;
     input.gpu_motion = reach_dock_gpu_motion_ptr(dock);
-    input.item_reveal = scratch->item_reveal;
+    input.item_reveal = scratch->item_reveal.data();
     input.item_reveal_count = slot_count;
     input.dragged_render_index = dragged_render_index;
     input.click_feedback_index = reach_pressable_feedback_index(&state->pressable);

@@ -45,7 +45,7 @@ reach_dock_hit_result reach_dock_hit_test(const reach_dock_layout *layout, int32
 {
     reach_dock_hit_result result = {};
     result.type = REACH_DOCK_HIT_NONE;
-    result.index = REACH_MAX_DOCK_ITEMS;
+    result.index = SIZE_MAX;
 
     if (layout == nullptr)
     {
@@ -161,14 +161,14 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
     if (model == nullptr || layout == nullptr || model->item_count == 0 ||
         layout->app_slot_count == 0)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
 
     size_t count =
         model->item_count < layout->app_slot_count ? model->item_count : layout->app_slot_count;
     if (current_index >= count)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
 
     size_t pinned_count = 0;
@@ -188,7 +188,7 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
     if (layout->running_separator.width > 0.0f && pinned_count > 0 && pinned_count < count &&
         (current_pinned || allow_cross_to_pinned))
     {
-        reach_rect_f32 slots[REACH_MAX_DOCK_ITEMS + 1] = {};
+        std::vector<reach_rect_f32> slots(count + 1);
         for (size_t index = 0; index < pinned_count; ++index)
         {
             slots[index] = layout->app_slots[index];
@@ -205,10 +205,10 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
 
         const size_t visual_current = current_pinned ? current_index : current_index + 1;
         const size_t visual_target =
-            reach_horizontal_reorder_target(slots, count + 1, visual_current, dragged_box_x);
+            reach_horizontal_reorder_target(slots.data(), count + 1, visual_current, dragged_box_x);
         if (visual_target == SIZE_MAX)
         {
-            return REACH_MAX_DOCK_ITEMS;
+            return SIZE_MAX;
         }
         if (current_pinned)
         {
@@ -300,12 +300,11 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
     size_t target = reach_dock_drag_reorder_target(&state->model, ctx->layout, current,
                                                    dragged_box_x, can_pin, &target_pinned);
 
-    if (target != REACH_MAX_DOCK_ITEMS &&
-        (target != current || target_pinned != state->drag.preview_pinned))
+    if (target != SIZE_MAX && (target != current || target_pinned != state->drag.preview_pinned))
     {
         size_t order_current = reach_dock_feature_model_find_order_key(&state->model, drag_key);
         state->drag.preview_pinned = target_pinned;
-        if (order_current != REACH_MAX_DOCK_ITEMS && target != order_current)
+        if (order_current != SIZE_MAX && target != order_current)
         {
             reach_dock_feature_model_move_order(&state->model, order_current, target);
         }
@@ -326,7 +325,7 @@ static int32_t reach_dock_drag_release(reach_dock_state *state,
                                                reach_motion_now_seconds());
     if (!moved || !has_slot)
     {
-        state->drag.target_index = REACH_MAX_DOCK_ITEMS;
+        state->drag.target_index = SIZE_MAX;
     }
     return moved;
 }
@@ -370,7 +369,7 @@ void reach_dock_drag_end(reach_dock *dock, const reach_dock_interaction_context 
         {
             size_t target_pinned_index =
                 reach_dock_feature_model_pinned_order_index(&state->model, pin_id);
-            if (target_pinned_index != REACH_MAX_DOCK_ITEMS)
+            if (target_pinned_index != SIZE_MAX)
             {
                 out->move_pin = 1;
                 out->move_pin_id = pin_id;
@@ -429,7 +428,7 @@ size_t reach_dock_reorder_target(const reach_dock_feature_model *model,
     if (model == nullptr || layout == nullptr || model->item_count == 0 ||
         layout->app_slot_count == 0)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
 
     size_t count =
@@ -437,7 +436,7 @@ size_t reach_dock_reorder_target(const reach_dock_feature_model *model,
 
     if (current_index >= count)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
 
     size_t pinned_count = 0;
@@ -456,7 +455,7 @@ size_t reach_dock_reorder_target(const reach_dock_feature_model *model,
         return current_index;
     }
 
-    size_t local_target = reach_horizontal_reorder_target(layout->app_slots + begin, range_count,
-                                                          current_index - begin, dragged_box_x);
-    return local_target == SIZE_MAX ? REACH_MAX_DOCK_ITEMS : begin + local_target;
+    size_t local_target = reach_horizontal_reorder_target(
+        layout->app_slots.data() + begin, range_count, current_index - begin, dragged_box_x);
+    return local_target == SIZE_MAX ? SIZE_MAX : begin + local_target;
 }

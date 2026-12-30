@@ -169,21 +169,71 @@ void reach_window_layout_note_windows(reach_window_layout *service)
     {
         known.seen = 0;
     }
+
+    size_t table_cap = 16;
+    while (table_cap < (service->known.size() + count) * 2 + 2)
+    {
+        table_cap *= 2;
+    }
+    const size_t table_mask = table_cap - 1;
+    std::vector<size_t> index_table(table_cap, SIZE_MAX);
+    auto table_insert = [&](reach_window_id id, size_t idx)
+    {
+        if (id == 0)
+        {
+            return;
+        }
+        size_t slot =
+            static_cast<size_t>((static_cast<uint64_t>(id) * 11400714819323198485ull) >> 32) &
+            table_mask;
+        while (index_table[slot] != SIZE_MAX)
+        {
+            if (service->known[index_table[slot]].window == id)
+            {
+                index_table[slot] = idx;
+                return;
+            }
+            slot = (slot + 1) & table_mask;
+        }
+        index_table[slot] = idx;
+    };
+    auto table_find = [&](reach_window_id id) -> size_t
+    {
+        if (id == 0)
+        {
+            return SIZE_MAX;
+        }
+        size_t slot =
+            static_cast<size_t>((static_cast<uint64_t>(id) * 11400714819323198485ull) >> 32) &
+            table_mask;
+        while (index_table[slot] != SIZE_MAX)
+        {
+            if (service->known[index_table[slot]].window == id)
+            {
+                return index_table[slot];
+            }
+            slot = (slot + 1) & table_mask;
+        }
+        return SIZE_MAX;
+    };
+    for (size_t index = 0; index < service->known.size(); ++index)
+    {
+        table_insert(service->known[index].window, index);
+    }
+
     std::vector<reach_window_id> opened;
     for (size_t index = 0; index < count; ++index)
     {
         const reach_window_snapshot *window = &windows[index];
-        reach_window_layout_known *known = nullptr;
-        for (reach_window_layout_known &candidate : service->known)
+        size_t known_index = table_find(window->id);
+        if (known_index == SIZE_MAX)
         {
-            known = candidate.window == window->id ? &candidate : known;
-        }
-        if (known == nullptr)
-        {
+            known_index = service->known.size();
             service->known.push_back({window->id, {}, 0, 0, 0});
-            known = &service->known.back();
+            table_insert(window->id, known_index);
             opened.push_back(window->id);
         }
+        reach_window_layout_known *known = &service->known[known_index];
         known->seen = 1;
         known->can_snap = window->visible && reach_window_layout_can_hold(service, window);
         if (!reach_saved_app_matches(&known->app, &window->identity))
@@ -191,16 +241,32 @@ void reach_window_layout_note_windows(reach_window_layout *service)
             known->app = reach_window_layout_app(&window->identity);
         }
     }
-    for (size_t index = 0; index < service->known.size();)
+
+    std::vector<reach_window_layout_known> closed;
+    size_t kept = 0;
+    for (size_t index = 0; index < service->known.size(); ++index)
     {
         if (service->known[index].seen)
         {
-            ++index;
-            continue;
+            if (kept != index)
+            {
+                service->known[kept] = service->known[index];
+            }
+            ++kept;
         }
-        const reach_window_layout_known closed = service->known[index];
-        service->known.erase(service->known.begin() + index);
-        reach_window_layout_note_closed(service, &closed);
+        else
+        {
+            closed.push_back(service->known[index]);
+        }
+    }
+    service->known.resize(kept);
+    if (service->known.size() <= service->known.capacity() / 4)
+    {
+        service->known.shrink_to_fit();
+    }
+    for (const reach_window_layout_known &entry : closed)
+    {
+        reach_window_layout_note_closed(service, &entry);
     }
     for (size_t index = 0; service->known_ready && index < opened.size(); ++index)
     {

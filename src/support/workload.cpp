@@ -7,19 +7,34 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <new>
 #include <string>
 
 struct reach_workload_session_state
 {
+    std::string application;
     std::string report_path;
+    std::string snapshots_path;
     double started_seconds = 0.0;
 };
+
+struct reach_workload_metrics_slot
+{
+    reach_workload_metrics_fn provider = nullptr;
+    void *user = nullptr;
+};
+
+static constexpr size_t REACH_WORKLOAD_MAX_PROVIDERS = 8;
+static constexpr size_t REACH_WORKLOAD_MAX_METRICS = 64;
 
 static std::atomic<bool> workload_enabled{false};
 static std::array<std::atomic<uint64_t>, REACH_WORKLOAD_COUNTER_COUNT> workload_counters{};
 static std::atomic<uint64_t> retained_bytes{0};
 static std::atomic<uint64_t> peak_retained_bytes{0};
+static std::mutex workload_mutex;
+static reach_workload_session_state *active_session = nullptr;
+static std::array<reach_workload_metrics_slot, REACH_WORKLOAD_MAX_PROVIDERS> metrics_slots{};
 
 static const char *const counter_names[] = {"wakeups",
                                             "app_updates",
@@ -82,6 +97,103 @@ void reach_workload_read(reach_workload_snapshot *out)
     out->peak_retained_surface_bytes = peak_retained_bytes.load(std::memory_order_relaxed);
 }
 
+void reach_workload_register_metrics(reach_workload_metrics_fn provider, void *user)
+{
+    if (provider == nullptr)
+        return;
+    std::lock_guard<std::mutex> lock(workload_mutex);
+    for (reach_workload_metrics_slot &slot : metrics_slots)
+    {
+        if (slot.provider == provider && slot.user == user)
+            return;
+    }
+    for (reach_workload_metrics_slot &slot : metrics_slots)
+    {
+        if (slot.provider == nullptr)
+        {
+            slot.provider = provider;
+            slot.user = user;
+            return;
+        }
+    }
+}
+
+void reach_workload_unregister_metrics(reach_workload_metrics_fn provider, void *user)
+{
+    if (provider == nullptr)
+        return;
+    std::lock_guard<std::mutex> lock(workload_mutex);
+    for (reach_workload_metrics_slot &slot : metrics_slots)
+    {
+        if (slot.provider == provider && slot.user == user)
+        {
+            slot.provider = nullptr;
+            slot.user = nullptr;
+            return;
+        }
+    }
+}
+
+static void reach_workload_write_phase_locked(const reach_workload_session_state *session,
+                                              const char *phase)
+{
+    if (session == nullptr || phase == nullptr || *phase == '\0')
+        return;
+    try
+    {
+        reach_workload_snapshot snapshot = {};
+        reach_workload_read(&snapshot);
+        reach_workload_metric metrics[REACH_WORKLOAD_MAX_METRICS] = {};
+        size_t metric_count = 0;
+        for (const reach_workload_metrics_slot &slot : metrics_slots)
+        {
+            if (slot.provider == nullptr || metric_count >= REACH_WORKLOAD_MAX_METRICS)
+                continue;
+            size_t added = slot.provider(slot.user, &metrics[metric_count],
+                                         REACH_WORKLOAD_MAX_METRICS - metric_count);
+            if (added > REACH_WORKLOAD_MAX_METRICS - metric_count)
+                added = REACH_WORKLOAD_MAX_METRICS - metric_count;
+            metric_count += added;
+        }
+
+        std::ofstream out(std::filesystem::u8path(session->snapshots_path), std::ios::app);
+        out << "{\"schema\":2,\"application\":\"" << session->application << "\",\"phase\":\""
+            << phase
+            << "\",\"elapsed_seconds\":" << (reach_motion_now_seconds() - session->started_seconds)
+            << ",\"counters\":{";
+        for (size_t index = 0; index < REACH_WORKLOAD_COUNTER_COUNT; ++index)
+        {
+            out << "\"" << counter_names[index] << "\":" << snapshot.counters[index]
+                << (index + 1 < REACH_WORKLOAD_COUNTER_COUNT ? "," : "");
+        }
+        out << "},\"retained_surface_bytes\":" << snapshot.retained_surface_bytes
+            << ",\"peak_retained_surface_bytes\":" << snapshot.peak_retained_surface_bytes
+            << ",\"metrics\":{";
+        size_t written = 0;
+        for (size_t index = 0; index < metric_count; ++index)
+        {
+            if (metrics[index].name == nullptr || *metrics[index].name == '\0')
+                continue;
+            out << (written > 0 ? "," : "") << "\"" << metrics[index].name
+                << "\":" << metrics[index].value;
+            ++written;
+        }
+        out << "}}\n";
+        out.flush();
+    }
+    catch (...)
+    {
+    }
+}
+
+void reach_workload_record_phase(const char *phase)
+{
+    if (!reach_workload_enabled() || phase == nullptr || *phase == '\0')
+        return;
+    std::lock_guard<std::mutex> lock(workload_mutex);
+    reach_workload_write_phase_locked(active_session, phase);
+}
+
 reach_workload_session::reach_workload_session(const char *application)
 {
     const char *prefix = std::getenv("REACH_WORKLOAD_REPORT");
@@ -90,8 +202,14 @@ reach_workload_session::reach_workload_session(const char *application)
     state = new (std::nothrow) reach_workload_session_state();
     if (state == nullptr)
         return;
+    state->application = application;
     state->report_path = std::string(prefix) + "." + application + ".json";
+    state->snapshots_path = std::string(prefix) + "." + application + ".snapshots.jsonl";
     state->started_seconds = reach_motion_now_seconds();
+    {
+        std::lock_guard<std::mutex> lock(workload_mutex);
+        active_session = state;
+    }
     workload_enabled.store(true, std::memory_order_relaxed);
 }
 
@@ -99,6 +217,13 @@ reach_workload_session::~reach_workload_session()
 {
     if (state == nullptr)
         return;
+    {
+        std::lock_guard<std::mutex> lock(workload_mutex);
+        reach_workload_write_phase_locked(state, "shutdown");
+        if (active_session == state)
+            active_session = nullptr;
+    }
+    workload_enabled.store(false, std::memory_order_relaxed);
     try
     {
         reach_workload_snapshot snapshot = {};

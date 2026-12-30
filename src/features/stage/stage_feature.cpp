@@ -75,11 +75,6 @@ reach_result reach_stage_create(reach_stage **out_stage)
 
 void reach_stage_destroy(reach_stage *stage)
 {
-    if (stage != nullptr)
-    {
-        delete[] stage->prepared_motions;
-        stage->prepared_motions = nullptr;
-    }
     delete stage;
 }
 
@@ -156,7 +151,8 @@ reach_result reach_stage_open(reach_stage *stage, reach_rect_f32 monitor_bounds,
     state->available_bounds = monitor_bounds;
     state->dpi_scale = dpi_scale > 0.0f ? dpi_scale : 1.0f;
 
-    size_t count = window_count < REACH_STAGE_MAX_TILES ? window_count : REACH_STAGE_MAX_TILES;
+    const size_t count = window_count;
+    state->tiles.resize(count);
     for (size_t index = 0; index < count; ++index)
     {
         reach_stage_tile *tile = &state->tiles[index];
@@ -324,10 +320,7 @@ void reach_stage_settle_reflow(reach_stage *stage)
         kept++;
     }
 
-    for (size_t index = kept; index < state->tile_count; ++index)
-    {
-        state->tiles[index] = {};
-    }
+    state->tiles.resize(kept);
     state->tile_count = kept;
 
     if (dropped)
@@ -599,8 +592,7 @@ void reach_stage_force_close(reach_stage *stage)
     reach_motion_set(&stage->hover_pill_opacity, 0.0f);
     reach_motion_set(&stage->motions[REACH_STAGE_ANIMATION_RETARGET], 0.0f);
     reach_feature_transition_reset(&stage->notice);
-    delete[] stage->prepared_motions;
-    stage->prepared_motions = nullptr;
+    std::vector<reach_stage_tile_motion>().swap(stage->prepared_motions);
     stage->prepared_motion_count = 0;
     stage->frame_prepared = 0;
     stage->compositor_sampled = 0;
@@ -707,17 +699,13 @@ int32_t reach_stage_update_windows(reach_stage *stage, const reach_stage_open_wi
     {
         return 0;
     }
-    if (window_count > REACH_STAGE_MAX_TILES)
-    {
-        window_count = REACH_STAGE_MAX_TILES;
-    }
     if (stage->state.closing)
     {
         return reach_stage_update_closing_windows(stage, windows, window_count);
     }
 
     reach_stage_state *state = &stage->state;
-    int32_t matched[REACH_STAGE_MAX_TILES] = {};
+    std::vector<uint8_t> matched(window_count);
     int32_t changed = 0;
     int32_t tiles_changed = 0;
 
@@ -764,17 +752,12 @@ int32_t reach_stage_update_windows(reach_stage *stage, const reach_stage_open_wi
 
     for (size_t candidate = 0; candidate < window_count; ++candidate)
     {
-        if (state->tile_count >= REACH_STAGE_MAX_TILES)
-        {
-            break;
-        }
         if (matched[candidate])
         {
             continue;
         }
 
-        reach_stage_tile *tile = &state->tiles[state->tile_count];
-        *tile = {};
+        reach_stage_tile *tile = &state->tiles.emplace_back();
         tile->window = windows[candidate].window;
         tile->icon_id = windows[candidate].icon_id;
         tile->offscreen = windows[candidate].offscreen;
@@ -1264,8 +1247,10 @@ int32_t reach_stage_set_open(reach_stage *stage, int32_t open)
     }
 
     reach_stage_sync_compositor(stage);
-    reach_stage_open_window windows[REACH_STAGE_MAX_TILES] = {};
-    size_t count = reach_stage_collect_windows(stage, windows, REACH_STAGE_MAX_TILES);
+    std::vector<reach_stage_open_window> collected(
+        reach_window_tracking_window_count(stage->windows));
+    auto *windows = collected.data();
+    const size_t count = reach_stage_collect_windows(stage, windows, collected.size());
 
     if (!open)
     {
@@ -1397,8 +1382,10 @@ int32_t reach_stage_sync_windows(reach_stage *stage)
     {
         workspace_changed = previous_ids[index] != stage->workspace_ids[index];
     }
-    reach_stage_open_window windows[REACH_STAGE_MAX_TILES] = {};
-    size_t count = reach_stage_collect_windows(stage, windows, REACH_STAGE_MAX_TILES);
+    std::vector<reach_stage_open_window> collected(
+        reach_window_tracking_window_count(stage->windows));
+    auto *windows = collected.data();
+    const size_t count = reach_stage_collect_windows(stage, windows, collected.size());
     int32_t page_direction = 0;
     const reach_workspace_id active_id = stage->active_workspace_index < stage->workspace_count
                                              ? stage->workspace_ids[stage->active_workspace_index]
@@ -1425,7 +1412,7 @@ int32_t reach_stage_sync_windows(reach_stage *stage)
         return reach_stage_update_windows(stage, windows, count) || workspace_changed;
     }
 
-    uintptr_t previous_windows[REACH_STAGE_MAX_TILES] = {};
+    std::vector<uintptr_t> previous_windows(stage->state.tile_count);
     const size_t previous_tile_count = stage->state.tile_count;
     for (size_t index = 0; index < previous_tile_count; ++index)
     {
@@ -1433,7 +1420,7 @@ int32_t reach_stage_sync_windows(reach_stage *stage)
     }
     reach_stage_begin_page_turn(stage, page_direction);
     (void)reach_stage_update_windows(stage, windows, count);
-    reach_stage_finish_page_turn(stage, previous_windows, previous_tile_count);
+    reach_stage_finish_page_turn(stage, previous_windows.data(), previous_tile_count);
     reach_stage_prepare_frame(stage, stage->sampled_seconds);
     return 1;
 }

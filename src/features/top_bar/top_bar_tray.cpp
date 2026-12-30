@@ -8,9 +8,13 @@
 #include "reach/features/common/icon_feedback.h"
 #include "reach/features/common/scroll_view.h"
 
+#include <algorithm>
 #include <math.h>
 #include <new>
+#include <vector>
 #include "reach/core/metrics.h"
+
+static const size_t REACH_TOP_BAR_TRAY_NOT_FOUND = SIZE_MAX;
 
 static float reach_top_bar_tray_slot_size(float dpi_scale)
 {
@@ -24,7 +28,7 @@ struct reach_top_bar_tray_popup
     reach_feature_transition popup_transition;
     reach_pressable pressable;
     reach_rect_f32 item_viewport;
-    reach_rect_f32 item_slots[REACH_MAX_TRAY_ITEMS];
+    std::vector<reach_rect_f32> item_slots;
     reach_scroll_view scroll;
     size_t overflow_start;
     int32_t open;
@@ -73,19 +77,7 @@ static size_t reach_top_bar_find_provider_tray_item(const reach_top_bar *top_bar
             return index;
         }
     }
-    return REACH_MAX_TRAY_ITEMS;
-}
-
-static int32_t reach_top_bar_tray_order_contains(const uint32_t *order, size_t count, uint32_t id)
-{
-    for (size_t index = 0; index < count; ++index)
-    {
-        if (order[index] == id)
-        {
-            return 1;
-        }
-    }
-    return 0;
+    return REACH_TOP_BAR_TRAY_NOT_FOUND;
 }
 
 void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar)
@@ -95,35 +87,78 @@ void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar)
         return;
     }
 
-    uint32_t next[REACH_MAX_TRAY_ITEMS] = {};
-    size_t next_count = 0;
-    for (size_t index = 0; index < top_bar->tray_order_count; ++index)
+    struct reach_tray_id_index
     {
-        uint32_t id = top_bar->tray_order[index];
-        if (reach_top_bar_find_provider_tray_item(top_bar, id) < REACH_MAX_TRAY_ITEMS)
-        {
-            next[next_count++] = id;
-        }
-    }
+        uint32_t id;
+        size_t provider_index;
+    };
 
-    size_t provider_count = reach_tray_service_item_count(top_bar->tray);
-    for (size_t index = 0; index < provider_count && next_count < REACH_MAX_TRAY_ITEMS; ++index)
+    const size_t provider_count = reach_tray_service_item_count(top_bar->tray);
+    std::vector<reach_tray_id_index> sorted;
+    sorted.reserve(provider_count);
+    for (size_t index = 0; index < provider_count; ++index)
     {
         const reach_tray_item *item = reach_tray_service_item_at(top_bar->tray, index);
-        if (item != nullptr && !reach_top_bar_tray_order_contains(next, next_count, item->id))
+        if (item != nullptr)
         {
-            next[next_count++] = item->id;
+            sorted.push_back({item->id, index});
+        }
+    }
+    std::sort(sorted.begin(), sorted.end(),
+              [](const reach_tray_id_index &a, const reach_tray_id_index &b)
+              { return a.id < b.id; });
+
+    auto find_sorted = [&sorted](uint32_t id) -> size_t
+    {
+        auto it = std::lower_bound(sorted.begin(), sorted.end(), id,
+                                   [](const reach_tray_id_index &entry, uint32_t value)
+                                   { return entry.id < value; });
+        return it != sorted.end() && it->id == id ? it->provider_index
+                                                  : REACH_TOP_BAR_TRAY_NOT_FOUND;
+    };
+
+    std::vector<uint32_t> next;
+    std::vector<size_t> next_indices;
+    std::vector<uint8_t> seen(provider_count, 0);
+    next.reserve(provider_count);
+    next_indices.reserve(provider_count);
+
+    for (uint32_t id : top_bar->tray_order)
+    {
+        const size_t provider_index = find_sorted(id);
+        if (provider_index < provider_count && !seen[provider_index])
+        {
+            seen[provider_index] = 1;
+            next.push_back(id);
+            next_indices.push_back(provider_index);
         }
     }
 
-    for (size_t index = 0; index < next_count; ++index)
+    for (size_t index = 0; index < provider_count; ++index)
     {
-        top_bar->tray_order[index] = next[index];
+        if (seen[index])
+        {
+            continue;
+        }
+        const reach_tray_item *item = reach_tray_service_item_at(top_bar->tray, index);
+        if (item != nullptr)
+        {
+            seen[index] = 1;
+            next.push_back(item->id);
+            next_indices.push_back(index);
+        }
     }
-    top_bar->tray_order_count = next_count;
+
+    top_bar->tray_order.swap(next);
+    top_bar->tray_provider_indices.swap(next_indices);
+    if (top_bar->tray_order.size() <= top_bar->tray_order.capacity() / 4)
+    {
+        top_bar->tray_order.shrink_to_fit();
+        top_bar->tray_provider_indices.shrink_to_fit();
+    }
 
     if (reach_draggable_tracking(&top_bar->tray_drag.gesture) &&
-        !reach_top_bar_tray_order_contains(next, next_count, (uint32_t)top_bar->tray_drag.key))
+        find_sorted((uint32_t)top_bar->tray_drag.key) == REACH_TOP_BAR_TRAY_NOT_FOUND)
     {
         reach_reorder_drag_reset(&top_bar->tray_drag);
     }
@@ -131,19 +166,28 @@ void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar)
 
 size_t reach_top_bar_ordered_tray_item_count(const reach_top_bar *top_bar)
 {
-    return top_bar != nullptr ? top_bar->tray_order_count : 0;
+    return top_bar != nullptr ? top_bar->tray_order.size() : 0;
 }
 
 const reach_tray_item *reach_top_bar_ordered_tray_item_at(const reach_top_bar *top_bar,
                                                           size_t index)
 {
-    if (top_bar == nullptr || index >= top_bar->tray_order_count)
+    if (top_bar == nullptr || index >= top_bar->tray_order.size())
     {
         return nullptr;
     }
-    size_t provider_index =
-        reach_top_bar_find_provider_tray_item(top_bar, top_bar->tray_order[index]);
-    return provider_index < REACH_MAX_TRAY_ITEMS
+    const uint32_t id = top_bar->tray_order[index];
+    if (index < top_bar->tray_provider_indices.size())
+    {
+        const reach_tray_item *cached =
+            reach_tray_service_item_at(top_bar->tray, top_bar->tray_provider_indices[index]);
+        if (cached != nullptr && cached->id == id)
+        {
+            return cached;
+        }
+    }
+    size_t provider_index = reach_top_bar_find_provider_tray_item(top_bar, id);
+    return provider_index != REACH_TOP_BAR_TRAY_NOT_FOUND
                ? reach_tray_service_item_at(top_bar->tray, provider_index)
                : nullptr;
 }
@@ -189,14 +233,15 @@ static reach_top_bar_tray_hit reach_top_bar_tray_hit_test(const reach_top_bar *t
                                                           int32_t y)
 {
     reach_top_bar_tray_hit hit = {};
-    hit.index = REACH_MAX_TRAY_ITEMS;
+    hit.index = REACH_TOP_BAR_TRAY_NOT_FOUND;
     if (top_bar == nullptr || top_bar->tray_popup == nullptr)
     {
         return hit;
     }
 
     const reach_top_bar_tray_popup *popup = top_bar->tray_popup;
-    size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
+    size_t count = reach_top_bar_tray_min_size(reach_top_bar_ordered_tray_item_count(top_bar),
+                                               popup->item_slots.size());
     for (size_t index = popup->overflow_start; index < count; ++index)
     {
         if (reach_rect_contains_inclusive(popup->item_viewport, (float)x, (float)y) &&
@@ -399,6 +444,11 @@ void reach_top_bar_layout_tray_popup(reach_top_bar *top_bar, const reach_theme *
     reach_scroll_view_set_frame(&popup->scroll, surface_bounds, {});
     (void)reach_scroll_view_sync(&popup->scroll, REACH_SCROLL_VIEW_SET, reach_motion_now_seconds());
     float grid_y = popup->item_viewport.y - reach_scroll_view_position(&popup->scroll);
+    popup->item_slots.assign(item_count, reach_rect_f32{});
+    if (item_count <= popup->item_slots.capacity() / 4)
+    {
+        popup->item_slots.shrink_to_fit();
+    }
     for (size_t index = 0; index < item_count; ++index)
     {
         if (index < popup->overflow_start)
@@ -437,6 +487,7 @@ static void reach_top_bar_tray_reset(void *capsule)
     top_bar->tray_popup->open = 0;
     reach_feature_transition_reset(&top_bar->tray_popup->popup_transition);
     top_bar->tray_popup->pointer_bounds_valid = 0;
+    std::vector<reach_rect_f32>().swap(top_bar->tray_popup->item_slots);
     (void)reach_scroll_view_set_position(&top_bar->tray_popup->scroll, 0.0f);
     reach_scroll_view_set_extents(&top_bar->tray_popup->scroll, 0.0f, 0.0f);
     (void)reach_scroll_view_sync(&top_bar->tray_popup->scroll, REACH_SCROLL_VIEW_SET,
@@ -553,7 +604,7 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
     }
     reach_top_bar_tray_popup *popup = top_bar->tray_popup;
     reach_top_bar_tray_hit hit = {};
-    hit.index = REACH_MAX_TRAY_ITEMS;
+    hit.index = REACH_TOP_BAR_TRAY_NOT_FOUND;
     if (popup->open && popup->pointer_bounds_valid)
     {
         hit = reach_top_bar_tray_hit_test(top_bar, event->x, event->y);
@@ -632,7 +683,8 @@ static void reach_top_bar_tray_handle_pointer(void *capsule, const reach_pointer
                 float moved = reach_scroll_view_position(&popup->scroll) - previous;
                 if (moved != 0.0f)
                 {
-                    size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
+                    size_t count = reach_top_bar_tray_min_size(
+                        reach_top_bar_ordered_tray_item_count(top_bar), popup->item_slots.size());
                     for (size_t index = popup->overflow_start; index < count; ++index)
                     {
                         popup->item_slots[index].y -= moved;
@@ -705,7 +757,8 @@ reach_result reach_top_bar_append_tray_render_commands(reach_top_bar *top_bar,
     float icon_box_radius =
         reach_icon_box_corner_radius(reach_top_bar_tray_slot_size(ctx->dpi_scale));
     size_t feedback_index = reach_pressable_feedback_index(&popup_state->pressable);
-    size_t count = reach_top_bar_ordered_tray_item_count(top_bar);
+    size_t count = reach_top_bar_tray_min_size(reach_top_bar_ordered_tray_item_count(top_bar),
+                                               popup_state->item_slots.size());
     reach_render_command_buffer_set_scissor(out_commands, popup_state->item_viewport);
     for (size_t index = popup_state->overflow_start; index < count; ++index)
     {

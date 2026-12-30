@@ -185,16 +185,16 @@ static size_t reach_top_bar_tray_order_index(const reach_top_bar *top_bar, uint3
 {
     if (top_bar == nullptr)
     {
-        return REACH_MAX_TRAY_ITEMS;
+        return SIZE_MAX;
     }
-    for (size_t index = 0; index < top_bar->tray_order_count; ++index)
+    for (size_t index = 0; index < top_bar->tray_order.size(); ++index)
     {
         if (top_bar->tray_order[index] == id)
         {
             return index;
         }
     }
-    return REACH_MAX_TRAY_ITEMS;
+    return SIZE_MAX;
 }
 
 float reach_top_bar_tray_item_current_x(const reach_top_bar *top_bar, size_t index)
@@ -258,14 +258,22 @@ static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, 
     top_bar->state.tray_items[target] = moved;
 
     size_t order_source = reach_top_bar_tray_order_index(top_bar, moved.id);
-    if (order_source < top_bar->tray_order_count)
+    if (order_source < top_bar->tray_order.size() && target < top_bar->tray_order.size())
     {
         uint32_t ordered_id = top_bar->tray_order[order_source];
+        size_t ordered_provider = order_source < top_bar->tray_provider_indices.size()
+                                      ? top_bar->tray_provider_indices[order_source]
+                                      : SIZE_MAX;
         if (order_source < target)
         {
             for (size_t index = order_source; index < target; ++index)
             {
                 top_bar->tray_order[index] = top_bar->tray_order[index + 1];
+                if (index + 1 < top_bar->tray_provider_indices.size())
+                {
+                    top_bar->tray_provider_indices[index] =
+                        top_bar->tray_provider_indices[index + 1];
+                }
             }
         }
         else
@@ -273,9 +281,18 @@ static void reach_top_bar_move_tray_item(reach_top_bar *top_bar, size_t source, 
             for (size_t index = order_source; index > target; --index)
             {
                 top_bar->tray_order[index] = top_bar->tray_order[index - 1];
+                if (index < top_bar->tray_provider_indices.size())
+                {
+                    top_bar->tray_provider_indices[index] =
+                        top_bar->tray_provider_indices[index - 1];
+                }
             }
         }
         top_bar->tray_order[target] = ordered_id;
+        if (target < top_bar->tray_provider_indices.size())
+        {
+            top_bar->tray_provider_indices[target] = ordered_provider;
+        }
     }
 
     reach_reorder_position rest[REACH_TOP_BAR_MAX_TRAY_ICONS] = {};

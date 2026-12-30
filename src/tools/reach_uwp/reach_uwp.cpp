@@ -3,8 +3,10 @@
 #include "reach/adapters/windows/window_query.h"
 #include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/workload_metrics.h"
 #include "reach/protocol/uwp_host_protocol.h"
 #include "reach/support/util.h"
+#include "reach/support/workload.h"
 
 #include <windows.h>
 #include <appmodel.h>
@@ -2731,6 +2733,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     reach_diagnostics_log_install("reachUwp");
     reach_crash_dump_install("reachUwp");
+    reach_workload_session workload("uwp");
+    reach_windows_workload_monitor *workload_monitor =
+        reach_windows_workload_monitor_create("uwp", 1);
+    (void)workload_monitor;
     if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
         GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) != FILE_TYPE_PIPE)
     {
@@ -2759,6 +2765,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         reach_uwp_end("start failed");
     }
     reach_log_info("ready");
+    reach_workload_record_phase("ready");
 
     for (;;)
     {

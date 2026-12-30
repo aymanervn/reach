@@ -58,6 +58,7 @@ reach_result reach_context_menu_reflow_previews(reach_context_menu *menu,
         menu->preview_origin_count = 0;
     else if (restart)
     {
+        menu->preview_origins.resize(layout->count);
         menu->preview_origin_count = layout->count;
         auto body = reach_rect_motion_value_at(&menu->previews.body, now);
         auto next_body = reach_rect_motion_value_at(&layout->body, now);

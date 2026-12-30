@@ -776,20 +776,20 @@ static float reach_top_bar_height(reach_config_top_bar_style style, float dpi_sc
                   (dpi_scale > 0.0f ? dpi_scale : 1.0f));
 }
 
-static float reach_top_bar_stats_slot_advance(const reach_text_measure_port *measure,
-                                              const uint16_t *text, const uint16_t *widest,
-                                              float text_size, int32_t text_weight)
-{
-    float advance = reach_top_bar_text_advance(measure, text, text_size, text_weight);
-    float minimum = reach_top_bar_text_advance(measure, widest, text_size, text_weight);
-    return advance > minimum ? advance : minimum;
-}
-
-static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
+static void reach_top_bar_stats_advances(reach_top_bar *top_bar,
                                          const reach_text_measure_port *measure, float scale,
                                          float out_advances[REACH_TOP_BAR_STATS_SLOT_COUNT],
                                          float out_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT])
 {
+    const bool layout = out_label_advances != nullptr;
+    const bool reuse = !layout && top_bar->stats_measure_scale == scale && measure &&
+                       measure->context == top_bar->stats_measure.context &&
+                       measure->measure == top_bar->stats_measure.measure;
+    if (layout)
+    {
+        top_bar->stats_measure_scale = top_bar->state.stats_valid ? scale : 0.0f;
+        top_bar->stats_measure = measure ? *measure : reach_text_measure_port{};
+    }
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
         out_advances[slot] = 0.0f;
@@ -816,10 +816,25 @@ static void reach_top_bar_stats_advances(const reach_top_bar *top_bar,
         (const uint16_t *)u"999KB"};
     for (size_t slot = 0; slot < REACH_TOP_BAR_STATS_SLOT_COUNT; ++slot)
     {
-        float label_advance = reach_top_bar_text_advance(measure, labels[slot], size,
-                                                         metrics.stats_label_text_weight);
-        float value_advance = reach_top_bar_stats_slot_advance(measure, texts[slot], widest[slot],
-                                                               size, metrics.stats_text_weight);
+        if (reuse && reach_top_bar_stats_text_equal(texts[slot], top_bar->stats_layout_text[slot]))
+        {
+            out_advances[slot] = top_bar->stats_advances[slot];
+            continue;
+        }
+        float label_advance = reuse ? top_bar->stats_label_advances[slot]
+                                    : reach_top_bar_text_advance(measure, labels[slot], size,
+                                                                 metrics.stats_label_text_weight);
+        float minimum = reuse ? top_bar->stats_minimum[slot]
+                              : reach_top_bar_text_advance(measure, widest[slot], size,
+                                                           metrics.stats_text_weight);
+        float value_advance = fmaxf(minimum, reach_top_bar_text_advance(measure, texts[slot], size,
+                                                                        metrics.stats_text_weight));
+        if (layout)
+        {
+            top_bar->stats_minimum[slot] = minimum;
+            memcpy(top_bar->stats_layout_text[slot], texts[slot],
+                   sizeof(top_bar->stats_layout_text[slot]));
+        }
         if (slot < 2 && value_advance < metrics.stats_value_width * scale)
         {
             value_advance = metrics.stats_value_width * scale;
@@ -1270,7 +1285,7 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     };
 
     uint32_t shed_mask = 0;
-    if (!fits() && top_bar->tray_order_count > 0 && current_tray_cells > 0)
+    if (!fits() && !top_bar->tray_order.empty() && current_tray_cells > 0)
     {
         compact_tray = 1;
         tray_count = 0;

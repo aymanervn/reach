@@ -1,5 +1,6 @@
 #include "context_menu_internal.h"
 #include "context_menu_common.h"
+#include "reach/support/buffer_capacity.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/window_preview_layout.h"
 
@@ -101,9 +102,28 @@ void reach_context_menu_touch_icons(reach_context_menu *menu, int32_t icon_size_
 static void reach_context_menu_load_windows(reach_context_menu *menu,
                                             const reach_menu_request *request)
 {
+    const size_t count = request->windows ? request->window_count : 0;
     menu->request = *request;
+    menu->request.windows = nullptr;
+    menu->request.window_count = 0;
+    size_t required = count;
+    for (size_t index = 0; index < menu->previews.count; ++index)
+        if (menu->previews.cards[index].index >= required)
+            required = menu->previews.cards[index].index + 1;
+    size_t capacity = reach_buffer_capacity(menu->title_capacity, required,
+                                            SIZE_MAX / sizeof(reach_context_menu::title));
+    if (capacity != menu->title_capacity)
+    {
+        menu->titles.reset(capacity ? new reach_context_menu::title[capacity]{} : nullptr);
+        menu->title_capacity = capacity;
+    }
+    menu->slots.resize(required);
+    menu->preview_windows.resize(required);
+    menu->state.item_slots = menu->slots.data();
+    menu->state.item_windows = menu->preview_windows.data();
+    menu->state.item_titles = menu->titles.get();
     menu->state.item_count = 0;
-    for (size_t index = 0; index < request->window_count && index < REACH_MENU_MAX_WINDOWS; ++index)
+    for (size_t index = 0; index < count; ++index)
     {
         reach_window_id window = request->windows[index].window;
         if (window == 0 || (menu->windows != nullptr &&
@@ -167,8 +187,8 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                      ? fmaxf(0.0f, ctx->monitor.width - 2.0f * (margin + border + label_padding_x))
                      : fmaxf(1.0f, ctx->monitor.width - 2.0f * (margin + border));
     float max_card_height = fmaxf(1.0f, available_height - 2.0f * (margin + border) - notch);
-    float aspects[REACH_MENU_MAX_WINDOWS] = {};
-    int32_t live[REACH_MENU_MAX_WINDOWS] = {};
+    std::vector<float> aspects(state->item_count);
+    std::vector<int32_t> live(state->item_count);
     for (size_t index = 0; index < state->item_count; ++index)
     {
         reach_rect_f32 frame = {};
@@ -193,8 +213,8 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
             }
         }
     }
-    float slot_aspects[REACH_MENU_MAX_WINDOWS] = {};
-    float natural_slot_widths[REACH_MENU_MAX_WINDOWS] = {};
+    std::vector<float> slot_aspects(state->item_count);
+    std::vector<float> natural_slot_widths(state->item_count);
     float base_height = fminf(reach_preview_height_dp * scale, max_card_height);
     for (size_t index = 0; index < state->item_count; ++index)
     {
@@ -222,7 +242,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
             {
                 paginated = 1;
                 page_room = room - nav_total;
-                size_t max_start = reach_preview_pack_backward(natural_slot_widths,
+                size_t max_start = reach_preview_pack_backward(natural_slot_widths.data(),
                                                                state->item_count, gap, page_room);
                 if (max_start == 0)
                 {
@@ -235,10 +255,10 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                     if (menu->preview_page_start > max_start)
                         menu->preview_page_start = max_start;
                     page_start = menu->preview_page_start;
-                    page_len = reach_preview_pack_forward(natural_slot_widths, state->item_count,
-                                                          page_start, gap, page_room);
-                    prev_start = reach_preview_pack_backward(natural_slot_widths, page_start, gap,
-                                                             page_room);
+                    page_len = reach_preview_pack_forward(
+                        natural_slot_widths.data(), state->item_count, page_start, gap, page_room);
+                    prev_start = reach_preview_pack_backward(natural_slot_widths.data(), page_start,
+                                                             gap, page_room);
                     next_start = page_start + page_len < state->item_count
                                      ? (page_start + page_len < max_start ? page_start + page_len
                                                                           : max_start)
@@ -258,11 +278,11 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
 
     float height = label_mode
                        ? 0.0f
-                       : reach_window_preview_height(slot_aspects + page_start, page_len,
+                       : reach_window_preview_height(slot_aspects.data() + page_start, page_len,
                                                      base_height, max_card_height, page_room);
     float fit_scale = label_mode ? 1.0f
-                                 : reach_window_preview_row_fit(slot_aspects + page_start, page_len,
-                                                                height, gap, page_room);
+                                 : reach_window_preview_row_fit(slot_aspects.data() + page_start,
+                                                                page_len, height, gap, page_room);
     float tallest_popup = label_mode ? (border + label_padding_y) * 2.0f + notch + header
                                      : border * 2.0f + notch + base_height;
     float label_width = label_mode ? fminf(room, ceilf(reach_text_width_or_estimate(
@@ -272,15 +292,11 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                                    : 0.0f;
     height *= fit_scale;
     float card_gap = gap * fit_scale;
-    float widths[REACH_MENU_MAX_WINDOWS] = {};
-    float slot_widths[REACH_MENU_MAX_WINDOWS] = {};
     float content_width = 0.0f;
     for (size_t visible = 0; visible < page_len; ++visible)
     {
         size_t index = page_start + visible;
-        widths[visible] = aspects[index] * height;
-        slot_widths[visible] = slot_aspects[index] * height;
-        content_width += (visible > 0 ? card_gap : 0.0f) + slot_widths[visible];
+        content_width += (visible > 0 ? card_gap : 0.0f) + slot_aspects[index] * height;
     }
     reach_context_menu_preview_layout layout = {};
     layout.card_scale = label_mode ? scale : scale * fit_scale;
@@ -310,6 +326,9 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
                   previous_context.drop_direction != ctx->drop_direction ||
                   previous_context.bar_edge_y != ctx->bar_edge_y;
     layout.count = label_mode ? 0 : page_len;
+    layout.cards.resize(layout.count);
+    if (menu->previews.cards.size() < layout.count)
+        menu->previews.cards.resize(layout.count);
     layout.border = border;
     layout.header_y = border + (label_mode ? label_padding_y : 0.0f) +
                       (ctx->drop_direction == REACH_POPUP_DROP_DOWN ? notch : 0.0f);
@@ -332,11 +351,11 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.window = state->item_windows[index];
         card.index = index;
         card.live = live[index];
-        card.slot_width = slot_widths[visible];
+        card.slot_width = slot_aspects[index] * height;
         card.height = height;
         if (aspects[index] < reach_preview_min_slot_aspect)
         {
-            card.source_width = widths[visible];
+            card.source_width = aspects[index] * height;
             card.source_height = height;
             card.thumb_x = (card.slot_width - card.source_width) * 0.5f;
             card.thumb_y = 0.0f;
@@ -560,7 +579,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         ++menu->preview_generation;
         changed = 1;
     }
-    menu->previews = layout;
+
     menu->layout_initialized = 1;
     state->anchored = ctx->anchored;
     state->drop_direction = ctx->drop_direction;
@@ -568,6 +587,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     state->visible_count = layout.count;
     state->page_start = layout.page_start;
     state->paginated = layout.paginated;
+    menu->previews = std::move(layout);
     reach_context_menu_sync_sampled_state(menu);
     menu->request.anchor_button = ctx->anchor_button;
     menu->request.bar_edge_y = ctx->bar_edge_y;

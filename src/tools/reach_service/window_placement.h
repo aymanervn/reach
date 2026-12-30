@@ -4,11 +4,12 @@
 #include "reach/protocol/reach_service_protocol.h"
 
 #include <windows.h>
+#include <vector>
 
 struct reach_window_placement_callbacks
 {
     int32_t (*tracked_any_thread)(HWND hwnd);
-    size_t (*list_tracked_any_thread)(HWND *out, size_t capacity);
+    void (*list_tracked_any_thread)(std::vector<HWND> &windows);
     HWND (*manipulated_any_thread)(void);
     void (*settled_any_thread)(void);
 };

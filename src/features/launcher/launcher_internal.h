@@ -3,6 +3,8 @@
 
 #include "reach/features/launcher.h"
 
+#include <vector>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -65,7 +67,7 @@ extern "C"
         int32_t open;
         uint16_t query[REACH_MAX_SEARCH_CHARS + 1];
         size_t query_length;
-        reach_launcher_result results[REACH_SEARCH_MAX_RESULTS];
+        std::vector<reach_launcher_result> results;
         size_t result_count;
         reach_launcher_group_info groups[REACH_LAUNCHER_GROUP_COUNT];
         reach_search_category category;

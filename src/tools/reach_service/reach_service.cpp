@@ -1,8 +1,10 @@
 #include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/workload_metrics.h"
 #include "reach/protocol/reach_service_protocol.h"
 #include "reach/adapters/windows/reach_service_shared_state.h"
 #include "reach/adapters/windows/window_query.h"
+#include "reach/support/workload.h"
 #include "window_actions.h"
 #include "window_drag.h"
 #include "window_placement.h"
@@ -12,7 +14,9 @@
 #include <windows.h>
 #include <sddl.h>
 
+#include <algorithm>
 #include <atomic>
+#include <unordered_map>
 #include <vector>
 
 static std::atomic<uintptr_t> g_manipulated_window;
@@ -48,16 +52,12 @@ struct reach_helper_window_metadata
     wchar_t integrity[32];
 };
 
-struct reach_helper_window_state
-{
-    uint32_t window_count;
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS];
-};
+using reach_helper_window_state = std::vector<reach_service_window_snapshot>;
 
 static reach_helper_session_state g_session;
 static INIT_ONCE g_metadata_cache_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_metadata_cache_lock;
-static std::vector<reach_helper_window_metadata> g_metadata_cache;
+static std::unordered_map<HWND, reach_helper_window_metadata> g_metadata_cache;
 static uint64_t g_metadata_generation;
 static INIT_ONCE g_window_state_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_window_state_lock;
@@ -71,7 +71,8 @@ static const UINT REACH_HELPER_WM_PLACEMENT_SETTLED = WM_APP + 43;
 static const ULONGLONG REACH_HELPER_MEASURE_LIMIT_MS = 400;
 
 static reach_result reach_helper_execute(const reach_service_request *request,
-                                         reach_service_response *response);
+                                         reach_service_response *response,
+                                         const std::vector<HWND> &targets);
 static void reach_helper_publish_window_state(void);
 
 static void reach_helper_copy_wide(wchar_t *destination, size_t destination_count,
@@ -364,16 +365,13 @@ static int32_t reach_helper_cached_window_metadata(HWND hwnd, DWORD process_id,
 
     int32_t found = 0;
     reach_helper_lock_metadata_cache();
-    for (reach_helper_window_metadata &metadata : g_metadata_cache)
+    auto it = g_metadata_cache.find(hwnd);
+    if (it != g_metadata_cache.end() && it->second.process_id == process_id &&
+        !reach_helper_awaits_app_id(&it->second))
     {
-        if (metadata.hwnd == hwnd && metadata.process_id == process_id &&
-            !reach_helper_awaits_app_id(&metadata))
-        {
-            metadata.seen_generation = seen_generation;
-            reach_helper_copy_metadata_to_snapshot(&metadata, snapshot);
-            found = 1;
-            break;
-        }
+        it->second.seen_generation = seen_generation;
+        reach_helper_copy_metadata_to_snapshot(&it->second, snapshot);
+        found = 1;
     }
     reach_helper_unlock_metadata_cache();
     return found;
@@ -418,20 +416,7 @@ static void reach_helper_query_window_metadata(HWND hwnd, DWORD process_id,
     reach_helper_process_integrity_text(process_id, metadata.integrity, 32);
 
     reach_helper_lock_metadata_cache();
-    int32_t updated = 0;
-    for (reach_helper_window_metadata &cached : g_metadata_cache)
-    {
-        if (cached.hwnd == hwnd)
-        {
-            cached = metadata;
-            updated = 1;
-            break;
-        }
-    }
-    if (!updated)
-    {
-        g_metadata_cache.push_back(metadata);
-    }
+    g_metadata_cache[hwnd] = metadata;
     reach_helper_unlock_metadata_cache();
 
     reach_helper_copy_metadata_to_snapshot(&metadata, snapshot);
@@ -454,34 +439,34 @@ static void reach_helper_forget_window_metadata(HWND hwnd)
     }
 
     reach_helper_lock_metadata_cache();
-    for (size_t index = 0; index < g_metadata_cache.size();)
-    {
-        if (g_metadata_cache[index].hwnd == hwnd)
-        {
-            g_metadata_cache.erase(g_metadata_cache.begin() + index);
-        }
-        else
-        {
-            ++index;
-        }
-    }
+    g_metadata_cache.erase(hwnd);
     reach_helper_unlock_metadata_cache();
 }
 
 static void reach_helper_prune_window_metadata(uint64_t seen_generation)
 {
     reach_helper_lock_metadata_cache();
-    for (size_t index = 0; index < g_metadata_cache.size();)
+    for (auto it = g_metadata_cache.begin(); it != g_metadata_cache.end();)
     {
-        if (g_metadata_cache[index].seen_generation != seen_generation ||
-            !IsWindow(g_metadata_cache[index].hwnd))
+        if (it->second.seen_generation != seen_generation || !IsWindow(it->first))
         {
-            g_metadata_cache.erase(g_metadata_cache.begin() + index);
+            it = g_metadata_cache.erase(it);
         }
         else
         {
-            ++index;
+            ++it;
         }
+    }
+    if (g_metadata_cache.bucket_count() > 64 &&
+        g_metadata_cache.size() * 4 < g_metadata_cache.bucket_count())
+    {
+        std::unordered_map<HWND, reach_helper_window_metadata> shrunk;
+        shrunk.reserve(g_metadata_cache.size());
+        for (const auto &entry : g_metadata_cache)
+        {
+            shrunk.emplace(entry.first, entry.second);
+        }
+        g_metadata_cache.swap(shrunk);
     }
     reach_helper_unlock_metadata_cache();
 }
@@ -713,14 +698,9 @@ static int32_t reach_helper_window_is_desktop(HWND hwnd, HWND shell_window, DWOR
            FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) != nullptr;
 }
 
-static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot *windows,
-                                                  uint32_t capacity)
+static reach_helper_window_state reach_helper_collect_window_state(void)
 {
-    if (windows == nullptr || capacity == 0)
-    {
-        return 0;
-    }
-
+    reach_helper_window_state windows;
     HWND shell_window = GetShellWindow();
     DWORD shell_pid = 0;
     if (shell_window != nullptr)
@@ -732,7 +712,6 @@ static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot 
     std::vector<HWND> front_to_back;
     EnumWindows(reach_helper_enum_windows_proc, reinterpret_cast<LPARAM>(&front_to_back));
 
-    uint32_t count = 0;
     int32_t behind_desktop = 0;
     for (HWND hwnd : front_to_back)
     {
@@ -744,38 +723,32 @@ static uint32_t reach_helper_collect_window_state(reach_service_window_snapshot 
         {
             continue;
         }
-        if (count >= capacity)
-        {
-            break;
-        }
-        windows[count++] = snapshot;
+        windows.push_back(snapshot);
     }
     reach_helper_prune_window_metadata(g_metadata_generation);
-    return count;
+    return windows;
 }
 
-static void reach_helper_store_window_state(const reach_service_window_snapshot *windows,
-                                            uint32_t window_count)
+static void reach_helper_publish_cached_window_state(
+    reach_helper_window_state &state,
+    const reach_service_window_manipulation *manipulation = nullptr)
 {
+    const auto count = static_cast<uint32_t>(state.size());
+    const reach_result result =
+        manipulation
+            ? reach_service_shared_finish_window_manipulation(manipulation, state.data(), count)
+            : reach_service_shared_publish_windows(state.data(), count);
+    if (result != REACH_OK)
+        return;
     reach_helper_lock_window_state();
-    g_window_state.window_count = window_count;
-    for (uint32_t index = 0; index < window_count; ++index)
-    {
-        g_window_state.windows[index] = windows[index];
-    }
-    for (uint32_t index = window_count; index < REACH_SERVICE_MAX_WINDOWS; ++index)
-    {
-        g_window_state.windows[index] = {};
-    }
+    g_window_state.swap(state);
     reach_helper_unlock_window_state();
 }
 
 static void reach_helper_publish_window_state(void)
 {
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS] = {};
-    uint32_t window_count = reach_helper_collect_window_state(windows, REACH_SERVICE_MAX_WINDOWS);
-    (void)reach_service_shared_publish_windows(windows, window_count);
-    reach_helper_store_window_state(windows, window_count);
+    auto state = reach_helper_collect_window_state();
+    reach_helper_publish_cached_window_state(state);
     reach_helper_publish_game_mode();
 }
 
@@ -783,52 +756,37 @@ static void
 reach_helper_finish_window_manipulation(const reach_service_window_manipulation *manipulation)
 {
     g_manipulated_window.store(0);
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS] = {};
-    uint32_t window_count = reach_helper_collect_window_state(windows, REACH_SERVICE_MAX_WINDOWS);
-    (void)reach_service_shared_finish_window_manipulation(manipulation, windows, window_count);
-    reach_helper_store_window_state(windows, window_count);
+    auto state = reach_helper_collect_window_state();
+    reach_helper_publish_cached_window_state(state, manipulation);
     reach_helper_publish_game_mode();
 }
 
-static reach_helper_window_state reach_helper_current_window_state(void)
+static reach_helper_window_state reach_helper_current_window_state()
 {
-    reach_helper_window_state state = {};
     reach_helper_lock_window_state();
-    state = g_window_state;
+    auto state = g_window_state;
     reach_helper_unlock_window_state();
     return state;
 }
 
-static void reach_helper_publish_cached_window_state(const reach_helper_window_state *state)
-{
-    if (state == nullptr)
-    {
-        return;
-    }
-    (void)reach_service_shared_publish_windows(state->windows, state->window_count);
-    reach_helper_lock_window_state();
-    g_window_state = *state;
-    reach_helper_unlock_window_state();
-}
-
 static int32_t reach_helper_publish_foreground_change(void)
 {
-    reach_helper_window_state state = reach_helper_current_window_state();
-    if (state.window_count == 0)
+    auto state = reach_helper_current_window_state();
+    if (state.size() == 0)
     {
         return 0;
     }
 
     int32_t changed = 0;
-    for (uint32_t index = 0; index < state.window_count; ++index)
+    for (uint32_t index = 0; index < state.size(); ++index)
     {
-        HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(state.windows[index].window));
+        HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(state[index].window));
         if (hwnd == nullptr || !IsWindow(hwnd))
         {
             return 0;
         }
         int32_t focused = reach_helper_window_has_foreground(hwnd);
-        if (focused && state.windows[index].behind_desktop != 0)
+        if (focused && state[index].behind_desktop != 0)
         {
             return 0;
         }
@@ -837,23 +795,22 @@ static int32_t reach_helper_publish_foreground_change(void)
             int32_t fullscreen = reach_window_management_is_fullscreen(hwnd);
             int32_t fullscreen_game = reach_window_management_is_fullscreen_game(hwnd);
             int32_t topmost = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0 ? 1 : 0;
-            if (state.windows[index].fullscreen != fullscreen ||
-                state.windows[index].fullscreen_game != fullscreen_game ||
-                state.windows[index].topmost != topmost)
+            if (state[index].fullscreen != fullscreen ||
+                state[index].fullscreen_game != fullscreen_game || state[index].topmost != topmost)
             {
                 return 0;
             }
         }
-        if (state.windows[index].focused != focused)
+        if (state[index].focused != focused)
         {
-            state.windows[index].focused = focused;
+            state[index].focused = focused;
             changed = 1;
         }
     }
 
     if (changed)
     {
-        reach_helper_publish_cached_window_state(&state);
+        reach_helper_publish_cached_window_state(state);
     }
     reach_helper_publish_game_mode();
     return 1;
@@ -866,19 +823,19 @@ static int32_t reach_helper_publish_name_change(HWND hwnd)
         return 0;
     }
 
-    reach_helper_window_state state = reach_helper_current_window_state();
-    uint32_t target_index = REACH_SERVICE_MAX_WINDOWS;
+    auto state = reach_helper_current_window_state();
+    size_t target_index = state.size();
     uint64_t window_id = reinterpret_cast<uint64_t>(hwnd);
-    for (uint32_t index = 0; index < state.window_count; ++index)
+    for (uint32_t index = 0; index < state.size(); ++index)
     {
-        if (state.windows[index].window == window_id)
+        if (state[index].window == window_id)
         {
             target_index = index;
             break;
         }
     }
 
-    if (target_index == REACH_SERVICE_MAX_WINDOWS)
+    if (target_index == state.size())
     {
         return 0;
     }
@@ -889,9 +846,9 @@ static int32_t reach_helper_publish_name_change(HWND hwnd)
         return 0;
     }
 
-    updated.behind_desktop = state.windows[target_index].behind_desktop;
-    state.windows[target_index] = updated;
-    reach_helper_publish_cached_window_state(&state);
+    updated.behind_desktop = state[target_index].behind_desktop;
+    state[target_index] = updated;
+    reach_helper_publish_cached_window_state(state);
     reach_helper_publish_game_mode();
     return 1;
 }
@@ -1123,10 +1080,9 @@ static int32_t reach_helper_is_tracked_window(HWND hwnd)
     uint64_t target = reinterpret_cast<uint64_t>(hwnd);
     int32_t found = 0;
     reach_helper_lock_window_state();
-    for (uint32_t index = 0; index < g_window_state.window_count; ++index)
+    for (uint32_t index = 0; index < g_window_state.size(); ++index)
     {
-        if (g_window_state.windows[index].window == target &&
-            g_window_state.windows[index].include_in_switcher)
+        if (g_window_state[index].window == target && g_window_state[index].include_in_switcher)
         {
             found = 1;
             break;
@@ -1136,25 +1092,16 @@ static int32_t reach_helper_is_tracked_window(HWND hwnd)
     return found;
 }
 
-static size_t reach_helper_list_tracked_windows_any_thread(HWND *out, size_t capacity)
+static void reach_helper_list_tracked_windows_any_thread(std::vector<HWND> &windows)
 {
-    if (out == nullptr || capacity == 0)
-    {
-        return 0;
-    }
-    size_t count = 0;
     reach_helper_lock_window_state();
-    for (uint32_t index = 0; index < g_window_state.window_count && count < capacity; ++index)
+    windows.reserve(g_window_state.size());
+    for (const auto &entry : g_window_state)
     {
-        if (g_window_state.windows[index].include_in_switcher &&
-            g_window_state.windows[index].window != 0)
-        {
-            out[count++] = reinterpret_cast<HWND>(
-                static_cast<uintptr_t>(g_window_state.windows[index].window));
-        }
+        if (entry.include_in_switcher && entry.window != 0)
+            windows.push_back(reinterpret_cast<HWND>(static_cast<uintptr_t>(entry.window)));
     }
     reach_helper_unlock_window_state();
-    return count;
 }
 
 static HWND reach_helper_manipulated_window_any_thread(void)
@@ -1392,7 +1339,8 @@ static reach_result reach_helper_execute_placement(const reach_service_request *
 }
 
 static reach_result reach_helper_execute(const reach_service_request *request,
-                                         reach_service_response *response)
+                                         reach_service_response *response,
+                                         const std::vector<HWND> &targets)
 {
     if (!reach_service_request_valid(request))
     {
@@ -1412,21 +1360,11 @@ static reach_result reach_helper_execute(const reach_service_request *request,
             return REACH_INVALID_ARGUMENT;
         }
 
-        HWND lower[REACH_SERVICE_MAX_WINDOWS] = {};
-        HWND raise[REACH_SERVICE_MAX_WINDOWS] = {};
-        for (uint32_t index = 0; index < request->lower_count; ++index)
-        {
-            lower[index] = reinterpret_cast<HWND>(static_cast<uintptr_t>(request->targets[index]));
-        }
-        for (uint32_t index = 0; index < request->raise_count; ++index)
-        {
-            raise[index] = reinterpret_cast<HWND>(
-                static_cast<uintptr_t>(request->targets[request->lower_count + index]));
-        }
-
-        reach_result result =
-            reach_window_management_restack(reference, lower, request->lower_count, raise,
-                                            request->raise_count, request->restack_flags);
+        if (targets.size() != request->lower_count + request->raise_count)
+            return REACH_INVALID_ARGUMENT;
+        reach_result result = reach_window_management_restack(
+            reference, targets.data(), request->lower_count, targets.data() + request->lower_count,
+            request->raise_count, request->restack_flags);
         if (response != nullptr)
         {
             response->action_result = result == REACH_OK ? REACH_SERVICE_ACTION_SUCCEEDED
@@ -1537,10 +1475,11 @@ enum reach_helper_pipe_wait_result
 
 static reach_helper_pipe_wait_result reach_helper_wait_for_pipe_io(HANDLE shell_mutex, HANDLE pipe,
                                                                    OVERLAPPED *overlapped,
-                                                                   DWORD *out_transferred)
+                                                                   DWORD *out_transferred,
+                                                                   DWORD timeout = INFINITE)
 {
     HANDLE waits[] = {shell_mutex, overlapped->hEvent};
-    DWORD wait = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
+    DWORD wait = WaitForMultipleObjects(2, waits, FALSE, timeout);
     if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED_0)
     {
         (void)CancelIoEx(pipe, overlapped);
@@ -1551,6 +1490,8 @@ static reach_helper_pipe_wait_result reach_helper_wait_for_pipe_io(HANDLE shell_
     if (wait != WAIT_OBJECT_0 + 1)
     {
         (void)CancelIoEx(pipe, overlapped);
+        DWORD transferred = 0;
+        (void)GetOverlappedResult(pipe, overlapped, &transferred, TRUE);
         return REACH_HELPER_PIPE_WAIT_FAILED;
     }
 
@@ -1565,14 +1506,13 @@ static reach_helper_pipe_wait_result reach_helper_wait_for_pipe_io(HANDLE shell_
 
 static reach_helper_pipe_wait_result reach_helper_read_request(HANDLE shell_mutex, HANDLE pipe,
                                                                OVERLAPPED *overlapped,
-                                                               reach_service_request *request)
+                                                               void *request, DWORD bytes)
 {
     ResetEvent(overlapped->hEvent);
     DWORD read = 0;
-    if (ReadFile(pipe, request, sizeof(*request), &read, overlapped))
+    if (ReadFile(pipe, request, bytes, &read, overlapped))
     {
-        return read == sizeof(*request) ? REACH_HELPER_PIPE_WAIT_COMPLETED
-                                        : REACH_HELPER_PIPE_WAIT_FAILED;
+        return read == bytes ? REACH_HELPER_PIPE_WAIT_COMPLETED : REACH_HELPER_PIPE_WAIT_FAILED;
     }
     if (GetLastError() != ERROR_IO_PENDING)
     {
@@ -1580,10 +1520,9 @@ static reach_helper_pipe_wait_result reach_helper_read_request(HANDLE shell_mute
     }
 
     reach_helper_pipe_wait_result wait =
-        reach_helper_wait_for_pipe_io(shell_mutex, pipe, overlapped, &read);
-    return wait == REACH_HELPER_PIPE_WAIT_COMPLETED && read != sizeof(*request)
-               ? REACH_HELPER_PIPE_WAIT_FAILED
-               : wait;
+        reach_helper_wait_for_pipe_io(shell_mutex, pipe, overlapped, &read, 750);
+    return wait == REACH_HELPER_PIPE_WAIT_COMPLETED && read != bytes ? REACH_HELPER_PIPE_WAIT_FAILED
+                                                                     : wait;
 }
 
 static reach_helper_pipe_wait_result
@@ -1651,7 +1590,7 @@ static reach_helper_pipe_wait_result reach_helper_serve_client(HANDLE shell_mute
 {
     reach_service_request request = {};
     reach_helper_pipe_wait_result read =
-        reach_helper_read_request(shell_mutex, pipe, overlapped, &request);
+        reach_helper_read_request(shell_mutex, pipe, overlapped, &request, sizeof(request));
     if (read != REACH_HELPER_PIPE_WAIT_COMPLETED)
     {
         return read;
@@ -1660,9 +1599,24 @@ static reach_helper_pipe_wait_result reach_helper_serve_client(HANDLE shell_mute
     reach_service_response response = {};
     response.version = reach_service_protocol_version();
     reach_result result = REACH_ERROR;
-    if (reach_helper_same_user_client(pipe))
+    if (reach_helper_same_user_client(pipe) && reach_service_request_valid(&request))
     {
-        result = reach_helper_execute(&request, &response);
+        std::vector<HWND> targets;
+        uint32_t remaining = request.lower_count + request.raise_count;
+        while (remaining != 0)
+        {
+            uint64_t chunk[REACH_SERVICE_RESTACK_CHUNK];
+            const uint32_t count =
+                remaining < REACH_SERVICE_RESTACK_CHUNK ? remaining : REACH_SERVICE_RESTACK_CHUNK;
+            read = reach_helper_read_request(shell_mutex, pipe, overlapped, chunk,
+                                             count * sizeof(*chunk));
+            if (read != REACH_HELPER_PIPE_WAIT_COMPLETED)
+                return read;
+            for (uint32_t i = 0; i < count; ++i)
+                targets.push_back(reinterpret_cast<HWND>(static_cast<uintptr_t>(chunk[i])));
+            remaining -= count;
+        }
+        result = reach_helper_execute(&request, &response, targets);
     }
     response.result = static_cast<int32_t>(result);
     reach_helper_pipe_wait_result write =
@@ -1797,10 +1751,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_use_normal_priority();
     reach_diagnostics_log_install("service");
     (void)reach_crash_dump_register_local_dumps_elevated();
+    reach_workload_session workload("service");
+    reach_windows_workload_monitor *workload_monitor =
+        reach_windows_workload_monitor_create("service", 1);
     reach_helper_hide_minimized_window_icons();
 
     if (reach_service_shared_writer_start() != REACH_OK)
     {
+        reach_windows_workload_monitor_destroy(workload_monitor);
         CloseHandle(instance_mutex);
         CloseHandle(shell_mutex);
         return 1;
@@ -1821,18 +1779,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_start_window_events();
     reach_helper_start_move_worker();
     (void)reach_helper_start_hotkeys();
+    reach_workload_record_phase("ready");
 
     int exit_code = reach_helper_run_pipe_server(shell_mutex);
-    reach_helper_window_state state = reach_helper_current_window_state();
-    HWND raise[REACH_SERVICE_MAX_WINDOWS] = {};
+    auto state = reach_helper_current_window_state();
+    std::vector<HWND> raise(state.size());
     size_t raise_count = 0;
-    for (uint32_t index = 0; index < state.window_count; ++index)
+    for (uint32_t index = 0; index < state.size(); ++index)
     {
-        if (state.windows[index].behind_desktop == 0)
+        if (state[index].behind_desktop == 0)
         {
             continue;
         }
-        HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(state.windows[index].window));
+        HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(state[index].window));
         if (hwnd == nullptr || !IsWindow(hwnd) || IsIconic(hwnd))
         {
             continue;
@@ -1847,7 +1806,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
     if (raise_count > 0)
     {
-        (void)reach_window_management_restack(nullptr, nullptr, 0, raise, raise_count, 0);
+        (void)reach_window_management_restack(nullptr, nullptr, 0, raise.data(), raise_count, 0);
     }
     reach_helper_stop_hotkeys();
     reach_helper_stop_move_worker();
@@ -1855,6 +1814,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_stop_window_events();
     reach_window_placement_stop();
     reach_service_shared_writer_stop();
+    reach_windows_workload_monitor_destroy(workload_monitor);
     CloseHandle(instance_mutex);
     CloseHandle(shell_mutex);
     return exit_code;

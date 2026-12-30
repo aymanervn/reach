@@ -9,8 +9,44 @@
 #include "reach/adapters/windows/app_adapters.h"
 #include "reach/protocol/version.h"
 #include "reach/services/clock.h"
+#include "reach/support/workload.h"
+#include "host_internal.h"
 
 #include <new>
+
+static size_t reach_app_collect_workload_metrics(void *user, reach_workload_metric *out,
+                                                 size_t capacity)
+{
+    const reach_app *app = static_cast<const reach_app *>(user);
+    if (app == nullptr || out == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    size_t count = 0;
+    auto push = [&](const char *name, uint64_t value)
+    {
+        if (count < capacity)
+        {
+            out[count++] = {name, value};
+        }
+    };
+    if (app->render_device != nullptr)
+    {
+        reach_render_device_stats stats = {};
+        reach_windows_render_device_query_stats(app->render_device, &stats);
+        push("gpu_local_bytes", stats.gpu_local_bytes);
+        push("gpu_shared_bytes", stats.gpu_shared_bytes);
+        push("active_surfaces", stats.active_surfaces);
+        push("d2d_icon_cache_count", stats.icon_cache_count);
+        push("d2d_shadow_cache_count", stats.shadow_cache_count);
+        push("d2d_cover_cache_count", stats.cover_cache_count);
+    }
+    if (app->host != nullptr && count < capacity)
+    {
+        count += reach_host_collect_workload_metrics(app->host, &out[count], capacity - count);
+    }
+    return count;
+}
 
 static reach_result reach_app_create_surface_ports(void *user, uint32_t window_flags,
                                                    reach_window_id owner,
@@ -52,8 +88,14 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     dependencies.surface_factory_user = app;
     dependencies.create_surface_ports = reach_app_create_surface_ports;
     dependencies.create_input_window = reach_app_create_input_window;
+    reach_workload_record_phase("before_graphics");
     reach_result result = reach_windows_create_render_device(&app->render_device);
     reach_windows_render_device_port(app->render_device, &app->render_device_port);
+    if (result == REACH_OK)
+    {
+        reach_workload_register_metrics(reach_app_collect_workload_metrics, app);
+        reach_workload_record_phase("after_graphics");
+    }
 
     if (result == REACH_OK)
     {
@@ -428,6 +470,7 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         {
             dependencies.desktop_host.ops.destroy(dependencies.desktop_host.host);
         }
+        reach_workload_unregister_metrics(reach_app_collect_workload_metrics, app);
         reach_windows_destroy_render_device(app->render_device);
         delete app;
         return result;
@@ -586,6 +629,7 @@ void reach_app_destroy(reach_app *app)
     {
         (void)reach_app_stop(app);
     }
+    reach_workload_unregister_metrics(reach_app_collect_workload_metrics, app);
     reach_host_destroy(app->host);
     reach_windows_destroy_render_device(app->render_device);
     delete app;

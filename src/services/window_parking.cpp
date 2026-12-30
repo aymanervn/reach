@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <new>
+#include <vector>
 
 struct reach_window_parking
 {
@@ -19,7 +20,10 @@ struct reach_window_parking
 
 struct reach_window_parking_list
 {
-    uintptr_t windows[REACH_MAX_OPEN_WINDOWS] = {};
+    std::vector<uintptr_t> windows;
+    explicit reach_window_parking_list(size_t capacity) : windows(capacity)
+    {
+    }
     size_t count = 0;
 };
 
@@ -38,12 +42,12 @@ static reach_result reach_window_parking_schedule(reach_window_parking *service,
         {
             return REACH_ERROR;
         }
-        request.lower_windows = lower->windows;
+        request.lower_windows = lower->windows.data();
         request.lower_count = lower->count;
     }
     if (raise != nullptr && raise->count > 0)
     {
-        request.raise_windows = raise->windows;
+        request.raise_windows = raise->windows.data();
         request.raise_count = raise->count;
     }
     request.flags = flags;
@@ -67,11 +71,11 @@ static void reach_window_parking_collect_workspace(const reach_window_parking *s
                                                    reach_window_parking_list *raise)
 {
     lower->count = reach_window_tracking_collect_parkable_outside(
-        service->windows, workspace, lower->windows, REACH_MAX_OPEN_WINDOWS);
-    std::reverse(lower->windows, lower->windows + lower->count);
+        service->windows, workspace, lower->windows.data(), lower->windows.size());
+    std::reverse(lower->windows.data(), lower->windows.data() + lower->count);
     raise->count = reach_window_tracking_collect_restorable_in(
-        service->windows, workspace, raise->windows, REACH_MAX_OPEN_WINDOWS);
-    std::reverse(raise->windows, raise->windows + raise->count);
+        service->windows, workspace, raise->windows.data(), raise->windows.size());
+    std::reverse(raise->windows.data(), raise->windows.data() + raise->count);
 }
 
 reach_result reach_window_parking_create(reach_window_tracking *windows, reach_app_control *apps,
@@ -111,14 +115,14 @@ reach_result reach_window_parking_show_desktop(reach_window_parking *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_window_parking_list lower;
-    lower.count = reach_window_tracking_collect_parkable(service->windows, lower.windows,
-                                                         REACH_MAX_OPEN_WINDOWS);
+    reach_window_parking_list lower(reach_window_tracking_window_count(service->windows) + 1);
+    lower.count = reach_window_tracking_collect_parkable(service->windows, lower.windows.data(),
+                                                         lower.windows.size());
     if (lower.count == 0)
     {
         return REACH_OK;
     }
-    std::reverse(lower.windows, lower.windows + lower.count);
+    std::reverse(lower.windows.data(), lower.windows.data() + lower.count);
     return reach_window_parking_schedule(service, &lower, nullptr, 0, out_request_id);
 }
 
@@ -130,23 +134,23 @@ reach_result reach_window_parking_toggle_desktop(reach_window_parking *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_window_parking_list lower;
-    lower.count = reach_window_tracking_collect_parkable(service->windows, lower.windows,
-                                                         REACH_MAX_OPEN_WINDOWS);
+    reach_window_parking_list lower(reach_window_tracking_window_count(service->windows) + 1);
+    lower.count = reach_window_tracking_collect_parkable(service->windows, lower.windows.data(),
+                                                         lower.windows.size());
     if (lower.count > 0)
     {
-        std::reverse(lower.windows, lower.windows + lower.count);
+        std::reverse(lower.windows.data(), lower.windows.data() + lower.count);
         return reach_window_parking_schedule(service, &lower, nullptr, 0, out_request_id);
     }
 
-    reach_window_parking_list raise;
-    raise.count = reach_window_tracking_collect_parked(service->windows, raise.windows,
-                                                       REACH_MAX_OPEN_WINDOWS);
+    reach_window_parking_list raise(reach_window_tracking_window_count(service->windows) + 1);
+    raise.count = reach_window_tracking_collect_parked(service->windows, raise.windows.data(),
+                                                       raise.windows.size());
     if (raise.count == 0)
     {
         return REACH_OK;
     }
-    std::reverse(raise.windows, raise.windows + raise.count);
+    std::reverse(raise.windows.data(), raise.windows.data() + raise.count);
     return reach_window_parking_schedule(service, nullptr, &raise, 0, out_request_id);
 }
 
@@ -158,7 +162,7 @@ reach_result reach_window_parking_park_window(reach_window_parking *service, uin
     {
         return REACH_OK;
     }
-    reach_window_parking_list lower;
+    reach_window_parking_list lower(1);
     lower.windows[lower.count++] = window;
     return reach_window_parking_schedule(service, &lower, nullptr, 0, out_request_id);
 }
@@ -172,9 +176,9 @@ reach_result reach_window_parking_replace_window(reach_window_parking *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_window_parking_list lower;
+    reach_window_parking_list lower(1);
     lower.windows[lower.count++] = parked_window;
-    reach_window_parking_list raise;
+    reach_window_parking_list raise(1);
     raise.windows[raise.count++] = raised_window;
     return reach_window_parking_schedule(service, &lower, &raise, REACH_WINDOW_RESTACK_RESTORE_TOP,
                                          out_request_id);
@@ -188,8 +192,8 @@ reach_result reach_window_parking_restack_active_workspace(reach_window_parking 
     {
         return REACH_INVALID_ARGUMENT;
     }
-    reach_window_parking_list lower;
-    reach_window_parking_list raise;
+    reach_window_parking_list lower(reach_window_tracking_window_count(service->windows) + 1);
+    reach_window_parking_list raise(reach_window_tracking_window_count(service->windows) + 1);
     reach_window_parking_collect_workspace(
         service, reach_window_tracking_active_workspace(service->windows), &lower, &raise);
     return lower.count + raise.count > 0
@@ -217,19 +221,19 @@ reach_result reach_window_parking_switch_workspace(reach_window_parking *service
 
     (void)reach_window_tracking_set_active_workspace(service->windows, target);
 
-    reach_window_parking_list lower;
-    reach_window_parking_list raise;
+    reach_window_parking_list lower(reach_window_tracking_window_count(service->windows) + 1);
+    reach_window_parking_list raise(reach_window_tracking_window_count(service->windows) + 1);
     reach_window_parking_collect_workspace(service, target, &lower, &raise);
 
     if (focus_in_target)
     {
-        uintptr_t *const end = raise.windows + raise.count;
-        uintptr_t *const existing = std::find(raise.windows, end, focus_window);
+        uintptr_t *const end = raise.windows.data() + raise.count;
+        uintptr_t *const existing = std::find(raise.windows.data(), end, focus_window);
         if (existing != end)
         {
             std::rotate(existing, existing + 1, end);
         }
-        else if (focus->minimized && restore_focus_window && raise.count < REACH_MAX_OPEN_WINDOWS)
+        else if (focus->minimized && restore_focus_window && raise.count < raise.windows.size())
         {
             raise.windows[raise.count++] = focus_window;
         }

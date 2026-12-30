@@ -101,7 +101,7 @@ extern "C"
         size_t command_count;
         uint32_t checked_command;
 
-        reach_menu_window windows[REACH_MENU_MAX_WINDOWS];
+        reach_menu_window *windows;
         size_t window_count;
         uint16_t label[REACH_MENU_TEXT_CAPACITY];
 

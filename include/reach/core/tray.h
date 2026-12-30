@@ -8,8 +8,6 @@ extern "C"
 {
 #endif
 
-#define REACH_MAX_TRAY_ITEMS 64
-
     typedef enum reach_tray_action
     {
         REACH_TRAY_ACTION_LEFT_CLICK = 1,

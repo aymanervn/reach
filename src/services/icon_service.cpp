@@ -3,7 +3,9 @@
 #include "reach/ports/port_contract.h"
 #include "reach/support/util.h"
 
+#include <algorithm>
 #include <chrono>
+#include <deque>
 #include <condition_variable>
 #include <mutex>
 #include <new>
@@ -41,7 +43,7 @@ struct reach_icon_service
     mutable std::mutex mutex;
     std::condition_variable cv;
     std::vector<reach_icon_cache_entry> entries;
-    std::vector<reach_icon_load_job> jobs;
+    std::deque<reach_icon_load_job> jobs;
     std::vector<uint64_t> evicted;
 
     std::thread thread;
@@ -61,32 +63,41 @@ static double reach_icon_service_now(void)
         .count();
 }
 
-static int32_t reach_icon_path_matches(const std::wstring &cached, const uint16_t *path)
+static int reach_icon_key_compare(const reach_icon_cache_entry &entry, const uint16_t *path,
+                                  int32_t size_px, int32_t monochrome)
 {
+    if (entry.size_px != size_px)
+        return entry.size_px < size_px ? -1 : 1;
+    if (entry.monochrome != monochrome)
+        return entry.monochrome < monochrome ? -1 : 1;
     size_t index = 0;
-    for (; index < cached.size(); ++index)
+    for (; index < entry.path.size(); ++index)
     {
-        if (path[index] == 0 || (uint16_t)cached[index] != path[index])
-        {
-            return 0;
-        }
+        if (entry.path[index] != path[index])
+            return entry.path[index] < path[index] ? -1 : 1;
     }
-    return path[index] == 0;
+    return path[index] == 0 ? 0 : -1;
 }
 
-static reach_icon_cache_entry *reach_icon_service_find(reach_icon_service *service,
-                                                       const uint16_t *path, int32_t size_px,
-                                                       int32_t monochrome)
+template <typename Service>
+static auto reach_icon_service_lower_bound(Service *service, const uint16_t *path, int32_t size_px,
+                                           int32_t monochrome)
 {
-    for (reach_icon_cache_entry &entry : service->entries)
-    {
-        if (entry.size_px == size_px && entry.monochrome == monochrome &&
-            reach_icon_path_matches(entry.path, path))
-        {
-            return &entry;
-        }
-    }
-    return nullptr;
+    return std::lower_bound(
+        service->entries.begin(), service->entries.end(), path,
+        [&](const reach_icon_cache_entry &entry, const uint16_t *key)
+        { return reach_icon_key_compare(entry, key, size_px, monochrome) < 0; });
+}
+
+template <typename Service>
+static auto reach_icon_service_find(Service *service, const uint16_t *path, int32_t size_px,
+                                    int32_t monochrome)
+{
+    auto at = reach_icon_service_lower_bound(service, path, size_px, monochrome);
+    return at != service->entries.end() &&
+                   reach_icon_key_compare(*at, path, size_px, monochrome) == 0
+               ? &*at
+               : nullptr;
 }
 
 static void reach_icon_service_thread_main(reach_icon_service *service)
@@ -104,7 +115,7 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
             }
 
             job = service->jobs.front();
-            service->jobs.erase(service->jobs.begin());
+            service->jobs.pop_front();
             service->in_flight = 1;
         }
 
@@ -332,7 +343,9 @@ static uint64_t reach_icon_service_get_internal(reach_icon_service *service, con
             fresh.monochrome = monochrome;
             fresh.loading = 1;
             fresh.last_used = now;
-            service->entries.push_back(std::move(fresh));
+            service->entries.insert(
+                reach_icon_service_lower_bound(service, path, size_px, monochrome),
+                std::move(fresh));
         }
 
         reach_icon_load_job job = {};
@@ -374,15 +387,8 @@ static uint64_t reach_icon_service_lookup_internal(const reach_icon_service *ser
     }
 
     std::lock_guard<std::mutex> lock(service->mutex);
-    for (const reach_icon_cache_entry &entry : service->entries)
-    {
-        if (entry.size_px == size_px && entry.monochrome == monochrome &&
-            reach_icon_path_matches(entry.path, path))
-        {
-            return entry.id;
-        }
-    }
-    return 0;
+    const auto *entry = reach_icon_service_find(service, path, size_px, monochrome);
+    return entry ? entry->id : 0;
 }
 
 uint64_t reach_icon_service_lookup(const reach_icon_service *service, const uint16_t *path,
@@ -428,15 +434,8 @@ int32_t reach_icon_service_failed(const reach_icon_service *service, const uint1
     }
 
     std::lock_guard<std::mutex> lock(service->mutex);
-    for (const reach_icon_cache_entry &entry : service->entries)
-    {
-        if (entry.size_px == size_px && !entry.monochrome &&
-            reach_icon_path_matches(entry.path, path))
-        {
-            return entry.failed;
-        }
-    }
-    return 0;
+    const auto *entry = reach_icon_service_find(service, path, size_px, 0);
+    return entry ? entry->failed : 0;
 }
 
 static void reach_icon_service_touch_internal(reach_icon_service *service, const uint16_t *path,
@@ -478,23 +477,22 @@ void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds
 
     std::lock_guard<std::mutex> lock(service->mutex);
     double now = reach_icon_service_now();
-    for (size_t index = service->entries.size(); index > 0; --index)
+    auto expired = [&](const reach_icon_cache_entry &entry)
     {
-        reach_icon_cache_entry &entry = service->entries[index - 1];
         if (entry.loading || now - entry.last_used <= max_age_seconds)
-        {
-            continue;
-        }
+            return false;
         if (entry.id != 0)
         {
             if (service->has_provider)
-            {
                 service->provider.ops.release(service->provider.provider, entry.handle);
-            }
             service->evicted.push_back(entry.id);
         }
-        service->entries.erase(service->entries.begin() + static_cast<ptrdiff_t>(index - 1));
-    }
+        return true;
+    };
+    auto &entries = service->entries;
+    entries.erase(std::remove_if(entries.begin(), entries.end(), expired), entries.end());
+    if (entries.size() <= entries.capacity() / 4)
+        entries.shrink_to_fit();
 }
 
 size_t reach_icon_service_take_evicted(reach_icon_service *service, uint64_t *out_icon_ids,
