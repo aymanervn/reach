@@ -8,6 +8,11 @@
 #include <stdint.h>
 #include <new>
 
+static_assert(REACH_MAX_OPEN_WINDOWS + REACH_DISPLAY_MAX_MONITORS <= REACH_MAX_RENDER_GROUPS,
+              "workspace_slide groups fit in render buffer");
+static_assert(REACH_MAX_OPEN_WINDOWS <= REACH_MAX_RENDER_COMMANDS,
+              "workspace_slide commands fit in render buffer");
+
 namespace
 {
 enum reach_workspace_slide_phase
@@ -62,6 +67,39 @@ static int32_t reach_workspace_slide_is_covering(const reach_workspace_slide *sl
            slide->phase == REACH_WORKSPACE_SLIDE_COVERING;
 }
 
+static int32_t reach_workspace_slide_needs_presentation_sync(const reach_workspace_slide *slide)
+{
+    return reach_workspace_slide_is_covering(slide) ||
+           slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC ||
+           slide->phase == REACH_WORKSPACE_SLIDE_LOWERED;
+}
+
+static int32_t reach_workspace_slide_rect_equal(reach_rect_f32 a, reach_rect_f32 b)
+{
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+static int32_t reach_workspace_slide_display_geometry_changed(const reach_display_environment *a,
+                                                              const reach_display_environment *b)
+{
+    if (!reach_workspace_slide_rect_equal(a->primary_bounds, b->primary_bounds) ||
+        a->monitor_count != b->monitor_count || a->desktop_window != b->desktop_window ||
+        a->dpi_scale != b->dpi_scale)
+    {
+        return 1;
+    }
+    const size_t count = a->monitor_count < REACH_DISPLAY_MAX_MONITORS ? a->monitor_count
+                                                                       : REACH_DISPLAY_MAX_MONITORS;
+    for (size_t index = 0; index < count; ++index)
+    {
+        if (!reach_workspace_slide_rect_equal(a->monitors[index], b->monitors[index]))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static uint64_t reach_workspace_slide_group_id(uint32_t role, uintptr_t value)
 {
     return ((uint64_t)role << 52) | ((uint64_t)value & UINT64_C(0xfffffffffffff));
@@ -69,7 +107,12 @@ static uint64_t reach_workspace_slide_group_id(uint32_t role, uintptr_t value)
 
 static size_t reach_workspace_slide_monitor_count(const reach_workspace_slide *slide)
 {
-    return slide->display.monitor_count > 0 ? slide->display.monitor_count : 1;
+    if (slide->display.monitor_count == 0)
+    {
+        return 1;
+    }
+    return slide->display.monitor_count < REACH_DISPLAY_MAX_MONITORS ? slide->display.monitor_count
+                                                                     : REACH_DISPLAY_MAX_MONITORS;
 }
 
 static reach_rect_f32 reach_workspace_slide_monitor(const reach_workspace_slide *slide,
@@ -133,14 +176,28 @@ static void reach_workspace_slide_add_tiles(reach_workspace_slide *slide, const 
 {
     for (size_t at = 0; at < id_count; ++at)
     {
+        const reach_window_snapshot *window =
+            reach_window_tracking_window_by_id(slide->windows, ids[at]);
         reach_workspace_slide_tile *tile = reach_workspace_slide_find(slide, ids[at]);
         if (tile != nullptr)
         {
             tile->page_offset = 0.0f;
+            if (window != nullptr)
+            {
+                reach_rect_f32 frame = {};
+                if (reach_window_tracking_window_frame_bounds(slide->windows, window->id, &frame) ==
+                        REACH_OK &&
+                    frame.width > 0.0f && frame.height > 0.0f)
+                {
+                    tile->frame = frame;
+                    tile->monitor = reach_workspace_slide_monitor_of(slide, frame);
+                }
+                tile->icon_id = reach_icon_service_get(slide->icons, window->icon_ref,
+                                                       slide->display.icon_size_px);
+                tile->stack_rank = (size_t)(window - reach_window_tracking_windows(slide->windows));
+            }
             continue;
         }
-        const reach_window_snapshot *window =
-            reach_window_tracking_window_by_id(slide->windows, ids[at]);
         if (window == nullptr || window->id == slide->display.desktop_window)
         {
             continue;
@@ -188,7 +245,9 @@ static void reach_workspace_slide_collect_restorable(reach_workspace_slide *slid
 
 static int32_t reach_workspace_slide_can_open(const reach_workspace_slide *slide)
 {
-    return slide->windows != nullptr && !slide->game_mode && slide->display.desktop_window != 0;
+    return slide->windows != nullptr && !slide->game_mode && slide->display.desktop_window != 0 &&
+           slide->display.primary_bounds.width > 0.0f &&
+           slide->display.primary_bounds.height > 0.0f;
 }
 
 static void reach_workspace_slide_open(reach_workspace_slide *slide)
@@ -221,7 +280,9 @@ reach_workspace_slide_cover reach_workspace_slide_cover_switch(reach_workspace_s
                                                                int32_t direction)
 {
     if (slide == nullptr || direction == 0 ||
-        (slide->phase == REACH_WORKSPACE_SLIDE_CLOSED && !reach_workspace_slide_can_open(slide)))
+        ((slide->phase == REACH_WORKSPACE_SLIDE_CLOSED ||
+          slide->phase == REACH_WORKSPACE_SLIDE_LOWERED) &&
+         !reach_workspace_slide_can_open(slide)))
     {
         return REACH_WORKSPACE_SLIDE_DECLINED;
     }
@@ -260,7 +321,9 @@ reach_workspace_slide_cover reach_workspace_slide_cover_edge(reach_workspace_sli
                                                              int32_t direction)
 {
     if (slide == nullptr || direction == 0 ||
-        (slide->phase == REACH_WORKSPACE_SLIDE_CLOSED && !reach_workspace_slide_can_open(slide)))
+        ((slide->phase == REACH_WORKSPACE_SLIDE_CLOSED ||
+          slide->phase == REACH_WORKSPACE_SLIDE_LOWERED) &&
+         !reach_workspace_slide_can_open(slide)))
     {
         return REACH_WORKSPACE_SLIDE_DECLINED;
     }
@@ -352,11 +415,30 @@ void reach_workspace_slide_attach_services(reach_workspace_slide *slide,
 }
 
 void reach_workspace_slide_set_display(reach_workspace_slide *slide,
-                                       const reach_display_environment *display)
+                                       const reach_display_environment *display,
+                                       reach_feature_tick_result *out)
 {
-    if (slide != nullptr && display != nullptr)
+    if (slide == nullptr || display == nullptr)
     {
-        slide->display = *display;
+        return;
+    }
+    const int32_t changed =
+        reach_workspace_slide_display_geometry_changed(&slide->display, display);
+    slide->display = *display;
+    if (slide->phase == REACH_WORKSPACE_SLIDE_CLOSED || !changed)
+    {
+        return;
+    }
+    const int32_t covering = reach_workspace_slide_is_covering(slide);
+    reach_workspace_slide_force_close(slide);
+    if (out != nullptr)
+    {
+        out->redraw = 1;
+        out->request_update = 1;
+        if (covering)
+        {
+            out->workspace_change_ready = 1;
+        }
     }
 }
 
@@ -383,7 +465,8 @@ static reach_result reach_workspace_slide_begin_monitor(size_t index, reach_rect
     return result;
 }
 
-reach_result reach_workspace_slide_append_render_commands(reach_workspace_slide *slide,
+reach_result reach_workspace_slide_append_render_commands(const reach_workspace_slide *slide,
+                                                          const reach_theme *theme,
                                                           reach_rect_f32 bounds,
                                                           reach_render_command_buffer *out)
 {
@@ -438,6 +521,10 @@ reach_result reach_workspace_slide_append_render_commands(reach_workspace_slide 
                 thumbnail.window = tile->window;
                 thumbnail.icon_id = tile->icon_id;
                 thumbnail.content = {0.0f, 0.0f, tile->frame.width, tile->frame.height};
+                if (theme != nullptr)
+                {
+                    thumbnail.placeholder = theme->surface.item;
+                }
                 result = reach_window_thumbnail_push(out, &group, &thumbnail);
             }
         }
@@ -493,7 +580,7 @@ static void reach_workspace_slide_capsule_on_game_mode(void *capsule, int32_t en
 static int32_t reach_workspace_slide_capsule_needs_frame(const void *capsule)
 {
     const reach_workspace_slide *slide = static_cast<const reach_workspace_slide *>(capsule);
-    return slide != nullptr && reach_workspace_slide_is_covering(slide);
+    return slide != nullptr && reach_workspace_slide_needs_presentation_sync(slide);
 }
 
 static void reach_workspace_slide_capsule_surface_geometry(const void *capsule,
@@ -510,9 +597,7 @@ static void reach_workspace_slide_capsule_surface_geometry(const void *capsule,
         return;
     }
     out->visible_bounds = slide->bounds;
-    if (reach_workspace_slide_is_covering(slide) ||
-        slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC ||
-        slide->phase == REACH_WORKSPACE_SLIDE_LOWERED)
+    if (reach_workspace_slide_needs_presentation_sync(slide))
     {
         out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT;
     }
@@ -564,15 +649,13 @@ static void reach_workspace_slide_capsule_presentation_committed(void *capsule, 
         if (result == REACH_OK)
         {
             slide->phase = REACH_WORKSPACE_SLIDE_LOWERED;
-            out->redraw = 1;
-            out->request_update = 1;
         }
         else
         {
-            slide->phase = REACH_WORKSPACE_SLIDE_SLIDING;
-            slide->handoff_pending = 0;
-            out->request_update = 1;
+            reach_workspace_slide_force_close(slide);
         }
+        out->redraw = 1;
+        out->request_update = 1;
         return;
     }
     if (slide->phase != REACH_WORKSPACE_SLIDE_COVERING)

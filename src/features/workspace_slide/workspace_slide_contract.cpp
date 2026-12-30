@@ -5,7 +5,6 @@ static void reach_workspace_slide_notify(void *capsule,
                                          const reach_feature_notification *notification,
                                          reach_feature_tick_result *out)
 {
-    (void)out;
     reach_workspace_slide *slide = static_cast<reach_workspace_slide *>(capsule);
     if (slide == nullptr || notification == nullptr)
     {
@@ -13,7 +12,7 @@ static void reach_workspace_slide_notify(void *capsule,
     }
     if (notification->kind == REACH_FEATURE_NOTIFICATION_DISPLAY_CHANGED)
     {
-        reach_workspace_slide_set_display(slide, &notification->display);
+        reach_workspace_slide_set_display(slide, &notification->display, out);
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
              notification->config != nullptr && notification->config->stage_animation_ms > 0)
@@ -68,7 +67,8 @@ static reach_result reach_workspace_slide_surface_render(void *capsule,
                                                          reach_render_command_buffer *out_commands)
 {
     return reach_workspace_slide_append_render_commands(
-        static_cast<reach_workspace_slide *>(capsule), ctx->visible_bounds, out_commands);
+        static_cast<const reach_workspace_slide *>(capsule), ctx->theme, ctx->visible_bounds,
+        out_commands);
 }
 
 static int32_t reach_workspace_slide_surface_arrange(void *capsule,
