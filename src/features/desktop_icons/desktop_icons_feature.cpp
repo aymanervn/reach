@@ -574,16 +574,11 @@ int32_t reach_desktop_icons_set_hidden(reach_desktop_icons *icons, int32_t hidde
     (void)reach_desktop_icons_forget_hover(icons);
     icons->hidden = hidden != 0;
     reach_desktop_icons_update_accepting(icons);
-    if (icons->hidden)
-    {
-        reach_motion_set(&icons->presence, 0.0f);
-    }
-    else
-    {
-        reach_motion_animate_spec_to_at(&icons->presence, 1.0f,
-                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
-                                        reach_motion_now_seconds());
-    }
+    reach_motion_animate_spec_to_at(&icons->presence, icons->hidden ? 0.0f : 1.0f,
+                                    reach_motion_preset_spec(icons->hidden
+                                                                 ? REACH_MOTION_PRESET_FADE_OUT
+                                                                 : REACH_MOTION_PRESET_FADE_IN),
+                                    reach_motion_now_seconds());
     return icons->enabled;
 }
 
