@@ -91,19 +91,19 @@ Windows starts `reach.exe` directly from this folder instead of Explorer. Sign o
 ./reachctl --start
 ```
 
-**Before moving or renaming the folder**, run `./reachctl --reset` as administrator. Then move the folder and run `./reachctl --install` from the new location. Otherwise Windows may have no shell to start at your next sign-in.
+**Before moving or renaming the folder**, run `./reachctl --reset` from a terminal without admin rights and approve the administrator prompt. Then move the folder and run `./reachctl --install` from the new location. Otherwise Windows may have no shell to start at your next sign-in.
 
 For notifications, Reach signs its identity package locally, deletes the private key and trusts the public certificate on this PC. The package is registered for the current user. An update may request administrator approval to set this up. If you decline, Reach still starts. You can retry by running `./reachctl --install` as administrator. Reset removes this installation's registration and certificate.
 
 You also need the retriever service installed and running to use the launcher feature.
 
-To go back to Windows Explorer, open Reach Settings > Updates and click "Reset…" next to Windows Explorer, then "Click again". Windows then asks for administrator approval to remove Reach's service task and turn the touch keyboard back on; if you decline, the reset still works but the task stays and the touch keyboard stays off. If Reach does not respond, run this from a terminal without admin rights:
+To go back to Windows Explorer, open Reach Settings > Updates and click "Reset…" next to Windows Explorer, then "Click again". Windows then asks for administrator approval to remove Reach's service task and turn the touch keyboard back on; if you decline, the reset still works but the task and the notification certificate stay and the touch keyboard stays off. If Reach does not respond, run this from a terminal without admin rights:
 
 ```powershell
 ./reachctl --reset
 ```
 
-Your open apps stay open. If you declined the approval, the `reachService` scheduled task stays behind unused and the touch keyboard stays off; to undo both, run this as admin:
+Your open apps stay open. If you declined the approval, the `reachService` scheduled task and the notification certificate stay behind unused and the touch keyboard stays off; to undo all of it, run this as admin:
 
 ```powershell
 ./reachctl --remove-service

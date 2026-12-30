@@ -203,6 +203,12 @@ int wmain(int argc, wchar_t **argv)
             {
                 reachctl_print(L"The touch keyboard could not be turned back on.");
             }
+            wchar_t install_dir[MAX_PATH] = {};
+            if (!reachctl_install_dir(reach_exe, install_dir) ||
+                reach_windows_identity_remove(install_dir) != REACH_OK)
+            {
+                reachctl_print(L"Reach's notification identity could not be removed.");
+            }
             reachctl_print(ok ? L"Reach service task removed."
                               : L"Could not remove the reach service task.");
             return ok ? 0 : 1;

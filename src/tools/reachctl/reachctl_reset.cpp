@@ -6,6 +6,7 @@
 #include "../display_tint_release.h"
 
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/reach_service_task.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include "reach/protocol/reach_service_protocol.h"
@@ -317,6 +318,16 @@ static reach_result reachctl_reset_clean_up_as_admin(void *context)
                                       reach_windows_shell_remove_service_elevated() == REACH_OK);
 }
 
+static int32_t reachctl_reset_remove_identity(const void *context)
+{
+    wchar_t install_dir[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, install_dir, MAX_PATH);
+    int32_t removed = length != 0 && length < MAX_PATH && PathRemoveFileSpecW(install_dir) &&
+                      reach_windows_identity_remove(install_dir) == REACH_OK;
+    reachctl_reset_log(context, "remove_identity", removed);
+    return removed;
+}
+
 static int32_t reachctl_reset_service_task_exists(void *)
 {
     return reach_service_task_exists();
@@ -437,6 +448,7 @@ int reachctl_reset_command(int32_t show_dialog)
     reachctl_reset_context context = {GetTickCount64()};
     reach_shell_reset_result result = reach_shell_reset_run(&ops, &context);
     int32_t ok = result.outcome == REACH_SHELL_RESET_DONE;
+    int32_t identity_left = ok && !reachctl_reset_remove_identity(&context);
     char line[96] = {};
     snprintf(line, sizeof(line), "reset end outcome=%d blocker=%d", (int)result.outcome,
              (int)result.blocker);
@@ -446,6 +458,10 @@ int reachctl_reset_command(int32_t show_dialog)
 
     const wchar_t *message = reachctl_reset_message(&result);
     reachctl_print(message);
+    if (identity_left)
+    {
+        reachctl_print(L"Reach's notification identity could not be removed.");
+    }
     if (show_dialog)
     {
         MessageBoxW(nullptr, message, L"Reset to Explorer",
