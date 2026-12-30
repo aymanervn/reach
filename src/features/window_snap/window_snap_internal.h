@@ -187,8 +187,7 @@ struct reach_window_snap_fill_state
     float scale;
     reach_rect_f32 bounds;
     reach_rect_f32 viewport;
-    reach_window_id windows[REACH_WINDOW_LAYOUT_MAX_CANDIDATES];
-    size_t count;
+    std::vector<reach_window_id> windows;
     size_t columns;
     size_t rows;
     size_t visible_rows;

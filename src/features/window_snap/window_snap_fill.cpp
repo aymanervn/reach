@@ -59,6 +59,16 @@ void reach_window_snap_fill_init(reach_window_snap_fill_state *fill)
 
 static void reach_window_snap_fill_arrange_cards(reach_window_snap_fill_state *fill)
 {
+    if (fill->windows.empty())
+    {
+        fill->columns = 1;
+        fill->rows = 0;
+        fill->visible_rows = 0;
+        fill->card_width = 0.0f;
+        fill->card_height = 0.0f;
+        fill->viewport = {};
+        return;
+    }
     const float scale = fill->scale;
     const float padding = roundf(REACH_WINDOW_SNAP_FILL_PADDING * scale);
     const float gap = roundf(REACH_WINDOW_SNAP_FILL_GAP * scale);
@@ -70,7 +80,7 @@ static void reach_window_snap_fill_arrange_cards(reach_window_snap_fill_state *f
     fill->columns = 1;
     for (size_t columns = 1; columns <= 3; ++columns)
     {
-        const size_t rows = (fill->count + columns - 1) / columns;
+        const size_t rows = (fill->windows.size() + columns - 1) / columns;
         const size_t shown = (size_t)REACH_WINDOW_SNAP_FILL_LIVE_CARDS / columns;
         const size_t visible = rows < shown ? rows : shown;
         const float across = (room_width - (float)(columns - 1) * gap) / (float)columns;
@@ -119,7 +129,7 @@ static reach_rect_f32 reach_window_snap_fill_card(const reach_window_snap_fill_s
 {
     const size_t row = index / fill->columns;
     const size_t first = row * fill->columns;
-    const size_t left = fill->count - first;
+    const size_t left = fill->windows.size() - first;
     const size_t in_row = left < fill->columns ? left : fill->columns;
     const float pitch = fill->card_width + fill->gap;
     const float x = (fill->bounds.width - (float)in_row * pitch + fill->gap) * 0.5f;
@@ -157,7 +167,7 @@ static size_t reach_window_snap_fill_hit(const reach_window_snap_fill_state *fil
     const float local_x = x - fill->bounds.x;
     const float local_y =
         y - fill->bounds.y + reach_scroll_view_value_at(&fill->scroll, reach_motion_now_seconds());
-    for (size_t index = 0; index < fill->count; ++index)
+    for (size_t index = 0; index < fill->windows.size(); ++index)
     {
         if (reach_rect_contains(reach_window_snap_fill_card(fill, index), local_x, local_y))
         {
@@ -170,12 +180,12 @@ static size_t reach_window_snap_fill_hit(const reach_window_snap_fill_state *fil
 static void reach_window_snap_fill_select(reach_window_snap *snap, size_t index)
 {
     reach_window_snap_fill_state *fill = &snap->fill;
-    if (index == fill->selected || index >= fill->count)
+    if (index == fill->selected || index >= fill->windows.size())
     {
         return;
     }
     const double now = reach_motion_now_seconds();
-    const int32_t first = fill->selected >= fill->count;
+    const int32_t first = fill->selected >= fill->windows.size();
     reach_selection_pill_retarget(
         &fill->pill, reach_window_snap_fill_card(fill, index), index,
         first ? REACH_SELECTION_PILL_SET
@@ -204,10 +214,13 @@ static void reach_window_snap_fill_load(reach_window_snap *snap,
     fill->goal = offer->bounds;
     fill->bounds = {spot.x + inset, spot.y + inset, spot.width - inset * 2.0f,
                     spot.height - inset * 2.0f};
-    fill->count = offer->candidate_count;
-    for (size_t index = 0; index < fill->count; ++index)
+    if (offer->candidates != nullptr && offer->candidate_count > 0)
     {
-        fill->windows[index] = offer->candidates[index];
+        fill->windows.assign(offer->candidates, offer->candidates + offer->candidate_count);
+    }
+    else
+    {
+        std::vector<reach_window_id>().swap(fill->windows);
     }
     fill->selected = SIZE_MAX;
     reach_motion_set(&fill->pill_opacity, 0.0f);
@@ -220,11 +233,12 @@ static int32_t reach_window_snap_fill_shows(const reach_window_snap_fill_state *
                                             const reach_window_layout_fill *offer)
 {
     if (!fill->open || fill->group != offer->group || fill->spot != offer->spot ||
-        fill->count != offer->candidate_count || !reach_rect_i32_near(fill->goal, offer->bounds, 0))
+        fill->windows.size() != offer->candidate_count ||
+        !reach_rect_i32_near(fill->goal, offer->bounds, 0))
     {
         return 0;
     }
-    for (size_t index = 0; index < fill->count; ++index)
+    for (size_t index = 0; index < fill->windows.size(); ++index)
     {
         if (fill->windows[index] != offer->candidates[index])
         {
@@ -321,6 +335,8 @@ void reach_window_snap_fill_reset(reach_window_snap *snap)
 {
     snap->fill.held = 0;
     snap->fill.open = 0;
+    std::vector<reach_window_id>().swap(snap->fill.windows);
+    snap->fill.selected = SIZE_MAX;
     reach_feature_transition_reset(&snap->fill.transition);
 }
 
@@ -328,7 +344,7 @@ static void reach_window_snap_fill_pick(reach_window_snap *snap, size_t index,
                                         reach_capsule_action *action)
 {
     reach_window_snap_fill_state *fill = &snap->fill;
-    if (index >= fill->count || fill->held)
+    if (index >= fill->windows.size() || fill->held)
     {
         return;
     }
@@ -372,19 +388,19 @@ static void reach_window_snap_fill_capsule_event(void *capsule, const reach_ui_e
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
     reach_window_snap_fill_state *fill = &snap->fill;
     *out = {};
-    if (!fill->open || fill->held || fill->count == 0)
+    if (!fill->open || fill->held || fill->windows.empty())
     {
         return;
     }
-    const int32_t chosen = fill->selected < fill->count;
+    const int32_t chosen = fill->selected < fill->windows.size();
     if (event->type == REACH_UI_EVENT_ENTER)
     {
         reach_window_snap_fill_pick(snap, chosen ? fill->selected : 0, &out->action);
     }
     else if (event->type == REACH_UI_EVENT_ARROW_DOWN || event->type == REACH_UI_EVENT_ARROW_UP)
     {
-        const size_t step = event->type == REACH_UI_EVENT_ARROW_DOWN ? 1 : fill->count - 1;
-        const size_t next = chosen ? (fill->selected + step) % fill->count : 0;
+        const size_t step = event->type == REACH_UI_EVENT_ARROW_DOWN ? 1 : fill->windows.size() - 1;
+        const size_t next = chosen ? (fill->selected + step) % fill->windows.size() : 0;
         reach_window_snap_fill_select(snap, next);
         reach_window_snap_fill_reveal(snap, next);
     }
@@ -515,6 +531,12 @@ static void reach_window_snap_fill_capsule_tick(void *capsule, double delta_seco
     {
         reach_scroll_view_settle(&fill->scroll);
         out->redraw = 1;
+    }
+    if (!fill->open && !fill->held && !reach_feature_transition_visible(&fill->transition) &&
+        !fill->windows.empty())
+    {
+        std::vector<reach_window_id>().swap(fill->windows);
+        fill->selected = SIZE_MAX;
     }
 }
 
@@ -702,7 +724,7 @@ reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
     const reach_theme *theme = ctx->theme;
     const float scale = fill->scale;
     reach_render_command_buffer_clear(out);
-    if (fill->count == 0)
+    if (fill->windows.empty())
     {
         return REACH_OK;
     }
@@ -719,7 +741,7 @@ reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
     {
         result = reach_scroll_view_push_viewport(&fill->scroll, &viewport, out);
     }
-    if (result == REACH_OK && fill->selected < fill->count)
+    if (result == REACH_OK && fill->selected < fill->windows.size())
     {
         reach_render_group pill = {};
         pill.id = REACH_WINDOW_SNAP_FILL_GROUP_PILL;
@@ -735,7 +757,7 @@ reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
                                       fill->visible_rows, 0, REACH_WINDOW_SNAP_FILL_ROW_CAPACITY);
     const size_t last = (rows.first + rows.count) * fill->columns;
     for (size_t index = rows.first * fill->columns;
-         index < last && index < fill->count && result == REACH_OK; ++index)
+         index < last && index < fill->windows.size() && result == REACH_OK; ++index)
     {
         result = reach_window_snap_fill_card_render(
             snap, ctx, index,

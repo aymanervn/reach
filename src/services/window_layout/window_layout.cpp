@@ -710,23 +710,38 @@ static void reach_window_layout_prune_fill(reach_window_layout *service)
         return;
     }
     size_t kept = 0;
-    for (size_t index = 0; index < service->fill.candidate_count; ++index)
+    for (size_t index = 0; index < service->fill_candidates.size(); ++index)
     {
-        reach_window_id window = service->fill.candidates[index];
+        reach_window_id window = service->fill_candidates[index];
         const reach_window_snapshot *snapshot =
             reach_window_tracking_window_by_id(service->windows, window);
         if (snapshot != nullptr && snapshot->visible &&
             reach_window_tracking_window_in_active_workspace(service->windows, snapshot))
         {
-            service->fill.candidates[kept++] = window;
+            service->fill_candidates[kept++] = window;
         }
     }
-    if (kept == service->fill.candidate_count)
+    if (kept == service->fill_candidates.size())
     {
         return;
     }
-    service->fill.candidate_count = kept;
-    service->fill_open = kept > 0;
+    if (kept == 0)
+    {
+        service->fill_open = 0;
+        std::vector<reach_window_id>().swap(service->fill_candidates);
+        service->fill.candidates = nullptr;
+        service->fill.candidate_count = 0;
+    }
+    else
+    {
+        service->fill_candidates.resize(kept);
+        if (service->fill_candidates.size() <= service->fill_candidates.capacity() / 4)
+        {
+            service->fill_candidates.shrink_to_fit();
+        }
+        service->fill.candidates = service->fill_candidates.data();
+        service->fill.candidate_count = service->fill_candidates.size();
+    }
     reach_window_layout_changed(service);
 }
 
@@ -1632,42 +1647,81 @@ static int32_t reach_window_layout_next_empty_spot(const reach_window_layout_gro
     return 0;
 }
 
-static size_t reach_window_layout_collect_others(const reach_window_layout *service,
-                                                 const reach_window_layout_group *group,
-                                                 reach_window_id *out_windows)
+static int32_t reach_window_layout_seen_insert(std::vector<reach_window_id> *table,
+                                               reach_window_id window)
 {
+    if (window == 0 || table->empty())
+    {
+        return 0;
+    }
+    const size_t mask = table->size() - 1;
+    size_t slot =
+        static_cast<size_t>((static_cast<uint64_t>(window) * 11400714819323198485ull) >> 32) & mask;
+    for (;;)
+    {
+        reach_window_id entry = (*table)[slot];
+        if (entry == window)
+        {
+            return 0;
+        }
+        if (entry == 0)
+        {
+            (*table)[slot] = window;
+            return 1;
+        }
+        slot = (slot + 1) & mask;
+    }
+}
+
+static void reach_window_layout_collect_others(const reach_window_layout *service,
+                                               const reach_window_layout_group *group,
+                                               std::vector<reach_window_id> *out_windows)
+{
+    out_windows->clear();
     const uintptr_t *history = reach_window_tracking_focus_history(service->windows);
     size_t history_count = reach_window_tracking_focus_history_count(service->windows);
     const reach_window_snapshot *windows = reach_window_tracking_windows(service->windows);
     size_t window_count = reach_window_tracking_window_count(service->windows);
-    size_t count = 0;
-    for (size_t index = 0;
-         index <= history_count + window_count && count < REACH_WINDOW_LAYOUT_MAX_CANDIDATES;
-         ++index)
+    size_t total = window_count + REACH_SNAP_LAYOUT_MAX_SPOTS + 1;
+    size_t capacity = 16;
+    while (capacity < total * 2)
+    {
+        capacity *= 2;
+    }
+    std::vector<reach_window_id> seen(capacity, 0);
+    for (reach_window_id member : group->members)
+    {
+        (void)reach_window_layout_seen_insert(&seen, member);
+    }
+    for (size_t index = 0; index <= history_count + window_count; ++index)
     {
         reach_window_id window = index == 0 ? reach_window_tracking_foreground(service->windows)
                                  : index <= history_count ? history[index - 1]
                                                           : windows[index - history_count - 1].id;
+        if (window == 0)
+        {
+            continue;
+        }
         const reach_window_snapshot *snapshot =
             reach_window_tracking_window_by_id(service->windows, window);
-        int32_t skip =
-            snapshot == nullptr || !snapshot->visible ||
+        if (snapshot == nullptr || !snapshot->visible ||
             !reach_window_tracking_window_in_active_workspace(service->windows, snapshot) ||
-            !reach_window_layout_can_hold(service, snapshot);
-        for (reach_window_id member : group->members)
+            !reach_window_layout_can_hold(service, snapshot))
         {
-            skip |= member == window;
+            continue;
         }
-        for (size_t known = 0; known < count; ++known)
+        if (reach_window_layout_seen_insert(&seen, window))
         {
-            skip |= out_windows[known] == window;
-        }
-        if (!skip)
-        {
-            out_windows[count++] = window;
+            out_windows->push_back(window);
         }
     }
-    return count;
+}
+
+static void reach_window_layout_clear_fill_storage(reach_window_layout *service)
+{
+    std::vector<reach_window_id>().swap(service->fill_candidates);
+    service->fill.candidates = nullptr;
+    service->fill.candidate_count = 0;
 }
 
 static void reach_window_layout_open_fill(reach_window_layout *service, uint32_t id)
@@ -1679,8 +1733,8 @@ static void reach_window_layout_open_fill(reach_window_layout *service, uint32_t
     {
         return;
     }
-    reach_window_id others[REACH_WINDOW_LAYOUT_MAX_CANDIDATES] = {};
-    size_t other_count = reach_window_layout_collect_others(service, group, others);
+    std::vector<reach_window_id> others;
+    reach_window_layout_collect_others(service, group, &others);
     uint32_t spot = 0;
     for (uint32_t first = 0; reach_window_layout_next_empty_spot(group, first, &spot);
          first = spot + 1)
@@ -1693,17 +1747,21 @@ static void reach_window_layout_open_fill(reach_window_layout *service, uint32_t
         {
             continue;
         }
-        for (size_t index = 0; index < other_count; ++index)
+        std::vector<reach_window_id> candidates;
+        candidates.reserve(others.size());
+        for (reach_window_id window : others)
         {
-            reach_snap_size minimum =
-                reach_window_layout_minimum(service, others[index], monitor->dpi_x);
+            reach_snap_size minimum = reach_window_layout_minimum(service, window, monitor->dpi_x);
             if (reach_snap_layout_spot_fits(&group->layout, monitor->work_area, spot, minimum))
             {
-                fill.candidates[fill.candidate_count++] = others[index];
+                candidates.push_back(window);
             }
         }
-        if (fill.candidate_count > 0)
+        if (!candidates.empty())
         {
+            service->fill_candidates = std::move(candidates);
+            fill.candidates = service->fill_candidates.data();
+            fill.candidate_count = service->fill_candidates.size();
             service->fill = fill;
             service->fill_open = 1;
             reach_window_layout_changed(service);
@@ -1720,17 +1778,34 @@ static void reach_window_layout_request_fill(reach_window_layout *service, uint3
     {
         return;
     }
-    reach_window_id others[REACH_WINDOW_LAYOUT_MAX_CANDIDATES] = {};
-    size_t count = reach_window_layout_collect_others(service, group, others);
-    if (count == 0)
+    std::vector<reach_window_id> others;
+    reach_window_layout_collect_others(service, group, &others);
+    if (others.empty())
     {
         return;
     }
-    uint64_t request = 0;
-    if (reach_app_control_schedule_measure(service->apps, others, count, &request) == REACH_OK)
+    for (reach_window_layout_request &pending : service->requests)
     {
-        reach_window_layout_track_request(
-            service, request, REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL, id, 0, 0, others, count);
+        if (pending.kind == REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL && pending.group == id)
+        {
+            pending.kind = REACH_WINDOW_LAYOUT_REQUEST_MEASURE;
+        }
+    }
+    for (size_t offset = 0; offset < others.size(); offset += REACH_WINDOW_MAX_PLACEMENTS)
+    {
+        size_t chunk = others.size() - offset;
+        if (chunk > REACH_WINDOW_MAX_PLACEMENTS)
+        {
+            chunk = REACH_WINDOW_MAX_PLACEMENTS;
+        }
+        uint64_t request = 0;
+        if (reach_app_control_schedule_measure(service->apps, &others[offset], chunk, &request) ==
+            REACH_OK)
+        {
+            reach_window_layout_track_request(service, request,
+                                              REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL, id, 0, 0,
+                                              &others[offset], chunk);
+        }
     }
 }
 
@@ -1767,6 +1842,7 @@ void reach_window_layout_fill_end(reach_window_layout *service)
     if (service->fill_open)
     {
         service->fill_open = 0;
+        reach_window_layout_clear_fill_storage(service);
         reach_window_layout_changed(service);
     }
 }
@@ -1792,6 +1868,7 @@ reach_result reach_window_layout_fill_pick(reach_window_layout *service, reach_w
         return result;
     }
     service->fill_open = 0;
+    reach_window_layout_clear_fill_storage(service);
     reach_window_layout_changed(service);
     const reach_window_layout_group *group = reach_window_layout_group_by_id(service, id);
     if (group != nullptr)
@@ -1988,7 +2065,20 @@ int32_t reach_window_layout_complete(reach_window_layout *service,
             }
             if (request.kind == REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL)
             {
-                reach_window_layout_open_fill(service, request.group);
+                int32_t more_pending = 0;
+                for (const reach_window_layout_request &pending : service->requests)
+                {
+                    if (pending.kind == REACH_WINDOW_LAYOUT_REQUEST_MEASURE_FILL &&
+                        pending.group == request.group)
+                    {
+                        more_pending = 1;
+                        break;
+                    }
+                }
+                if (!more_pending)
+                {
+                    reach_window_layout_open_fill(service, request.group);
+                }
             }
         }
         return 1;
