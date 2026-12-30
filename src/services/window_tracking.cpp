@@ -11,6 +11,7 @@
 #include <mutex>
 #include <new>
 #include <thread>
+#include <vector>
 
 template <typename T> class reach_tracking_buffer
 {
@@ -1137,80 +1138,278 @@ static int32_t reach_window_tracking_foreground_candidate(const reach_window_tra
     return reach_window_tracking_window_in_active_workspace(service, window);
 }
 
+static uint64_t reach_window_tracking_hash_text(const uint16_t *text, int32_t path)
+{
+    uint64_t hash = 14695981039346656037ull ^ (path ? 1ull : 0ull);
+    for (size_t index = 0; text[index] != 0; ++index)
+    {
+        uint16_t ch = reach_ascii_lower(text[index]);
+        if (path && ch == '/')
+        {
+            ch = '\\';
+        }
+        hash ^= static_cast<uint64_t>(ch);
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static int32_t reach_window_tracking_text_equal(const uint16_t *a, const uint16_t *b, int32_t path)
+{
+    size_t index = 0;
+    while (a[index] != 0 && b[index] != 0)
+    {
+        uint16_t left = reach_ascii_lower(a[index]);
+        uint16_t right = reach_ascii_lower(b[index]);
+        if (path)
+        {
+            left = left == '/' ? '\\' : left;
+            right = right == '/' ? '\\' : right;
+        }
+        if (left != right)
+        {
+            return 0;
+        }
+        ++index;
+    }
+    return a[index] == b[index];
+}
+
+struct reach_tracking_key_entry
+{
+    const uint16_t *text;
+    uint64_t hash;
+    int32_t path;
+    uint32_t value;
+};
+
+struct reach_tracking_u64_entry
+{
+    uint64_t key;
+    uint32_t value;
+};
+
+static size_t reach_tracking_table_size(size_t items)
+{
+    size_t capacity = 16;
+    while (capacity < items * 2 + 2)
+    {
+        capacity *= 2;
+    }
+    return capacity;
+}
+
 static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
                                                  const reach_window_snapshot *old_windows,
                                                  const uint32_t *old_group_ids, size_t old_count)
 {
+    const size_t open_count = service->open_window_count;
     size_t *parents = service->parents.get();
     uint32_t *component_group_ids = service->component_group_ids.get();
-    for (size_t index = 0; index < service->open_window_count; ++index)
+    for (size_t index = 0; index < open_count; ++index)
     {
         parents[index] = index;
         component_group_ids[index] = 0;
     }
-    for (size_t index = 0; index < service->open_window_count; ++index)
+    if (open_count == 0)
     {
-        for (size_t prior = 0; prior < index; ++prior)
+        return;
+    }
+
+    const size_t key_cap =
+        reach_tracking_table_size(open_count * (REACH_APPLICATION_RUNTIME_PATH_CAPACITY + 1));
+    const size_t key_mask = key_cap - 1;
+    std::vector<reach_tracking_key_entry> open_keys(key_cap);
+    auto bind_open_key = [&](const uint16_t *text, int32_t path, size_t index)
+    {
+        if (text[0] == 0)
         {
-            if (reach_window_tracking_windows_same_app(&service->open_windows[index],
-                                                       &service->open_windows[prior]))
+            return;
+        }
+        const uint64_t hash = reach_window_tracking_hash_text(text, path);
+        size_t slot = static_cast<size_t>(hash) & key_mask;
+        for (;;)
+        {
+            reach_tracking_key_entry &entry = open_keys[slot];
+            if (entry.text == nullptr)
             {
-                reach_window_tracking_group_union(parents, index, prior);
+                entry = {text, hash, path, static_cast<uint32_t>(index)};
+                return;
             }
+            if (entry.hash == hash && entry.path == path &&
+                reach_window_tracking_text_equal(entry.text, text, path))
+            {
+                reach_window_tracking_group_union(parents, index, entry.value);
+                return;
+            }
+            slot = (slot + 1) & key_mask;
+        }
+    };
+
+    for (size_t index = 0; index < open_count; ++index)
+    {
+        const reach_application_identity &identity = service->open_windows[index].identity;
+        bind_open_key(identity.app_user_model_id, 0, index);
+        for (size_t path = 0; path < identity.runtime_path_count; ++path)
+        {
+            bind_open_key(identity.runtime_paths[path], 1, index);
         }
     }
-    for (size_t index = 0; index < service->open_window_count; ++index)
+
+    if (old_count > 0 && old_windows != nullptr && old_group_ids != nullptr)
     {
-        size_t root = reach_window_tracking_group_root(parents, index);
+        const size_t id_cap = reach_tracking_table_size(old_count);
+        const size_t id_mask = id_cap - 1;
+        std::vector<reach_tracking_u64_entry> old_by_id(id_cap);
         for (size_t old_index = 0; old_index < old_count; ++old_index)
         {
-            if (old_windows[old_index].id != service->open_windows[index].id)
+            const uint64_t id = static_cast<uint64_t>(old_windows[old_index].id);
+            if (id == 0)
             {
                 continue;
             }
-            uint32_t old_group_id = old_group_ids[old_index];
-            if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
+            size_t slot = static_cast<size_t>((id * 11400714819323198485ull) >> 32) & id_mask;
+            while (old_by_id[slot].key != 0 && old_by_id[slot].key != id)
             {
-                component_group_ids[root] = old_group_id;
+                slot = (slot + 1) & id_mask;
             }
-            break;
+            if (old_by_id[slot].key == 0)
+            {
+                old_by_id[slot] = {id, old_group_ids[old_index]};
+            }
         }
-    }
-    for (size_t index = 0; index < service->open_window_count; ++index)
-    {
-        size_t root = reach_window_tracking_group_root(parents, index);
-        for (size_t old_index = 0; old_index < old_count; ++old_index)
+        for (size_t index = 0; index < open_count; ++index)
         {
-            if (!reach_application_identity_matches(&service->open_windows[index].identity,
-                                                    &old_windows[old_index].identity))
+            const uint64_t id = static_cast<uint64_t>(service->open_windows[index].id);
+            if (id == 0)
             {
                 continue;
             }
-            uint32_t old_group_id = old_group_ids[old_index];
-            if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
+            size_t slot = static_cast<size_t>((id * 11400714819323198485ull) >> 32) & id_mask;
+            while (old_by_id[slot].key != 0)
             {
-                component_group_ids[root] = old_group_id;
+                if (old_by_id[slot].key == id)
+                {
+                    size_t root = reach_window_tracking_group_root(parents, index);
+                    uint32_t old_group_id = old_by_id[slot].value;
+                    if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
+                    {
+                        component_group_ids[root] = old_group_id;
+                    }
+                    break;
+                }
+                slot = (slot + 1) & id_mask;
+            }
+        }
+
+        const size_t old_key_cap =
+            reach_tracking_table_size(old_count * (REACH_APPLICATION_RUNTIME_PATH_CAPACITY + 1));
+        const size_t old_key_mask = old_key_cap - 1;
+        std::vector<reach_tracking_key_entry> old_keys(old_key_cap);
+        auto insert_old_key = [&](const uint16_t *text, int32_t path, uint32_t group_id)
+        {
+            if (text[0] == 0 || group_id == 0)
+            {
+                return;
+            }
+            const uint64_t hash = reach_window_tracking_hash_text(text, path);
+            size_t slot = static_cast<size_t>(hash) & old_key_mask;
+            for (;;)
+            {
+                reach_tracking_key_entry &entry = old_keys[slot];
+                if (entry.text == nullptr)
+                {
+                    entry = {text, hash, path, group_id};
+                    return;
+                }
+                if (entry.hash == hash && entry.path == path &&
+                    reach_window_tracking_text_equal(entry.text, text, path))
+                {
+                    if (group_id < entry.value)
+                    {
+                        entry.value = group_id;
+                    }
+                    return;
+                }
+                slot = (slot + 1) & old_key_mask;
+            }
+        };
+        auto lookup_old_key = [&](const uint16_t *text, int32_t path, size_t root)
+        {
+            if (text[0] == 0)
+            {
+                return;
+            }
+            const uint64_t hash = reach_window_tracking_hash_text(text, path);
+            size_t slot = static_cast<size_t>(hash) & old_key_mask;
+            while (old_keys[slot].text != nullptr)
+            {
+                const reach_tracking_key_entry &entry = old_keys[slot];
+                if (entry.hash == hash && entry.path == path &&
+                    reach_window_tracking_text_equal(entry.text, text, path))
+                {
+                    if (component_group_ids[root] == 0 || entry.value < component_group_ids[root])
+                    {
+                        component_group_ids[root] = entry.value;
+                    }
+                    return;
+                }
+                slot = (slot + 1) & old_key_mask;
+            }
+        };
+
+        for (size_t old_index = 0; old_index < old_count; ++old_index)
+        {
+            const reach_application_identity &identity = old_windows[old_index].identity;
+            const uint32_t group_id = old_group_ids[old_index];
+            insert_old_key(identity.app_user_model_id, 0, group_id);
+            for (size_t path = 0; path < identity.runtime_path_count; ++path)
+            {
+                insert_old_key(identity.runtime_paths[path], 1, group_id);
+            }
+        }
+        for (size_t index = 0; index < open_count; ++index)
+        {
+            const size_t root = reach_window_tracking_group_root(parents, index);
+            const reach_application_identity &identity = service->open_windows[index].identity;
+            lookup_old_key(identity.app_user_model_id, 0, root);
+            for (size_t path = 0; path < identity.runtime_path_count; ++path)
+            {
+                lookup_old_key(identity.runtime_paths[path], 1, root);
             }
         }
     }
-    for (size_t root = 0; root < service->open_window_count; ++root)
+
+    const size_t used_cap = reach_tracking_table_size(open_count);
+    const size_t used_mask = used_cap - 1;
+    std::vector<uint32_t> used_group_ids(used_cap, 0);
+    for (size_t root = 0; root < open_count; ++root)
     {
         if (reach_window_tracking_group_root(parents, root) != root ||
             component_group_ids[root] == 0)
         {
             continue;
         }
-        for (size_t prior = 0; prior < root; ++prior)
+        const uint32_t group_id = component_group_ids[root];
+        size_t slot = static_cast<size_t>((static_cast<uint64_t>(group_id) * 2654435761ull) >> 16) &
+                      used_mask;
+        for (;;)
         {
-            if (reach_window_tracking_group_root(parents, prior) == prior &&
-                component_group_ids[prior] == component_group_ids[root])
+            if (used_group_ids[slot] == 0)
+            {
+                used_group_ids[slot] = group_id;
+                break;
+            }
+            if (used_group_ids[slot] == group_id)
             {
                 component_group_ids[root] = 0;
                 break;
             }
+            slot = (slot + 1) & used_mask;
         }
     }
-    for (size_t index = 0; index < service->open_window_count; ++index)
+
+    for (size_t index = 0; index < open_count; ++index)
     {
         size_t root = reach_window_tracking_group_root(parents, index);
         if (component_group_ids[root] == 0)

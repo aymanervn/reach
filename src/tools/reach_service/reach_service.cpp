@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <unordered_map>
 #include <vector>
 
 static std::atomic<uintptr_t> g_manipulated_window;
@@ -56,7 +57,7 @@ using reach_helper_window_state = std::vector<reach_service_window_snapshot>;
 static reach_helper_session_state g_session;
 static INIT_ONCE g_metadata_cache_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_metadata_cache_lock;
-static std::vector<reach_helper_window_metadata> g_metadata_cache;
+static std::unordered_map<HWND, reach_helper_window_metadata> g_metadata_cache;
 static uint64_t g_metadata_generation;
 static INIT_ONCE g_window_state_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_window_state_lock;
@@ -364,16 +365,13 @@ static int32_t reach_helper_cached_window_metadata(HWND hwnd, DWORD process_id,
 
     int32_t found = 0;
     reach_helper_lock_metadata_cache();
-    for (reach_helper_window_metadata &metadata : g_metadata_cache)
+    auto it = g_metadata_cache.find(hwnd);
+    if (it != g_metadata_cache.end() && it->second.process_id == process_id &&
+        !reach_helper_awaits_app_id(&it->second))
     {
-        if (metadata.hwnd == hwnd && metadata.process_id == process_id &&
-            !reach_helper_awaits_app_id(&metadata))
-        {
-            metadata.seen_generation = seen_generation;
-            reach_helper_copy_metadata_to_snapshot(&metadata, snapshot);
-            found = 1;
-            break;
-        }
+        it->second.seen_generation = seen_generation;
+        reach_helper_copy_metadata_to_snapshot(&it->second, snapshot);
+        found = 1;
     }
     reach_helper_unlock_metadata_cache();
     return found;
@@ -418,20 +416,7 @@ static void reach_helper_query_window_metadata(HWND hwnd, DWORD process_id,
     reach_helper_process_integrity_text(process_id, metadata.integrity, 32);
 
     reach_helper_lock_metadata_cache();
-    int32_t updated = 0;
-    for (reach_helper_window_metadata &cached : g_metadata_cache)
-    {
-        if (cached.hwnd == hwnd)
-        {
-            cached = metadata;
-            updated = 1;
-            break;
-        }
-    }
-    if (!updated)
-    {
-        g_metadata_cache.push_back(metadata);
-    }
+    g_metadata_cache[hwnd] = metadata;
     reach_helper_unlock_metadata_cache();
 
     reach_helper_copy_metadata_to_snapshot(&metadata, snapshot);
@@ -454,34 +439,34 @@ static void reach_helper_forget_window_metadata(HWND hwnd)
     }
 
     reach_helper_lock_metadata_cache();
-    for (size_t index = 0; index < g_metadata_cache.size();)
-    {
-        if (g_metadata_cache[index].hwnd == hwnd)
-        {
-            g_metadata_cache.erase(g_metadata_cache.begin() + index);
-        }
-        else
-        {
-            ++index;
-        }
-    }
+    g_metadata_cache.erase(hwnd);
     reach_helper_unlock_metadata_cache();
 }
 
 static void reach_helper_prune_window_metadata(uint64_t seen_generation)
 {
     reach_helper_lock_metadata_cache();
-    for (size_t index = 0; index < g_metadata_cache.size();)
+    for (auto it = g_metadata_cache.begin(); it != g_metadata_cache.end();)
     {
-        if (g_metadata_cache[index].seen_generation != seen_generation ||
-            !IsWindow(g_metadata_cache[index].hwnd))
+        if (it->second.seen_generation != seen_generation || !IsWindow(it->first))
         {
-            g_metadata_cache.erase(g_metadata_cache.begin() + index);
+            it = g_metadata_cache.erase(it);
         }
         else
         {
-            ++index;
+            ++it;
         }
+    }
+    if (g_metadata_cache.bucket_count() > 64 &&
+        g_metadata_cache.size() * 4 < g_metadata_cache.bucket_count())
+    {
+        std::unordered_map<HWND, reach_helper_window_metadata> shrunk;
+        shrunk.reserve(g_metadata_cache.size());
+        for (const auto &entry : g_metadata_cache)
+        {
+            shrunk.emplace(entry.first, entry.second);
+        }
+        g_metadata_cache.swap(shrunk);
     }
     reach_helper_unlock_metadata_cache();
 }
