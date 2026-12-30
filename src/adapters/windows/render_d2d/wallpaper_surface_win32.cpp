@@ -675,18 +675,22 @@ static reach_result reach_wallpaper_upload_frame(reach_wallpaper_surface *surfac
         hr = monitor->surface->BeginDraw(nullptr, IID_PPV_ARGS(&texture), &offset);
         if (SUCCEEDED(hr) && texture != nullptr)
         {
-            D3D11_BOX box = {};
-            box.left = (UINT)offset.x;
-            box.top = (UINT)offset.y;
-            box.front = 0;
-            box.right = (UINT)offset.x + (UINT)frame->width;
-            box.bottom = (UINT)offset.y + (UINT)frame->height;
-            box.back = 1;
-
-            UINT row_pitch = (UINT)frame->width * (frame->hdr ? 8u : 4u);
-            UINT depth_pitch = row_pitch * (UINT)frame->height;
-            d3d_context->UpdateSubresource(texture, 0, &box, frame->pixels.data(), row_pitch,
-                                           depth_pitch);
+            const UINT row_pitch = (UINT)frame->width * (frame->hdr ? 8u : 4u);
+            const UINT total_rows = (UINT)frame->height;
+            for (UINT y = 0; y < total_rows; y += REACH_WALLPAPER_STRIP_ROWS)
+            {
+                const UINT strip_rows = std::min(REACH_WALLPAPER_STRIP_ROWS, total_rows - y);
+                D3D11_BOX box = {};
+                box.left = (UINT)offset.x;
+                box.top = (UINT)offset.y + y;
+                box.front = 0;
+                box.right = (UINT)offset.x + (UINT)frame->width;
+                box.bottom = (UINT)offset.y + y + strip_rows;
+                box.back = 1;
+                const uint8_t *strip_data = frame->pixels.data() + (size_t)y * row_pitch;
+                d3d_context->UpdateSubresource(texture, 0, &box, strip_data, row_pitch,
+                                               row_pitch * strip_rows);
+            }
             texture->Release();
             hr = monitor->surface->EndDraw();
         }
@@ -2051,6 +2055,11 @@ static int32_t reach_wallpaper_apply_render_results(reach_wallpaper_surface *sur
                 }
             }
         }
+    }
+
+    if (applied)
+    {
+        reach_windows_render_device_trim(surface->render_device);
     }
 
     return applied;

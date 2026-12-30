@@ -2093,6 +2093,7 @@ void reach_d2d_suspend(reach_render_backend *backend)
 {
     if (backend != nullptr)
         backend->requires_content_sampling = false;
+    const bool was_active = backend != nullptr && backend->surface_active != 0;
     reach_d2d_release_retained(backend);
     if (backend != nullptr)
     {
@@ -2109,7 +2110,12 @@ void reach_d2d_suspend(reach_render_backend *backend)
     }
     reach_d2d_device_surface_deactivated(backend);
     if (retained)
-        reach_d2d_device_trim_if_idle(backend->device);
+    {
+        if (backend->device != nullptr && backend->device->active_surfaces == 0)
+            reach_d2d_device_trim_if_idle(backend->device);
+        else if (was_active)
+            reach_windows_render_device_trim(backend->device);
+    }
 }
 
 static reach_result reach_d2d_fail_presentation(reach_render_backend *backend,
