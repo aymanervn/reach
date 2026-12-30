@@ -2,10 +2,10 @@
 #include "top_bar_window_push.h"
 
 #include <new>
+#include <vector>
 
 enum
 {
-    REACH_TOP_BAR_PUSH_MAX_WINDOWS = 32,
     REACH_TOP_BAR_PUSH_MAX_TOP_INSET = 64
 };
 
@@ -21,8 +21,7 @@ struct reach_top_bar_window_push
 {
     reach_app_control *apps;
     reach_window_tracking *windows;
-    reach_top_bar_pushed_window pushed[REACH_TOP_BAR_PUSH_MAX_WINDOWS];
-    size_t pushed_count;
+    std::vector<reach_top_bar_pushed_window> pushed;
     int32_t captured;
     int32_t recovered;
     float target_top;
@@ -95,14 +94,13 @@ static reach_window_placement reach_top_bar_push_move(uintptr_t window, reach_po
 
 static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
 {
-    if (push == nullptr || !push->captured || push->pushed_count == 0)
+    if (push == nullptr || !push->captured || push->pushed.empty())
     {
         return;
     }
-    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
-    size_t move_count = 0;
+    std::vector<reach_window_placement> moves;
     size_t write = 0;
-    for (size_t read = 0; read < push->pushed_count; ++read)
+    for (size_t read = 0; read < push->pushed.size(); ++read)
     {
         const reach_top_bar_pushed_window *pushed = &push->pushed[read];
         const reach_window_snapshot *window =
@@ -112,8 +110,7 @@ static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
             if (window != nullptr && window->visible && !window->minimized &&
                 window->behind_desktop && (int)pushed->applied_y != (int)pushed->origin.y)
             {
-                moves[move_count] = reach_top_bar_push_move(pushed->window, pushed->origin, 1);
-                ++move_count;
+                moves.push_back(reach_top_bar_push_move(pushed->window, pushed->origin, 1));
             }
             continue;
         }
@@ -123,17 +120,16 @@ static void reach_top_bar_push_prune(reach_top_bar_window_push *push)
         }
         ++write;
     }
-    if (move_count > 0 && push->apps != nullptr)
+    if (!moves.empty() && push->apps != nullptr)
     {
-        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves.data(), moves.size());
     }
-    push->pushed_count = write;
+    push->pushed.resize(write);
 }
 
 static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach_rect_f32 monitor)
 {
-    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
-    size_t move_count = 0;
+    std::vector<reach_window_placement> moves;
 
     const reach_window_snapshot *windows = reach_window_tracking_windows(push->windows);
     size_t window_count = reach_window_tracking_window_count(push->windows);
@@ -142,8 +138,7 @@ static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach
         return 0;
     }
 
-    for (size_t index = 0; index < window_count && move_count < REACH_TOP_BAR_PUSH_MAX_WINDOWS;
-         ++index)
+    for (size_t index = 0; index < window_count; ++index)
     {
         const reach_window_snapshot *window = &windows[index];
         if (!reach_top_bar_push_window_pushable(push, window) || !window->maximized)
@@ -166,20 +161,19 @@ static int32_t reach_top_bar_push_recover(reach_top_bar_window_push *push, reach
 
         reach_point_f32 position = {bounds.x + (monitor.x - frame.x),
                                     bounds.y + (monitor.y - frame.y)};
-        moves[move_count] = reach_top_bar_push_move(window->id, position, 1);
-        ++move_count;
+        moves.push_back(reach_top_bar_push_move(window->id, position, 1));
     }
 
-    if (move_count > 0)
+    if (!moves.empty())
     {
-        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves.data(), moves.size());
     }
     return 1;
 }
 
 static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_rect_f32 monitor)
 {
-    push->pushed_count = 0;
+    push->pushed.clear();
 
     const reach_window_snapshot *windows = reach_window_tracking_windows(push->windows);
     size_t window_count = reach_window_tracking_window_count(push->windows);
@@ -188,8 +182,7 @@ static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_re
         return;
     }
 
-    for (size_t index = 0;
-         index < window_count && push->pushed_count < REACH_TOP_BAR_PUSH_MAX_WINDOWS; ++index)
+    for (size_t index = 0; index < window_count; ++index)
     {
         const reach_window_snapshot *window = &windows[index];
         if (!reach_top_bar_push_window_pushable(push, window))
@@ -218,12 +211,13 @@ static void reach_top_bar_push_collect(reach_top_bar_window_push *push, reach_re
             continue;
         }
 
-        push->pushed[push->pushed_count].window = window->id;
-        push->pushed[push->pushed_count].origin.x = bounds.x;
-        push->pushed[push->pushed_count].origin.y = bounds.y;
-        push->pushed[push->pushed_count].top_inset = top_inset;
-        push->pushed[push->pushed_count].applied_y = bounds.y;
-        ++push->pushed_count;
+        reach_top_bar_pushed_window entry = {};
+        entry.window = window->id;
+        entry.origin.x = bounds.x;
+        entry.origin.y = bounds.y;
+        entry.top_inset = top_inset;
+        entry.applied_y = bounds.y;
+        push->pushed.push_back(entry);
     }
 }
 
@@ -236,9 +230,9 @@ int32_t reach_top_bar_window_push_any_trespassing(const reach_top_bar_window_pus
     {
         return 0;
     }
-    if (push->captured && push->pushed_count > 0)
+    if (push->captured && !push->pushed.empty())
     {
-        for (size_t index = 0; index < push->pushed_count; ++index)
+        for (size_t index = 0; index < push->pushed.size(); ++index)
         {
             const reach_window_snapshot *window =
                 reach_window_tracking_window_by_id(push->windows, push->pushed[index].window);
@@ -262,22 +256,22 @@ static void reach_top_bar_window_push_exclude(reach_top_bar_window_push *push,
     }
 
     size_t write = 0;
-    for (size_t read = 0; read < push->pushed_count; ++read)
+    for (size_t read = 0; read < push->pushed.size(); ++read)
     {
         if (push->pushed[read].window != excluded_window)
         {
             push->pushed[write++] = push->pushed[read];
         }
     }
-    push->pushed_count = write;
+    push->pushed.resize(write);
 }
 
 static void reach_top_bar_push_write(reach_top_bar_window_push *push, float current_edge_y)
 {
-    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
-    size_t move_count = 0;
+    std::vector<reach_window_placement> moves;
+    moves.reserve(push->pushed.size());
 
-    for (size_t index = 0; index < push->pushed_count; ++index)
+    for (size_t index = 0; index < push->pushed.size(); ++index)
     {
         reach_top_bar_pushed_window *pushed = &push->pushed[index];
         float target_y = push->target_top - pushed->top_inset;
@@ -296,24 +290,23 @@ static void reach_top_bar_push_write(reach_top_bar_window_push *push, float curr
         }
 
         reach_point_f32 position = {pushed->origin.x, desired_y};
-        moves[move_count] = reach_top_bar_push_move(
-            pushed->window, position, desired_y == pushed->origin.y || desired_y == target_y);
+        moves.push_back(reach_top_bar_push_move(
+            pushed->window, position, desired_y == pushed->origin.y || desired_y == target_y));
         pushed->applied_y = desired_y;
-        ++move_count;
     }
 
-    if (move_count > 0)
+    if (!moves.empty())
     {
-        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves.data(), moves.size());
     }
 }
 
 static void reach_top_bar_push_restore(reach_top_bar_window_push *push)
 {
-    reach_window_placement moves[REACH_TOP_BAR_PUSH_MAX_WINDOWS] = {};
-    size_t move_count = 0;
+    std::vector<reach_window_placement> moves;
+    moves.reserve(push->pushed.size());
 
-    for (size_t index = 0; index < push->pushed_count; ++index)
+    for (size_t index = 0; index < push->pushed.size(); ++index)
     {
         reach_top_bar_pushed_window *pushed = &push->pushed[index];
         if ((int)pushed->applied_y == (int)pushed->origin.y)
@@ -321,14 +314,13 @@ static void reach_top_bar_push_restore(reach_top_bar_window_push *push)
             continue;
         }
 
-        moves[move_count] = reach_top_bar_push_move(pushed->window, pushed->origin, 1);
+        moves.push_back(reach_top_bar_push_move(pushed->window, pushed->origin, 1));
         pushed->applied_y = pushed->origin.y;
-        ++move_count;
     }
 
-    if (move_count > 0)
+    if (!moves.empty())
     {
-        (void)reach_app_control_stream_windows(push->apps, moves, move_count);
+        (void)reach_app_control_stream_windows(push->apps, moves.data(), moves.size());
     }
 }
 
@@ -372,7 +364,7 @@ void reach_top_bar_window_push_apply(reach_top_bar_window_push *push,
         push->captured = 1;
     }
 
-    if (push->pushed_count == 0)
+    if (push->pushed.empty())
     {
         return;
     }
@@ -385,11 +377,11 @@ void reach_top_bar_window_push_release(reach_top_bar_window_push *push)
     {
         return;
     }
-    if (push->pushed_count > 0)
+    if (!push->pushed.empty())
     {
         reach_top_bar_push_restore(push);
     }
     push->captured = 0;
-    push->pushed_count = 0;
+    std::vector<reach_top_bar_pushed_window>().swap(push->pushed);
     push->target_top = 0.0f;
 }
