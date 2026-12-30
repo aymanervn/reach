@@ -8,7 +8,7 @@ Reach is a Windows 11 shell replacement with OS-neutral inner layers and self-co
 |---|---|
 | layers, capsules, composition, ports, services, config, polling | `docs/architecture.md` |
 | rendering, motion, GPU/CPU, scrolling, theme, typography, borders | `docs/rendering.md` |
-| pointer input, popups, edge reveals, bar visibility | `docs/interaction.md` |
+| pointer input, button feedback, hover, popups, edge reveals, bar visibility | `docs/interaction.md` |
 | app identity, activation, Stage close, game mode, shell lifecycle | `docs/shell.md` |
 | Windows adapters, UWP, `reachService`, `reachctl`, OS workarounds | `docs/windows-workarounds.md` |
 | planning, or "what is left" | `docs/pending-work.md` |
