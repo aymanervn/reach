@@ -51,6 +51,42 @@ static bool reach_surface_stack_end(HDWP batch, HWND hwnd)
     return true;
 }
 
+static bool reach_surface_stack_is_topmost(HWND hwnd)
+{
+    return hwnd != nullptr && IsWindow(hwnd) &&
+           (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+}
+
+static bool reach_surface_stack_has_visible_above(HWND hwnd)
+{
+    for (HWND walk = GetWindow(hwnd, GW_HWNDPREV); walk != nullptr;
+         walk = GetWindow(walk, GW_HWNDPREV))
+    {
+        if (IsWindowVisible(walk))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool reach_surface_stack_immediately_below_visible(HWND above, HWND target)
+{
+    for (HWND walk = GetWindow(above, GW_HWNDNEXT); walk != nullptr;
+         walk = GetWindow(walk, GW_HWNDNEXT))
+    {
+        if (walk == target)
+        {
+            return true;
+        }
+        if (IsWindowVisible(walk))
+        {
+            return false;
+        }
+    }
+    return false;
+}
+
 static reach_result reach_surface_stack_raise(reach_surface_stack *stack,
                                               const std::vector<HWND> &shell_windows,
                                               const std::vector<HWND> &desktop_windows,
@@ -60,36 +96,133 @@ static reach_result reach_surface_stack_raise(reach_surface_stack *stack,
     {
         return REACH_ERROR;
     }
-    const size_t operations = shell_windows.size() + desktop_windows.size() + 1;
-    HDWP batch = BeginDeferWindowPos(static_cast<int>(operations));
-    if (batch == nullptr)
-    {
-        reach_surface_stack_log_error("BeginDeferWindowPos", shell_windows[0], GetLastError());
-        return REACH_ERROR;
-    }
     constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-    if (!reach_surface_stack_defer(batch, wallpaper, HWND_TOPMOST, flags))
+    const bool wallpaper_already_raised =
+        stack->was_raised && reach_surface_stack_is_topmost(wallpaper);
+    bool all_desktop_topmost = true;
+    for (HWND hwnd : desktop_windows)
     {
-        return REACH_ERROR;
+        if (!reach_surface_stack_is_topmost(hwnd))
+        {
+            all_desktop_topmost = false;
+            break;
+        }
     }
-    for (auto it = desktop_windows.rbegin(); it != desktop_windows.rend(); ++it)
+
+    if (wallpaper_already_raised && all_desktop_topmost)
     {
-        if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags))
+        std::vector<HWND> above;
+        above.reserve(shell_windows.size() + desktop_windows.size());
+        above.insert(above.end(), shell_windows.begin(), shell_windows.end());
+        above.insert(above.end(), desktop_windows.begin(), desktop_windows.end());
+        bool order_valid = reach_surface_stack_is_topmost(above[0]) &&
+                           !reach_surface_stack_has_visible_above(above[0]);
+        for (size_t index = 1; order_valid && index < above.size(); ++index)
+        {
+            order_valid =
+                reach_surface_stack_is_topmost(above[index]) &&
+                reach_surface_stack_immediately_below_visible(above[index - 1], above[index]);
+        }
+        if (!order_valid)
+        {
+            HDWP batch = BeginDeferWindowPos(static_cast<int>(above.size()));
+            if (batch == nullptr)
+            {
+                reach_surface_stack_log_error("BeginDeferWindowPos", above[0], GetLastError());
+                return REACH_ERROR;
+            }
+            HWND previous = HWND_TOPMOST;
+            for (HWND hwnd : above)
+            {
+                if (!reach_surface_stack_defer(batch, hwnd, previous, flags))
+                {
+                    return REACH_ERROR;
+                }
+                previous = hwnd;
+            }
+            if (!reach_surface_stack_end(batch, above[0]))
+            {
+                return REACH_ERROR;
+            }
+        }
+        if (!reach_surface_stack_immediately_below_visible(above.back(), wallpaper))
+        {
+            if (!SetWindowPos(wallpaper, above.back(), 0, 0, 0, 0, flags))
+            {
+                reach_surface_stack_log_error("SetWindowPos", wallpaper, GetLastError());
+                return REACH_ERROR;
+            }
+        }
+    }
+    else if (wallpaper_already_raised)
+    {
+        const size_t operations = shell_windows.size() + desktop_windows.size();
+        HDWP batch = BeginDeferWindowPos(static_cast<int>(operations));
+        if (batch == nullptr)
+        {
+            reach_surface_stack_log_error("BeginDeferWindowPos", shell_windows[0], GetLastError());
+            return REACH_ERROR;
+        }
+        for (auto it = desktop_windows.rbegin(); it != desktop_windows.rend(); ++it)
+        {
+            if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags))
+            {
+                return REACH_ERROR;
+            }
+        }
+        for (auto it = shell_windows.rbegin(); it != shell_windows.rend(); ++it)
+        {
+            if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags))
+            {
+                return REACH_ERROR;
+            }
+        }
+        if (!reach_surface_stack_end(batch, shell_windows[0]))
         {
             return REACH_ERROR;
         }
+        HWND anchor = desktop_windows.empty() ? shell_windows.back() : desktop_windows.back();
+        if (!reach_surface_stack_immediately_below_visible(anchor, wallpaper))
+        {
+            if (!SetWindowPos(wallpaper, anchor, 0, 0, 0, 0, flags))
+            {
+                reach_surface_stack_log_error("SetWindowPos", wallpaper, GetLastError());
+                return REACH_ERROR;
+            }
+        }
     }
-    for (auto it = shell_windows.rbegin(); it != shell_windows.rend(); ++it)
+    else
     {
-        const UINT show = !stack->was_raised && !IsWindowVisible(*it) ? SWP_SHOWWINDOW : 0;
-        if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags | show))
+        const size_t operations = shell_windows.size() + desktop_windows.size() + 1;
+        HDWP batch = BeginDeferWindowPos(static_cast<int>(operations));
+        if (batch == nullptr)
+        {
+            reach_surface_stack_log_error("BeginDeferWindowPos", shell_windows[0], GetLastError());
+            return REACH_ERROR;
+        }
+        if (!reach_surface_stack_defer(batch, wallpaper, HWND_TOPMOST, flags))
         {
             return REACH_ERROR;
         }
-    }
-    if (!reach_surface_stack_end(batch, shell_windows[0]))
-    {
-        return REACH_ERROR;
+        for (auto it = desktop_windows.rbegin(); it != desktop_windows.rend(); ++it)
+        {
+            if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags))
+            {
+                return REACH_ERROR;
+            }
+        }
+        for (auto it = shell_windows.rbegin(); it != shell_windows.rend(); ++it)
+        {
+            const UINT show = !stack->was_raised && !IsWindowVisible(*it) ? SWP_SHOWWINDOW : 0;
+            if (!reach_surface_stack_defer(batch, *it, HWND_TOPMOST, flags | show))
+            {
+                return REACH_ERROR;
+            }
+        }
+        if (!reach_surface_stack_end(batch, shell_windows[0]))
+        {
+            return REACH_ERROR;
+        }
     }
     for (HWND hwnd : desktop_windows)
     {

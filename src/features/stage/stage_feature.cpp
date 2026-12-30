@@ -542,7 +542,7 @@ static int32_t reach_stage_reopen(reach_stage *stage, const reach_stage_open_win
                                   size_t window_count)
 {
     reach_stage_state *state = &stage->state;
-    if (state->close_phase >= REACH_STAGE_CLOSE_FINISHED)
+    if (state->close_phase >= REACH_STAGE_CLOSE_TRANSPARENT)
     {
         reach_stage_force_close(stage);
         return reach_stage_open(stage, stage->display.primary_bounds, stage->display.dpi_scale,
@@ -1135,8 +1135,7 @@ static void reach_stage_capsule_surface_geometry(const void *capsule,
         const bool preparing =
             state.open && !state.closing && state.open_phase != REACH_STAGE_OPEN_MOVING;
         out->raise_desktop = state.open && state.close_phase < REACH_STAGE_CLOSE_TRANSPARENT &&
-                             (state.open_phase == REACH_STAGE_OPEN_MOVING ||
-                              (preparing && state.open_phase == REACH_STAGE_OPEN_RAISED));
+                             state.open_phase != REACH_STAGE_OPEN_PRESENTING;
         if (preparing ||
             (state.close_phase == REACH_STAGE_CLOSE_ALIGNED && !state.close_aligned_committed) ||
             state.close_phase == REACH_STAGE_CLOSE_TRANSPARENT)
