@@ -42,12 +42,14 @@ static void reach_mobile_hotspot_log_failure(const char *action, uint32_t code)
     reach_log_error(line);
 }
 
-static void reach_mobile_hotspot_thread_attach(void *userdata)
+static void reach_mobile_hotspot_ensure_subscribed(reach_mobile_hotspot_adapter *adapter)
 {
-    auto *adapter = static_cast<reach_mobile_hotspot_adapter *>(userdata);
+    if (adapter->network_token.value != 0)
+    {
+        return;
+    }
     try
     {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
         adapter->network_token = connectivity::NetworkInformation::NetworkStatusChanged(
             [gate = adapter->gate](winrt::Windows::Foundation::IInspectable const &)
             { reach_callback_gate_call(*gate); });
@@ -59,6 +61,17 @@ static void reach_mobile_hotspot_thread_attach(void *userdata)
     catch (...)
     {
         reach_mobile_hotspot_log_failure("watch", (uint32_t)E_OUTOFMEMORY);
+    }
+}
+
+static void reach_mobile_hotspot_thread_attach(void *)
+{
+    try
+    {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    }
+    catch (winrt::hresult_error const &)
+    {
     }
 }
 
@@ -102,6 +115,23 @@ static int32_t reach_mobile_hotspot_update_profile(reach_mobile_hotspot_adapter 
     return allowed;
 }
 
+static void reach_mobile_hotspot_read_current(reach_mobile_hotspot_adapter *adapter,
+                                              reach_mobile_hotspot_state *out_state)
+{
+    const int32_t allowed = reach_mobile_hotspot_update_profile(adapter);
+    if (adapter->shared_profile == nullptr)
+    {
+        return;
+    }
+    auto manager = operators::NetworkOperatorTetheringManager::CreateFromConnectionProfile(
+        adapter->shared_profile);
+    const auto state = manager.TetheringOperationalState();
+    out_state->enabled = state == operators::TetheringOperationalState::On;
+    out_state->changing = state == operators::TetheringOperationalState::InTransition;
+    out_state->available = allowed || out_state->enabled || out_state->changing;
+    out_state->device_count = out_state->enabled ? (int32_t)manager.ClientCount() : 0;
+}
+
 static reach_result reach_mobile_hotspot_read_state(void *userdata,
                                                     reach_mobile_hotspot_state *out_state)
 {
@@ -110,33 +140,28 @@ static reach_result reach_mobile_hotspot_read_state(void *userdata,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    *out_state = {};
-    try
+    reach_mobile_hotspot_ensure_subscribed(adapter);
+    uint32_t code = 0;
+    for (int32_t attempt = 0; attempt < 2; ++attempt)
     {
-        const int32_t allowed = reach_mobile_hotspot_update_profile(adapter);
-        if (adapter->shared_profile == nullptr)
+        *out_state = {};
+        try
         {
+            reach_mobile_hotspot_read_current(adapter, out_state);
             return REACH_OK;
         }
-        auto manager = operators::NetworkOperatorTetheringManager::CreateFromConnectionProfile(
-            adapter->shared_profile);
-        const auto state = manager.TetheringOperationalState();
-        out_state->enabled = state == operators::TetheringOperationalState::On;
-        out_state->changing = state == operators::TetheringOperationalState::InTransition;
-        out_state->available = allowed || out_state->enabled || out_state->changing;
-        out_state->device_count = out_state->enabled ? (int32_t)manager.ClientCount() : 0;
-        return REACH_OK;
-    }
-    catch (winrt::hresult_error const &error)
-    {
-        reach_mobile_hotspot_log_failure("read", (uint32_t)error.code().value);
-    }
-    catch (...)
-    {
-        reach_mobile_hotspot_log_failure("read", (uint32_t)E_OUTOFMEMORY);
+        catch (winrt::hresult_error const &error)
+        {
+            code = (uint32_t)error.code().value;
+        }
+        catch (...)
+        {
+            code = (uint32_t)E_OUTOFMEMORY;
+        }
+        adapter->shared_profile = nullptr;
     }
     *out_state = {};
-    adapter->shared_profile = nullptr;
+    reach_mobile_hotspot_log_failure("read", code);
     return REACH_ERROR;
 }
 
