@@ -173,6 +173,7 @@ add_library(reach_services STATIC
     src/services/profile.cpp
     src/services/recycle_bin.cpp
     src/services/screen_capture.cpp
+    src/services/screen_time.cpp
     src/services/search.cpp
     src/services/search_ranking.cpp
     src/services/clock.cpp
@@ -210,6 +211,7 @@ add_library(reach_core STATIC
     src/core/render_commands.c
     src/core/render_stretch.c
     src/core/snap_layout.cpp
+    src/core/screen_time.c
     src/core/search.c
     src/core/startup_apps.c
     src/core/theme.c
@@ -541,6 +543,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/screen_capture_win32.cpp
     src/adapters/windows/wallpaper_luminance_win32.cpp
     src/adapters/windows/screen_hotspot_win32.cpp
+    src/adapters/windows/screen_time_store_win32.cpp
     src/adapters/windows/surface_stack_win32.cpp
     src/adapters/windows/attention_watcher_win32.cpp
     src/adapters/windows/uwp_host_state_win32.cpp
@@ -603,6 +606,7 @@ target_link_libraries(reach_windows_adapters PRIVATE
     Wuguid
     winhttp
     bcrypt
+    version
     wer
 )
 

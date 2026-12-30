@@ -87,7 +87,8 @@ extern "C"
         REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72,
         REACH_UI_EVENT_DRAG_CANCEL = 73,
         REACH_UI_EVENT_PRESS_HELD = 74,
-        REACH_UI_EVENT_DESKTOP_KEY = 75
+        REACH_UI_EVENT_DESKTOP_KEY = 75,
+        REACH_UI_EVENT_SESSION_ENDING = 76
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key

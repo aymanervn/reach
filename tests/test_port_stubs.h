@@ -400,6 +400,19 @@ reach_test_stub_foreground_watcher_foreground(const reach_foreground_watcher *)
 {
     return 0;
 }
+static inline reach_window_id
+reach_test_stub_foreground_watcher_root_owner(const reach_foreground_watcher *, reach_window_id)
+{
+    return 0;
+}
+
+static inline int32_t
+reach_test_stub_foreground_watcher_window_application(const reach_foreground_watcher *,
+                                                      reach_window_id, reach_application_identity *)
+{
+    return 0;
+}
+
 static inline void reach_test_stub_foreground_watcher_destroy(reach_foreground_watcher *)
 {
 }
@@ -409,6 +422,8 @@ static inline reach_foreground_watcher_port reach_test_stub_foreground_watcher_p
     port.ops.start = reach_test_stub_foreground_watcher_start;
     port.ops.stop = reach_test_stub_foreground_watcher_stop;
     port.ops.foreground = reach_test_stub_foreground_watcher_foreground;
+    port.ops.root_owner = reach_test_stub_foreground_watcher_root_owner;
+    port.ops.window_application = reach_test_stub_foreground_watcher_window_application;
     port.ops.destroy = reach_test_stub_foreground_watcher_destroy;
     return port;
 }

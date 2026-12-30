@@ -18,6 +18,7 @@
 #include "reach/ports/power_session.h"
 #include "reach/ports/recycle_bin.h"
 #include "reach/ports/file_picker.h"
+#include "reach/ports/screen_time_store.h"
 #include "reach/ports/system_controls.h"
 #include "reach/ports/system_sound.h"
 #include "reach/ports/system_stats.h"
@@ -42,6 +43,9 @@ extern "C"
     reach_result reach_windows_create_system_sound(reach_system_sound_port *out_port);
     reach_result reach_windows_create_file_picker(reach_file_picker_port *out_port);
     reach_result reach_windows_create_power_session(reach_power_session_port *out_port);
+    reach_result reach_windows_screen_time_path(uint16_t *path, size_t path_count);
+    reach_result reach_windows_create_screen_time_store(const uint16_t *path,
+                                                        reach_screen_time_store_port *out_port);
     reach_result reach_windows_create_media_controls(reach_media_controls_port *out_port);
     reach_result reach_windows_create_clock(reach_clock_port *out_port);
     reach_result reach_windows_create_input_language(reach_input_language_port *out_port);

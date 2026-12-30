@@ -5,6 +5,7 @@
 #include "reach/services/idle_watch.h"
 #include "reach/services/night_light.h"
 #include "reach/services/notifications.h"
+#include "reach/services/screen_time.h"
 #include "reach/services/theme.h"
 #include "reach/services/wallpaper.h"
 
@@ -227,6 +228,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
     reach_host_apply_display_config(host, snapshot);
     reach_window_layout_apply_config(host->window_layout, snapshot);
     reach_host_apply_notification_config(host, snapshot);
+    reach_screen_time_set_enabled(host->screen_time, snapshot->screen_time);
     reach_host_notify_config_changed(host, snapshot);
     return REACH_OK;
 }

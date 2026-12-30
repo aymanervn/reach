@@ -11,6 +11,10 @@ struct reach_power_session
     reach_power_session_resumed_on_worker resumed = nullptr;
     void *resumed_user = nullptr;
     HPOWERNOTIFY resume_registration = nullptr;
+    std::mutex display_mutex;
+    reach_power_session_display_changed_on_worker display_changed = nullptr;
+    void *display_user = nullptr;
+    HPOWERNOTIFY display_registration = nullptr;
 };
 
 static reach_result reach_power_session_screen_off(reach_power_session *session)
@@ -125,6 +129,14 @@ static uint64_t reach_power_session_now_milliseconds(reach_power_session *sessio
     return (uint64_t)GetTickCount64();
 }
 
+static uint64_t reach_power_session_awake_milliseconds(reach_power_session *session)
+{
+    (void)session;
+    ULONGLONG ticks = 0;
+    (void)QueryUnbiasedInterruptTime(&ticks);
+    return (uint64_t)(ticks / 10000u);
+}
+
 static ULONG CALLBACK reach_power_session_suspend_resume(void *context, ULONG type, void *setting)
 {
     (void)setting;
@@ -187,8 +199,74 @@ reach_power_session_start_watching_resume(reach_power_session *session,
     return REACH_OK;
 }
 
+static ULONG CALLBACK reach_power_session_display_state(void *context, ULONG type, void *setting)
+{
+    const auto *state = static_cast<const POWERBROADCAST_SETTING *>(setting);
+    if (type != PBT_POWERSETTINGCHANGE || state == nullptr ||
+        !IsEqualGUID(state->PowerSetting, GUID_CONSOLE_DISPLAY_STATE) ||
+        state->DataLength < sizeof(DWORD))
+    {
+        return ERROR_SUCCESS;
+    }
+    const DWORD value = *reinterpret_cast<const DWORD *>(state->Data);
+    auto *session = static_cast<reach_power_session *>(context);
+    std::lock_guard<std::mutex> lock(session->display_mutex);
+    if (session->display_changed != nullptr)
+    {
+        session->display_changed(session->display_user, value != 0);
+    }
+    return ERROR_SUCCESS;
+}
+
+static void reach_power_session_stop_watching_display(reach_power_session *session)
+{
+    if (session == nullptr)
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(session->display_mutex);
+        session->display_changed = nullptr;
+        session->display_user = nullptr;
+    }
+    if (session->display_registration != nullptr)
+    {
+        (void)PowerSettingUnregisterNotification(session->display_registration);
+        session->display_registration = nullptr;
+    }
+}
+
+static reach_result reach_power_session_start_watching_display(
+    reach_power_session *session, reach_power_session_display_changed_on_worker display_changed,
+    void *user)
+{
+    if (session == nullptr || display_changed == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_power_session_stop_watching_display(session);
+    {
+        std::lock_guard<std::mutex> lock(session->display_mutex);
+        session->display_changed = display_changed;
+        session->display_user = user;
+    }
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS parameters = {};
+    parameters.Callback = reach_power_session_display_state;
+    parameters.Context = session;
+    if (PowerSettingRegisterNotification(&GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_CALLBACK,
+                                         &parameters,
+                                         &session->display_registration) != ERROR_SUCCESS)
+    {
+        session->display_registration = nullptr;
+        reach_power_session_stop_watching_display(session);
+        return REACH_ERROR;
+    }
+    return REACH_OK;
+}
+
 static void reach_power_session_destroy(reach_power_session *session)
 {
+    reach_power_session_stop_watching_display(session);
     reach_power_session_stop_watching_resume(session);
     delete session;
 }
@@ -217,8 +295,11 @@ reach_result reach_windows_create_power_session(reach_power_session_port *out_po
     out_port->ops.input_idle_milliseconds = reach_power_session_input_idle_milliseconds;
     out_port->ops.system_awake_required = reach_power_session_system_awake_required;
     out_port->ops.now_milliseconds = reach_power_session_now_milliseconds;
+    out_port->ops.awake_milliseconds = reach_power_session_awake_milliseconds;
     out_port->ops.start_watching_resume = reach_power_session_start_watching_resume;
     out_port->ops.stop_watching_resume = reach_power_session_stop_watching_resume;
+    out_port->ops.start_watching_display = reach_power_session_start_watching_display;
+    out_port->ops.stop_watching_display = reach_power_session_stop_watching_display;
     out_port->ops.destroy = reach_power_session_destroy;
     return REACH_OK;
 }

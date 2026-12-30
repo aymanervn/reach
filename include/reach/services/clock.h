@@ -31,6 +31,7 @@ extern "C"
     reach_result reach_clock_create(reach_clock_port source, reach_clock **out_service);
     void reach_clock_destroy(reach_clock *service);
 
+    int32_t reach_clock_sample_day_number(const reach_clock_sample *sample);
     int32_t reach_clock_tick(reach_clock *service);
     int32_t reach_clock_minute_elapsed(reach_clock *service);
     int32_t reach_clock_local_minutes(reach_clock *service);
