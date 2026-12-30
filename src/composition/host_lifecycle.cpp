@@ -98,7 +98,11 @@ static void reach_host_on_tray_changed(void *user)
 {
     REACH_ASSERT_UI_THREAD();
     reach_host *host = static_cast<reach_host *>(user);
-    if (!reach_host_game_mode_enabled(host))
+    if (reach_host_game_mode_enabled(host))
+    {
+        reach_host_drain_registered_render_resources(host);
+    }
+    else
     {
         reach_host_request_update(host);
     }
