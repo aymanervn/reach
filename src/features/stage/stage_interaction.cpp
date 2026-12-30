@@ -455,6 +455,44 @@ static int32_t reach_stage_release_workspace_drag(reach_stage *stage)
                                       reach_motion_now_seconds());
 }
 
+static int32_t reach_stage_drag_active(const reach_stage *stage)
+{
+    return stage->dragged_tile_index != SIZE_MAX || reach_draggable_moved(&stage->tile_drag) ||
+           reach_draggable_moved(&stage->workspace_drag.gesture);
+}
+
+static int32_t reach_stage_update_tile_hover(reach_stage *stage, reach_point_f32 point)
+{
+    reach_stage_state *state = &stage->state;
+    size_t index = 0;
+    int32_t hit =
+        stage->workspace_bar_hovered ? 0 : reach_stage_tile_in_rects(stage, point, 1, &index);
+    int32_t changed = hit != state->has_hover || (hit && index != state->hover_index);
+    state->has_hover = hit;
+    if (hit)
+    {
+        state->hover_index = index;
+    }
+    return changed;
+}
+
+void reach_stage_refresh_hover(reach_stage *stage)
+{
+    if (stage->pointer_inside && !stage->state.closing && !reach_stage_drag_active(stage))
+    {
+        (void)reach_stage_update_tile_hover(stage, stage->pointer);
+    }
+}
+
+static void reach_stage_activate_tile(const reach_stage *stage, size_t index,
+                                      reach_capsule_action *out)
+{
+    out->kind = REACH_FEATURE_ACTION_ACTIVATE_WINDOW;
+    out->flags |= REACH_FEATURE_ACTION_FLAG_CLOSE_HANDOFF;
+    out->index = index;
+    out->window = stage->state.tiles[index].window;
+}
+
 static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_pointer_event *event,
                                             reach_capsule_pointer_result *out)
 {
@@ -467,6 +505,10 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
     case REACH_POINTER_EVENT_MOVE:
     {
         double now = reach_motion_now_seconds();
+        reach_draggable_begin(&stage->pointer_travel, 1, event->x, event->y);
+        reach_draggable_update(&stage->pointer_travel, event->x, event->y, nullptr);
+        stage->pointer = point;
+        stage->pointer_inside = 1;
         reach_pressable_result pressable_result = {};
         reach_pressable_update(&stage->pressable, reach_stage_pressable_target(stage, point),
                                &pressable_result);
@@ -505,8 +547,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
         }
 
         int32_t workspace_dragged = reach_draggable_moved(&stage->workspace_drag.gesture);
-        int32_t drag_active = stage->dragged_tile_index != SIZE_MAX ||
-                              reach_draggable_moved(&stage->tile_drag) || workspace_dragged;
+        int32_t drag_active = reach_stage_drag_active(stage);
         if (reach_stage_update_workspace_hover(stage, point, now, drag_active))
         {
             out->redraw = 1;
@@ -521,14 +562,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
         if (!drag_active)
         {
             int32_t bar_hovered = stage->workspace_bar_hovered != 0;
-            size_t index = 0;
-            int32_t hit = bar_hovered ? 0 : reach_stage_tile_in_rects(stage, point, 1, &index);
-            int32_t changed = hit != state->has_hover || (hit && index != state->hover_index);
-            state->has_hover = hit;
-            if (hit)
-            {
-                state->hover_index = index;
-            }
+            int32_t changed = reach_stage_update_tile_hover(stage, point);
 
             size_t close_index = 0;
             int32_t close_hit =
@@ -735,10 +769,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
 
         if (kind == REACH_STAGE_PRESSABLE_TILE)
         {
-            out->action.kind = REACH_FEATURE_ACTION_ACTIVATE_WINDOW;
-            out->action.flags |= REACH_FEATURE_ACTION_FLAG_CLOSE_HANDOFF;
-            out->action.index = index;
-            out->action.window = state->tiles[index].window;
+            reach_stage_activate_tile(stage, index, &out->action);
         }
         return;
     }
@@ -761,6 +792,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
         out->handled = was_tracking;
         out->redraw |= state->has_hover;
         state->has_hover = 0;
+        stage->pointer_inside = 0;
         out->redraw |= stage->close_hover.to != 0.0f || reach_motion_active(&stage->close_hover);
         reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,
                                         reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
@@ -808,4 +840,32 @@ void reach_stage_handle_pointer(void *capsule, const reach_pointer_event *event,
     reach_stage_update_hover_pill(stage, now);
     reach_stage_update_workspace_highlights(stage, now);
     reach_stage_prepare_frame(stage, now);
+}
+
+void reach_stage_handle_event(void *capsule, const reach_ui_event *event,
+                              reach_capsule_event_result *out)
+{
+    const reach_stage *stage = static_cast<const reach_stage *>(capsule);
+    if (out == nullptr)
+    {
+        return;
+    }
+
+    *out = {};
+
+    if (stage == nullptr || event == nullptr || event->type != REACH_UI_EVENT_SWIPE_DOWN ||
+        !stage->state.open || stage->state.closing)
+    {
+        return;
+    }
+
+    const reach_stage_state *state = &stage->state;
+    const int32_t highlighted = state->has_hover && stage->hover_pill_opacity.to > 0.0f &&
+                                state->hover_index < state->tile_count &&
+                                reach_stage_tile_takes_pointer(&state->tiles[state->hover_index]);
+    if (highlighted && reach_draggable_moved(&stage->pointer_travel))
+    {
+        reach_stage_activate_tile(stage, state->hover_index, &out->action);
+        out->handled = 1;
+    }
 }

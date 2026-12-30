@@ -77,6 +77,9 @@ struct reach_stage
     float departed_notice_offset;
     reach_pressable pressable;
     size_t pressable_generation;
+    reach_draggable pointer_travel;
+    reach_point_f32 pointer;
+    int32_t pointer_inside;
 
     reach_motion workspace_bar_expand;
     int32_t workspace_bar_expanded;
@@ -143,6 +146,7 @@ void reach_stage_prepare_frame(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
 void reach_stage_update_hover_pill(reach_stage *stage, double now);
+void reach_stage_refresh_hover(reach_stage *stage);
 void reach_stage_update_workspace_highlights(reach_stage *stage, double now);
 void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
                                  const reach_text_measure_port *text_measure);
