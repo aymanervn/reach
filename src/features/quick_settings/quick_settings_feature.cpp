@@ -87,6 +87,12 @@ int32_t reach_quick_settings_warmth_visible(const reach_quick_settings_model *mo
     return model != nullptr && model->night_light && model->night_light_available;
 }
 
+int32_t reach_quick_settings_hotspot_enabled(const reach_quick_settings_model *model)
+{
+    return model->hotspot.state.available &&
+           (model->hotspot.switching ? model->hotspot.switching_to : model->hotspot.state.enabled);
+}
+
 void reach_quick_settings_model_init(reach_quick_settings_model *model)
 {
     if (model == nullptr)
@@ -126,6 +132,7 @@ void reach_quick_settings_model_init(reach_quick_settings_model *model)
     model->night_light_available = 1;
     model->night_light_kelvin = REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT;
     model->do_not_disturb = 0;
+    model->hotspot = {};
     model->display_name[0] = 0;
     model->picture_image_id = 0;
     model->uptime_minutes = -1;
@@ -936,6 +943,7 @@ struct reach_quick_settings
     reach_system_status *status;
     reach_wifi_service *wifi;
     reach_wifi_session wifi_session;
+    reach_mobile_hotspot_service *mobile_hotspot;
     reach_night_light_service *night_light;
     reach_profile_service *profile;
     reach_power_service *power;
@@ -1449,6 +1457,7 @@ static void reach_quick_settings_sync_tile_states(reach_quick_settings *quick_se
     active[REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT] =
         model.night_light && model.night_light_available ? 1 : 0;
     active[REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB] = model.do_not_disturb;
+    active[REACH_QUICK_SETTINGS_TOGGLE_HOTSPOT] = reach_quick_settings_hotspot_enabled(&model);
     double now_seconds = reach_motion_now_seconds();
     for (size_t index = 0; index < REACH_QUICK_SETTINGS_TOGGLE_COUNT; ++index)
     {
@@ -1763,6 +1772,7 @@ int32_t reach_quick_settings_set_open(reach_quick_settings *quick_settings, int3
         reach_quick_settings_refresh_audio(quick_settings);
         reach_wifi_service_refresh(quick_settings->wifi);
         reach_bluetooth_service_refresh(quick_settings->bluetooth_service);
+        reach_mobile_hotspot_service_refresh(quick_settings->mobile_hotspot);
         (void)reach_quick_settings_refresh_uptime(quick_settings);
         reach_motion_set(&quick_settings->height, 0);
         quick_settings->layout_initialized = 0;
@@ -1808,6 +1818,7 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
     const int32_t night_light = state->model.night_light;
     const int32_t night_light_available = state->model.night_light_available;
     const int32_t do_not_disturb = state->model.do_not_disturb;
+    const reach_mobile_hotspot_snapshot hotspot = state->model.hotspot;
     const int32_t night_light_kelvin = state->model.night_light_kelvin;
     const reach_config_night_light_schedule night_light_schedule =
         state->model.night_light_schedule;
@@ -1817,6 +1828,7 @@ void reach_quick_settings_reset(reach_quick_settings *quick_settings)
     state->model.night_light_kelvin = night_light_kelvin;
     state->model.night_light_schedule = night_light_schedule;
     state->model.do_not_disturb = do_not_disturb;
+    state->model.hotspot = hotspot;
     reach_motion_set(&quick_settings->height, 0);
     reach_motion_set(&quick_settings->layout_progress, 1);
     reach_motion_set(&quick_settings->scroll_maximum, 0);
@@ -2507,6 +2519,21 @@ static void reach_quick_settings_capsule_perform_action(reach_quick_settings *qu
         }
         break;
 
+    case REACH_QUICK_SETTINGS_ACTION_TOGGLE_HOTSPOT:
+    {
+        reach_quick_settings_model &model = quick_settings->state.model;
+        const int32_t enabled = reach_quick_settings_hotspot_enabled(&model) ? 0 : 1;
+        if (reach_mobile_hotspot_service_set_enabled(quick_settings->mobile_hotspot, enabled) ==
+            REACH_OK)
+        {
+            model.hotspot.switching = 1;
+            model.hotspot.switching_to = enabled;
+            reach_quick_settings_sync_tile_states(quick_settings, 1);
+            out->redraw = 1;
+        }
+        break;
+    }
+
     case REACH_QUICK_SETTINGS_ACTION_TOGGLE_BLUETOOTH:
         reach_quick_settings_toggle_bluetooth(quick_settings, out);
         break;
@@ -2801,6 +2828,7 @@ void reach_quick_settings_destroy(reach_quick_settings *quick_settings)
 void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
                                           reach_system_status *status, reach_wifi_service *wifi,
                                           reach_bluetooth_service *bluetooth,
+                                          reach_mobile_hotspot_service *mobile_hotspot,
                                           reach_profile_service *profile,
                                           reach_night_light_service *night_light,
                                           reach_power_service *power)
@@ -2810,6 +2838,7 @@ void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
         quick_settings->status = status;
         quick_settings->wifi = wifi;
         quick_settings->bluetooth_service = bluetooth;
+        quick_settings->mobile_hotspot = mobile_hotspot;
         quick_settings->profile = profile;
         quick_settings->night_light = night_light;
         quick_settings->power = power;
@@ -3094,6 +3123,14 @@ void reach_quick_settings_process_changes(reach_quick_settings *quick_settings,
             quick_settings->relayout_animate_pending = 1;
             out->relayout = 1;
         }
+        out->redraw = 1;
+        out->request_update = 1;
+    }
+
+    if (reach_mobile_hotspot_service_take(quick_settings->mobile_hotspot, &state->model.hotspot))
+    {
+        reach_quick_settings_sync_tile_states(quick_settings,
+                                              reach_quick_settings_tiles_animate(quick_settings));
         out->redraw = 1;
         out->request_update = 1;
     }

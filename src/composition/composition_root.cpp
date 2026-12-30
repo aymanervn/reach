@@ -194,6 +194,11 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         dependencies.bluetooth = {};
     }
     if (result == REACH_OK &&
+        reach_windows_create_mobile_hotspot(&dependencies.mobile_hotspot) != REACH_OK)
+    {
+        dependencies.mobile_hotspot = {};
+    }
+    if (result == REACH_OK &&
         reach_windows_create_notification_listener(&dependencies.notification_listener) != REACH_OK)
     {
         dependencies.notification_listener = {};
@@ -361,6 +366,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (REACH_FLAT_PORT_PRESENT(dependencies.bluetooth, thread_attach_on_worker))
         {
             dependencies.bluetooth.destroy(dependencies.bluetooth.userdata);
+        }
+        if (REACH_FLAT_PORT_PRESENT(dependencies.mobile_hotspot, thread_attach_on_worker))
+        {
+            dependencies.mobile_hotspot.destroy(dependencies.mobile_hotspot.userdata);
         }
         if (REACH_FLAT_PORT_PRESENT(dependencies.notification_listener, start))
         {

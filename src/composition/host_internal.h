@@ -36,6 +36,7 @@ struct reach_file_open_service;
 struct reach_icon_service;
 struct reach_idle_watch;
 struct reach_input_language_service;
+struct reach_mobile_hotspot_service;
 struct reach_night_light_service;
 struct reach_notification_service;
 struct reach_power_service;
@@ -134,6 +135,7 @@ typedef struct reach_feature_dependencies
     reach_system_status *system_status;
     reach_wifi_service *wifi;
     reach_bluetooth_service *bluetooth;
+    reach_mobile_hotspot_service *mobile_hotspot;
     reach_notification_service *notifications;
     reach_profile_service *profile;
     reach_night_light_service *night_light;
@@ -674,6 +676,7 @@ struct reach_host
     reach_system_status *system_status;
     reach_wifi_service *wifi_service;
     reach_bluetooth_service *bluetooth_service;
+    reach_mobile_hotspot_service *mobile_hotspot_service;
     reach_notification_service *notification_service;
     reach_notification_listener_port notification_listener;
     reach_system_sound_port system_sound;

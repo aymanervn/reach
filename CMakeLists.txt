@@ -157,6 +157,7 @@ add_library(reach_services STATIC
     src/services/config.cpp
     src/services/icon_service.cpp
     src/services/idle_watch.cpp
+    src/services/mobile_hotspot.cpp
     src/services/monitor_topology.cpp
     src/services/night_light.cpp
     src/services/notifications.cpp
@@ -512,6 +513,7 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/wifi_profile.cpp
     src/adapters/windows/wifi_wlanapi.cpp
     src/adapters/windows/bluetooth_winrt.cpp
+    src/adapters/windows/mobile_hotspot_winrt.cpp
     src/adapters/windows/notification_listener_winrt.cpp
     src/adapters/windows/system_sound_win32.cpp
     src/adapters/windows/file_picker_win32.cpp

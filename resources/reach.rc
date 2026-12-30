@@ -60,6 +60,7 @@ IDI_ICON1 ICON DISCARDABLE "favicon.ico"
 257 RCDATA "quick_settings/night_light.svg"
 258 RCDATA "top_bar/bell.svg"
 259 RCDATA "top_bar/bell_off.svg"
+260 RCDATA "quick_settings/hotspot.svg"
 
 #include "fonts.rc"
 

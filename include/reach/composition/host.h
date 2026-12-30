@@ -16,6 +16,7 @@
 #include "reach/ports/terminal_launcher.h"
 #include "reach/ports/input_source.h"
 #include "reach/ports/media_controls.h"
+#include "reach/ports/mobile_hotspot.h"
 #include "reach/ports/monitor.h"
 #include "reach/ports/platform_window.h"
 #include "reach/ports/popup_capture.h"
@@ -100,6 +101,7 @@ extern "C"
         reach_system_controls_port system_controls;
         reach_wifi_port wifi;
         reach_bluetooth_port bluetooth;
+        reach_mobile_hotspot_port mobile_hotspot;
         reach_notification_listener_port notification_listener;
         reach_system_sound_port system_sound;
         reach_user_account_port user_account;

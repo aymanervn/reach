@@ -40,6 +40,14 @@ extern "C"
         float level;
     } reach_brightness_state;
 
+    typedef struct reach_mobile_hotspot_state
+    {
+        int32_t available;
+        int32_t enabled;
+        int32_t changing;
+        int32_t device_count;
+    } reach_mobile_hotspot_state;
+
 #ifdef __cplusplus
 }
 #endif

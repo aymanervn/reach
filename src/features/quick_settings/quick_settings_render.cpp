@@ -253,6 +253,9 @@ static void reach_quick_settings_push_fitted_text(reach_render_command_buffer *c
     (void)reach_render_command_buffer_push(commands, &command);
 }
 
+static size_t reach_quick_settings_append_unit(uint16_t *dst, size_t capacity, size_t length,
+                                               int64_t value, const char *unit);
+
 static void reach_quick_settings_toggle_text(const reach_quick_settings_model *model, size_t toggle,
                                              uint16_t *out_title, uint16_t *out_status,
                                              uint32_t *out_icon)
@@ -270,11 +273,13 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
                                            'l', 'i', 'g', 'h', 't', 0};
     static const uint16_t do_not_disturb[] = {'D', 'o', ' ', 'n', 'o', 't', ' ', 'd',
                                               'i', 's', 't', 'u', 'r', 'b', 0};
+    static const uint16_t hotspot[] = {'H', 'o', 't', 's', 'p', 'o', 't', 0};
     static const uint16_t displays[] = {'D', 'i', 's', 'p', 'l', 'a', 'y', 's', 0};
 
     const uint16_t *title = wifi;
     const uint16_t *status = off;
     uint16_t night_light_status[32] = {};
+    uint16_t hotspot_status[32] = {};
     switch (toggle)
     {
     case REACH_QUICK_SETTINGS_TOGGLE_WIFI:
@@ -338,6 +343,20 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
         title = do_not_disturb;
         status = model->do_not_disturb ? on : off;
         *out_icon = model->do_not_disturb ? REACH_VECTOR_ICON_BELL_OFF : REACH_VECTOR_ICON_BELL;
+        break;
+    case REACH_QUICK_SETTINGS_TOGGLE_HOTSPOT:
+        title = hotspot;
+        status = !model->hotspot.state.available               ? unavailable
+                 : reach_quick_settings_hotspot_enabled(model) ? on
+                                                               : off;
+        if (status == on && model->hotspot.state.device_count > 0)
+        {
+            (void)reach_quick_settings_append_unit(
+                hotspot_status, 32, 0, model->hotspot.state.device_count,
+                model->hotspot.state.device_count == 1 ? " device" : " devices");
+            status = hotspot_status;
+        }
+        *out_icon = REACH_VECTOR_ICON_HOTSPOT;
         break;
     default:
         title = project;

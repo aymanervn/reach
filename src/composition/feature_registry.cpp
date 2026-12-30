@@ -112,6 +112,7 @@ reach_feature_attach_quick_settings(void *capsule, const reach_feature_dependenc
         dependencies != nullptr ? dependencies->system_status : nullptr,
         dependencies != nullptr ? dependencies->wifi : nullptr,
         dependencies != nullptr ? dependencies->bluetooth : nullptr,
+        dependencies != nullptr ? dependencies->mobile_hotspot : nullptr,
         dependencies != nullptr ? dependencies->profile : nullptr,
         dependencies != nullptr ? dependencies->night_light : nullptr,
         dependencies != nullptr ? dependencies->power : nullptr);
