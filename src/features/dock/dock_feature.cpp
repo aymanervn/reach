@@ -85,7 +85,7 @@ struct reach_dock
     uint32_t recycle_bin_generation;
     int32_t recycle_bin_shown;
     uint16_t recycle_bin_fallback_icon_ref[REACH_RECYCLE_BIN_ICON_CAPACITY];
-    reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
+    std::vector<reach_pinned_app_model> pinned_apps;
     size_t pinned_app_count;
     reach_menu_request action_request;
     reach_menu_request hover_request;
@@ -1612,7 +1612,7 @@ int32_t reach_dock_arrange(reach_dock *dock, const reach_dock_arrange_context *c
     build.icon_size = dock->metrics.icon_size;
     build.gap = dock->metrics.gap;
     build.size_scale = reach_motion_value_at(&dock->size_scale, dock->sampled_seconds);
-    build.pinned_apps = dock->pinned_apps;
+    build.pinned_apps = dock->pinned_apps.data();
     build.pinned_app_count = dock->pinned_app_count;
 
     reach_rect_f32 before =
@@ -2273,11 +2273,20 @@ void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model
         count = REACH_MAX_PINNED_APPS;
     }
 
-    dock->pinned_app_count = count;
-    for (size_t index = 0; index < count; ++index)
+    try
     {
-        dock->pinned_apps[index] = apps[index];
+        dock->pinned_apps.assign(apps, apps + count);
+        if (count <= dock->pinned_apps.capacity() / 4)
+        {
+            dock->pinned_apps.shrink_to_fit();
+        }
     }
+    catch (...)
+    {
+        return;
+    }
+    dock->pinned_app_count = count;
+    dock->last_build_pinned_apps = nullptr;
     dock->state.drag.pending_active = 0;
     dock->state.drag.pending_key = 0;
     dock->state.drag.pending_pinned = 0;

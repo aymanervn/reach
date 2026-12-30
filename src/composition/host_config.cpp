@@ -22,9 +22,17 @@ reach_result reach_host_set_pinned_apps(reach_host *host, const reach_pinned_app
     {
         count = REACH_MAX_PINNED_APPS;
     }
-    for (size_t index = 0; index < count; ++index)
+    try
     {
-        host->pinned_apps[index] = apps[index];
+        host->pinned_apps.assign(apps, apps + count);
+        if (count <= host->pinned_apps.capacity() / 4)
+        {
+            host->pinned_apps.shrink_to_fit();
+        }
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
     }
     host->pinned_app_count = count;
     return REACH_OK;
@@ -195,7 +203,7 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
     }
 
     if (apply_pins &&
-        !reach_host_pinned_apps_equal(host->pinned_apps, host->pinned_app_count,
+        !reach_host_pinned_apps_equal(host->pinned_apps.data(), host->pinned_app_count,
                                       snapshot->pinned_apps, snapshot->pinned_app_count))
     {
         reach_result pin_result = reach_host_apply_pins_from_snapshot(host, snapshot);

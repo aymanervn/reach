@@ -313,7 +313,7 @@ void reach_host_notify_pinned_apps_changed(reach_host *host)
     }
     reach_feature_notification notification = {};
     notification.kind = REACH_FEATURE_NOTIFICATION_PINNED_APPS_CHANGED;
-    notification.pinned_apps = host->pinned_apps;
+    notification.pinned_apps = host->pinned_apps.data();
     notification.pinned_app_count = host->pinned_app_count;
     reach_host_notify_registered_features(host, &notification);
 }

@@ -599,7 +599,7 @@ struct reach_host
     size_t surface_count;
     reach_surface_runtime surfaces[REACH_HOST_SURFACE_CAPACITY];
 
-    reach_pinned_app_model pinned_apps[REACH_MAX_PINNED_APPS];
+    std::vector<reach_pinned_app_model> pinned_apps;
     size_t pinned_app_count;
     reach_screen_hotspot_factory_port screen_hotspots;
     reach_host_input_window_factory input_window_factory;
