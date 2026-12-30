@@ -70,7 +70,7 @@ extern "C"
         uint32_t commands[REACH_CONTEXT_MENU_MAX_ITEMS];
         size_t command_count;
 
-        reach_menu_window windows[REACH_MENU_MAX_WINDOWS];
+        reach_menu_window *windows;
         size_t window_count;
         uint16_t label[REACH_MENU_TEXT_CAPACITY];
 

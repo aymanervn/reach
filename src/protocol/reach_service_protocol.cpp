@@ -2,7 +2,7 @@
 
 uint32_t reach_service_protocol_version(void)
 {
-    return 27;
+    return 28;
 }
 
 int32_t reach_service_command_valid(uint32_t command)
@@ -93,13 +93,12 @@ int32_t reach_service_request_valid(const reach_service_request *request)
 
     if (request->command == REACH_SERVICE_COMMAND_RESTACK)
     {
-        if (request->lower_count > REACH_SERVICE_MAX_WINDOWS ||
-            request->raise_count > REACH_SERVICE_MAX_WINDOWS)
+        if (request->lower_count > INT32_MAX || request->raise_count > INT32_MAX)
         {
             return 0;
         }
         uint32_t target_count = request->lower_count + request->raise_count;
-        if (target_count == 0 || target_count > REACH_SERVICE_MAX_WINDOWS)
+        if (target_count == 0 || target_count > INT32_MAX)
         {
             return 0;
         }

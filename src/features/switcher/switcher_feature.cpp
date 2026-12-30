@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <new>
+#include <vector>
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
 
@@ -47,6 +48,10 @@ struct reach_switcher
     int32_t width_cleanup_pending;
     uint64_t next_card_id = UINT64_C(0x10000);
     reach_feature_transition surface_transition;
+    std::vector<uintptr_t> ring;
+    std::vector<float> aspects;
+    std::vector<reach_switcher_card> cards;
+    std::vector<reach_switcher_card> next_cards;
     reach_switcher_state state;
     reach_switcher_layout layout;
     size_t preview_generation;
@@ -391,7 +396,7 @@ static void reach_switcher_append_ring_window(reach_switcher_state *state,
                                               const reach_switcher_window_context *ctx,
                                               uintptr_t window_id)
 {
-    if (state == nullptr || window_id == 0 || state->window_count >= REACH_MAX_OPEN_WINDOWS ||
+    if (state == nullptr || window_id == 0 || state->window_count >= ctx->open_window_count ||
         reach_switcher_state_contains(state, window_id) ||
         !reach_switcher_ctx_open_index(ctx, window_id, nullptr))
     {
@@ -411,18 +416,13 @@ static void reach_switcher_append_ring_window(reach_switcher_state *state,
     state->windows[state->window_count++] = window_id;
 }
 
-static void reach_switcher_rebuild_ring(reach_switcher_state *state,
+static void reach_switcher_rebuild_ring(reach_switcher *switcher,
                                         const reach_switcher_window_context *ctx)
 {
+    reach_switcher_state *state = &switcher->state;
     state->window_count = 0;
-    for (size_t index = 0; index < REACH_MAX_OPEN_WINDOWS; ++index)
-    {
-        state->windows[index] = 0;
-    }
-    if (ctx == nullptr)
-    {
-        return;
-    }
+    switcher->ring.resize(ctx->open_window_count);
+    state->windows = switcher->ring.data();
 
     reach_switcher_append_ring_window(state, ctx, ctx->foreground_window);
     for (size_t index = 0; index < ctx->focus_history_count; ++index)
@@ -448,7 +448,7 @@ reach_switcher_handle_event_with_context(reach_switcher *switcher, const reach_u
 
     if (event->type == REACH_UI_EVENT_APP_SWITCH_BEGIN)
     {
-        reach_switcher_rebuild_ring(state, ctx);
+        reach_switcher_rebuild_ring(switcher, ctx);
         size_t foreground_index = 0;
         int32_t dxgi_fullscreen =
             ctx->foreground_window != 0 &&
@@ -581,7 +581,7 @@ reach_switcher_sync_windows_with_context(reach_switcher *switcher,
         selected_window = state->windows[old_selected];
     }
 
-    reach_switcher_rebuild_ring(state, ctx);
+    reach_switcher_rebuild_ring(switcher, ctx);
     if (state->window_count == 0)
     {
         state->open = 0;
@@ -647,7 +647,7 @@ static int32_t reach_switcher_update_layout(reach_switcher *switcher,
 {
     int32_t membership_changed = layout->count != switcher->layout.count;
     int32_t changed = 0;
-    for (size_t index = 0; index < layout->count; ++index)
+    for (size_t index = 0; index < layout->count && !membership_changed; ++index)
     {
         const reach_switcher_card *card = &layout->cards[index];
         const reach_switcher_card *previous = &switcher->layout.cards[index];
@@ -671,6 +671,7 @@ static int32_t reach_switcher_update_layout(reach_switcher *switcher,
         ++switcher->preview_generation;
         changed = 1;
     }
+    switcher->cards.swap(switcher->next_cards);
     switcher->layout = *layout;
     return changed;
 }
@@ -696,8 +697,9 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
     float padding = REACH_SWITCHER_PADDING * scale;
     float gap = REACH_SWITCHER_GAP * scale;
     float room = fmaxf(0.0f, ctx->monitor_bounds.width - padding * 4.0f - border * 2.0f);
-    float aspects[REACH_MAX_OPEN_WINDOWS] = {};
-    int32_t preview_visible[REACH_MAX_OPEN_WINDOWS] = {};
+    switcher->aspects.resize(state->window_count);
+    float *aspects = switcher->aspects.data();
+    switcher->next_cards.resize(state->window_count);
     for (size_t index = 0; index < state->window_count; ++index)
     {
         reach_rect_f32 frame = {};
@@ -708,7 +710,9 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
         aspects[index] = reach_window_preview_aspect(frame);
         const reach_window_snapshot *window =
             reach_window_tracking_window_by_id(switcher->windows, state->windows[index]);
-        preview_visible[index] = valid && window != nullptr;
+        auto &card = switcher->next_cards[index];
+        card.render_id = 0;
+        card.preview_visible = valid && window != nullptr;
     }
     float height = reach_window_preview_height(aspects, state->window_count,
                                                REACH_SWITCHER_PREVIEW_HEIGHT * scale,
@@ -716,7 +720,7 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
     float fit_scale = reach_window_preview_row_fit(aspects, state->window_count, height, gap, room);
     height *= fit_scale;
     gap *= fit_scale;
-    float widths[REACH_MAX_OPEN_WINDOWS] = {};
+    float *widths = aspects;
     float row_width = 0.0f;
     for (size_t index = 0; index < state->window_count; ++index)
     {
@@ -747,6 +751,7 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
         return 0;
     reach_switcher_layout layout = {};
     layout.count = state->visible_count;
+    layout.cards = switcher->next_cards.data();
     layout.scale = scale;
     layout.card_scale = scale * fit_scale;
     layout.envelope.width = cut ? maximum : fmaxf(maximum, switcher->layout.envelope.width);
@@ -796,7 +801,6 @@ int32_t reach_switcher_arrange(reach_switcher *switcher, const reach_switcher_ar
             card->render_id = switcher->next_card_id;
             switcher->next_card_id += 16;
         }
-        card->preview_visible = preview_visible[index];
         card->selected = index == state->selected_index;
         if (card->selected)
         {
@@ -854,6 +858,9 @@ void reach_switcher_force_close(reach_switcher *switcher)
     reach_feature_transition_reset(&switcher->surface_transition);
     reach_switcher_reset_width_animation(switcher);
     switcher->layout = {};
+    std::vector<reach_switcher_card>().swap(switcher->cards);
+    std::vector<reach_switcher_card>().swap(switcher->next_cards);
+    std::vector<float>().swap(switcher->aspects);
     state->visible_count = 0;
     ++switcher->preview_generation;
 }

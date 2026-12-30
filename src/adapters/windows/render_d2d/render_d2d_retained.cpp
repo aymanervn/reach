@@ -3,6 +3,8 @@
 #include "reach/support/workload.h"
 
 #include <algorithm>
+#include <optional>
+#include <unordered_map>
 #include <dxgi1_3.h>
 #include <math.h>
 #include <wrl/event.h>
@@ -1602,7 +1604,8 @@ static HRESULT sync_rim_layer(reach_render_backend *backend, reach_d2d_retained_
 
 static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_layer &layer,
                           const reach_render_group &group, const reach_render_command *commands,
-                          size_t count, reach_point_f32 parent_origin, bool allow_text_snap)
+                          size_t count, reach_point_f32 parent_origin, bool allow_text_snap,
+                          std::vector<reach_render_command> &local)
 {
     if (!isfinite(group.bounds.width) || !isfinite(group.bounds.height) ||
         group.bounds.width > REACH_D2D_MAX_SURFACE_DIMENSION ||
@@ -1610,8 +1613,9 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
         return E_INVALIDARG;
     UINT width = count != 0 ? (UINT)std::max(1.0f, ceilf(group.bounds.width)) : 0;
     UINT height = count != 0 ? (UINT)std::max(1.0f, ceilf(group.bounds.height)) : 0;
-    std::vector<reach_render_command> local;
-    if (count != 0)
+    if (count == 0)
+        local.clear();
+    else
         local.assign(commands, commands + count);
     for (auto &command : local)
         localize(command, group.bounds);
@@ -2090,6 +2094,11 @@ void reach_d2d_suspend(reach_render_backend *backend)
     if (backend != nullptr)
         backend->requires_content_sampling = false;
     reach_d2d_release_retained(backend);
+    if (backend != nullptr)
+    {
+        std::vector<reach_d2d_retained_layer>().swap(backend->retained_layers);
+        std::vector<reach_d2d_retained_attachment>().swap(backend->retained_topology);
+    }
     bool retained = backend != nullptr && reach_d2d_retained_supported(backend);
     if (retained)
         release_swap_chain(backend);
@@ -2529,10 +2538,29 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
         bool expanded;
     };
     std::vector<image_fit> fitted_images;
+    std::optional<std::unordered_map<uint64_t, size_t>> plan_indices;
+    size_t indexed = 0;
+    auto invalidate_indices = [&]
+    {
+        if (plan_indices)
+            plan_indices->clear();
+        indexed = 0;
+    };
     auto plan_for = [&](uint64_t id)
     {
-        return std::find_if(plans.begin(), plans.end(),
-                            [&](const retained_plan &plan) { return plan.group.id == id; });
+        if (plans.size() < 32)
+            return std::find_if(plans.begin(), plans.end(),
+                                [&](const retained_plan &plan) { return plan.group.id == id; });
+        if (!plan_indices)
+            plan_indices.emplace().reserve(std::max(commands->group_count, plans.size()));
+        while (indexed < plans.size())
+        {
+            plan_indices->emplace(plans[indexed].group.id, indexed);
+            ++indexed;
+        }
+        const auto found = plan_indices->find(id);
+        return found == plan_indices->end() ? plans.end()
+                                            : plans.begin() + (ptrdiff_t)found->second;
     };
     auto sample_text = [&](const text_fit &fit) -> reach_result
     {
@@ -2642,6 +2670,7 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
                 }
             if (textbox != fitted_textboxes.end())
             {
+                invalidate_indices();
                 plans.erase(std::remove_if(plans.begin(), plans.end(),
                                            [&](const retained_plan &plan)
                                            { return plan.group.id == textbox->ink_owner; }),
@@ -2661,6 +2690,7 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             if (text == fitted_text.end() && image == fitted_images.end())
                 break;
             uint64_t prefix = image != fitted_images.end() ? image->prefix : text->prefix;
+            invalidate_indices();
             plans.erase(std::remove_if(
                             plans.begin(), plans.end(), [&](const retained_plan &plan)
                             { return (plan.group.id & UINT64_C(0xffffffffffff0000)) == prefix; }),
@@ -2712,10 +2742,16 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             part.commands = commands->commands + cut;
             part.count = next - cut;
             if (part.group.bounds.width > 0.0f && part.group.bounds.height > 0.0f)
+            {
+                if (slot + 1 != plans.size())
+                    invalidate_indices();
                 plans.insert(plans.begin() + (ptrdiff_t)(++slot), std::move(part));
+            }
             cut = next;
         }
     };
+    plans.reserve(runs.size());
+    std::vector<const reach_render_group *> parents;
     for (const reach_d2d_retained_run &run : runs)
     {
         const size_t index = run.begin;
@@ -2730,7 +2766,7 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             group.bounds = run_bounds(commands->commands + index, end - index);
         if (group.bounds.width > 0.0f && group.bounds.height > 0.0f)
         {
-            std::vector<const reach_render_group *> parents;
+            parents.clear();
             const reach_render_group *parent =
                 reach_render_command_buffer_group(commands, group.parent_id);
             while (parent != nullptr)
@@ -3349,20 +3385,29 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             }
             layer.has_children = false;
         }
+        for (auto &layer : backend->retained_layers)
+            if (plan_for(layer.id) == plans.end())
+                stop_layer_repetition(backend, layer);
+        backend->retained_layers.erase(
+            std::remove_if(backend->retained_layers.begin(), backend->retained_layers.end(),
+                           [&](const reach_d2d_retained_layer &layer)
+                           { return plan_for(layer.id) == plans.end(); }),
+            backend->retained_layers.end());
+        backend->retained_topology.clear();
+        backend->retained_topology.reserve(plans.size());
+        if (backend->retained_layers.empty())
+            backend->retained_layers.reserve(plans.size());
     }
-    for (auto &layer : backend->retained_layers)
-        if (plan_for(layer.id) == plans.end())
-            stop_layer_repetition(backend, layer);
-    backend->retained_layers.erase(std::remove_if(backend->retained_layers.begin(),
-                                                  backend->retained_layers.end(),
-                                                  [&](const reach_d2d_retained_layer &layer)
-                                                  { return plan_for(layer.id) == plans.end(); }),
-                                   backend->retained_layers.end());
-    for (const retained_plan &plan : plans)
+    std::vector<reach_render_command> local_commands;
+    for (size_t index = 0; index < plans.size(); ++index)
     {
-        auto found = std::find_if(backend->retained_layers.begin(), backend->retained_layers.end(),
-                                  [&](const reach_d2d_retained_layer &layer)
-                                  { return layer.id == plan.group.id; });
+        const retained_plan &plan = plans[index];
+        auto found =
+            topology_changed
+                ? std::find_if(backend->retained_layers.begin(), backend->retained_layers.end(),
+                               [&](const reach_d2d_retained_layer &layer)
+                               { return layer.id == plan.group.id; })
+                : backend->retained_layers.begin() + backend->retained_topology[index].layer_index;
         if (found == backend->retained_layers.end())
         {
             if (backend->retained_layers.size() >= REACH_MAX_RENDER_GROUPS * 2 + 1)
@@ -3372,6 +3417,10 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             found->id = plan.group.id;
             hr = create_layer(backend, *found);
         }
+        if (topology_changed)
+            backend->retained_topology.push_back(
+                {plan.group.id, plan.group.parent_id, plan.group.has_shadow,
+                 (size_t)(found - backend->retained_layers.begin())});
         reach_point_f32 origin = {};
         if (plan.group.parent_id != 0)
         {
@@ -3383,8 +3432,10 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             (commands->content_transform.scale_x == 1 &&
              commands->content_transform.scale_y == 1) &&
             text_snap_transform(plan.group) &&
-            std::none_of(plans.begin(), plans.end(), [&](const retained_plan &candidate)
-                         { return candidate.group.parent_id == plan.group.id; });
+            (!topology_changed
+                 ? !found->has_children
+                 : std::none_of(plans.begin(), plans.end(), [&](const retained_plan &candidate)
+                                { return candidate.group.parent_id == plan.group.id; }));
         uint64_t ancestor_id = plan.group.parent_id;
         while (ancestor_id != 0 && allow_text_snap)
         {
@@ -3396,24 +3447,22 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
         found->raster_finite_translation = false;
         if (SUCCEEDED(hr))
             hr = sync_layer(backend, *found, plan.group, plan.commands, plan.count, origin,
-                            allow_text_snap);
+                            allow_text_snap, local_commands);
         if (FAILED(hr))
             return reach_d2d_device_check(backend->device, hr, L"sync_layer");
     }
     if (topology_changed)
     {
-        for (const retained_plan &plan : plans)
+        for (const auto &attachment : backend->retained_topology)
         {
-            auto found = std::find_if(
-                backend->retained_layers.begin(), backend->retained_layers.end(),
-                [&](const reach_d2d_retained_layer &layer) { return layer.id == plan.group.id; });
+            auto found = backend->retained_layers.begin() + attachment.layer_index;
             reach_d2d_retained_layer *parent = nullptr;
-            if (plan.group.parent_id != 0)
+            if (attachment.parent_id != 0)
             {
                 auto owner =
                     std::find_if(backend->retained_layers.begin(), backend->retained_layers.end(),
                                  [&](const reach_d2d_retained_layer &layer)
-                                 { return layer.id == plan.group.parent_id; });
+                                 { return layer.id == attachment.parent_id; });
                 parent = &*owner;
                 parent->has_children = true;
             }
@@ -3452,11 +3501,6 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
             if (FAILED(hr))
                 return reach_d2d_device_check(backend->device, hr, L"AddVisual");
         }
-        backend->retained_topology.clear();
-        backend->retained_topology.reserve(plans.size());
-        for (const auto &plan : plans)
-            backend->retained_topology.push_back(
-                {plan.group.id, plan.group.parent_id, plan.group.has_shadow});
         backend->retained_topology_valid = true;
     }
     reach_render_group presentation =
@@ -3548,9 +3592,10 @@ reach_result reach_d2d_sync_retained(reach_render_backend *backend,
         }
     }
     if (SUCCEEDED(hr))
-        for (auto &layer : backend->retained_layers)
+        for (size_t index = 0; index < plans.size(); ++index)
         {
-            const auto &plan = *plan_for(layer.id);
+            const auto &plan = plans[index];
+            auto &layer = backend->retained_layers[backend->retained_topology[index].layer_index];
             layer.raster_requested_bounds = plan.requested_bounds;
             layer.raster_birth_aligned = plan.raster_birth_aligned;
             layer.raster_finite_translation = plan.raster_finite_translation;

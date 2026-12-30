@@ -3,6 +3,8 @@
 
 #include "reach/features/stage.h"
 
+#include <vector>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -80,7 +82,7 @@ extern "C"
         size_t close_hover_index;
         int32_t close_handoff_pending;
         int32_t close_aligned_committed;
-        reach_stage_tile tiles[REACH_STAGE_MAX_TILES];
+        std::vector<reach_stage_tile> tiles;
     } reach_stage_state;
 
     typedef struct reach_stage_open_window

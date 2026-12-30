@@ -184,7 +184,7 @@ void reach_context_menu_sync_sampled_state(reach_context_menu *menu)
     state->bounds.y += menu->previews.envelope.y;
     state->item_viewport =
         reach_context_menu_preview_bounds_at(menu, &menu->previews.viewport, now);
-    for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
+    for (size_t index = 0; index < state->item_count; ++index)
         state->item_slots[index] = {};
     for (size_t visible = 0; visible < menu->previews.count; ++visible)
     {
@@ -303,11 +303,15 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->request = {};
     menu->previews = {};
     ++menu->preview_generation;
-    for (size_t index = 0; index < REACH_MENU_MAX_WINDOWS; ++index)
-    {
-        menu->state.item_windows[index] = 0;
-        menu->state.item_titles[index][0] = 0;
-    }
+    std::vector<uintptr_t>().swap(menu->request_windows);
+    menu->titles.reset();
+    menu->title_capacity = 0;
+    menu->state.item_titles = nullptr;
+    std::vector<uintptr_t>().swap(menu->preview_windows);
+    menu->state.item_windows = nullptr;
+    std::vector<reach_rect_f32>().swap(menu->slots);
+    menu->state.item_slots = nullptr;
+    std::vector<reach_context_menu_preview_origin>().swap(menu->preview_origins);
     reach_motion_set(&menu->hover, 0.0f);
     reach_motion_set(&menu->close_hover, 0.0f);
     reach_context_menu_reset_preview_layout(menu);
@@ -537,6 +541,9 @@ void reach_context_menu_open_power(reach_context_menu *menu,
     menu->previews = {};
     ++menu->preview_generation;
     menu->request = ctx->request != nullptr ? *ctx->request : reach_menu_request{};
+    menu->request.windows = nullptr;
+    menu->slots.resize(state->item_count);
+    state->item_slots = menu->slots.data();
     reach_context_menu_place(state, ctx, reach_context_menu_power_anchor_ratio);
     state->target_index = REACH_CONTEXT_MENU_NO_TARGET;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
@@ -659,11 +666,16 @@ void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_in
     menu->previews = {};
     ++menu->preview_generation;
     menu->request = ctx->request != nullptr ? *ctx->request : reach_menu_request{};
-    for (size_t index = 0; index < menu->request.window_count && index < REACH_MENU_MAX_WINDOWS;
-         ++index)
+    if (!menu->request.windows)
+        menu->request.window_count = 0;
+    menu->request_windows.resize(menu->request.window_count);
+    for (size_t index = 0; index < menu->request.window_count; ++index)
     {
         menu->request_windows[index] = menu->request.windows[index].window;
     }
+    menu->request.windows = nullptr;
+    menu->slots.resize(state->item_count);
+    state->item_slots = menu->slots.data();
     reach_context_menu_place(state, ctx, reach_context_menu_item_anchor_ratio);
     state->target_index = target_index;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
@@ -1011,7 +1023,7 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
         }
         else
         {
-            reach_context_menu_command_action(&menu->request, menu->request_windows,
+            reach_context_menu_command_action(&menu->request, menu->request_windows.data(),
                                               menu->state.item_commands[index], &out->action);
         }
         break;

@@ -92,6 +92,8 @@ reach_result reach_host_update_game_mode(reach_host *host)
     }
     if (next_active)
     {
+        host->render_commands.release();
+        host->popup_render_commands.release();
         reach_host_disable_bar_pointer_observations(host);
         reach_host_suspend_pointer_move_subscriptions(host);
     }

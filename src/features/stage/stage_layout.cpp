@@ -3,8 +3,7 @@
 #include "stage_common.h"
 
 #include <math.h>
-#include <memory>
-#include <new>
+#include <vector>
 
 #define REACH_STAGE_FALLBACK_ASPECT (16.0f / 9.0f)
 #define REACH_STAGE_CONTENT_INSET 24.0f
@@ -38,10 +37,10 @@ typedef struct reach_stage_layout_row
 
 typedef struct reach_stage_layout
 {
-    reach_stage_layout_item items[REACH_STAGE_MAX_TILES];
+    std::vector<reach_stage_layout_item> items;
     size_t count;
-    size_t order[REACH_STAGE_MAX_TILES];
-    reach_stage_layout_row rows[REACH_STAGE_MAX_TILES];
+    std::vector<size_t> order;
+    std::vector<reach_stage_layout_row> rows;
     size_t row_count;
     float margin;
     float gap;
@@ -552,7 +551,9 @@ static void reach_stage_place_layout(reach_stage_state *state, reach_stage_layou
 {
     float block_height = reach_stage_layout_block_height(layout);
     float row_top = (area.height - block_height) * 0.5f;
-    size_t ordered[REACH_STAGE_MAX_TILES] = {};
+    std::vector<size_t> ordered(layout->count);
+    std::vector<float> shift_sum(layout->count);
+    std::vector<size_t> shift_count(layout->count);
     for (size_t row = 0; row < layout->row_count; ++row)
     {
         const reach_stage_layout_row *line = &layout->rows[row];
@@ -570,8 +571,6 @@ static void reach_stage_place_layout(reach_stage_state *state, reach_stage_layou
         }
 
         float slack = area.width - line->width;
-        float shift_sum[REACH_STAGE_MAX_TILES] = {};
-        size_t shift_count[REACH_STAGE_MAX_TILES] = {};
         size_t blocks = 0;
         float offset = 0.0f;
         for (size_t at = 0; at < line->count; ++at)
@@ -671,18 +670,18 @@ void reach_stage_rebuild_layout(reach_stage *stage)
         return;
     }
 
-    std::unique_ptr<reach_stage_layout> layout(new (std::nothrow) reach_stage_layout());
-    if (layout == nullptr)
-    {
-        return;
-    }
+    reach_stage_layout storage = {};
+    auto *layout = &storage;
+    layout->items.resize(state->tile_count);
+    layout->order.resize(state->tile_count);
+    layout->rows.resize(state->tile_count);
     layout->margin = REACH_STAGE_TILE_MARGIN * dpi_scale;
     layout->gap = REACH_STAGE_TILE_GAP * dpi_scale;
-    reach_stage_collect_layout_items(state, dpi_scale, layout.get());
+    reach_stage_collect_layout_items(state, dpi_scale, layout);
     if (layout->count == 0)
     {
         return;
     }
-    reach_stage_resolve_layout(layout.get(), area);
-    reach_stage_place_layout(state, layout.get(), area);
+    reach_stage_resolve_layout(layout, area);
+    reach_stage_place_layout(state, layout, area);
 }

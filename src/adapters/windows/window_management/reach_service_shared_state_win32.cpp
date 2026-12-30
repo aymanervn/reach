@@ -4,6 +4,9 @@
 #include <sddl.h>
 
 #include <atomic>
+#include "reach/support/buffer_capacity.h"
+#include <cwchar>
+#include <vector>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -22,8 +25,61 @@ struct reach_shared_reader_subscriber
     void *user;
 };
 
+struct reach_shared_window_mapping
+{
+    HANDLE mapping = nullptr;
+    reach_service_window_snapshot *view = nullptr;
+    uint64_t id = 0;
+    uint32_t capacity = 0;
+
+    void close()
+    {
+        if (view != nullptr)
+            UnmapViewOfFile(view);
+        if (mapping != nullptr)
+            CloseHandle(mapping);
+        view = nullptr;
+        mapping = nullptr;
+        id = 0;
+        capacity = 0;
+    }
+
+    bool bind(HANDLE handle, DWORD access, uint64_t next_id, uint32_t count)
+    {
+        if (!handle)
+            return false;
+        auto *data = static_cast<reach_service_window_snapshot *>(MapViewOfFile(
+            handle, access, 0, 0, (size_t)count * sizeof(reach_service_window_snapshot)));
+        if (!data)
+        {
+            CloseHandle(handle);
+            return false;
+        }
+        close();
+        mapping = handle;
+        view = data;
+        id = next_id;
+        capacity = count;
+        return true;
+    }
+
+    ~reach_shared_window_mapping()
+    {
+        close();
+    }
+};
+
+static void reach_shared_window_mapping_name(wchar_t (&name)[128], uint32_t pid, uint64_t id)
+{
+    swprintf_s(name, L"%ls.Windows.%lu.%llu", REACH_SERVICE_STATE_NAME, (unsigned long)pid,
+               (unsigned long long)id);
+}
+
 struct reach_shared_reader_session
 {
+    reach_shared_window_mapping windows;
+    std::vector<reach_service_window_snapshot> pending;
+    uint64_t accepted_window_sequence = 0;
     HANDLE stop_event = nullptr;
     HANDLE mapping = nullptr;
     HANDLE update_event = nullptr;
@@ -34,6 +90,9 @@ struct reach_shared_reader_session
 
     void close_mapping()
     {
+        windows.close();
+        pending.clear();
+        accepted_window_sequence = 0;
         if (writer_process != nullptr)
         {
             CloseHandle(writer_process);
@@ -80,6 +139,7 @@ struct reach_shared_reader
     uint64_t last_game_mode_sequence;
     uint64_t last_manipulation_sequence;
     reach_service_shared_state cache;
+    std::vector<reach_service_window_snapshot> windows;
     reach_shared_reader_subscriber subscribers[REACH_SHARED_MAX_SUBSCRIBERS];
     SRWLOCK placements_lock;
     HANDLE placements_mapping;
@@ -97,6 +157,7 @@ struct reach_shared_writer
     HANDLE placements_event;
     reach_service_placement_queue *placements_view;
     uint64_t next_hotkey_event;
+    reach_shared_window_mapping windows;
 };
 
 static reach_shared_reader g_reader = {};
@@ -245,7 +306,36 @@ static int32_t reach_shared_reader_open_mapping(reach_shared_reader_session *ses
     return 1;
 }
 
-static int32_t reach_shared_reader_copy_from_view(const reach_shared_reader_session *session,
+static bool reach_shared_reader_copy_windows(reach_shared_reader_session *session,
+                                             const reach_service_shared_state &state)
+{
+    if (state.window_count > state.window_capacity ||
+        state.window_capacity > SIZE_MAX / sizeof(reach_service_window_snapshot))
+        return false;
+    if (session->accepted_window_sequence == state.window_sequence)
+        return true;
+    auto &mapping = session->windows;
+    if (state.window_count == 0)
+    {
+        mapping.close();
+        std::vector<reach_service_window_snapshot>().swap(session->pending);
+        return true;
+    }
+    if (mapping.id != state.window_mapping_id || mapping.capacity != state.window_capacity)
+    {
+        wchar_t name[128];
+        reach_shared_window_mapping_name(name, state.writer_pid, state.window_mapping_id);
+        if (!mapping.bind(OpenFileMappingW(FILE_MAP_READ, FALSE, name), FILE_MAP_READ,
+                          state.window_mapping_id, state.window_capacity))
+            return false;
+    }
+    if (state.window_count <= session->pending.capacity() / 4)
+        std::vector<reach_service_window_snapshot>().swap(session->pending);
+    session->pending.assign(mapping.view, mapping.view + state.window_count);
+    return true;
+}
+
+static int32_t reach_shared_reader_copy_from_view(reach_shared_reader_session *session,
                                                   reach_service_shared_state *out_state)
 {
     if (session == nullptr || session->view == nullptr || out_state == nullptr)
@@ -262,13 +352,16 @@ static int32_t reach_shared_reader_copy_from_view(const reach_shared_reader_sess
             continue;
         }
 
-        reach_service_shared_state snapshot = *session->view;
+        MemoryBarrier();
+        *out_state = *session->view;
+        if (out_state->version != reach_service_protocol_version() ||
+            out_state->layout_size != sizeof(reach_service_shared_state) ||
+            !reach_shared_reader_copy_windows(session, *out_state))
+            continue;
+        MemoryBarrier();
         uint64_t after = session->view->publish_sequence;
-        if (before == after && (after & 1u) == 0 &&
-            snapshot.version == reach_service_protocol_version() &&
-            snapshot.layout_size == sizeof(reach_service_shared_state))
+        if (before == after && (after & 1u) == 0)
         {
-            *out_state = snapshot;
             return 1;
         }
     }
@@ -291,6 +384,7 @@ static void reach_shared_reader_set_disconnected(reach_shared_reader_session *se
     reach_shared_reader_lock();
     was_connected = g_reader.connected;
     g_reader.connected = 0;
+    std::vector<reach_service_window_snapshot>().swap(g_reader.windows);
     std::memset(&g_reader.cache, 0, sizeof(g_reader.cache));
     g_reader.last_window_sequence = 0;
     g_reader.last_hotkey_sequence = 0;
@@ -336,6 +430,13 @@ static void reach_shared_reader_accept_state(reach_shared_reader_session *sessio
     hotkeys_changed = state->hotkey_sequence != g_reader.last_hotkey_sequence;
     game_mode_changed = state->game_mode_sequence != g_reader.last_game_mode_sequence;
     manipulation_changed = state->manipulation_sequence != g_reader.last_manipulation_sequence;
+    if (windows_changed)
+    {
+        g_reader.windows.swap(session->pending);
+        if (g_reader.windows.size() <= session->pending.capacity() / 4)
+            std::vector<reach_service_window_snapshot>().swap(session->pending);
+        session->accepted_window_sequence = state->window_sequence;
+    }
     g_reader.cache = *state;
     g_reader.last_window_sequence = state->window_sequence;
     g_reader.last_hotkey_sequence = state->hotkey_sequence;
@@ -395,15 +496,17 @@ static DWORD WINAPI reach_shared_reader_thread(void *param)
             continue;
         }
 
-        reach_service_shared_state state = {};
-        if (reach_shared_reader_copy_from_view(session.get(), &state))
+        reach_service_shared_state state;
+        const bool copied = reach_shared_reader_copy_from_view(session.get(), &state) != 0;
+        if (copied)
         {
             reach_shared_reader_accept_state(session.get(), &state);
         }
 
         HANDLE handles[3] = {session->stop_event, session->update_event, session->writer_process};
         DWORD handle_count = session->writer_process != nullptr ? 3u : 2u;
-        DWORD wait = WaitForMultipleObjects(handle_count, handles, FALSE, 1000);
+        const DWORD timeout = copied && session->writer_process != nullptr ? INFINITE : 1000;
+        DWORD wait = WaitForMultipleObjects(handle_count, handles, FALSE, timeout);
         if (wait == WAIT_OBJECT_0 || session->stopped.load() != 0)
         {
             session->close_mapping();
@@ -506,6 +609,7 @@ static void reach_shared_reader_stop_if_unused(void)
 
     reach_shared_reader_lock();
     g_reader.connected = 0;
+    std::vector<reach_service_window_snapshot>().swap(g_reader.windows);
     std::memset(&g_reader.cache, 0, sizeof(g_reader.cache));
     g_reader.last_window_sequence = 0;
     g_reader.last_hotkey_sequence = 0;
@@ -794,19 +898,9 @@ reach_result reach_service_shared_copy_windows(reach_service_window_snapshot *wi
     }
 
     reach_shared_reader_lock();
-    uint32_t count = g_reader.cache.window_count;
-    if (count > REACH_SERVICE_MAX_WINDOWS)
-    {
-        count = REACH_SERVICE_MAX_WINDOWS;
-    }
-    if (count > max_windows)
-    {
-        count = max_windows;
-    }
-    for (uint32_t index = 0; index < count; ++index)
-    {
-        windows[index] = g_reader.cache.windows[index];
-    }
+    const uint32_t count = (uint32_t)g_reader.windows.size();
+    if (count != 0 && count <= max_windows)
+        std::memcpy(windows, g_reader.windows.data(), count * sizeof(*windows));
     reach_shared_reader_unlock();
 
     *out_window_count = count;
@@ -1029,6 +1123,7 @@ reach_result reach_service_shared_writer_start(void)
 
 void reach_service_shared_writer_stop(void)
 {
+    g_writer.windows.close();
     if (g_writer.placements_view != nullptr)
     {
         UnmapViewOfFile(g_writer.placements_view);
@@ -1103,19 +1198,65 @@ static int32_t reach_shared_window_snapshot_equal(const reach_service_window_sna
 static int32_t reach_shared_windows_equal(const reach_service_window_snapshot *windows,
                                           uint32_t window_count)
 {
-    if (g_writer.view == nullptr || g_writer.view->window_count != window_count)
+    if (g_writer.view == nullptr || window_count > g_writer.windows.capacity ||
+        g_writer.view->window_count != window_count)
     {
         return 0;
     }
 
     for (uint32_t index = 0; index < window_count; ++index)
     {
-        if (!reach_shared_window_snapshot_equal(&g_writer.view->windows[index], &windows[index]))
+        if (!reach_shared_window_snapshot_equal(&g_writer.windows.view[index], &windows[index]))
         {
             return 0;
         }
     }
     return 1;
+}
+
+static bool reach_shared_store_windows(const reach_service_window_snapshot *windows,
+                                       uint32_t window_count)
+{
+    auto &mapping = g_writer.windows;
+    const size_t limit = SIZE_MAX / sizeof(*windows);
+    if (window_count > limit)
+        return false;
+    const uint32_t capacity = (uint32_t)reach_buffer_capacity(
+        mapping.capacity, window_count, limit < UINT32_MAX ? limit : UINT32_MAX);
+    const uint32_t previous = g_writer.view->window_count;
+    if (capacity == 0)
+        mapping.close();
+    else if (capacity != mapping.capacity)
+    {
+        LARGE_INTEGER stamp;
+        QueryPerformanceCounter(&stamp);
+        const uint64_t id = (uint64_t)stamp.QuadPart;
+        wchar_t name[128];
+        reach_shared_window_mapping_name(name, GetCurrentProcessId(), id);
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        SECURITY_ATTRIBUTES security = reach_shared_security(&descriptor);
+        const uint64_t bytes = (uint64_t)capacity * sizeof(*windows);
+        HANDLE handle = CreateFileMappingW(
+            INVALID_HANDLE_VALUE, security.lpSecurityDescriptor != nullptr ? &security : nullptr,
+            PAGE_READWRITE, (DWORD)(bytes >> 32), (DWORD)bytes, name);
+        if (handle != nullptr && GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            CloseHandle(handle);
+            handle = nullptr;
+        }
+        if (descriptor != nullptr)
+            LocalFree(descriptor);
+        if (!mapping.bind(handle, FILE_MAP_WRITE, id, capacity) && window_count > mapping.capacity)
+            return false;
+    }
+    if (window_count != 0)
+        std::memcpy(mapping.view, windows, window_count * sizeof(*windows));
+    if (window_count < previous && previous <= mapping.capacity)
+        std::memset(mapping.view + window_count, 0, (previous - window_count) * sizeof(*windows));
+    g_writer.view->window_mapping_id = mapping.id;
+    g_writer.view->window_capacity = mapping.capacity;
+    g_writer.view->window_count = window_count;
+    return true;
 }
 
 reach_result reach_service_shared_publish_windows(const reach_service_window_snapshot *windows,
@@ -1129,24 +1270,17 @@ reach_result reach_service_shared_publish_windows(const reach_service_window_sna
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (window_count > REACH_SERVICE_MAX_WINDOWS)
-    {
-        window_count = REACH_SERVICE_MAX_WINDOWS;
-    }
+    AcquireSRWLockExclusive(&g_writer.publish_lock);
     if (reach_shared_windows_equal(windows, window_count))
     {
+        ReleaseSRWLockExclusive(&g_writer.publish_lock);
         return REACH_OK;
     }
-
-    reach_shared_writer_begin_publish();
-    g_writer.view->window_count = window_count;
-    for (uint32_t index = 0; index < window_count; ++index)
+    ++g_writer.view->publish_sequence;
+    if (!reach_shared_store_windows(windows, window_count))
     {
-        g_writer.view->windows[index] = windows[index];
-    }
-    for (uint32_t index = window_count; index < REACH_SERVICE_MAX_WINDOWS; ++index)
-    {
-        g_writer.view->windows[index] = {};
+        reach_shared_writer_end_publish();
+        return REACH_ERROR;
     }
     ++g_writer.view->window_sequence;
     reach_shared_writer_end_publish();
@@ -1190,20 +1324,12 @@ reach_result reach_service_shared_finish_window_manipulation(
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (window_count > REACH_SERVICE_MAX_WINDOWS)
-    {
-        window_count = REACH_SERVICE_MAX_WINDOWS;
-    }
 
     reach_shared_writer_begin_publish();
-    g_writer.view->window_count = window_count;
-    for (uint32_t index = 0; index < window_count; ++index)
+    if (!reach_shared_store_windows(windows, window_count))
     {
-        g_writer.view->windows[index] = windows[index];
-    }
-    for (uint32_t index = window_count; index < REACH_SERVICE_MAX_WINDOWS; ++index)
-    {
-        g_writer.view->windows[index] = {};
+        reach_shared_writer_end_publish();
+        return REACH_ERROR;
     }
     g_writer.view->manipulation = *manipulation;
     ++g_writer.view->window_sequence;

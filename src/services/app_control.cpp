@@ -16,8 +16,7 @@
 enum
 {
     REACH_APP_CONTROL_LAUNCH_QUEUE_CAPACITY = 16,
-    REACH_APP_CONTROL_LAUNCH_MAX_WORKERS = 8,
-    REACH_APP_CONTROL_MAX_WINDOWS = REACH_MAX_OPEN_WINDOWS
+    REACH_APP_CONTROL_LAUNCH_MAX_WORKERS = 8
 };
 
 enum reach_app_control_launch_item_kind
@@ -825,13 +824,12 @@ reach_result reach_app_control_schedule_restack(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (request->lower_count > REACH_APP_CONTROL_MAX_WINDOWS ||
-        request->raise_count > REACH_APP_CONTROL_MAX_WINDOWS)
+    if (request->lower_count > INT32_MAX || request->raise_count > INT32_MAX)
     {
         return REACH_INVALID_ARGUMENT;
     }
     size_t total = request->lower_count + request->raise_count;
-    if (total == 0 || total > REACH_APP_CONTROL_MAX_WINDOWS)
+    if (total == 0 || total > INT32_MAX)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -896,9 +894,9 @@ reach_result reach_app_control_schedule_windows(reach_app_control *service,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (window_count > REACH_APP_CONTROL_MAX_WINDOWS)
+    if (window_count > INT32_MAX)
     {
-        window_count = REACH_APP_CONTROL_MAX_WINDOWS;
+        return REACH_INVALID_ARGUMENT;
     }
     for (size_t index = 0; index < window_count; ++index)
     {

@@ -634,8 +634,9 @@ static void reach_placement_refit_work_area(const RECT *work_area)
         return;
     }
 
-    HWND windows[REACH_SERVICE_MAX_WINDOWS] = {};
-    size_t count = g_callbacks.list_tracked_any_thread(windows, REACH_SERVICE_MAX_WINDOWS);
+    std::vector<HWND> windows;
+    g_callbacks.list_tracked_any_thread(windows);
+    const size_t count = windows.size();
     HWND dragged = g_callbacks.manipulated_any_thread != nullptr
                        ? g_callbacks.manipulated_any_thread()
                        : nullptr;
@@ -824,10 +825,11 @@ static void reach_placement_apply_batch(const reach_service_window_placement *pl
 static void reach_placement_drain(const reach_service_window_placement *superseding,
                                   uint32_t superseding_count)
 {
-    reach_service_window_placement pending[REACH_SERVICE_MAX_WINDOWS] = {};
+    constexpr uint32_t capacity =
+        REACH_SERVICE_MAX_PLACEMENTS * REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
+    reach_service_window_placement pending[capacity];
     uint32_t count = 0;
-    if (reach_service_shared_drain_placements(&g_last_batch, pending, REACH_SERVICE_MAX_WINDOWS,
-                                              &count) != REACH_OK)
+    if (reach_service_shared_drain_placements(&g_last_batch, pending, capacity, &count) != REACH_OK)
     {
         return;
     }

@@ -8,10 +8,7 @@
 #include <stdint.h>
 #include <new>
 
-static_assert(REACH_MAX_OPEN_WINDOWS + REACH_DISPLAY_MAX_MONITORS <= REACH_MAX_RENDER_GROUPS,
-              "workspace_slide groups fit in render buffer");
-static_assert(REACH_MAX_OPEN_WINDOWS <= REACH_MAX_RENDER_COMMANDS,
-              "workspace_slide commands fit in render buffer");
+#include <vector>
 
 namespace
 {
@@ -57,8 +54,7 @@ struct reach_workspace_slide
     float pending_impulse;
     int32_t handoff_pending;
     int32_t edge_bouncing;
-    reach_workspace_slide_tile tiles[REACH_MAX_OPEN_WINDOWS];
-    size_t tile_count;
+    std::vector<reach_workspace_slide_tile> tiles;
 };
 
 static int32_t reach_workspace_slide_is_covering(const reach_workspace_slide *slide)
@@ -147,7 +143,7 @@ static float reach_workspace_slide_page_width(const reach_workspace_slide *slide
 static reach_workspace_slide_tile *reach_workspace_slide_find(reach_workspace_slide *slide,
                                                               uintptr_t window)
 {
-    for (size_t index = 0; index < slide->tile_count; ++index)
+    for (size_t index = 0; index < slide->tiles.size(); ++index)
     {
         if (slide->tiles[index].window == window)
         {
@@ -159,7 +155,7 @@ static reach_workspace_slide_tile *reach_workspace_slide_find(reach_workspace_sl
 
 static void reach_workspace_slide_sort_back_to_front(reach_workspace_slide *slide)
 {
-    for (size_t index = 1; index < slide->tile_count; ++index)
+    for (size_t index = 1; index < slide->tiles.size(); ++index)
     {
         reach_workspace_slide_tile tile = slide->tiles[index];
         size_t at = index;
@@ -209,12 +205,7 @@ static void reach_workspace_slide_add_tiles(reach_workspace_slide *slide, const 
         {
             continue;
         }
-        if (slide->tile_count >= REACH_MAX_OPEN_WINDOWS)
-        {
-            return;
-        }
-        tile = &slide->tiles[slide->tile_count++];
-        *tile = {};
+        tile = &slide->tiles.emplace_back();
         tile->window = window->id;
         tile->icon_id =
             reach_icon_service_get(slide->icons, window->icon_ref, slide->display.icon_size_px);
@@ -228,19 +219,19 @@ static void reach_workspace_slide_add_tiles(reach_workspace_slide *slide, const 
 
 static void reach_workspace_slide_collect_presented(reach_workspace_slide *slide)
 {
-    uintptr_t ids[REACH_MAX_OPEN_WINDOWS] = {};
+    std::vector<uintptr_t> ids(reach_window_tracking_window_count(slide->windows));
     reach_workspace_slide_add_tiles(
-        slide, ids,
-        reach_window_tracking_collect_parkable(slide->windows, ids, REACH_MAX_OPEN_WINDOWS), 1);
+        slide, ids.data(),
+        reach_window_tracking_collect_parkable(slide->windows, ids.data(), ids.size()), 1);
 }
 
 static void reach_workspace_slide_collect_restorable(reach_workspace_slide *slide,
                                                      reach_workspace_id workspace)
 {
-    uintptr_t ids[REACH_MAX_OPEN_WINDOWS] = {};
-    const size_t count = reach_window_tracking_collect_restorable_in(slide->windows, workspace, ids,
-                                                                     REACH_MAX_OPEN_WINDOWS);
-    reach_workspace_slide_add_tiles(slide, ids, count, 1);
+    std::vector<uintptr_t> ids(reach_window_tracking_window_count(slide->windows));
+    const size_t count = reach_window_tracking_collect_restorable_in(slide->windows, workspace,
+                                                                     ids.data(), ids.size());
+    reach_workspace_slide_add_tiles(slide, ids.data(), count, 1);
 }
 
 static int32_t reach_workspace_slide_can_open(const reach_workspace_slide *slide)
@@ -252,7 +243,7 @@ static int32_t reach_workspace_slide_can_open(const reach_workspace_slide *slide
 
 static void reach_workspace_slide_open(reach_workspace_slide *slide)
 {
-    slide->tile_count = 0;
+    slide->tiles.clear();
     slide->bounds = reach_display_environment_union_bounds(&slide->display);
     slide->phase = REACH_WORKSPACE_SLIDE_PRE_COVER;
     slide->pending_impulse = 0.0f;
@@ -263,10 +254,10 @@ static void reach_workspace_slide_open(reach_workspace_slide *slide)
 
 static void reach_workspace_slide_finish_set(reach_workspace_slide *slide)
 {
-    uintptr_t ids[REACH_MAX_OPEN_WINDOWS] = {};
-    reach_workspace_slide_add_tiles(slide, ids,
+    std::vector<uintptr_t> ids(reach_window_tracking_window_count(slide->windows));
+    reach_workspace_slide_add_tiles(slide, ids.data(),
                                     reach_window_tracking_collect_presented_every_workspace(
-                                        slide->windows, ids, REACH_MAX_OPEN_WINDOWS),
+                                        slide->windows, ids.data(), ids.size()),
                                     0);
 }
 
@@ -295,7 +286,7 @@ reach_workspace_slide_cover reach_workspace_slide_cover_switch(reach_workspace_s
         reach_workspace_slide_open(slide);
     }
     const float distance = (float)direction * reach_workspace_slide_page_width(slide);
-    for (size_t index = 0; index < slide->tile_count; ++index)
+    for (size_t index = 0; index < slide->tiles.size(); ++index)
     {
         if (slide->tiles[index].paged)
         {
@@ -363,7 +354,7 @@ void reach_workspace_slide_force_close(reach_workspace_slide *slide)
     }
     slide->phase = REACH_WORKSPACE_SLIDE_CLOSED;
     slide->handoff_pending = 0;
-    slide->tile_count = 0;
+    slide->tiles.clear();
     slide->pending_impulse = 0.0f;
     slide->edge_bouncing = 0;
     reach_motion_set(&slide->track, 0.0f);
@@ -491,7 +482,7 @@ reach_result reach_workspace_slide_append_render_commands(const reach_workspace_
         const float ratio = local.width / page_width;
         for (int32_t fixed = 0; fixed < 2 && result == REACH_OK; ++fixed)
         {
-            for (size_t index = 0; index < slide->tile_count && result == REACH_OK; ++index)
+            for (size_t index = 0; index < slide->tiles.size() && result == REACH_OK; ++index)
             {
                 const reach_workspace_slide_tile *tile = &slide->tiles[index];
                 if (tile->monitor != monitor || tile->paged == fixed)
@@ -547,7 +538,7 @@ static void reach_workspace_slide_capsule_tick(void *capsule, double delta_secon
     {
         return;
     }
-    slide->tile_count = 0;
+    slide->tiles.clear();
     reach_workspace_slide_collect_presented(slide);
     reach_workspace_slide_finish_set(slide);
     reach_motion_set(&slide->track, 0.0f);

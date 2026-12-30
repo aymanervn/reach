@@ -12,8 +12,7 @@ reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id 
         return REACH_OK;
     }
 
-    reach_render_command_buffer *commands = host->popup_render_commands.get();
-    reach_render_command_buffer_clear(commands);
+    reach_render_command_buffer *commands = host->popup_render_commands.begin();
 
     reach_host_stamp_surface_content(host, surface_id, commands);
 

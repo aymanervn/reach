@@ -53,11 +53,11 @@ extern "C"
         size_t target_index;
         reach_rect_f32 bounds;
         reach_rect_f32 item_viewport;
-        reach_rect_f32 item_slots[REACH_MENU_MAX_WINDOWS];
+        reach_rect_f32 *item_slots;
         uint32_t item_commands[REACH_CONTEXT_MENU_MAX_ITEMS];
         uint32_t item_icon_ids[REACH_CONTEXT_MENU_MAX_ITEMS];
-        uintptr_t item_windows[REACH_MENU_MAX_WINDOWS];
-        uint16_t item_titles[REACH_MENU_MAX_WINDOWS][260];
+        uintptr_t *item_windows;
+        uint16_t (*item_titles)[REACH_MENU_TEXT_CAPACITY];
         size_t item_count;
         size_t visible_count;
         size_t page_start;

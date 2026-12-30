@@ -15,7 +15,7 @@ typedef struct reach_switcher_card
 
 typedef struct reach_switcher_layout
 {
-    reach_switcher_card cards[REACH_MAX_OPEN_WINDOWS];
+    reach_switcher_card *cards;
     size_t count;
     float scale;
     float card_scale;

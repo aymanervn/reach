@@ -587,38 +587,63 @@ static int32_t reach_render_textbox_color_owner_valid(const reach_render_group *
            !group->scale.generation && !group->scale_y.generation && !group->opacity.generation;
 }
 
-reach_result reach_render_command_buffer_validate_groups(const reach_render_command_buffer *buffer)
+typedef struct reach_render_validation_entry
+{
+    size_t slots[2];
+    size_t active;
+    size_t path;
+    uint8_t closed;
+    uint8_t drawn;
+    uint8_t descendants_drawn;
+} reach_render_validation_entry;
+
+static size_t *reach_render_validation_slot(const reach_render_command_buffer *buffer,
+                                            reach_render_validation_entry *entries, uint64_t id)
+{
+    size_t count = buffer->group_count * 2;
+    size_t index = (size_t)((id ^ (id >> 32)) % count);
+    for (;;)
+    {
+        size_t *slot = &entries[index / 2].slots[index % 2];
+        if (*slot == 0 || buffer->groups[*slot - 1].id == id)
+            return slot;
+        if (++index == count)
+            index = 0;
+    }
+}
+
+static const reach_render_group *
+reach_render_validation_group(const reach_render_command_buffer *buffer,
+                              reach_render_validation_entry *entries, uint64_t id)
+{
+    if (id == 0 || buffer->group_count == 0)
+        return 0;
+    size_t slot = *reach_render_validation_slot(buffer, entries, id);
+    return slot != 0 ? &buffer->groups[slot - 1] : 0;
+}
+
+static reach_result reach_render_validate_groups(const reach_render_command_buffer *buffer,
+                                                 reach_render_validation_entry *entries)
 {
     size_t index, other, active_count = 0;
-    size_t active[REACH_MAX_RENDER_GROUPS], path[REACH_MAX_RENDER_GROUPS];
-    int32_t closed[REACH_MAX_RENDER_GROUPS] = {0};
-    int32_t drawn[REACH_MAX_RENDER_GROUPS] = {0};
-    int32_t descendants_drawn[REACH_MAX_RENDER_GROUPS] = {0};
     int32_t has_shadow = 0;
-    if (buffer == 0 || buffer->group_count > REACH_MAX_RENDER_GROUPS ||
-        buffer->count > REACH_MAX_RENDER_COMMANDS ||
-        (buffer->group_count > 0 && buffer->groups == 0) ||
-        (buffer->count > 0 && buffer->commands == 0) ||
-        !reach_render_presentation_center_valid(buffer) ||
-        (buffer->has_presentation && (buffer->presentation.parent_id != 0 ||
-                                      !reach_render_repetition_valid(&buffer->presentation, 1))))
-        return REACH_INVALID_ARGUMENT;
     for (index = 0; index < buffer->group_count; ++index)
     {
         const reach_render_group *group = &buffer->groups[index];
         if (group->id == 0 || (group->id & UINT64_C(0x8000000000000000)) != 0 ||
             !reach_render_repetition_valid(group, 0))
             return REACH_INVALID_ARGUMENT;
-        for (other = 0; other < index; ++other)
-            if (buffer->groups[other].id == group->id)
-                return REACH_INVALID_ARGUMENT;
+        size_t *slot = reach_render_validation_slot(buffer, entries, group->id);
+        if (*slot != 0)
+            return REACH_INVALID_ARGUMENT;
+        *slot = index + 1;
         has_shadow |= group->has_shadow;
         if (group->has_shadow && reach_render_command_buffer_group_shadow(buffer, group->parent_id))
             return REACH_INVALID_ARGUMENT;
         if (group->parent_id != 0)
         {
             const reach_render_group *parent =
-                reach_render_command_buffer_group(buffer, group->parent_id);
+                reach_render_validation_group(buffer, entries, group->parent_id);
             if (parent == 0 || (size_t)(parent - buffer->groups) >= index || parent->has_tint ||
                 !isfinite(parent->bounds.x) || !isfinite(parent->bounds.y) ||
                 !isfinite(parent->bounds.width) || !isfinite(parent->bounds.height) ||
@@ -661,7 +686,7 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
         if (command->rect_fit_to_clip)
         {
             const reach_render_group *source =
-                reach_render_command_buffer_group(buffer, command->group_id);
+                reach_render_validation_group(buffer, entries, command->group_id);
             if (!reach_render_fitted_rect_valid(command, source))
                 return REACH_INVALID_ARGUMENT;
             for (other = 0; other < buffer->count; ++other)
@@ -677,7 +702,7 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
         if (command->text_fit_to_clip)
         {
             const reach_render_group *viewport =
-                reach_render_command_buffer_group(buffer, command->group_id);
+                reach_render_validation_group(buffer, entries, command->group_id);
             if (!reach_render_width_text_valid(command, viewport))
                 return REACH_INVALID_ARGUMENT;
             for (other = 0; other < buffer->count; ++other)
@@ -699,9 +724,9 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
         if (command->text_color_group_id != 0)
         {
             const reach_render_group *color =
-                reach_render_command_buffer_group(buffer, command->text_color_group_id);
+                reach_render_validation_group(buffer, entries, command->text_color_group_id);
             const reach_render_group *body =
-                reach_render_command_buffer_group(buffer, command->group_id);
+                reach_render_validation_group(buffer, entries, command->group_id);
             if (command->type != REACH_RENDER_COMMAND_TEXTBOX ||
                 !reach_render_textbox_color_owner_valid(color) ||
                 command->caret_group_id == color->id || (body != 0 && body->has_tint))
@@ -717,14 +742,14 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
         if (command->caret_group_id == 0)
             continue;
         const reach_render_group *caret =
-            reach_render_command_buffer_group(buffer, command->caret_group_id);
+            reach_render_validation_group(buffer, entries, command->caret_group_id);
         if (command->type != REACH_RENDER_COMMAND_TEXTBOX || caret == 0 || caret->parent_id != 0 ||
             caret->has_clip || caret->has_tint || caret->has_shadow || caret->x.generation ||
             caret->y.generation || caret->scale.generation || caret->scale_y.generation ||
             caret->opacity.generation == 0)
             return REACH_INVALID_ARGUMENT;
         const reach_render_group *body =
-            reach_render_command_buffer_group(buffer, command->group_id);
+            reach_render_validation_group(buffer, entries, command->group_id);
         if (body != 0 && body->has_tint)
             return REACH_INVALID_ARGUMENT;
         for (other = 0; other < buffer->count; ++other)
@@ -737,45 +762,72 @@ reach_result reach_render_command_buffer_validate_groups(const reach_render_comm
     for (index = 0; index < buffer->count;)
     {
         uint64_t id = buffer->commands[index].group_id;
-        const reach_render_group *group = reach_render_command_buffer_group(buffer, id);
+        const reach_render_group *group = reach_render_validation_group(buffer, entries, id);
         size_t depth = 0, common = 0, end = index + 1;
         if (id != 0 && group == 0)
             return REACH_INVALID_ARGUMENT;
         while (group != 0)
         {
-            path[depth++] = (size_t)(group - buffer->groups);
-            group = reach_render_command_buffer_group(buffer, group->parent_id);
+            entries[depth++].path = (size_t)(group - buffer->groups);
+            group = reach_render_validation_group(buffer, entries, group->parent_id);
         }
         for (other = 0; other < depth / 2; ++other)
         {
-            size_t swap = path[other];
-            path[other] = path[depth - other - 1];
-            path[depth - other - 1] = swap;
+            size_t swap = entries[other].path;
+            entries[other].path = entries[depth - other - 1].path;
+            entries[depth - other - 1].path = swap;
         }
-        while (common < depth && common < active_count && path[common] == active[common])
+        while (common < depth && common < active_count &&
+               entries[common].path == entries[common].active)
             ++common;
         for (other = common; other < active_count; ++other)
-            closed[active[other]] = 1;
+            entries[entries[other].active].closed = 1;
         for (other = common; other < depth; ++other)
-            if (closed[path[other]])
+            if (entries[entries[other].path].closed)
                 return REACH_INVALID_ARGUMENT;
         if (depth != 0)
         {
-            size_t leaf = path[depth - 1];
-            if (drawn[leaf] || descendants_drawn[leaf])
+            size_t leaf = entries[depth - 1].path;
+            if (entries[leaf].drawn || entries[leaf].descendants_drawn)
                 return REACH_INVALID_ARGUMENT;
-            drawn[leaf] = 1;
+            entries[leaf].drawn = 1;
             for (other = 0; other + 1 < depth; ++other)
-                descendants_drawn[path[other]] = 1;
+                entries[entries[other].path].descendants_drawn = 1;
         }
         for (other = 0; other < depth; ++other)
-            active[other] = path[other];
+            entries[other].active = entries[other].path;
         active_count = depth;
         while (end < buffer->count && buffer->commands[end].group_id == id)
             ++end;
         index = end;
     }
     return REACH_OK;
+}
+
+reach_result reach_render_command_buffer_validate_groups(const reach_render_command_buffer *buffer)
+{
+    if (buffer == 0 || buffer->group_count > REACH_MAX_RENDER_GROUPS ||
+        buffer->count > REACH_MAX_RENDER_COMMANDS ||
+        (buffer->group_count > 0 && buffer->groups == 0) ||
+        (buffer->count > 0 && buffer->commands == 0) ||
+        !reach_render_presentation_center_valid(buffer) ||
+        (buffer->has_presentation && (buffer->presentation.parent_id != 0 ||
+                                      !reach_render_repetition_valid(&buffer->presentation, 1))))
+        return REACH_INVALID_ARGUMENT;
+    reach_render_validation_entry local[64];
+    reach_render_validation_entry *entries = local;
+    if (buffer->group_count > sizeof(local) / sizeof(local[0]))
+    {
+        entries = (reach_render_validation_entry *)calloc(buffer->group_count, sizeof(*entries));
+        if (entries == 0)
+            return REACH_ERROR;
+    }
+    else
+        memset(local, 0, buffer->group_count * sizeof(*local));
+    reach_result result = reach_render_validate_groups(buffer, entries);
+    if (entries != local)
+        free(entries);
+    return result;
 }
 
 reach_transform_f32

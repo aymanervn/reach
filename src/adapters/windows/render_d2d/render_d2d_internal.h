@@ -304,6 +304,7 @@ struct reach_d2d_retained_attachment
     uint64_t id;
     uint64_t parent_id;
     int32_t has_shadow;
+    size_t layer_index;
 };
 
 struct reach_render_device

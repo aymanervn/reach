@@ -84,6 +84,10 @@ struct reach_top_bar
     float current_app_target_width;
     float tray_target_width;
     float quick_settings_target_width;
+    reach_text_measure_port stats_measure;
+    float stats_measure_scale;
+    float stats_minimum[REACH_TOP_BAR_STATS_SLOT_COUNT];
+    uint16_t stats_layout_text[REACH_TOP_BAR_STATS_SLOT_COUNT][16];
     float stats_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     float stats_label_advances[REACH_TOP_BAR_STATS_SLOT_COUNT];
     reach_rect_f32 push_monitor_bounds;

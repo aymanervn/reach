@@ -62,10 +62,7 @@ extern "C"
     const reach_feature_capsule_ops *reach_dock_capsule_ops(void);
     const reach_bar_reveal_ops *reach_dock_reveal_ops(void);
     void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_bin);
-    enum
-    {
-        REACH_DOCK_FEEDBACK_TRIGGER = REACH_MAX_DOCK_ITEMS
-    };
+#define REACH_DOCK_FEEDBACK_TRIGGER (SIZE_MAX - 2)
     int32_t reach_dock_retain_context_feedback(reach_dock *dock);
     const reach_feature_control_ops *reach_dock_control_ops(void);
     const reach_feature_surface_ops *reach_dock_surface_ops(void);

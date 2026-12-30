@@ -12,6 +12,7 @@
 #include "reach/features/dock.h"
 #include "reach/support/motion.h"
 
+#include <vector>
 #ifdef __cplusplus
 extern "C"
 {
@@ -32,7 +33,7 @@ extern "C"
     {
         reach_rect_f32 bounds;
         reach_rect_f32 trigger_button;
-        reach_rect_f32 app_slots[REACH_MAX_DOCK_ITEMS];
+        std::vector<reach_rect_f32> app_slots;
         size_t app_slot_count;
         size_t pinned_slot_count;
         reach_rect_f32 running_separator;
@@ -55,7 +56,6 @@ extern "C"
                                                            const reach_window_snapshot *window);
 
 #define REACH_DOCK_TEXT_CAPACITY 260
-#define REACH_DOCK_MAX_INSTANCES REACH_MAX_OPEN_WINDOWS
 
     typedef struct reach_dock_item_model
     {
@@ -65,7 +65,7 @@ extern "C"
 
         reach_application application;
 
-        uintptr_t instances[REACH_DOCK_MAX_INSTANCES];
+        uintptr_t *instances;
         size_t instance_count;
         uintptr_t window;
     } reach_dock_item_model;
@@ -73,8 +73,11 @@ extern "C"
     typedef struct reach_dock_feature_model
     {
         reach_dock_item_model *items;
+        size_t item_capacity;
+        uintptr_t *window_storage;
+        size_t window_capacity;
         size_t item_count;
-        uint32_t order[REACH_MAX_DOCK_ITEMS];
+        std::vector<uint32_t> order;
         size_t order_count;
     } reach_dock_feature_model;
 
@@ -134,17 +137,18 @@ extern "C"
         reach_motion running_sep_x;
         reach_motion running_sep_reveal;
         size_t item_count;
-        reach_motion item_x[REACH_MAX_DOCK_ITEMS];
-        reach_motion item_reveal[REACH_MAX_DOCK_ITEMS];
+        std::vector<reach_motion> item_x;
+        std::vector<reach_motion> item_reveal;
     } reach_dock_gpu_motion;
 
     typedef struct reach_dock_render_scratch
     {
-        reach_motion item_motion[REACH_MAX_DOCK_ITEMS];
-        reach_motion item_hop[REACH_MAX_DOCK_ITEMS];
-        int32_t item_attention[REACH_MAX_DOCK_ITEMS];
-        float item_reveal[REACH_MAX_DOCK_ITEMS];
-        reach_dock_render_item render_items[REACH_MAX_DOCK_ITEMS];
+        reach_dock_layout layout;
+        std::vector<reach_motion> item_motion;
+        std::vector<reach_motion> item_hop;
+        std::vector<int32_t> item_attention;
+        std::vector<float> item_reveal;
+        std::vector<reach_dock_render_item> render_items;
     } reach_dock_render_scratch;
 
     typedef struct reach_dock_render_input
@@ -188,8 +192,7 @@ extern "C"
                                      const reach_dock_layout *layout, size_t current_index,
                                      float dragged_box_x);
 
-#define REACH_DOCK_SLOT_CAPACITY (REACH_MAX_DOCK_ITEMS + 3)
-#define REACH_DOCK_RECYCLE_BIN_INDEX (REACH_MAX_DOCK_ITEMS + 1)
+#define REACH_DOCK_RECYCLE_BIN_INDEX (SIZE_MAX - 1)
 #define REACH_DOCK_RECYCLE_BIN_KEY UINT32_MAX
 
     void reach_dock_mark_items_changed(reach_dock *dock);
@@ -298,7 +301,7 @@ extern "C"
         reach_dock_drag_state drag;
         size_t hovered_item;
 
-        reach_reorder_slide item_slides[REACH_MAX_DOCK_ITEMS];
+        std::vector<reach_reorder_slide> item_slides;
         reach_motion running_separator_x;
         int32_t items_changed;
     } reach_dock_state;
@@ -308,14 +311,8 @@ extern "C"
     size_t reach_dock_build_item_context_commands(reach_dock *dock, size_t item_index,
                                                   uint32_t *out_commands, size_t cap);
 
-    typedef struct reach_dock_item_window
-    {
-        uintptr_t window;
-        const uint16_t *title;
-    } reach_dock_item_window;
-
     size_t reach_dock_collect_item_windows(reach_dock *dock, size_t item_index,
-                                           reach_dock_item_window *out, size_t cap);
+                                           reach_menu_window *out, size_t cap);
     int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float pointer_x,
                                           float pointer_y, reach_menu_request *out_request);
     uint32_t reach_dock_order_key_at(reach_dock *dock, size_t index);

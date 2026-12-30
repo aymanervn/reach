@@ -148,6 +148,8 @@ static void test_window_list_remove(void)
     }
 
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = 3;
     request.windows[0].window = 11;
     request.windows[1].window = 22;
@@ -239,6 +241,8 @@ static void test_capsule_owns_popup_pointer_policy(void)
                 "the context menu closes before continuing an outside secondary press");
 
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = 1;
     request.windows[0].window = 11;
     reach_copy_utf16(request.windows[0].title, 260, (const uint16_t *)L"one");
@@ -258,9 +262,10 @@ static void test_capsule_owns_popup_pointer_policy(void)
     reach_context_menu_destroy(menu);
 }
 
-static reach_menu_request make_request(void)
+static reach_menu_request make_request(reach_menu_window *entries)
 {
     reach_menu_request request = {};
+    request.windows = entries;
     request.pin_id = 0;
     request.window = 4242;
     request.commands[0] = REACH_CONTEXT_MENU_COMMAND_OPEN_NEW;
@@ -276,7 +281,8 @@ static reach_menu_request make_request(void)
 
 static void test_menu_commands_execute_only_from_the_published_snapshot(void)
 {
-    reach_menu_request request = make_request();
+    reach_menu_window entries[2] = {};
+    reach_menu_request request = make_request(entries);
     uintptr_t windows[REACH_MENU_MAX_WINDOWS] = {11, 22};
 
     reach_capsule_action allowed = {};
@@ -368,6 +374,8 @@ static void test_window_list_holds_the_pointer_across_the_gap(void)
                 "a closed menu never holds the pointer");
 
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.target_index = 3;
     request.anchored = 1;
     request.anchor_button = {380.0f, 1012.8f, 38.4f, 38.4f};
@@ -424,6 +432,8 @@ static void test_window_list_holds_the_pointer_from_the_icon_to_the_preview(void
         const float dock_height = 64.0f * scale;
         const float margin = 12.0f * scale;
         reach_menu_request request = {};
+        reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+        request.windows = entries;
         request.anchored = 1;
         request.anchor_button = {400.0f, dock_top + dock_height * 0.2f, 40.0f * scale,
                                  dock_height * 0.6f};
@@ -533,6 +543,8 @@ static void test_preview_row_fits_every_window_across_dpi(void)
     expect_near(reach_window_preview_row_fit(square_aspects, 2, 100.0f, 10.0f, 500.0f), 1.0f,
                 0.001f, "a row that fits keeps its natural size");
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = REACH_MENU_MAX_WINDOWS;
     reset_preview_windows(request.window_count);
     for (size_t index = 0; index < request.window_count; ++index)
@@ -659,6 +671,8 @@ static void test_preview_membership_refresh_and_reanchor(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = 3;
     request.anchored = 1;
     request.drop_direction = REACH_POPUP_DROP_UP;
@@ -790,6 +804,8 @@ static void test_hovered_card_keeps_its_title_in_place(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = 2;
     request.windows[0].window = 1;
     request.windows[1].window = 2;
@@ -870,6 +886,8 @@ static void test_preview_pagination_and_arrows(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = count;
     for (size_t index = 0; index < count; ++index)
         request.windows[index].window = index + 1;
@@ -1002,6 +1020,8 @@ static void test_preview_width_animation_retarget_and_reset(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     for (size_t index = 0; index < 3; ++index)
     {
         request.windows[index].window = index + 1;
@@ -1120,6 +1140,8 @@ static void test_window_list_shape_shrinks_when_reflow_settles(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     for (size_t index = 0; index < 3; ++index)
     {
         request.windows[index].window = index + 1;
@@ -1215,6 +1237,8 @@ static void test_preview_reflow_preserves_surviving_sources(void)
     reach_context_menu_create(&menu);
     reach_context_menu_attach_services(menu, windows, nullptr);
     reach_menu_request request = {};
+    reach_menu_window entries[REACH_MENU_MAX_WINDOWS] = {};
+    request.windows = entries;
     request.window_count = 3;
     for (size_t index = 0; index < request.window_count; ++index)
     {

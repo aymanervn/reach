@@ -272,6 +272,8 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
         reach_host_apply_feature_tick_result(host, desc, &tick);
     }
 
+    reach_host_drain_registered_render_resources(host);
+    reach_host_drain_now_playing_retired_covers(host);
     reach_host_apply_layout(host, 0);
 
     if (REACH_PORT_PRESENT(host->monitors))

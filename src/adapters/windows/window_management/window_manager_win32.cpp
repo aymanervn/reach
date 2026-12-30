@@ -190,13 +190,12 @@ static reach_result reach_window_manager_restack(reach_window_manager *manager,
     {
         return REACH_INVALID_ARGUMENT;
     }
-    if (request->lower_count > REACH_SERVICE_MAX_WINDOWS ||
-        request->raise_count > REACH_SERVICE_MAX_WINDOWS)
+    if (request->lower_count > INT32_MAX || request->raise_count > INT32_MAX)
     {
         return REACH_INVALID_ARGUMENT;
     }
     size_t total = request->lower_count + request->raise_count;
-    if (total == 0 || total > REACH_SERVICE_MAX_WINDOWS ||
+    if (total == 0 || total > INT32_MAX ||
         (request->lower_count > 0 &&
          (request->lower_reference == 0 || request->lower_windows == nullptr)) ||
         (request->raise_count > 0 && request->raise_windows == nullptr))
@@ -222,15 +221,16 @@ static reach_result reach_window_manager_restack(reach_window_manager *manager,
     {
         service_request.restack_flags |= REACH_SERVICE_RESTACK_KEEP_FOCUS;
     }
+    std::vector<uint64_t> targets(total);
     for (size_t index = 0; index < request->lower_count; ++index)
     {
-        service_request.targets[index] = request->lower_windows[index];
+        targets[index] = request->lower_windows[index];
     }
     for (size_t index = 0; index < request->raise_count; ++index)
     {
-        service_request.targets[request->lower_count + index] = request->raise_windows[index];
+        targets[request->lower_count + index] = request->raise_windows[index];
     }
-    return reach_service_send_request(&service_request, nullptr);
+    return reach_service_send_request(&service_request, nullptr, targets.data());
 }
 
 static int32_t
@@ -495,23 +495,23 @@ static void reach_window_manager_copy_shared_windows(reach_window_manager *manag
         return;
     }
 
-    reach_service_window_snapshot windows[REACH_SERVICE_MAX_WINDOWS] = {};
-    uint32_t window_count = 0;
-    if (reach_service_shared_copy_windows(windows, REACH_SERVICE_MAX_WINDOWS, &window_count) !=
-        REACH_OK)
+    std::vector<reach_service_window_snapshot> windows;
+    uint32_t count = 0;
+    for (;;)
     {
-        window_count = 0;
+        if (reach_service_shared_copy_windows(windows.data(), (uint32_t)windows.size(), &count) !=
+            REACH_OK)
+            return;
+        if (count <= windows.size())
+            break;
+        windows.resize(count);
     }
-
+    windows.resize(count);
+    windows.erase(std::remove_if(windows.begin(), windows.end(),
+                                 [](const auto &window) { return !window.include_in_switcher; }),
+                  windows.end());
     reach_window_manager_lock(manager);
-    manager->helper_windows.clear();
-    for (uint32_t index = 0; index < window_count; ++index)
-    {
-        if (windows[index].include_in_switcher)
-        {
-            manager->helper_windows.push_back(windows[index]);
-        }
-    }
+    manager->helper_windows.swap(windows);
     manager->dirty = mark_dirty ? 1 : 0;
     reach_window_manager_unlock(manager);
 }

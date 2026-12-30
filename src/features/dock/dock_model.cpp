@@ -1,7 +1,5 @@
 #include "dock_internal.h"
 
-#include <new>
-
 reach_result reach_dock_feature_model_init(reach_dock_feature_model *model)
 {
     if (model == nullptr)
@@ -10,8 +8,7 @@ reach_result reach_dock_feature_model_init(reach_dock_feature_model *model)
     }
 
     *model = {};
-    model->items = new (std::nothrow) reach_dock_item_model[REACH_MAX_DOCK_ITEMS * 2]{};
-    return model->items != nullptr ? REACH_OK : REACH_ERROR;
+    return REACH_OK;
 }
 
 void reach_dock_feature_model_reset(reach_dock_feature_model *model)
@@ -21,8 +18,7 @@ void reach_dock_feature_model_reset(reach_dock_feature_model *model)
         return;
     }
 
-    model->item_count = 0;
-    model->order_count = 0;
+    reach_dock_feature_model_destroy(model);
 }
 
 void reach_dock_feature_model_destroy(reach_dock_feature_model *model)
@@ -32,6 +28,7 @@ void reach_dock_feature_model_destroy(reach_dock_feature_model *model)
         return;
     }
 
+    delete[] model->window_storage;
     delete[] model->items;
     *model = {};
 }
@@ -52,7 +49,7 @@ size_t reach_dock_feature_model_find_item_key(const reach_dock_feature_model *mo
 {
     if (model == nullptr || key == 0)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
     for (size_t index = 0; index < model->item_count; ++index)
     {
@@ -61,14 +58,14 @@ size_t reach_dock_feature_model_find_item_key(const reach_dock_feature_model *mo
             return index;
         }
     }
-    return REACH_MAX_DOCK_ITEMS;
+    return SIZE_MAX;
 }
 
 size_t reach_dock_feature_model_find_order_key(const reach_dock_feature_model *model, uint32_t key)
 {
     if (model == nullptr || key == 0)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
     for (size_t index = 0; index < model->order_count; ++index)
     {
@@ -77,7 +74,7 @@ size_t reach_dock_feature_model_find_order_key(const reach_dock_feature_model *m
             return index;
         }
     }
-    return REACH_MAX_DOCK_ITEMS;
+    return SIZE_MAX;
 }
 
 void reach_dock_feature_model_move_order(reach_dock_feature_model *model, size_t source,
@@ -112,7 +109,7 @@ size_t reach_dock_feature_model_pinned_order_index(const reach_dock_feature_mode
 {
     if (model == nullptr || pin_id == 0)
     {
-        return REACH_MAX_DOCK_ITEMS;
+        return SIZE_MAX;
     }
 
     size_t pinned_index = 0;
@@ -128,5 +125,5 @@ size_t reach_dock_feature_model_pinned_order_index(const reach_dock_feature_mode
         }
         ++pinned_index;
     }
-    return REACH_MAX_DOCK_ITEMS;
+    return SIZE_MAX;
 }

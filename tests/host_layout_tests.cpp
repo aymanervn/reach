@@ -766,6 +766,8 @@ static void test_window_list_region_crossing_uses_the_observed_point(void)
 
     reach_menu_request request = {};
     request.window_count = 1;
+    reach_menu_window entry = {};
+    request.windows = &entry;
     request.windows[0].window = 11;
     reach_context_menu_open_context ctx = {};
     ctx.dpi_scale = 1.0f;
