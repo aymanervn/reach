@@ -2311,17 +2311,19 @@ static int32_t fake_tray_needs_refresh(const reach_tray_provider *provider)
     return 0;
 }
 
+static const size_t TEST_FULL_TRAY_ITEM_COUNT = 64;
+
 static size_t fake_tray_item_count(const reach_tray_provider *provider)
 {
     (void)provider;
-    return REACH_MAX_TRAY_ITEMS;
+    return TEST_FULL_TRAY_ITEM_COUNT;
 }
 
 static reach_result fake_tray_item_at(const reach_tray_provider *provider, size_t index,
                                       reach_tray_item *out_item)
 {
     (void)provider;
-    if (index >= REACH_MAX_TRAY_ITEMS || out_item == nullptr)
+    if (index >= TEST_FULL_TRAY_ITEM_COUNT || out_item == nullptr)
         return REACH_ERROR;
     *out_item = {};
     out_item->id = (uint32_t)(100 + index);
@@ -2569,7 +2571,7 @@ static void test_max_items_and_pressed_states_render_worst_case(void)
     reach_top_bar_attach_services(top_bar, nullptr, nullptr, nullptr, nullptr, nullptr,
                                   tray_service);
     expect_true(reach_top_bar_refresh_tray(top_bar) == REACH_OK &&
-                    reach_top_bar_tray_item_count(top_bar) == REACH_MAX_TRAY_ITEMS,
+                    reach_top_bar_tray_item_count(top_bar) == TEST_FULL_TRAY_ITEM_COUNT,
                 "the tray holds its maximum item count");
 
     reach_clipboard_feature *clipboard =

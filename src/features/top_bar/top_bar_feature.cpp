@@ -1285,7 +1285,7 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     };
 
     uint32_t shed_mask = 0;
-    if (!fits() && top_bar->tray_order_count > 0 && current_tray_cells > 0)
+    if (!fits() && !top_bar->tray_order.empty() && current_tray_cells > 0)
     {
         compact_tray = 1;
         tray_count = 0;

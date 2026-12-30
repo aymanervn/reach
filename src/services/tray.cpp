@@ -3,13 +3,13 @@
 #include "reach/ports/port_contract.h"
 
 #include <new>
+#include <vector>
 
 struct reach_tray_service
 {
     reach_tray_provider_port provider;
     int32_t has_provider;
-    reach_tray_item items[REACH_MAX_TRAY_ITEMS];
-    size_t item_count;
+    std::vector<reach_tray_item> items;
 };
 
 reach_result reach_tray_service_create(reach_tray_provider_port provider,
@@ -59,8 +59,19 @@ reach_result reach_tray_service_refresh(reach_tray_service *service)
         return result;
     }
     size_t count = service->provider.ops.item_count(service->provider.provider);
-    service->item_count = count < REACH_MAX_TRAY_ITEMS ? count : REACH_MAX_TRAY_ITEMS;
-    for (size_t index = 0; index < service->item_count; ++index)
+    try
+    {
+        service->items.resize(count);
+        if (count <= service->items.capacity() / 4)
+        {
+            service->items.shrink_to_fit();
+        }
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    for (size_t index = 0; index < count; ++index)
     {
         if (service->provider.ops.item_at(service->provider.provider, index,
                                           &service->items[index]) != REACH_OK)
@@ -82,13 +93,13 @@ int32_t reach_tray_service_needs_refresh(const reach_tray_service *service)
 size_t reach_tray_service_item_count(const reach_tray_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr ? service->item_count : 0;
+    return service != nullptr ? service->items.size() : 0;
 }
 
 const reach_tray_item *reach_tray_service_item_at(const reach_tray_service *service, size_t index)
 {
     REACH_ASSERT_UI_THREAD();
-    return service != nullptr && index < service->item_count ? &service->items[index] : nullptr;
+    return service != nullptr && index < service->items.size() ? &service->items[index] : nullptr;
 }
 
 reach_result reach_tray_service_activate(reach_tray_service *service, uint32_t item_id,

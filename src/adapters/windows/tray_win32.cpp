@@ -4,9 +4,11 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <new>
 #include <stdint.h>
 #include <string.h>
+#include <vector>
 #include <wchar.h>
 
 static const wchar_t *REACH_TRAY_HOST_CLASS = L"Shell_TrayWnd";
@@ -30,10 +32,9 @@ static const size_t REACH_TRAY_WIRE_INFO_FLAGS_OFFSET = 0x3AC;
 static const size_t REACH_TRAY_WIRE_GUID_OFFSET = 0x3B0;
 static const size_t REACH_TRAY_WIRE_EXE_PATH_OFFSET = 0x3C4;
 static const UINT_PTR REACH_TRAY_TASKBAR_CREATED_REBROADCAST_TIMER = 1001;
-static const size_t REACH_TRAY_TOMBSTONE_COUNT = REACH_MAX_TRAY_ITEMS;
 static const DWORD REACH_TRAY_TOMBSTONE_TTL_MS = 30000;
-static const size_t REACH_TRAY_RETIRED_ICON_COUNT = REACH_MAX_TRAY_ITEMS * 4;
 static const UINT REACH_TRAY_OWNER_EXITED_MESSAGE = WM_APP + 1;
+static const size_t REACH_TRAY_NOT_FOUND = SIZE_MAX;
 
 struct reach_tray_native_item
 {
@@ -63,12 +64,10 @@ struct reach_tray_tombstone
     size_t index;
     uint32_t public_id;
     DWORD tick;
-    int32_t used;
 };
 
 struct reach_tray_owner_watch
 {
-    HWND host_window;
     DWORD process_id;
     HANDLE process;
     HANDLE wait;
@@ -79,14 +78,12 @@ struct reach_tray_provider
     HWND host_window;
     ATOM host_class;
     UINT taskbar_created_message;
-    reach_tray_native_item items[REACH_MAX_TRAY_ITEMS];
-    size_t item_count;
+    std::vector<reach_tray_native_item> items;
     uint32_t next_item_id;
     int32_t dirty;
-    reach_tray_tombstone tombstones[REACH_TRAY_TOMBSTONE_COUNT];
-    uint64_t retired_icons[REACH_TRAY_RETIRED_ICON_COUNT];
-    size_t retired_icon_count;
-    reach_tray_owner_watch owner_watches[REACH_MAX_TRAY_ITEMS];
+    std::vector<reach_tray_tombstone> tombstones;
+    std::vector<uint64_t> retired_icons;
+    std::vector<reach_tray_owner_watch> owner_watches;
     reach_tray_changed_callback changed_callback;
     void *changed_user;
 };
@@ -230,10 +227,16 @@ static void reach_tray_retire_item_icon(reach_tray_provider *provider, reach_tra
     uint64_t icon_id = item->item.icon_id;
     item->item.icon_id = 0;
 
-    if (provider != nullptr && provider->retired_icon_count < REACH_TRAY_RETIRED_ICON_COUNT)
+    if (provider != nullptr)
     {
-        provider->retired_icons[provider->retired_icon_count++] = icon_id;
-        return;
+        try
+        {
+            provider->retired_icons.push_back(icon_id);
+            return;
+        }
+        catch (...)
+        {
+        }
     }
 
     reach_windows_icon_id_release(icon_id);
@@ -308,12 +311,12 @@ static size_t reach_tray_find_item(reach_tray_provider *provider, HWND owner, ui
 {
     if (provider == nullptr)
     {
-        return REACH_MAX_TRAY_ITEMS;
+        return REACH_TRAY_NOT_FOUND;
     }
 
     if (has_guid && !reach_tray_guid_is_null(guid))
     {
-        for (size_t index = 0; index < provider->item_count; ++index)
+        for (size_t index = 0; index < provider->items.size(); ++index)
         {
             reach_tray_native_item *item = &provider->items[index];
             if (item->has_guid && reach_tray_guid_equal(&item->guid, guid))
@@ -322,15 +325,15 @@ static size_t reach_tray_find_item(reach_tray_provider *provider, HWND owner, ui
             }
         }
 
-        return REACH_MAX_TRAY_ITEMS;
+        return REACH_TRAY_NOT_FOUND;
     }
 
     if (owner == nullptr)
     {
-        return REACH_MAX_TRAY_ITEMS;
+        return REACH_TRAY_NOT_FOUND;
     }
 
-    for (size_t index = 0; index < provider->item_count; ++index)
+    for (size_t index = 0; index < provider->items.size(); ++index)
     {
         reach_tray_native_item *item = &provider->items[index];
         if (!item->has_guid && item->owner == owner && item->owner_id == owner_id)
@@ -339,25 +342,22 @@ static size_t reach_tray_find_item(reach_tray_provider *provider, HWND owner, ui
         }
     }
 
-    return REACH_MAX_TRAY_ITEMS;
+    return REACH_TRAY_NOT_FOUND;
 }
 
 static void reach_tray_remove_item_at(reach_tray_provider *provider, size_t index)
 {
-    if (provider == nullptr || index >= provider->item_count)
+    if (provider == nullptr || index >= provider->items.size())
     {
         return;
     }
 
     reach_tray_retire_item_icon(provider, &provider->items[index]);
-
-    for (size_t next = index + 1; next < provider->item_count; ++next)
+    provider->items.erase(provider->items.begin() + static_cast<ptrdiff_t>(index));
+    if (provider->items.size() <= provider->items.capacity() / 4)
     {
-        provider->items[next - 1] = provider->items[next];
+        provider->items.shrink_to_fit();
     }
-
-    provider->items[provider->item_count - 1] = {};
-    --provider->item_count;
     provider->dirty = 1;
 }
 
@@ -369,19 +369,14 @@ static void reach_tray_prune_tombstones(reach_tray_provider *provider)
     }
 
     DWORD now = GetTickCount();
-
-    for (size_t index = 0; index < REACH_TRAY_TOMBSTONE_COUNT; ++index)
+    auto kept =
+        std::remove_if(provider->tombstones.begin(), provider->tombstones.end(),
+                       [now](const reach_tray_tombstone &tombstone)
+                       { return (DWORD)(now - tombstone.tick) > REACH_TRAY_TOMBSTONE_TTL_MS; });
+    provider->tombstones.erase(kept, provider->tombstones.end());
+    if (provider->tombstones.size() <= provider->tombstones.capacity() / 4)
     {
-        reach_tray_tombstone *tombstone = &provider->tombstones[index];
-        if (!tombstone->used)
-        {
-            continue;
-        }
-
-        if ((DWORD)(now - tombstone->tick) > REACH_TRAY_TOMBSTONE_TTL_MS)
-        {
-            *tombstone = {};
-        }
+        provider->tombstones.shrink_to_fit();
     }
 }
 
@@ -396,33 +391,29 @@ static void reach_tray_save_tombstone(reach_tray_provider *provider,
     reach_tray_prune_tombstones(provider);
 
     reach_tray_identity identity = reach_tray_item_identity(item);
-
-    size_t slot = REACH_TRAY_TOMBSTONE_COUNT;
-    for (size_t index = 0; index < REACH_TRAY_TOMBSTONE_COUNT; ++index)
+    for (reach_tray_tombstone &tombstone : provider->tombstones)
     {
-        if (provider->tombstones[index].used &&
-            reach_tray_identity_equal(&provider->tombstones[index].identity, &identity))
+        if (reach_tray_identity_equal(&tombstone.identity, &identity))
         {
-            slot = index;
-            break;
-        }
-
-        if (!provider->tombstones[index].used && slot == REACH_TRAY_TOMBSTONE_COUNT)
-        {
-            slot = index;
+            tombstone.index = item_index;
+            tombstone.public_id = item->item.id;
+            tombstone.tick = GetTickCount();
+            return;
         }
     }
 
-    if (slot == REACH_TRAY_TOMBSTONE_COUNT)
+    reach_tray_tombstone tombstone = {};
+    tombstone.identity = identity;
+    tombstone.index = item_index;
+    tombstone.public_id = item->item.id;
+    tombstone.tick = GetTickCount();
+    try
     {
-        slot = 0;
+        provider->tombstones.push_back(tombstone);
     }
-
-    provider->tombstones[slot].identity = identity;
-    provider->tombstones[slot].index = item_index;
-    provider->tombstones[slot].public_id = item->item.id;
-    provider->tombstones[slot].tick = GetTickCount();
-    provider->tombstones[slot].used = 1;
+    catch (...)
+    {
+    }
 }
 
 static int32_t reach_tray_take_tombstone(reach_tray_provider *provider,
@@ -437,22 +428,21 @@ static int32_t reach_tray_take_tombstone(reach_tray_provider *provider,
 
     reach_tray_prune_tombstones(provider);
 
-    for (size_t index = 0; index < REACH_TRAY_TOMBSTONE_COUNT; ++index)
+    for (size_t index = 0; index < provider->tombstones.size(); ++index)
     {
-        reach_tray_tombstone *tombstone = &provider->tombstones[index];
-        if (!tombstone->used)
+        const reach_tray_tombstone &tombstone = provider->tombstones[index];
+        if (!reach_tray_identity_equal(&tombstone.identity, identity))
         {
             continue;
         }
 
-        if (!reach_tray_identity_equal(&tombstone->identity, identity))
+        *out_index = tombstone.index;
+        *out_public_id = tombstone.public_id;
+        provider->tombstones.erase(provider->tombstones.begin() + static_cast<ptrdiff_t>(index));
+        if (provider->tombstones.size() <= provider->tombstones.capacity() / 4)
         {
-            continue;
+            provider->tombstones.shrink_to_fit();
         }
-
-        *out_index = tombstone->index;
-        *out_public_id = tombstone->public_id;
-        *tombstone = {};
         return 1;
     }
 
@@ -541,7 +531,7 @@ static reach_result reach_tray_handle_copydata(reach_tray_provider *provider,
 
     if (message == NIM_DELETE)
     {
-        if (index != REACH_MAX_TRAY_ITEMS)
+        if (index != REACH_TRAY_NOT_FOUND)
         {
             reach_tray_save_tombstone(provider, &provider->items[index], index);
             reach_tray_remove_item_at(provider, index);
@@ -552,7 +542,7 @@ static reach_result reach_tray_handle_copydata(reach_tray_provider *provider,
 
     if (message == NIM_SETVERSION)
     {
-        if (index != REACH_MAX_TRAY_ITEMS &&
+        if (index != REACH_TRAY_NOT_FOUND &&
             REACH_TRAY_WIRE_VERSION_OFFSET + sizeof(uint32_t) <= count)
         {
             provider->items[index].version =
@@ -569,7 +559,7 @@ static reach_result reach_tray_handle_copydata(reach_tray_provider *provider,
 
     if (message == NIM_MODIFY)
     {
-        if (index != REACH_MAX_TRAY_ITEMS)
+        if (index != REACH_TRAY_NOT_FOUND)
         {
             reach_tray_apply_payload(provider, &provider->items[index], bytes, count);
             provider->dirty = 1;
@@ -579,43 +569,39 @@ static reach_result reach_tray_handle_copydata(reach_tray_provider *provider,
 
     if (message == NIM_ADD)
     {
-        if (index == REACH_MAX_TRAY_ITEMS)
+        if (index == REACH_TRAY_NOT_FOUND)
         {
-            if (provider->item_count >= REACH_MAX_TRAY_ITEMS)
-            {
-                return REACH_OK;
-            }
-
             reach_tray_identity identity =
                 reach_tray_make_identity(owner, owner_id, &guid, has_guid);
 
-            size_t restored_index = provider->item_count;
+            size_t restored_index = provider->items.size();
             uint32_t restored_public_id = 0;
 
             if (reach_tray_take_tombstone(provider, &identity, &restored_index,
                                           &restored_public_id))
             {
-                if (restored_index > provider->item_count)
+                if (restored_index > provider->items.size())
                 {
-                    restored_index = provider->item_count;
+                    restored_index = provider->items.size();
                 }
             }
 
-            for (size_t move = provider->item_count; move > restored_index; --move)
-            {
-                provider->items[move] = provider->items[move - 1];
-            }
-
-            index = restored_index;
-            ++provider->item_count;
-
-            reach_tray_initialize_item(provider, &provider->items[index], owner, owner_id, &guid,
-                                       has_guid);
-
+            reach_tray_native_item inserted = {};
+            reach_tray_initialize_item(provider, &inserted, owner, owner_id, &guid, has_guid);
             if (restored_public_id != 0)
             {
-                provider->items[index].item.id = restored_public_id;
+                inserted.item.id = restored_public_id;
             }
+            try
+            {
+                provider->items.insert(
+                    provider->items.begin() + static_cast<ptrdiff_t>(restored_index), inserted);
+            }
+            catch (...)
+            {
+                return REACH_ERROR;
+            }
+            index = restored_index;
         }
         else
         {
@@ -640,7 +626,7 @@ static reach_result reach_tray_handle_copydata(reach_tray_provider *provider,
 static void reach_tray_remove_dead_owners(reach_tray_provider *provider)
 {
     size_t index = 0;
-    while (index < provider->item_count)
+    while (index < provider->items.size())
     {
         HWND owner = provider->items[index].owner;
         if (owner == nullptr || !IsWindow(owner))
@@ -668,8 +654,7 @@ static DWORD reach_tray_owner_process_id(const reach_tray_native_item *item)
 static void CALLBACK reach_tray_owner_exited(void *context, BOOLEAN timed_out)
 {
     (void)timed_out;
-    const reach_tray_owner_watch *watch = static_cast<const reach_tray_owner_watch *>(context);
-    PostMessageW(watch->host_window, REACH_TRAY_OWNER_EXITED_MESSAGE, 0, 0);
+    PostMessageW(static_cast<HWND>(context), REACH_TRAY_OWNER_EXITED_MESSAGE, 0, 0);
 }
 
 static void reach_tray_unwatch_owner(reach_tray_owner_watch *watch)
@@ -688,12 +673,12 @@ static void reach_tray_unwatch_owner(reach_tray_owner_watch *watch)
 static void reach_tray_watch_owner(reach_tray_provider *provider, reach_tray_owner_watch *watch,
                                    DWORD process_id)
 {
-    watch->host_window = provider->host_window;
     watch->process_id = process_id;
     watch->process = OpenProcess(SYNCHRONIZE, FALSE, process_id);
     if (watch->process != nullptr &&
-        !RegisterWaitForSingleObject(&watch->wait, watch->process, reach_tray_owner_exited, watch,
-                                     INFINITE, WT_EXECUTEONLYONCE | WT_EXECUTEINWAITTHREAD))
+        !RegisterWaitForSingleObject(&watch->wait, watch->process, reach_tray_owner_exited,
+                                     provider->host_window, INFINITE,
+                                     WT_EXECUTEONLYONCE | WT_EXECUTEINWAITTHREAD))
     {
         watch->wait = nullptr;
     }
@@ -701,49 +686,63 @@ static void reach_tray_watch_owner(reach_tray_provider *provider, reach_tray_own
 
 static void reach_tray_sync_owner_watches(reach_tray_provider *provider)
 {
-    DWORD process_ids[REACH_MAX_TRAY_ITEMS] = {};
-    for (size_t index = 0; index < provider->item_count; ++index)
+    std::vector<DWORD> process_ids;
+    process_ids.reserve(provider->items.size());
+    for (const reach_tray_native_item &item : provider->items)
     {
-        process_ids[index] = reach_tray_owner_process_id(&provider->items[index]);
+        DWORD process_id = reach_tray_owner_process_id(&item);
+        if (process_id != 0 && process_id != GetCurrentProcessId())
+        {
+            process_ids.push_back(process_id);
+        }
     }
+    std::sort(process_ids.begin(), process_ids.end());
+    process_ids.erase(std::unique(process_ids.begin(), process_ids.end()), process_ids.end());
 
-    for (reach_tray_owner_watch &watch : provider->owner_watches)
+    size_t write = 0;
+    for (size_t read = 0; read < provider->owner_watches.size(); ++read)
     {
-        if (watch.process_id == 0)
-        {
-            continue;
-        }
-        int32_t referenced = 0;
-        for (size_t index = 0; index < provider->item_count && !referenced; ++index)
-        {
-            referenced = process_ids[index] == watch.process_id;
-        }
-        if (!referenced)
+        reach_tray_owner_watch &watch = provider->owner_watches[read];
+        if (!std::binary_search(process_ids.begin(), process_ids.end(), watch.process_id))
         {
             reach_tray_unwatch_owner(&watch);
-        }
-    }
-
-    for (size_t index = 0; index < provider->item_count; ++index)
-    {
-        DWORD process_id = process_ids[index];
-        if (process_id == 0 || process_id == GetCurrentProcessId())
-        {
             continue;
         }
-        reach_tray_owner_watch *free_watch = nullptr;
-        int32_t watched = 0;
-        for (reach_tray_owner_watch &watch : provider->owner_watches)
+        if (write != read)
         {
-            watched = watched || watch.process_id == process_id;
-            if (free_watch == nullptr && watch.process_id == 0)
+            provider->owner_watches[write] = watch;
+        }
+        ++write;
+    }
+    provider->owner_watches.resize(write);
+    if (provider->owner_watches.size() <= provider->owner_watches.capacity() / 4)
+    {
+        provider->owner_watches.shrink_to_fit();
+    }
+
+    for (DWORD process_id : process_ids)
+    {
+        int32_t watched = 0;
+        for (const reach_tray_owner_watch &watch : provider->owner_watches)
+        {
+            if (watch.process_id == process_id)
             {
-                free_watch = &watch;
+                watched = 1;
+                break;
             }
         }
-        if (!watched && free_watch != nullptr)
+        if (!watched)
         {
-            reach_tray_watch_owner(provider, free_watch, process_id);
+            reach_tray_owner_watch watch = {};
+            reach_tray_watch_owner(provider, &watch, process_id);
+            try
+            {
+                provider->owner_watches.push_back(watch);
+            }
+            catch (...)
+            {
+                reach_tray_unwatch_owner(&watch);
+            }
         }
     }
 }
@@ -751,13 +750,22 @@ static void reach_tray_sync_owner_watches(reach_tray_provider *provider)
 static void reach_tray_handle_owner_exited(reach_tray_provider *provider)
 {
     reach_tray_remove_dead_owners(provider);
-    for (reach_tray_owner_watch &watch : provider->owner_watches)
+    size_t write = 0;
+    for (size_t read = 0; read < provider->owner_watches.size(); ++read)
     {
+        reach_tray_owner_watch &watch = provider->owner_watches[read];
         if (watch.process != nullptr && WaitForSingleObject(watch.process, 0) == WAIT_OBJECT_0)
         {
             reach_tray_unwatch_owner(&watch);
+            continue;
         }
+        if (write != read)
+        {
+            provider->owner_watches[write] = watch;
+        }
+        ++write;
     }
+    provider->owner_watches.resize(write);
     reach_tray_sync_owner_watches(provider);
 }
 
@@ -886,9 +894,9 @@ static size_t reach_tray_item_count(const reach_tray_provider *provider)
     }
 
     size_t public_count = 0;
-    for (size_t index = 0; index < provider->item_count; ++index)
+    for (const reach_tray_native_item &item : provider->items)
     {
-        if (reach_tray_item_is_public(&provider->items[index]))
+        if (reach_tray_item_is_public(&item))
         {
             ++public_count;
         }
@@ -909,16 +917,16 @@ static reach_result reach_tray_item_at(const reach_tray_provider *provider, size
     }
 
     size_t public_index = 0;
-    for (size_t native_index = 0; native_index < provider->item_count; ++native_index)
+    for (const reach_tray_native_item &item : provider->items)
     {
-        if (!reach_tray_item_is_public(&provider->items[native_index]))
+        if (!reach_tray_item_is_public(&item))
         {
             continue;
         }
 
         if (public_index == index)
         {
-            *out_item = provider->items[native_index].item;
+            *out_item = item.item;
             return REACH_OK;
         }
 
@@ -981,7 +989,7 @@ static reach_result reach_tray_activate(reach_tray_provider *provider, uint32_t 
         return REACH_INVALID_ARGUMENT;
     }
 
-    for (size_t index = 0; index < provider->item_count; ++index)
+    for (size_t index = 0; index < provider->items.size(); ++index)
     {
         reach_tray_native_item *item = &provider->items[index];
         if (item->item.id != item_id || item->owner == nullptr || item->callback_message == 0)
@@ -1020,13 +1028,17 @@ static reach_result reach_tray_activate(reach_tray_provider *provider, uint32_t 
 
 static int32_t reach_tray_take_retired_icon(reach_tray_provider *provider, uint64_t *out_icon_id)
 {
-    if (provider == nullptr || out_icon_id == nullptr || provider->retired_icon_count == 0)
+    if (provider == nullptr || out_icon_id == nullptr || provider->retired_icons.empty())
     {
         return 0;
     }
 
-    *out_icon_id = provider->retired_icons[--provider->retired_icon_count];
-    provider->retired_icons[provider->retired_icon_count] = 0;
+    *out_icon_id = provider->retired_icons.back();
+    provider->retired_icons.pop_back();
+    if (provider->retired_icons.size() <= provider->retired_icons.capacity() / 4)
+    {
+        provider->retired_icons.shrink_to_fit();
+    }
     return 1;
 }
 
@@ -1056,11 +1068,13 @@ static void reach_tray_destroy(reach_tray_provider *provider)
         {
             reach_tray_unwatch_owner(&watch);
         }
+        provider->owner_watches.clear();
 
-        for (size_t index = 0; index < provider->item_count; ++index)
+        for (reach_tray_native_item &item : provider->items)
         {
-            reach_tray_retire_item_icon(provider, &provider->items[index]);
+            reach_tray_retire_item_icon(provider, &item);
         }
+        provider->items.clear();
 
         uint64_t retired = 0;
         while (reach_tray_take_retired_icon(provider, &retired))
