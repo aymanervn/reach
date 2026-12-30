@@ -144,6 +144,7 @@ struct reach_shared_reader
     SRWLOCK placements_lock;
     HANDLE placements_mapping;
     HANDLE placements_event;
+    HANDLE placements_drained_event;
     reach_service_placement_queue *placements_view;
 };
 
@@ -155,6 +156,7 @@ struct reach_shared_writer
     reach_service_shared_state *view;
     HANDLE placements_mapping;
     HANDLE placements_event;
+    HANDLE placements_drained_event;
     reach_service_placement_queue *placements_view;
     uint64_t next_hotkey_event;
     reach_shared_window_mapping windows;
@@ -231,6 +233,11 @@ static void reach_shared_reader_close_placements_mapping(void)
     {
         CloseHandle(g_reader.placements_event);
         g_reader.placements_event = nullptr;
+    }
+    if (g_reader.placements_drained_event != nullptr)
+    {
+        CloseHandle(g_reader.placements_drained_event);
+        g_reader.placements_drained_event = nullptr;
     }
     ReleaseSRWLockExclusive(&g_reader.placements_lock);
 }
@@ -694,7 +701,8 @@ uint32_t reach_service_shared_reader_writer_pid(void)
 
 static int32_t reach_shared_reader_open_placements_locked(void)
 {
-    if (g_reader.placements_view != nullptr && g_reader.placements_event != nullptr)
+    if (g_reader.placements_view != nullptr && g_reader.placements_event != nullptr &&
+        g_reader.placements_drained_event != nullptr)
     {
         return 1;
     }
@@ -713,6 +721,11 @@ static int32_t reach_shared_reader_open_placements_locked(void)
     {
         CloseHandle(g_reader.placements_event);
         g_reader.placements_event = nullptr;
+    }
+    if (g_reader.placements_drained_event != nullptr)
+    {
+        CloseHandle(g_reader.placements_drained_event);
+        g_reader.placements_drained_event = nullptr;
     }
 
     g_reader.placements_mapping =
@@ -743,7 +756,31 @@ static int32_t reach_shared_reader_open_placements_locked(void)
         return 0;
     }
 
+    g_reader.placements_drained_event =
+        OpenEventW(SYNCHRONIZE, FALSE, REACH_SERVICE_PLACEMENTS_DRAINED_EVENT_NAME);
+    if (g_reader.placements_drained_event == nullptr)
+    {
+        CloseHandle(g_reader.placements_event);
+        g_reader.placements_event = nullptr;
+        UnmapViewOfFile(g_reader.placements_view);
+        g_reader.placements_view = nullptr;
+        CloseHandle(g_reader.placements_mapping);
+        g_reader.placements_mapping = nullptr;
+        return 0;
+    }
+
     return 1;
+}
+
+static int32_t reach_shared_placements_full_locked(const reach_service_placement_queue *queue)
+{
+    if (queue == nullptr || queue->ring_count < REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY)
+    {
+        return 0;
+    }
+    uint64_t next_seq = queue->next_batch_sequence;
+    uint64_t consumed = queue->consumed_batch_sequence;
+    return next_seq > consumed + REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY;
 }
 
 reach_result
@@ -759,20 +796,64 @@ reach_service_shared_publish_placements(const reach_service_window_placement *pl
         return REACH_ERROR;
     }
 
+    ULONGLONG deadline = GetTickCount64() + 250;
     AcquireSRWLockExclusive(&g_reader.placements_lock);
-    if (!reach_shared_reader_open_placements_locked())
+    for (;;)
     {
+        if (!reach_shared_reader_open_placements_locked())
+        {
+            ReleaseSRWLockExclusive(&g_reader.placements_lock);
+            return REACH_ERROR;
+        }
+
+        reach_service_placement_queue *queue = g_reader.placements_view;
+        if (queue->version != reach_service_protocol_version() ||
+            queue->layout_size != sizeof(reach_service_placement_queue))
+        {
+            ReleaseSRWLockExclusive(&g_reader.placements_lock);
+            return REACH_ERROR;
+        }
+
+        if (!reach_shared_placements_full_locked(queue))
+        {
+            break;
+        }
+
+        ULONGLONG now = GetTickCount64();
+        if (now >= deadline || !reach_service_shared_reader_connected())
+        {
+            ReleaseSRWLockExclusive(&g_reader.placements_lock);
+            return REACH_ERROR;
+        }
+
+        if (g_reader.placements_event != nullptr)
+        {
+            SetEvent(g_reader.placements_event);
+        }
+        HANDLE wait_handle = nullptr;
+        if (g_reader.placements_drained_event != nullptr)
+        {
+            (void)DuplicateHandle(GetCurrentProcess(), g_reader.placements_drained_event,
+                                  GetCurrentProcess(), &wait_handle, SYNCHRONIZE, FALSE, 0);
+        }
         ReleaseSRWLockExclusive(&g_reader.placements_lock);
-        return REACH_ERROR;
+
+        DWORD remaining = static_cast<DWORD>(deadline - now);
+        DWORD slice = remaining < 15 ? remaining : 15;
+        if (wait_handle != nullptr)
+        {
+            (void)WaitForSingleObject(wait_handle, slice);
+            CloseHandle(wait_handle);
+        }
+        else
+        {
+            Sleep(slice < 2 ? slice : 2);
+        }
+
+        AcquireSRWLockExclusive(&g_reader.placements_lock);
     }
 
     reach_service_placement_queue *queue = g_reader.placements_view;
-    if (queue->version != reach_service_protocol_version() ||
-        queue->layout_size != sizeof(reach_service_placement_queue))
-    {
-        ReleaseSRWLockExclusive(&g_reader.placements_lock);
-        return REACH_ERROR;
-    }
 
     queue->publish_sequence = queue->publish_sequence + 1;
     MemoryBarrier();
@@ -1111,10 +1192,26 @@ reach_result reach_service_shared_writer_start(void)
         return REACH_ERROR;
     }
 
+    descriptor = nullptr;
+    security = reach_shared_security(&descriptor);
+    g_writer.placements_drained_event =
+        CreateEventW(security.lpSecurityDescriptor != nullptr ? &security : nullptr, FALSE, FALSE,
+                     REACH_SERVICE_PLACEMENTS_DRAINED_EVENT_NAME);
+    if (descriptor != nullptr)
+    {
+        LocalFree(descriptor);
+    }
+    if (g_writer.placements_drained_event == nullptr)
+    {
+        reach_service_shared_writer_stop();
+        return REACH_ERROR;
+    }
+
     std::memset(g_writer.placements_view, 0, sizeof(*g_writer.placements_view));
     g_writer.placements_view->version = reach_service_protocol_version();
     g_writer.placements_view->layout_size = sizeof(reach_service_placement_queue);
     g_writer.placements_view->next_batch_sequence = 1;
+    g_writer.placements_view->consumed_batch_sequence = 0;
     g_writer.placements_view->publish_sequence = 2;
 
     SetEvent(g_writer.update_event);
@@ -1138,6 +1235,11 @@ void reach_service_shared_writer_stop(void)
     {
         CloseHandle(g_writer.placements_event);
         g_writer.placements_event = nullptr;
+    }
+    if (g_writer.placements_drained_event != nullptr)
+    {
+        CloseHandle(g_writer.placements_drained_event);
+        g_writer.placements_drained_event = nullptr;
     }
     if (g_writer.view != nullptr)
     {
@@ -1418,9 +1520,21 @@ void *reach_service_shared_placements_event(void)
     return g_writer.placements_event;
 }
 
-static int32_t reach_shared_placement_is_stack(const reach_service_window_placement *placement)
+static uint32_t reach_shared_placement_category(const reach_service_window_placement *placement)
 {
-    return (placement->flags & REACH_SERVICE_PLACE_STACK_KINDS) != 0;
+    if (placement->flags == REACH_SERVICE_PLACE_WORK_AREA)
+    {
+        return 0;
+    }
+    if ((placement->flags & REACH_SERVICE_PLACE_STACK_KINDS) != 0)
+    {
+        return 1;
+    }
+    if ((placement->flags & REACH_SERVICE_PLACE_EDGE_COLOR) != 0)
+    {
+        return 2;
+    }
+    return 3;
 }
 
 reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
@@ -1440,12 +1554,19 @@ reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
 
     reach_service_placement_queue snapshot = {};
     int32_t copied = 0;
-    for (int attempt = 0; attempt < 6; ++attempt)
+    for (int attempt = 0; attempt < 32; ++attempt)
     {
         uint64_t before = g_writer.placements_view->publish_sequence;
         if ((before & 1u) != 0)
         {
-            Sleep(0);
+            if (attempt < 16)
+            {
+                SwitchToThread();
+            }
+            else
+            {
+                Sleep(1);
+            }
             continue;
         }
         MemoryBarrier();
@@ -1458,6 +1579,10 @@ reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
         {
             copied = 1;
             break;
+        }
+        if (attempt >= 16)
+        {
+            Sleep(1);
         }
     }
     if (!copied)
@@ -1493,12 +1618,25 @@ reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
             {
                 continue;
             }
+            uint32_t category = reach_shared_placement_category(&placement);
             uint32_t existing = count;
             for (uint32_t out_index = 0; out_index < count; ++out_index)
             {
-                if (out_placements[out_index].window == placement.window &&
-                    reach_shared_placement_is_stack(&out_placements[out_index]) ==
-                        reach_shared_placement_is_stack(&placement))
+                const reach_service_window_placement &prior = out_placements[out_index];
+                if (reach_shared_placement_category(&prior) != category)
+                {
+                    continue;
+                }
+                if (category == 0)
+                {
+                    if (prior.x == placement.x && prior.y == placement.y &&
+                        prior.width == placement.width && prior.height == placement.height)
+                    {
+                        existing = out_index;
+                        break;
+                    }
+                }
+                else if (prior.window == placement.window)
                 {
                     existing = out_index;
                     break;
@@ -1506,7 +1644,18 @@ reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
             }
             if (existing < count)
             {
-                out_placements[existing] = placement;
+                if (category == 1)
+                {
+                    for (uint32_t shift = existing; shift + 1 < count; ++shift)
+                    {
+                        out_placements[shift] = out_placements[shift + 1];
+                    }
+                    out_placements[count - 1] = placement;
+                }
+                else
+                {
+                    out_placements[existing] = placement;
+                }
             }
             else if (count < max_placements)
             {
@@ -1516,7 +1665,16 @@ reach_result reach_service_shared_drain_placements(uint64_t *io_last_sequence,
         latest = batch.batch_sequence;
     }
 
-    *io_last_sequence = latest;
+    if (latest > *io_last_sequence)
+    {
+        *io_last_sequence = latest;
+        g_writer.placements_view->consumed_batch_sequence = latest;
+        MemoryBarrier();
+        if (g_writer.placements_drained_event != nullptr)
+        {
+            SetEvent(g_writer.placements_drained_event);
+        }
+    }
     *out_count = count;
     return REACH_OK;
 }

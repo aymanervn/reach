@@ -11,6 +11,8 @@ static const wchar_t REACH_SERVICE_UPDATE_EVENT_NAME[] = L"Local\\ReachServiceUp
 static const wchar_t REACH_SERVICE_PLACEMENTS_NAME[] = L"Local\\ReachServicePlacements";
 static const wchar_t REACH_SERVICE_PLACEMENTS_EVENT_NAME[] =
     L"Local\\ReachServicePlacementsPending";
+static const wchar_t REACH_SERVICE_PLACEMENTS_DRAINED_EVENT_NAME[] =
+    L"Local\\ReachServicePlacementsDrained";
 
 static const wchar_t REACH_SHELL_INSTANCE_MUTEX_NAME[] = L"Local\\Reach.Shell.Instance";
 
@@ -321,6 +323,7 @@ struct reach_service_placement_queue
     uint32_t layout_size;
     volatile uint64_t publish_sequence;
     uint64_t next_batch_sequence;
+    volatile uint64_t consumed_batch_sequence;
     uint32_t ring_start;
     uint32_t ring_count;
     reach_service_placement_batch batches[REACH_SERVICE_PLACEMENT_QUEUE_CAPACITY];
