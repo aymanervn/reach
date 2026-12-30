@@ -41,10 +41,22 @@ extern "C"
         uint64_t peak_retained_surface_bytes;
     } reach_workload_snapshot;
 
+    typedef struct reach_workload_metric
+    {
+        const char *name;
+        uint64_t value;
+    } reach_workload_metric;
+
+    typedef size_t (*reach_workload_metrics_fn)(void *user, reach_workload_metric *out,
+                                                size_t capacity);
+
     int32_t reach_workload_enabled(void);
     void reach_workload_add(reach_workload_counter counter, uint64_t amount);
     void reach_workload_adjust_retained_bytes(int64_t difference);
     void reach_workload_read(reach_workload_snapshot *out);
+    void reach_workload_register_metrics(reach_workload_metrics_fn provider, void *user);
+    void reach_workload_unregister_metrics(reach_workload_metrics_fn provider, void *user);
+    void reach_workload_record_phase(const char *phase);
 
 #ifdef __cplusplus
 }

@@ -24,6 +24,19 @@ extern "C"
 
     typedef struct reach_render_device reach_render_device;
 
+    typedef struct reach_render_device_stats
+    {
+        uint64_t gpu_local_bytes;
+        uint64_t gpu_shared_bytes;
+        uint64_t active_surfaces;
+        uint64_t icon_cache_count;
+        uint64_t shadow_cache_count;
+        uint64_t cover_cache_count;
+    } reach_render_device_stats;
+
+    void reach_windows_render_device_query_stats(const reach_render_device *device,
+                                                 reach_render_device_stats *out_stats);
+
     reach_result reach_windows_create_platform_window(uint32_t window_flags, reach_window_id owner,
                                                       reach_platform_window_port *out_port);
     reach_result reach_windows_create_settings_window(uint32_t window_flags,

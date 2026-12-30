@@ -419,3 +419,43 @@ extern "C" reach_result reach_windows_render_device_check_hresult(reach_render_d
 {
     return reach_d2d_device_check(device, static_cast<HRESULT>(hr), operation);
 }
+
+extern "C" void reach_windows_render_device_query_stats(const reach_render_device *device,
+                                                        reach_render_device_stats *out_stats)
+{
+    if (out_stats == nullptr)
+    {
+        return;
+    }
+    *out_stats = {};
+    if (device == nullptr)
+    {
+        return;
+    }
+    out_stats->active_surfaces = static_cast<uint64_t>(device->active_surfaces);
+    out_stats->icon_cache_count = static_cast<uint64_t>(device->icon_cache.size());
+    out_stats->shadow_cache_count = static_cast<uint64_t>(device->shadow_cache.size());
+    out_stats->cover_cache_count = static_cast<uint64_t>(device->cover_cache.size());
+
+    if (device->dxgi_device != nullptr)
+    {
+        ComPtr<IDXGIAdapter> adapter;
+        ComPtr<IDXGIAdapter3> adapter3;
+        if (SUCCEEDED(device->dxgi_device->GetAdapter(&adapter)) && adapter != nullptr &&
+            SUCCEEDED(adapter.As(&adapter3)) && adapter3 != nullptr)
+        {
+            DXGI_QUERY_VIDEO_MEMORY_INFO local_info = {};
+            if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+                                                         &local_info)))
+            {
+                out_stats->gpu_local_bytes = local_info.CurrentUsage;
+            }
+            DXGI_QUERY_VIDEO_MEMORY_INFO shared_info = {};
+            if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
+                                                         &shared_info)))
+            {
+                out_stats->gpu_shared_bytes = shared_info.CurrentUsage;
+            }
+        }
+    }
+}

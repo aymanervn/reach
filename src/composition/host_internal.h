@@ -727,7 +727,11 @@ static inline Feature *reach_host_feature_capsule(reach_host *host, reach_surfac
                : nullptr;
 }
 
+#include "reach/support/workload.h"
+
 const reach_window_snapshot *reach_host_open_windows(const reach_host *host);
+size_t reach_host_collect_workload_metrics(const reach_host *host, reach_workload_metric *out,
+                                           size_t capacity);
 size_t reach_host_open_window_count(const reach_host *host);
 uintptr_t reach_host_foreground_window(const reach_host *host);
 

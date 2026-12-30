@@ -1,8 +1,10 @@
 #include "reach/adapters/windows/crash_dump.h"
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/workload_metrics.h"
 #include "reach/protocol/reach_service_protocol.h"
 #include "reach/adapters/windows/reach_service_shared_state.h"
 #include "reach/adapters/windows/window_query.h"
+#include "reach/support/workload.h"
 #include "window_actions.h"
 #include "window_drag.h"
 #include "window_placement.h"
@@ -1761,10 +1763,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_use_normal_priority();
     reach_diagnostics_log_install("service");
     (void)reach_crash_dump_register_local_dumps_elevated();
+    reach_workload_session workload("service");
+    reach_windows_workload_monitor *workload_monitor =
+        reach_windows_workload_monitor_create("service", 1);
     reach_helper_hide_minimized_window_icons();
 
     if (reach_service_shared_writer_start() != REACH_OK)
     {
+        reach_windows_workload_monitor_destroy(workload_monitor);
         CloseHandle(instance_mutex);
         CloseHandle(shell_mutex);
         return 1;
@@ -1785,6 +1791,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_start_window_events();
     reach_helper_start_move_worker();
     (void)reach_helper_start_hotkeys();
+    reach_workload_record_phase("ready");
 
     int exit_code = reach_helper_run_pipe_server(shell_mutex);
     auto state = reach_helper_current_window_state();
@@ -1819,6 +1826,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_stop_window_events();
     reach_window_placement_stop();
     reach_service_shared_writer_stop();
+    reach_windows_workload_monitor_destroy(workload_monitor);
     CloseHandle(instance_mutex);
     CloseHandle(shell_mutex);
     return exit_code;
