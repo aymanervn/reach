@@ -8,6 +8,7 @@
 #include "reach/services/icon_service.h"
 #include "reach/services/idle_watch.h"
 #include "reach/services/input_language.h"
+#include "reach/services/mobile_hotspot.h"
 #include "reach/services/night_light.h"
 #include "reach/services/notifications.h"
 #include "reach/services/power.h"
@@ -296,6 +297,7 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_system_status_stop(host->system_status);
         reach_wifi_service_stop(host->wifi_service);
         reach_bluetooth_service_stop(host->bluetooth_service);
+        reach_mobile_hotspot_service_stop(host->mobile_hotspot_service);
         reach_profile_service_stop(host->profile_service);
         reach_night_light_service_stop(host->night_light_service);
         reach_recycle_bin_stop(host->recycle_bin);
@@ -460,6 +462,8 @@ static void reach_host_cleanup(reach_host *host)
     host->wifi_service = nullptr;
     reach_bluetooth_service_destroy(host->bluetooth_service);
     host->bluetooth_service = nullptr;
+    reach_mobile_hotspot_service_destroy(host->mobile_hotspot_service);
+    host->mobile_hotspot_service = nullptr;
     reach_notification_service_destroy(host->notification_service);
     host->notification_service = nullptr;
     if (REACH_FLAT_PORT_PRESENT(host->notification_listener, start))
@@ -843,6 +847,18 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->mobile_hotspot_service = nullptr;
+    if (result != REACH_OK ||
+        reach_mobile_hotspot_service_create(dependencies->mobile_hotspot,
+                                            reach_host_on_system_status_ready_any_thread, host,
+                                            &host->mobile_hotspot_service) != REACH_OK)
+    {
+        if (REACH_FLAT_PORT_PRESENT(dependencies->mobile_hotspot, thread_attach_on_worker))
+        {
+            dependencies->mobile_hotspot.destroy(dependencies->mobile_hotspot.userdata);
+        }
+        result = REACH_ERROR;
+    }
     host->notification_service = nullptr;
     if (result != REACH_OK ||
         reach_notification_service_create(host->notification_listener, host->system_sound,
@@ -987,6 +1003,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.system_status = host->system_status;
     feature_dependencies.wifi = host->wifi_service;
     feature_dependencies.bluetooth = host->bluetooth_service;
+    feature_dependencies.mobile_hotspot = host->mobile_hotspot_service;
     feature_dependencies.profile = host->profile_service;
     feature_dependencies.night_light = host->night_light_service;
     feature_dependencies.power = host->power;
@@ -1178,6 +1195,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
     (void)reach_idle_watch_start(host->idle_watch);
     (void)reach_wifi_service_start(host->wifi_service);
     (void)reach_bluetooth_service_start(host->bluetooth_service);
+    (void)reach_mobile_hotspot_service_start(host->mobile_hotspot_service);
     host->started_ports.notifications =
         reach_notification_service_start(host->notification_service) == REACH_OK;
     (void)reach_system_stats_start(host->system_stats);

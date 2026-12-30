@@ -77,7 +77,9 @@ reach_quick_settings_hit_test_overview(const reach_quick_settings_layout *layout
         int32_t blocked =
             (index == REACH_QUICK_SETTINGS_TOGGLE_BLUETOOTH && model->bluetooth_pending) ||
             (index == REACH_QUICK_SETTINGS_TOGGLE_WIFI &&
-             model->wifi_radio == REACH_WIFI_RADIO_UNAVAILABLE);
+             model->wifi_radio == REACH_WIFI_RADIO_UNAVAILABLE) ||
+            (index == REACH_QUICK_SETTINGS_TOGGLE_HOTSPOT &&
+             (!model->hotspot.state.available || model->hotspot.switching));
         if (!blocked)
         {
             result.type = REACH_QUICK_SETTINGS_HIT_TOGGLE;
@@ -321,6 +323,7 @@ reach_quick_settings_action reach_quick_settings_action_for_hit(reach_quick_sett
             REACH_QUICK_SETTINGS_ACTION_TOGGLE_DARK_MODE,
             REACH_QUICK_SETTINGS_ACTION_TOGGLE_NIGHT_LIGHT,
             REACH_QUICK_SETTINGS_ACTION_TOGGLE_DO_NOT_DISTURB,
+            REACH_QUICK_SETTINGS_ACTION_TOGGLE_HOTSPOT,
             REACH_QUICK_SETTINGS_ACTION_OPEN_PROJECT};
         static_assert(sizeof(toggle_actions) / sizeof(toggle_actions[0]) ==
                           REACH_QUICK_SETTINGS_TOGGLE_COUNT,

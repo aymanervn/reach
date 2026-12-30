@@ -13,6 +13,7 @@
 #include "reach/features/feature_contract.h"
 #include "reach/ports/text_measure.h"
 #include "reach/services/bluetooth.h"
+#include "reach/services/mobile_hotspot.h"
 #include "reach/services/night_light.h"
 #include "reach/services/power.h"
 #include "reach/services/profile.h"
@@ -45,6 +46,7 @@ extern "C"
     void reach_quick_settings_attach_services(reach_quick_settings *quick_settings,
                                               reach_system_status *status, reach_wifi_service *wifi,
                                               reach_bluetooth_service *bluetooth,
+                                              reach_mobile_hotspot_service *mobile_hotspot,
                                               reach_profile_service *profile,
                                               reach_night_light_service *night_light,
                                               reach_power_service *power);

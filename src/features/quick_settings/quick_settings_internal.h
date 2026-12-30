@@ -24,6 +24,7 @@ extern "C"
         REACH_QUICK_SETTINGS_TOGGLE_DARK_MODE,
         REACH_QUICK_SETTINGS_TOGGLE_NIGHT_LIGHT,
         REACH_QUICK_SETTINGS_TOGGLE_DO_NOT_DISTURB,
+        REACH_QUICK_SETTINGS_TOGGLE_HOTSPOT,
         REACH_QUICK_SETTINGS_TOGGLE_PROJECT,
         REACH_QUICK_SETTINGS_TOGGLE_COUNT
     } reach_quick_settings_toggle;
@@ -68,6 +69,7 @@ extern "C"
         int32_t night_light_kelvin;
         reach_config_night_light_schedule night_light_schedule;
         int32_t do_not_disturb;
+        reach_mobile_hotspot_snapshot hotspot;
         uint16_t display_name[REACH_USER_ACCOUNT_NAME_CAPACITY];
         uint64_t picture_image_id;
         int64_t uptime_minutes;
@@ -222,6 +224,7 @@ extern "C"
                                                       const reach_network_state *network,
                                                       const reach_bluetooth_state *bluetooth,
                                                       const reach_brightness_state *brightness);
+    int32_t reach_quick_settings_hotspot_enabled(const reach_quick_settings_model *model);
     uint32_t reach_quick_settings_volume_icon_id(float volume_level, int32_t muted);
     float
     reach_quick_settings_content_height_for_model_scaled(const reach_quick_settings_model *model,

@@ -9,6 +9,7 @@
 #include "reach/ports/input_language.h"
 #include "reach/ports/input_source.h"
 #include "reach/ports/media_controls.h"
+#include "reach/ports/mobile_hotspot.h"
 #include "reach/ports/monitor.h"
 #include "reach/ports/notification_listener.h"
 #include "reach/ports/popup_capture.h"
@@ -34,6 +35,7 @@ extern "C"
     reach_result reach_windows_create_system_controls(reach_system_controls_port *out_port);
     reach_result reach_windows_create_wifi(reach_wifi_port *out_port);
     reach_result reach_windows_create_bluetooth(reach_bluetooth_port *out_port);
+    reach_result reach_windows_create_mobile_hotspot(reach_mobile_hotspot_port *out_port);
     reach_result
     reach_windows_create_notification_listener(reach_notification_listener_port *out_port);
     reach_result reach_windows_create_system_sound(reach_system_sound_port *out_port);
