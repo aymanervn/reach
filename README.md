@@ -41,6 +41,7 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 - Three-finger touchpad swipes, also over admin windows: left and right switch apps, up opens Stage, down closes it or shows the desktop
 - Up to 8 workspaces: switch with WIN + Tab and WIN + Shift + Tab, a four-finger swipe left or right, or the top bar. Add and close them in Stage, and drag windows between them
 - Configurable screen off, sleep, shutdown and restart timer
+- Screen Time in Reach's settings app shows how long you used each app per day. It is off by default and stays on your PC
 - System HUD for hardware keys such as brightness, audio controls and media
 - Launcher finds apps, files, Windows tools and control panel pages, autocompletes as you type and remembers your last search. Hold Shift to launch an app as admin
 - You can run commands directly from the launcher, start by typing ! followed by a command to run it in the windows terminal if its installed

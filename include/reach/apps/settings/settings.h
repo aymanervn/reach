@@ -11,8 +11,10 @@
 #include "reach/features/common/loader.h"
 #include "reach/core/installed_apps.h"
 #include "reach/core/render_commands.h"
+#include "reach/core/screen_time.h"
 #include "reach/features/common/scroll_view.h"
 #include "reach/features/common/pressable.h"
+#include "reach/ports/clock.h"
 #include "reach/ports/system_controls.h"
 #include "reach/core/startup_apps.h"
 #include "reach/core/theme.h"
@@ -28,7 +30,8 @@ extern "C"
 {
 #endif
 
-#define REACH_SETTINGS_NAV_ITEM_COUNT 10
+#define REACH_SETTINGS_NAV_ITEM_COUNT 11
+#define REACH_SETTINGS_SCREEN_TIME_DAY_COUNT 7
 #define REACH_SETTINGS_POWER_TIMER_COUNT 5
 #define REACH_SETTINGS_WIDGET_SECTION_COUNT 3
 #define REACH_SETTINGS_POWER_OPTION_COUNT 6
@@ -68,7 +71,8 @@ extern "C"
         REACH_SETTINGS_PAGE_UPDATE = 6,
         REACH_SETTINGS_PAGE_APPLICATIONS = 7,
         REACH_SETTINGS_PAGE_DISPLAY = 8,
-        REACH_SETTINGS_PAGE_WIDGETS = 9
+        REACH_SETTINGS_PAGE_WIDGETS = 9,
+        REACH_SETTINGS_PAGE_SCREEN_TIME = 10
     } reach_settings_page;
 
     typedef enum reach_settings_hit_type
@@ -159,7 +163,14 @@ extern "C"
         REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_TRACK,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_THUMB,
-        REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN
+        REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN,
+        REACH_SETTINGS_HIT_SCREEN_TIME_TOGGLE,
+        REACH_SETTINGS_HIT_SCREEN_TIME_VIEW,
+        REACH_SETTINGS_HIT_SCREEN_TIME_DAY,
+        REACH_SETTINGS_HIT_SCREEN_TIME_APP,
+        REACH_SETTINGS_HIT_SCREEN_TIME_MORE,
+        REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_TRACK,
+        REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_THUMB
     } reach_settings_hit_type;
 
     typedef enum reach_settings_startup_status
@@ -244,6 +255,35 @@ extern "C"
         REACH_SETTINGS_TIME_PART_COUNT
     } reach_settings_time_part;
 
+    typedef enum reach_settings_screen_time_view
+    {
+        REACH_SETTINGS_SCREEN_TIME_VIEW_DAY = 0,
+        REACH_SETTINGS_SCREEN_TIME_VIEW_WEEK = 1,
+        REACH_SETTINGS_SCREEN_TIME_VIEW_COUNT
+    } reach_settings_screen_time_view;
+
+    typedef struct reach_settings_screen_time_day
+    {
+        int32_t weekday;
+        int32_t month;
+        int32_t day;
+        uint32_t milliseconds;
+        float app_share_from;
+        float app_share;
+    } reach_settings_screen_time_day;
+
+    typedef struct reach_settings_screen_time_row
+    {
+        uint16_t key[260];
+        uint16_t name[REACH_SCREEN_TIME_NAME_CAPACITY];
+        uint16_t icon_ref[260];
+        uint64_t icon;
+        uint32_t days[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        uint32_t week;
+        float share_from;
+        float share;
+    } reach_settings_screen_time_row;
+
     typedef struct reach_settings_model
     {
         reach_settings_page selected_page;
@@ -295,6 +335,25 @@ extern "C"
         int32_t installed_apps_loaded;
         int32_t installed_apps_busy;
         int32_t installed_apps_status;
+        int32_t screen_time;
+        reach_motion screen_time_toggle;
+        reach_settings_screen_time_day screen_time_days[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        reach_settings_screen_time_view screen_time_view;
+        size_t screen_time_selected_day;
+        uint32_t screen_time_longest_day;
+        uint32_t screen_time_usual_day;
+        reach_settings_screen_time_row screen_time_rows[REACH_SCREEN_TIME_APP_CAPACITY];
+        size_t screen_time_row_count;
+        size_t screen_time_shown_count;
+        int32_t screen_time_foldable;
+        int32_t screen_time_expanded;
+        uint16_t screen_time_picked_key[260];
+        size_t screen_time_chosen;
+        reach_motion screen_time_view_selection;
+        reach_motion screen_time_day_selection;
+        reach_motion screen_time_app_selection;
+        reach_motion screen_time_shares;
+        reach_scroll_view screen_time_scroll;
         int32_t theme_high_refresh_rate;
         reach_scroll_view theme_scroll;
         reach_motion theme_fps_toggle;
@@ -489,6 +548,29 @@ extern "C"
         reach_rect_f32 installed_app_uninstall_buttons[REACH_INSTALLED_APP_MAX_ENTRIES];
         size_t installed_app_row_count;
         float installed_apps_content_height;
+        reach_rect_f32 screen_time_viewport;
+        reach_rect_f32 screen_time_scrollbar_track;
+        reach_rect_f32 screen_time_scrollbar_thumb;
+        reach_rect_f32 screen_time_toggle_card;
+        reach_rect_f32 screen_time_title;
+        reach_rect_f32 screen_time_subtitle;
+        reach_rect_f32 screen_time_toggle;
+        reach_rect_f32 screen_time_card;
+        reach_rect_f32 screen_time_view_selector;
+        reach_rect_f32 screen_time_range;
+        reach_rect_f32 screen_time_day_label;
+        reach_rect_f32 screen_time_total;
+        reach_rect_f32 screen_time_usual;
+        reach_rect_f32 screen_time_app_card;
+        reach_rect_f32 screen_time_plot;
+        reach_rect_f32 screen_time_columns[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        reach_rect_f32 screen_time_bars[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        reach_rect_f32 screen_time_app_bars[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        reach_rect_f32 screen_time_day_labels[REACH_SETTINGS_SCREEN_TIME_DAY_COUNT];
+        reach_rect_f32 screen_time_message;
+        reach_rect_f32 screen_time_rows[REACH_SCREEN_TIME_APP_CAPACITY];
+        size_t screen_time_row_count;
+        reach_rect_f32 screen_time_more;
         reach_rect_f32 theme_viewport;
         reach_rect_f32 theme_scrollbar_track;
         reach_rect_f32 theme_scrollbar_thumb;
@@ -696,6 +778,9 @@ extern "C"
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
+        reach_settings_screen_time_view screen_time_view;
+        size_t screen_time_day;
+        size_t screen_time_row;
         int32_t night_light_part;
         int32_t night_light_step;
     } reach_settings_hit_result;
@@ -795,6 +880,20 @@ extern "C"
                                                         int32_t status);
     const uint16_t *reach_settings_installed_apps_status_message(int32_t status);
     void reach_settings_model_scroll_installed_apps(reach_settings_model *model, float delta);
+
+    void reach_settings_model_set_screen_time(reach_settings_model *model, int32_t enabled,
+                                              int32_t animate);
+    void reach_settings_model_open_screen_time(reach_settings_model *model);
+    void reach_settings_model_select_screen_time_view(reach_settings_model *model,
+                                                      reach_settings_screen_time_view view);
+    void reach_settings_model_select_screen_time_day(reach_settings_model *model, size_t day);
+    void reach_settings_model_select_screen_time_app(reach_settings_model *model, size_t row);
+    void reach_settings_model_toggle_screen_time_list(reach_settings_model *model);
+    void reach_settings_model_apply_screen_time(reach_settings_model *model,
+                                                const reach_screen_time_history *history,
+                                                const reach_clock_sample *today,
+                                                int32_t today_number);
+    void reach_settings_model_scroll_screen_time(reach_settings_model *model, float delta);
 
     void reach_settings_model_set_high_refresh_rate(reach_settings_model *model, int32_t enabled);
     int32_t reach_settings_model_high_refresh_rate(const reach_settings_model *model);

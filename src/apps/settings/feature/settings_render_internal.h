@@ -35,6 +35,8 @@ reach_ui_selection_item_style reach_settings_pill_style(const reach_settings_ren
 
 void reach_settings_render_wifi_page(const reach_settings_render_input *input,
                                      reach_render_command_buffer *commands);
+void reach_settings_render_screen_time_page(const reach_settings_render_input *input,
+                                            reach_render_command_buffer *commands);
 void reach_settings_render_bluetooth_page(const reach_settings_render_input *input,
                                           reach_render_command_buffer *commands);
 

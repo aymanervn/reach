@@ -719,6 +719,8 @@ add_library(reach_settings_feature STATIC
     src/apps/settings/feature/settings_power_sleep.cpp
     src/apps/settings/feature/settings_render.cpp
     src/apps/settings/feature/settings_render_common.cpp
+    src/apps/settings/feature/settings_screen_time.cpp
+    src/apps/settings/feature/settings_screen_time_render.cpp
     src/apps/settings/feature/settings_startup_apps.cpp
     src/apps/settings/feature/settings_top_bar.cpp
     src/apps/settings/feature/settings_update.cpp

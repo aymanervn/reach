@@ -51,6 +51,8 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_scroll_init(&model->startup_scroll);
     reach_settings_scroll_init(&model->installed_apps_scroll);
     reach_loader_model_init(&model->installed_apps_loader, 0.7f);
+    reach_settings_scroll_init(&model->screen_time_scroll);
+    reach_settings_model_open_screen_time(model);
     reach_settings_scroll_init(&model->theme_scroll);
     reach_settings_scroll_init(&model->top_bar_now_playing_picker_scroll);
     reach_settings_scroll_init(&model->wifi_scroll);
@@ -309,6 +311,8 @@ const reach_settings_nav_item *reach_settings_nav_items(size_t *out_count)
          (const uint16_t *)L"Startup Apps"},
         {REACH_SETTINGS_PAGE_APPLICATIONS, REACH_VECTOR_ICON_EXECUTABLE,
          (const uint16_t *)L"Applications"},
+        {REACH_SETTINGS_PAGE_SCREEN_TIME, REACH_VECTOR_ICON_HOURGLASS,
+         (const uint16_t *)u"Screen Time"},
         {REACH_SETTINGS_PAGE_POWER_SLEEP, REACH_VECTOR_ICON_SLEEP, (const uint16_t *)L"Energy"},
         {REACH_SETTINGS_PAGE_THEME, REACH_VECTOR_ICON_BRIGHTNESS, (const uint16_t *)L"Theme"},
         {REACH_SETTINGS_PAGE_DISPLAY, REACH_VECTOR_ICON_RESIZE, (const uint16_t *)L"Display"},
@@ -343,6 +347,8 @@ const uint16_t *reach_settings_page_title(reach_settings_page page)
         return reach_settings_theme_page_title();
     case REACH_SETTINGS_PAGE_WIDGETS:
         return (const uint16_t *)u"Widgets";
+    case REACH_SETTINGS_PAGE_SCREEN_TIME:
+        return reach_settings_screen_time_page_title();
     case REACH_SETTINGS_PAGE_DISPLAY:
         return reach_settings_display_page_title();
     case REACH_SETTINGS_PAGE_UPDATE:
@@ -1326,6 +1332,22 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                      &layout.theme_scrollbar_thumb);
     }
 
+    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_SCREEN_TIME)
+    {
+        const float scrollbar_width = 6.0f * scale;
+        const float top = layout.content_title.y + layout.content_title.height + 12.0f * scale;
+        const float bottom = layout.content.y + layout.content.height - 22.0f * scale;
+        layout.screen_time_viewport = reach_settings_rect(
+            layout.content_title.x, top, layout.content.width - 64.0f * scale - scrollbar_width,
+            fmaxf(bottom - top, 0.0f));
+        const reach_rect_f32 viewport = layout.screen_time_viewport;
+        layout.screen_time_scrollbar_track =
+            reach_settings_rect(viewport.x + viewport.width + 11.0f * scale, viewport.y,
+                                scrollbar_width, viewport.height);
+        reach_settings_layout_screen_time(&layout, model, scale);
+        return layout;
+    }
+
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
     {
         reach_settings_layout_display(&layout, model, scale);
@@ -1496,6 +1518,55 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
     if (layout == nullptr)
     {
         return result;
+    }
+
+    if (layout->screen_time_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->screen_time_scrollbar_track, x, y))
+    {
+        result.type = reach_settings_rect_contains(layout->screen_time_scrollbar_thumb, x, y)
+                          ? REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_THUMB
+                          : REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_TRACK;
+        return result;
+    }
+    if (layout->screen_time_viewport.width > 0.0f &&
+        reach_settings_rect_contains(layout->screen_time_viewport, x, y))
+    {
+        if (reach_settings_rect_contains(layout->screen_time_toggle_card, x, y))
+        {
+            result.type = REACH_SETTINGS_HIT_SCREEN_TIME_TOGGLE;
+            return result;
+        }
+        const int32_t view = reach_ui_segmented_control_index_at(
+            layout->screen_time_view_selector, REACH_SETTINGS_SCREEN_TIME_VIEW_COUNT, x, y);
+        if (view >= 0)
+        {
+            result.type = REACH_SETTINGS_HIT_SCREEN_TIME_VIEW;
+            result.screen_time_view = (reach_settings_screen_time_view)view;
+            return result;
+        }
+        if (reach_settings_rect_contains(layout->screen_time_more, x, y))
+        {
+            result.type = REACH_SETTINGS_HIT_SCREEN_TIME_MORE;
+            return result;
+        }
+        for (size_t index = 0; index < layout->screen_time_row_count; ++index)
+        {
+            if (reach_settings_rect_contains(layout->screen_time_rows[index], x, y))
+            {
+                result.type = REACH_SETTINGS_HIT_SCREEN_TIME_APP;
+                result.screen_time_row = index;
+                return result;
+            }
+        }
+        for (size_t index = 0; index < REACH_SETTINGS_SCREEN_TIME_DAY_COUNT; ++index)
+        {
+            if (reach_settings_rect_contains(layout->screen_time_columns[index], x, y))
+            {
+                result.type = REACH_SETTINGS_HIT_SCREEN_TIME_DAY;
+                result.screen_time_day = index;
+                return result;
+            }
+        }
     }
 
     if (layout->night_light_card.width > 0.0f)
@@ -2109,13 +2180,11 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
 
 static reach_scroll_view *reach_settings_model_scrolls(reach_settings_model *model, size_t index)
 {
-    reach_scroll_view *scrolls[] = {&model->update_scroll,
-                                    &model->startup_scroll,
-                                    &model->installed_apps_scroll,
-                                    &model->theme_scroll,
-                                    &model->top_bar_now_playing_picker_scroll,
-                                    &model->wifi_scroll,
-                                    &model->bluetooth_scroll};
+    reach_scroll_view *scrolls[] = {
+        &model->update_scroll,         &model->startup_scroll,
+        &model->installed_apps_scroll, &model->screen_time_scroll,
+        &model->theme_scroll,          &model->top_bar_now_playing_picker_scroll,
+        &model->wifi_scroll,           &model->bluetooth_scroll};
     return index < sizeof(scrolls) / sizeof(scrolls[0]) ? scrolls[index] : nullptr;
 }
 
@@ -2154,6 +2223,9 @@ reach_scroll_view *reach_settings_model_scroll_for_hit(reach_settings_model *mod
     case REACH_SETTINGS_HIT_APPLICATION_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_APPLICATION_SCROLLBAR_THUMB:
         return &model->installed_apps_scroll;
+    case REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_THUMB:
+        return &model->screen_time_scroll;
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
         return &model->theme_scroll;

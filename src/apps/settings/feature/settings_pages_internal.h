@@ -185,6 +185,11 @@ const uint16_t *reach_settings_installed_apps_page_title(void);
 const uint16_t *reach_settings_installed_apps_page_placeholder(void);
 const uint16_t *reach_settings_power_sleep_page_placeholder(void);
 const uint16_t *reach_settings_theme_page_title(void);
+const uint16_t *reach_settings_screen_time_page_title(void);
+uint32_t reach_settings_screen_time_row_value(const reach_settings_model *model,
+                                              const reach_settings_screen_time_row *row);
+void reach_settings_layout_screen_time(reach_settings_layout *layout, reach_settings_model *model,
+                                       float scale);
 
 typedef struct reach_settings_power_row_style
 {
