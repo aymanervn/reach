@@ -145,7 +145,8 @@ static int32_t reach_host_recover_failed_frame(reach_host *host, reach_feature_r
 static reach_result reach_host_finish_update(reach_host *host)
 {
     const int32_t restack = host->dirty.z_order;
-    reach_host_apply_layout(host, !reach_host_game_mode_enabled(host));
+    const reach_result layout_result =
+        reach_host_apply_layout(host, !reach_host_game_mode_enabled(host));
     reach_host_sync_input_areas(host);
     reach_host_stack_surfaces_among_apps(host, restack);
     reach_host_show_input_areas(host);
@@ -165,10 +166,14 @@ static reach_result reach_host_finish_update(reach_host *host)
         if (runtime->pending_layout_sync)
         {
             runtime->pending_layout_sync = 0;
-            const int32_t ready =
-                runtime->frame_geometry.raise_desktop == host->desktop_stack_raised;
-            const reach_result result = reach_host_sync_surface_presentation(
-                host, runtime, ready ? REACH_OK : REACH_ERROR, 1);
+            reach_result result = layout_result;
+            if (result == REACH_OK &&
+                (!runtime->frame_context_valid ||
+                 (runtime->frame_geometry.raise_desktop && !host->desktop_stack_raised)))
+            {
+                result = REACH_ERROR;
+            }
+            result = reach_host_sync_surface_presentation(host, runtime, result);
             if (result != REACH_OK && (result == REACH_DEVICE_LOST ||
                                        !reach_host_recover_failed_frame(host, runtime, result)))
                 return result;
@@ -309,6 +314,11 @@ reach_result reach_host_update(reach_host *host, double delta_seconds)
     host->dirty.updating = 1;
     host->dirty.update_requested_while_updating = 0;
     const reach_result result = reach_host_update_pass(host, delta_seconds);
+    if (result != REACH_OK)
+    {
+        for (size_t index = 0; index < host->surface_count; ++index)
+            host->feature_runtimes[index].pending_layout_sync = 0;
+    }
     host->dirty.updating = 0;
     host->dirty.update_requested |= host->dirty.update_requested_while_updating;
     return result;

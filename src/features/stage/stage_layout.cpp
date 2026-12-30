@@ -3,11 +3,10 @@
 #include "stage_common.h"
 
 #include <math.h>
-#include "reach/core/metrics.h"
+#include <memory>
+#include <new>
 
 #define REACH_STAGE_FALLBACK_ASPECT (16.0f / 9.0f)
-#define REACH_STAGE_BAR_HEIGHT 32.0f
-#define REACH_STAGE_BAR_MAX_THUMBNAIL_RATIO 0.25f
 #define REACH_STAGE_CONTENT_INSET 24.0f
 #define REACH_STAGE_TILE_GAP 20.0f
 #define REACH_STAGE_AREA_EXPONENT 0.5f
@@ -44,7 +43,6 @@ typedef struct reach_stage_layout
     size_t order[REACH_STAGE_MAX_TILES];
     reach_stage_layout_row rows[REACH_STAGE_MAX_TILES];
     size_t row_count;
-    float border;
     float margin;
     float gap;
 } reach_stage_layout;
@@ -322,18 +320,6 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     reach_stage_update_workspace_highlights(stage, now);
 }
 
-static reach_stage_tile *reach_stage_desktop_tile(reach_stage_state *state)
-{
-    for (size_t index = 0; index < state->tile_count; ++index)
-    {
-        if (!state->tiles[index].departing && state->tiles[index].desktop)
-        {
-            return &state->tiles[index];
-        }
-    }
-    return nullptr;
-}
-
 static void reach_stage_collect_layout_items(const reach_stage_state *state, float dpi_scale,
                                              reach_stage_layout *layout)
 {
@@ -342,7 +328,7 @@ static void reach_stage_collect_layout_items(const reach_stage_state *state, flo
     for (size_t index = 0; index < state->tile_count; ++index)
     {
         const reach_stage_tile *tile = &state->tiles[index];
-        if (tile->departing || tile->desktop || tile->dragged)
+        if (tile->departing || tile->dragged)
         {
             continue;
         }
@@ -393,7 +379,7 @@ static void reach_stage_scale_layout_items(reach_stage_layout *layout, float fit
         item->thumbnail_width = item->width * scale;
         item->thumbnail_height = item->height * scale;
         item->slot_width = item->thumbnail_width + layout->margin * 2.0f;
-        item->slot_height = layout->border * 2.0f + item->thumbnail_height + layout->margin * 2.0f;
+        item->slot_height = item->thumbnail_height + layout->margin * 2.0f;
     }
 }
 
@@ -629,7 +615,7 @@ static void reach_stage_place_layout(reach_stage_state *state, reach_stage_layou
             float anchored_y = item->anchor.y * area.height - row_top - item->slot_height * 0.5f;
             float y = reach_stage_pull(spare * 0.5f, anchored_y, 0.0f, spare);
 
-            tile->target_rect.y = area.y + row_top + y + layout->margin + layout->border;
+            tile->target_rect.y = area.y + row_top + y + layout->margin;
             tile->target_rect.width = item->thumbnail_width;
             tile->target_rect.height = item->thumbnail_height;
         }
@@ -678,12 +664,6 @@ void reach_stage_rebuild_layout(reach_stage *stage)
     }
 
     float dpi_scale = state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
-    float border_thickness = reach_border_thickness(dpi_scale);
-    reach_stage_tile *desktop = reach_stage_desktop_tile(state);
-    if (desktop != nullptr)
-    {
-        desktop->target_rect = desktop->source_rect;
-    }
     reach_rect_f32 area = reach_stage_content_area(state->available_bounds, dpi_scale,
                                                    stage->workspace_bar_expanded != 0);
     if (area.width <= 0.0f || area.height <= 0.0f)
@@ -691,16 +671,18 @@ void reach_stage_rebuild_layout(reach_stage *stage)
         return;
     }
 
-    static reach_stage_layout layout;
-    layout = {};
-    layout.border = border_thickness;
-    layout.margin = REACH_STAGE_TILE_MARGIN * dpi_scale;
-    layout.gap = REACH_STAGE_TILE_GAP * dpi_scale;
-    reach_stage_collect_layout_items(state, dpi_scale, &layout);
-    if (layout.count == 0)
+    std::unique_ptr<reach_stage_layout> layout(new (std::nothrow) reach_stage_layout());
+    if (layout == nullptr)
     {
         return;
     }
-    reach_stage_resolve_layout(&layout, area);
-    reach_stage_place_layout(state, &layout, area);
+    layout->margin = REACH_STAGE_TILE_MARGIN * dpi_scale;
+    layout->gap = REACH_STAGE_TILE_GAP * dpi_scale;
+    reach_stage_collect_layout_items(state, dpi_scale, layout.get());
+    if (layout->count == 0)
+    {
+        return;
+    }
+    reach_stage_resolve_layout(layout.get(), area);
+    reach_stage_place_layout(state, layout.get(), area);
 }

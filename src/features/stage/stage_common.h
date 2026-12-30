@@ -30,7 +30,6 @@
 #define REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE 24.0f
 #define REACH_STAGE_WORKSPACE_CLOSE_SIZE 20.0f
 #define REACH_STAGE_WORKSPACE_CLOSE_INSET 4.0f
-#define REACH_STAGE_WORKSPACE_SEPARATOR_HEIGHT 1.0f
 #define REACH_STAGE_WORKSPACE_ICON_SIZE 18.0f
 #define REACH_STAGE_WORKSPACE_ICON_COLUMNS 3
 #define REACH_STAGE_WORKSPACE_MAX_ICONS 6
@@ -62,6 +61,8 @@ enum
     REACH_STAGE_ANIMATION_PAGE,
     REACH_STAGE_ANIMATION_COUNT
 };
+
+struct reach_stage_tile_motion;
 
 struct reach_stage
 {
@@ -112,28 +113,33 @@ struct reach_stage
 
     reach_window_tracking *windows;
     reach_icon_service *icons;
-    reach_app_control *apps;
     reach_display_environment display;
     reach_stage_routes routes;
     int32_t desktop_hidden;
+    int32_t workspace_icons_dirty;
+
+    reach_stage_tile_motion *prepared_motions;
+    size_t prepared_motion_count;
+    int32_t frame_prepared;
+    double prepared_seconds;
 
     int32_t compositor_sampled;
     double compositor_event_seconds;
 };
 
-typedef struct reach_stage_tile_motion
+struct reach_stage_tile_motion
 {
     reach_rect_motion rect;
     reach_motion alpha;
     reach_motion presence;
     uint32_t tracks;
-} reach_stage_tile_motion;
+};
 
 int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, double now,
                                    reach_stage_tile_motion *out);
-double reach_stage_motion_event_seconds(const reach_stage *stage,
-                                        const reach_stage_tile_motion *motions, double now);
+double reach_stage_motion_event_seconds(const reach_stage *stage, double now);
 void reach_stage_sample_at(reach_stage *stage, double now);
+void reach_stage_prepare_frame(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
 void reach_stage_update_hover_pill(reach_stage *stage, double now);
@@ -143,7 +149,7 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
 
 static inline int32_t reach_stage_tile_paged(const reach_stage_tile *tile)
 {
-    return !tile->desktop && !tile->every_workspace;
+    return !tile->every_workspace;
 }
 
 static inline int32_t reach_stage_tile_fading(const reach_stage_tile *tile)
@@ -249,9 +255,43 @@ static inline size_t reach_stage_dragged_workspace_index(const reach_stage *stag
     return SIZE_MAX;
 }
 
+static inline reach_rect_f32 reach_stage_workspace_card_rect_at(const reach_stage *stage,
+                                                                size_t index, double now)
+{
+    reach_rect_f32 card = stage->workspace_cards[index];
+    if (card.width <= 0.0f || card.height <= 0.0f)
+    {
+        return card;
+    }
+    uint64_t key = stage->workspace_ids[index];
+    float rest_center = card.x + card.width * 0.5f;
+    reach_motion center_offset = reach_reorder_offset(&stage->workspace_card_centers[index],
+                                                      &stage->workspace_drag, key, rest_center);
+    reach_motion width_offset =
+        reach_reorder_offset(&stage->workspace_card_widths[index], nullptr, key, card.width);
+    float width = fmaxf(0.0f, card.width + reach_motion_value_at(&width_offset, now));
+    float center = rest_center + reach_motion_value_at(&center_offset, now);
+    return {center - width * 0.5f, card.y, width, card.height};
+}
+
+static inline reach_rect_f32 reach_stage_workspace_close_rect_at(const reach_stage *stage,
+                                                                 size_t index, double now)
+{
+    reach_rect_f32 close = stage->workspace_close_buttons[index];
+    if (close.width <= 0.0f || close.height <= 0.0f)
+    {
+        return close;
+    }
+    reach_rect_f32 rest = stage->workspace_cards[index];
+    reach_rect_f32 live = reach_stage_workspace_card_rect_at(stage, index, now);
+    close.x = live.x + (close.x - rest.x);
+    close.y = live.y + (close.y - rest.y);
+    return close;
+}
+
 static inline int32_t reach_stage_tile_dropping(const reach_stage_tile *tile)
 {
-    return tile->departing && tile->dropping && !tile->desktop;
+    return tile->departing && tile->dropping;
 }
 
 static inline reach_point_f32 reach_stage_drag_grip(const reach_stage *stage)

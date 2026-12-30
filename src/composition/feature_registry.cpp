@@ -82,8 +82,7 @@ static reach_result reach_feature_attach_stage(void *capsule,
 {
     reach_stage *stage = static_cast<reach_stage *>(capsule);
     reach_stage_attach_services(stage, dependencies != nullptr ? dependencies->windows : nullptr,
-                                dependencies != nullptr ? dependencies->icons : nullptr,
-                                dependencies != nullptr ? dependencies->app_control : nullptr);
+                                dependencies != nullptr ? dependencies->icons : nullptr);
     return REACH_OK;
 }
 

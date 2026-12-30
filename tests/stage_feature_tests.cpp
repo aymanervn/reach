@@ -58,25 +58,6 @@ static reach_stage_open_window make_window(uintptr_t id, reach_rect_f32 frame)
     return window;
 }
 
-static reach_stage_open_window make_desktop(uintptr_t id, reach_rect_f32 frame)
-{
-    reach_stage_open_window window = make_window(id, frame);
-    window.desktop = 1;
-    return window;
-}
-
-static size_t find_desktop_tile(const reach_stage_state *state)
-{
-    for (size_t index = 0; index < state->tile_count; ++index)
-    {
-        if (state->tiles[index].desktop)
-        {
-            return index;
-        }
-    }
-    return state->tile_count;
-}
-
 static void tick_stage(reach_stage *stage, double delta, reach_feature_tick_result *tick)
 {
     const reach_feature_capsule_ops *ops = reach_stage_capsule_ops();
@@ -84,7 +65,7 @@ static void tick_stage(reach_stage *stage, double delta, reach_feature_tick_resu
     ops->tick(stage, delta, tick);
     reach_feature_surface_geometry geometry = {};
     ops->surface_geometry(stage, &geometry);
-    if (geometry.synchronize_presentation)
+    if (geometry.presentation_sync != REACH_FEATURE_PRESENTATION_SYNC_NONE)
     {
         ops->presentation_committed(stage, REACH_OK, tick);
     }
@@ -116,9 +97,12 @@ static void test_open_and_close_state_machine(void)
     expect_true(!reach_stage_is_open(stage), "a new stage is closed");
 
     expect_true(reach_stage_open(stage, make_rect(0.0f, 0.0f, 1000.0f, 1000.0f), 1.0f, nullptr,
-                                 0) != REACH_OK,
-                "opening with no windows fails");
-    expect_true(!reach_stage_is_open(stage), "a failed open leaves the stage closed");
+                                 0) == REACH_OK,
+                "opening with no windows succeeds");
+    expect_true(reach_stage_is_open(stage) && reach_stage_state_ptr(stage)->tile_count == 0,
+                "opening empty stage has zero tiles");
+    reach_stage_force_close(stage);
+    expect_true(!reach_stage_is_open(stage), "a force-closed stage is closed");
 
     reach_stage_open_window windows[2] = {make_window(1, make_rect(0.0f, 0.0f, 400.0f, 300.0f)),
                                           make_window(2, make_rect(400.0f, 0.0f, 400.0f, 300.0f))};
@@ -131,11 +115,14 @@ static void test_open_and_close_state_machine(void)
     const reach_stage_state *state = reach_stage_state_ptr(stage);
     expect_true(state->tile_count == 2, "stage tracks both windows");
     expect_near(state->progress, 0.0f, "stage starts at progress zero");
-    expect_true(reach_stage_animation_active(stage), "opening animation is active");
     expect_true(state->tiles[0].window == 1, "tile reports the source window");
 
     const reach_feature_capsule_ops *ops = reach_stage_capsule_ops();
     reach_feature_tick_result tick = {};
+    tick_stage(stage, 0.016, &tick);
+    tick_stage(stage, 0.016, &tick);
+    expect_true(reach_stage_animation_active(stage), "opening animation is active after entry");
+
     for (int step = 0; step < stage_steps(); ++step)
     {
         tick_stage(stage, 0.016, &tick);
@@ -213,7 +200,10 @@ static void test_closing_stage_finishes_without_external_wake_ups(void)
     int guard = 0;
     while (reach_stage_is_open(stage) && guard < 200)
     {
-        always_requested_frames = always_requested_frames && ops->needs_frame(stage);
+        reach_feature_surface_geometry geometry = {};
+        ops->surface_geometry(stage, &geometry);
+        always_requested_frames =
+            always_requested_frames && (ops->needs_frame(stage) || geometry.deadline_seconds > 0.0);
         tick_stage(stage, 0.016, &tick);
         ++guard;
     }
@@ -307,98 +297,6 @@ static void test_closing_lands_on_the_current_window_frame(void)
                 "the close animation settles onto the moved window, not where it opened");
     expect_true(fabsf(last.height - displaced.height) < fabsf(last.height - opened.height),
                 "the close animation settles at the moved window size");
-
-    reach_stage_destroy(stage);
-}
-
-static void test_desktop_keeps_solo_geometry_behind_apps(void)
-{
-    reach_stage *stage = nullptr;
-    if (reach_stage_create(&stage) != REACH_OK || stage == nullptr)
-    {
-        expect_true(0, "stage is created for desktop placement");
-        return;
-    }
-
-    reach_rect_f32 bounds = make_rect(0.0f, 0.0f, 1920.0f, 1080.0f);
-    reach_stage_open_window desktop = make_desktop(100, bounds);
-    expect_true(reach_stage_open(stage, bounds, 1.0f, &desktop, 1) == REACH_OK,
-                "desktop-only stage opens");
-    reach_rect_f32 available = make_rect(0.0f, 40.0f, 1920.0f, 960.0f);
-    expect_true(reach_stage_set_available_bounds(stage, available),
-                "desktop accepts the space reserved between the bars");
-    advance_stage(stage, 40, 0.016);
-
-    const reach_stage_state *state = reach_stage_state_ptr(stage);
-    size_t desktop_index = find_desktop_tile(state);
-    expect_true(desktop_index < state->tile_count, "desktop tile is present");
-    reach_rect_f32 solo = state->tiles[desktop_index].target_rect;
-    expect_true(reach_rect_equal(solo, bounds), "the wallpaper stays where the user sees it");
-    expect_true(solo.width > 1600.0f, "desktop thumbnail is noticeably larger");
-    expect_true(state->tiles[desktop_index].desktop, "desktop tile is marked desktop");
-
-    reach_stage_force_close(stage);
-    reach_stage_open_window windows[3] = {make_window(1, make_rect(100.0f, 80.0f, 1200.0f, 800.0f)),
-                                          make_window(2, make_rect(300.0f, 160.0f, 900.0f, 700.0f)),
-                                          desktop};
-    expect_true(reach_stage_open(stage, bounds, 1.0f, windows, 3) == REACH_OK,
-                "stage opens with apps and desktop");
-    expect_true(reach_stage_set_available_bounds(stage, available),
-                "reopened desktop accepts the space reserved between the bars");
-    advance_stage(stage, 40, 0.016);
-
-    state = reach_stage_state_ptr(stage);
-    desktop_index = find_desktop_tile(state);
-    expect_true(desktop_index < state->tile_count, "desktop remains present with apps");
-    const reach_stage_tile *desktop_tile = &state->tiles[desktop_index];
-    expect_near(desktop_tile->target_rect.x, solo.x, "desktop keeps its solo horizontal position");
-    expect_near(desktop_tile->target_rect.y, solo.y, "desktop keeps its solo vertical position");
-    expect_near(desktop_tile->target_rect.width, solo.width, "desktop keeps its solo width");
-    expect_near(desktop_tile->target_rect.height, solo.height, "desktop keeps its solo height");
-    expect_true(state->tiles[0].target_rect.width < desktop_tile->target_rect.width,
-                "app thumbnails remain smaller than the desktop thumbnail");
-    expect_true(!state->tiles[0].desktop, "app tile is not desktop");
-
-    reach_stage_destroy(stage);
-}
-
-static void test_apps_take_pointer_priority_over_desktop(void)
-{
-    reach_stage *stage = nullptr;
-    if (reach_stage_create(&stage) != REACH_OK || stage == nullptr)
-    {
-        expect_true(0, "stage is created for overlapping desktop interaction");
-        return;
-    }
-
-    reach_rect_f32 bounds = make_rect(0.0f, 0.0f, 1920.0f, 1080.0f);
-    reach_stage_open_window desktop = make_desktop(100, bounds);
-    (void)reach_stage_open(stage, bounds, 1.0f, &desktop, 1);
-    advance_stage(stage, 40, 0.016);
-
-    reach_stage_open_window windows[2] = {
-        desktop, make_window(1, make_rect(100.0f, 80.0f, 1200.0f, 800.0f))};
-    expect_true(reach_stage_update_windows(stage, windows, 2),
-                "an app can join a desktop-only Stage");
-    advance_stage(stage, 40, 0.016);
-
-    const reach_stage_state *state = reach_stage_state_ptr(stage);
-    size_t app_index = state->tiles[0].desktop ? 1 : 0;
-    size_t desktop_index = find_desktop_tile(state);
-    reach_point_f32 point = {state->tiles[app_index].current_rect.x +
-                                 state->tiles[app_index].current_rect.width * 0.5f,
-                             state->tiles[app_index].current_rect.y +
-                                 state->tiles[app_index].current_rect.height * 0.5f};
-    const reach_rect_f32 desktop_rect = state->tiles[desktop_index].current_rect;
-    expect_true(point.x >= desktop_rect.x && point.x <= desktop_rect.x + desktop_rect.width &&
-                    point.y >= desktop_rect.y && point.y <= desktop_rect.y + desktop_rect.height,
-                "app center overlaps the fixed desktop thumbnail");
-
-    size_t hit_index = state->tile_count;
-    expect_true(reach_stage_tile_at_point(stage, point, &hit_index),
-                "overlapping app thumbnail is interactive");
-    expect_true(hit_index == app_index && !state->tiles[hit_index].desktop,
-                "app thumbnail wins hit testing over desktop");
 
     reach_stage_destroy(stage);
 }
@@ -507,11 +405,10 @@ static void test_app_click_uses_shared_close_animation(void)
     reach_stage_create(&button_close);
     reach_stage_create(&app_close);
     reach_rect_f32 bounds = make_rect(0, 0, 1920, 1080);
-    reach_stage_open_window windows[3] = {make_window(1, make_rect(100, 120, 640, 480)),
-                                          make_window(2, make_rect(800, 160, 900, 700)),
-                                          make_desktop(100, bounds)};
-    reach_stage_open(button_close, bounds, 1, windows, 3);
-    reach_stage_open(app_close, bounds, 1, windows, 3);
+    reach_stage_open_window windows[2] = {make_window(1, make_rect(100, 120, 640, 480)),
+                                          make_window(2, make_rect(800, 160, 900, 700))};
+    reach_stage_open(button_close, bounds, 1, windows, 2);
+    reach_stage_open(app_close, bounds, 1, windows, 2);
     advance_stage(button_close, 30, 0.016);
     advance_stage(app_close, 30, 0.016);
 
@@ -560,8 +457,7 @@ static void test_desktop_only_close_follows_its_presentation(void)
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
     reach_stage_set_animation_seconds(stage, 1.0f);
-    reach_stage_open_window desktop = make_desktop(100, make_rect(0, 0, 1920, 1080));
-    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, &desktop, 1);
+    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, nullptr, 0);
     double seconds = stage_seconds(1.0f) + 0.001;
     advance_stage(stage, 1, seconds);
 
@@ -570,7 +466,7 @@ static void test_desktop_only_close_follows_its_presentation(void)
     reach_test_motion_clock_advance(seconds);
     reach_stage_capsule_ops()->tick(stage, seconds, &tick);
     expect_true(reach_stage_state_ptr(stage)->close_phase == REACH_STAGE_CLOSE_ALIGNED,
-                "Desktop-only close ends with its presentation and waits for nothing else");
+                "Empty Stage close ends with its presentation and waits for nothing else");
     reach_stage_destroy(stage);
 }
 
@@ -617,16 +513,23 @@ static void test_tile_clicks_publish_immediate_window_actions(void)
                 "a minimized app uses the same synchronized handoff");
 
     reach_stage_force_close(stage);
-    reach_stage_open_window desktop = make_desktop(100, make_rect(0, 0, 1920, 1080));
-    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, &desktop, 1);
+    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1, nullptr, 0);
     advance_stage(stage, 30, 0.016);
-    result = click_tile(stage, 0);
+    reach_pointer_event canvas_event = {};
+    canvas_event.button = REACH_POINTER_BUTTON_PRIMARY;
+    canvas_event.x = 960;
+    canvas_event.y = 540;
+    canvas_event.kind = REACH_POINTER_EVENT_DOWN;
+    result = {};
+    reach_stage_capsule_ops()->handle_pointer(stage, &canvas_event, &result);
+    canvas_event.kind = REACH_POINTER_EVENT_UP;
+    reach_stage_capsule_ops()->handle_pointer(stage, &canvas_event, &result);
     expect_true(result.action.kind == REACH_FEATURE_ACTION_MINIMIZE_ALL_WINDOWS,
-                "the Desktop tile publishes minimize all");
+                "clicking the empty canvas publishes minimize all");
     expect_true((result.action.flags & REACH_FEATURE_ACTION_FLAG_CLOSE_SELF_FIRST) == 0,
-                "the Desktop tile uses the shared Stage close");
+                "the canvas click uses the shared Stage close");
     expect_true((result.action.flags & REACH_FEATURE_ACTION_FLAG_CLOSE_HANDOFF) != 0,
-                "the Desktop tile waits for minimize-all before reveal");
+                "the canvas click waits for minimize-all before reveal");
     reach_stage_destroy(stage);
 }
 
@@ -823,9 +726,8 @@ static void test_dropping_tile_render_groups(void)
 {
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
-    reach_stage_open_window windows[2] = {make_window(1, make_rect(100, 120, 900, 600)),
-                                          make_desktop(2, make_rect(0, 0, 1920, 1080))};
-    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1.0f, windows, 2);
+    reach_stage_open_window window = make_window(1, make_rect(100, 120, 900, 600));
+    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), 1.0f, &window, 1);
     advance_stage(stage, 30, 0.016);
 
     reach_rect_f32 close_button = reach_stage_tile_close_button_rect(stage, 0);
@@ -843,8 +745,8 @@ static void test_dropping_tile_render_groups(void)
     reach_stage_state *state = const_cast<reach_stage_state *>(reach_stage_state_ptr(stage));
     reach_stage_tile *dropping = &state->tiles[0];
     dropping->dropping = 1;
-    expect_true(dropping->departing && dropping->dropping && !dropping->desktop,
-                "the dropping tile is marked as a departing non-desktop drop");
+    expect_true(dropping->departing && dropping->dropping,
+                "the dropping tile is marked as a departing drop");
     advance_stage(stage, 1, 0.016);
 
     reach_stage_render_context ctx = {};
@@ -864,22 +766,17 @@ static void test_app_grid_fits_inside_desktop_preview(void)
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
     reach_rect_f32 bounds = make_rect(0, 0, 1920, 1080);
-    reach_stage_open_window windows[4] = {
-        make_window(1, make_rect(0, 0, 1600, 900)), make_window(2, make_rect(1600, 0, 900, 800)),
-        make_window(3, make_rect(1600, 800, 900, 800)), make_desktop(100, bounds)};
-    reach_stage_open(stage, bounds, 1, windows, 4);
+    reach_stage_open_window windows[3] = {make_window(1, make_rect(0, 0, 1600, 900)),
+                                          make_window(2, make_rect(1600, 0, 900, 800)),
+                                          make_window(3, make_rect(1600, 800, 900, 800))};
+    reach_stage_open(stage, bounds, 1, windows, 3);
     advance_stage(stage, 30, 0.016);
 
     const reach_stage_state *state = reach_stage_state_ptr(stage);
-    size_t desktop_index = find_desktop_tile(state);
-    const reach_rect_f32 desktop = state->tiles[desktop_index].target_rect;
+    const reach_rect_f32 desktop = bounds;
     for (size_t index = 0; index < state->tile_count; ++index)
     {
         const reach_stage_tile *tile = &state->tiles[index];
-        if (tile->desktop)
-        {
-            continue;
-        }
         expect_true(tile->target_rect.x >= desktop.x + 23.0f,
                     "app grid keeps its left inset inside Desktop");
         expect_true(tile->target_rect.x + tile->target_rect.width <=
@@ -1000,14 +897,13 @@ static reach_stage *open_golden_stage(float dpi)
 {
     reach_stage *stage = nullptr;
     reach_stage_create(&stage);
-    reach_stage_open_window windows[3] = {make_window(1, make_rect(100, 120, 1280, 960)),
-                                          make_window(2, make_rect(300, 220, 1600, 1000)),
-                                          make_desktop(5, make_rect(0, 0, 1920, 1080))};
+    reach_stage_open_window windows[2] = {make_window(1, make_rect(100, 120, 1280, 960)),
+                                          make_window(2, make_rect(300, 220, 1600, 1000))};
     windows[0].label = golden_alpha_label;
     windows[1].label = golden_beta_label;
     windows[1].offscreen = 1;
     windows[1].icon_id = 9;
-    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), dpi, windows, 3);
+    reach_stage_open(stage, make_rect(0, 0, 1920, 1080), dpi, windows, 2);
     advance_stage(stage, 80, 0.016);
     return stage;
 }
@@ -1190,7 +1086,5 @@ int main(void)
     test_closing_stage_finishes_without_external_wake_ups();
     test_close_before_the_first_tick_completes();
     test_closing_lands_on_the_current_window_frame();
-    test_desktop_keeps_solo_geometry_behind_apps();
-    test_apps_take_pointer_priority_over_desktop();
     return failures == 0 ? 0 : 1;
 }

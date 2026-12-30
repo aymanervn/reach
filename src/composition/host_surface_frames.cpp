@@ -449,8 +449,7 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            reach_motion_equal(&a->input_bounds.y, &b->input_bounds.y) &&
            reach_motion_equal(&a->input_bounds.width, &b->input_bounds.width) &&
            reach_motion_equal(&a->input_bounds.height, &b->input_bounds.height) &&
-           a->synchronize_presentation == b->synchronize_presentation &&
-           a->raise_desktop == b->raise_desktop &&
+           a->presentation_sync == b->presentation_sync && a->raise_desktop == b->raise_desktop &&
            reach_motion_equal(&a->desktop_blur, &b->desktop_blur) &&
            a->manage_monitor_work_area == b->manage_monitor_work_area &&
            a->reserve_monitor_work_area == b->reserve_monitor_work_area &&
@@ -505,7 +504,7 @@ reach_result reach_host_clear_desktop_blur(reach_host *host)
 }
 
 reach_result reach_host_sync_surface_presentation(reach_host *host, reach_feature_runtime *desc,
-                                                  reach_result result, int32_t notify)
+                                                  reach_result result)
 {
     if (result == REACH_OK)
     {
@@ -513,7 +512,7 @@ reach_result reach_host_sync_surface_presentation(reach_host *host, reach_featur
                      ? desc->surface->renderer.ops.synchronize(desc->surface->renderer.backend)
                      : REACH_ERROR;
     }
-    if (notify && desc->definition->capsule_ops->presentation_committed != nullptr)
+    if (desc->definition->capsule_ops->presentation_committed != nullptr)
     {
         reach_feature_tick_result tick = {};
         desc->definition->capsule_ops->presentation_committed(desc->capsule, result, &tick);
@@ -780,7 +779,8 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     int32_t bar_visibility_pending =
         host->dirty.bar_visibility && desc->definition->surface.bar_reveal.ops != nullptr;
     if ((!needs_frame || renderer_sampling) && !host->dirty.layout && !host->dirty.render &&
-        !desc->surface->dirty_flags && !current_geometry.synchronize_presentation &&
+        !desc->surface->dirty_flags &&
+        current_geometry.presentation_sync == REACH_FEATURE_PRESENTATION_SYNC_NONE &&
         !frame_context_changed && !bar_visibility_pending)
     {
         reach_result sampling_result = REACH_OK;
@@ -793,7 +793,6 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
         return sampling_result;
     }
     reach_feature_surface_context layout_context = surface_ctx;
-    const bool first_frame = !desc->frame_context_valid;
     desc->frame_context_valid = 0;
     reach_workload_add(REACH_WORKLOAD_LAYOUTS, 1);
     int32_t layout_changed = desc->definition->surface_ops->arrange(desc->capsule, &surface_ctx);
@@ -1041,6 +1040,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     int32_t position_only = reach_host_bar_position_only(desc);
     int32_t render_needed = host->dirty.render || desc->surface->dirty_flags || layout_changed ||
                             geometry_changed || render_context_changed || presentation_changed ||
+                            geometry.presentation_sync != REACH_FEATURE_PRESENTATION_SYNC_NONE ||
                             (window_changed && !position_only);
     if (result != REACH_OK)
     {
@@ -1066,19 +1066,14 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
     {
         reach_host_apply_or_fence_clip_shrink(desc->surface, window_clip, 1);
     }
-    const int32_t initial_raise_sync = geometry.raise_desktop && !host->desktop_stack_raised;
-    const reach_feature_control_ops *control = desc->definition->control_ops;
-    const bool initial_show_sync = first_frame && !geometry.raise_desktop && control != nullptr &&
-                                   control->cover_workspace_change != nullptr;
-    if (result == REACH_OK && geometry.synchronize_presentation &&
-        (initial_raise_sync || initial_show_sync))
+    if (result == REACH_OK &&
+        geometry.presentation_sync == REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT)
     {
         desc->pending_layout_sync = 1;
     }
-    else if (geometry.synchronize_presentation || initial_raise_sync)
+    else if (geometry.presentation_sync != REACH_FEATURE_PRESENTATION_SYNC_NONE)
     {
-        result = reach_host_sync_surface_presentation(host, desc, result,
-                                                      geometry.synchronize_presentation);
+        result = reach_host_sync_surface_presentation(host, desc, result);
     }
     if (result == REACH_OK)
         reach_host_cache_surface_frame(desc, &layout_context, &geometry);

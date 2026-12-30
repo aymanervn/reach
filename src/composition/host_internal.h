@@ -455,7 +455,7 @@ void reach_host_notify_registered_features(reach_host *host,
                                            const reach_feature_notification *notification);
 
 reach_result reach_host_init_layout(reach_host *host);
-void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise);
+reach_result reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise);
 void reach_host_sync_desktop_stack_before_frame(reach_host *host);
 reach_result reach_host_clear_desktop_blur(reach_host *host);
 void reach_host_stack_surfaces_among_apps(reach_host *host, int32_t restack);
@@ -512,7 +512,7 @@ void reach_host_flush_pending_clip_shrinks(reach_host *host);
 reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature_runtime *runtime,
                                                  const reach_host_frame_context *ctx);
 reach_result reach_host_sync_surface_presentation(reach_host *host, reach_feature_runtime *desc,
-                                                  reach_result result, int32_t notify);
+                                                  reach_result result);
 
 static inline uint32_t reach_surface_class_bit(reach_surface_class cls)
 {

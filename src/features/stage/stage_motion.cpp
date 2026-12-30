@@ -206,8 +206,6 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     else if (!tile->departing && tile->presence_from != 1.0f)
         presence = math.affine(math.track(REACH_STAGE_ANIMATION_REFLOW), 1.0f - tile->presence_from,
                                tile->presence_from);
-    if (tile->desktop)
-        return {math.constant_rect(tile->source_rect), presence};
 
     value progress = math.track(REACH_STAGE_ANIMATION_PROGRESS);
 
@@ -250,8 +248,8 @@ reach_stage_tile_shape<Math> reach_stage_tile_geometry(Math &math, const reach_s
     else
     {
         rect resolved = resolve();
-        rect from = tile->offscreen && !tile->desktop ? math.offscreen_from(resolved)
-                                                      : math.constant_rect(tile->source_rect);
+        rect from =
+            tile->offscreen ? math.offscreen_from(resolved) : math.constant_rect(tile->source_rect);
         current = math.lerp_rect(from, resolved, progress);
     }
 
@@ -302,61 +300,33 @@ int32_t reach_stage_tile_motion_at(const reach_stage *stage, size_t index, doubl
     return reach_stage_rect_within(sampled, tile->current_rect, 0.5f) ? 1 : 0;
 }
 
-double reach_stage_motion_event_seconds(const reach_stage *stage,
-                                        const reach_stage_tile_motion *motions, double now)
+double reach_stage_motion_event_seconds(const reach_stage *stage, double now)
 {
-    static const size_t springs[] = {REACH_STAGE_ANIMATION_PROGRESS, REACH_STAGE_ANIMATION_REFLOW,
-                                     REACH_STAGE_ANIMATION_PAGE};
-    uint32_t spring_mask = 0;
-    double spring_end = 0.0;
-    for (size_t track : springs)
-        if (reach_motion_active_at(&stage->motions[track], now))
+    if (stage->state.close_phase == REACH_STAGE_CLOSE_MOVING)
+    {
+        double next = 0.0;
+        const size_t close_tracks[] = {REACH_STAGE_ANIMATION_PROGRESS,
+                                       REACH_STAGE_ANIMATION_RETARGET};
+        for (size_t track : close_tracks)
         {
-            spring_mask |= 1u << track;
-            spring_end = fmax(spring_end, reach_motion_deadline(&stage->motions[track]));
+            if (reach_motion_active_at(&stage->motions[track], now))
+            {
+                double deadline = reach_motion_deadline(&stage->motions[track]);
+                next = next <= 0.0 ? deadline : fmin(next, deadline);
+            }
         }
-
-    double bar_deadline = reach_stage_workspace_bar_deadline(stage);
-    double next = now < bar_deadline ? bar_deadline : 0.0;
+        return next;
+    }
+    double next = reach_stage_workspace_bar_deadline(stage);
+    if (next <= now)
+        next = 0.0;
     for (size_t track = 0; track < REACH_STAGE_ANIMATION_COUNT; ++track)
-        if ((spring_mask & (1u << track)) == 0 &&
-            reach_motion_active_at(&stage->motions[track], now))
+    {
+        if (reach_motion_active_at(&stage->motions[track], now))
         {
             double deadline = reach_motion_deadline(&stage->motions[track]);
             next = next <= 0.0 ? deadline : fmin(next, deadline);
         }
-    if (spring_mask == 0)
-        return next;
-
-    auto settled = [&](double at)
-    {
-        if (!reach_page_track_settled_at(&stage->motions[REACH_STAGE_ANIMATION_PAGE], at))
-            return false;
-        for (size_t index = 0; index < stage->state.tile_count; ++index)
-        {
-            const reach_stage_tile_motion &motion = motions[index];
-            if ((motion.tracks & spring_mask) == 0)
-                continue;
-            reach_rect_f32 now_rect = reach_rect_motion_value_at(&motion.rect, at);
-            reach_rect_f32 end_rect = reach_rect_motion_value_at(&motion.rect, spring_end);
-            float now_presence = reach_motion_value_at(&motion.presence, at);
-            float end_presence = reach_motion_value_at(&motion.presence, spring_end);
-            if (!reach_stage_rect_within(now_rect, end_rect, 1.999f) ||
-                fabsf(now_presence - end_presence) >= 1.0f / 512.0f)
-                return false;
-        }
-        return true;
-    };
-    double low = now, high = spring_end;
-    if (!settled(high))
-        return next <= 0.0 ? spring_end : fmin(next, spring_end);
-    for (int iteration = 0; iteration < 20 && high - low > 0.0005; ++iteration)
-    {
-        double middle = (low + high) * 0.5;
-        if (settled(middle))
-            high = middle;
-        else
-            low = middle;
     }
-    return next <= 0.0 ? high : fmin(next, high);
+    return next;
 }

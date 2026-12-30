@@ -27,6 +27,13 @@ extern "C"
         int32_t workspace_change_ready;
     } reach_feature_tick_result;
 
+    typedef enum reach_feature_presentation_sync
+    {
+        REACH_FEATURE_PRESENTATION_SYNC_NONE = 0,
+        REACH_FEATURE_PRESENTATION_SYNC_AFTER_RENDER,
+        REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT
+    } reach_feature_presentation_sync;
+
     typedef enum reach_pointer_event_kind
     {
         REACH_POINTER_EVENT_DOWN = 1,
@@ -123,7 +130,7 @@ extern "C"
         reach_rect_f32 window_clip_bounds;
         int32_t has_input_bounds;
         reach_rect_motion input_bounds;
-        int32_t synchronize_presentation;
+        reach_feature_presentation_sync presentation_sync;
         int32_t raise_desktop;
         reach_motion desktop_blur;
         int32_t manage_monitor_work_area;

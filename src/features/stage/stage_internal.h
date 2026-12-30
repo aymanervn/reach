@@ -8,7 +8,7 @@ extern "C"
 {
 #endif
 
-#define REACH_STAGE_MAX_TILES (REACH_MAX_OPEN_WINDOWS + 1)
+#define REACH_STAGE_MAX_TILES REACH_MAX_OPEN_WINDOWS
 
     typedef struct reach_stage_tile
     {
@@ -16,7 +16,6 @@ extern "C"
         uint64_t icon_id;
         uint16_t label[260];
         int32_t offscreen;
-        int32_t desktop;
         reach_point_f32 anchor;
         int32_t departing;
         int32_t dragged;
@@ -27,6 +26,8 @@ extern "C"
         float presence;
         float presence_from;
         float pill_width;
+        float pill_width_tile_width;
+        float pill_width_dpi_scale;
         reach_rect_f32 source_rect;
         reach_rect_f32 target_rect;
         reach_rect_f32 reflow_from;
@@ -39,6 +40,13 @@ extern "C"
         float open_from_progress;
         int32_t reopening;
     } reach_stage_tile;
+
+    typedef enum reach_stage_open_phase
+    {
+        REACH_STAGE_OPEN_PRESENTING = 0,
+        REACH_STAGE_OPEN_RAISED,
+        REACH_STAGE_OPEN_MOVING
+    } reach_stage_open_phase;
 
     typedef enum reach_stage_close_phase
     {
@@ -53,6 +61,7 @@ extern "C"
     {
         int32_t open;
         int32_t closing;
+        reach_stage_open_phase open_phase;
         reach_stage_close_phase close_phase;
         int32_t close_failed;
         float progress;
@@ -80,7 +89,6 @@ extern "C"
         uint64_t icon_id;
         const uint16_t *label;
         int32_t offscreen;
-        int32_t desktop;
         int32_t every_workspace;
         reach_point_f32 anchor;
         reach_rect_f32 frame;
@@ -118,7 +126,7 @@ extern "C"
         reach_text_measure_port text_measure;
     } reach_stage_render_context;
 
-    reach_result reach_stage_append_render_commands(reach_stage *stage,
+    reach_result reach_stage_append_render_commands(const reach_stage *stage,
                                                     const reach_stage_render_context *ctx,
                                                     reach_render_command_buffer *out_commands);
 

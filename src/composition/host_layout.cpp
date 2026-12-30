@@ -199,11 +199,11 @@ static reach_result reach_host_layout_commit_stack(reach_host *host,
     return REACH_OK;
 }
 
-void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise)
+reach_result reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise)
 {
     if (host == nullptr)
     {
-        return;
+        return REACH_INVALID_ARGUMENT;
     }
 
     reach_layout_plan plan = {};
@@ -222,7 +222,7 @@ void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise)
     }
     if (!plan_changed && !host->dirty.z_order && !visibility_invalidated && !desktop_raise_changed)
     {
-        return;
+        return REACH_OK;
     }
 
     const reach_host_layout_target *deferred_shows[REACH_LAYOUT_MAX_PARTICIPANTS];
@@ -262,11 +262,17 @@ void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise)
     reach_surface_stack_entry stack_entries[REACH_LAYOUT_MAX_PARTICIPANTS] = {};
     size_t stack_count =
         reach_host_layout_collect_stack_entries(host, &plan, stack_entries, applied_desktop_raise);
-    if ((stack_count > 0 || desktop_raise_changed) &&
-        reach_host_layout_commit_stack(host, stack_entries, stack_count, applied_desktop_raise) !=
-            REACH_OK)
+    reach_result stack_result = REACH_OK;
+    if (stack_count > 0 || desktop_raise_changed)
     {
+        stack_result =
+            reach_host_layout_commit_stack(host, stack_entries, stack_count, applied_desktop_raise);
+    }
+    if (stack_result != REACH_OK)
+    {
+        host->has_applied_layout_plan = 0;
         reach_log_error("Failed to commit surface z-order stack.");
+        return stack_result;
     }
     for (size_t index = 0; index < deferred_count; ++index)
     {
@@ -276,6 +282,7 @@ void reach_host_apply_layout(reach_host *host, int32_t allow_desktop_raise)
     host->applied_layout_plan = plan;
     host->has_applied_layout_plan = 1;
     host->dirty.z_order = 0;
+    return REACH_OK;
 }
 
 void reach_host_sync_desktop_stack_before_frame(reach_host *host)

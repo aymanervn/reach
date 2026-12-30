@@ -435,9 +435,8 @@ static void initialize_host(reach_host *host)
     attach_window(host, reach_host_find_surface<reach_dock>(host), REACH_WINDOW_COMPOSITION_BACKED,
                   102, REACH_SURFACE_PLANE_SHELL, 110);
     attach_window(host, reach_host_find_surface<reach_stage>(host),
-                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS |
-                      REACH_WINDOW_SHAPED_BY_INPUT,
-                  103, REACH_SURFACE_PLANE_SHELL, 50);
+                  REACH_WINDOW_COMPOSITION_BACKED | REACH_WINDOW_HOSTS_WINDOW_THUMBNAILS, 103,
+                  REACH_SURFACE_PLANE_SHELL, 50);
 }
 
 static void test_order_invalidation_rechains_without_replaying_visibility(void)
@@ -3774,12 +3773,9 @@ static void test_stage_compositor_tiles_render_worst_case(void)
                 window->label = title;
                 window->icon_id = 7000 + index;
                 window->offscreen = index % 3 == 0;
-                window->desktop = index + 1 == count;
-                window->frame = window->desktop
-                                    ? monitor
-                                    : reach_rect_f32{monitor.x + (float)(index % 7) * 40.0f,
-                                                     monitor.y + (float)(index % 5) * 30.0f,
-                                                     monitor.width * 0.6f, monitor.height * 0.6f};
+                window->frame = reach_rect_f32{monitor.x + (float)(index % 7) * 40.0f,
+                                               monitor.y + (float)(index % 5) * 30.0f,
+                                               monitor.width * 0.6f, monitor.height * 0.6f};
             }
             reach_feature_surface_context ctx = make_presentation_contexts(dpi, monitor).base;
             ctx.visible_bounds = monitor;

@@ -510,9 +510,12 @@ static void reach_workspace_slide_capsule_surface_geometry(const void *capsule,
         return;
     }
     out->visible_bounds = slide->bounds;
-    out->synchronize_presentation = reach_workspace_slide_is_covering(slide) ||
-                                    slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC ||
-                                    slide->phase == REACH_WORKSPACE_SLIDE_LOWERED;
+    if (reach_workspace_slide_is_covering(slide) ||
+        slide->phase == REACH_WORKSPACE_SLIDE_EXIT_SYNC ||
+        slide->phase == REACH_WORKSPACE_SLIDE_LOWERED)
+    {
+        out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT;
+    }
     out->raise_desktop = slide->phase != REACH_WORKSPACE_SLIDE_PRE_COVER &&
                          slide->phase != REACH_WORKSPACE_SLIDE_LOWERED;
     if (slide->phase == REACH_WORKSPACE_SLIDE_SLIDING && !slide->handoff_pending)

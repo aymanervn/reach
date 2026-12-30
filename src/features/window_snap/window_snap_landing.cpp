@@ -537,8 +537,11 @@ static void reach_window_snap_landing_capsule_geometry(const void *capsule,
         return;
     }
     out->visible_bounds = landing->bounds;
-    out->synchronize_presentation = landing->phase == REACH_WINDOW_SNAP_LANDING_COVERING ||
-                                    landing->phase == REACH_WINDOW_SNAP_LANDING_CLEARING;
+    if (landing->phase == REACH_WINDOW_SNAP_LANDING_COVERING ||
+        landing->phase == REACH_WINDOW_SNAP_LANDING_CLEARING)
+    {
+        out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_RENDER;
+    }
     if (landing->phase == REACH_WINDOW_SNAP_LANDING_GLIDING)
     {
         const double deadline = reach_window_snap_landing_deadline(landing);
