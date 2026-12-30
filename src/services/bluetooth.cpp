@@ -86,6 +86,19 @@ static void reach_bluetooth_service_detach_on_worker(void *user)
     }
 }
 
+static void reach_bluetooth_service_keep_untaken_result(reach_bluetooth_snapshot *snapshot,
+                                                        const reach_bluetooth_snapshot *untaken)
+{
+    snapshot->completed_command = untaken->completed_command;
+    snapshot->command_succeeded = untaken->command_succeeded;
+    if (snapshot->pair_result == REACH_BLUETOOTH_PAIR_RESULT_NONE)
+    {
+        snapshot->pair_result = untaken->pair_result;
+        reach_copy_utf16(snapshot->pair_device_id, REACH_BLUETOOTH_DEVICE_ID_CAPACITY,
+                         untaken->pair_device_id);
+    }
+}
+
 static void reach_bluetooth_service_run_on_worker(void *user)
 {
     auto *service = static_cast<reach_bluetooth_service *>(user);
@@ -155,6 +168,10 @@ static void reach_bluetooth_service_run_on_worker(void *user)
         int32_t should_notify = 0;
         {
             std::lock_guard<std::mutex> lock(service->mutex);
+            if (service->completed && command == REACH_BLUETOOTH_SERVICE_COMMAND_REFRESH)
+            {
+                reach_bluetooth_service_keep_untaken_result(&snapshot, &service->snapshot);
+            }
             service->snapshot = snapshot;
             service->completed_generation = generation;
             service->completed = 1;
@@ -353,11 +370,11 @@ int32_t reach_bluetooth_service_take(reach_bluetooth_service *service,
     {
         return 0;
     }
-    service->completed = 0;
     if (service->completed_generation != service->generation)
     {
         return 0;
     }
+    service->completed = 0;
     *out_snapshot = service->snapshot;
     return 1;
 }

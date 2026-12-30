@@ -349,6 +349,52 @@ static void reach_quick_settings_toggle_text(const reach_quick_settings_model *m
     reach_copy_utf16(out_status, REACH_SYSTEM_NETWORK_LABEL_CAPACITY, status);
 }
 
+static void reach_quick_settings_fit_bluetooth_status(const reach_quick_settings_model *model,
+                                                      uint16_t *status, float width, float size,
+                                                      const reach_text_measure_port *text_measure)
+{
+    const int32_t enabled =
+        model->bluetooth_pending ? model->bluetooth_pending_enabled : model->bluetooth.enabled;
+    const size_t connected =
+        enabled && model->bluetooth.available
+            ? reach_bluetooth_connected_count(model->bluetooth_rows, model->bluetooth_paired_count)
+            : 0;
+    if (connected < 2)
+    {
+        return;
+    }
+    uint16_t name[REACH_SYSTEM_NETWORK_LABEL_CAPACITY] = {};
+    reach_copy_utf16(name, REACH_SYSTEM_NETWORK_LABEL_CAPACITY, model->bluetooth_rows[0].name);
+    uint16_t suffix[16] = {};
+    (void)reach_format_utf16(suffix, 16, " +%u", (unsigned)(connected - 1));
+    size_t length = reach_strlen_utf16(name);
+    const size_t longest = REACH_SYSTEM_NETWORK_LABEL_CAPACITY - 2 - reach_strlen_utf16(suffix);
+    int32_t shortened = length > longest;
+    length = shortened ? longest : length;
+    for (;;)
+    {
+        name[length] = 0;
+        reach_copy_utf16(status, REACH_SYSTEM_NETWORK_LABEL_CAPACITY, name);
+        if (shortened)
+        {
+            (void)reach_append_utf16(status, REACH_SYSTEM_NETWORK_LABEL_CAPACITY,
+                                     (const uint16_t *)u"\u2026");
+        }
+        (void)reach_append_utf16(status, REACH_SYSTEM_NETWORK_LABEL_CAPACITY, suffix);
+        if (length <= 1 || reach_text_width_or_estimate(text_measure, status, size,
+                                                        REACH_TEXT_WEIGHT_NORMAL, 0.62f) <= width)
+        {
+            return;
+        }
+        shortened = 1;
+        --length;
+        while (length > 1 && (name[length - 1] == ' ' || (name[length] & 0xFC00) == 0xDC00))
+        {
+            --length;
+        }
+    }
+}
+
 static reach_result reach_quick_settings_push_toggle(
     reach_render_command_buffer *commands, const reach_quick_settings_toggle_layout *layout,
     const reach_quick_settings_model *model, size_t toggle, const reach_motion *state,
@@ -384,6 +430,11 @@ static reach_result reach_quick_settings_push_toggle(
     uint16_t status[REACH_SYSTEM_NETWORK_LABEL_CAPACITY] = {};
     uint32_t icon_id = REACH_VECTOR_ICON_NONE;
     reach_quick_settings_toggle_text(model, toggle, title, status, &icon_id);
+    if (toggle == REACH_QUICK_SETTINGS_TOGGLE_BLUETOOTH)
+    {
+        reach_quick_settings_fit_bluetooth_status(model, status, layout->status.width,
+                                                  metrics->toggle_status_text_size, text_measure);
+    }
 
     reach_render_group content = {};
     content.id = group_id + 1;
