@@ -25,7 +25,7 @@ struct reach_search_lane
     reach_search_category pending_category = REACH_SEARCH_CATEGORY_ALL;
     int32_t completed = 0;
     uint32_t completed_generation = 0;
-    reach_search_candidate completed_results[REACH_SEARCH_MAX_RESULTS] = {};
+    std::vector<reach_search_candidate> completed_results;
     size_t completed_count = 0;
     int32_t completed_error = 0;
 };
@@ -220,10 +220,7 @@ static void reach_search_service_lane_main(reach_search_service *service, reach_
                 lane->completed_generation = generation;
                 lane->completed_count = count;
                 lane->completed_error = error;
-                for (size_t index = 0; index < count; ++index)
-                {
-                    lane->completed_results[index] = results[index];
-                }
+                lane->completed_results.assign(results.get(), results.get() + count);
                 lane->completed = 1;
                 notify = service->notify;
                 notify_user = service->notify_user;
@@ -279,6 +276,8 @@ static void reach_search_service_join_lane(reach_search_lane *lane)
     lane->started = 0;
     lane->pending = 0;
     lane->completed = 0;
+    lane->completed_count = 0;
+    std::vector<reach_search_candidate>().swap(lane->completed_results);
 }
 
 void reach_search_service_stop(reach_search_service *service)
@@ -406,6 +405,8 @@ void reach_search_service_cancel(reach_search_service *service)
         lane->pending = 0;
         lane->pending_query[0] = 0;
         lane->completed = 0;
+        lane->completed_count = 0;
+        std::vector<reach_search_candidate>().swap(lane->completed_results);
     }
 }
 
@@ -465,6 +466,8 @@ static int32_t reach_search_service_take(reach_search_service *service, reach_se
         out_results[index] = lane->completed_results[index];
     }
     lane->completed = 0;
+    lane->completed_count = 0;
+    std::vector<reach_search_candidate>().swap(lane->completed_results);
     return 1;
 }
 
