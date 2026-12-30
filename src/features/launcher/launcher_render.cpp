@@ -1051,22 +1051,27 @@ reach_result reach_launcher_append_render_commands(reach_launcher *launcher,
     input.layout = ctx->layout;
     reach_launcher_fill_row_render_input(launcher, &input);
     uint64_t row_icon_ids[REACH_LAUNCHER_ROW_CAPACITY] = {};
-    for (size_t slot = 0; slot < REACH_LAUNCHER_ROW_CAPACITY; ++slot)
+    for (size_t slot = 0; input.row_results != nullptr && slot < REACH_LAUNCHER_ROW_CAPACITY;
+         ++slot)
     {
+        if (input.rows[slot].lifecycle == REACH_KEYED_ROW_EMPTY)
+            continue;
         const uint16_t *path = input.row_results[slot].icon_path;
-        if (input.rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY && path[0] != 0)
+        if (path[0] != 0)
             row_icon_ids[slot] =
                 reach_icon_service_lookup(reach_launcher_icons(launcher), path, 32);
     }
     input.row_icon_ids = row_icon_ids;
     uint64_t row_spot_icon_ids[REACH_LAUNCHER_ROW_CAPACITY][REACH_SNAP_LAYOUT_MAX_SPOTS] = {};
-    for (size_t slot = 0; slot < REACH_LAUNCHER_ROW_CAPACITY; ++slot)
+    for (size_t slot = 0; input.row_results != nullptr && slot < REACH_LAUNCHER_ROW_CAPACITY;
+         ++slot)
     {
+        if (input.rows[slot].lifecycle == REACH_KEYED_ROW_EMPTY)
+            continue;
         const reach_launcher_result *row = &input.row_results[slot];
         for (size_t spot = 0; spot < REACH_SNAP_LAYOUT_MAX_SPOTS; ++spot)
         {
-            if (input.rows[slot].lifecycle != REACH_KEYED_ROW_EMPTY &&
-                row->action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT &&
+            if (row->action == REACH_LAUNCHER_RESULT_OPEN_LAYOUT &&
                 row->payload.layout.icons[spot][0] != 0)
                 row_spot_icon_ids[slot][spot] = reach_icon_service_lookup(
                     reach_launcher_icons(launcher), row->payload.layout.icons[spot], 32);
