@@ -18,30 +18,28 @@ static constexpr float REACH_WUC_LUMA_B = 0.0722f;
 static reach_wuc_source reach_wuc_glass_backdrop(winrt::hstring name, reach_glass glass)
 {
     using winrt::Windows::Foundation::PropertyValue;
-    const float luma_scale = 1.00f;
-    const float chroma_scale = glass.preset == REACH_GLASS_PRESET_LIQUID ? 1.65f : 1.70f;
-    const float offset = 0.00f;
-    const float delta = luma_scale - chroma_scale;
+    const reach_glass_properties props = reach_glass_resolve_properties(glass);
+    const float delta = props.luma_scale - props.chroma_scale;
     const float r = delta * REACH_WUC_LUMA_R;
     const float g = delta * REACH_WUC_LUMA_G;
     const float b = delta * REACH_WUC_LUMA_B;
     float matrix[20] = {
-        r + chroma_scale,
+        r + props.chroma_scale,
         r,
         r,
         0,
         g,
-        g + chroma_scale,
+        g + props.chroma_scale,
         g,
         0,
         b,
         b,
-        b + chroma_scale,
+        b + props.chroma_scale,
         0,
-        offset,
-        offset,
-        offset,
-        reach_glass_backdrop_weight(glass),
+        props.offset,
+        props.offset,
+        props.offset,
+        props.backdrop_weight,
         0,
         0,
         0,

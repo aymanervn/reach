@@ -19,9 +19,10 @@ static reach_color reach_d2d_bevel_paint_color(const reach_render_command *comma
                                                bool glass_paint_only)
 {
     if (glass_paint_only && command->border_bevel != 0 && command->glass.intensity != 0 &&
-        !command->glass.light && command->glass.preset == REACH_GLASS_PRESET_DEFAULT)
+        command->glass.preset == REACH_GLASS_PRESET_DEFAULT)
     {
-        return {0.0f, 0.0f, 0.0f, 1.0f};
+        return command->glass.light ? reach_color{1.0f, 1.0f, 1.0f, 1.0f}
+                                    : reach_color{0.0f, 0.0f, 0.0f, 1.0f};
     }
     return command->color;
 }

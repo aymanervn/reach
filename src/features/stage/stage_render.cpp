@@ -248,7 +248,15 @@ static reach_result reach_stage_push_name_pill(const reach_stage *stage,
     reach_rect_motion rect = reach_stage_local_rect(&motion->rect, ctx->bounds);
     reach_render_group pill_group = {};
     pill_group.id = reach_stage_group_id(REACH_STAGE_GROUP_NAME_PILL, tile->window);
-    pill_group.bounds = {0.0f, 0.0f, ceilf(pill_width), ceilf(pill_height)};
+    reach_shadow_pad pad = theme->shadow.blur > 0.0f && theme->shadow.color.a > 0.0f
+                               ? reach_theme_shadow_pad(&theme->shadow, scale)
+                               : reach_shadow_pad{};
+    const float pad_l = ceilf(pad.left);
+    const float pad_t = ceilf(pad.top);
+    const float pad_r = ceilf(pad.right);
+    const float pad_b = ceilf(pad.bottom);
+    pill_group.bounds = {-pad_l, -pad_t, ceilf(pill_width) + pad_l + pad_r,
+                         ceilf(pill_height) + pad_t + pad_b};
     if (reach_motion_combine(&rect.x, 1.0f, &rect.width, 0.5f, -0.5f * pill_width, &pill_group.x) !=
         REACH_OK)
     {
@@ -1184,10 +1192,18 @@ static reach_result reach_stage_push_dragged_tile(const reach_stage *stage,
         return result;
     }
     const reach_rect_f32 local = {0.0f, 0.0f, width, height};
+    reach_shadow_pad pad = theme->shadow.blur > 0.0f && theme->shadow.color.a > 0.0f
+                               ? reach_theme_shadow_pad(&theme->shadow, scale)
+                               : reach_shadow_pad{};
+    const float pad_l = ceilf(pad.left);
+    const float pad_t = ceilf(pad.top);
+    const float pad_r = ceilf(pad.right);
+    const float pad_b = ceilf(pad.bottom);
     reach_render_group background = {};
     background.id = reach_stage_group_id(REACH_STAGE_GROUP_DRAGGED_TILE_BACKGROUND, tile->window);
     background.parent_id = overlay.id;
-    background.bounds = overlay.bounds;
+    background.bounds = {-pad_l, -pad_t, ceilf(width) + pad_l + pad_r,
+                         ceilf(height) + pad_t + pad_b};
     reach_motion_set(&background.opacity, 1.0f);
     reach_motion_set(&background.scale, 1.0f);
     result = reach_render_command_buffer_begin_group(commands, &background);

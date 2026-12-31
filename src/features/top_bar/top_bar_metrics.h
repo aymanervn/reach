@@ -159,7 +159,7 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
 
     metrics.workspace_pill_width = 26.0f;
     metrics.workspace_pill_height = 14.0f;
-    metrics.workspace_icon_size = 14.0f;
+    metrics.workspace_icon_size = 12.0f;
     metrics.workspace_dot_size = 6.0f;
     metrics.workspace_press_scale = 0.85f;
 

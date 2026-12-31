@@ -279,18 +279,27 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
     out_theme->liquid_glass.light = light ? 1 : 0;
 }
 
-float reach_glass_backdrop_weight(reach_glass glass)
+reach_glass_properties reach_glass_resolve_properties(reach_glass glass)
 {
+    reach_glass_properties props = {1.0f, 1.0f, 0.0f, 0.0f};
     if (glass.intensity <= 0)
     {
-        return 0.0f;
+        return props;
     }
+    const int32_t light = glass.light != 0;
     if (glass.preset == REACH_GLASS_PRESET_LIQUID)
     {
-        return 1.0f;
+        props.luma_scale = light ? 0.30f : 1.00f;
+        props.chroma_scale = light ? 1.45f : 1.65f;
+        props.offset = light ? 0.70f : 0.00f;
+        props.backdrop_weight = 1.0f;
+        return props;
     }
-    const float default_weight = 0.20f;
-    const float maximum_weight = 0.28f;
+    props.luma_scale = light ? 0.45f : 1.00f;
+    props.chroma_scale = light ? 1.65f : 1.70f;
+    props.offset = light ? 0.55f : 0.00f;
+    const float default_weight = light ? 0.26f : 0.20f;
+    const float maximum_weight = light ? 0.36f : 0.28f;
     const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
     const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
     float intensity = (float)glass.intensity;
@@ -298,12 +307,17 @@ float reach_glass_backdrop_weight(reach_glass glass)
     {
         intensity = (float)REACH_GLASS_INTENSITY_MAX;
     }
-    if (intensity <= default_intensity)
-    {
-        return default_weight * intensity / default_intensity;
-    }
-    return default_weight +
-           (maximum_weight - default_weight) * (intensity - default_intensity) / intensity_span;
+    props.backdrop_weight = intensity <= default_intensity
+                                ? default_weight * intensity / default_intensity
+                                : default_weight + (maximum_weight - default_weight) *
+                                                       (intensity - default_intensity) /
+                                                       intensity_span;
+    return props;
+}
+
+float reach_glass_backdrop_weight(reach_glass glass)
+{
+    return reach_glass_resolve_properties(glass).backdrop_weight;
 }
 
 reach_color reach_theme_color_alpha(reach_color color, float alpha)

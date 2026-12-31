@@ -75,6 +75,16 @@ extern "C"
         int32_t light;
     } reach_glass;
 
+    typedef struct reach_glass_properties
+    {
+        float luma_scale;
+        float chroma_scale;
+        float offset;
+        float backdrop_weight;
+    } reach_glass_properties;
+
+    reach_glass_properties reach_glass_resolve_properties(reach_glass glass);
+
     typedef struct reach_theme_surfaces
     {
         reach_color base;
