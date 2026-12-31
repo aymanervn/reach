@@ -77,9 +77,9 @@ struct reach_stage
     float departed_notice_offset;
     reach_pressable pressable;
     size_t pressable_generation;
-    reach_draggable pointer_travel;
-    reach_point_f32 pointer;
-    int32_t pointer_inside;
+    int32_t hover_armed;
+    int32_t has_hover_anchor;
+    reach_point_f32 hover_anchor;
 
     reach_motion workspace_bar_expand;
     int32_t workspace_bar_expanded;
@@ -146,7 +146,6 @@ void reach_stage_prepare_frame(reach_stage *stage, double now);
 int32_t reach_stage_hover_pill_moving(const reach_stage *stage);
 void reach_stage_sync_compositor(reach_stage *stage);
 void reach_stage_update_hover_pill(reach_stage *stage, double now);
-void reach_stage_refresh_hover(reach_stage *stage);
 void reach_stage_update_workspace_highlights(reach_stage *stage, double now);
 void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
                                  const reach_text_measure_port *text_measure);
@@ -318,6 +317,15 @@ static inline void reach_stage_reset_tile_drag(reach_stage *stage)
     stage->drag_offset = {};
     stage->drag_drop_workspace_index = SIZE_MAX;
     stage->drag_drop_add = 0;
+}
+
+static inline void reach_stage_reset_hover_arm(reach_stage *stage)
+{
+    if (stage == nullptr)
+        return;
+    stage->hover_armed = 0;
+    stage->has_hover_anchor = 0;
+    stage->hover_anchor = {};
 }
 
 static inline void reach_stage_track_to(reach_stage *stage, size_t track, float target,

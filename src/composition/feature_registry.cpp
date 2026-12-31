@@ -847,7 +847,6 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             reach_feature_set_traits(&definition, reach_stage_surface_traits());
             definition.control_ops = reach_stage_control_ops();
             definition.open_events = reach_stage_open_events(&definition.open_event_count);
-            definition.close_events = reach_stage_close_events(&definition.close_event_count);
             definition.routed_events = reach_stage_routed_events(&definition.routed_event_count);
             definition.surface.dismiss_guard_surface = &reach_surface_key_for<reach_dock>();
             definition.surface.dismiss_guard_slot = REACH_DOCK_CONTROL_TRIGGER;
