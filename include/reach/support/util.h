@@ -40,6 +40,11 @@ extern "C"
         return value >= 'A' && value <= 'Z' ? (uint16_t)(value - 'A' + 'a') : value;
     }
 
+    static inline uint16_t reach_ascii_upper(uint16_t value)
+    {
+        return value >= 'a' && value <= 'z' ? (uint16_t)(value - 'a' + 'A') : value;
+    }
+
     size_t reach_strlen_utf16(const uint16_t *text);
     int32_t reach_utf16_compare(const uint16_t *a, const uint16_t *b);
     int32_t reach_utf16_equal(const uint16_t *a, const uint16_t *b);

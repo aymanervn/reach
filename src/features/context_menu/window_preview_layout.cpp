@@ -104,6 +104,7 @@ static void reach_context_menu_load_windows(reach_context_menu *menu,
 {
     const size_t count = request->windows ? request->window_count : 0;
     menu->request = *request;
+    menu->request.label[0] = reach_ascii_upper(menu->request.label[0]);
     menu->request.windows = nullptr;
     menu->request.window_count = 0;
     size_t required = count;
