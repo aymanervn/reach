@@ -77,6 +77,9 @@ struct reach_stage
     float departed_notice_offset;
     reach_pressable pressable;
     size_t pressable_generation;
+    int32_t hover_armed;
+    int32_t has_hover_anchor;
+    reach_point_f32 hover_anchor;
 
     reach_motion workspace_bar_expand;
     int32_t workspace_bar_expanded;
@@ -314,6 +317,15 @@ static inline void reach_stage_reset_tile_drag(reach_stage *stage)
     stage->drag_offset = {};
     stage->drag_drop_workspace_index = SIZE_MAX;
     stage->drag_drop_add = 0;
+}
+
+static inline void reach_stage_reset_hover_arm(reach_stage *stage)
+{
+    if (stage == nullptr)
+        return;
+    stage->hover_armed = 0;
+    stage->has_hover_anchor = 0;
+    stage->hover_anchor = {};
 }
 
 static inline void reach_stage_track_to(reach_stage *stage, size_t track, float target,

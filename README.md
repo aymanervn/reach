@@ -38,7 +38,7 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 - Enhanced features, a lot of quality of life improvements over Windows explorer
 - Stage manager with live window thumbnails and smooth animations
 - ALT + Tab shows a preview of every open window in the current workspace, including minimized ones
-- Three-finger touchpad swipes, also over admin windows: left and right switch apps, up opens Stage, down closes it or shows the desktop
+- Three-finger touchpad swipes, also over admin windows: left and right switch apps, up opens Stage, down closes it (going to the window you point at) or shows the desktop
 - Up to 8 workspaces: switch with WIN + Tab and WIN + Shift + Tab, a four-finger swipe left or right, or the top bar. Add and close them in Stage, and drag windows between them
 - Configurable screen off, sleep, shutdown and restart timer
 - System HUD for hardware keys such as brightness, audio controls and media
