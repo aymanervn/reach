@@ -156,6 +156,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
                 return reach_config_command_exit_code(result);
             }
 
+            if (lstrcmpiW(argv[index], L"--wallpaper") == 0)
+            {
+                reach_config_command_result result =
+                    index + 1 < argc ? reach_config_command_wallpaper(argv[index + 1])
+                                     : REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+                LocalFree(argv);
+                reach_show_wallpaper_problem(result);
+                return reach_config_command_exit_code(result);
+            }
+
             if (lstrcmpiW(argv[index], L"--wallpaper-monitor") == 0)
             {
                 reach_config_command_result result =

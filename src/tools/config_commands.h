@@ -21,6 +21,7 @@ typedef enum reach_config_command_result
 } reach_config_command_result;
 
 reach_config_command_result reach_config_command_pin(const wchar_t *path);
+reach_config_command_result reach_config_command_wallpaper(const wchar_t *path);
 reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t *index_text,
                                                                    const wchar_t *path);
 

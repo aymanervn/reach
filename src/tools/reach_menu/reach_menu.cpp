@@ -962,6 +962,33 @@ static bool reach_menu_open_location(const reach_item_menu_entry &entry)
     return true;
 }
 
+static bool reach_menu_set_wallpaper(const reach_item_menu_entry &entry)
+{
+    wchar_t program[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, program, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(program) ||
+        !PathAppendW(program, L"reach.exe"))
+    {
+        return false;
+    }
+    std::wstring command =
+        L"\"" + std::wstring(program) + L"\" --wallpaper \"" + reach_menu_path(entry) + L"\"";
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(program, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+                        &startup, &process))
+    {
+        reach_menu_log("the wallpaper could not be set", HRESULT_FROM_WIN32(GetLastError()));
+        return false;
+    }
+    (void)AllowSetForegroundWindow(process.dwProcessId);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    SetEvent(reach_menu_ready);
+    return true;
+}
+
 static bool reach_menu_compress(HWND owner, const std::vector<reach_item_menu_entry> &entries,
                                 const reach_menu_reference &reference)
 {
@@ -1556,6 +1583,10 @@ static bool reach_menu_serve(const reach_item_menu_header &header,
     else if (header.action == REACH_ITEM_MENU_ACTION_OPEN_LOCATION)
     {
         served = !entries.empty() && reach_menu_open_location(entries[0]);
+    }
+    else if (header.action == REACH_ITEM_MENU_ACTION_SET_WALLPAPER)
+    {
+        served = !entries.empty() && reach_menu_set_wallpaper(entries[0]);
     }
     else if (header.action == REACH_ITEM_MENU_ACTION_RUN_AS_ADMIN ||
              header.action == REACH_ITEM_MENU_ACTION_PRINT)

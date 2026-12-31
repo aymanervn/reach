@@ -207,6 +207,24 @@ reach_wallpaper_library_keep_blocking(const std::wstring &source,
     return result;
 }
 
+int32_t reach_windows_is_wallpaper_file(const uint16_t *path)
+{
+    if (path == nullptr || path[0] == 0)
+    {
+        return 0;
+    }
+
+    const wchar_t *extension = PathFindExtensionW(reinterpret_cast<const wchar_t *>(path));
+
+    return lstrcmpiW(extension, L".jpg") == 0 || lstrcmpiW(extension, L".jpeg") == 0 ||
+           lstrcmpiW(extension, L".jfif") == 0 || lstrcmpiW(extension, L".png") == 0 ||
+           lstrcmpiW(extension, L".bmp") == 0 || lstrcmpiW(extension, L".webp") == 0 ||
+           lstrcmpiW(extension, L".tif") == 0 || lstrcmpiW(extension, L".tiff") == 0 ||
+           lstrcmpiW(extension, L".gif") == 0 || lstrcmpiW(extension, L".heic") == 0 ||
+           lstrcmpiW(extension, L".heif") == 0 || lstrcmpiW(extension, L".avif") == 0 ||
+           lstrcmpiW(extension, L".wdp") == 0 || lstrcmpiW(extension, L".jxr") == 0;
+}
+
 reach_wallpaper_keep_result reach_windows_keep_wallpaper(const uint16_t *source)
 {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);

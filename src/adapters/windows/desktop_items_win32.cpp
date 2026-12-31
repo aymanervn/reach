@@ -2,6 +2,7 @@
 
 #include "shortcut_win32.h"
 
+#include "reach/adapters/windows/config_adapters.h"
 #include "reach/adapters/windows/system_adapters.h"
 #include "reach/ports/desktop_items.h"
 
@@ -94,6 +95,10 @@ static uint32_t reach_item_menu_win32_find_extras(const wchar_t *path)
                                                          L"print", nullptr, &length)))
     {
         extras |= REACH_ITEM_MENU_EXTRA_PRINT;
+    }
+    if (reach_windows_is_wallpaper_file(reinterpret_cast<const uint16_t *>(path)))
+    {
+        extras |= REACH_ITEM_MENU_EXTRA_SET_WALLPAPER;
     }
     return extras;
 }
