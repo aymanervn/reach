@@ -17,9 +17,11 @@ extern "C"
     reach_result reach_windows_create_config_store(const uint16_t *path,
                                                    reach_config_store_port *out_port);
     reach_result reach_windows_default_config_path(uint16_t *path, uint32_t path_count);
-    reach_result reach_windows_create_wallpaper_library(reach_wallpaper_library_port *out_port);
-    reach_wallpaper_keep_result reach_windows_keep_wallpaper(const uint16_t *source,
-                                                             const reach_config_snapshot *in_use);
+    reach_result
+    reach_windows_create_wallpaper_library(reach_wallpaper_library_callback_any_thread notify,
+                                           void *notify_user,
+                                           reach_wallpaper_library_port *out_port);
+    reach_wallpaper_keep_result reach_windows_keep_wallpaper(const uint16_t *source);
     reach_result reach_windows_notify_config_changed(void);
 
     typedef struct reach_windows_config_watch reach_windows_config_watch;

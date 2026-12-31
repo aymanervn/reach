@@ -13,6 +13,8 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <utility>
+#include <vector>
 
 using Microsoft::WRL::ComPtr;
 
@@ -26,6 +28,7 @@ struct reach_file_picker_choice
     std::wstring filter_label;
     std::wstring filter_pattern;
     reach_file_picker_folder folder = REACH_FILE_PICKER_FOLDER_DEFAULT;
+    int32_t multiple = 0;
 };
 
 struct reach_file_picker
@@ -39,7 +42,7 @@ struct reach_file_picker
     reach_file_picker_choice choice;
     int32_t open = 0;
     int32_t closing = 0;
-    std::wstring picked;
+    std::vector<std::wstring> picked;
 };
 
 static LRESULT CALLBACK reach_file_picker_close_proc(HWND window, UINT message, WPARAM wparam,
@@ -104,8 +107,37 @@ static void reach_file_picker_open_at(IFileOpenDialog *dialog, reach_file_picker
     }
 }
 
-static std::wstring reach_file_picker_show(reach_file_picker *picker,
-                                           const reach_file_picker_choice &choice)
+static std::vector<std::wstring> reach_file_picker_results(IFileOpenDialog *dialog)
+{
+    std::vector<std::wstring> picked;
+    ComPtr<IShellItemArray> items;
+    DWORD count = 0;
+    if (FAILED(dialog->GetResults(&items)) || FAILED(items->GetCount(&count)))
+    {
+        return picked;
+    }
+    for (DWORD index = 0; index < count; ++index)
+    {
+        ComPtr<IShellItem> item;
+        LPWSTR path = nullptr;
+        if (FAILED(items->GetItemAt(index, &item)) ||
+            FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+        {
+            continue;
+        }
+        picked.emplace_back(path);
+        CoTaskMemFree(path);
+        if (picked.back().size() >= MAX_PATH)
+        {
+            reach_log_error("file picker: the chosen path is too long");
+            picked.pop_back();
+        }
+    }
+    return picked;
+}
+
+static std::vector<std::wstring> reach_file_picker_show(reach_file_picker *picker,
+                                                        const reach_file_picker_choice &choice)
 {
     ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
@@ -118,7 +150,7 @@ static std::wstring reach_file_picker_show(reach_file_picker *picker,
     FILEOPENDIALOGOPTIONS options = 0;
     (void)dialog->GetOptions(&options);
     (void)dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST |
-                             FOS_STRICTFILETYPES);
+                             FOS_STRICTFILETYPES | (choice.multiple ? FOS_ALLOWMULTISELECT : 0));
     (void)dialog->SetFileTypes(1, &filter);
     (void)dialog->SetTitle(choice.title.c_str());
     reach_file_picker_open_at(dialog.Get(), choice.folder);
@@ -127,31 +159,17 @@ static std::wstring reach_file_picker_show(reach_file_picker *picker,
     const HRESULT shown = reach_file_picker_closing(picker) ? HRESULT_FROM_WIN32(ERROR_CANCELLED)
                                                             : dialog->Show(choice.owner);
     SetWindowLongPtrW(picker->close_window, GWLP_USERDATA, 0);
-    ComPtr<IShellItem> item;
-    LPWSTR path = nullptr;
-    if (FAILED(shown) || FAILED(dialog->GetResult(&item)) ||
-        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
-    {
-        return {};
-    }
-    std::wstring picked = path;
-    CoTaskMemFree(path);
-    if (picked.size() >= MAX_PATH)
-    {
-        reach_log_error("file picker: the chosen path is too long");
-        return {};
-    }
-    return picked;
+    return SUCCEEDED(shown) ? reach_file_picker_results(dialog.Get()) : std::vector<std::wstring>();
 }
 
-static std::wstring reach_file_picker_pick_on_worker(reach_file_picker *picker,
-                                                     const reach_file_picker_choice &choice)
+static std::vector<std::wstring>
+reach_file_picker_pick_on_worker(reach_file_picker *picker, const reach_file_picker_choice &choice)
 {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
     {
         return {};
     }
-    std::wstring picked;
+    std::vector<std::wstring> picked;
     HWND close_window = reach_file_picker_create_close_window();
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
@@ -181,7 +199,7 @@ static void reach_file_picker_run_on_worker(void *user)
         std::lock_guard<std::mutex> lock(picker->mutex);
         choice = picker->choice;
     }
-    std::wstring picked = reach_file_picker_pick_on_worker(picker, choice);
+    std::vector<std::wstring> picked = reach_file_picker_pick_on_worker(picker, choice);
     reach_file_picker_callback_any_thread notify = nullptr;
     void *notify_user = nullptr;
     {
@@ -222,6 +240,7 @@ static reach_result reach_file_picker_open(void *userdata, const reach_file_pick
     picker->choice.filter_label = reinterpret_cast<const wchar_t *>(request->filter_label);
     picker->choice.filter_pattern = reinterpret_cast<const wchar_t *>(request->filter_pattern);
     picker->choice.folder = request->folder;
+    picker->choice.multiple = request->multiple;
     ResetEvent(picker->idle);
     if (reach_lazy_worker_wake_any_thread(picker->worker) != REACH_OK)
     {
@@ -240,13 +259,13 @@ static int32_t reach_file_picker_take(void *userdata, uint16_t *out_path, size_t
         return 0;
     }
     std::lock_guard<std::mutex> lock(picker->mutex);
-    if (picker->picked.empty() || picker->picked.size() >= capacity)
+    if (picker->picked.empty() || picker->picked.front().size() >= capacity)
     {
         return 0;
     }
     reach_copy_utf16(out_path, capacity,
-                     reinterpret_cast<const uint16_t *>(picker->picked.c_str()));
-    picker->picked.clear();
+                     reinterpret_cast<const uint16_t *>(picker->picked.front().c_str()));
+    picker->picked.erase(picker->picked.begin());
     return 1;
 }
 

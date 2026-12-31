@@ -29,7 +29,7 @@ extern "C"
 {
 #endif
 
-#define REACH_SETTINGS_NAV_ITEM_COUNT 10
+#define REACH_SETTINGS_NAV_ITEM_COUNT 11
 #define REACH_SETTINGS_POWER_TIMER_COUNT 5
 #define REACH_SETTINGS_WIDGET_SECTION_COUNT 3
 #define REACH_SETTINGS_POWER_OPTION_COUNT 6
@@ -57,6 +57,10 @@ extern "C"
 #define REACH_SETTINGS_WIFI_FIELD_ADD_NAME 1
 #define REACH_SETTINGS_WIFI_FIELD_ADD_KEY 2
 #define REACH_SETTINGS_WIFI_ROW_ADD (-2)
+#define REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH 264.0f
+#define REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT 176.0f
+#define REACH_SETTINGS_WALLPAPER_THUMBNAIL_WIDTH 160.0f
+#define REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY (REACH_WALLPAPER_LIBRARY_CAPACITY + 1)
 
     typedef enum reach_settings_page
     {
@@ -69,7 +73,8 @@ extern "C"
         REACH_SETTINGS_PAGE_UPDATE = 6,
         REACH_SETTINGS_PAGE_APPLICATIONS = 7,
         REACH_SETTINGS_PAGE_DISPLAY = 8,
-        REACH_SETTINGS_PAGE_WIDGETS = 9
+        REACH_SETTINGS_PAGE_WIDGETS = 9,
+        REACH_SETTINGS_PAGE_WALLPAPER = 10
     } reach_settings_page;
 
     typedef enum reach_settings_hit_type
@@ -123,6 +128,11 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
         REACH_SETTINGS_HIT_WALLPAPER_BROWSE,
+        REACH_SETTINGS_HIT_WALLPAPER_DISMISS,
+        REACH_SETTINGS_HIT_WALLPAPER_PICTURE,
+        REACH_SETTINGS_HIT_WALLPAPER_REMOVE,
+        REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_TRACK,
+        REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_THUMB,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
@@ -246,6 +256,13 @@ extern "C"
         REACH_SETTINGS_TIME_PART_COUNT
     } reach_settings_time_part;
 
+    typedef struct reach_settings_wallpaper_picture
+    {
+        uint16_t path[260];
+        uint64_t thumbnail;
+        int32_t removable;
+    } reach_settings_wallpaper_picture;
+
     typedef struct reach_settings_model
     {
         reach_settings_page selected_page;
@@ -347,7 +364,17 @@ extern "C"
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
         uint16_t wallpaper_path[260];
-        reach_wallpaper_keep_status wallpaper_status;
+        uint64_t wallpaper_preview;
+        uint32_t wallpaper_width;
+        uint32_t wallpaper_height;
+        float wallpaper_monitor_aspect;
+        int32_t wallpaper_unkept;
+        reach_wallpaper_keep_status wallpaper_problem;
+        uint16_t wallpaper_problem_path[260];
+        size_t wallpaper_picture_count;
+        reach_settings_wallpaper_picture
+            wallpaper_pictures[REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY];
+        reach_scroll_view wallpaper_scroll;
         int32_t desktop_icons;
         reach_motion desktop_icons_toggle;
         reach_config_desktop_icons_side desktop_icons_side;
@@ -575,10 +602,24 @@ extern "C"
         reach_rect_f32 notification_sound_selector;
         reach_rect_f32 notification_sound_play_button;
         reach_rect_f32 notification_sound_browse_button;
-        reach_rect_f32 wallpaper_card;
-        reach_rect_f32 wallpaper_title;
-        reach_rect_f32 wallpaper_subtitle;
-        reach_rect_f32 wallpaper_button;
+        reach_rect_f32 wallpaper_viewport;
+        reach_rect_f32 wallpaper_scrollbar_track;
+        reach_rect_f32 wallpaper_scrollbar_thumb;
+        reach_rect_f32 wallpaper_problem_card;
+        reach_rect_f32 wallpaper_problem_title;
+        reach_rect_f32 wallpaper_problem_reason;
+        reach_rect_f32 wallpaper_dismiss_button;
+        reach_rect_f32 wallpaper_shown_card;
+        reach_rect_f32 wallpaper_preview;
+        reach_rect_f32 wallpaper_shown_name;
+        reach_rect_f32 wallpaper_shown_size;
+        reach_rect_f32 wallpaper_pictures_card;
+        reach_rect_f32 wallpaper_pictures_title;
+        reach_rect_f32 wallpaper_pictures_subtitle;
+        reach_rect_f32 wallpaper_add_button;
+        size_t wallpaper_picture_count;
+        reach_rect_f32 wallpaper_pictures[REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY];
+        reach_rect_f32 wallpaper_remove_buttons[REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY];
         reach_rect_f32 desktop_icons_card;
         reach_rect_f32 desktop_icons_title;
         reach_rect_f32 desktop_icons_subtitle;
@@ -704,6 +745,7 @@ extern "C"
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
+        size_t wallpaper_index;
         int32_t night_light_part;
         int32_t night_light_step;
     } reach_settings_hit_result;
@@ -907,8 +949,16 @@ extern "C"
     int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
     void reach_settings_model_set_wallpaper(reach_settings_model *model, const uint16_t *path);
     const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model);
-    void reach_settings_model_set_wallpaper_status(reach_settings_model *model,
-                                                   reach_wallpaper_keep_status status);
+    void reach_settings_model_set_wallpaper_problem(reach_settings_model *model,
+                                                    reach_wallpaper_keep_status problem,
+                                                    const uint16_t *source);
+    int32_t reach_settings_wallpaper_in_use(const reach_config_snapshot *config,
+                                            const uint16_t *path);
+    void reach_settings_model_set_wallpaper_pictures(reach_settings_model *model,
+                                                     const reach_wallpaper_listing *listing,
+                                                     const reach_config_snapshot *in_use);
+    void reach_settings_model_remove_wallpaper_picture(reach_settings_model *model, size_t index);
+    void reach_settings_model_scroll_wallpaper(reach_settings_model *model, float delta);
     void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_desktop_icons(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model);
@@ -941,8 +991,9 @@ extern "C"
 
     const reach_motion *reach_settings_model_button_press_motion(const reach_settings_model *model,
                                                                  int32_t hit_type);
-    const reach_motion *reach_settings_model_installed_app_button_press_motion(
-        const reach_settings_model *model, int32_t hit_type, size_t installed_app_index);
+    const reach_motion *
+    reach_settings_model_item_button_press_motion(const reach_settings_model *model,
+                                                  int32_t hit_type, size_t item_index);
     int32_t reach_settings_model_set_hovered_button(reach_settings_model *model, int32_t hit_type);
 
     int32_t

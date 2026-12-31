@@ -71,33 +71,6 @@ int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model
     return 1;
 }
 
-void reach_settings_model_set_wallpaper(reach_settings_model *model, const uint16_t *path)
-{
-    if (model == nullptr || path == nullptr)
-    {
-        return;
-    }
-    if (!reach_utf16_equal(model->wallpaper_path, path))
-    {
-        reach_copy_utf16(model->wallpaper_path, 260, path);
-        model->wallpaper_status = REACH_WALLPAPER_KEEP_OK;
-    }
-}
-
-void reach_settings_model_set_wallpaper_status(reach_settings_model *model,
-                                               reach_wallpaper_keep_status status)
-{
-    if (model != nullptr)
-    {
-        model->wallpaper_status = status;
-    }
-}
-
-const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model)
-{
-    return model != nullptr ? model->wallpaper_path : (const uint16_t *)u"";
-}
-
 void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown)
 {
     if (model == nullptr)

@@ -505,24 +505,6 @@ static void render_pill_button(const reach_settings_render_input *input,
                            reach_settings_model_button_press_motion(input->model, hit));
 }
 
-static const uint16_t *wallpaper_subtitle(const reach_settings_model *model)
-{
-    switch (model->wallpaper_status)
-    {
-    case REACH_WALLPAPER_KEEP_NEEDS_CODEC:
-        return (const uint16_t *)u"That picture needs a codec from Microsoft Store";
-    case REACH_WALLPAPER_KEEP_UNREADABLE:
-        return (const uint16_t *)u"Windows can't open that picture";
-    case REACH_WALLPAPER_KEEP_COPY_FAILED:
-        return (const uint16_t *)u"Could not save a copy of that picture";
-    default:
-    {
-        const uint16_t *name = path_file_name(reach_settings_model_wallpaper(model));
-        return name[0] != 0 ? name : (const uint16_t *)u"No picture chosen";
-    }
-    }
-}
-
 static const uint16_t *notification_sound_subtitle(const reach_settings_model *model)
 {
     switch (reach_settings_model_notification_sound(model))
@@ -835,7 +817,7 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
 
         int32_t selected = equals_utf16_ci(current_target, entry->app_user_model_id) ||
                            equals_utf16_ci(current_target, entry->launch_path);
-        const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
+        const reach_motion *press = reach_settings_model_item_button_press_motion(
             model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT, app_index);
         reach_ui_button_style button_style = selected ? reach_settings_accent_button_style(input)
                                                       : reach_settings_muted_button_style(input);
@@ -1176,12 +1158,6 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
-    render_card_header(input, commands, layout->wallpaper_card, {}, REACH_VECTOR_ICON_NONE,
-                       layout->wallpaper_title, layout->wallpaper_subtitle,
-                       (const uint16_t *)u"Background", wallpaper_subtitle(model),
-                       model->wallpaper_status != REACH_WALLPAPER_KEEP_OK);
-    render_pill_button(input, commands, layout->wallpaper_button,
-                       (const uint16_t *)u"Choose picture", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
     const theme_toggle_card desktop_icons = {layout->desktop_icons_card,
                                              {},
                                              layout->desktop_icons_title,
@@ -1213,6 +1189,166 @@ static void render_display_page(const reach_settings_render_input *input,
     for (int32_t time = 0; time < REACH_SETTINGS_NIGHT_LIGHT_TIME_COUNT; ++time)
     {
         render_time_field(input, commands, time, error);
+    }
+}
+
+static void push_wallpaper_picture(reach_render_command_buffer *commands, reach_rect_f32 rect,
+                                   float radius, uint64_t image_id)
+{
+    reach_render_command command = {};
+    command.type = REACH_RENDER_COMMAND_ICON;
+    command.rect = rect;
+    command.radius = radius;
+    command.icon_id = image_id;
+    command.icon_crop_to_fill = 1;
+    command.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    (void)reach_render_command_buffer_push(commands, &command);
+}
+
+static void render_wallpaper_problem(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    const uint16_t *outcome = (const uint16_t *)u" can't be shown";
+    const uint16_t *reason = (const uint16_t *)u"Windows can't read this picture";
+    if (model->wallpaper_problem == REACH_WALLPAPER_KEEP_NEEDS_CODEC)
+    {
+        reason = (const uint16_t *)u"Windows needs a codec from Microsoft Store to open it";
+    }
+    else if (model->wallpaper_problem == REACH_WALLPAPER_KEEP_COPY_FAILED)
+    {
+        outcome = (const uint16_t *)u" wasn't added";
+        reason = (const uint16_t *)u"Reach could not save a copy of it";
+    }
+    uint16_t title[260] = {};
+    append_text(title, 260, path_file_name(model->wallpaper_problem_path));
+    append_text(title, 260, outcome);
+    render_card_header(input, commands, layout->wallpaper_problem_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_problem_title, layout->wallpaper_problem_reason, title,
+                       reason, 1);
+    render_pill_button(input, commands, layout->wallpaper_dismiss_button,
+                       (const uint16_t *)u"Dismiss", REACH_SETTINGS_HIT_WALLPAPER_DISMISS);
+}
+
+static void render_wallpaper_preview(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_rect_f32 preview = input->layout->wallpaper_preview;
+    const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
+    reach_settings_push_rect(commands, preview, radius, input->theme->fill.secondary);
+    uint64_t image = model->wallpaper_preview;
+    for (size_t index = 0; image == 0 && index < model->wallpaper_picture_count; ++index)
+    {
+        if (reach_path_equals(model->wallpaper_pictures[index].path, model->wallpaper_path))
+        {
+            image = model->wallpaper_pictures[index].thumbnail;
+        }
+    }
+    if (image == 0)
+    {
+        return;
+    }
+    push_wallpaper_picture(commands, preview, radius, image);
+    const reach_color shell = input->theme->top_bar_transparent_scrim;
+    reach_settings_push_masked_rect(
+        commands, {preview.x, preview.y, preview.width, reach_settings_scale(input, 8.0f)}, radius,
+        REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
+    const float dock_width = preview.width * 0.32f;
+    const float dock_height = reach_settings_scale(input, 12.0f);
+    reach_settings_push_rect(
+        commands,
+        {preview.x + (preview.width - dock_width) * 0.5f,
+         preview.y + preview.height - dock_height - reach_settings_scale(input, 6.0f), dock_width,
+         dock_height},
+        reach_settings_scale(input, 4.0f), shell);
+}
+
+static void render_wallpaper_shown(const reach_settings_render_input *input,
+                                   reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    const uint16_t *name = path_file_name(model->wallpaper_path);
+    uint16_t size[32] = {};
+    if (model->wallpaper_width > 0 && model->wallpaper_height > 0)
+    {
+        append_number(size, 32, model->wallpaper_width);
+        append_text(size, 32, (const uint16_t *)u" \u00D7 ");
+        append_number(size, 32, model->wallpaper_height);
+    }
+    render_card_header(input, commands, layout->wallpaper_shown_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_shown_name, layout->wallpaper_shown_size,
+                       name[0] != 0 ? name : (const uint16_t *)u"No picture chosen", size);
+    render_wallpaper_preview(input, commands);
+}
+
+static void render_wallpaper_pictures(const reach_settings_render_input *input,
+                                      reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    render_card_header(input, commands, layout->wallpaper_pictures_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_pictures_title, layout->wallpaper_pictures_subtitle,
+                       (const uint16_t *)u"Your pictures",
+                       (const uint16_t *)u"Reach keeps a copy, so moving the file is safe");
+    render_pill_button(input, commands, layout->wallpaper_add_button,
+                       (const uint16_t *)u"Add pictures", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
+
+    const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
+    const float ring_gap = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
+    for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
+    {
+        const reach_settings_wallpaper_picture *picture = &model->wallpaper_pictures[index];
+        const reach_rect_f32 bounds = layout->wallpaper_pictures[index];
+        if (reach_path_equals(picture->path, model->wallpaper_path))
+        {
+            reach_settings_push_bordered_background(
+                commands,
+                {bounds.x - ring_gap, bounds.y - ring_gap, bounds.width + ring_gap * 2.0f,
+                 bounds.height + ring_gap * 2.0f},
+                radius + ring_gap, reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH),
+                input->theme->surface.card, input->theme->accent.text);
+        }
+        reach_settings_push_rect(commands, bounds, radius, input->theme->fill.secondary);
+        if (picture->thumbnail != 0)
+        {
+            push_wallpaper_picture(commands, bounds, radius, picture->thumbnail);
+        }
+        const reach_rect_f32 remove = layout->wallpaper_remove_buttons[index];
+        if (remove.width > 0.0f)
+        {
+            reach_ui_button_style style =
+                reach_settings_button_style(input, input->theme->screenshot_scrim);
+            style.radius = remove.width * 0.5f;
+            reach_ui_button_render(commands, remove, (const uint16_t *)u"", &style, 1, 2,
+                                   reach_settings_model_item_button_press_motion(
+                                       model, REACH_SETTINGS_HIT_WALLPAPER_REMOVE, index));
+            reach_settings_push_icon(commands, remove, input->theme->on_color,
+                                     REACH_VECTOR_ICON_CLOSE, 0.28f);
+        }
+    }
+}
+
+static void render_wallpaper_page(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_layout *layout = input->layout;
+    reach_render_command_buffer_set_scissor(commands, layout->wallpaper_viewport);
+    if (layout->wallpaper_problem_card.width > 0.0f)
+    {
+        render_wallpaper_problem(input, commands);
+    }
+    render_wallpaper_shown(input, commands);
+    render_wallpaper_pictures(input, commands);
+    reach_render_command_buffer_clear_scissor(commands);
+    if (layout->wallpaper_scrollbar_thumb.height > 0.0f)
+    {
+        (void)reach_scroll_view_push_scrollbar(
+            &input->model->wallpaper_scroll, {0.0f, 0.0f, 0.0f, 0.0f},
+            {input->theme->fill.primary, input->theme->text.secondary}, nullptr,
+            layout->scroll_time, commands);
     }
 }
 
@@ -1481,7 +1617,7 @@ static void render_installed_apps_page(const reach_settings_render_input *input,
                                  REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                                  input->theme->text.secondary, 1);
 
-        const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
+        const reach_motion *press = reach_settings_model_item_button_press_motion(
             model, REACH_SETTINGS_HIT_APPLICATION_UNINSTALL, index);
         reach_ui_button_style uninstall_style = reach_settings_muted_button_style(input);
         uninstall_style.has_pressed_colors = 1;
@@ -1976,6 +2112,8 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         render_theme_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
         render_display_page(input, commands);
+    else if (input->model->selected_page == REACH_SETTINGS_PAGE_WALLPAPER)
+        render_wallpaper_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_STARTUP_APPS)
         render_startup_apps_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_APPLICATIONS)

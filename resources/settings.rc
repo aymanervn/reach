@@ -28,6 +28,7 @@ IDI_SETTINGS_ICON ICON DISCARDABLE "settings.ico"
 236 RCDATA "extra/resize.svg"
 249 RCDATA "system/accent.svg"
 251 RCDATA "system/widgets.svg"
+260 RCDATA "system/picture.svg"
 
 #include "fonts.rc"
 

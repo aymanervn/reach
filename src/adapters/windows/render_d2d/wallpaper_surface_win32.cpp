@@ -3,6 +3,7 @@
 #include "render_d2d_shared_device.h"
 #include "render_d2d_internal.h"
 #include "../display_color_win32.h"
+#include "../wic_orientation_win32.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 
 #include <windows.h>
@@ -749,75 +750,6 @@ static reach_result reach_wallpaper_target_size(reach_wallpaper_monitor *monitor
     return REACH_OK;
 }
 
-static WICBitmapTransformOptions reach_wallpaper_exif_transform(IWICBitmapFrameDecode *frame)
-{
-    if (frame == nullptr)
-    {
-        return WICBitmapTransformRotate0;
-    }
-
-    IWICMetadataQueryReader *reader = nullptr;
-    if (FAILED(frame->GetMetadataQueryReader(&reader)) || reader == nullptr)
-    {
-        return WICBitmapTransformRotate0;
-    }
-
-    PROPVARIANT value;
-    PropVariantInit(&value);
-    HRESULT hr = reader->GetMetadataByName(L"System.Photo.Orientation", &value);
-    if (FAILED(hr))
-    {
-        PropVariantClear(&value);
-        hr = reader->GetMetadataByName(L"/app1/ifd/{ushort=274}", &value);
-    }
-
-    uint16_t orientation = 1;
-    if (SUCCEEDED(hr))
-    {
-        if (value.vt == VT_UI2)
-        {
-            orientation = value.uiVal;
-        }
-        else if (value.vt == VT_UI4)
-        {
-            orientation = (uint16_t)value.ulVal;
-        }
-        else if (value.vt == VT_I2 && value.iVal > 0)
-        {
-            orientation = (uint16_t)value.iVal;
-        }
-        else if (value.vt == VT_I4 && value.lVal > 0)
-        {
-            orientation = (uint16_t)value.lVal;
-        }
-    }
-
-    PropVariantClear(&value);
-    reader->Release();
-
-    switch (orientation)
-    {
-    case 2:
-        return WICBitmapTransformFlipHorizontal;
-    case 3:
-        return WICBitmapTransformRotate180;
-    case 4:
-        return WICBitmapTransformFlipVertical;
-    case 5:
-        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 |
-                                                      WICBitmapTransformFlipHorizontal);
-    case 6:
-        return WICBitmapTransformRotate90;
-    case 7:
-        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 |
-                                                      WICBitmapTransformFlipHorizontal);
-    case 8:
-        return WICBitmapTransformRotate270;
-    default:
-        return WICBitmapTransformRotate0;
-    }
-}
-
 static int32_t reach_wallpaper_pixel_format_is_hdr(const WICPixelFormatGUID &format)
 {
     return IsEqualGUID(format, GUID_WICPixelFormat64bppRGBAHalf) ||
@@ -1097,7 +1029,7 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
         {
             is_hdr_source = reach_wallpaper_pixel_format_is_hdr(source_format);
         }
-        exif_transform = reach_wallpaper_exif_transform(frame);
+        exif_transform = reach_wic_exif_transform(frame);
     }
 
     IWICBitmapSource *current = frame;
