@@ -391,6 +391,7 @@ extern "C"
         reach_wallpaper_keep_status wallpaper_problem;
         uint16_t wallpaper_problem_path[260];
         size_t wallpaper_picture_count;
+        int32_t wallpaper_has_more;
         reach_settings_wallpaper_picture
             wallpaper_pictures[REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY];
         reach_scroll_view wallpaper_scroll;

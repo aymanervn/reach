@@ -419,6 +419,7 @@ void reach_settings_model_set_wallpaper_pictures(reach_settings_model *model,
     {
         return;
     }
+    model->wallpaper_has_more = listing->has_more;
     model->wallpaper_measure_count = listing->shown_count;
     std::copy_n(listing->shown, listing->shown_count, model->wallpaper_measures);
     model->wallpaper_picture_count = 0;

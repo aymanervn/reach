@@ -1,4 +1,5 @@
 #include "reach/core/render_commands.h"
+#include "reach/core/search.h"
 #include "reach/core/typography.h"
 #include "reach/apps/settings/settings.h"
 #include "reach/features/common/loader_render.h"
@@ -491,19 +492,6 @@ static void render_theme_selector_card(const reach_settings_render_input *input,
     render_segmented_selector(input, commands, selector, labels, label_count, selection, hit);
 }
 
-static const uint16_t *path_file_name(const uint16_t *path)
-{
-    const uint16_t *name = path;
-    for (const uint16_t *at = path; *at != 0; ++at)
-    {
-        if (*at == '\\')
-        {
-            name = at + 1;
-        }
-    }
-    return name;
-}
-
 static void render_pill_button(const reach_settings_render_input *input,
                                reach_render_command_buffer *commands, reach_rect_f32 bounds,
                                const uint16_t *label, reach_settings_hit_type hit)
@@ -519,7 +507,7 @@ static const uint16_t *notification_sound_subtitle(const reach_settings_model *m
     switch (reach_settings_model_notification_sound(model))
     {
     case REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM:
-        return path_file_name(reach_settings_model_notification_sound_path(model));
+        return reach_search_file_name(reach_settings_model_notification_sound_path(model));
     case REACH_CONFIG_NOTIFICATION_SOUND_NONE:
         return (const uint16_t *)u"Popup cards show without a sound";
     default:
@@ -1244,7 +1232,7 @@ static void render_wallpaper_problem(const reach_settings_render_input *input,
         reason = (const uint16_t *)u"Reach could not save a copy of it";
     }
     uint16_t title[260] = {};
-    append_text(title, 260, path_file_name(model->wallpaper_problem_path));
+    append_text(title, 260, reach_search_file_name(model->wallpaper_problem_path));
     append_text(title, 260, outcome);
     render_card_header(input, commands, layout->wallpaper_problem_card, {}, REACH_VECTOR_ICON_NONE,
                        layout->wallpaper_problem_title, layout->wallpaper_problem_reason, title,
@@ -1275,7 +1263,7 @@ static void render_wallpaper_monitor_number(const reach_settings_render_input *i
                                   size, size};
     uint16_t number[8] = {};
     append_number(number, 8, index + 1);
-    reach_settings_push_rect(commands, badge, reach_settings_scale(input, 4.0f),
+    reach_settings_push_rect(commands, badge, reach_settings_scale(input, REACH_RADIUS_MIN),
                              input->theme->screenshot_scrim);
     reach_settings_push_text(
         commands, badge, number, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
@@ -1356,11 +1344,11 @@ static void render_wallpaper_monitor(const reach_settings_render_input *input,
         reach_settings_push_masked_rect(
             commands, {monitor.x, monitor.y, monitor.width, bar_height}, radius,
             REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
-        reach_settings_push_rect(
-            commands,
-            {monitor.x + (monitor.width - dock_width) * 0.5f,
-             monitor.y + monitor.height - dock_height * 1.5f, dock_width, dock_height},
-            fminf(reach_settings_scale(input, 4.0f), dock_height * 0.5f), shell);
+        reach_settings_push_rect(commands,
+                                 {monitor.x + (monitor.width - dock_width) * 0.5f,
+                                  monitor.y + monitor.height - dock_height * 1.5f, dock_width,
+                                  dock_height},
+                                 fminf(radius, dock_height * 0.5f), shell);
     }
     if (model->wallpaper_monitor_count > 1)
     {
@@ -1424,7 +1412,8 @@ static void render_wallpaper_shown(const reach_settings_render_input *input,
         append_text(name, 260, (const uint16_t *)u": ");
     }
     append_text(name, 260,
-                path[0] != 0 ? path_file_name(path) : (const uint16_t *)u"No picture chosen");
+                path[0] != 0 ? reach_search_file_name(path)
+                             : (const uint16_t *)u"No picture chosen");
     uint16_t size[32] = {};
     const reach_wallpaper_measure *measure = reach_settings_model_wallpaper_measure(model, path);
     if (measure != nullptr)
@@ -1472,10 +1461,16 @@ static void render_wallpaper_pictures(const reach_settings_render_input *input,
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
+    uint16_t newest[64] = {};
+    append_text(newest, 64, (const uint16_t *)u"Showing the newest ");
+    append_number(newest, 64, REACH_WALLPAPER_LIBRARY_CAPACITY);
+    append_text(newest, 64, (const uint16_t *)u" pictures");
     render_card_header(input, commands, layout->wallpaper_pictures_card, {}, REACH_VECTOR_ICON_NONE,
                        layout->wallpaper_pictures_title, layout->wallpaper_pictures_subtitle,
                        (const uint16_t *)u"Your pictures",
-                       (const uint16_t *)u"Reach keeps a copy, so moving the file is safe");
+                       model->wallpaper_has_more
+                           ? newest
+                           : (const uint16_t *)u"Reach keeps a copy, so moving the file is safe");
     render_pill_button(input, commands, layout->wallpaper_add_button,
                        (const uint16_t *)u"Add pictures", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
 

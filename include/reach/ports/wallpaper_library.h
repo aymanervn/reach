@@ -51,6 +51,7 @@ extern "C"
     {
         size_t count;
         uint16_t paths[REACH_WALLPAPER_LIBRARY_CAPACITY][260];
+        int32_t has_more;
         size_t shown_count;
         reach_wallpaper_measure shown[REACH_MAX_WALLPAPER_MONITORS];
     } reach_wallpaper_listing;

@@ -2091,6 +2091,8 @@ static void reach_settings_list_wallpapers(reach_settings_app *app)
     }
 }
 
+static void reach_settings_cancel_press(reach_settings_app *app);
+
 static void reach_settings_apply_wallpaper_listing(reach_settings_app *app)
 {
     if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, take_listing) ||
@@ -2099,7 +2101,22 @@ static void reach_settings_apply_wallpaper_listing(reach_settings_app *app)
     {
         return;
     }
+    const uint64_t target = app->model.button_pressable.target;
+    const size_t pressed = (uint32_t)target;
+    const uint64_t type = target >> 32;
+    uint16_t path[260] = {};
+    if ((type == REACH_SETTINGS_HIT_WALLPAPER_PICTURE ||
+         type == REACH_SETTINGS_HIT_WALLPAPER_REMOVE) &&
+        pressed < app->model.wallpaper_picture_count)
+    {
+        (void)reach_copy_utf16(path, 260, app->model.wallpaper_pictures[pressed].path);
+    }
     reach_settings_model_set_wallpaper_pictures(&app->model, &app->wallpaper_listing);
+    if (path[0] != 0 && (pressed >= app->model.wallpaper_picture_count ||
+                         !reach_path_equals(app->model.wallpaper_pictures[pressed].path, path)))
+    {
+        reach_settings_cancel_press(app);
+    }
     reach_settings_load_wallpaper_thumbnails(app);
     app->dirty = 1;
 }
@@ -3434,6 +3451,14 @@ static void reach_settings_handle_text_event(reach_settings_app *app, const reac
     }
 }
 
+static void reach_settings_cancel_press(reach_settings_app *app)
+{
+    reach_pressable_feedback_style feedback = reach_settings_pressable_feedback(app);
+    reach_pressable_result result = {};
+    reach_pressable_cancel(&app->model.button_pressable, &feedback, &result);
+    reach_settings_apply_pressable_result(app, &result);
+}
+
 static void reach_settings_handle_pointer_down(reach_settings_app *app, const reach_ui_event *event)
 {
     if (app == nullptr || event == nullptr)
@@ -3597,10 +3622,7 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
     }
     else if (event->type == REACH_UI_EVENT_POINTER_CANCEL)
     {
-        reach_pressable_feedback_style feedback = reach_settings_pressable_feedback(app);
-        reach_pressable_result result = {};
-        reach_pressable_cancel(&app->model.button_pressable, &feedback, &result);
-        reach_settings_apply_pressable_result(app, &result);
+        reach_settings_cancel_press(app);
         reach_scroll_view *dragging = reach_settings_model_dragging_scroll(&app->model);
         if (dragging != nullptr)
             (void)reach_scroll_view_pointer_up(dragging);

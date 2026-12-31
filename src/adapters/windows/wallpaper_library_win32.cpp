@@ -320,6 +320,7 @@ reach_wallpaper_library_list_blocking(const std::vector<std::wstring> &shown)
     {
         if (listing->count == REACH_WALLPAPER_LIBRARY_CAPACITY)
         {
+            listing->has_more = 1;
             break;
         }
         (void)reach_copy_utf16(listing->paths[listing->count++], 260,
