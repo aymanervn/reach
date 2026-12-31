@@ -127,7 +127,9 @@ static constexpr uint64_t reach_widgets_hand_group_base =
     reach_widgets_card_group_base + REACH_MAX_DESKTOP_WIDGETS + 1;
 static constexpr uint64_t reach_widgets_progress_group_base = reach_widgets_hand_group_base + 6;
 static constexpr uint64_t reach_widgets_source_icon_group_base =
-    reach_widgets_progress_group_base + 2;
+    reach_widgets_progress_group_base + 4;
+static constexpr uint64_t reach_widgets_media_text_group_base =
+    reach_widgets_source_icon_group_base + 3;
 static constexpr float reach_widgets_face_ratio = 70.0f / 85.0f;
 static constexpr double reach_widgets_hand_travel_seconds = 120.0;
 
@@ -1921,10 +1923,13 @@ static void reach_widgets_now_playing_render(const reach_widgets *widgets, const
         }
         (void)reach_render_command_buffer_push(commands, &cover);
     }
-    reach_widgets_text(commands, layout.title, media.title, REACH_TEXT_SIZE_MEDIUM * scale,
-                       REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
-    reach_widgets_text(commands, layout.artist, media.artist, REACH_TEXT_SIZE_SMALL * scale,
-                       REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
+    if (!small)
+    {
+        reach_widgets_text(commands, layout.title, media.title, REACH_TEXT_SIZE_MEDIUM * scale,
+                           REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
+        reach_widgets_text(commands, layout.artist, media.artist, REACH_TEXT_SIZE_SMALL * scale,
+                           REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
+    }
     if (layout.album.width > 0.0f)
     {
         reach_widgets_text(commands, layout.album, media.album, REACH_TEXT_SIZE_SMALL * scale,
@@ -2277,6 +2282,87 @@ static void reach_widgets_analog_face(const reach_widgets *widgets, const reach_
                        REACH_TEXT_ALIGNMENT_CENTER);
 }
 
+static reach_result reach_widgets_push_shadow_caster(reach_render_command_buffer *commands,
+                                                     uint64_t caster_id, uint64_t parent_id,
+                                                     reach_rect_f32 bounds,
+                                                     const reach_shadow &shadow, float scale)
+{
+    const reach_shadow_pad pad = reach_theme_shadow_pad(&shadow, scale);
+    reach_render_group caster = {};
+    caster.id = caster_id;
+    caster.parent_id = parent_id;
+    caster.bounds = {-pad.left, -pad.top, std::ceil(bounds.width) + pad.left + pad.right,
+                     std::ceil(bounds.height) + pad.top + pad.bottom};
+    reach_motion_set(&caster.x, std::round(bounds.x));
+    reach_motion_set(&caster.y, std::round(bounds.y));
+    caster.has_shadow = 1;
+    caster.shadow = shadow;
+    caster.shadow.offset_x *= scale;
+    caster.shadow.offset_y *= scale;
+    caster.shadow.blur *= scale;
+    reach_result result = reach_render_command_buffer_begin_group(commands, &caster);
+    reach_render_command_buffer_end_group(commands);
+    return result;
+}
+
+static reach_result reach_widgets_media_small_text(const reach_widgets *widgets,
+                                                   const reach_theme *theme, uint64_t card_group,
+                                                   reach_rect_f32 card, reach_widget_size size,
+                                                   float scale,
+                                                   reach_render_command_buffer *commands)
+{
+    const auto &media = widgets->media_snapshot;
+    if (size != REACH_WIDGET_SIZE_SMALL || !media.has_session)
+        return REACH_OK;
+    const auto layout = reach_widgets_media_layout(card, size, media, scale);
+    const float left = std::min(layout.title.x, layout.artist.x);
+    const float top = std::min(layout.title.y, layout.artist.y);
+    const float right =
+        std::max(layout.title.x + layout.title.width, layout.artist.x + layout.artist.width);
+    const float bottom =
+        std::max(layout.title.y + layout.title.height, layout.artist.y + layout.artist.height);
+    const reach_rect_f32 bounds = {left, top, right - left, bottom - top};
+    const reach_rect_f32 title_local = {layout.title.x - std::round(left),
+                                        layout.title.y - std::round(top), layout.title.width,
+                                        layout.title.height};
+    const reach_rect_f32 artist_local = {layout.artist.x - std::round(left),
+                                         layout.artist.y - std::round(top), layout.artist.width,
+                                         layout.artist.height};
+    reach_result result =
+        reach_widgets_push_shadow_caster(commands, reach_widgets_media_text_group_base, card_group,
+                                         bounds, theme->top_bar_text_shadow, scale);
+    if (result != REACH_OK)
+        return result;
+    reach_render_group source = {};
+    source.id = reach_widgets_media_text_group_base + 1;
+    source.parent_id = reach_widgets_media_text_group_base;
+    source.bounds = {0.0f, 0.0f, std::ceil(bounds.width), std::ceil(bounds.height)};
+    result = reach_render_command_buffer_begin_group(commands, &source);
+    if (result != REACH_OK)
+        return result;
+    reach_widgets_text(commands, title_local, media.title, REACH_TEXT_SIZE_MEDIUM * scale,
+                       REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
+    reach_widgets_text(commands, artist_local, media.artist, REACH_TEXT_SIZE_SMALL * scale,
+                       REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
+    reach_render_command_buffer_end_group(commands);
+
+    reach_render_group visible = {};
+    visible.id = reach_widgets_media_text_group_base + 2;
+    visible.parent_id = card_group;
+    visible.bounds = source.bounds;
+    reach_motion_set(&visible.x, std::round(bounds.x));
+    reach_motion_set(&visible.y, std::round(bounds.y));
+    result = reach_render_command_buffer_begin_group(commands, &visible);
+    if (result != REACH_OK)
+        return result;
+    reach_widgets_text(commands, title_local, media.title, REACH_TEXT_SIZE_MEDIUM * scale,
+                       REACH_TEXT_WEIGHT_DEMIBOLD, theme->text.primary);
+    reach_widgets_text(commands, artist_local, media.artist, REACH_TEXT_SIZE_SMALL * scale,
+                       REACH_TEXT_WEIGHT_NORMAL, theme->text.primary);
+    reach_render_command_buffer_end_group(commands);
+    return REACH_OK;
+}
+
 static reach_result reach_widgets_media_source_icon(const reach_widgets *widgets,
                                                     const reach_theme *theme, uint64_t card_group,
                                                     reach_rect_f32 card, reach_widget_size size,
@@ -2306,23 +2392,14 @@ static reach_result reach_widgets_media_source_icon(const reach_widgets *widgets
 
     if (size == REACH_WIDGET_SIZE_SMALL)
     {
-        const reach_shadow_pad pad = reach_theme_shadow_pad(&theme->shadow, scale);
-        reach_render_group caster = visible;
-        caster.id = reach_widgets_source_icon_group_base + 1;
-        caster.bounds = {-pad.left, -pad.top, visible.bounds.width + pad.left + pad.right,
-                         visible.bounds.height + pad.top + pad.bottom};
-        caster.has_shadow = 1;
-        caster.shadow = theme->shadow;
-        caster.shadow.offset_x *= scale;
-        caster.shadow.offset_y *= scale;
-        caster.shadow.blur *= scale;
-        reach_result result = reach_render_command_buffer_begin_group(commands, &caster);
-        reach_render_command_buffer_end_group(commands);
+        reach_result result =
+            reach_widgets_push_shadow_caster(commands, reach_widgets_source_icon_group_base + 1,
+                                             card_group, bounds, theme->top_bar_text_shadow, scale);
         if (result != REACH_OK)
             return result;
         reach_render_group source = {};
         source.id = reach_widgets_source_icon_group_base + 2;
-        source.parent_id = caster.id;
+        source.parent_id = reach_widgets_source_icon_group_base + 1;
         source.bounds = visible.bounds;
         result = reach_render_command_buffer_begin_group(commands, &source);
         if (result != REACH_OK)
@@ -2355,6 +2432,25 @@ static reach_result reach_widgets_media_progress(const reach_widgets *widgets,
         return REACH_OK;
     const auto &timeline = media.timeline;
     const float radius = track.height * 0.5f;
+
+    if (size == REACH_WIDGET_SIZE_SMALL)
+    {
+        reach_result shadow_result =
+            reach_widgets_push_shadow_caster(commands, reach_widgets_progress_group_base + 2,
+                                             card_group, track, theme->top_bar_text_shadow, scale);
+        if (shadow_result != REACH_OK)
+            return shadow_result;
+        reach_render_group source = {};
+        source.id = reach_widgets_progress_group_base + 3;
+        source.parent_id = reach_widgets_progress_group_base + 2;
+        source.bounds = {0.0f, 0.0f, std::ceil(track.width), std::ceil(track.height)};
+        shadow_result = reach_render_command_buffer_begin_group(commands, &source);
+        if (shadow_result != REACH_OK)
+            return shadow_result;
+        reach_widgets_rect(commands, {0.0f, 0.0f, track.width, track.height}, radius,
+                           theme->text.primary);
+        reach_render_command_buffer_end_group(commands);
+    }
 
     reach_render_group bar = {};
     bar.id = reach_widgets_progress_group_base;
@@ -2572,6 +2668,10 @@ reach_result reach_widgets_render_desktop(const reach_widgets *widgets, const re
         }
         if (index == REACH_WIDGET_NOW_PLAYING)
         {
+            result = reach_widgets_media_small_text(
+                widgets, theme, reach_widgets_card_group_base + index, rect, size, scale, commands);
+            if (result != REACH_OK)
+                return result;
             result = reach_widgets_media_source_icon(
                 widgets, theme, reach_widgets_card_group_base + index, rect, size, scale, commands);
             if (result != REACH_OK)
