@@ -129,6 +129,8 @@ extern "C"
     reach_result reach_config_service_set_wallpapers(reach_config_service *service,
                                                      const uint16_t *wallpaper_path,
                                                      const uint16_t monitor_wallpaper_paths[][260],
+                                                     const reach_wallpaper_look *wallpaper_look,
+                                                     const reach_wallpaper_look *monitor_looks,
                                                      size_t monitor_count);
     reach_result reach_config_service_set_monitor_wallpaper(reach_config_service *service,
                                                             size_t monitor_index,

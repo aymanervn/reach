@@ -1264,6 +1264,13 @@ static inline reach_result reach_test_stub_wallpaper_surface_set_blur(reach_wall
 {
     return REACH_OK;
 }
+static inline reach_result reach_test_stub_wallpaper_surface_set_looks(reach_wallpaper_surface *,
+                                                                       const reach_wallpaper_look *,
+                                                                       const reach_wallpaper_look *,
+                                                                       size_t)
+{
+    return REACH_OK;
+}
 static inline reach_result
 reach_test_stub_wallpaper_surface_set_wallpaper(reach_wallpaper_surface *, const uint16_t *)
 {
@@ -1307,6 +1314,7 @@ static inline reach_wallpaper_surface_port reach_test_stub_wallpaper_surface_por
     port.ops.hide = reach_test_stub_wallpaper_surface_hide;
     port.ops.set_bounds = reach_test_stub_wallpaper_surface_set_bounds;
     port.ops.set_blur = reach_test_stub_wallpaper_surface_set_blur;
+    port.ops.set_looks = reach_test_stub_wallpaper_surface_set_looks;
     port.ops.set_wallpaper = reach_test_stub_wallpaper_surface_set_wallpaper;
     port.ops.set_monitor_wallpaper = reach_test_stub_wallpaper_surface_set_monitor_wallpaper;
     port.ops.clear_monitor_wallpaper = reach_test_stub_wallpaper_surface_clear_monitor_wallpaper;

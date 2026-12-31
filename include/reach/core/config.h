@@ -6,6 +6,7 @@
 
 #include "reach/core/pinned_app.h"
 #include "reach/core/saved_layout.h"
+#include "reach/core/wallpaper_look.h"
 #include "reach/core/widget_definition.h"
 
 #ifdef __cplusplus
@@ -96,6 +97,8 @@ extern "C"
         size_t pinned_app_count;
         uint16_t wallpaper_path[260];
         uint16_t monitor_wallpaper_paths[REACH_MAX_WALLPAPER_MONITORS][260];
+        reach_wallpaper_look wallpaper_look;
+        reach_wallpaper_look monitor_wallpaper_looks[REACH_MAX_WALLPAPER_MONITORS];
         float dock_height;
         uint32_t desktop_widgets;
         uint32_t glass_widgets;

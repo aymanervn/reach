@@ -2079,8 +2079,15 @@ static void reach_settings_list_wallpapers(reach_settings_app *app)
     reach_settings_load_wallpaper_thumbnails(app);
     if (REACH_FLAT_PORT_PRESENT(app->wallpaper_library, list))
     {
-        (void)app->wallpaper_library.list(app->wallpaper_library.userdata,
-                                          reach_settings_model_wallpaper(&app->model));
+        const uint16_t *shown[REACH_MAX_WALLPAPER_MONITORS] = {
+            reach_settings_model_wallpaper(&app->model)};
+        const size_t count = app->model.wallpaper_monitor_count;
+        for (size_t index = 0; index < count; ++index)
+        {
+            shown[index] = reach_settings_model_monitor_wallpaper(&app->model, index);
+        }
+        (void)app->wallpaper_library.list(app->wallpaper_library.userdata, shown,
+                                          count > 0 ? count : 1);
     }
 }
 
@@ -2135,9 +2142,10 @@ static void reach_settings_save_wallpapers(reach_settings_app *app)
             reach_settings_keep_replaced_wallpaper(app, path);
         }
     }
-    (void)reach_config_service_set_wallpapers(app->config_service, app->model.wallpaper_path,
-                                              app->model.monitor_wallpaper_paths,
-                                              REACH_MAX_WALLPAPER_MONITORS);
+    (void)reach_config_service_set_wallpapers(
+        app->config_service, app->model.wallpaper_path, app->model.monitor_wallpaper_paths,
+        &app->model.wallpaper_look, app->model.monitor_wallpaper_looks,
+        REACH_MAX_WALLPAPER_MONITORS);
     reach_settings_list_wallpapers(app);
     app->dirty = 1;
 }
@@ -2281,6 +2289,8 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
         detail = (uint32_t)hit.notification_sound;
         break;
     case REACH_SETTINGS_HIT_WALLPAPER_MONITOR:
+    case REACH_SETTINGS_HIT_WALLPAPER_FIT:
+    case REACH_SETTINGS_HIT_WALLPAPER_COLOR:
     case REACH_SETTINGS_HIT_WALLPAPER_PICTURE:
     case REACH_SETTINGS_HIT_WALLPAPER_REMOVE:
         detail = (uint32_t)hit.wallpaper_index;
@@ -3010,6 +3020,13 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE)
         {
             reach_settings_model_toggle_same_wallpaper(&app->model);
+            reach_settings_save_wallpapers(app);
+        }
+        else if ((hit.type == REACH_SETTINGS_HIT_WALLPAPER_FIT &&
+                  reach_settings_model_select_wallpaper_fit(&app->model, hit.wallpaper_index)) ||
+                 (hit.type == REACH_SETTINGS_HIT_WALLPAPER_COLOR &&
+                  reach_settings_model_select_wallpaper_color(&app->model, hit.wallpaper_index)))
+        {
             reach_settings_save_wallpapers(app);
         }
         else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_MONITOR)

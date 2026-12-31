@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "reach/core/config.h"
 #include "reach/support/util.h"
 
 #ifdef __cplusplus
@@ -39,13 +40,19 @@ extern "C"
         uint16_t path[260];
     } reach_wallpaper_keep_result;
 
+    typedef struct reach_wallpaper_measure
+    {
+        uint16_t path[260];
+        uint32_t width;
+        uint32_t height;
+    } reach_wallpaper_measure;
+
     typedef struct reach_wallpaper_listing
     {
         size_t count;
         uint16_t paths[REACH_WALLPAPER_LIBRARY_CAPACITY][260];
-        uint16_t shown[260];
-        uint32_t shown_width;
-        uint32_t shown_height;
+        size_t shown_count;
+        reach_wallpaper_measure shown[REACH_MAX_WALLPAPER_MONITORS];
     } reach_wallpaper_listing;
 
     typedef struct reach_wallpaper_library_port
@@ -57,7 +64,7 @@ extern "C"
 
         reach_result (*remove)(void *userdata, const uint16_t *path);
 
-        reach_result (*list)(void *userdata, const uint16_t *shown);
+        reach_result (*list)(void *userdata, const uint16_t *const *shown, size_t shown_count);
 
         int32_t (*take_kept)(void *userdata, reach_wallpaper_keep_result *out_result);
 

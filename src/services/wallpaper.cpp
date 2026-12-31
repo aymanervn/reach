@@ -113,7 +113,25 @@ struct reach_wallpaper
     int32_t has_surface;
     uint16_t path[260];
     uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
+    reach_wallpaper_look look;
+    reach_wallpaper_look monitor_looks[REACH_MAX_WALLPAPER_MONITORS];
 };
+
+static void reach_wallpaper_apply_looks(reach_wallpaper *wallpaper,
+                                        const reach_config_snapshot *snapshot)
+{
+    wallpaper->look = snapshot->wallpaper_look;
+    for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        wallpaper->monitor_looks[index] = snapshot->monitor_wallpaper_looks[index];
+    }
+    if (wallpaper->has_surface)
+    {
+        (void)wallpaper->surface.ops.set_looks(wallpaper->surface.surface, &wallpaper->look,
+                                               wallpaper->monitor_looks,
+                                               REACH_MAX_WALLPAPER_MONITORS);
+    }
+}
 
 reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
                                     reach_wallpaper_surface_port surface,
@@ -152,6 +170,7 @@ int32_t reach_wallpaper_apply_snapshot(reach_wallpaper *wallpaper, reach_config_
     {
         return 0;
     }
+    reach_wallpaper_apply_looks(wallpaper, snapshot);
     int32_t changed = reach_wallpaper_seed_or_apply(
         &wallpaper->service, &wallpaper->surface, snapshot->wallpaper_path, 260,
         snapshot->monitor_wallpaper_paths, REACH_MAX_WALLPAPER_MONITORS, wallpaper->path, 260);
@@ -186,16 +205,21 @@ void reach_wallpaper_reload(reach_wallpaper *wallpaper, const reach_config_snaps
         reach_copy_utf16(new_path, 260, snapshot->wallpaper_path);
     }
 
-    int32_t unchanged = reach_path_equals(wallpaper->path, new_path);
+    int32_t unchanged = reach_path_equals(wallpaper->path, new_path) &&
+                        reach_wallpaper_look_equal(&wallpaper->look, &snapshot->wallpaper_look);
     for (size_t index = 0; unchanged && index < REACH_MAX_WALLPAPER_MONITORS; ++index)
     {
         unchanged = reach_path_equals(wallpaper->monitor_paths[index],
-                                      snapshot->monitor_wallpaper_paths[index]);
+                                      snapshot->monitor_wallpaper_paths[index]) &&
+                    (wallpaper->monitor_paths[index][0] == 0 ||
+                     reach_wallpaper_look_equal(&wallpaper->monitor_looks[index],
+                                                &snapshot->monitor_wallpaper_looks[index]));
     }
     if (!force && unchanged)
     {
         return;
     }
+    reach_wallpaper_apply_looks(wallpaper, snapshot);
 
     reach_copy_utf16(wallpaper->path, 260, new_path);
     for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)

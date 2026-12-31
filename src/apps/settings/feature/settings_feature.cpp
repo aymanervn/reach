@@ -683,6 +683,38 @@ static reach_rect_f32 reach_settings_layout_wallpaper_monitors(reach_settings_la
     return reach_settings_rect(x, y, desk_width * ratio, desk_height * ratio);
 }
 
+static float reach_settings_layout_wallpaper_look(reach_settings_layout *layout,
+                                                  const reach_settings_model *model, float x,
+                                                  float y, float width, float scale)
+{
+    if (reach_settings_model_wallpaper(model)[0] == 0)
+    {
+        return y;
+    }
+    const float label_height = 16.0f * scale;
+    y += 14.0f * scale;
+    layout->wallpaper_fit_label = reach_settings_rect(x, y, width, label_height);
+    y += label_height + 6.0f * scale;
+    layout->wallpaper_fit_selector =
+        reach_settings_rect(x, y, fminf(width, 240.0f * scale), 32.0f * scale);
+    y += layout->wallpaper_fit_selector.height;
+    if (reach_settings_model_wallpaper_look(model).fit == REACH_WALLPAPER_FIT_FILL)
+    {
+        return y;
+    }
+    y += 12.0f * scale;
+    layout->wallpaper_color_label = reach_settings_rect(x, y, width, label_height);
+    y += label_height + 8.0f * scale;
+    const float size = REACH_SETTINGS_ACCENT_SWATCH_SIZE * scale;
+    const float ring = REACH_SETTINGS_ACCENT_RING_INSET * scale;
+    for (size_t index = 0; index < REACH_WALLPAPER_COLOR_COUNT; ++index)
+    {
+        layout->wallpaper_color_swatches[index] = reach_settings_rect(
+            x + ring + REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale * (float)index, y, size, size);
+    }
+    return y + size + ring;
+}
+
 static float reach_settings_layout_wallpaper_shown(reach_settings_layout *layout,
                                                    const reach_settings_model *model, float x,
                                                    float y, float width, float scale)
@@ -693,14 +725,16 @@ static float reach_settings_layout_wallpaper_shown(reach_settings_layout *layout
         layout, model, x + inset, y + inset, inner_width, scale);
 
     const float side_width = inner_width - monitors.width - inset;
-    const bool beside = side_width >= 140.0f * scale;
+    const bool beside = side_width >= REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale *
+                                          (float)REACH_WALLPAPER_COLOR_COUNT;
     const float text_x = beside ? monitors.x + monitors.width + inset : x + inset;
     const float text_y = beside ? y + inset : monitors.y + monitors.height + 12.0f * scale;
     const float text_width = beside ? side_width : inner_width;
     layout->wallpaper_shown_name = reach_settings_rect(text_x, text_y, text_width, 20.0f * scale);
     layout->wallpaper_shown_size =
         reach_settings_rect(text_x, text_y + 22.0f * scale, text_width, 16.0f * scale);
-    const float text_bottom = text_y + 38.0f * scale;
+    const float text_bottom = reach_settings_layout_wallpaper_look(
+        layout, model, text_x, text_y + 38.0f * scale, text_width, scale);
     const float bottom = fmaxf(text_bottom, monitors.y + monitors.height) + inset;
     layout->wallpaper_shown_card = reach_settings_rect(x, y, width, bottom - y);
     return bottom;
@@ -1681,6 +1715,27 @@ static int32_t reach_settings_hit_test_wallpaper(const reach_settings_layout *la
     {
         result->type = REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE;
         return 1;
+    }
+    const int32_t fit =
+        layout->wallpaper_fit_selector.width > 0.0f
+            ? reach_ui_segmented_control_index_at(layout->wallpaper_fit_selector,
+                                                  REACH_SETTINGS_WALLPAPER_FIT_COUNT, x, y)
+            : -1;
+    if (fit >= 0)
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_FIT;
+        result->wallpaper_index = (size_t)fit;
+        return 1;
+    }
+    for (size_t index = 0; index < REACH_WALLPAPER_COLOR_COUNT; ++index)
+    {
+        const reach_rect_f32 swatch = layout->wallpaper_color_swatches[index];
+        if (swatch.width > 0.0f && reach_settings_rect_contains(swatch, x, y))
+        {
+            result->type = REACH_SETTINGS_HIT_WALLPAPER_COLOR;
+            result->wallpaper_index = index;
+            return 1;
+        }
     }
     for (size_t index = 0; index < layout->wallpaper_monitor_count; ++index)
     {

@@ -53,6 +53,9 @@ struct reach_wallpaper_monitor
     uint16_t rendered_path[260];
     int32_t rendered_hdr_enabled;
     float rendered_sdr_scale;
+    reach_wallpaper_look rendered_look;
+    reach_wallpaper_look scheduled_look;
+    uint16_t scheduled_path[260];
     reach_rect_f32 last_bounds;
     int32_t bounds_valid;
     int32_t hdr_enabled;
@@ -68,12 +71,22 @@ struct reach_wallpaper_prepared_frame
     int32_t hdr;
 };
 
+struct reach_wallpaper_picture_cache
+{
+    uint16_t path[260];
+    reach_wallpaper_fit fit;
+    int target_width;
+    int target_height;
+    reach_wallpaper_prepared_frame picture;
+};
+
 struct reach_wallpaper_render_job
 {
     reach_wallpaper_monitor *monitor;
     size_t monitor_index;
     uint32_t generation;
     uint16_t path[260];
+    reach_wallpaper_look look;
     reach_rect_i32 monitor_bounds;
     int target_width;
     int target_height;
@@ -87,6 +100,7 @@ struct reach_wallpaper_render_result
     size_t monitor_index;
     uint32_t generation;
     uint16_t path[260];
+    reach_wallpaper_look look;
     int32_t hdr_enabled;
     float sdr_scale;
     reach_result result;
@@ -108,6 +122,8 @@ struct reach_wallpaper_surface
     uint16_t path[260];
     reach_motion blur_motion;
     uint16_t monitor_paths[REACH_MAX_WALLPAPER_MONITORS][260];
+    reach_wallpaper_look look;
+    reach_wallpaper_look monitor_looks[REACH_MAX_WALLPAPER_MONITORS];
     std::vector<reach_wallpaper_monitor *> monitors;
     int32_t visible;
     std::thread render_thread;
@@ -123,11 +139,10 @@ struct reach_wallpaper_surface
     void *frame_callback_user;
 };
 
-static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
-                                                  const uint16_t *path, int target_width,
-                                                  int target_height, int32_t hdr_output,
-                                                  float sdr_scale,
-                                                  reach_wallpaper_prepared_frame *out_frame);
+static reach_result reach_wallpaper_prepare_job(IWICImagingFactory *wic_factory,
+                                                const reach_wallpaper_render_job *job,
+                                                reach_wallpaper_picture_cache *cache,
+                                                reach_wallpaper_prepared_frame *out_frame);
 static int32_t reach_wallpaper_apply_render_results(reach_wallpaper_surface *surface);
 static reach_result reach_wallpaper_sync_monitors(reach_wallpaper_surface *surface,
                                                   reach_rect_f32 fallback_bounds);
@@ -279,6 +294,7 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
     IWICImagingFactory *worker_wic_factory = nullptr;
     HRESULT factory_hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                           IID_PPV_ARGS(&worker_wic_factory));
+    reach_wallpaper_picture_cache cache = {};
 
     for (;;)
     {
@@ -304,13 +320,13 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
         result.generation = job.generation;
         result.hdr_enabled = job.hdr_enabled;
         result.sdr_scale = job.sdr_scale;
+        result.look = job.look;
         (void)reach_copy_utf16(result.path, 260, job.path);
 
         if (SUCCEEDED(factory_hr) && worker_wic_factory != nullptr)
         {
-            result.result = reach_wallpaper_prepare_frame(
-                worker_wic_factory, job.path, job.target_width, job.target_height, job.hdr_enabled,
-                job.sdr_scale, &result.frame);
+            result.result =
+                reach_wallpaper_prepare_job(worker_wic_factory, &job, &cache, &result.frame);
             if (result.result == REACH_OK && !result.frame.pixels.empty() &&
                 result.frame.width > 0 && result.frame.height > 0)
             {
@@ -1018,8 +1034,21 @@ static IWICBitmap *reach_wallpaper_convert_colors(IWICImagingFactory *wic_factor
     return converted;
 }
 
+static float reach_wallpaper_linear(float value)
+{
+    return value <= 0.04045f ? value / 12.92f : powf((value + 0.055f) / 1.055f, 2.4f);
+}
+
+static reach_color reach_wallpaper_linear_color(uint32_t rgb, float gain)
+{
+    const reach_color color = reach_wallpaper_color(rgb);
+    return {reach_wallpaper_linear(color.r) * gain, reach_wallpaper_linear(color.g) * gain,
+            reach_wallpaper_linear(color.b) * gain, 1.0f};
+}
+
 static HRESULT reach_wallpaper_copy_fp16(IWICBitmapSource *source, int width, int height,
-                                         float gain, std::vector<uint8_t> *out_pixels)
+                                         float gain, reach_color behind,
+                                         std::vector<uint8_t> *out_pixels)
 {
     size_t pixel_count = (size_t)width * (size_t)height;
     if (pixel_count / (size_t)width != (size_t)height || pixel_count > SIZE_MAX / 8u)
@@ -1057,9 +1086,10 @@ static HRESULT reach_wallpaper_copy_fp16(IWICBitmapSource *source, int width, in
                 uint16_t *dst = pixels + ((size_t)y * (size_t)width * 4u);
                 for (size_t index = 0; index < strip_pixels; ++index)
                 {
-                    dst[0] = reach_wallpaper_float_to_half(src[0] * gain);
-                    dst[1] = reach_wallpaper_float_to_half(src[1] * gain);
-                    dst[2] = reach_wallpaper_float_to_half(src[2] * gain);
+                    const float bare = 1.0f - src[3];
+                    dst[0] = reach_wallpaper_float_to_half(src[0] * gain + behind.r * bare);
+                    dst[1] = reach_wallpaper_float_to_half(src[1] * gain + behind.g * bare);
+                    dst[2] = reach_wallpaper_float_to_half(src[2] * gain + behind.b * bare);
                     dst[3] = REACH_WALLPAPER_FP16_ONE;
                     src += 4;
                     dst += 4;
@@ -1166,7 +1196,7 @@ static IWICBitmap *reach_wallpaper_shrink_to_cover(IWICImagingFactory *wic_facto
 static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
                                                   const uint16_t *path, int target_width,
                                                   int target_height, int32_t hdr_output,
-                                                  float sdr_scale,
+                                                  float sdr_scale, reach_wallpaper_look look,
                                                   reach_wallpaper_prepared_frame *out_frame)
 {
     if (wic_factory == nullptr || path == nullptr || path[0] == 0 || target_width <= 0 ||
@@ -1216,6 +1246,20 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
     if (SUCCEEDED(hr))
     {
         int32_t sideways = reach_wic_transform_swaps_size(exif_transform);
+        UINT picture_width = 0;
+        UINT picture_height = 0;
+        hr = sideways ? frame->GetSize(&picture_height, &picture_width)
+                      : frame->GetSize(&picture_width, &picture_height);
+        const reach_rect_f32 placed =
+            reach_wallpaper_place(look.fit, (float)picture_width, (float)picture_height,
+                                  (float)target_width, (float)target_height);
+        target_width = (std::min)(target_width, (std::max)(1, (int)lroundf(placed.width)));
+        target_height = (std::min)(target_height, (std::max)(1, (int)lroundf(placed.height)));
+    }
+
+    if (SUCCEEDED(hr) && look.fit != REACH_WALLPAPER_FIT_CENTER)
+    {
+        int32_t sideways = reach_wic_transform_swaps_size(exif_transform);
         decoded = reach_wallpaper_shrink_to_cover(wic_factory, frame, source_format,
                                                   (UINT)(sideways ? target_height : target_width),
                                                   (UINT)(sideways ? target_width : target_height));
@@ -1227,7 +1271,22 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
 
     if (SUCCEEDED(hr) && exif_transform != WICBitmapTransformRotate0 && decoded == nullptr)
     {
-        hr = wic_factory->CreateBitmapFromSource(frame, WICBitmapCacheOnLoad, &decoded);
+        UINT frame_width = 0;
+        UINT frame_height = 0;
+        hr = frame->GetSize(&frame_width, &frame_height);
+        if (SUCCEEDED(hr) && look.fit == REACH_WALLPAPER_FIT_CENTER)
+        {
+            const int32_t sideways = reach_wic_transform_swaps_size(exif_transform);
+            const UINT width = (UINT)(sideways ? target_height : target_width);
+            const UINT height = (UINT)(sideways ? target_width : target_height);
+            hr = wic_factory->CreateBitmapFromSourceRect(frame, (frame_width - width) / 2u,
+                                                         (frame_height - height) / 2u, width,
+                                                         height, &decoded);
+        }
+        else if (SUCCEEDED(hr))
+        {
+            hr = wic_factory->CreateBitmapFromSource(frame, WICBitmapCacheOnLoad, &decoded);
+        }
         current = decoded;
     }
 
@@ -1320,6 +1379,11 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
         {
             hr = E_FAIL;
         }
+        else if (look.fit == REACH_WALLPAPER_FIT_CENTER)
+        {
+            crop = {((INT)source_width - target_width) / 2,
+                    ((INT)source_height - target_height) / 2, target_width, target_height};
+        }
         else
         {
             double target_aspect = (double)target_width / (double)target_height;
@@ -1330,7 +1394,7 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
             crop.Width = (INT)source_width;
             crop.Height = (INT)source_height;
 
-            if (source_aspect > target_aspect)
+            if (look.fit == REACH_WALLPAPER_FIT_FILL && source_aspect > target_aspect)
             {
                 long long rounded = std::llround((double)source_height * target_aspect);
                 UINT crop_width = rounded < 1 ? 1u
@@ -1339,7 +1403,7 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
                 crop.X = (INT)((source_width - crop_width) / 2u);
                 crop.Width = (INT)crop_width;
             }
-            else if (source_aspect < target_aspect)
+            else if (look.fit == REACH_WALLPAPER_FIT_FILL && source_aspect < target_aspect)
             {
                 long long rounded = std::llround((double)source_width / target_aspect);
                 UINT crop_height =
@@ -1387,9 +1451,12 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
 
     if (SUCCEEDED(hr) && hdr_output)
     {
+        const float white = sdr_scale > 0.0f ? sdr_scale : 1.0f;
+        const reach_color behind = look.fit == REACH_WALLPAPER_FIT_FILL
+                                       ? reach_color{}
+                                       : reach_wallpaper_linear_color(look.color, white);
         hr = reach_wallpaper_copy_fp16(current, target_width, target_height,
-                                       is_hdr_source ? 1.0f : (sdr_scale > 0.0f ? sdr_scale : 1.0f),
-                                       &out_frame->pixels);
+                                       is_hdr_source ? 1.0f : white, behind, &out_frame->pixels);
     }
     else if (SUCCEEDED(hr))
     {
@@ -1434,6 +1501,121 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
     return REACH_OK;
 }
 
+static void reach_wallpaper_fill_fp16(uint16_t *pixels, size_t count, uint32_t rgb, float sdr_scale)
+{
+    const reach_color color =
+        reach_wallpaper_linear_color(rgb, sdr_scale > 0.0f ? sdr_scale : 1.0f);
+    const uint16_t half[4] = {reach_wallpaper_float_to_half(color.r),
+                              reach_wallpaper_float_to_half(color.g),
+                              reach_wallpaper_float_to_half(color.b), REACH_WALLPAPER_FP16_ONE};
+    for (size_t index = 0; index < count; ++index)
+    {
+        memcpy(pixels + index * 4u, half, sizeof(half));
+    }
+}
+
+static void reach_wallpaper_blend_row(uint8_t *row, const uint8_t *picture, int width, uint32_t rgb)
+{
+    for (int x = 0; x < width; ++x, row += 4, picture += 4)
+    {
+        const uint32_t bare = 255u - picture[3];
+        for (uint32_t channel = 0; channel < 3u; ++channel)
+        {
+            const uint32_t behind = (rgb >> (channel * 8u)) & 0xFFu;
+            const uint32_t blended = picture[channel] + (behind * bare + 127u) / 255u;
+            row[channel] = (uint8_t)(std::min)(blended, 255u);
+        }
+    }
+}
+
+static reach_result reach_wallpaper_place_on_color(const reach_wallpaper_prepared_frame *picture,
+                                                   const reach_wallpaper_render_job *job,
+                                                   reach_wallpaper_prepared_frame *out_frame)
+{
+    const size_t pixel_bytes = picture->hdr ? 8u : 4u;
+    const size_t pixel_count = (size_t)job->target_width * (size_t)job->target_height;
+    try
+    {
+        out_frame->pixels.resize(pixel_count * pixel_bytes);
+    }
+    catch (...)
+    {
+        return REACH_ERROR;
+    }
+    if (picture->hdr)
+    {
+        reach_wallpaper_fill_fp16(reinterpret_cast<uint16_t *>(out_frame->pixels.data()),
+                                  pixel_count, job->look.color, job->sdr_scale);
+    }
+    else
+    {
+        std::fill_n(reinterpret_cast<uint32_t *>(out_frame->pixels.data()), pixel_count,
+                    0xFF000000u | job->look.color);
+    }
+
+    const size_t left = (size_t)(job->target_width - picture->width) / 2u;
+    const size_t top = (size_t)(job->target_height - picture->height) / 2u;
+    const size_t picture_stride = (size_t)picture->width * pixel_bytes;
+    for (size_t y = 0; y < (size_t)picture->height; ++y)
+    {
+        const uint8_t *source = picture->pixels.data() + y * picture_stride;
+        uint8_t *row =
+            out_frame->pixels.data() + ((top + y) * (size_t)job->target_width + left) * pixel_bytes;
+        if (picture->hdr)
+        {
+            memcpy(row, source, picture_stride);
+        }
+        else
+        {
+            reach_wallpaper_blend_row(row, source, picture->width, job->look.color);
+        }
+    }
+    out_frame->width = job->target_width;
+    out_frame->height = job->target_height;
+    out_frame->hdr = picture->hdr;
+    return REACH_OK;
+}
+
+static reach_result reach_wallpaper_prepare_job(IWICImagingFactory *wic_factory,
+                                                const reach_wallpaper_render_job *job,
+                                                reach_wallpaper_picture_cache *cache,
+                                                reach_wallpaper_prepared_frame *out_frame)
+{
+    if (job->look.fit == REACH_WALLPAPER_FIT_FILL)
+    {
+        *cache = {};
+        return reach_wallpaper_prepare_frame(wic_factory, job->path, job->target_width,
+                                             job->target_height, job->hdr_enabled, job->sdr_scale,
+                                             job->look, out_frame);
+    }
+
+    const int32_t cached =
+        !job->hdr_enabled && !cache->picture.pixels.empty() && cache->fit == job->look.fit &&
+        cache->target_width == job->target_width && cache->target_height == job->target_height &&
+        reach_path_equals(cache->path, job->path);
+    if (!cached)
+    {
+        *cache = {};
+        const reach_result prepared = reach_wallpaper_prepare_frame(
+            wic_factory, job->path, job->target_width, job->target_height, job->hdr_enabled,
+            job->sdr_scale, job->look, &cache->picture);
+        if (prepared != REACH_OK)
+        {
+            return prepared;
+        }
+        cache->fit = job->look.fit;
+        cache->target_width = job->target_width;
+        cache->target_height = job->target_height;
+        (void)reach_copy_utf16(cache->path, 260, job->path);
+    }
+    const reach_result placed = reach_wallpaper_place_on_color(&cache->picture, job, out_frame);
+    if (job->hdr_enabled)
+    {
+        *cache = {};
+    }
+    return placed;
+}
+
 static const uint16_t *reach_wallpaper_path_for_monitor(reach_wallpaper_surface *surface,
                                                         size_t monitor_index)
 {
@@ -1449,6 +1631,15 @@ static const uint16_t *reach_wallpaper_path_for_monitor(reach_wallpaper_surface 
     }
 
     return surface->path[0] != 0 ? surface->path : nullptr;
+}
+
+static reach_wallpaper_look reach_wallpaper_look_for_monitor(const reach_wallpaper_surface *surface,
+                                                             size_t monitor_index)
+{
+    return monitor_index < REACH_MAX_WALLPAPER_MONITORS &&
+                   surface->monitor_paths[monitor_index][0] != 0
+               ? surface->monitor_looks[monitor_index]
+               : surface->look;
 }
 
 static int32_t reach_wallpaper_scale_equal(float a, float b)
@@ -1475,6 +1666,7 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         return REACH_INVALID_ARGUMENT;
     }
 
+    const reach_wallpaper_look look = reach_wallpaper_look_for_monitor(surface, monitor_index);
     int target_width = 0;
     int target_height = 0;
     reach_result size_result = reach_wallpaper_target_size(monitor, &target_width, &target_height);
@@ -1487,7 +1679,10 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         monitor->surface_height == target_height &&
         monitor->rendered_hdr_enabled == monitor->hdr_enabled &&
         reach_wallpaper_scale_equal(monitor->rendered_sdr_scale, monitor->sdr_scale) &&
-        reach_path_equals(monitor->rendered_path, path))
+        reach_wallpaper_look_equal(&monitor->rendered_look, &look) &&
+        reach_wallpaper_look_equal(&monitor->scheduled_look, &look) &&
+        reach_path_equals(monitor->rendered_path, path) &&
+        reach_path_equals(monitor->scheduled_path, path))
     {
         return REACH_OK;
     }
@@ -1506,7 +1701,7 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
                 job.generation == monitor->render_generation && job.target_width == target_width &&
                 job.target_height == target_height && job.hdr_enabled == monitor->hdr_enabled &&
                 reach_wallpaper_scale_equal(job.sdr_scale, monitor->sdr_scale) &&
-                reach_path_equals(job.path, path))
+                reach_wallpaper_look_equal(&job.look, &look) && reach_path_equals(job.path, path))
             {
                 return REACH_OK;
             }
@@ -1526,9 +1721,12 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
         job.target_height = target_height;
         job.hdr_enabled = monitor->hdr_enabled;
         job.sdr_scale = monitor->sdr_scale;
+        job.look = look;
         (void)reach_copy_utf16(job.path, 260, path);
 
         surface->render_jobs.push_back(job);
+        monitor->scheduled_look = look;
+        (void)reach_copy_utf16(monitor->scheduled_path, 260, path);
     }
 
     surface->render_cv.notify_one();
@@ -1944,6 +2142,21 @@ static reach_result reach_wallpaper_surface_set_blur(reach_wallpaper_surface *su
     return REACH_OK;
 }
 
+static reach_result reach_wallpaper_surface_set_looks(reach_wallpaper_surface *surface,
+                                                      const reach_wallpaper_look *shared,
+                                                      const reach_wallpaper_look *monitors,
+                                                      size_t monitor_count)
+{
+    if (surface == nullptr || shared == nullptr || monitors == nullptr ||
+        monitor_count > REACH_MAX_WALLPAPER_MONITORS)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    surface->look = *shared;
+    std::copy_n(monitors, monitor_count, surface->monitor_looks);
+    return REACH_OK;
+}
+
 static reach_result reach_wallpaper_surface_set_wallpaper(reach_wallpaper_surface *surface,
                                                           const uint16_t *path)
 {
@@ -2138,6 +2351,7 @@ reach_result reach_windows_create_wallpaper_surface(reach_render_device *device,
     out_port->ops.hide = reach_wallpaper_surface_hide;
     out_port->ops.set_bounds = reach_wallpaper_surface_set_bounds;
     out_port->ops.set_blur = reach_wallpaper_surface_set_blur;
+    out_port->ops.set_looks = reach_wallpaper_surface_set_looks;
     out_port->ops.set_wallpaper = reach_wallpaper_surface_set_wallpaper;
     out_port->ops.set_monitor_wallpaper = reach_wallpaper_surface_set_monitor_wallpaper;
     out_port->ops.clear_monitor_wallpaper = reach_wallpaper_surface_clear_monitor_wallpaper;
@@ -2194,12 +2408,17 @@ static int32_t reach_wallpaper_apply_render_results(reach_wallpaper_surface *sur
             const uint16_t *current_path =
                 reach_wallpaper_path_for_monitor(surface, result.monitor_index);
 
-            if (current_path != nullptr && reach_path_equals(current_path, result.path))
+            const reach_wallpaper_look look =
+                reach_wallpaper_look_for_monitor(surface, result.monitor_index);
+
+            if (current_path != nullptr && reach_path_equals(current_path, result.path) &&
+                reach_wallpaper_look_equal(&look, &result.look))
             {
                 if (reach_wallpaper_upload_frame(surface, result.monitor, &result.frame,
                                                  result.path, result.hdr_enabled,
                                                  result.sdr_scale) == REACH_OK)
                 {
+                    result.monitor->rendered_look = result.look;
                     applied = 1;
                 }
             }

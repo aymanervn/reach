@@ -60,6 +60,7 @@ extern "C"
 #define REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH 264.0f
 #define REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT 176.0f
 #define REACH_SETTINGS_WALLPAPER_THUMBNAIL_WIDTH 160.0f
+#define REACH_SETTINGS_WALLPAPER_FIT_COUNT 3
 #define REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY                                                  \
     (REACH_WALLPAPER_LIBRARY_CAPACITY + REACH_MAX_WALLPAPER_MONITORS)
 
@@ -132,6 +133,8 @@ extern "C"
         REACH_SETTINGS_HIT_WALLPAPER_DISMISS,
         REACH_SETTINGS_HIT_WALLPAPER_MONITOR,
         REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE,
+        REACH_SETTINGS_HIT_WALLPAPER_FIT,
+        REACH_SETTINGS_HIT_WALLPAPER_COLOR,
         REACH_SETTINGS_HIT_WALLPAPER_PICTURE,
         REACH_SETTINGS_HIT_WALLPAPER_REMOVE,
         REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_TRACK,
@@ -379,9 +382,12 @@ extern "C"
         size_t wallpaper_monitor_index;
         int32_t wallpaper_same;
         reach_motion wallpaper_same_toggle;
-        uint16_t wallpaper_measured_path[260];
-        uint32_t wallpaper_width;
-        uint32_t wallpaper_height;
+        reach_wallpaper_look wallpaper_look;
+        reach_wallpaper_look monitor_wallpaper_looks[REACH_MAX_WALLPAPER_MONITORS];
+        reach_motion wallpaper_fit_selection;
+        reach_motion wallpaper_color_selection;
+        size_t wallpaper_measure_count;
+        reach_wallpaper_measure wallpaper_measures[REACH_MAX_WALLPAPER_MONITORS];
         reach_wallpaper_keep_status wallpaper_problem;
         uint16_t wallpaper_problem_path[260];
         size_t wallpaper_picture_count;
@@ -627,6 +633,10 @@ extern "C"
         reach_rect_f32 wallpaper_monitors[REACH_MAX_WALLPAPER_MONITORS];
         reach_rect_f32 wallpaper_shown_name;
         reach_rect_f32 wallpaper_shown_size;
+        reach_rect_f32 wallpaper_fit_label;
+        reach_rect_f32 wallpaper_fit_selector;
+        reach_rect_f32 wallpaper_color_label;
+        reach_rect_f32 wallpaper_color_swatches[REACH_WALLPAPER_COLOR_COUNT];
         reach_rect_f32 wallpaper_same_card;
         reach_rect_f32 wallpaper_same_title;
         reach_rect_f32 wallpaper_same_subtitle;
@@ -974,6 +984,15 @@ extern "C"
     const uint16_t *reach_settings_model_monitor_wallpaper(const reach_settings_model *model,
                                                            size_t monitor_index);
     const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model);
+    reach_wallpaper_look
+    reach_settings_model_monitor_wallpaper_look(const reach_settings_model *model,
+                                                size_t monitor_index);
+    reach_wallpaper_look reach_settings_model_wallpaper_look(const reach_settings_model *model);
+    int32_t reach_settings_model_select_wallpaper_fit(reach_settings_model *model, size_t fit);
+    int32_t reach_settings_model_select_wallpaper_color(reach_settings_model *model, size_t index);
+    size_t reach_settings_wallpaper_color_index(uint32_t color);
+    const reach_wallpaper_measure *
+    reach_settings_model_wallpaper_measure(const reach_settings_model *model, const uint16_t *path);
     int32_t reach_settings_model_uses_wallpaper(const reach_settings_model *model,
                                                 const uint16_t *path);
     int32_t reach_settings_model_wallpaper_per_monitor(const reach_settings_model *model);

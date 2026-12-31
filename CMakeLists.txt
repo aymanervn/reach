@@ -202,6 +202,7 @@ target_link_libraries(reach_services PUBLIC
 add_library(reach_core STATIC
     src/core/application.c
     src/core/app_update.c
+    src/core/wallpaper_look.c
     src/core/wallpaper_luminance.c
     src/core/bluetooth.c
     src/core/clipboard.c

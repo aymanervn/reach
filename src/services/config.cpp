@@ -66,6 +66,8 @@ struct reach_config_operation
     reach_pinned_app_model app;
     uint16_t path[260];
     uint16_t monitor_wallpaper_paths[REACH_MAX_WALLPAPER_MONITORS][260];
+    reach_wallpaper_look wallpaper_look;
+    reach_wallpaper_look monitor_wallpaper_looks[REACH_MAX_WALLPAPER_MONITORS];
     reach_config_power_settings power;
     reach_config_display_settings display;
     int32_t glass_intensity;
@@ -310,7 +312,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         snapshot->desktop_icons_side = operation->desktop_icons_side;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_WALLPAPERS:
-        *out_changed = !reach_path_equals(snapshot->wallpaper_path, operation->path);
+        *out_changed =
+            !reach_path_equals(snapshot->wallpaper_path, operation->path) ||
+            !reach_wallpaper_look_equal(&snapshot->wallpaper_look, &operation->wallpaper_look);
+        snapshot->wallpaper_look = operation->wallpaper_look;
         (void)reach_copy_utf16(snapshot->wallpaper_path, 260, operation->path);
         for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
         {
@@ -321,6 +326,14 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
             *out_changed =
                 *out_changed || !reach_path_equals(snapshot->monitor_wallpaper_paths[index], path);
             (void)reach_copy_utf16(snapshot->monitor_wallpaper_paths[index], 260, path);
+            if (path[0] != 0)
+            {
+                *out_changed = *out_changed || !reach_wallpaper_look_equal(
+                                                   &snapshot->monitor_wallpaper_looks[index],
+                                                   &operation->monitor_wallpaper_looks[index]);
+                snapshot->monitor_wallpaper_looks[index] =
+                    operation->monitor_wallpaper_looks[index];
+            }
         }
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_MONITOR_WALLPAPER:
@@ -330,6 +343,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         }
         *out_changed = !reach_path_equals(
             snapshot->monitor_wallpaper_paths[operation->target_index], operation->path);
+        if (snapshot->monitor_wallpaper_paths[operation->target_index][0] == 0)
+        {
+            snapshot->monitor_wallpaper_looks[operation->target_index] = snapshot->wallpaper_look;
+        }
         (void)reach_copy_utf16(snapshot->monitor_wallpaper_paths[operation->target_index], 260,
                                operation->path);
         return REACH_OK;
@@ -1088,10 +1105,13 @@ reach_result reach_config_service_set_desktop_icons_side(reach_config_service *s
 reach_result reach_config_service_set_wallpapers(reach_config_service *service,
                                                  const uint16_t *wallpaper_path,
                                                  const uint16_t monitor_wallpaper_paths[][260],
+                                                 const reach_wallpaper_look *wallpaper_look,
+                                                 const reach_wallpaper_look *monitor_looks,
                                                  size_t monitor_count)
 {
     REACH_ASSERT_UI_THREAD();
     if (wallpaper_path == nullptr || monitor_wallpaper_paths == nullptr ||
+        wallpaper_look == nullptr || monitor_looks == nullptr ||
         monitor_count > REACH_MAX_WALLPAPER_MONITORS)
     {
         return REACH_INVALID_ARGUMENT;
@@ -1099,9 +1119,11 @@ reach_result reach_config_service_set_wallpapers(reach_config_service *service,
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_WALLPAPERS;
     operation.monitor_count = monitor_count;
+    operation.wallpaper_look = *wallpaper_look;
     (void)reach_copy_utf16(operation.path, 260, wallpaper_path);
     for (size_t index = 0; index < monitor_count; ++index)
     {
+        operation.monitor_wallpaper_looks[index] = monitor_looks[index];
         (void)reach_copy_utf16(operation.monitor_wallpaper_paths[index], 260,
                                monitor_wallpaper_paths[index]);
     }
