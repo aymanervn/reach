@@ -440,7 +440,8 @@ static void render_card_header(const reach_settings_render_input *input,
                                reach_render_command_buffer *commands, reach_rect_f32 card,
                                reach_rect_f32 icon, reach_vector_icon_id icon_id,
                                reach_rect_f32 title, reach_rect_f32 subtitle,
-                               const uint16_t *title_text, const uint16_t *subtitle_text)
+                               const uint16_t *title_text, const uint16_t *subtitle_text,
+                               int32_t error = 0)
 {
     float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     reach_settings_push_rect(commands, card, radius, input->theme->surface.card);
@@ -452,9 +453,10 @@ static void render_card_header(const reach_settings_render_input *input,
     reach_settings_push_text(
         commands, title, title_text, reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
         REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, input->theme->text.primary, 1);
-    reach_settings_push_text(
-        commands, subtitle, subtitle_text, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-        REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, input->theme->text.secondary, 1);
+    reach_settings_push_text(commands, subtitle, subtitle_text,
+                             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             error ? input->theme->status.error : input->theme->text.secondary, 1);
 }
 
 static void render_theme_selector_card(const reach_settings_render_input *input,
@@ -501,6 +503,24 @@ static void render_pill_button(const reach_settings_render_input *input,
     style.radius = bounds.height * 0.5f;
     reach_ui_button_render(commands, bounds, label, &style, 1, 2,
                            reach_settings_model_button_press_motion(input->model, hit));
+}
+
+static const uint16_t *wallpaper_subtitle(const reach_settings_model *model)
+{
+    switch (model->wallpaper_status)
+    {
+    case REACH_WALLPAPER_KEEP_NEEDS_CODEC:
+        return (const uint16_t *)u"That picture needs a codec from Microsoft Store";
+    case REACH_WALLPAPER_KEEP_UNREADABLE:
+        return (const uint16_t *)u"Windows can't open that picture";
+    case REACH_WALLPAPER_KEEP_COPY_FAILED:
+        return (const uint16_t *)u"Could not save a copy of that picture";
+    default:
+    {
+        const uint16_t *name = path_file_name(reach_settings_model_wallpaper(model));
+        return name[0] != 0 ? name : (const uint16_t *)u"No picture chosen";
+    }
+    }
 }
 
 static const uint16_t *notification_sound_subtitle(const reach_settings_model *model)
@@ -1156,11 +1176,10 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
-    const uint16_t *wallpaper = path_file_name(reach_settings_model_wallpaper(model));
     render_card_header(input, commands, layout->wallpaper_card, {}, REACH_VECTOR_ICON_NONE,
                        layout->wallpaper_title, layout->wallpaper_subtitle,
-                       (const uint16_t *)u"Background",
-                       wallpaper[0] != 0 ? wallpaper : (const uint16_t *)u"No picture chosen");
+                       (const uint16_t *)u"Background", wallpaper_subtitle(model),
+                       model->wallpaper_status != REACH_WALLPAPER_KEEP_OK);
     render_pill_button(input, commands, layout->wallpaper_button,
                        (const uint16_t *)u"Choose picture", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
     const theme_toggle_card desktop_icons = {layout->desktop_icons_card,

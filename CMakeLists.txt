@@ -431,6 +431,7 @@ add_library(reach_windows_config STATIC
     src/adapters/windows/taskbar_pins_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp
     src/adapters/windows/shortcut_win32.cpp
+    src/adapters/windows/wallpaper_library_win32.cpp
 )
 
 reach_configure_common(reach_windows_config)
@@ -445,6 +446,7 @@ target_link_libraries(reach_windows_config PUBLIC
     reach_windows_support
 )
 target_link_libraries(reach_windows_config PRIVATE
+    windowscodecs
     shell32
     shlwapi
     user32

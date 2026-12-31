@@ -14,6 +14,7 @@
 #include "reach/features/common/scroll_view.h"
 #include "reach/features/common/pressable.h"
 #include "reach/ports/system_controls.h"
+#include "reach/ports/wallpaper_library.h"
 #include "reach/core/startup_apps.h"
 #include "reach/core/theme.h"
 #include "reach/core/wifi.h"
@@ -346,6 +347,7 @@ extern "C"
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
         uint16_t wallpaper_path[260];
+        reach_wallpaper_keep_status wallpaper_status;
         int32_t desktop_icons;
         reach_motion desktop_icons_toggle;
         reach_config_desktop_icons_side desktop_icons_side;
@@ -905,6 +907,8 @@ extern "C"
     int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
     void reach_settings_model_set_wallpaper(reach_settings_model *model, const uint16_t *path);
     const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model);
+    void reach_settings_model_set_wallpaper_status(reach_settings_model *model,
+                                                   reach_wallpaper_keep_status status);
     void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_desktop_icons(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model);

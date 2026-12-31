@@ -185,6 +185,24 @@ reach_config_command_result reach_config_command_pin(const wchar_t *path)
     return REACH_CONFIG_COMMAND_OK;
 }
 
+static reach_config_command_result
+reach_config_command_keep_wallpaper(const reach_config_snapshot *snapshot, uint16_t path[260])
+{
+    const reach_wallpaper_keep_result kept = reach_windows_keep_wallpaper(path, snapshot);
+    switch (kept.status)
+    {
+    case REACH_WALLPAPER_KEEP_OK:
+        (void)reach_copy_utf16(path, 260, kept.path);
+        return REACH_CONFIG_COMMAND_OK;
+    case REACH_WALLPAPER_KEEP_NEEDS_CODEC:
+        return REACH_CONFIG_COMMAND_NEEDS_CODEC;
+    case REACH_WALLPAPER_KEEP_UNREADABLE:
+        return REACH_CONFIG_COMMAND_UNREADABLE_PICTURE;
+    default:
+        return REACH_CONFIG_COMMAND_COPY_FAILED;
+    }
+}
+
 reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t *index_text,
                                                                    const wchar_t *path)
 {
@@ -236,6 +254,15 @@ reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t
         reach_config_service_destroy(service);
         reach_config_command_destroy_store(&store);
         return REACH_CONFIG_COMMAND_READ_FAILED;
+    }
+
+    const reach_config_command_result kept =
+        reach_config_command_keep_wallpaper(snapshot.get(), absolute_path);
+    if (kept != REACH_CONFIG_COMMAND_OK)
+    {
+        reach_config_service_destroy(service);
+        reach_config_command_destroy_store(&store);
+        return kept;
     }
 
     uint16_t *target_path = snapshot->monitor_wallpaper_paths[monitor_index];

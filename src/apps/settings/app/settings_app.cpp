@@ -147,6 +147,7 @@ struct reach_settings_app
     reach_system_sound_port system_sound;
     reach_file_picker_port file_picker;
     reach_file_picker_port wallpaper_picker;
+    reach_wallpaper_library_port wallpaper_library;
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
@@ -2026,7 +2027,7 @@ static void reach_settings_browse_wallpaper(reach_settings_app *app)
     }
 }
 
-static void reach_settings_apply_picked_wallpaper(reach_settings_app *app)
+static void reach_settings_keep_picked_wallpaper(reach_settings_app *app)
 {
     uint16_t path[260] = {};
     if (app->config_service == nullptr || !REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, open) ||
@@ -2034,9 +2035,33 @@ static void reach_settings_apply_picked_wallpaper(reach_settings_app *app)
     {
         return;
     }
-    const uint16_t no_monitor_paths[1][260] = {};
-    (void)reach_config_service_set_wallpapers(app->config_service, path, no_monitor_paths, 0);
-    reach_settings_model_set_wallpaper(&app->model, path);
+    std::unique_ptr<reach_config_snapshot> snapshot(new (std::nothrow) reach_config_snapshot{});
+    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep) || snapshot == nullptr ||
+        reach_config_service_snapshot(app->config_service, snapshot.get()) != REACH_OK ||
+        app->wallpaper_library.keep(app->wallpaper_library.userdata, path, snapshot.get(),
+                                    reach_settings_async_notify_any_thread, app) != REACH_OK)
+    {
+        reach_settings_model_set_wallpaper_status(&app->model, REACH_WALLPAPER_KEEP_COPY_FAILED);
+        app->dirty = 1;
+    }
+}
+
+static void reach_settings_apply_kept_wallpaper(reach_settings_app *app)
+{
+    reach_wallpaper_keep_result kept = {};
+    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep) ||
+        !app->wallpaper_library.take(app->wallpaper_library.userdata, &kept))
+    {
+        return;
+    }
+    if (kept.status == REACH_WALLPAPER_KEEP_OK)
+    {
+        const uint16_t no_monitor_paths[1][260] = {};
+        (void)reach_config_service_set_wallpapers(app->config_service, kept.path, no_monitor_paths,
+                                                  0);
+        reach_settings_model_set_wallpaper(&app->model, kept.path);
+    }
+    reach_settings_model_set_wallpaper_status(&app->model, kept.status);
     app->dirty = 1;
 }
 
@@ -3577,6 +3602,7 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     (void)reach_windows_create_system_sound(&app->system_sound);
     (void)reach_windows_create_file_picker(&app->file_picker);
     (void)reach_windows_create_file_picker(&app->wallpaper_picker);
+    (void)reach_windows_create_wallpaper_library(&app->wallpaper_library);
     reach_icon_provider_port icon_provider = {};
     if (reach_windows_create_icon_provider(&icon_provider) == REACH_OK)
     {
@@ -3807,7 +3833,8 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
     reach_settings_apply_startup_result(app);
     reach_settings_apply_installed_apps_snapshot(app);
     reach_settings_apply_picked_sound(app);
-    reach_settings_apply_picked_wallpaper(app);
+    reach_settings_keep_picked_wallpaper(app);
+    reach_settings_apply_kept_wallpaper(app);
     if (reach_icon_service_take_loads_completed(app->icon_service))
     {
         reach_settings_refresh_startup_icons(app);
@@ -4118,6 +4145,11 @@ void reach_settings_app_destroy(reach_settings_app *app)
     {
         app->wallpaper_picker.destroy(app->wallpaper_picker.userdata);
         app->wallpaper_picker = {};
+    }
+    if (REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep))
+    {
+        app->wallpaper_library.destroy(app->wallpaper_library.userdata);
+        app->wallpaper_library = {};
     }
     if (REACH_FLAT_PORT_PRESENT(app->system_sound, play))
     {
