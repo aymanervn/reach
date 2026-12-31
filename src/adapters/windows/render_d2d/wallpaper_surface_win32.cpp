@@ -30,6 +30,7 @@
 #define REACH_WALLPAPER_WM_DISPLAY_SYNC (WM_APP + 93)
 
 static const UINT REACH_WALLPAPER_STRIP_ROWS = 64u;
+static const UINT REACH_WALLPAPER_COLOR_THREADS = 8u;
 static const float REACH_WALLPAPER_SDR_SCALE_EPSILON = 0.005f;
 static const uint16_t REACH_WALLPAPER_FP16_ONE = 0x3C00u;
 
@@ -859,22 +860,16 @@ static IWICColorContext *reach_wallpaper_create_scrgb_context(IWICImagingFactory
 }
 
 static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFactory *wic_factory,
-                                                                  IWICBitmapFrameDecode *frame)
+                                                                  IWICColorContext *source_context,
+                                                                  IWICBitmapSource *source)
 {
-    IWICColorContext *source_context =
-        reach_wallpaper_find_source_color_context(wic_factory, frame);
-    if (source_context == nullptr)
-    {
-        return nullptr;
-    }
-
     IWICColorTransform *transform = nullptr;
     IWICColorContext *scrgb_context = reach_wallpaper_create_scrgb_context(wic_factory);
     if (scrgb_context != nullptr)
     {
         if (SUCCEEDED(wic_factory->CreateColorTransformer(&transform)) && transform != nullptr)
         {
-            if (FAILED(transform->Initialize(frame, source_context, scrgb_context,
+            if (FAILED(transform->Initialize(source, source_context, scrgb_context,
                                              GUID_WICPixelFormat128bppRGBAFloat)))
             {
                 reach_wallpaper_release(&transform);
@@ -891,9 +886,9 @@ static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFac
         {
             if (SUCCEEDED(wic_factory->CreateColorTransformer(&transform)) && transform != nullptr)
             {
-                if (FAILED(transform->Initialize(frame, source_context, srgb_context,
+                if (FAILED(transform->Initialize(source, source_context, srgb_context,
                                                  GUID_WICPixelFormat64bppRGBA)) &&
-                    FAILED(transform->Initialize(frame, source_context, srgb_context,
+                    FAILED(transform->Initialize(source, source_context, srgb_context,
                                                  GUID_WICPixelFormat32bppBGRA)))
                 {
                     reach_wallpaper_release(&transform);
@@ -903,8 +898,124 @@ static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFac
         reach_wallpaper_release(&srgb_context);
     }
 
-    source_context->Release();
     return transform;
+}
+
+static HRESULT reach_wallpaper_convert_rows(IWICImagingFactory *wic_factory,
+                                            IWICColorContext *source_context, IWICBitmap *source,
+                                            REFWICPixelFormatGUID format, WICRect rows, UINT stride,
+                                            BYTE *pixels)
+{
+    IWICColorTransform *transform =
+        reach_wallpaper_create_color_transform(wic_factory, source_context, source);
+    WICPixelFormatGUID actual_format = {};
+    HRESULT hr = transform != nullptr ? transform->GetPixelFormat(&actual_format) : E_FAIL;
+    if (SUCCEEDED(hr) && !IsEqualGUID(actual_format, format))
+    {
+        hr = E_FAIL;
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = transform->CopyPixels(&rows, stride, stride * (UINT)rows.Height, pixels);
+    }
+    reach_wallpaper_release(&transform);
+    return hr;
+}
+
+static HRESULT reach_wallpaper_convert_all_rows(IWICImagingFactory *wic_factory,
+                                                IWICColorContext *source_context,
+                                                IWICBitmap *source, REFWICPixelFormatGUID format,
+                                                UINT width, UINT height, UINT stride, BYTE *pixels)
+{
+    HRESULT results[REACH_WALLPAPER_COLOR_THREADS] = {};
+    std::thread threads[REACH_WALLPAPER_COLOR_THREADS];
+    for (UINT index = 0; index < REACH_WALLPAPER_COLOR_THREADS; ++index)
+    {
+        UINT top = height * index / REACH_WALLPAPER_COLOR_THREADS;
+        UINT bottom = height * (index + 1u) / REACH_WALLPAPER_COLOR_THREADS;
+        if (top == bottom)
+        {
+            continue;
+        }
+        WICRect rows = {0, (INT)top, (INT)width, (INT)(bottom - top)};
+        auto convert = [=, &results, &format]()
+        {
+            results[index] =
+                reach_wallpaper_convert_rows(wic_factory, source_context, source, format, rows,
+                                             stride, pixels + (size_t)top * stride);
+        };
+        try
+        {
+            threads[index] = std::thread(convert);
+        }
+        catch (...)
+        {
+            convert();
+        }
+    }
+
+    HRESULT hr = S_OK;
+    for (UINT index = 0; index < REACH_WALLPAPER_COLOR_THREADS; ++index)
+    {
+        if (threads[index].joinable())
+        {
+            threads[index].join();
+        }
+        if (FAILED(results[index]))
+        {
+            hr = results[index];
+        }
+    }
+    return hr;
+}
+
+static IWICBitmap *reach_wallpaper_convert_colors(IWICImagingFactory *wic_factory,
+                                                  IWICColorContext *source_context,
+                                                  IWICBitmap *source)
+{
+    UINT width = 0;
+    UINT height = 0;
+    WICPixelFormatGUID format = {};
+    IWICBitmap *converted = nullptr;
+    IWICBitmapLock *lock = nullptr;
+    IWICColorTransform *transform =
+        reach_wallpaper_create_color_transform(wic_factory, source_context, source);
+    HRESULT hr = transform != nullptr ? transform->GetPixelFormat(&format) : E_FAIL;
+    reach_wallpaper_release(&transform);
+    if (SUCCEEDED(hr))
+    {
+        hr = source->GetSize(&width, &height);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = wic_factory->CreateBitmap(width, height, format, WICBitmapCacheOnLoad, &converted);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = converted->Lock(nullptr, WICBitmapLockWrite, &lock);
+    }
+    UINT stride = 0;
+    UINT size = 0;
+    BYTE *pixels = nullptr;
+    if (SUCCEEDED(hr))
+    {
+        hr = lock->GetStride(&stride);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = lock->GetDataPointer(&size, &pixels);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = reach_wallpaper_convert_all_rows(wic_factory, source_context, source, format, width,
+                                              height, stride, pixels);
+    }
+    reach_wallpaper_release(&lock);
+    if (FAILED(hr))
+    {
+        reach_wallpaper_release(&converted);
+    }
+    return converted;
 }
 
 static HRESULT reach_wallpaper_copy_fp16(IWICBitmapSource *source, int width, int height,
@@ -985,6 +1096,73 @@ static HRESULT reach_wallpaper_copy_bgra8(IWICBitmapSource *source, int width, i
     return source->CopyPixels(nullptr, stride, stride * (UINT)height, out_pixels->data());
 }
 
+static int32_t reach_wallpaper_covering_size(UINT source_width, UINT source_height,
+                                             UINT target_width, UINT target_height, UINT *out_width,
+                                             UINT *out_height)
+{
+    if (source_width <= target_width || source_height <= target_height)
+    {
+        return 0;
+    }
+    double width_scale = (double)target_width / (double)source_width;
+    double height_scale = (double)target_height / (double)source_height;
+    *out_width = target_width;
+    *out_height = target_height;
+    if (height_scale > width_scale)
+    {
+        *out_width = (std::max)(target_width, (UINT)std::ceil(source_width * height_scale));
+    }
+    else
+    {
+        *out_height = (std::max)(target_height, (UINT)std::ceil(source_height * width_scale));
+    }
+    return 1;
+}
+
+static IWICBitmap *reach_wallpaper_shrink_to_cover(IWICImagingFactory *wic_factory,
+                                                   IWICBitmapFrameDecode *frame,
+                                                   REFWICPixelFormatGUID source_format,
+                                                   UINT target_width, UINT target_height)
+{
+    if (!IsEqualGUID(source_format, GUID_WICPixelFormat24bppBGR) &&
+        !IsEqualGUID(source_format, GUID_WICPixelFormat32bppBGR))
+    {
+        return nullptr;
+    }
+
+    UINT source_width = 0;
+    UINT source_height = 0;
+    UINT width = 0;
+    UINT height = 0;
+    if (FAILED(frame->GetSize(&source_width, &source_height)) ||
+        !reach_wallpaper_covering_size(source_width, source_height, target_width, target_height,
+                                       &width, &height))
+    {
+        return nullptr;
+    }
+
+    IWICBitmapScaler *scaler = nullptr;
+    IWICBitmap *shrunk = nullptr;
+    HRESULT hr = wic_factory->CreateBitmapScaler(&scaler);
+    if (SUCCEEDED(hr))
+    {
+        int32_t halves = source_width >= width * 2u;
+        hr = scaler->Initialize(frame, width, height,
+                                halves ? WICBitmapInterpolationModeFant
+                                       : WICBitmapInterpolationModeHighQualityCubic);
+    }
+    if (SUCCEEDED(hr))
+    {
+        hr = wic_factory->CreateBitmapFromSource(scaler, WICBitmapCacheOnLoad, &shrunk);
+    }
+    reach_wallpaper_release(&scaler);
+    if (FAILED(hr))
+    {
+        reach_wallpaper_release(&shrunk);
+    }
+    return shrunk;
+}
+
 static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factory,
                                                   const uint16_t *path, int target_width,
                                                   int target_height, int32_t hdr_output,
@@ -1004,6 +1182,8 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
 
     IWICBitmapDecoder *decoder = nullptr;
     IWICBitmapFrameDecode *frame = nullptr;
+    IWICBitmap *decoded = nullptr;
+    IWICColorContext *source_context = nullptr;
     IWICColorTransform *color_transform = nullptr;
     IWICFormatConverter *intermediate_converter = nullptr;
     IWICFormatConverter *converter = nullptr;
@@ -1035,10 +1215,58 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
     IWICBitmapSource *current = frame;
     if (SUCCEEDED(hr))
     {
-        color_transform = reach_wallpaper_create_color_transform(wic_factory, frame);
+        int32_t sideways = reach_wic_transform_swaps_size(exif_transform);
+        decoded = reach_wallpaper_shrink_to_cover(wic_factory, frame, source_format,
+                                                  (UINT)(sideways ? target_height : target_width),
+                                                  (UINT)(sideways ? target_width : target_height));
+        if (decoded != nullptr)
+        {
+            current = decoded;
+        }
+    }
+
+    if (SUCCEEDED(hr) && exif_transform != WICBitmapTransformRotate0 && decoded == nullptr)
+    {
+        hr = wic_factory->CreateBitmapFromSource(frame, WICBitmapCacheOnLoad, &decoded);
+        current = decoded;
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        source_context = reach_wallpaper_find_source_color_context(wic_factory, frame);
+    }
+
+    if (source_context != nullptr && decoded != nullptr)
+    {
+        IWICBitmap *converted =
+            reach_wallpaper_convert_colors(wic_factory, source_context, decoded);
+        if (converted != nullptr)
+        {
+            decoded->Release();
+            decoded = converted;
+            current = decoded;
+        }
+    }
+    else if (source_context != nullptr)
+    {
+        color_transform =
+            reach_wallpaper_create_color_transform(wic_factory, source_context, current);
         if (color_transform != nullptr)
         {
             current = color_transform;
+        }
+    }
+
+    if (SUCCEEDED(hr) && exif_transform != WICBitmapTransformRotate0)
+    {
+        hr = wic_factory->CreateBitmapFlipRotator(&rotator);
+        if (SUCCEEDED(hr))
+        {
+            hr = rotator->Initialize(current, exif_transform);
+        }
+        if (SUCCEEDED(hr))
+        {
+            current = rotator;
         }
     }
 
@@ -1075,19 +1303,6 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
             {
                 current = converter;
             }
-        }
-    }
-
-    if (SUCCEEDED(hr) && exif_transform != WICBitmapTransformRotate0)
-    {
-        hr = wic_factory->CreateBitmapFlipRotator(&rotator);
-        if (SUCCEEDED(hr))
-        {
-            hr = rotator->Initialize(current, exif_transform);
-        }
-        if (SUCCEEDED(hr))
-        {
-            current = rotator;
         }
     }
 
@@ -1199,6 +1414,8 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
     reach_wallpaper_release(&converter);
     reach_wallpaper_release(&intermediate_converter);
     reach_wallpaper_release(&color_transform);
+    reach_wallpaper_release(&source_context);
+    reach_wallpaper_release(&decoded);
     reach_wallpaper_release(&frame);
     reach_wallpaper_release(&decoder);
 
