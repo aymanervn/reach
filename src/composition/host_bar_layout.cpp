@@ -26,6 +26,36 @@ static int32_t reach_host_popup_open(const reach_host *host)
                                        reach_surface_class_bit(REACH_SURFACE_CLASS_POPUP));
 }
 
+void reach_host_sync_popup_owners(reach_host *host)
+{
+    for (size_t index = 0; host != nullptr && index < host->surface_count; ++index)
+    {
+        reach_feature_runtime *owner = &host->feature_runtimes[index];
+        const reach_feature_control_ops *control = owner->definition->control_ops;
+        if (owner->capsule == nullptr || control == nullptr || control->set_open_popups == nullptr)
+        {
+            continue;
+        }
+        uint32_t slots = 0;
+        for (size_t popup_index = 0; popup_index < host->surface_count; ++popup_index)
+        {
+            const reach_feature_runtime *popup = &host->feature_runtimes[popup_index];
+            reach_feature_layout_anchor anchor = {};
+            if (popup->definition->surface.cls == REACH_SURFACE_CLASS_POPUP &&
+                reach_host_surface_is_open(popup) &&
+                reach_host_resolve_popup_owner(popup, &anchor) &&
+                anchor.surface == owner->definition->id)
+            {
+                slots |= 1u << anchor.slot;
+            }
+        }
+        if (control->set_open_popups(owner->capsule, slots))
+        {
+            reach_host_mark_surface_dirty(host, owner->definition->id);
+        }
+    }
+}
+
 void reach_host_sync_bar_layout_conditions(reach_host *host)
 {
     if (host == nullptr)
