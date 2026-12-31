@@ -15,6 +15,7 @@ struct reach_widget_layout_item
     reach_point_f32 minimum;
     bool enabled;
     bool custom;
+    bool anchored;
 };
 
 static inline bool reach_widgets_overlap(reach_rect_f32 a, reach_rect_f32 b, float gap)
@@ -201,7 +202,7 @@ static inline bool reach_widgets_pack(reach_rect_f32 desktop, reach_rect_f32 aut
                 continue;
             reach_rect_f32 wanted = item.preferred;
             reach_rect_f32 area = item.custom ? desktop : automatic_area;
-            if (!item.custom)
+            if (!item.custom && !item.anchored)
             {
                 if (y + wanted.height > area.y + area.height && y > area.y)
                 {
@@ -223,7 +224,7 @@ static inline bool reach_widgets_pack(reach_rect_f32 desktop, reach_rect_f32 aut
             if (placed)
             {
                 occupied.push_back(out[index]);
-                if (!item.custom)
+                if (!item.custom && !item.anchored)
                 {
                     column_left = std::min(column_left, out[index].x);
                     y = out[index].y + out[index].height + gap;

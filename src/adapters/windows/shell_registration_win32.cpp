@@ -1,4 +1,7 @@
 #include "reach/adapters/windows/shell_registration.h"
+
+#include "shell_registration_internal.h"
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -326,6 +329,33 @@ reach_result reach_windows_shell_launch_explorer(void)
     info.nShow = SW_SHOWNORMAL;
 
     return ShellExecuteExW(&info) ? REACH_OK : REACH_ERROR;
+}
+
+int32_t reach_windows_shell_launch_exe(const wchar_t *exe_path)
+{
+    if (exe_path == nullptr || exe_path[0] == 0)
+    {
+        return 0;
+    }
+
+    wchar_t command[2 * MAX_PATH + 32] = {};
+    if (swprintf_s(command, L"\"%ls\" --launch", exe_path) < 0)
+    {
+        return 0;
+    }
+
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION info = {};
+    if (!CreateProcessW(nullptr, command, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &startup, &info))
+    {
+        return 0;
+    }
+
+    CloseHandle(info.hThread);
+    CloseHandle(info.hProcess);
+    return 1;
 }
 
 int32_t reach_windows_other_shell_running(void)

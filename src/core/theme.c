@@ -159,7 +159,7 @@ static const reach_accent_pair reach_accent_presets[REACH_ACCENT_PRESET_COUNT] =
 reach_accent_preset reach_accent_preset_clamp(int32_t preset)
 {
     return preset >= 0 && preset < REACH_ACCENT_PRESET_COUNT ? (reach_accent_preset)preset
-                                                             : REACH_ACCENT_PRESET_BLUE;
+                                                             : REACH_ACCENT_PRESET_DEFAULT;
 }
 
 reach_accent_pair reach_accent_preset_pair(reach_accent_preset preset)
@@ -243,7 +243,7 @@ void reach_theme_resolve(reach_theme_mode mode, const reach_accent_pair *accent,
     }
     *out_theme = *reach_theme_for_mode(mode);
     reach_accent_pair pair =
-        accent != 0 ? *accent : reach_accent_preset_pair(REACH_ACCENT_PRESET_BLUE);
+        accent != 0 ? *accent : reach_accent_preset_pair(REACH_ACCENT_PRESET_DEFAULT);
     const reach_color black = REACH_PURE_BLACK(1.0f);
     const reach_color white = REACH_PURE_WHITE(1.0f);
     const int32_t light = mode == REACH_THEME_MODE_LIGHT;

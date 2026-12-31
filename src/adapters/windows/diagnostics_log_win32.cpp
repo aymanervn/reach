@@ -9,6 +9,9 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
 #include <wchar.h>
 
 static const wchar_t *REACH_DIAGNOSTICS_MUTEX_NAME = L"Local\\Reach.Diagnostics.Log";
@@ -300,5 +303,206 @@ void reach_diagnostics_clear_notice(void)
     if (reach_diagnostics_notice_path(path))
     {
         DeleteFileW(path);
+    }
+}
+
+static uint64_t reach_diagnostics_filetime_u64(const FILETIME &time)
+{
+    return ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime;
+}
+
+static void reach_diagnostics_remove_tree(const wchar_t *path)
+{
+    DWORD attributes = GetFileAttributesW(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        return;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+    {
+        DeleteFileW(path);
+        return;
+    }
+
+    std::wstring pattern = std::wstring(path) + L"\\*";
+    WIN32_FIND_DATAW found = {};
+    HANDLE search = FindFirstFileW(pattern.c_str(), &found);
+    if (search != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (lstrcmpW(found.cFileName, L".") == 0 || lstrcmpW(found.cFileName, L"..") == 0)
+            {
+                continue;
+            }
+            std::wstring child = std::wstring(path) + L"\\" + found.cFileName;
+            if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+            {
+                reach_diagnostics_remove_tree(child.c_str());
+            }
+            else
+            {
+                DeleteFileW(child.c_str());
+            }
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+    }
+    RemoveDirectoryW(path);
+}
+
+static void reach_diagnostics_prune_captures(const wchar_t *directory, uint64_t cutoff)
+{
+    struct capture_entry
+    {
+        std::wstring path;
+        uint64_t modified;
+    };
+
+    std::wstring pattern = std::wstring(directory) + L"\\capture-*";
+    WIN32_FIND_DATAW found = {};
+    HANDLE search = FindFirstFileW(pattern.c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+
+    std::vector<capture_entry> captures;
+    do
+    {
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+        {
+            continue;
+        }
+        if (lstrcmpiW(found.cFileName, L"capture-ffmpeg") == 0 ||
+            lstrcmpiW(found.cFileName, L"capture-tools") == 0)
+        {
+            continue;
+        }
+        captures.push_back({std::wstring(directory) + L"\\" + found.cFileName,
+                            reach_diagnostics_filetime_u64(found.ftLastWriteTime)});
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
+
+    std::sort(captures.begin(), captures.end(), [](const capture_entry &a, const capture_entry &b)
+              { return a.modified > b.modified; });
+    for (size_t index = 0; index < captures.size(); ++index)
+    {
+        if (index >= 3 || captures[index].modified < cutoff)
+        {
+            reach_diagnostics_remove_tree(captures[index].path.c_str());
+        }
+    }
+}
+
+static void reach_diagnostics_prune_pattern(const wchar_t *directory, const wchar_t *wildcard,
+                                            uint64_t cutoff, size_t keep_newest)
+{
+    struct file_entry
+    {
+        std::wstring path;
+        uint64_t modified;
+    };
+
+    std::wstring pattern = std::wstring(directory) + L"\\" + wildcard;
+    WIN32_FIND_DATAW found = {};
+    HANDLE search = FindFirstFileW(pattern.c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+
+    std::vector<file_entry> files;
+    do
+    {
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            continue;
+        }
+        files.push_back({std::wstring(directory) + L"\\" + found.cFileName,
+                         reach_diagnostics_filetime_u64(found.ftLastWriteTime)});
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
+
+    std::sort(files.begin(), files.end(),
+              [](const file_entry &a, const file_entry &b) { return a.modified > b.modified; });
+    for (size_t index = 0; index < files.size(); ++index)
+    {
+        if (index >= keep_newest || files[index].modified < cutoff)
+        {
+            DeleteFileW(files[index].path.c_str());
+        }
+    }
+}
+
+void reach_diagnostics_prune(void)
+{
+    wchar_t directory[MAX_PATH] = {};
+    if (!reach_diagnostics_directory(directory, MAX_PATH))
+    {
+        return;
+    }
+
+    FILETIME now_ft = {};
+    GetSystemTimeAsFileTime(&now_ft);
+    const uint64_t now = reach_diagnostics_filetime_u64(now_ft);
+    const uint64_t seven_days = 7ull * 24ull * 60ull * 60ull * 10000000ull;
+    const uint64_t cutoff = now > seven_days ? now - seven_days : 0;
+
+    reach_diagnostics_prune_captures(directory, cutoff);
+    reach_diagnostics_prune_pattern(directory, L"workload-*.json", cutoff, 5);
+    reach_diagnostics_prune_pattern(directory, L"workspace-*.out", cutoff, 0);
+    reach_diagnostics_prune_pattern(directory, L"workspace-*.err", cutoff, 0);
+}
+
+void reach_diagnostics_clear_all(void)
+{
+    wchar_t directory[MAX_PATH] = {};
+    if (!reach_diagnostics_directory(directory, MAX_PATH))
+    {
+        return;
+    }
+
+    bool locked = false;
+    if (reach_diagnostics_mutex != nullptr)
+    {
+        DWORD wait = WaitForSingleObject(reach_diagnostics_mutex, REACH_DIAGNOSTICS_MUTEX_WAIT_MS);
+        locked = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+    }
+
+    std::wstring dumps = std::wstring(directory) + L"\\dumps";
+    std::wstring symbols = std::wstring(directory) + L"\\symbols";
+    reach_diagnostics_remove_tree(dumps.c_str());
+    reach_diagnostics_remove_tree(symbols.c_str());
+    reach_diagnostics_prune_captures(directory, UINT64_MAX);
+    reach_diagnostics_prune_pattern(directory, L"workload-*.json", UINT64_MAX, 0);
+    reach_diagnostics_prune_pattern(directory, L"workspace-*.out", UINT64_MAX, 0);
+    reach_diagnostics_prune_pattern(directory, L"workspace-*.err", UINT64_MAX, 0);
+
+    for (int32_t generation = 1; generation <= REACH_DIAGNOSTICS_LOG_KEEP; ++generation)
+    {
+        wchar_t rotated[MAX_PATH] = {};
+        if (reach_diagnostics_generation_path(generation, rotated))
+        {
+            DeleteFileW(rotated);
+        }
+    }
+
+    wchar_t live[MAX_PATH] = {};
+    if (reach_diagnostics_generation_path(0, live))
+    {
+        HANDLE file =
+            CreateFileW(live, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, TRUNCATE_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(file);
+        }
+    }
+
+    reach_diagnostics_clear_notice();
+
+    if (locked)
+    {
+        ReleaseMutex(reach_diagnostics_mutex);
     }
 }

@@ -1,3 +1,4 @@
+#include "reach/core/theme.h"
 #include "reach/support/util.h"
 #include "reach/adapters/windows/config_adapters.h"
 #include <windows.h>
@@ -96,14 +97,18 @@ int main()
     std::unique_ptr<reach_config_snapshot> loaded(new reach_config_snapshot());
     failed += expect(store.ops.load(store.store, snapshot.get()) == REACH_OK);
     failed += expect(snapshot->high_refresh_rate == 1);
-    failed += expect(snapshot->bundled_font == 1);
+    failed += expect(snapshot->bundled_font == 0);
     failed += expect(snapshot->light_theme == 0);
+    failed += expect(snapshot->accent_preset == REACH_ACCENT_PRESET_GREEN);
     failed += expect(snapshot->windows_system_theme == REACH_CONFIG_THEME_FOLLOW_REACH);
     failed += expect(snapshot->windows_app_theme == REACH_CONFIG_THEME_FOLLOW_REACH);
     failed += expect(snapshot->top_bar_style == REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT);
     failed += expect(snapshot->top_bar_mode == REACH_CONFIG_TOP_BAR_MODE_STATIC);
     failed += expect(snapshot->top_bar_overlay == 0);
     failed += expect(snapshot->dock_auto_hide == 1);
+    failed += expect(snapshot->dock_size == REACH_CONFIG_DOCK_SIZE_DEFAULT);
+    failed += expect(snapshot->desktop_icons == 1);
+    failed += expect(snapshot->desktop_widgets == REACH_DESKTOP_WIDGET_DEFAULT_MASK);
 
     std::memset(snapshot.get(), 0, sizeof(*snapshot));
     snapshot->dock_height = 58.0f;

@@ -34,13 +34,13 @@ static const char release_json[] = R"({
     },
     {
       "url": "https://api.github.com/repos/aymanervn/reach/releases/assets/2",
-      "name": "reach-v1.9.4-Release.zip",
+      "name": "reach-v1.9.4-windows-x64.zip",
       "label": null,
-      "uploader": { "login": "github-actions[bot]", "name": "reach-v1.9.4-Release.zip" },
+      "uploader": { "login": "github-actions[bot]", "name": "reach-v1.9.4-windows-x64.zip" },
       "content_type": "application/zip",
       "size": 2500536,
       "digest": "sha256:5d5a522ba72085834072e8765571d0529c56d4427de2685f60c648c530afc46d",
-      "browser_download_url": "https://github.com/aymanervn/reach/releases/download/v1.9.4/reach-v1.9.4-Release.zip"
+      "browser_download_url": "https://github.com/aymanervn/reach/releases/download/v1.9.4/reach-v1.9.4-windows-x64.zip"
     }
   ],
   "body": "## What's Changed"
@@ -52,9 +52,9 @@ static void test_parses_release_asset(void)
     expect_true(reach_windows_app_update_parse_release(release_json, &release),
                 "release with a Release ZIP and digest parses");
     expect_true(release.tag == "v1.9.4", "tag is read");
-    expect_true(release.asset_name == "reach-v1.9.4-Release.zip", "Release ZIP is selected");
+    expect_true(release.asset_name == "reach-v1.9.4-windows-x64.zip", "Release ZIP is selected");
     expect_true(release.asset_url == "https://github.com/aymanervn/reach/releases/download/v1.9.4/"
-                                     "reach-v1.9.4-Release.zip",
+                                     "reach-v1.9.4-windows-x64.zip",
                 "download URL belongs to the Release ZIP");
     expect_true(release.digest ==
                     "sha256:5d5a522ba72085834072e8765571d0529c56d4427de2685f60c648c530afc46d",

@@ -1,21 +1,23 @@
-#include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/deploy.h"
 #include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/watchdog_retirement.h"
 
-#include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
-#include <shlwapi.h>
 #include <strsafe.h>
+#include <windows.h>
 
 #include <stdint.h>
 #include <string.h>
 
-static const wchar_t *reach_elevate_run_path = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-static const wchar_t *reach_elevate_approved_run_path =
+#include <string>
+
+static const wchar_t REACH_ELEVATE_RUN_KEY[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const wchar_t REACH_ELEVATE_APPROVED_RUN_KEY[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
-static const wchar_t *reach_elevate_approved_folder_path =
+static const wchar_t REACH_ELEVATE_APPROVED_FOLDER_KEY[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+static const wchar_t REACH_ELEVATE_APP_DIR[] = L"app";
 
 static int32_t reach_elevate_name_valid(const wchar_t *name)
 {
@@ -29,7 +31,7 @@ static int32_t reach_elevate_name_valid(const wchar_t *name)
 static int32_t reach_elevate_run_value_exists(const wchar_t *name)
 {
     HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, reach_elevate_run_path, 0, KEY_READ, &key) !=
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, REACH_ELEVATE_RUN_KEY, 0, KEY_READ, &key) !=
         ERROR_SUCCESS)
     {
         return 0;
@@ -82,8 +84,7 @@ static int reach_elevate_startup_set_enabled(const wchar_t *scope, const wchar_t
 
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE,
-                        is_run ? reach_elevate_approved_run_path
-                               : reach_elevate_approved_folder_path,
+                        is_run ? REACH_ELEVATE_APPROVED_RUN_KEY : REACH_ELEVATE_APPROVED_FOLDER_KEY,
                         0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr, &key,
                         nullptr) != ERROR_SUCCESS)
     {
@@ -105,39 +106,92 @@ static int reach_elevate_startup_set_enabled(const wchar_t *scope, const wchar_t
     return result == ERROR_SUCCESS ? 0 : 5;
 }
 
-static int reach_elevate_provision_identity(void)
+static int reach_elevate_stage_update(const wchar_t *temp_zip)
 {
-    wchar_t install_dir[MAX_PATH] = {};
-    DWORD length = GetModuleFileNameW(nullptr, install_dir, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(install_dir))
+    wchar_t root[MAX_PATH] = {};
+    if (reach_deploy_default_root(root, MAX_PATH) != REACH_OK)
     {
-        return 5;
+        return 1;
     }
-    return reach_windows_identity_provision_machine(install_dir) == REACH_OK ? 0 : 5;
+
+    wchar_t staged_installer[MAX_PATH] = {};
+    if (reach_deploy_stage_update_from_zip(root, temp_zip, staged_installer, MAX_PATH) != REACH_OK)
+    {
+        return 1;
+    }
+
+    (void)DeleteFileW(temp_zip);
+    return reach_deploy_run_process(staged_installer, L"--from-settings", nullptr, 0, 0, nullptr) ==
+                   REACH_OK
+               ? 0
+               : 1;
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, wchar_t *, int)
+static int reach_elevate_provision_identity(const wchar_t *install_dir)
 {
-    reach_diagnostics_log_install("elevate");
+    wchar_t directory[MAX_PATH] = {};
+    if (install_dir != nullptr && install_dir[0] != 0)
+    {
+        wcsncpy_s(directory, MAX_PATH, install_dir, _TRUNCATE);
+    }
+    else
+    {
+        wchar_t root[MAX_PATH] = {};
+        if (reach_deploy_default_root(root, MAX_PATH) != REACH_OK ||
+            StringCchPrintfW(directory, MAX_PATH, L"%ls\\%ls", root, REACH_ELEVATE_APP_DIR) < 0)
+        {
+            return 1;
+        }
+    }
+
+    return reach_windows_identity_provision_machine(directory) == REACH_OK ? 0 : 1;
+}
+
+static int reach_elevate_rollback()
+{
+    wchar_t root[MAX_PATH] = {};
+    if (reach_deploy_default_root(root, MAX_PATH) != REACH_OK)
+    {
+        return 1;
+    }
+
+    return reach_deploy_apply_machine_rollback(root) == REACH_OK ? 0 : 1;
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, wchar_t *, int)
+{
+    (void)instance;
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (argv == nullptr)
+    if (argv == nullptr || argc < 2)
     {
+        if (argv != nullptr)
+        {
+            LocalFree(argv);
+        }
         return 2;
     }
 
     int result = 2;
-    if (argc == 5 && lstrcmpW(argv[1], L"startup-set-enabled") == 0)
+    if (argc == 3 && lstrcmpiW(argv[1], L"--stage-update") == 0)
+    {
+        result = reach_elevate_stage_update(argv[2]);
+    }
+    else if (argc == 5 && lstrcmpiW(argv[1], L"--startup-set-enabled") == 0)
     {
         result = reach_elevate_startup_set_enabled(argv[2], argv[3], argv[4]);
     }
-    else if (argc == 2 && lstrcmpW(argv[1], L"retire-watchdog") == 0)
+    else if (argc == 2 && lstrcmpiW(argv[1], L"--retire-watchdog") == 0)
     {
-        result = reach_windows_delete_watchdog_task_elevated() == REACH_OK ? 0 : 5;
+        result = reach_windows_delete_watchdog_task_elevated() == REACH_OK ? 0 : 1;
     }
-    else if (argc == 2 && lstrcmpW(argv[1], L"provision-identity") == 0)
+    else if ((argc == 2 || argc == 3) && lstrcmpiW(argv[1], L"--provision-identity") == 0)
     {
-        result = reach_elevate_provision_identity();
+        result = reach_elevate_provision_identity(argc == 3 ? argv[2] : nullptr);
+    }
+    else if (argc == 2 && lstrcmpiW(argv[1], L"--rollback") == 0)
+    {
+        result = reach_elevate_rollback();
     }
 
     LocalFree(argv);

@@ -16,6 +16,7 @@ extern "C"
 #define REACH_MAX_WALLPAPER_MONITORS 8
 #define REACH_CONFIG_DOCK_SIZE_MIN 50
 #define REACH_CONFIG_DOCK_SIZE_MAX 100
+#define REACH_CONFIG_DOCK_SIZE_DEFAULT 75
 #define REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL 48
 #define REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM 64
 #define REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE 96
@@ -27,6 +28,11 @@ extern "C"
 #define REACH_CONFIG_NIGHT_LIGHT_TO_DEFAULT 420
 
 #define REACH_DESKTOP_WIDGET_MASK ((1u << REACH_MAX_DESKTOP_WIDGETS) - 1u)
+#define REACH_DESKTOP_WIDGET_DEFAULT_MASK                                                          \
+    ((1u << REACH_WIDGET_SYSTEM) | (1u << REACH_WIDGET_NOW_PLAYING) |                              \
+     (1u << REACH_WIDGET_CALENDAR) | (1u << REACH_WIDGET_STOPWATCH) |                              \
+     (1u << REACH_WIDGET_SQUARE_TIME))
+#define REACH_DESKTOP_WIDGET_DEFAULT_INI_MASK 590u
 
     typedef struct reach_config_widget_placement
     {

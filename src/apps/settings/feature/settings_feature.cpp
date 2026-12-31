@@ -74,6 +74,7 @@ void reach_settings_model_init(reach_settings_model *model)
     model->account_focused_field = -1;
     model->hovered_button = REACH_SETTINGS_HIT_NONE;
     reach_motion_set(&model->theme_reach_selection, 0);
+    reach_settings_model_set_accent_preset(model, REACH_ACCENT_PRESET_DEFAULT);
     const reach_config_glass_settings glass = {1, REACH_GLASS_INTENSITY_DEFAULT};
     reach_settings_model_set_glass(model, &glass);
     const reach_config_night_light_schedule schedule = {0, REACH_CONFIG_NIGHT_LIGHT_FROM_DEFAULT,
@@ -91,12 +92,14 @@ void reach_settings_model_init(reach_settings_model *model)
     model->top_bar_now_playing_picker_open = 0;
     reach_text_edit_init(&model->top_bar_now_playing_picker_search_edit, 127);
     model->top_bar_now_playing_picker_search_focused = 0;
-    model->dock_size = REACH_CONFIG_DOCK_SIZE_MAX;
+    model->dock_size = REACH_CONFIG_DOCK_SIZE_DEFAULT;
     reach_settings_model_set_dock_auto_hide(model, 1);
     reach_settings_model_set_dock_recycle_bin(model, 1);
     reach_settings_model_set_notification_sound(model, REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS,
                                                 nullptr);
-    reach_settings_model_set_desktop_icons(model, 0);
+    reach_settings_model_set_desktop_widgets(model, REACH_DESKTOP_WIDGET_DEFAULT_MASK, 0);
+    reach_settings_model_set_glass_widgets(model, REACH_DESKTOP_WIDGET_MASK, 0);
+    reach_settings_model_set_desktop_icons(model, 1);
     reach_settings_model_set_desktop_icons_side(model, REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
@@ -1349,30 +1352,26 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         return layout;
     }
 
-    float button_y = layout.content_title.y + 54.0f * scale;
     float button_height = 34.0f * scale;
     float button_gap = 10.0f * scale;
     float refresh_width = 92.0f * scale;
     float install_width = 154.0f * scale;
     float restart_width = 122.0f * scale;
-    layout.update_refresh_button =
-        reach_settings_rect(layout.content_title.x, button_y, refresh_width, button_height);
-    layout.update_restart_button =
-        reach_settings_rect(layout.content.x + layout.content.width - 28.0f * scale - restart_width,
-                            button_y, restart_width, button_height);
-    layout.update_install_button =
-        reach_settings_rect(layout.update_restart_button.x - button_gap - install_width, button_y,
-                            install_width, button_height);
 
     float scrollbar_width = 5.0f * scale;
     float section_header_height = 18.0f * scale;
     float content_width = layout.content.width - 64.0f * scale - scrollbar_width;
 
-    float reach_title_y = button_y + button_height + 16.0f * scale;
+    float reach_title_y = layout.content_title.y + layout.content_title.height + 14.0f * scale;
     layout.reach_section_title = reach_settings_rect(layout.content_title.x, reach_title_y,
                                                      content_width, section_header_height);
     float reach_row_y = reach_title_y + section_header_height + 6.0f * scale;
     float reach_row_height = 64.0f * scale;
+    if (model != nullptr && model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE &&
+        model->reach_update_info.release_notes[0] != 0)
+    {
+        reach_row_height += 20.0f * scale;
+    }
     layout.reach_update_row =
         reach_settings_rect(layout.content_title.x, reach_row_y, content_width, reach_row_height);
     float reach_button_width = 128.0f * scale;
@@ -1383,7 +1382,53 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                             reach_row_y + (reach_row_height - reach_button_height) * 0.5f,
                             reach_button_width, reach_button_height);
 
-    float diagnostics_row_y = reach_row_y + reach_row_height + 8.0f * scale;
+    float section_bottom = reach_row_y + reach_row_height;
+    const int32_t install_available =
+        model != nullptr &&
+        (model->install_uninstall_available != 0 || model->install_rollback_available != 0);
+    if (install_available)
+    {
+        float install_card_height = 56.0f * scale;
+        layout.install_card =
+            reach_settings_rect(layout.content_title.x, section_bottom + 8.0f * scale,
+                                content_width, install_card_height);
+        float install_button_width = 128.0f * scale;
+        float rollback_button_width = 112.0f * scale;
+        float install_button_height = 32.0f * scale;
+        float install_button_y =
+            layout.install_card.y + (install_card_height - install_button_height) * 0.5f;
+        float right_edge = layout.install_card.x + layout.install_card.width - 14.0f * scale;
+        if (model->install_uninstall_available != 0)
+        {
+            float uninstall_x = right_edge - install_button_width;
+            layout.install_uninstall_button = reach_settings_rect(
+                uninstall_x, install_button_y, install_button_width, install_button_height);
+            right_edge = uninstall_x - 8.0f * scale;
+        }
+        if (model->install_rollback_available != 0)
+        {
+            layout.install_rollback_button =
+                reach_settings_rect(right_edge - rollback_button_width, install_button_y,
+                                    rollback_button_width, install_button_height);
+        }
+        if (model->install_manage_status[0] != 0)
+        {
+            float status_x = layout.install_card.x + 58.0f * scale;
+            float status_right = layout.install_card.x + layout.install_card.width - 14.0f * scale;
+            if (layout.install_rollback_button.width > 0.0f)
+                status_right = fminf(status_right, layout.install_rollback_button.x);
+            if (layout.install_uninstall_button.width > 0.0f)
+                status_right = fminf(status_right, layout.install_uninstall_button.x);
+            float status_width = status_right - status_x - 12.0f * scale;
+            if (status_width < 0.0f)
+                status_width = 0.0f;
+            layout.install_status = reach_settings_rect(
+                status_x, layout.install_card.y + 30.0f * scale, status_width, 14.0f * scale);
+        }
+        section_bottom += 8.0f * scale + install_card_height;
+    }
+
+    float diagnostics_row_y = section_bottom + 8.0f * scale;
     float diagnostics_row_height = 56.0f * scale;
     layout.diagnostics_row = reach_settings_rect(layout.content_title.x, diagnostics_row_y,
                                                  content_width, diagnostics_row_height);
@@ -1392,8 +1437,13 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
             reach_button_width,
         diagnostics_row_y + (diagnostics_row_height - reach_button_height) * 0.5f,
         reach_button_width, reach_button_height);
+    float clear_button_width = 76.0f * scale;
+    layout.diagnostics_clear_button = reach_settings_rect(
+        layout.diagnostics_button.x - 8.0f * scale - clear_button_width,
+        diagnostics_row_y + (diagnostics_row_height - reach_button_height) * 0.5f,
+        clear_button_width, reach_button_height);
 
-    float windows_title_y = diagnostics_row_y + diagnostics_row_height + 16.0f * scale;
+    float diagnostics_bottom = diagnostics_row_y + diagnostics_row_height;
     if (model != nullptr && model->diagnostics_notice[0] != 0)
     {
         float notice_height = 14.0f * scale;
@@ -1401,12 +1451,43 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
             reach_settings_rect(layout.content_title.x + 4.0f * scale,
                                 diagnostics_row_y + diagnostics_row_height + 6.0f * scale,
                                 content_width - 4.0f * scale, notice_height);
-        windows_title_y += notice_height + 6.0f * scale;
+        diagnostics_bottom += notice_height + 6.0f * scale;
     }
+
+    float retriever_y = diagnostics_bottom + 8.0f * scale;
+    float retriever_row_height = 64.0f * scale;
+    layout.retriever_card = reach_settings_rect(layout.content_title.x, retriever_y, content_width,
+                                                retriever_row_height);
+    float rescan_button_width = 92.0f * scale;
+    float toggle_button_width = 40.0f * scale;
+    float toggle_button_height = 22.0f * scale;
+    layout.retriever_toggle = reach_settings_rect(
+        layout.retriever_card.x + layout.retriever_card.width - 14.0f * scale - toggle_button_width,
+        retriever_y + (retriever_row_height - toggle_button_height) * 0.5f, toggle_button_width,
+        toggle_button_height);
+    if (model != nullptr && model->retriever_installed && model->retriever_running)
+    {
+        layout.retriever_rescan_button =
+            reach_settings_rect(layout.retriever_toggle.x - 8.0f * scale - rescan_button_width,
+                                retriever_y + (retriever_row_height - 32.0f * scale) * 0.5f,
+                                rescan_button_width, 32.0f * scale);
+    }
+
+    float windows_title_y = retriever_y + retriever_row_height + 16.0f * scale;
     layout.windows_section_title = reach_settings_rect(layout.content_title.x, windows_title_y,
                                                        content_width, section_header_height);
 
-    float viewport_y = windows_title_y + section_header_height + 6.0f * scale;
+    float button_y = windows_title_y + section_header_height + 8.0f * scale;
+    layout.update_refresh_button =
+        reach_settings_rect(layout.content_title.x, button_y, refresh_width, button_height);
+    layout.update_restart_button =
+        reach_settings_rect(layout.content_title.x + content_width - restart_width, button_y,
+                            restart_width, button_height);
+    layout.update_install_button =
+        reach_settings_rect(layout.update_restart_button.x - button_gap - install_width, button_y,
+                            install_width, button_height);
+
+    float viewport_y = button_y + button_height + 10.0f * scale;
     float viewport_bottom = layout.content.y + layout.content.height - 22.0f * scale;
     layout.update_viewport = reach_settings_rect(layout.content_title.x, viewport_y, content_width,
                                                  viewport_bottom - viewport_y);
@@ -1603,6 +1684,30 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.type = REACH_SETTINGS_HIT_REACH_UPDATE;
         return result;
     }
+    if (layout->retriever_toggle.width > 0.0f &&
+        reach_settings_rect_contains(layout->retriever_toggle, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_RETRIEVER_TOGGLE;
+        return result;
+    }
+    if (layout->retriever_rescan_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->retriever_rescan_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_RETRIEVER_RESCAN;
+        return result;
+    }
+    if (layout->install_uninstall_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->install_uninstall_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_INSTALL_UNINSTALL;
+        return result;
+    }
+    if (layout->install_rollback_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->install_rollback_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_INSTALL_ROLLBACK;
+        return result;
+    }
     if (reach_settings_rect_contains(layout->update_scrollbar_thumb, x, y))
     {
         result.type = REACH_SETTINGS_HIT_UPDATE_SCROLLBAR_THUMB;
@@ -1625,6 +1730,12 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
                 return result;
             }
         }
+    }
+    if (layout->diagnostics_clear_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->diagnostics_clear_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_DIAGNOSTICS_CLEAR;
+        return result;
     }
     if (layout->diagnostics_button.width > 0.0f &&
         reach_settings_rect_contains(layout->diagnostics_button, x, y))

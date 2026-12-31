@@ -2,6 +2,7 @@
 #include "reachctl_config_commands.h"
 #include "reachctl_service.h"
 #include "reachctl_session_commands.h"
+#include "reach/adapters/windows/deploy.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/shell_registration.h"
@@ -39,9 +40,22 @@ static const wchar_t *reachctl_provision_identity(const uint16_t *reach_exe, int
         }
         else
         {
+            wchar_t elevate_exe[MAX_PATH] = {};
+            if (!reach_deploy_locate_elevate_exe(elevate_exe, MAX_PATH))
+            {
+                reach_log_error("identity: reachElevate helper not found");
+                return L"the administrator helper could not start";
+            }
+
+            wchar_t arguments[MAX_PATH + 64] = {};
+            if (swprintf_s(arguments, L"--provision-identity \"%ls\"", install_dir) < 0)
+            {
+                return L"the administrator helper could not start";
+            }
+
             uint32_t exit_code = 1;
             reach_elevate_outcome outcome =
-                reach_windows_run_reach_elevate(install_dir, L"provision-identity", &exit_code);
+                reach_windows_run_reach_elevate(elevate_exe, arguments, &exit_code);
             if (outcome == REACH_ELEVATE_DECLINED)
             {
                 reach_log_error("identity: administrator approval declined");
@@ -96,6 +110,11 @@ int wmain(int argc, wchar_t **argv)
     {
         if (lstrcmpiW(argv[index], L"--install") == 0)
         {
+            int32_t dev = index + 1 < argc && lstrcmpiW(argv[index + 1], L"--dev") == 0;
+            if (dev)
+            {
+                ++index;
+            }
             if (!reach_windows_process_elevated())
             {
                 reachctl_print(L"Reach install requires Administrator privileges to "
@@ -122,6 +141,67 @@ int wmain(int argc, wchar_t **argv)
                     reachctl_print(message);
                 }
             }
+            return ok ? 0 : 1;
+        }
+
+        if (lstrcmpiW(argv[index], L"--finish-user-install") == 0)
+        {
+            int32_t launch_reach = 1;
+            if (index + 1 < argc && lstrcmpiW(argv[index + 1], L"--no-launch") == 0)
+            {
+                launch_reach = 0;
+                ++index;
+            }
+            int ok = reachctl_finish_user_install(reach_exe, launch_reach) == REACH_OK;
+            return ok ? 0 : 1;
+        }
+
+        if (lstrcmpiW(argv[index], L"--rollback") == 0)
+        {
+            if (reach_windows_process_elevated())
+            {
+                wchar_t root[MAX_PATH] = {};
+                if (!reachctl_deploy_root(reach_exe, root, MAX_PATH) ||
+                    reach_deploy_apply_machine_rollback(root) != REACH_OK)
+                {
+                    reach_log_error("rollback: machine rollback failed");
+                    reachctl_print(L"Reach rollback failed.");
+                    return 1;
+                }
+                reachctl_print(L"Reach was rolled back to the previous version.");
+                return 0;
+            }
+
+            wchar_t elevate_exe[MAX_PATH] = {};
+            if (!reach_deploy_locate_elevate_exe(elevate_exe, MAX_PATH))
+            {
+                reach_log_error("rollback: reachElevate helper not found");
+                reachctl_print(L"The administrator helper could not start.");
+                return 1;
+            }
+
+            uint32_t exit_code = 1;
+            reach_elevate_outcome outcome =
+                reach_windows_run_reach_elevate(elevate_exe, L"--rollback", &exit_code);
+            if (outcome == REACH_ELEVATE_DECLINED)
+            {
+                reach_log_error("rollback: administrator approval declined");
+                reachctl_print(L"Administrator approval was declined.");
+                return 1;
+            }
+            if (outcome == REACH_ELEVATE_START_FAILED || exit_code != 0)
+            {
+                reach_log_error("rollback: administrator helper failed");
+                reachctl_print(L"Reach rollback failed.");
+                return 1;
+            }
+            reachctl_print(L"Reach was rolled back to the previous version.");
+            return 0;
+        }
+
+        if (lstrcmpiW(argv[index], L"--finish-user-uninstall") == 0)
+        {
+            int ok = reachctl_finish_user_uninstall(reach_exe) == REACH_OK;
             return ok ? 0 : 1;
         }
 
@@ -198,10 +278,61 @@ int wmain(int argc, wchar_t **argv)
             wchar_t install_dir[MAX_PATH] = {};
             int identity_ok = reachctl_install_dir(reach_exe, install_dir) &&
                               reach_windows_identity_remove(install_dir) == REACH_OK;
+
+            wchar_t root[MAX_PATH] = {};
+            if (reachctl_deploy_root(reach_exe, root, MAX_PATH))
+            {
+                (void)reach_deploy_retriever_remove_if_owned(root);
+                (void)reach_deploy_unregister_uninstall();
+            }
+
             int ok = identity_ok && shell_ok;
             reachctl_print(ok ? L"Reach reset complete. Windows shell restored."
                               : L"Reach reset attempted, but one or more steps failed.");
             return ok ? 0 : 1;
+        }
+
+        if (lstrcmpiW(argv[index], L"--retriever") == 0)
+        {
+            if (index + 1 >= argc)
+            {
+                reachctl_print(L"--retriever requires enable, disable, or status.");
+                return 2;
+            }
+            const wchar_t *action = argv[index + 1];
+            wchar_t root[MAX_PATH] = {};
+            const wchar_t *root_arg =
+                reachctl_deploy_root(reach_exe, root, MAX_PATH) ? root : nullptr;
+            if (lstrcmpiW(action, L"status") == 0)
+            {
+                int32_t installed = 0;
+                int32_t running = 0;
+                int32_t auto_start = 0;
+                int32_t owned = 0;
+                (void)reach_deploy_retriever_query_state(&installed, &running, &auto_start, &owned,
+                                                         root_arg);
+                char version[64] = {};
+                int32_t ping_ok = reach_deploy_retriever_ping(version, sizeof(version));
+                wchar_t line[256] = {};
+                swprintf_s(line, L"installed=%d running=%d auto_start=%d ping=%hs", installed,
+                           running, auto_start, ping_ok ? version : "unavailable");
+                reachctl_print(line);
+                return 0;
+            }
+            if (lstrcmpiW(action, L"enable") == 0)
+            {
+                int ok = reach_deploy_retriever_start() == REACH_OK;
+                reachctl_print(ok ? L"Retriever started." : L"Retriever could not be started.");
+                return ok ? 0 : 1;
+            }
+            if (lstrcmpiW(action, L"disable") == 0)
+            {
+                int ok = reach_deploy_retriever_stop(5000) == REACH_OK;
+                reachctl_print(ok ? L"Retriever stopped." : L"Retriever could not be stopped.");
+                return ok ? 0 : 1;
+            }
+            reachctl_print(L"--retriever requires enable, disable, or status.");
+            return 2;
         }
 
         if (lstrcmpiW(argv[index], L"--list-monitors") == 0)
@@ -239,9 +370,12 @@ int wmain(int argc, wchar_t **argv)
 
     reachctl_print(L"Usage: reachctl.exe\n"
                    L"  --install\n"
+                   L"  --install --dev\n"
                    L"  --install-service\n"
                    L"  --start\n"
                    L"  --reset\n"
+                   L"  --rollback\n"
+                   L"  --retriever enable|disable|status\n"
                    L"  --list-monitors\n"
                    L"  --pin <path>\n"
                    L"  --wallpaper-monitor <index> <path>\n");

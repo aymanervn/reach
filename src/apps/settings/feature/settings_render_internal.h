@@ -33,6 +33,12 @@ reach_ui_button_style reach_settings_danger_button_style(const reach_settings_re
 reach_ui_button_style reach_settings_muted_button_style(const reach_settings_render_input *input);
 reach_ui_selection_item_style reach_settings_pill_style(const reach_settings_render_input *input);
 
+void reach_settings_render_info_card(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, reach_rect_f32 card,
+                                     reach_rect_f32 icon, reach_rect_f32 title, reach_rect_f32 body,
+                                     uint32_t icon_id, const uint16_t *title_text,
+                                     const uint16_t *body_text);
+
 void reach_settings_render_wifi_page(const reach_settings_render_input *input,
                                      reach_render_command_buffer *commands);
 void reach_settings_render_bluetooth_page(const reach_settings_render_input *input,

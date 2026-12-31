@@ -176,6 +176,66 @@ static int32_t reach_identity_package_path(const wchar_t *install_dir, wchar_t *
            swprintf_s(path, count, L"%ls\\%ls", install_dir, REACH_IDENTITY_PACKAGE_FILE) > 0;
 }
 
+static int32_t reach_identity_is_app_subdir(const wchar_t *install_dir)
+{
+    if (install_dir == nullptr)
+    {
+        return 0;
+    }
+    size_t length = wcslen(install_dir);
+    return length >= 4 && _wcsicmp(install_dir + length - 4, L"\\app") == 0;
+}
+
+static int32_t reach_identity_sibling_package_path(const wchar_t *install_dir, wchar_t *path,
+                                                   size_t count, int32_t create_dir)
+{
+    if (!reach_identity_is_app_subdir(install_dir))
+    {
+        return 0;
+    }
+    wchar_t parent[REACH_IDENTITY_PATH_CAPACITY] = {};
+    size_t length = wcslen(install_dir) - 4;
+    if (length == 0 || length >= REACH_IDENTITY_PATH_CAPACITY)
+    {
+        return 0;
+    }
+    wcsncpy_s(parent, REACH_IDENTITY_PATH_CAPACITY, install_dir, length);
+    wchar_t identity_dir[REACH_IDENTITY_PATH_CAPACITY] = {};
+    if (swprintf_s(identity_dir, REACH_IDENTITY_PATH_CAPACITY, L"%ls\\identity", parent) <= 0)
+    {
+        return 0;
+    }
+    if (create_dir)
+    {
+        (void)CreateDirectoryW(identity_dir, nullptr);
+    }
+    return swprintf_s(path, count, L"%ls\\%ls", identity_dir, REACH_IDENTITY_PACKAGE_FILE) > 0;
+}
+
+static int32_t reach_identity_resolve_package_path(const wchar_t *install_dir, wchar_t *path,
+                                                   size_t count)
+{
+    wchar_t sibling[REACH_IDENTITY_PATH_CAPACITY] = {};
+    if (reach_identity_sibling_package_path(install_dir, sibling, REACH_IDENTITY_PATH_CAPACITY,
+                                            0) &&
+        GetFileAttributesW(sibling) != INVALID_FILE_ATTRIBUTES)
+    {
+        wcsncpy_s(path, count, sibling, _TRUNCATE);
+        return 1;
+    }
+    return reach_identity_package_path(install_dir, path, count);
+}
+
+static int32_t reach_identity_target_package_path(const wchar_t *install_dir, wchar_t *path,
+                                                  size_t count)
+{
+    if (reach_identity_sibling_package_path(install_dir, path, count, 1))
+    {
+        return 1;
+    }
+    return reach_identity_package_path(install_dir, path, count);
+}
+
 static CRYPT_HASH_BLOB reach_identity_hash_blob(const reach_identity_hash &hash)
 {
     CRYPT_HASH_BLOB blob = {};
@@ -859,7 +919,8 @@ static int32_t reach_identity_package_signer(const wchar_t *package_path,
 int32_t reach_windows_identity_machine_ready(const wchar_t *install_dir)
 {
     wchar_t package_path[REACH_IDENTITY_PATH_CAPACITY] = {};
-    if (!reach_identity_package_path(install_dir, package_path, REACH_IDENTITY_PATH_CAPACITY) ||
+    if (!reach_identity_resolve_package_path(install_dir, package_path,
+                                             REACH_IDENTITY_PATH_CAPACITY) ||
         GetFileAttributesW(package_path) == INVALID_FILE_ATTRIBUTES)
     {
         return 0;
@@ -1071,7 +1132,8 @@ reach_result reach_windows_identity_provision_machine(const wchar_t *install_dir
     wchar_t staging_dir[REACH_IDENTITY_PATH_CAPACITY] = {};
     wchar_t staged_path[REACH_IDENTITY_PATH_CAPACITY] = {};
     if (normalized_install_dir.empty() ||
-        !reach_identity_package_path(install_dir, package_path, REACH_IDENTITY_PATH_CAPACITY) ||
+        !reach_identity_target_package_path(install_dir, package_path,
+                                            REACH_IDENTITY_PATH_CAPACITY) ||
         !reach_identity_staging_create(staging_dir, staged_path, REACH_IDENTITY_PATH_CAPACITY))
     {
         return REACH_ERROR;
@@ -1261,7 +1323,8 @@ reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t
     wchar_t package_path[REACH_IDENTITY_PATH_CAPACITY] = {};
     std::wstring package_url;
     std::wstring folder_url;
-    if (!reach_identity_package_path(install_dir, package_path, REACH_IDENTITY_PATH_CAPACITY) ||
+    if (!reach_identity_resolve_package_path(install_dir, package_path,
+                                             REACH_IDENTITY_PATH_CAPACITY) ||
         !reach_identity_file_url(package_path, &package_url) ||
         !reach_identity_file_url(install_dir, &folder_url))
     {
@@ -1299,8 +1362,8 @@ reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t
                 {
                     if (!previous.empty() &&
                         reach_windows_identity_machine_ready(previous.c_str()) &&
-                        reach_identity_package_path(previous.c_str(), package_path,
-                                                    REACH_IDENTITY_PATH_CAPACITY) &&
+                        reach_identity_resolve_package_path(previous.c_str(), package_path,
+                                                            REACH_IDENTITY_PATH_CAPACITY) &&
                         reach_identity_file_url(package_path, &package_url) &&
                         reach_identity_file_url(previous.c_str(), &folder_url))
                     {
@@ -1323,6 +1386,66 @@ reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t
             catch (winrt::hresult_error const &error)
             {
                 reach_identity_log(1, "registration failed", static_cast<HRESULT>(error.code()));
+                result = REACH_ERROR;
+            }
+        });
+    return result;
+}
+
+reach_result reach_windows_identity_reregister(const wchar_t *install_dir)
+{
+    if (install_dir == nullptr || install_dir[0] == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (!reach_windows_identity_machine_ready(install_dir))
+    {
+        reach_identity_log(1, "signed identity package not ready", E_FAIL);
+        return REACH_ERROR;
+    }
+
+    wchar_t package_path[REACH_IDENTITY_PATH_CAPACITY] = {};
+    std::wstring package_url;
+    std::wstring folder_url;
+    if (!reach_identity_resolve_package_path(install_dir, package_path,
+                                             REACH_IDENTITY_PATH_CAPACITY) ||
+        !reach_identity_file_url(package_path, &package_url) ||
+        !reach_identity_file_url(install_dir, &folder_url))
+    {
+        reach_identity_log(1, "reregistration path failed", HRESULT_FROM_WIN32(GetLastError()));
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    reach_result result = REACH_OK;
+    reach_identity_on_mta(
+        [&]()
+        {
+            try
+            {
+                deployment::PackageManager manager;
+                auto current = reach_identity_registration(manager);
+                if (current)
+                {
+                    auto removed = manager.RemovePackageAsync(current.Id().FullName()).get();
+                    winrt::check_hresult(removed.ExtendedErrorCode());
+                }
+                HRESULT added = reach_identity_add_package(manager, package_url, folder_url);
+                if (FAILED(added))
+                {
+                    result = REACH_ERROR;
+                    return;
+                }
+                if (!reach_identity_matches(reach_identity_registration(manager), install_dir))
+                {
+                    reach_identity_log(1, "reregistration verification failed", E_FAIL);
+                    result = REACH_ERROR;
+                    return;
+                }
+                reach_identity_log(0, "identity reregistered", S_OK);
+            }
+            catch (winrt::hresult_error const &error)
+            {
+                reach_identity_log(1, "reregistration failed", static_cast<HRESULT>(error.code()));
                 result = REACH_ERROR;
             }
         });
@@ -1408,8 +1531,8 @@ reach_result reach_windows_identity_cleanup(const wchar_t *install_dir)
     }
     wchar_t package_path[REACH_IDENTITY_PATH_CAPACITY] = {};
     std::string normalized = reach_identity_normalized_path_utf8(install_dir);
-    if (normalized.empty() ||
-        !reach_identity_package_path(install_dir, package_path, REACH_IDENTITY_PATH_CAPACITY))
+    if (normalized.empty() || !reach_identity_resolve_package_path(install_dir, package_path,
+                                                                   REACH_IDENTITY_PATH_CAPACITY))
     {
         return REACH_INVALID_ARGUMENT;
     }

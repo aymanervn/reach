@@ -1468,6 +1468,147 @@ static void render_installed_apps_page(const reach_settings_render_input *input,
     }
 }
 
+void reach_settings_render_info_card(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, reach_rect_f32 card,
+                                     reach_rect_f32 icon, reach_rect_f32 title, reach_rect_f32 body,
+                                     uint32_t icon_id, const uint16_t *title_text,
+                                     const uint16_t *body_text)
+{
+    if (card.width <= 0.0f || card.height <= 0.0f)
+    {
+        return;
+    }
+    const reach_theme *theme = input->theme;
+    reach_settings_push_bordered_background(
+        commands, card, reach_settings_scale(input, REACH_RADIUS_SMALL),
+        reach_settings_scale(input, 1.0f), theme->surface.card, theme->border);
+    reach_settings_push_rect(commands, icon, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             theme->surface.well);
+    reach_settings_push_icon(commands, icon, theme->text.secondary, (reach_vector_icon_id)icon_id,
+                             0.22f);
+    reach_settings_push_text(
+        commands, title, title_text, reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+        REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, theme->text.primary, 1);
+
+    float body_size = reach_settings_scale(input, REACH_TEXT_SIZE_SMALL);
+    size_t limit = (size_t)(body.width / (body_size * 0.55f));
+    if (limit < 24)
+    {
+        limit = 24;
+    }
+    if (body_text == nullptr)
+    {
+        body_text = (const uint16_t *)u"";
+    }
+    uint16_t line_one[192] = {};
+    uint16_t line_two[192] = {};
+    size_t length = 0;
+    while (body_text[length] != 0 && length < 383)
+    {
+        ++length;
+    }
+    size_t split = length > limit ? limit : 0;
+    if (split > 0)
+    {
+        while (split > 0 && body_text[split] != u' ')
+        {
+            --split;
+        }
+        if (split == 0)
+        {
+            split = limit;
+        }
+    }
+    size_t one = 0;
+    size_t two = 0;
+    if (split == 0)
+    {
+        for (size_t index = 0;
+             body_text[index] != 0 && one + 1 < sizeof(line_one) / sizeof(line_one[0]); ++index)
+        {
+            line_one[one++] = body_text[index];
+        }
+        line_one[one] = 0;
+    }
+    else
+    {
+        for (size_t index = 0; index < split && one + 1 < sizeof(line_one) / sizeof(line_one[0]);
+             ++index)
+        {
+            line_one[one++] = body_text[index];
+        }
+        while (one > 0 && (line_one[one - 1] == u' ' || line_one[one - 1] == u'\t'))
+        {
+            --one;
+        }
+        line_one[one] = 0;
+        for (size_t index = split + 1;
+             body_text[index] != 0 && two + 1 < sizeof(line_two) / sizeof(line_two[0]); ++index)
+        {
+            line_two[two++] = body_text[index];
+        }
+        line_two[two] = 0;
+    }
+    float line_height = body_size + reach_settings_scale(input, 3.0f);
+    reach_settings_push_text(commands, {body.x, body.y, body.width, line_height}, line_one,
+                             body_size, REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             theme->text.secondary, 1);
+    if (line_two[0] != 0)
+    {
+        reach_settings_push_text(commands, {body.x, body.y + line_height, body.width, line_height},
+                                 line_two, body_size, REACH_TEXT_WEIGHT_NORMAL,
+                                 input->text_alignment_leading, theme->text.secondary, 1);
+    }
+}
+
+static void build_reach_notes_summary(const reach_app_update_info *info, uint16_t *text,
+                                      size_t capacity)
+{
+    text[0] = 0;
+    const uint16_t *notes = info->release_notes;
+    size_t index = 0;
+    while (notes[index] != 0)
+    {
+        while (notes[index] == u' ' || notes[index] == u'\t' || notes[index] == u'\r')
+        {
+            ++index;
+        }
+        size_t start = index;
+        size_t end = start;
+        while (notes[end] != 0 && notes[end] != u'\n' && notes[end] != u'\r')
+        {
+            ++end;
+        }
+        size_t trimmed = end;
+        while (trimmed > start && (notes[trimmed - 1] == u' ' || notes[trimmed - 1] == u'\t'))
+        {
+            --trimmed;
+        }
+        size_t content = start;
+        while (content < trimmed &&
+               (notes[content] == u'#' || notes[content] == u'-' || notes[content] == u'*' ||
+                notes[content] == u' ' || notes[content] == u'\t'))
+        {
+            ++content;
+        }
+        if (content < trimmed)
+        {
+            size_t out = 0;
+            for (size_t position = content; position < trimmed && out + 1 < capacity; ++position)
+            {
+                text[out++] = notes[position];
+            }
+            text[out] = 0;
+            return;
+        }
+        if (notes[end] == 0)
+        {
+            break;
+        }
+        index = end + 1;
+    }
+}
+
 static void build_reach_version_line(const reach_settings_model *model, uint16_t *text,
                                      size_t capacity)
 {
@@ -1551,8 +1692,24 @@ static void render_reach_section(const reach_settings_render_input *input,
                              REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                              input->theme->text.secondary, 1);
 
+    if (model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE &&
+        model->reach_update_info.release_notes[0] != 0)
+    {
+        uint16_t summary[128] = {};
+        build_reach_notes_summary(&model->reach_update_info, summary, 128);
+        if (summary[0] != 0)
+        {
+            reach_settings_push_text(commands,
+                                     {left, row.y + reach_settings_scale(input, 54.0f), width,
+                                      reach_settings_scale(input, 14.0f)},
+                                     summary, reach_settings_scale(input, REACH_TEXT_SIZE_SMALL),
+                                     REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                                     input->theme->text.secondary, 1);
+        }
+    }
+
     int32_t busy = model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_CHECKING ||
-                   model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_DOWNLOADING;
+                   model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_STAGING;
     int32_t enabled = !busy && model->reach_update_state != REACH_SETTINGS_REACH_UPDATE_UP_TO_DATE;
     reach_ui_button_style reach_style =
         model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE
@@ -1585,7 +1742,10 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
                              REACH_VECTOR_ICON_QUESTION, 0.22f);
 
     float left = icon_box.x + icon_box.width + reach_settings_scale(input, 12.0f);
-    float width = layout->diagnostics_button.x - left - reach_settings_scale(input, 12.0f);
+    float right_button_x = layout->diagnostics_clear_button.width > 0.0f
+                               ? layout->diagnostics_clear_button.x
+                               : layout->diagnostics_button.x;
+    float width = right_button_x - left - reach_settings_scale(input, 12.0f);
     reach_settings_push_text(
         commands,
         {left, row.y + reach_settings_scale(input, 8.0f), width,
@@ -1600,6 +1760,12 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
         REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, input->theme->text.secondary, 1);
 
     reach_ui_button_style style = reach_settings_button_style(input, input->theme->surface.card);
+    if (layout->diagnostics_clear_button.width > 0.0f)
+    {
+        reach_ui_button_render(
+            commands, layout->diagnostics_clear_button, (const uint16_t *)u"Clear", &style, 1, 2,
+            reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_DIAGNOSTICS_CLEAR));
+    }
     reach_ui_button_render(
         commands, layout->diagnostics_button, (const uint16_t *)u"Open folder", &style, 1, 2,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN));
@@ -1607,6 +1773,169 @@ static void render_diagnostics_row(const reach_settings_render_input *input,
     if (model->diagnostics_notice[0] != 0)
     {
         reach_settings_push_text(commands, layout->diagnostics_notice, model->diagnostics_notice,
+                                 reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                                 REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                                 input->theme->text.secondary, 1);
+    }
+}
+
+static void render_retriever_card(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    if (layout->retriever_card.width <= 0.0f)
+    {
+        return;
+    }
+    const reach_rect_f32 row = layout->retriever_card;
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             input->theme->surface.card);
+
+    reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 12.0f),
+                               row.y + (row.height - reach_settings_scale(input, 34.0f)) * 0.5f,
+                               reach_settings_scale(input, 34.0f),
+                               reach_settings_scale(input, 34.0f)};
+    reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             input->theme->surface.well);
+    if (model->retriever_icon_id != 0)
+    {
+        float pad = reach_settings_scale(input, 5.0f);
+        reach_render_command icon_cmd = {};
+        icon_cmd.type = REACH_RENDER_COMMAND_ICON;
+        icon_cmd.rect = {icon_box.x + pad, icon_box.y + pad, icon_box.width - pad * 2.0f,
+                         icon_box.height - pad * 2.0f};
+        icon_cmd.icon_id = model->retriever_icon_id;
+        icon_cmd.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        (void)reach_render_command_buffer_push(commands, &icon_cmd);
+    }
+    else
+    {
+        reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
+                                 REACH_VECTOR_ICON_SEARCH, 0.22f);
+    }
+
+    float left = icon_box.x + icon_box.width + reach_settings_scale(input, 12.0f);
+    float rescan_width = layout->retriever_rescan_button.width;
+    float width =
+        (rescan_width > 0.0f ? layout->retriever_rescan_button.x : layout->retriever_toggle.x) -
+        left - reach_settings_scale(input, 12.0f);
+    reach_settings_push_text(commands,
+                             {left, row.y + reach_settings_scale(input, 12.0f), width,
+                              reach_settings_scale(input, 18.0f)},
+                             (const uint16_t *)u"File Search (Retriever)",
+                             reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                             input->theme->text.primary, 1);
+
+    uint16_t status_line[128] = {};
+    if (model->retriever_rescanning)
+    {
+        append_text(status_line, 128, (const uint16_t *)u"Rebuilding index...");
+    }
+    else if (model->retriever_notice[0] != 0)
+    {
+        append_text(status_line, 128, model->retriever_notice);
+    }
+    else if (model->retriever_installed && model->retriever_running)
+    {
+        append_text(status_line, 128, (const uint16_t *)u"Running");
+        if (model->retriever_version[0] != 0)
+        {
+            append_text(status_line, 128, (const uint16_t *)u" (v");
+            append_text(status_line, 128, model->retriever_version);
+            append_text(status_line, 128, (const uint16_t *)u")");
+        }
+    }
+    else if (!model->retriever_installed)
+    {
+        append_text(status_line, 128, (const uint16_t *)u"Not installed");
+    }
+    else
+    {
+        append_text(status_line, 128, (const uint16_t *)u"Stopped");
+    }
+    reach_settings_push_text(commands,
+                             {left, row.y + reach_settings_scale(input, 34.0f), width,
+                              reach_settings_scale(input, 14.0f)},
+                             status_line, reach_settings_scale(input, REACH_TEXT_SIZE_SMALL),
+                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             input->theme->text.secondary, 1);
+
+    if (rescan_width > 0.0f)
+    {
+        reach_ui_button_style style =
+            reach_settings_button_style(input, input->theme->surface.card);
+        reach_ui_button_render(
+            commands, layout->retriever_rescan_button, (const uint16_t *)u"Rescan", &style, 1, 2,
+            reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_RETRIEVER_RESCAN));
+    }
+
+    const reach_ui_toggle_style toggle_style = {input->theme->text.tertiary,
+                                                input->theme->accent.fill, input->theme->on_color};
+    reach_ui_toggle_render(commands, layout->retriever_toggle, &toggle_style,
+                           model->retriever_running ? 1.0f : 0.0f);
+}
+
+static void render_install_card(const reach_settings_render_input *input,
+                                reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    if (layout->install_card.width <= 0.0f)
+    {
+        return;
+    }
+    const reach_rect_f32 row = layout->install_card;
+    reach_settings_push_rect(commands, row, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             input->theme->surface.card);
+
+    reach_rect_f32 icon_box = {row.x + reach_settings_scale(input, 12.0f),
+                               row.y + (row.height - reach_settings_scale(input, 34.0f)) * 0.5f,
+                               reach_settings_scale(input, 34.0f),
+                               reach_settings_scale(input, 34.0f)};
+    reach_settings_push_rect(commands, icon_box, reach_settings_scale(input, REACH_RADIUS_SMALL),
+                             input->theme->surface.well);
+    reach_settings_push_icon(commands, icon_box, input->theme->text.secondary,
+                             REACH_VECTOR_ICON_SETTINGS, 0.22f);
+
+    float left = icon_box.x + icon_box.width + reach_settings_scale(input, 12.0f);
+    float right_button_x = layout->install_rollback_button.width > 0.0f
+                               ? layout->install_rollback_button.x
+                               : layout->install_uninstall_button.x;
+    float width = right_button_x - left - reach_settings_scale(input, 12.0f);
+    const int32_t has_status = model->install_manage_status[0] != 0;
+    float title_y = has_status ? row.y + reach_settings_scale(input, 10.0f)
+                               : row.y + (row.height - reach_settings_scale(input, 18.0f)) * 0.5f;
+    reach_settings_push_text(commands, {left, title_y, width, reach_settings_scale(input, 18.0f)},
+                             (const uint16_t *)u"Manage installation",
+                             reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                             REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                             input->theme->text.primary, 1);
+
+    if (layout->install_rollback_button.width > 0.0f)
+    {
+        reach_ui_button_style rollback_style =
+            reach_settings_button_style(input, input->theme->surface.card);
+        reach_ui_button_render(
+            commands, layout->install_rollback_button,
+            model->install_rollback_busy ? (const uint16_t *)u"Rolling back\u2026"
+                                         : (const uint16_t *)u"Roll back",
+            &rollback_style, !model->install_rollback_busy, 2,
+            reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_INSTALL_ROLLBACK));
+    }
+    if (layout->install_uninstall_button.width > 0.0f)
+    {
+        reach_ui_button_style uninstall_style = reach_settings_danger_button_style(input);
+        reach_ui_button_render(
+            commands, layout->install_uninstall_button, (const uint16_t *)u"Uninstall Reach",
+            &uninstall_style, !model->install_rollback_busy, 2,
+            reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_INSTALL_UNINSTALL));
+    }
+
+    if (model->install_manage_status[0] != 0)
+    {
+        reach_settings_push_text(commands, layout->install_status, model->install_manage_status,
                                  reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
                                  REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                                  input->theme->text.secondary, 1);
@@ -1644,7 +1973,9 @@ static void render_update_page(const reach_settings_render_input *input,
         reach_settings_model_button_press_motion(model, REACH_SETTINGS_HIT_UPDATE_RESTART));
 
     render_reach_section(input, commands);
+    render_install_card(input, commands);
     render_diagnostics_row(input, commands);
+    render_retriever_card(input, commands);
 
     reach_settings_push_text(
         commands, layout->windows_section_title, (const uint16_t *)u"Windows updates",

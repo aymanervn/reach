@@ -62,6 +62,11 @@ extern "C"
 
 #ifdef __cplusplus
 }
+
+int32_t reach_windows_app_update_file_matches_digest(const wchar_t *path, const char *digest);
+
+void reach_windows_post_app_toast(const uint16_t *title, const uint16_t *body);
+
 #endif
 
 #endif

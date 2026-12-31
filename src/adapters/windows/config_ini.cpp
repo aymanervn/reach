@@ -344,7 +344,8 @@ static reach_result reach_config_store_load(reach_config_store *store,
     GetPrivateProfileStringW(L"reach", L"version", L"",
                              reinterpret_cast<wchar_t *>(out_snapshot->version), 32, path);
     out_snapshot->dock_height = (float)GetPrivateProfileIntW(L"dock", L"height", 64, path);
-    const uint32_t saved_widgets = (uint32_t)GetPrivateProfileIntW(L"widgets", L"enabled", 0, path);
+    const uint32_t saved_widgets = (uint32_t)GetPrivateProfileIntW(
+        L"widgets", L"enabled", REACH_DESKTOP_WIDGET_DEFAULT_INI_MASK, path);
     const uint32_t saved_glass = (uint32_t)GetPrivateProfileIntW(L"widgets", L"glass", -1, path);
     out_snapshot->widgets_free_size =
         (int32_t)GetPrivateProfileIntW(L"widgets", L"free_size", 0, path) != 0;
@@ -369,7 +370,7 @@ static reach_result reach_config_store_load(reach_config_store *store,
     }
 
     int32_t dock_size =
-        (int32_t)GetPrivateProfileIntW(L"dock", L"size", REACH_CONFIG_DOCK_SIZE_MAX, path);
+        (int32_t)GetPrivateProfileIntW(L"dock", L"size", REACH_CONFIG_DOCK_SIZE_DEFAULT, path);
     out_snapshot->dock_size =
         dock_size < REACH_CONFIG_DOCK_SIZE_MIN
             ? REACH_CONFIG_DOCK_SIZE_MIN
@@ -379,7 +380,7 @@ static reach_result reach_config_store_load(reach_config_store *store,
     out_snapshot->dock_recycle_bin =
         (int32_t)GetPrivateProfileIntW(L"dock", L"recycle_bin", 1, path) != 0;
     out_snapshot->desktop_icons =
-        (int32_t)GetPrivateProfileIntW(L"desktop", L"icons", 0, path) != 0;
+        (int32_t)GetPrivateProfileIntW(L"desktop", L"icons", 1, path) != 0;
     const int32_t icon_size = (int32_t)GetPrivateProfileIntW(
         L"desktop", L"icon_size", REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM, path);
     out_snapshot->desktop_icon_size = icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL ||
@@ -470,11 +471,11 @@ static reach_result reach_config_store_load(reach_config_store *store,
     out_snapshot->high_refresh_rate =
         (int32_t)GetPrivateProfileIntW(L"display", L"high_refresh_rate", 1, path) != 0;
     out_snapshot->bundled_font =
-        (int32_t)GetPrivateProfileIntW(L"display", L"bundled_font", 1, path) != 0;
+        (int32_t)GetPrivateProfileIntW(L"display", L"bundled_font", 0, path) != 0;
     out_snapshot->light_theme =
         (int32_t)GetPrivateProfileIntW(L"display", L"light_theme", 0, path) != 0;
     out_snapshot->accent_preset = reach_accent_preset_clamp(
-        (int32_t)GetPrivateProfileIntW(L"display", L"accent", REACH_ACCENT_PRESET_BLUE, path));
+        (int32_t)GetPrivateProfileIntW(L"display", L"accent", REACH_ACCENT_PRESET_DEFAULT, path));
     out_snapshot->glass.enabled = GetPrivateProfileIntW(L"display", L"glass_enabled", 1, path) != 0;
     int32_t glass_intensity = (int32_t)GetPrivateProfileIntW(L"display", L"glass_intensity",
                                                              REACH_GLASS_INTENSITY_DEFAULT, path);

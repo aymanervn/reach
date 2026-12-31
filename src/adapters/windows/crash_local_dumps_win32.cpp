@@ -8,7 +8,7 @@
 
 static const wchar_t *REACH_LOCAL_DUMPS_KEY =
     L"SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps";
-static const wchar_t *REACH_LOCAL_DUMPS_EXECUTABLES[] = {L"reach.exe", L"reachSetting.exe",
+static const wchar_t *REACH_LOCAL_DUMPS_EXECUTABLES[] = {L"reach.exe", L"reachSettings.exe",
                                                          L"reachService.exe"};
 static const DWORD REACH_LOCAL_DUMPS_CUSTOM_TYPE = 0;
 static const DWORD REACH_LOCAL_DUMPS_COUNT = 5;

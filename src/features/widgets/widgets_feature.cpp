@@ -1300,9 +1300,55 @@ int32_t reach_widgets_arrange_desktop(reach_widgets *widgets, reach_rect_f32 mon
     const reach_rect_f32 automatic = {available.x + margin, available.y + margin,
                                       std::max(0.0f, available.width - margin - right_edge),
                                       std::max(0.0f, available.height - 2 * margin)};
-    (void)reach_widgets_pack(
-        placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS,
-        (widgets->free_size ? reach_widgets_free_gap_dp : reach_widgets_gap_dp) * scale, arranged);
+    const float gap =
+        (widgets->free_size ? reach_widgets_free_gap_dp : reach_widgets_gap_dp) * scale;
+    const float small_side = reach_widget_size_dimensions(REACH_WIDGET_SIZE_SMALL).width * scale;
+    const float medium_width = reach_widget_size_dimensions(REACH_WIDGET_SIZE_MEDIUM).width * scale;
+    const float right = automatic.x + automatic.width;
+    const float top = automatic.y;
+    const float second_row = top + small_side + gap;
+    if (!widgets->free_size)
+    {
+        for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
+        {
+            if (!items[index].enabled || items[index].custom)
+            {
+                continue;
+            }
+            switch (index)
+            {
+            case REACH_WIDGET_SYSTEM:
+                items[index].preferred.x = right - medium_width;
+                items[index].preferred.y = top;
+                items[index].anchored = true;
+                break;
+            case REACH_WIDGET_STOPWATCH:
+                items[index].preferred.x = right - medium_width - gap - small_side;
+                items[index].preferred.y = top;
+                items[index].anchored = true;
+                break;
+            case REACH_WIDGET_SQUARE_TIME:
+                items[index].preferred.x = right - small_side;
+                items[index].preferred.y = second_row;
+                items[index].anchored = true;
+                break;
+            case REACH_WIDGET_NOW_PLAYING:
+                items[index].preferred.x = right - small_side * 2.0f - gap;
+                items[index].preferred.y = second_row;
+                items[index].anchored = true;
+                break;
+            case REACH_WIDGET_CALENDAR:
+                items[index].preferred.x = right - small_side * 3.0f - gap * 2.0f;
+                items[index].preferred.y = second_row;
+                items[index].anchored = true;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    (void)reach_widgets_pack(placement_bounds, automatic, items, REACH_MAX_DESKTOP_WIDGETS, gap,
+                             arranged);
     bool changed = std::memcmp(arranged, widgets->cards, sizeof(arranged)) != 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)
     {

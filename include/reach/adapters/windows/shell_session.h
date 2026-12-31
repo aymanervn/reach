@@ -12,6 +12,8 @@ extern "C"
 
     int32_t reach_windows_shell_session_record_start(void);
 
+    int32_t reach_windows_shell_session_try_rollback_previous(void);
+
     void reach_windows_shell_session_start_health_timer(void);
 
     reach_result reach_windows_shell_session_claim(void);

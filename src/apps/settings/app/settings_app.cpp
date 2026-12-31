@@ -2,6 +2,8 @@
 #include "reach/support/diagnostics_log.h"
 #include "reach/support/workload.h"
 #include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/deploy.h"
+#include "reach/adapters/windows/watchdog_retirement.h"
 
 #include "reach/core/theme.h"
 #include "reach/apps/settings/settings.h"
@@ -48,7 +50,12 @@ enum reach_settings_reach_work_type
 {
     REACH_SETTINGS_REACH_WORK_NONE = 0,
     REACH_SETTINGS_REACH_WORK_CHECK,
-    REACH_SETTINGS_REACH_WORK_DOWNLOAD
+    REACH_SETTINGS_REACH_WORK_DOWNLOAD,
+    REACH_SETTINGS_REACH_WORK_STAGE,
+    REACH_SETTINGS_REACH_WORK_RETRIEVER_REFRESH,
+    REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE,
+    REACH_SETTINGS_REACH_WORK_RETRIEVER_RESCAN,
+    REACH_SETTINGS_REACH_WORK_INSTALL_ROLLBACK
 };
 
 enum reach_settings_startup_work_type
@@ -68,6 +75,7 @@ struct reach_settings_startup_worker
     int32_t pending;
     int32_t in_flight;
     int32_t completed;
+    int32_t retriever_refresh_queued;
     reach_settings_startup_work_type pending_work;
     reach_settings_startup_work_type completed_work;
     reach_startup_app_entry target;
@@ -87,12 +95,20 @@ struct reach_settings_reach_worker
     int32_t pending;
     int32_t in_flight;
     int32_t completed;
+    int32_t retriever_refresh_queued;
     reach_settings_reach_work_type pending_work;
     reach_settings_reach_work_type completed_work;
     uint16_t url[REACH_APP_UPDATE_URL_CAPACITY];
     uint16_t digest[REACH_APP_UPDATE_DIGEST_CAPACITY];
     uint16_t dest[260];
     reach_app_update_info info;
+    int32_t stage_outcome;
+    int32_t retriever_installed;
+    int32_t retriever_running;
+    int32_t retriever_start;
+    int32_t rescan_ok;
+    int32_t rollback_outcome;
+    char retriever_version[64];
     reach_result work_result;
     std::atomic<uint64_t> received;
     std::atomic<uint64_t> total;
@@ -108,6 +124,7 @@ struct reach_settings_update_worker
     int32_t pending;
     int32_t in_flight;
     int32_t completed;
+    int32_t retriever_refresh_queued;
     reach_settings_update_work_type pending_work;
     reach_settings_update_work_type completed_work;
     reach_windows_update_identity selected[REACH_WINDOWS_UPDATE_MAX_UPDATES];
@@ -159,6 +176,7 @@ struct reach_settings_app
     reach_settings_update_worker update_worker;
     reach_settings_reach_worker reach_worker;
     reach_settings_startup_worker startup_worker;
+    std::atomic<int32_t> reach_cancel_requested;
     uint16_t app_update_zip[260];
     int32_t running;
     int32_t dirty;
@@ -1267,6 +1285,95 @@ static void reach_settings_apply_result(reach_settings_app *app)
     app->dirty = 1;
 }
 
+static const wchar_t REACH_SETTINGS_RETRIEVER_PIPE[] = L"\\\\.\\pipe\\retriever";
+
+static int32_t reach_settings_retriever_rescan(void)
+{
+    HANDLE pipe = CreateFileW(REACH_SETTINGS_RETRIEVER_PIPE, GENERIC_READ | GENERIC_WRITE, 0,
+                              nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (pipe == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+    HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (done == nullptr)
+    {
+        CloseHandle(pipe);
+        return 0;
+    }
+    int32_t ok = 0;
+    const char request[] = "RESCAN\n";
+    DWORD written = 0;
+    OVERLAPPED write_over = {};
+    write_over.hEvent = done;
+    if (WriteFile(pipe, request, (DWORD)(sizeof(request) - 1), nullptr, &write_over) ||
+        GetLastError() == ERROR_IO_PENDING)
+    {
+        if (WaitForSingleObject(done, 5000) != WAIT_OBJECT_0)
+        {
+            (void)CancelIoEx(pipe, &write_over);
+        }
+        (void)GetOverlappedResult(pipe, &write_over, &written, TRUE);
+    }
+    if (written == sizeof(request) - 1)
+    {
+        ULONGLONG deadline = GetTickCount64() + 120000;
+        char carry[160] = {};
+        size_t carry_length = 0;
+        int32_t finished = 0;
+        while (!finished)
+        {
+            char chunk[512] = {};
+            DWORD read = 0;
+            OVERLAPPED read_over = {};
+            read_over.hEvent = done;
+            ResetEvent(done);
+            if (!ReadFile(pipe, chunk, (DWORD)sizeof(chunk), nullptr, &read_over) &&
+                GetLastError() != ERROR_IO_PENDING)
+            {
+                break;
+            }
+            ULONGLONG remaining = deadline > GetTickCount64() ? deadline - GetTickCount64() : 0;
+            if (WaitForSingleObject(done, (DWORD)remaining) != WAIT_OBJECT_0)
+            {
+                (void)CancelIoEx(pipe, &read_over);
+                (void)GetOverlappedResult(pipe, &read_over, &read, TRUE);
+                break;
+            }
+            if (!GetOverlappedResult(pipe, &read_over, &read, FALSE) || read == 0)
+            {
+                break;
+            }
+            for (DWORD index = 0; index < read && !finished; ++index)
+            {
+                if (carry_length + 1 < sizeof(carry))
+                {
+                    carry[carry_length++] = (char)chunk[index];
+                }
+                if (chunk[index] == '\n')
+                {
+                    size_t end = carry_length;
+                    while (end > 0 && (carry[end - 1] == '\n' || carry[end - 1] == '\r' ||
+                                       carry[end - 1] == ' '))
+                    {
+                        --end;
+                    }
+                    carry[end] = 0;
+                    if (strcmp(carry, ".") == 0)
+                    {
+                        ok = 1;
+                        finished = 1;
+                    }
+                    carry_length = 0;
+                }
+            }
+        }
+    }
+    CloseHandle(done);
+    CloseHandle(pipe);
+    return ok;
+}
+
 static void reach_settings_reach_progress_on_worker(void *user, uint64_t received, uint64_t total)
 {
     reach_settings_app *app = static_cast<reach_settings_app *>(user);
@@ -1284,6 +1391,7 @@ static void reach_settings_reach_worker_main(reach_settings_app *app)
     for (;;)
     {
         reach_settings_reach_work_type work = REACH_SETTINGS_REACH_WORK_NONE;
+        int32_t retriever_start = 0;
         uint16_t url[REACH_APP_UPDATE_URL_CAPACITY] = {};
         uint16_t digest[REACH_APP_UPDATE_DIGEST_CAPACITY] = {};
         uint16_t dest[260] = {};
@@ -1298,12 +1406,19 @@ static void reach_settings_reach_worker_main(reach_settings_app *app)
             reach_copy_utf16(url, REACH_APP_UPDATE_URL_CAPACITY, worker->url);
             reach_copy_utf16(digest, REACH_APP_UPDATE_DIGEST_CAPACITY, worker->digest);
             reach_copy_utf16(dest, 260, worker->dest);
+            retriever_start = worker->retriever_start;
             worker->pending = 0;
             worker->in_flight = 1;
         }
 
         reach_app_update_info info = {};
         reach_result result = REACH_ERROR;
+        int32_t stage_outcome = 0;
+        int32_t retriever_installed = 0;
+        int32_t retriever_running = 0;
+        int32_t rescan_ok = 0;
+        int32_t rollback_outcome = 0;
+        char retriever_version[64] = {};
         if (work == REACH_SETTINGS_REACH_WORK_CHECK && app->app_update.check != nullptr)
         {
             result = app->app_update.check(app->app_update.userdata, (const uint16_t *)u"aymanervn",
@@ -1314,10 +1429,87 @@ static void reach_settings_reach_worker_main(reach_settings_app *app)
             result = app->app_update.download(app->app_update.userdata, url, digest, dest,
                                               reach_settings_reach_progress_on_worker, app);
         }
+        else if (work == REACH_SETTINGS_REACH_WORK_STAGE)
+        {
+            wchar_t setup_exe[MAX_PATH] = {};
+            wchar_t arguments[560] = {};
+            if (reach_deploy_locate_elevate_exe(setup_exe, MAX_PATH) &&
+                swprintf_s(arguments, L"--stage-update \"%ls\"",
+                           reinterpret_cast<const wchar_t *>(dest)) > 0)
+            {
+                uint32_t exit_code = 1;
+                reach_elevate_outcome outcome =
+                    reach_windows_run_reach_elevate(setup_exe, arguments, &exit_code);
+                stage_outcome = outcome == REACH_ELEVATE_RAN && exit_code == 0 ? 2
+                                : outcome == REACH_ELEVATE_DECLINED            ? 1
+                                                                               : 3;
+                result = REACH_OK;
+            }
+        }
+        else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_REFRESH)
+        {
+            result = reach_deploy_retriever_query_state(&retriever_installed, &retriever_running,
+                                                        nullptr, nullptr, nullptr);
+            if (result == REACH_OK && retriever_running)
+            {
+                if (reach_deploy_retriever_ping(retriever_version, sizeof(retriever_version)) == 0)
+                {
+                    retriever_version[0] = 0;
+                }
+            }
+        }
+        else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE)
+        {
+            reach_result toggle_result = retriever_start ? reach_deploy_retriever_start()
+                                                         : reach_deploy_retriever_stop(5000);
+            result = reach_deploy_retriever_query_state(&retriever_installed, &retriever_running,
+                                                        nullptr, nullptr, nullptr);
+            if (result == REACH_OK && retriever_running)
+            {
+                if (reach_deploy_retriever_ping(retriever_version, sizeof(retriever_version)) == 0)
+                {
+                    retriever_version[0] = 0;
+                }
+            }
+            if (result == REACH_OK)
+            {
+                result = toggle_result;
+            }
+        }
+        else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_RESCAN)
+        {
+            rescan_ok = reach_settings_retriever_rescan();
+            result = rescan_ok ? REACH_OK : REACH_ERROR;
+        }
+        else if (work == REACH_SETTINGS_REACH_WORK_INSTALL_ROLLBACK)
+        {
+            wchar_t elevate_exe[MAX_PATH] = {};
+            if (reach_deploy_locate_elevate_exe(elevate_exe, MAX_PATH))
+            {
+                uint32_t exit_code = 1;
+                reach_elevate_outcome outcome =
+                    reach_windows_run_reach_elevate(elevate_exe, L"--rollback", &exit_code);
+                rollback_outcome = outcome == REACH_ELEVATE_RAN && exit_code == 0 ? 2
+                                   : outcome == REACH_ELEVATE_DECLINED            ? 1
+                                                                                  : 3;
+            }
+            else
+            {
+                rollback_outcome = 3;
+            }
+            result = REACH_OK;
+        }
 
         {
             std::lock_guard<std::mutex> lock(worker->mutex);
             worker->info = info;
+            worker->stage_outcome = stage_outcome;
+            worker->retriever_installed = retriever_installed;
+            worker->retriever_running = retriever_running;
+            worker->rescan_ok = rescan_ok;
+            worker->rollback_outcome = rollback_outcome;
+            strncpy(worker->retriever_version, retriever_version,
+                    sizeof(worker->retriever_version));
             worker->work_result = result;
             worker->completed_work = work;
             worker->completed = 1;
@@ -1388,6 +1580,7 @@ static void reach_settings_schedule_reach_download(reach_settings_app *app)
     reach_copy_utf16(app->app_update_zip, 260, reinterpret_cast<const uint16_t *>(zip.c_str()));
 
     reach_settings_model_begin_reach_download(&app->model);
+    app->reach_cancel_requested.store(0);
     {
         std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
         app->reach_worker.received = 0;
@@ -1405,43 +1598,119 @@ static void reach_settings_schedule_reach_download(reach_settings_app *app)
     app->dirty = 1;
 }
 
-static int32_t reach_settings_launch_updater(reach_settings_app *app)
+static void reach_settings_schedule_reach_stage(reach_settings_app *app)
 {
-    wchar_t module[MAX_PATH] = {};
-    if (GetModuleFileNameW(nullptr, module, MAX_PATH) == 0)
+    if (app == nullptr || reach_settings_reach_worker_busy(app) ||
+        reach_settings_ensure_reach_worker(app) != REACH_OK)
     {
-        return 0;
+        return;
     }
-    wchar_t install_dir[MAX_PATH] = {};
-    reach_copy_utf16(reinterpret_cast<uint16_t *>(install_dir), MAX_PATH,
-                     reinterpret_cast<const uint16_t *>(module));
-    PathRemoveFileSpecW(install_dir);
-
-    wchar_t source_updater[MAX_PATH] = {};
-    reach_copy_utf16(reinterpret_cast<uint16_t *>(source_updater), MAX_PATH,
-                     reinterpret_cast<const uint16_t *>(install_dir));
-    PathAppendW(source_updater, L"reachUpdater.exe");
-
-    wchar_t temp[MAX_PATH] = {};
-    GetTempPathW(MAX_PATH, temp);
-    std::wstring temp_updater = std::wstring(temp) + L"reachUpdater.exe";
-    if (!CopyFileW(source_updater, temp_updater.c_str(), FALSE))
+    reach_settings_model_begin_reach_staging(&app->model);
     {
-        return 0;
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.pending_work = REACH_SETTINGS_REACH_WORK_STAGE;
+        app->reach_worker.pending = 1;
     }
+    app->reach_worker.cv.notify_one();
+    app->dirty = 1;
+}
 
-    std::wstring parameters = L"\"";
-    parameters += reinterpret_cast<const wchar_t *>(app->app_update_zip);
-    parameters += L"\" \"";
-    parameters += install_dir;
-    parameters += L"\" 0";
-    if ((INT_PTR)ShellExecuteW(nullptr, L"open", temp_updater.c_str(), parameters.c_str(), nullptr,
-                               SW_HIDE) <= 32)
+static void reach_settings_schedule_retriever_refresh(reach_settings_app *app)
+{
+    if (app == nullptr || reach_settings_ensure_reach_worker(app) != REACH_OK)
     {
-        return 0;
+        return;
     }
-    reach_settings_app_request_close(app);
-    return 1;
+    if (reach_settings_reach_worker_busy(app))
+    {
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.retriever_refresh_queued = 1;
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.retriever_refresh_queued = 0;
+        app->reach_worker.pending_work = REACH_SETTINGS_REACH_WORK_RETRIEVER_REFRESH;
+        app->reach_worker.pending = 1;
+    }
+    app->reach_worker.cv.notify_one();
+    app->dirty = 1;
+}
+
+static void reach_settings_schedule_retriever_toggle(reach_settings_app *app)
+{
+    if (app == nullptr || reach_settings_reach_worker_busy(app) ||
+        reach_settings_ensure_reach_worker(app) != REACH_OK)
+    {
+        return;
+    }
+    reach_settings_model_set_retriever_busy(&app->model, 1);
+    {
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.retriever_start = app->model.retriever_running ? 0 : 1;
+        app->reach_worker.pending_work = REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE;
+        app->reach_worker.pending = 1;
+    }
+    app->reach_worker.cv.notify_one();
+    app->dirty = 1;
+}
+
+static void reach_settings_schedule_retriever_rescan(reach_settings_app *app)
+{
+    if (app == nullptr || reach_settings_reach_worker_busy(app) ||
+        reach_settings_ensure_reach_worker(app) != REACH_OK)
+    {
+        return;
+    }
+    reach_settings_model_set_retriever_rescanning(&app->model, 1);
+    {
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.pending_work = REACH_SETTINGS_REACH_WORK_RETRIEVER_RESCAN;
+        app->reach_worker.pending = 1;
+    }
+    app->reach_worker.cv.notify_one();
+    app->dirty = 1;
+}
+
+static void reach_settings_schedule_install_rollback(reach_settings_app *app)
+{
+    if (app == nullptr || app->model.install_rollback_busy ||
+        reach_settings_reach_worker_busy(app) ||
+        reach_settings_ensure_reach_worker(app) != REACH_OK)
+    {
+        return;
+    }
+    reach_settings_model_set_install_rollback_state(&app->model, 1, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(app->reach_worker.mutex);
+        app->reach_worker.pending_work = REACH_SETTINGS_REACH_WORK_INSTALL_ROLLBACK;
+        app->reach_worker.pending = 1;
+    }
+    app->reach_worker.cv.notify_one();
+    app->dirty = 1;
+}
+
+static void reach_settings_refresh_install_actions(reach_settings_app *app)
+{
+    if (app == nullptr)
+    {
+        return;
+    }
+    wchar_t uninstaller[MAX_PATH] = {};
+    const int32_t uninstall_available = reach_deploy_locate_uninstaller_exe(uninstaller, MAX_PATH);
+    int32_t rollback_available = 0;
+    wchar_t root[MAX_PATH] = {};
+    if (reach_deploy_query_installed(root, ARRAYSIZE(root), nullptr, 0) != 0)
+    {
+        wchar_t old_exe[MAX_PATH] = {};
+        if (swprintf_s(old_exe, L"%ls\\app.old\\reach.exe", root) > 0)
+        {
+            const DWORD attributes = GetFileAttributesW(old_exe);
+            rollback_available = attributes != INVALID_FILE_ATTRIBUTES &&
+                                 (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+        }
+    }
+    reach_settings_model_set_install_actions(&app->model, uninstall_available, rollback_available);
 }
 
 static void reach_settings_apply_reach_progress(reach_settings_app *app)
@@ -1462,6 +1731,12 @@ static void reach_settings_apply_reach_result(reach_settings_app *app)
     reach_settings_reach_work_type work = REACH_SETTINGS_REACH_WORK_NONE;
     reach_app_update_info info = {};
     reach_result result = REACH_ERROR;
+    int32_t stage_outcome = 0;
+    int32_t retriever_installed = 0;
+    int32_t retriever_running = 0;
+    int32_t rescan_ok = 0;
+    int32_t rollback_outcome = 0;
+    char retriever_version[64] = {};
     {
         std::lock_guard<std::mutex> lock(worker->mutex);
         if (!worker->completed)
@@ -1471,6 +1746,12 @@ static void reach_settings_apply_reach_result(reach_settings_app *app)
         work = worker->completed_work;
         info = worker->info;
         result = worker->work_result;
+        stage_outcome = worker->stage_outcome;
+        retriever_installed = worker->retriever_installed;
+        retriever_running = worker->retriever_running;
+        rescan_ok = worker->rescan_ok;
+        rollback_outcome = worker->rollback_outcome;
+        strncpy(retriever_version, worker->retriever_version, sizeof(retriever_version));
         worker->completed = 0;
     }
 
@@ -1481,8 +1762,81 @@ static void reach_settings_apply_reach_result(reach_settings_app *app)
     }
     else if (work == REACH_SETTINGS_REACH_WORK_DOWNLOAD)
     {
-        reach_settings_model_apply_reach_download(
-            &app->model, result == REACH_OK && reach_settings_launch_updater(app));
+        if (result == REACH_OK)
+        {
+            reach_settings_schedule_reach_stage(app);
+        }
+        else if (app->reach_cancel_requested.exchange(0) != 0)
+        {
+            reach_settings_model_apply_reach_stage(&app->model,
+                                                   REACH_SETTINGS_REACH_UPDATE_CANCELLED);
+        }
+        else
+        {
+            reach_settings_model_apply_reach_stage(&app->model, REACH_SETTINGS_REACH_UPDATE_FAILED);
+        }
+    }
+    else if (work == REACH_SETTINGS_REACH_WORK_STAGE)
+    {
+        reach_settings_reach_update_state state =
+            stage_outcome == 2   ? REACH_SETTINGS_REACH_UPDATE_LAUNCHED
+            : stage_outcome == 1 ? REACH_SETTINGS_REACH_UPDATE_CANCELLED
+                                 : REACH_SETTINGS_REACH_UPDATE_FAILED;
+        reach_settings_model_apply_reach_stage(&app->model, state);
+    }
+    else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_REFRESH ||
+             work == REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE)
+    {
+        if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE)
+        {
+            reach_settings_model_set_retriever_busy(&app->model, 0);
+        }
+        if (result == REACH_OK)
+        {
+            reach_settings_model_apply_retriever_state(&app->model, retriever_installed,
+                                                       retriever_running);
+            if (retriever_running && retriever_version[0] != 0)
+            {
+                reach_settings_model_set_retriever_version(&app->model, retriever_version);
+            }
+            reach_settings_model_set_retriever_notice(
+                &app->model,
+                retriever_installed ? "" : "Run Reach installer to enable File Search");
+        }
+        else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_TOGGLE)
+        {
+            reach_settings_model_apply_retriever_state(&app->model, retriever_installed,
+                                                       retriever_running);
+            reach_settings_model_set_retriever_notice(&app->model,
+                                                      "Could not toggle File Search service");
+        }
+    }
+    else if (work == REACH_SETTINGS_REACH_WORK_RETRIEVER_RESCAN)
+    {
+        reach_settings_model_set_retriever_rescanning(&app->model, 0);
+        reach_settings_model_set_retriever_notice(&app->model, rescan_ok ? "Index rebuilt"
+                                                                         : "Index rebuild failed");
+    }
+    else if (work == REACH_SETTINGS_REACH_WORK_INSTALL_ROLLBACK)
+    {
+        reach_settings_model_set_install_rollback_state(&app->model, 0,
+                                                        rollback_outcome == 1 ? "Rollback canceled."
+                                                        : rollback_outcome == 3 ? "Rollback failed."
+                                                                                : nullptr);
+    }
+
+    int32_t run_queued_retriever = 0;
+    {
+        std::lock_guard<std::mutex> lock(worker->mutex);
+        if (worker->retriever_refresh_queued && !worker->pending && !worker->in_flight)
+        {
+            worker->retriever_refresh_queued = 0;
+            run_queued_retriever = 1;
+        }
+    }
+    if (run_queued_retriever)
+    {
+        reach_settings_schedule_retriever_refresh(app);
     }
     app->dirty = 1;
 }
@@ -1620,6 +1974,31 @@ static void reach_settings_refresh_startup_icons(reach_settings_app *app)
         reach_settings_model_set_startup_icon(
             &app->model, index, reach_icon_service_get(app->icon_service, path, size_px));
     }
+}
+
+static void reach_settings_refresh_retriever_icon(reach_settings_app *app)
+{
+    if (app == nullptr || app->icon_service == nullptr)
+    {
+        return;
+    }
+
+    wchar_t module_path[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH)
+    {
+        return;
+    }
+
+    wchar_t ref[MAX_PATH + 16] = {};
+    if (swprintf_s(ref, L"%ls,-103", module_path) <= 0)
+    {
+        return;
+    }
+
+    int32_t size_px = (int32_t)(32.0f * reach_settings_app_scale(app));
+    app->model.retriever_icon_id =
+        reach_icon_service_get(app->icon_service, reinterpret_cast<const uint16_t *>(ref), size_px);
 }
 
 static void reach_settings_refresh_installed_app_icons(reach_settings_app *app)
@@ -1915,7 +2294,11 @@ static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
 {
     return type == REACH_SETTINGS_HIT_UPDATE_REFRESH || type == REACH_SETTINGS_HIT_UPDATE_INSTALL ||
            type == REACH_SETTINGS_HIT_UPDATE_RESTART || type == REACH_SETTINGS_HIT_REACH_UPDATE ||
-           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
+           type == REACH_SETTINGS_HIT_RETRIEVER_RESCAN ||
+           type == REACH_SETTINGS_HIT_INSTALL_UNINSTALL ||
+           type == REACH_SETTINGS_HIT_INSTALL_ROLLBACK ||
+           type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN ||
+           type == REACH_SETTINGS_HIT_DIAGNOSTICS_CLEAR || type == REACH_SETTINGS_HIT_POWER_APPLY ||
            type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
            type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
            type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
@@ -2565,6 +2948,9 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.page == REACH_SETTINGS_PAGE_UPDATE)
         {
             reach_settings_load_diagnostics(app);
+            reach_settings_refresh_install_actions(app);
+            reach_settings_refresh_retriever_icon(app);
+            reach_settings_schedule_retriever_refresh(app);
         }
         app->dirty = 1;
     }
@@ -2586,10 +2972,20 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         {
             reach_settings_schedule_scan(app);
             reach_settings_schedule_reach_check(app);
+            reach_settings_refresh_install_actions(app);
         }
         else if (hit.type == REACH_SETTINGS_HIT_REACH_UPDATE)
         {
-            if (app->model.reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE)
+            if (app->model.reach_update_state == REACH_SETTINGS_REACH_UPDATE_DOWNLOADING ||
+                app->model.reach_update_state == REACH_SETTINGS_REACH_UPDATE_STAGING)
+            {
+                app->reach_cancel_requested.store(1);
+                if (app->app_update.cancel != nullptr)
+                {
+                    app->app_update.cancel(app->app_update.userdata);
+                }
+            }
+            else if (app->model.reach_update_state == REACH_SETTINGS_REACH_UPDATE_AVAILABLE)
             {
                 reach_settings_schedule_reach_download(app);
             }
@@ -2598,9 +2994,45 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 reach_settings_schedule_reach_check(app);
             }
         }
+        else if (hit.type == REACH_SETTINGS_HIT_RETRIEVER_TOGGLE)
+        {
+            if (!app->model.retriever_busy && !app->model.retriever_rescanning)
+            {
+                reach_settings_schedule_retriever_toggle(app);
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_RETRIEVER_RESCAN)
+        {
+            if (app->model.retriever_running && !app->model.retriever_busy &&
+                !app->model.retriever_rescanning)
+            {
+                reach_settings_schedule_retriever_rescan(app);
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_INSTALL_ROLLBACK)
+        {
+            if (!app->model.install_rollback_busy)
+            {
+                reach_settings_schedule_install_rollback(app);
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_INSTALL_UNINSTALL)
+        {
+            wchar_t uninstaller[MAX_PATH] = {};
+            if (reach_deploy_locate_uninstaller_exe(uninstaller, MAX_PATH))
+            {
+                (void)reach_deploy_run_process(uninstaller, nullptr, nullptr, 0, 0, nullptr);
+            }
+        }
         else if (hit.type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN)
         {
             (void)reach_diagnostics_open_folder();
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_DIAGNOSTICS_CLEAR)
+        {
+            reach_diagnostics_clear_all();
+            reach_settings_load_diagnostics(app);
+            app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_UPDATE_INSTALL)
         {
@@ -3660,6 +4092,9 @@ reach_result reach_settings_app_start(reach_settings_app *app)
         reach_settings_schedule_verification(app);
     }
     reach_settings_schedule_reach_check(app);
+    reach_settings_refresh_install_actions(app);
+    reach_settings_refresh_retriever_icon(app);
+    reach_settings_schedule_retriever_refresh(app);
     if (app->model.selected_page == REACH_SETTINGS_PAGE_WIFI)
     {
         reach_settings_enter_wifi_page(app);
@@ -3767,6 +4202,7 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
         reach_settings_refresh_startup_icons(app);
         reach_settings_refresh_installed_app_icons(app);
         reach_settings_refresh_bluetooth_icons(app);
+        reach_settings_refresh_retriever_icon(app);
         app->dirty = 1;
     }
     uint32_t system_changes = app->system_controls_change_flags.exchange(0);

@@ -57,6 +57,32 @@ reach_result reachctl_target_exe(uint16_t *path, DWORD path_count)
     return REACH_OK;
 }
 
+int32_t reachctl_deploy_root(const uint16_t *exe_path, wchar_t *out_root, DWORD capacity)
+{
+    if (exe_path == nullptr || exe_path[0] == 0 || out_root == nullptr || capacity == 0)
+    {
+        return 0;
+    }
+    out_root[0] = 0;
+
+    wchar_t directory[MAX_PATH] = {};
+    if (wcscpy_s(directory, reinterpret_cast<const wchar_t *>(exe_path)) != 0 ||
+        !PathRemoveFileSpecW(directory))
+    {
+        return 0;
+    }
+
+    wchar_t *leaf = wcsrchr(directory, L'\\');
+    if (leaf == nullptr || lstrcmpiW(leaf + 1, L"app") != 0)
+    {
+        return 0;
+    }
+    *leaf = 0;
+
+    wcsncpy_s(out_root, capacity, directory, _TRUNCATE);
+    return out_root[0] != 0;
+}
+
 static int32_t reachctl_config_path_state(const uint16_t *path)
 {
     DWORD attributes = GetFileAttributesW(reinterpret_cast<const wchar_t *>(path));

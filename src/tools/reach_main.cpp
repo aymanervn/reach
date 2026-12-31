@@ -12,6 +12,7 @@
 #include "reach/core/frame_clock.h"
 #include "reach/support/workload.h"
 #include "reach/adapters/windows/crash_dump.h"
+#include "reach/adapters/windows/deploy.h"
 #include "reach/adapters/windows/crash_report.h"
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/adapters/windows/frame_wait.h"
@@ -191,6 +192,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     {
         reach_log_error("crash loop detected action=fallback_explorer");
         reach_tool_release_display_tint();
+        if (reach_windows_shell_session_try_rollback_previous())
+        {
+            CloseHandle(instance_mutex);
+            return 0;
+        }
         reach_windows_shell_session_fall_back();
         CloseHandle(instance_mutex);
         return 0;
@@ -252,6 +258,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
         reach_end_after_fatal_error("start", (int)result);
     }
 
+    HANDLE shutdown_stop_event = CreateEventW(nullptr, TRUE, FALSE, REACH_SHUTDOWN_STOP_EVENT_NAME);
+    HANDLE shutdown_restart_event =
+        CreateEventW(nullptr, TRUE, FALSE, REACH_SHUTDOWN_RESTART_EVENT_NAME);
+    if (shutdown_stop_event != nullptr)
+    {
+        ResetEvent(shutdown_stop_event);
+    }
+    if (shutdown_restart_event != nullptr)
+    {
+        ResetEvent(shutdown_restart_event);
+    }
+
     MSG message = {};
     LARGE_INTEGER frequency = {};
     LARGE_INTEGER previous_counter = {};
@@ -261,10 +279,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     reach_frame_clock frame_clock = {};
     void *frame_timer = reach_windows_frame_timer_create();
     const reach_render_device_port *device_port = reach_app_render_device(app);
-    void *wait_handles[2] = {};
+    void *wait_handles[4] = {};
     uint32_t wait_count = 0;
     uint32_t device_wait_index = UINT32_MAX;
     uint32_t snapshot_wait_index = UINT32_MAX;
+    uint32_t shutdown_stop_wait_index = UINT32_MAX;
+    uint32_t shutdown_restart_wait_index = UINT32_MAX;
     void *device_handle = device_port->ops.wait_handle(device_port->device);
     if (device_handle != nullptr)
     {
@@ -276,6 +296,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     {
         snapshot_wait_index = wait_count;
         wait_handles[wait_count++] = snapshot_handle;
+    }
+    if (shutdown_stop_event != nullptr)
+    {
+        shutdown_stop_wait_index = wait_count;
+        wait_handles[wait_count++] = shutdown_stop_event;
+    }
+    if (shutdown_restart_event != nullptr)
+    {
+        shutdown_restart_wait_index = wait_count;
+        wait_handles[wait_count++] = shutdown_restart_event;
     }
     int running = 1;
     reach_hang_guard_start(reach_hang_history_allow_restart);
@@ -312,6 +342,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
             device_wait_index != UINT32_MAX && wait_result == WAIT_OBJECT_0 + device_wait_index;
         int32_t snapshot_signalled =
             snapshot_wait_index != UINT32_MAX && wait_result == WAIT_OBJECT_0 + snapshot_wait_index;
+        int32_t shutdown_stop_signalled = shutdown_stop_wait_index != UINT32_MAX &&
+                                          wait_result == WAIT_OBJECT_0 + shutdown_stop_wait_index;
+        int32_t shutdown_restart_signalled =
+            shutdown_restart_wait_index != UINT32_MAX &&
+            wait_result == WAIT_OBJECT_0 + shutdown_restart_wait_index;
+        if (shutdown_stop_signalled || shutdown_restart_signalled)
+        {
+            reach_log_info(shutdown_stop_signalled ? "shutdown stop signalled exit=1"
+                                                   : "shutdown restart signalled exit=0");
+            running = 0;
+            exit_code = shutdown_restart_signalled ? 0 : 1;
+            break;
+        }
         if (snapshot_signalled)
         {
             reach_workload_record_phase("on_demand");
@@ -392,6 +435,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
     reach_windows_workload_monitor_destroy(workload_monitor);
     reach_windows_frame_timer_destroy(frame_timer);
     CoUninitialize();
+    if (shutdown_stop_event != nullptr)
+    {
+        CloseHandle(shutdown_stop_event);
+    }
+    if (shutdown_restart_event != nullptr)
+    {
+        CloseHandle(shutdown_restart_event);
+    }
     CloseHandle(instance_mutex);
     reach_crash_report_end_run();
     return exit_code;

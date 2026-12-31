@@ -93,11 +93,35 @@ static int32_t reach_watchdog_file_exists(const wchar_t *path)
     return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+static int32_t reach_watchdog_find_elevate_exe(const wchar_t *install_dir, wchar_t *out_path)
+{
+    wchar_t candidate[MAX_PATH] = {};
+    if (swprintf_s(candidate, L"%ls\\reachElevate.exe", install_dir) < 0 ||
+        GetFileAttributesW(candidate) == INVALID_FILE_ATTRIBUTES)
+    {
+        if (swprintf_s(candidate, L"%ls\\..\\reachElevate.exe", install_dir) < 0 ||
+            GetFileAttributesW(candidate) == INVALID_FILE_ATTRIBUTES)
+        {
+            return 0;
+        }
+    }
+
+    wcsncpy_s(out_path, MAX_PATH, candidate, _TRUNCATE);
+    return 1;
+}
+
 static void reach_watchdog_request_task_delete(const wchar_t *install_dir)
 {
+    wchar_t elevate_exe[MAX_PATH] = {};
+    if (!reach_watchdog_find_elevate_exe(install_dir, elevate_exe))
+    {
+        reach_log_error("watchdog task delete could not find reachElevate");
+        return;
+    }
+
     uint32_t exit_code = 1;
     reach_elevate_outcome outcome =
-        reach_windows_run_reach_elevate(install_dir, L"retire-watchdog", &exit_code);
+        reach_windows_run_reach_elevate(elevate_exe, L"--retire-watchdog", &exit_code);
     if (outcome == REACH_ELEVATE_RAN)
     {
         if (exit_code == 0)
@@ -162,12 +186,10 @@ static DWORD WINAPI reach_watchdog_cleanup_proc(void *)
     return 0;
 }
 
-reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *install_dir,
+reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *elevate_exe,
                                                       const wchar_t *arguments, uint32_t *exit_code)
 {
-    wchar_t elevate[MAX_PATH] = {};
-    if (install_dir == nullptr || exit_code == nullptr || wcscpy_s(elevate, install_dir) != 0 ||
-        !PathAppendW(elevate, L"reachElevate.exe"))
+    if (elevate_exe == nullptr || elevate_exe[0] == 0 || exit_code == nullptr)
     {
         return REACH_ELEVATE_START_FAILED;
     }
@@ -177,7 +199,7 @@ reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *install_dir
     info.cbSize = sizeof(info);
     info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
     info.lpVerb = L"runas";
-    info.lpFile = elevate;
+    info.lpFile = elevate_exe;
     info.lpParameters = arguments;
     info.nShow = SW_HIDE;
     reach_elevate_outcome outcome = REACH_ELEVATE_START_FAILED;

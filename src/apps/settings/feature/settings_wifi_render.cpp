@@ -542,4 +542,15 @@ void reach_settings_render_wifi_page(const reach_settings_render_input *input,
             {input->theme->fill.primary, input->theme->text.secondary}, nullptr,
             layout->scroll_time, commands);
     }
+
+    if (layout->wifi_info_card.width > 0.0f)
+    {
+        reach_settings_render_info_card(
+            input, commands, layout->wifi_info_card, layout->wifi_info_icon,
+            layout->wifi_info_title, layout->wifi_info_subtitle, REACH_VECTOR_ICON_LAYERS,
+            (const uint16_t *)u"Wi-Fi",
+            (const uint16_t *)u"Windows ties Wi-Fi control to Location access, so Windows will "
+                              u"notify you. You can select No — Reach works normally except Wi-Fi "
+                              u"controls won't be available.");
+    }
 }

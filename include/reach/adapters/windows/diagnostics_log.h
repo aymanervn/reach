@@ -15,6 +15,8 @@ extern "C"
     size_t reach_diagnostics_read_log(char *out, size_t capacity);
     size_t reach_diagnostics_read_notice(char *out, size_t capacity);
     void reach_diagnostics_clear_notice(void);
+    void reach_diagnostics_prune(void);
+    void reach_diagnostics_clear_all(void);
     int32_t reach_diagnostics_open_folder(void);
 
 #ifdef __cplusplus

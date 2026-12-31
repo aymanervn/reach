@@ -154,6 +154,7 @@ EXACT_TARGET_LAYERS = {
     "reach_windows_service_core": "adapters",
     "reach_windows_config": "adapters",
     "reach_windows_adapters": "adapters",
+    "reach_windows_deploy": "adapters",
     "reach_composition": "composition",
     "reach": "tools",
     "reach_settings": "apps",
@@ -163,7 +164,8 @@ EXACT_TARGET_LAYERS = {
     "reach_service": "tools",
     "reach_uwp": "tools",
     "reach_menu": "tools",
-    "reach_updater": "tools",
+    "reach_installer": "tools",
+    "uninstall_reach": "tools",
     "reach_elevate": "tools",
     "reach_update_helper": "tools",
     "reach_tray_probe": "tools",
@@ -415,6 +417,8 @@ COMPOSITION_ROOT_SEAM = "src/composition/composition_root.cpp"
 
 GRAPHICS_OWNERS = ("src/adapters/windows/render_d2d/",)
 
+GRAPHICS_TOOL_OWNERS = ("src/tools/reach_setup/setup_ui.cpp",)
+
 GRAPHICS_HEADER_RE = re.compile(
     r"(?:^|/)(?:d2d1|dwrite|dcomp|dcomptypes|windows\.ui\.composition)[\w.]*$", re.IGNORECASE
 )
@@ -478,11 +482,13 @@ PROCESS_START_OWNERS = {
     "src/adapters/windows/shell_registration_win32.cpp",
     "src/adapters/windows/startup_apps_win32.cpp",
     "src/adapters/windows/watchdog_retirement_win32.cpp",
+    "src/adapters/windows/deploy/deploy_processes_win32.cpp",
     "src/adapters/windows/windows_update_wua.cpp",
     "src/adapters/windows/window_management/window_manager_win32.cpp",
     "src/apps/settings/app/settings_app.cpp",
     "src/tools/reachctl/reachctl_session_commands.cpp",
-    "src/tools/reach_updater/reach_updater.cpp",
+    "src/tools/reach_setup/installer_main.cpp",
+    "src/tools/reach_setup/uninstaller_main.cpp",
 }
 
 IMMUTABLE_RUNTIME_FIELDS = (
@@ -802,7 +808,11 @@ def validate_composition_root(path: Path, text: str) -> list[str]:
 
 def validate_graphics_owners(path: Path, text: str) -> list[str]:
     relative = rel(path).replace("\\", "/")
-    if layer_for_path(path) == "tests" or relative.startswith(GRAPHICS_OWNERS):
+    if (
+        layer_for_path(path) == "tests"
+        or relative.startswith(GRAPHICS_OWNERS)
+        or relative in GRAPHICS_TOOL_OWNERS
+    ):
         return []
 
     found = {

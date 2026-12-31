@@ -72,6 +72,32 @@ static int32_t reach_icon_path_exists(const wchar_t *path)
     return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+static int32_t reach_icon_self_aumid_path(const wchar_t *path, wchar_t *out_path,
+                                          DWORD out_path_count)
+{
+    if (path == nullptr || out_path == nullptr || out_path_count == 0 ||
+        _wcsnicmp(path, L"shell:AppsFolder\\", 17) != 0)
+    {
+        return 0;
+    }
+
+    wchar_t self_aumid[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = {};
+    UINT32 aumid_length = ARRAYSIZE(self_aumid);
+    if (GetCurrentApplicationUserModelId(&aumid_length, self_aumid) != ERROR_SUCCESS ||
+        self_aumid[0] == 0 || lstrcmpiW(path + 17, self_aumid) != 0)
+    {
+        return 0;
+    }
+
+    DWORD module_length = GetModuleFileNameW(nullptr, out_path, out_path_count);
+    if (module_length == 0 || module_length >= out_path_count)
+    {
+        out_path[0] = 0;
+        return 0;
+    }
+    return 1;
+}
+
 static int32_t reach_icon_current_package_path(const wchar_t *path, wchar_t *out_path,
                                                DWORD out_path_count)
 {
@@ -518,7 +544,8 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     }
 
     wchar_t package_path[MAX_PATH] = {};
-    if (reach_icon_current_package_path(icon_path, package_path, MAX_PATH))
+    if (reach_icon_self_aumid_path(icon_path, package_path, MAX_PATH) ||
+        reach_icon_current_package_path(icon_path, package_path, MAX_PATH))
     {
         icon_path = package_path;
     }

@@ -3,11 +3,17 @@
 #include "reach/adapters/windows/diagnostics_log.h"
 #include "reach/support/crash_loop.h"
 #include "reach/adapters/windows/shell_registration.h"
+
+#include "shell_registration_internal.h"
+
 #include <windows.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 
+#include <cwchar>
+
 static const wchar_t *REACH_SHELL_SESSION_HISTORY_FILE = L"start_history";
+static const wchar_t *REACH_SHELL_SESSION_ROLLBACK_MARKER_FILE = L"rollback_attempted";
 static const wchar_t *REACH_SHELL_SESSION_NOTICE_FILE = L"notice.pending";
 static const wchar_t *REACH_SHELL_SESSION_NOTICE_CLASS = L"ReachFallbackNotice";
 static const wchar_t *REACH_SHELL_SESSION_NOTICE_TITLE = L"Reach";
@@ -33,6 +39,97 @@ static int32_t reach_shell_session_history_path(wchar_t *out_path)
 {
     return reach_diagnostics_directory(out_path, MAX_PATH) &&
            PathAppendW(out_path, REACH_SHELL_SESSION_HISTORY_FILE);
+}
+
+static int32_t reach_shell_session_rollback_marker_path(wchar_t *out_path)
+{
+    return reach_diagnostics_directory(out_path, MAX_PATH) &&
+           PathAppendW(out_path, REACH_SHELL_SESSION_ROLLBACK_MARKER_FILE);
+}
+
+static void reach_shell_session_clear_start_history(void)
+{
+    wchar_t path[MAX_PATH] = {};
+    if (!reach_shell_session_history_path(path))
+    {
+        return;
+    }
+
+    HANDLE file =
+        CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+
+    reach_crash_loop cleared = {};
+    DWORD written = 0;
+    (void)WriteFile(file, &cleared, sizeof(cleared), &written, nullptr);
+    CloseHandle(file);
+}
+
+int32_t reach_windows_shell_session_try_rollback_previous(void)
+{
+    wchar_t exe_path[MAX_PATH] = {};
+    DWORD length = GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH)
+    {
+        return 0;
+    }
+
+    wchar_t *slash = wcsrchr(exe_path, L'\\');
+    if (slash == nullptr)
+    {
+        return 0;
+    }
+    *slash = 0;
+
+    wchar_t *app_directory = wcsrchr(exe_path, L'\\');
+    if (app_directory == nullptr || lstrcmpiW(app_directory + 1, L"app") != 0)
+    {
+        return 0;
+    }
+    *app_directory = 0;
+
+    wchar_t previous_exe[MAX_PATH] = {};
+    if (swprintf_s(previous_exe, L"%ls\\app.old\\reach.exe", exe_path) < 0 ||
+        GetFileAttributesW(previous_exe) == INVALID_FILE_ATTRIBUTES)
+    {
+        return 0;
+    }
+
+    wchar_t marker_path[MAX_PATH] = {};
+    if (!reach_shell_session_rollback_marker_path(marker_path) ||
+        GetFileAttributesW(marker_path) != INVALID_FILE_ATTRIBUTES)
+    {
+        return 0;
+    }
+
+    HANDLE marker = CreateFileW(marker_path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (marker == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+    CloseHandle(marker);
+
+    reach_shell_session_clear_start_history();
+
+    if (reach_windows_shell_install_current_user(
+            reinterpret_cast<const uint16_t *>(previous_exe)) != REACH_OK)
+    {
+        DeleteFileW(marker_path);
+        return 0;
+    }
+
+    if (!reach_windows_shell_launch_exe(previous_exe))
+    {
+        DeleteFileW(marker_path);
+        return 0;
+    }
+
+    reach_log_info("crash loop rollback launched app.old");
+    return 1;
 }
 
 static uint64_t reach_shell_session_now_ms(void)
@@ -143,18 +240,12 @@ reach_result reach_windows_shell_session_claim(void)
 static DWORD WINAPI reach_shell_session_health_proc(void *)
 {
     Sleep(REACH_SHELL_SESSION_HEALTHY_MS);
-    wchar_t path[MAX_PATH] = {};
-    if (reach_shell_session_history_path(path))
+    reach_shell_session_clear_start_history();
+
+    wchar_t marker_path[MAX_PATH] = {};
+    if (reach_shell_session_rollback_marker_path(marker_path))
     {
-        HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                                  FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file != INVALID_HANDLE_VALUE)
-        {
-            reach_crash_loop cleared = {};
-            DWORD written = 0;
-            WriteFile(file, &cleared, sizeof(cleared), &written, nullptr);
-            CloseHandle(file);
-        }
+        DeleteFileW(marker_path);
     }
     return 0;
 }

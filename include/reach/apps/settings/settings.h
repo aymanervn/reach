@@ -159,7 +159,12 @@ extern "C"
         REACH_SETTINGS_HIT_BLUETOOTH_PIN_REJECT,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_TRACK,
         REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_THUMB,
-        REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN
+        REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN,
+        REACH_SETTINGS_HIT_DIAGNOSTICS_CLEAR,
+        REACH_SETTINGS_HIT_RETRIEVER_TOGGLE,
+        REACH_SETTINGS_HIT_RETRIEVER_RESCAN,
+        REACH_SETTINGS_HIT_INSTALL_UNINSTALL,
+        REACH_SETTINGS_HIT_INSTALL_ROLLBACK
     } reach_settings_hit_type;
 
     typedef enum reach_settings_startup_status
@@ -220,7 +225,10 @@ extern "C"
         REACH_SETTINGS_REACH_UPDATE_AVAILABLE,
         REACH_SETTINGS_REACH_UPDATE_DOWNLOADING,
         REACH_SETTINGS_REACH_UPDATE_ERROR,
-        REACH_SETTINGS_REACH_UPDATE_FAILED
+        REACH_SETTINGS_REACH_UPDATE_FAILED,
+        REACH_SETTINGS_REACH_UPDATE_STAGING,
+        REACH_SETTINGS_REACH_UPDATE_LAUNCHED,
+        REACH_SETTINGS_REACH_UPDATE_CANCELLED
     } reach_settings_reach_update_state;
 
     typedef enum reach_settings_wifi_view
@@ -258,6 +266,17 @@ extern "C"
         uint16_t reach_current_version[REACH_APP_UPDATE_VERSION_CAPACITY];
         uint64_t reach_download_received;
         uint64_t reach_download_total;
+        int32_t retriever_installed;
+        int32_t retriever_running;
+        int32_t retriever_busy;
+        int32_t retriever_rescanning;
+        uint64_t retriever_icon_id;
+        uint16_t retriever_version[REACH_APP_UPDATE_VERSION_CAPACITY];
+        uint16_t retriever_notice[128];
+        int32_t install_uninstall_available;
+        int32_t install_rollback_available;
+        int32_t install_rollback_busy;
+        uint16_t install_manage_status[128];
         uint16_t diagnostics_summary[REACH_SETTINGS_DIAGNOSTICS_TEXT_CAPACITY];
         uint16_t diagnostics_notice[REACH_SETTINGS_DIAGNOSTICS_TEXT_CAPACITY];
         int32_t power_minutes[REACH_SETTINGS_POWER_TIMER_COUNT];
@@ -445,7 +464,15 @@ extern "C"
         reach_rect_f32 reach_section_title;
         reach_rect_f32 reach_update_row;
         reach_rect_f32 reach_update_button;
+        reach_rect_f32 retriever_card;
+        reach_rect_f32 retriever_toggle;
+        reach_rect_f32 retriever_rescan_button;
+        reach_rect_f32 install_card;
+        reach_rect_f32 install_rollback_button;
+        reach_rect_f32 install_uninstall_button;
+        reach_rect_f32 install_status;
         reach_rect_f32 diagnostics_row;
+        reach_rect_f32 diagnostics_clear_button;
         reach_rect_f32 diagnostics_button;
         reach_rect_f32 diagnostics_notice;
         reach_rect_f32 windows_section_title;
@@ -621,6 +648,10 @@ extern "C"
         reach_rect_f32 wifi_radio_title;
         reach_rect_f32 wifi_radio_subtitle;
         reach_rect_f32 wifi_radio_toggle;
+        reach_rect_f32 wifi_info_card;
+        reach_rect_f32 wifi_info_icon;
+        reach_rect_f32 wifi_info_title;
+        reach_rect_f32 wifi_info_subtitle;
         reach_rect_f32 wifi_scan_button;
         reach_rect_f32 wifi_add_button;
         reach_rect_f32 wifi_known_button;
@@ -746,7 +777,21 @@ extern "C"
     void reach_settings_model_apply_reach_check(reach_settings_model *model,
                                                 const reach_app_update_info *info, int32_t result);
     void reach_settings_model_begin_reach_download(reach_settings_model *model);
-    void reach_settings_model_apply_reach_download(reach_settings_model *model, int32_t success);
+    void reach_settings_model_begin_reach_staging(reach_settings_model *model);
+    void reach_settings_model_apply_reach_stage(reach_settings_model *model,
+                                                reach_settings_reach_update_state state);
+    void reach_settings_model_apply_retriever_state(reach_settings_model *model, int32_t installed,
+                                                    int32_t running);
+    void reach_settings_model_set_retriever_version(reach_settings_model *model, const char *text);
+    void reach_settings_model_set_retriever_notice(reach_settings_model *model, const char *text);
+    void reach_settings_model_set_retriever_busy(reach_settings_model *model, int32_t busy);
+    void reach_settings_model_set_retriever_rescanning(reach_settings_model *model,
+                                                       int32_t rescanning);
+    void reach_settings_model_set_install_actions(reach_settings_model *model,
+                                                  int32_t uninstall_available,
+                                                  int32_t rollback_available);
+    void reach_settings_model_set_install_rollback_state(reach_settings_model *model, int32_t busy,
+                                                         const char *status_ascii);
     const uint16_t *reach_settings_model_reach_update_status(const reach_settings_model *model);
     const uint16_t *
     reach_settings_model_reach_update_button_label(const reach_settings_model *model);

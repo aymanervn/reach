@@ -140,7 +140,7 @@ void reach_settings_model_set_accent_preset(reach_settings_model *model, int32_t
 
 int32_t reach_settings_model_accent_preset(const reach_settings_model *model)
 {
-    return model != nullptr ? model->theme_accent : REACH_ACCENT_PRESET_BLUE;
+    return model != nullptr ? model->theme_accent : REACH_ACCENT_PRESET_DEFAULT;
 }
 
 int32_t reach_settings_model_select_accent_preset(reach_settings_model *model, int32_t preset)

@@ -23,7 +23,7 @@ extern "C"
         REACH_ELEVATE_START_FAILED = 2
     } reach_elevate_outcome;
 
-    reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *install_dir,
+    reach_elevate_outcome reach_windows_run_reach_elevate(const wchar_t *elevate_exe,
                                                           const wchar_t *arguments,
                                                           uint32_t *exit_code);
 

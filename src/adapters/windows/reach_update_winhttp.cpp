@@ -13,6 +13,7 @@
 struct reach_app_update_state
 {
     std::atomic<int32_t> cancelled;
+    std::wstring etag;
 };
 
 static std::wstring reach_app_update_utf8_to_utf16(const char *text, size_t length)
@@ -36,76 +37,54 @@ static void reach_app_update_store_utf16(uint16_t *dst, size_t capacity, const s
     reach_copy_utf16(dst, capacity, reinterpret_cast<const uint16_t *>(value.c_str()));
 }
 
-static int32_t reach_app_update_status_ok(HINTERNET request)
+static int32_t reach_app_update_query_status(HINTERNET request, DWORD *out_status)
 {
     DWORD status = 0;
     DWORD size = sizeof(status);
-    return WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                               WINHTTP_HEADER_NAME_BY_INDEX, &status, &size,
-                               WINHTTP_NO_HEADER_INDEX) &&
-           status == HTTP_STATUS_OK;
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
+    {
+        return 0;
+    }
+    *out_status = status;
+    return 1;
 }
 
-static reach_result reach_app_update_https_get(const wchar_t *host, const wchar_t *path,
-                                               const wchar_t *accept, std::string *out_body)
+static int32_t reach_app_update_status_ok(HINTERNET request)
 {
-    HINTERNET session = WinHttpOpen(L"reach-updater/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (session == nullptr)
+    DWORD status = 0;
+    return reach_app_update_query_status(request, &status) && status == HTTP_STATUS_OK;
+}
+
+static std::string reach_app_update_read_body(HINTERNET request)
+{
+    std::string body;
+    for (;;)
     {
-        return REACH_ERROR;
-    }
-    reach_result result = REACH_ERROR;
-    HINTERNET connection = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
-    if (connection != nullptr)
-    {
-        HINTERNET request =
-            WinHttpOpenRequest(connection, L"GET", path, nullptr, WINHTTP_NO_REFERER,
-                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-        if (request != nullptr)
+        DWORD available = 0;
+        if (!WinHttpQueryDataAvailable(request, &available) || available == 0)
         {
-            const wchar_t *headers = accept != nullptr ? accept : WINHTTP_NO_ADDITIONAL_HEADERS;
-            DWORD headers_length = accept != nullptr ? (DWORD)-1L : 0;
-            if (WinHttpSendRequest(request, headers, headers_length, WINHTTP_NO_REQUEST_DATA, 0, 0,
-                                   0) &&
-                WinHttpReceiveResponse(request, nullptr) && reach_app_update_status_ok(request))
-            {
-                std::string body;
-                for (;;)
-                {
-                    DWORD available = 0;
-                    if (!WinHttpQueryDataAvailable(request, &available) || available == 0)
-                    {
-                        break;
-                    }
-                    size_t offset = body.size();
-                    body.resize(offset + available);
-                    DWORD read = 0;
-                    if (!WinHttpReadData(request, &body[offset], available, &read))
-                    {
-                        break;
-                    }
-                    body.resize(offset + read);
-                    if (read == 0)
-                    {
-                        break;
-                    }
-                }
-                *out_body = body;
-                result = REACH_OK;
-            }
-            WinHttpCloseHandle(request);
+            break;
         }
-        WinHttpCloseHandle(connection);
+        size_t offset = body.size();
+        body.resize(offset + available);
+        DWORD read = 0;
+        if (!WinHttpReadData(request, &body[offset], available, &read))
+        {
+            break;
+        }
+        body.resize(offset + read);
+        if (read == 0)
+        {
+            break;
+        }
     }
-    WinHttpCloseHandle(session);
-    return result;
+    return body;
 }
 
 static reach_result reach_app_update_check(void *userdata, const uint16_t *owner,
                                            const uint16_t *repo, reach_app_update_info *out_info)
 {
-    (void)userdata;
     REACH_ASSERT(owner != nullptr);
     REACH_ASSERT(repo != nullptr);
     REACH_ASSERT(out_info != nullptr);
@@ -117,38 +96,97 @@ static reach_result reach_app_update_check(void *userdata, const uint16_t *owner
 
     const wchar_t *owner_w = reinterpret_cast<const wchar_t *>(owner);
     const wchar_t *repo_w = reinterpret_cast<const wchar_t *>(repo);
+    reach_app_update_state *state = static_cast<reach_app_update_state *>(userdata);
 
     std::wstring path = std::wstring(L"/repos/") + owner_w + L"/" + repo_w + L"/releases/latest";
-    std::string body;
-    reach_result result = reach_app_update_https_get(
-        L"api.github.com", path.c_str(),
-        L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n", &body);
-    if (result != REACH_OK || body.empty())
+    std::wstring headers =
+        L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
+    if (state != nullptr && !state->etag.empty())
+    {
+        headers += L"If-None-Match: ";
+        headers += state->etag;
+        headers += L"\r\n";
+    }
+
+    HINTERNET session = WinHttpOpen(L"reach-updater/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (session == nullptr)
     {
         return REACH_ERROR;
     }
 
-    reach_windows_app_update_release release = {};
-    if (!reach_windows_app_update_parse_release(body, &release))
+    reach_result result = REACH_ERROR;
+    HINTERNET connection =
+        WinHttpConnect(session, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (connection != nullptr)
     {
-        return REACH_ERROR;
-    }
+        HINTERNET request =
+            WinHttpOpenRequest(connection, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+        if (request != nullptr)
+        {
+            if (WinHttpSendRequest(request, headers.c_str(), (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0,
+                                   0, 0) &&
+                WinHttpReceiveResponse(request, nullptr))
+            {
+                DWORD status = 0;
+                if (reach_app_update_query_status(request, &status) &&
+                    status == HTTP_STATUS_NOT_MODIFIED && state != nullptr && !state->etag.empty())
+                {
+                    out_info->not_modified = 1;
+                    result = REACH_OK;
+                }
+                else if (status == HTTP_STATUS_OK)
+                {
+                    wchar_t etag[256] = {};
+                    DWORD etag_size = sizeof(etag);
+                    if (WinHttpQueryHeaders(request, WINHTTP_QUERY_ETAG,
+                                            WINHTTP_HEADER_NAME_BY_INDEX, etag, &etag_size,
+                                            WINHTTP_NO_HEADER_INDEX) &&
+                        state != nullptr)
+                    {
+                        state->etag = etag;
+                    }
 
-    reach_app_update_store_utf16(
-        out_info->version, REACH_APP_UPDATE_VERSION_CAPACITY,
-        reach_app_update_utf8_to_utf16(release.tag.c_str(), release.tag.size()));
-    reach_app_update_store_utf16(
-        out_info->asset_name, REACH_APP_UPDATE_NAME_CAPACITY,
-        reach_app_update_utf8_to_utf16(release.asset_name.c_str(), release.asset_name.size()));
-    reach_app_update_store_utf16(
-        out_info->download_url, REACH_APP_UPDATE_URL_CAPACITY,
-        reach_app_update_utf8_to_utf16(release.asset_url.c_str(), release.asset_url.size()));
-    reach_app_update_store_utf16(
-        out_info->digest, REACH_APP_UPDATE_DIGEST_CAPACITY,
-        reach_app_update_utf8_to_utf16(release.digest.c_str(), release.digest.size()));
-    out_info->asset_size = release.asset_size;
-    out_info->has_release = 1;
-    return REACH_OK;
+                    std::string body = reach_app_update_read_body(request);
+                    if (!body.empty())
+                    {
+                        reach_windows_app_update_release release = {};
+                        if (reach_windows_app_update_parse_release(body, &release))
+                        {
+                            reach_app_update_store_utf16(
+                                out_info->version, REACH_APP_UPDATE_VERSION_CAPACITY,
+                                reach_app_update_utf8_to_utf16(release.tag.c_str(),
+                                                               release.tag.size()));
+                            reach_app_update_store_utf16(
+                                out_info->asset_name, REACH_APP_UPDATE_NAME_CAPACITY,
+                                reach_app_update_utf8_to_utf16(release.asset_name.c_str(),
+                                                               release.asset_name.size()));
+                            reach_app_update_store_utf16(
+                                out_info->download_url, REACH_APP_UPDATE_URL_CAPACITY,
+                                reach_app_update_utf8_to_utf16(release.asset_url.c_str(),
+                                                               release.asset_url.size()));
+                            reach_app_update_store_utf16(
+                                out_info->digest, REACH_APP_UPDATE_DIGEST_CAPACITY,
+                                reach_app_update_utf8_to_utf16(release.digest.c_str(),
+                                                               release.digest.size()));
+                            reach_app_update_store_utf16(
+                                out_info->release_notes, REACH_APP_UPDATE_RELEASE_NOTES_CAPACITY,
+                                reach_app_update_utf8_to_utf16(release.body.c_str(),
+                                                               release.body.size()));
+                            out_info->asset_size = release.asset_size;
+                            out_info->has_release = 1;
+                            result = REACH_OK;
+                        }
+                    }
+                }
+            }
+            WinHttpCloseHandle(request);
+        }
+        WinHttpCloseHandle(connection);
+    }
+    WinHttpCloseHandle(session);
+    return result;
 }
 
 static int32_t reach_app_update_digest_matches(const uint16_t *path, const uint16_t *digest)
@@ -194,10 +232,12 @@ static reach_result reach_app_update_download(void *userdata, const uint16_t *ur
     components.dwHostNameLength = ARRAYSIZE(host);
     components.lpszUrlPath = path;
     components.dwUrlPathLength = ARRAYSIZE(path);
-    if (!WinHttpCrackUrl(url_w, 0, 0, &components))
+    if (!WinHttpCrackUrl(url_w, 0, 0, &components) || components.nScheme != INTERNET_SCHEME_HTTPS)
     {
         return REACH_ERROR;
     }
+
+    std::wstring part_path = std::wstring(reinterpret_cast<const wchar_t *>(dest_path)) + L".part";
 
     HINTERNET session = WinHttpOpen(L"reach-updater/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -210,13 +250,12 @@ static reach_result reach_app_update_download(void *userdata, const uint16_t *ur
     HINTERNET connection = WinHttpConnect(session, host, components.nPort, 0);
     if (connection != nullptr)
     {
-        DWORD flags = components.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
         HINTERNET request =
             WinHttpOpenRequest(connection, L"GET", path, nullptr, WINHTTP_NO_REFERER,
-                               WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+                               WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
         if (request != nullptr)
         {
-            DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+            DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
             WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof(redirect));
             if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                                    WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
@@ -233,9 +272,8 @@ static reach_result reach_app_update_download(void *userdata, const uint16_t *ur
                     total = content_length;
                 }
 
-                HANDLE file =
-                    CreateFileW(reinterpret_cast<const wchar_t *>(dest_path), GENERIC_WRITE, 0,
-                                nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                HANDLE file = CreateFileW(part_path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (file != INVALID_HANDLE_VALUE)
                 {
                     uint64_t received = 0;
@@ -273,13 +311,17 @@ static reach_result reach_app_update_download(void *userdata, const uint16_t *ur
                         }
                     }
                     CloseHandle(file);
-                    if (!failed && reach_app_update_digest_matches(dest_path, digest))
+                    if (!failed &&
+                        reach_app_update_digest_matches(
+                            reinterpret_cast<const uint16_t *>(part_path.c_str()), digest) &&
+                        MoveFileExW(part_path.c_str(), reinterpret_cast<const wchar_t *>(dest_path),
+                                    MOVEFILE_REPLACE_EXISTING))
                     {
                         result = REACH_OK;
                     }
                     else
                     {
-                        DeleteFileW(reinterpret_cast<const wchar_t *>(dest_path));
+                        DeleteFileW(part_path.c_str());
                     }
                 }
             }

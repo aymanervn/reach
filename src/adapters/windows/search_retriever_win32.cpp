@@ -1,4 +1,5 @@
 #include "reach/adapters/windows/app_adapters.h"
+#include "reach/adapters/windows/diagnostics_log.h"
 #include "search_catalog_internal.h"
 #include "search_file_rules_win32.h"
 
@@ -25,6 +26,7 @@ struct reach_search_provider
 {
     HANDLE pipe;
     HANDLE io_event;
+    int32_t version_checked;
 };
 
 struct reach_retriever_sink
@@ -205,11 +207,69 @@ static void reach_retriever_accept_line(const char *line, size_t length, reach_r
     reach_retriever_report_file(sink, path);
 }
 
+static void reach_retriever_check_version_once(reach_search_provider *provider)
+{
+    if (provider->version_checked)
+    {
+        return;
+    }
+    provider->version_checked = 1;
+    uint64_t deadline = GetTickCount64() + 500;
+    const char request[] = "PING\n";
+    if (!reach_retriever_write_line(provider, request, sizeof(request) - 1, deadline))
+    {
+        reach_retriever_disconnect(provider);
+        return;
+    }
+    char buffer[256] = {};
+    size_t used = 0;
+    for (;;)
+    {
+        DWORD got = 0;
+        if (used + 1 >= sizeof(buffer) ||
+            !reach_retriever_read_chunk(provider, buffer + used, (DWORD)(sizeof(buffer) - 1 - used),
+                                        deadline, &got))
+        {
+            reach_retriever_disconnect(provider);
+            return;
+        }
+        used += got;
+        buffer[used] = 0;
+        if (strstr(buffer, "\n.\n") != nullptr || strstr(buffer, "\r\n.\r\n") != nullptr ||
+            (used >= 2 && buffer[used - 2] == '.' && buffer[used - 1] == '\n'))
+        {
+            break;
+        }
+    }
+    static const char prefix[] = "* pong ";
+    if (strncmp(buffer, prefix, sizeof(prefix) - 1) == 0)
+    {
+        const char *ver_start = buffer + sizeof(prefix) - 1;
+        size_t ver_len = 0;
+        while (ver_start[ver_len] != 0 && ver_start[ver_len] != '\r' && ver_start[ver_len] != '\n')
+        {
+            ++ver_len;
+        }
+        if (ver_len != strlen(RTV_VERSION) || strncmp(ver_start, RTV_VERSION, ver_len) != 0)
+        {
+            char line[128] = {};
+            snprintf(line, sizeof(line), "retriever version mismatch service=%.*s expected=%s",
+                     (int)ver_len, ver_start, RTV_VERSION);
+            reach_log_info(line);
+        }
+    }
+}
+
 static reach_result reach_retriever_collect(reach_search_provider *provider, const char *mode,
                                             const char *query_utf8, uint64_t deadline_ms,
                                             reach_retriever_sink *sink)
 {
     if (!reach_retriever_connect(provider))
+    {
+        return REACH_ERROR;
+    }
+    reach_retriever_check_version_once(provider);
+    if (provider->pipe == INVALID_HANDLE_VALUE && !reach_retriever_connect(provider))
     {
         return REACH_ERROR;
     }

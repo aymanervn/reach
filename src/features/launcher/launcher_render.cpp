@@ -989,7 +989,8 @@ reach_result reach_launcher_build_render_commands(const reach_launcher_render_in
                                                          : (const uint16_t *)u"No results";
             const uint16_t *message_detail =
                 model->search_error
-                    ? (const uint16_t *)u"Could not connect to retriever. Is it installed?"
+                    ? (const uint16_t *)u"File search is stopped or starting. Enable it in Reach "
+                                        u"Settings."
                 : no_layouts
                     ? (const uint16_t *)u"Right-click the edge between snapped windows to save one"
                     : empty_detail;

@@ -12,6 +12,7 @@ struct reach_windows_app_update_release
     std::string asset_name;
     std::string asset_url;
     std::string digest;
+    std::string body;
     uint64_t asset_size;
 };
 

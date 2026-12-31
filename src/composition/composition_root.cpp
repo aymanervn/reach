@@ -493,7 +493,8 @@ static void reach_app_run_install_cleanup_once(reach_app *app)
         }
         previous[index] = c < 0x80 ? (char)c : '?';
     }
-    if (reach_app_version_compare(previous, REACH_VERSION_STRING) >= 0)
+    const int32_t fresh_install = previous[0] == 0;
+    if (!fresh_install && reach_app_version_compare(previous, REACH_VERSION_STRING) >= 0)
     {
         return;
     }
@@ -504,6 +505,17 @@ static void reach_app_run_install_cleanup_once(reach_app *app)
         current[index] = (uint16_t)(unsigned char)REACH_VERSION_STRING[index];
     }
     (void)reach_host_set_config_version(app->host, current);
+    if (fresh_install)
+    {
+        reach_windows_post_app_toast((const uint16_t *)u"Reach",
+                                     (const uint16_t *)u"Welcome to Reach!");
+    }
+    else
+    {
+        uint16_t message[128] = {};
+        (void)reach_format_utf16(message, 128, "Reach was updated to v%s.", REACH_VERSION_STRING);
+        reach_windows_post_app_toast((const uint16_t *)u"Reach", message);
+    }
     reach_windows_start_install_cleanup();
 }
 

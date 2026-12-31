@@ -7,6 +7,9 @@
 #include "../display_tint_release.h"
 
 #include "reach/adapters/windows/crash_dump.h"
+#include "reach/adapters/windows/deploy.h"
+#include "reach/adapters/windows/diagnostics_log.h"
+#include "reach/adapters/windows/package_identity.h"
 #include "reach/adapters/windows/shell_registration.h"
 #include <windows.h>
 #include <shlwapi.h>
@@ -305,8 +308,7 @@ reach_result reachctl_reset_to_windows_shell(void)
     (void)reachctl_unregister_service();
     (void)reachctl_remove_context_menus();
 
-    (void)reachctl_terminate_processes_by_name(L"reach.exe");
-    (void)reachctl_terminate_processes_by_name(L"reachService.exe");
+    (void)reach_deploy_stop_all_reach(0, 3000);
     (void)reachctl_terminate_processes_by_name(L"explorer.exe");
     reach_tool_release_display_tint();
     if (reach_crash_dump_unregister_local_dumps() != REACH_OK)
@@ -362,4 +364,113 @@ reach_result reachctl_install_reach_shell(const uint16_t *reach_exe)
     (void)reachctl_terminate_processes_by_name(L"TabTip32.exe");
 
     return reach_windows_shell_install_current_user(reach_exe);
+}
+
+static reach_result reachctl_launch_reach_breakaway(const uint16_t *reach_exe)
+{
+    if (reachctl_reach_is_running())
+    {
+        return REACH_OK;
+    }
+
+    if (reach_windows_other_shell_running())
+    {
+        reachctl_print(L"Reach is installed. Sign out and back in to start it.");
+        return REACH_OK;
+    }
+
+    wchar_t command[1024] = {};
+    if (swprintf_s(command, L"\"%ls\" --launch", reinterpret_cast<const wchar_t *>(reach_exe)) < 0)
+    {
+        return REACH_ERROR;
+    }
+
+    wchar_t install_dir[MAX_PATH] = {};
+    if (wcscpy_s(install_dir, reinterpret_cast<const wchar_t *>(reach_exe)) != 0 ||
+        !PathRemoveFileSpecW(install_dir))
+    {
+        return REACH_ERROR;
+    }
+
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(nullptr, command, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB,
+                        nullptr, install_dir, &startup, &process) &&
+        !CreateProcessW(nullptr, command, nullptr, nullptr, FALSE, 0, nullptr, install_dir,
+                        &startup, &process))
+    {
+        return REACH_ERROR;
+    }
+
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return REACH_OK;
+}
+
+reach_result reachctl_finish_user_install(const uint16_t *reach_exe, int32_t launch_reach)
+{
+    if (reach_exe == nullptr || reach_exe[0] == 0)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    (void)reachctl_initialize_config();
+
+    reach_result result = reach_windows_shell_install_current_user(reach_exe);
+    if (reachctl_install_context_menus(reach_exe) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
+
+    wchar_t app_dir[MAX_PATH] = {};
+    if (wcscpy_s(app_dir, reinterpret_cast<const wchar_t *>(reach_exe)) == 0 &&
+        PathRemoveFileSpecW(app_dir))
+    {
+        if (reach_windows_identity_reregister(app_dir) != REACH_OK)
+        {
+            reach_log_error("identity: per-user re-registration failed");
+        }
+
+        wchar_t root[MAX_PATH] = {};
+        if (reachctl_deploy_root(reach_exe, root, MAX_PATH))
+        {
+            wchar_t staging[MAX_PATH] = {};
+            if (swprintf_s(staging, L"%ls\\staging", root) >= 0)
+            {
+                reach_deploy_remove_tree(staging);
+            }
+        }
+    }
+
+    if (launch_reach != 0 && reachctl_launch_reach_breakaway(reach_exe) != REACH_OK)
+    {
+        return REACH_ERROR;
+    }
+    return result;
+}
+
+reach_result reachctl_finish_user_uninstall(const uint16_t *reach_exe)
+{
+    reach_result result = reach_windows_shell_restore_current_user();
+    (void)reachctl_remove_context_menus();
+
+    if (reach_exe != nullptr && reach_exe[0] != 0)
+    {
+        wchar_t app_dir[MAX_PATH] = {};
+        if (wcscpy_s(app_dir, reinterpret_cast<const wchar_t *>(reach_exe)) == 0 &&
+            PathRemoveFileSpecW(app_dir))
+        {
+            (void)reach_windows_identity_remove(app_dir);
+        }
+    }
+
+    reach_result start_result = reachctl_start_userinit();
+    if (start_result != REACH_OK)
+    {
+        start_result = reachctl_start_explorer_shell();
+    }
+
+    return result == REACH_OK && start_result == REACH_OK ? REACH_OK : REACH_ERROR;
 }

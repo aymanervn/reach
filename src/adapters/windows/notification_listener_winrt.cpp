@@ -9,6 +9,7 @@
 
 #include <windows.h>
 #include <appmodel.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/base.h>
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Foundation.h>
@@ -59,6 +60,7 @@ struct reach_notification_listener_session
     bool closed = false;
     bool list_wanted = false;
     bool setting_changed = false;
+    bool toast_pending = false;
     std::vector<uint32_t> remove_ids;
 };
 
@@ -67,6 +69,12 @@ struct reach_notification_listener_adapter
     std::shared_ptr<reach_notification_listener_session> session;
     std::thread worker;
 };
+
+static std::mutex reach_toast_mutex;
+static std::wstring reach_toast_pending_title;
+static std::wstring reach_toast_pending_body;
+static bool reach_toast_pending_ready = false;
+static std::weak_ptr<reach_notification_listener_session> reach_toast_active_session;
 
 static void reach_notification_listener_log(const char *what, HRESULT code)
 {
@@ -245,6 +253,57 @@ static void reach_notification_listener_on_changed_any_thread(
     catch (...)
     {
         reach_notification_listener_log("change read failed", winrt::to_hresult());
+    }
+}
+
+static void reach_notification_listener_escape_xml(const std::wstring &input, std::wstring &output)
+{
+    for (wchar_t character : input)
+    {
+        switch (character)
+        {
+        case L'&':
+            output += L"&amp;";
+            break;
+        case L'<':
+            output += L"&lt;";
+            break;
+        case L'>':
+            output += L"&gt;";
+            break;
+        case L'"':
+            output += L"&quot;";
+            break;
+        case L'\'':
+            output += L"&apos;";
+            break;
+        default:
+            output += character;
+        }
+    }
+}
+
+static void reach_notification_listener_show_toast(const std::wstring &title,
+                                                   const std::wstring &body)
+{
+    try
+    {
+        std::wstring escaped_title;
+        std::wstring escaped_body;
+        reach_notification_listener_escape_xml(title, escaped_title);
+        reach_notification_listener_escape_xml(body, escaped_body);
+        const std::wstring xml = L"<toast><visual><binding template=\"ToastGeneric\"><text>" +
+                                 escaped_title + L"</text><text>" + escaped_body +
+                                 L"</text></binding></visual></toast>";
+        winrt::Windows::Data::Xml::Dom::XmlDocument document;
+        document.LoadXml(xml);
+        notifications::ToastNotification toast(document);
+        notifications::ToastNotificationManager::CreateToastNotifier().Show(toast);
+        reach_log_info("notifications: toast shown");
+    }
+    catch (...)
+    {
+        reach_notification_listener_log("toast failed", winrt::to_hresult());
     }
 }
 
@@ -554,6 +613,7 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
         std::vector<uint32_t> remove_ids;
         bool list_wanted = false;
         bool setting_changed = false;
+        bool toast_pending = false;
         {
             std::unique_lock<std::mutex> lock(session.commands_mutex);
             session.commands_changed.wait(lock,
@@ -561,6 +621,7 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
                                           {
                                               return session.closed || session.list_wanted ||
                                                      session.setting_changed ||
+                                                     session.toast_pending ||
                                                      !session.remove_ids.empty();
                                           });
             if (session.closed)
@@ -570,6 +631,25 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
             remove_ids.swap(session.remove_ids);
             std::swap(list_wanted, session.list_wanted);
             std::swap(setting_changed, session.setting_changed);
+            std::swap(toast_pending, session.toast_pending);
+        }
+        if (toast_pending)
+        {
+            std::wstring title;
+            std::wstring body;
+            {
+                std::lock_guard<std::mutex> lock(reach_toast_mutex);
+                if (reach_toast_pending_ready)
+                {
+                    title.swap(reach_toast_pending_title);
+                    body.swap(reach_toast_pending_body);
+                    reach_toast_pending_ready = false;
+                }
+            }
+            if (!title.empty())
+            {
+                reach_notification_listener_show_toast(title, body);
+            }
         }
         if (setting_changed)
         {
@@ -641,6 +721,24 @@ reach_notification_listener_run(std::shared_ptr<reach_notification_listener_sess
     }
 
     reach_notification_listener_read_list(*session, packaged, 1, live_since_unix_ms);
+    if (outcome == S_OK)
+    {
+        std::wstring title;
+        std::wstring body;
+        bool ready = false;
+        {
+            std::lock_guard<std::mutex> lock(reach_toast_mutex);
+            ready = reach_toast_pending_ready;
+            title.swap(reach_toast_pending_title);
+            body.swap(reach_toast_pending_body);
+            reach_toast_pending_ready = false;
+            reach_toast_active_session = session;
+        }
+        if (ready)
+        {
+            reach_notification_listener_show_toast(title, body);
+        }
+    }
     reach_notification_listener_serve(*session, watch, packaged, live_since_unix_ms);
     if (outcome != S_OK)
     {
@@ -810,6 +908,41 @@ static void reach_notification_listener_destroy(void *userdata)
     }
     reach_notification_listener_stop(adapter);
     delete adapter;
+}
+
+void reach_windows_post_app_toast(const uint16_t *title, const uint16_t *body)
+{
+    if (title == nullptr)
+    {
+        return;
+    }
+    const std::wstring toast_title(reinterpret_cast<const wchar_t *>(title));
+    const std::wstring toast_body =
+        body != nullptr ? std::wstring(reinterpret_cast<const wchar_t *>(body)) : std::wstring();
+    std::shared_ptr<reach_notification_listener_session> session;
+    {
+        std::lock_guard<std::mutex> lock(reach_toast_mutex);
+        reach_toast_pending_title = toast_title;
+        reach_toast_pending_body = toast_body;
+        reach_toast_pending_ready = true;
+        session = reach_toast_active_session.lock();
+    }
+    if (session != nullptr)
+    {
+        bool notify = false;
+        {
+            std::lock_guard<std::mutex> lock(session->commands_mutex);
+            if (!session->closed)
+            {
+                session->toast_pending = true;
+                notify = true;
+            }
+        }
+        if (notify)
+        {
+            session->commands_changed.notify_one();
+        }
+    }
 }
 
 reach_result reach_windows_create_notification_listener(reach_notification_listener_port *out_port)

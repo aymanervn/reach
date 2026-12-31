@@ -66,6 +66,30 @@ void reach_settings_model_apply_reach_check(reach_settings_model *model,
 {
     if (model == nullptr)
         return;
+    if (result != 0 && info != nullptr && info->not_modified != 0)
+    {
+        if (model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_CHECKING ||
+            model->reach_update_state == REACH_SETTINGS_REACH_UPDATE_IDLE)
+        {
+            if (model->reach_update_info.has_release && model->reach_update_info.version[0] != 0)
+            {
+                char current[REACH_APP_UPDATE_VERSION_CAPACITY] = {};
+                char stored[REACH_APP_UPDATE_VERSION_CAPACITY] = {};
+                reach_settings_version_to_ascii(model->reach_current_version, current,
+                                                sizeof(current));
+                reach_settings_version_to_ascii(model->reach_update_info.version, stored,
+                                                sizeof(stored));
+                model->reach_update_state = reach_app_version_compare(current, stored) < 0
+                                                ? REACH_SETTINGS_REACH_UPDATE_AVAILABLE
+                                                : REACH_SETTINGS_REACH_UPDATE_UP_TO_DATE;
+            }
+            else
+            {
+                model->reach_update_state = REACH_SETTINGS_REACH_UPDATE_ERROR;
+            }
+        }
+        return;
+    }
     if (result == 0 || info == nullptr || !info->has_release)
     {
         model->reach_update_state = REACH_SETTINGS_REACH_UPDATE_ERROR;
@@ -90,12 +114,75 @@ void reach_settings_model_begin_reach_download(reach_settings_model *model)
     model->reach_update_state = REACH_SETTINGS_REACH_UPDATE_DOWNLOADING;
 }
 
-void reach_settings_model_apply_reach_download(reach_settings_model *model, int32_t success)
+void reach_settings_model_begin_reach_staging(reach_settings_model *model)
+{
+    if (model == nullptr || model->reach_update_state != REACH_SETTINGS_REACH_UPDATE_DOWNLOADING)
+        return;
+    model->reach_update_state = REACH_SETTINGS_REACH_UPDATE_STAGING;
+}
+
+void reach_settings_model_apply_reach_stage(reach_settings_model *model,
+                                            reach_settings_reach_update_state state)
 {
     if (model == nullptr)
         return;
-    model->reach_update_state =
-        success ? REACH_SETTINGS_REACH_UPDATE_AVAILABLE : REACH_SETTINGS_REACH_UPDATE_FAILED;
+    model->reach_update_state = state;
+}
+
+void reach_settings_model_apply_retriever_state(reach_settings_model *model, int32_t installed,
+                                                int32_t running)
+{
+    if (model == nullptr)
+        return;
+    model->retriever_installed = installed;
+    model->retriever_running = running;
+    if (!running)
+        model->retriever_version[0] = 0;
+}
+
+void reach_settings_model_set_retriever_version(reach_settings_model *model, const char *text)
+{
+    if (model == nullptr)
+        return;
+    reach_settings_widen_ascii(text, model->retriever_version, REACH_APP_UPDATE_VERSION_CAPACITY);
+}
+
+void reach_settings_model_set_retriever_notice(reach_settings_model *model, const char *text)
+{
+    if (model == nullptr)
+        return;
+    reach_settings_widen_ascii(text, model->retriever_notice, 128);
+}
+
+void reach_settings_model_set_retriever_busy(reach_settings_model *model, int32_t busy)
+{
+    if (model != nullptr)
+        model->retriever_busy = busy;
+}
+
+void reach_settings_model_set_retriever_rescanning(reach_settings_model *model, int32_t rescanning)
+{
+    if (model != nullptr)
+        model->retriever_rescanning = rescanning;
+}
+
+void reach_settings_model_set_install_actions(reach_settings_model *model,
+                                              int32_t uninstall_available,
+                                              int32_t rollback_available)
+{
+    if (model == nullptr)
+        return;
+    model->install_uninstall_available = uninstall_available;
+    model->install_rollback_available = rollback_available;
+}
+
+void reach_settings_model_set_install_rollback_state(reach_settings_model *model, int32_t busy,
+                                                     const char *status_ascii)
+{
+    if (model == nullptr)
+        return;
+    model->install_rollback_busy = busy;
+    reach_settings_widen_ascii(status_ascii, model->install_manage_status, 128);
 }
 
 const uint16_t *reach_settings_model_reach_update_status(const reach_settings_model *model)
@@ -115,7 +202,13 @@ const uint16_t *reach_settings_model_reach_update_status(const reach_settings_mo
     case REACH_SETTINGS_REACH_UPDATE_ERROR:
         return (const uint16_t *)u"Unable to check for updates";
     case REACH_SETTINGS_REACH_UPDATE_FAILED:
-        return (const uint16_t *)u"Update failed. Nothing was changed";
+        return (const uint16_t *)u"Update verification failed. Nothing was changed";
+    case REACH_SETTINGS_REACH_UPDATE_STAGING:
+        return (const uint16_t *)u"Preparing Reach installer...";
+    case REACH_SETTINGS_REACH_UPDATE_LAUNCHED:
+        return (const uint16_t *)u"Reach installer opened to install the update";
+    case REACH_SETTINGS_REACH_UPDATE_CANCELLED:
+        return (const uint16_t *)u"Update cancelled. Nothing was changed";
     case REACH_SETTINGS_REACH_UPDATE_IDLE:
     default:
         return (const uint16_t *)u"Check for the latest Reach release";
@@ -133,11 +226,17 @@ const uint16_t *reach_settings_model_reach_update_button_label(const reach_setti
     case REACH_SETTINGS_REACH_UPDATE_AVAILABLE:
         return (const uint16_t *)u"Update";
     case REACH_SETTINGS_REACH_UPDATE_DOWNLOADING:
-        return (const uint16_t *)u"Updating...";
+        return (const uint16_t *)u"Cancel";
     case REACH_SETTINGS_REACH_UPDATE_UP_TO_DATE:
         return (const uint16_t *)u"Up to date";
     case REACH_SETTINGS_REACH_UPDATE_FAILED:
         return (const uint16_t *)u"Retry";
+    case REACH_SETTINGS_REACH_UPDATE_STAGING:
+        return (const uint16_t *)u"Preparing...";
+    case REACH_SETTINGS_REACH_UPDATE_LAUNCHED:
+        return (const uint16_t *)u"Check";
+    case REACH_SETTINGS_REACH_UPDATE_CANCELLED:
+        return (const uint16_t *)u"Update";
     default:
         return (const uint16_t *)u"Check";
     }

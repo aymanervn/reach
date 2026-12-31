@@ -6,8 +6,6 @@ Open items only.
 
 - Show the Top Bar on every monitor. The monitor adapter tracks one controlled device (`controlled_device` in `monitor_win32.cpp`) and `reach_host_frame_surfaces` runs for the primary only, so each needs per-monitor state; `reach_host_clear_unclaimed_work_areas` must then skip claimed monitors instead of the primary.
 - A renderer-backed scroll container (`rendering.md`, Scrolling).
-- An installer that puts Reach in `Program Files`, because the `reachService` task runs as admin (`reach_service_task_win32.cpp`) from a folder normal programs can write to. Decide with it: manual installs into a writable folder, moving existing installs, and who restarts Reach after an update.
-- The admin part of an update must prove its files are genuine: it unpacks into the temp folder (`reach_updater_temp_dir`), and the zip's hash is checked only at download.
 - Replace the Shift+right-click Win32 context menu in `reachMenu.exe` by enumerating third-party shell extensions (`IContextMenu` / `IExplorerCommand`) into Reach's own menu (`src/tools/reach_menu/reach_menu.cpp`, `src/features/context_menu/`).
 - Move harmless desktop file operations (`New folder`, `New file`, `Copy path`, `Rename`, quiet `Move`, `Run as admin`, `Print`, `Create shortcut`) out of `reachMenu.exe` into an in-process Windows adapter so `reachMenu.exe` isolates only third-party shell extensions (`src/tools/reach_menu/reach_menu.cpp`, `src/adapters/windows/item_menu_win32.cpp`).
 
@@ -15,7 +13,7 @@ Open items only.
 
 - Settings' loop draws an input-driven frame for every input event when nothing was animating before the wait (`settings_main.cpp`, `needed_frame_before_wait` branch); pace it with `reach_frame_clock_input_frame_due` like `reach_main.cpp`.
 - Validate that attention raised during a game bounces the icon after the game ends.
-- Verify the interactive UAC approval path on an unelevated upgrade from a release without notification identity (`reachctl --start` invoking `reachElevate provision-identity`).
+- Verify the interactive UAC approval path on an unelevated upgrade from a release without notification identity (`reachctl --start` invoking the `reachElevate --provision-identity` helper).
 - Validate notification popups on a deployed build: a first start after identity setup, a second monitor, the Top Bar auto-hidden (`src/features/notification_popups/`).
 - Silent and `SuppressPopup` toasts still show a popup and play Reach's notification sound, because WinRT `UserNotificationListener` does not expose `<audio silent="true"/>` or `SuppressPopup` (measured 2026-12-27; use Do Not Disturb or set notification sound to None).
 - Validate the notification list where it was not tried by hand: game mode, a second monitor, the light theme, an app without an icon, and more than 200 saved notifications (`src/features/notification_list/`).
@@ -37,22 +35,17 @@ Open items only.
 - Parallel Windows-adapter builds contend for one PDB.
 - Concurrent config INI verification failure (2026-10-12), not yet explained.
 - WUC root completion callback is missing in repeated native diagnostics.
-- Windows skips a process's unhandled exception filter once its running exe is renamed (measured 2026-11-25), and WER's dump keys no longer match the renamed image. Between an update's rename-aside and the restart, a crash leaves only a WER event.
 - Leaving a hung app by Alt+Tab is untested since the click fix: dwm's "Not Responding" ghost took the foreground back (2026-11-25), and after a keyboard switch reach.exe holds no foreground rights to hand to the service (`reach_service_send_request`). Also untested: a Reach panel taking focus over a hung app.
 - Reach's invisible edge-reveal window (`ReachScreenHotspotWindow`) became the foreground twice on 2026-12-04 (once when a ghost appeared, once before a Dock click that then did nothing).
 - With a hung app in front, the Dock still treats the previously focused app as front, so clicking that app's icon minimizes it instead of activating it (2026-12-04).
 - A launched app comes to the front only if Windows lets Reach hand over the foreground (`reach_windows_launch_for_user`); Reach never activates the new window itself. The Launcher waits until it is hidden before launching, so it no longer holds the foreground by then. Unmeasured; refusals log "the foreground could not be handed over" in events.log.
 - Launched apps inherit Reach's start-time environment; environment variable changes reach new apps only after Reach restarts.
 - HEIC, HEIF and AVIF wallpapers need the Microsoft Store codecs; without them the decode fails with only a log line (`reach_wallpaper_prepare_frame`), and the monitor stays black or keeps its previous image.
-- The wallpaper context-menu command is written only by `reachctl --install` (`reachctl_install_context_menus`); updates keep the older command, so earlier installs still break on paths with apostrophes until reinstalled.
-- `reachctl --install` approved with another admin account installs the shell value and `reach.ini` for that account, not for the signed-in user (`reachctl_install_reach_shell`).
-- An elevated `reachctl --start` that ends Reach while nobody holds the shell window leaves no shell: Windows does not restart it, and an elevated `reachctl` never starts Reach (`reachctl_start_reach_session`).
 - Closing the window snap fill panel with Escape can bring another window to the front instead of the snapped one: Windows activates the next window while the service activates the right one, and the service loses (`activate.foreground failed` in `events.log`, `reach_host_flush_focus_restore`, measured 2026-12-23).
 - A snapped window that is moved out of its spot by a program instead of a drag does not fill the screen the first time it is dropped on the top edge; the second drop works (measured with a test window, 2026-12-23).
 - Snapping is untested on older integrated graphics, with a real touchscreen or pen, when dragging an admin window by hand, and for Windows Snap staying off after signing out and in.
 - `reach_config_ini_tests` fails under parallel load because it waits a fixed time for file-change notifications (`wait_for_changes`).
 - Each Reach restart moves the restore position of a maximized Chromium window up by the Top Bar height (measured with Claude, 2026-12-23): the work area is briefly unreserved, and the app writes its old position back in the changed coordinates. After several restarts it restores above the Top Bar.
-- `reachctl --reset` can leave Reach running beside Explorer, holding the shell window: ending `reach.exe` makes Windows restart it before Explorer takes over (`reachctl_reset_to_windows_shell`, measured 2026-12-24).
 
 ## Architecture debt (cleanup phase)
 

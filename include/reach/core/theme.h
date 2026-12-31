@@ -51,6 +51,8 @@ extern "C"
         REACH_ACCENT_PRESET_COUNT,
     } reach_accent_preset;
 
+#define REACH_ACCENT_PRESET_DEFAULT REACH_ACCENT_PRESET_GREEN
+
     typedef struct reach_accent_pair
     {
         reach_color deep;

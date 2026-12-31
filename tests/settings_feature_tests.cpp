@@ -468,6 +468,8 @@ static void test_display_theme_preferences(void)
 {
     std::unique_ptr<reach_settings_model> model(new reach_settings_model());
     reach_settings_model_init(model.get());
+    expect_true(reach_settings_model_accent_preset(model.get()) == REACH_ACCENT_PRESET_GREEN,
+                "Reach theme defaults to the green accent preset");
     reach_settings_model_set_light_theme(model.get(), 0);
     expect_true(reach_settings_model_select_light_theme(model.get(), 1),
                 "Reach theme accepts an explicit light selection");

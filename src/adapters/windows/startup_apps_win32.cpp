@@ -636,12 +636,25 @@ static int32_t reach_windows_startup_elevation_helper(wchar_t *out_path, DWORD o
         return 0;
     }
     PathRemoveFileSpecW(module);
-    if (FAILED(StringCchCopyW(out_path, out_path_count, module)) ||
-        !PathAppendW(out_path, L"reachElevate.exe"))
+
+    wchar_t candidate[MAX_PATH] = {};
+    if (FAILED(
+            StringCchPrintfW(candidate, _countof(candidate), L"%ls\\reachElevate.exe", module)) ||
+        GetFileAttributesW(candidate) == INVALID_FILE_ATTRIBUTES)
+    {
+        if (FAILED(StringCchPrintfW(candidate, _countof(candidate), L"%ls\\..\\reachElevate.exe",
+                                    module)) ||
+            GetFileAttributesW(candidate) == INVALID_FILE_ATTRIBUTES)
+        {
+            return 0;
+        }
+    }
+
+    if (FAILED(StringCchCopyW(out_path, out_path_count, candidate)))
     {
         return 0;
     }
-    return GetFileAttributesW(out_path) != INVALID_FILE_ATTRIBUTES;
+    return 1;
 }
 
 static reach_result reach_windows_startup_set_enabled_elevated(reach_startup_app_source source,
@@ -661,7 +674,7 @@ static reach_result reach_windows_startup_set_enabled_elevated(reach_startup_app
 
     wchar_t parameters[1024] = {};
     if (FAILED(StringCchPrintfW(
-            parameters, _countof(parameters), L"startup-set-enabled %ls %d \"%ls\"",
+            parameters, _countof(parameters), L"--startup-set-enabled %ls %d \"%ls\"",
             reach_windows_startup_source_is_run(source) ? L"machine-run" : L"machine-folder",
             enabled ? 1 : 0, value_name)))
     {

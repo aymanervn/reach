@@ -554,13 +554,42 @@ add_library(reach_windows_adapters STATIC
     src/adapters/windows/reach_update_release.cpp
 )
 
+add_library(reach_windows_deploy STATIC
+    src/adapters/windows/deploy/deploy_lifecycle_win32.cpp
+    src/adapters/windows/deploy/deploy_processes_win32.cpp
+    src/adapters/windows/deploy/deploy_swap_win32.cpp
+    src/adapters/windows/deploy/retriever_service_win32.cpp
+    src/adapters/windows/deploy/deploy_uninstall_win32.cpp
+)
+
+reach_configure_common(reach_windows_deploy)
+reach_configure_windows(reach_windows_deploy)
+target_compile_features(reach_windows_deploy PUBLIC
+    cxx_std_17
+)
+target_link_libraries(reach_windows_deploy PUBLIC
+    reach_support
+)
+target_link_libraries(reach_windows_deploy PRIVATE
+    reach_windows_adapters
+    reach_windows_config
+    advapi32
+    bcrypt
+    ole32
+    oleaut32
+    shell32
+    shlwapi
+    taskschd
+    userenv
+)
+
 reach_configure_common(reach_windows_adapters)
 reach_configure_windows(reach_windows_adapters)
 target_compile_features(reach_windows_adapters PUBLIC
     cxx_std_17
 )
 target_include_directories(reach_windows_adapters PRIVATE
-    third_party/retriever
+    third_party/retriever/include
 )
 target_link_libraries(reach_windows_adapters PUBLIC
     reach_core
@@ -736,7 +765,7 @@ add_executable(reach_settings WIN32
     src/apps/settings/app/settings_app.cpp
     resources/settings.rc
 )
-set_target_properties(reach_settings PROPERTIES OUTPUT_NAME "reachSetting")
+set_target_properties(reach_settings PROPERTIES OUTPUT_NAME "reachSettings")
 
 if (MSVC)
     target_link_options(reach_settings PRIVATE
@@ -754,6 +783,7 @@ target_link_libraries(reach_settings PRIVATE
     reach_settings_feature
     reach_support
     reach_windows_adapters
+    reach_windows_deploy
     d2d1
     dwrite
     dcomp
@@ -802,6 +832,7 @@ target_link_libraries(reachctl PRIVATE
     reach_support
     reach_windows_support
     reach_windows_config
+    reach_windows_deploy
     shell32
     shlwapi
     user32
@@ -939,31 +970,6 @@ target_link_libraries(reach_update_helper PRIVATE
     Wuguid
 )
 
-add_executable(reach_updater WIN32
-    src/tools/reach_updater/reach_updater.cpp
-)
-set_target_properties(reach_updater PROPERTIES OUTPUT_NAME "reachUpdater")
-
-if (MSVC)
-    target_link_options(reach_updater PRIVATE
-        "/MANIFEST:EMBED"
-        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/updater.manifest"
-    )
-endif()
-
-reach_configure_common(reach_updater)
-reach_configure_windows(reach_updater)
-target_compile_features(reach_updater PRIVATE cxx_std_17)
-target_link_libraries(reach_updater PRIVATE
-    reach_support
-    reach_windows_support
-    ole32
-    shell32
-    shlwapi
-    user32
-    advapi32
-)
-
 add_executable(reach_elevate WIN32
     src/tools/reach_elevate/reach_elevate.cpp
 )
@@ -972,43 +978,86 @@ set_target_properties(reach_elevate PROPERTIES OUTPUT_NAME "reachElevate")
 if (MSVC)
     target_link_options(reach_elevate PRIVATE
         "/MANIFEST:EMBED"
-        "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
+        "/MANIFESTUAC:NO"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/elevation_helper.manifest"
     )
 endif()
 
 reach_configure_common(reach_elevate)
+reach_release_symbols(reach_elevate)
 reach_configure_windows(reach_elevate)
 target_compile_features(reach_elevate PRIVATE cxx_std_17)
 target_link_libraries(reach_elevate PRIVATE
     reach_support
+    reach_windows_deploy
+    reach_windows_config
     reach_windows_support
     shell32
     shlwapi
-    ole32
     user32
     advapi32
+    ole32
 )
 
-set(REACH_DIST_ROOT "${CMAKE_BINARY_DIR}/dist")
-set(REACH_DIST_DIR "${REACH_DIST_ROOT}/$<CONFIG>")
-set(REACH_ZIP_PATH "${REACH_DIST_ROOT}/reach-v${PROJECT_VERSION}-$<CONFIG>.zip")
+add_executable(uninstall_reach WIN32
+    src/tools/reach_setup/uninstaller_main.cpp
+    src/tools/reach_setup/setup_ui.cpp
+    resources/uninstaller.rc
+)
+set_target_properties(uninstall_reach PROPERTIES OUTPUT_NAME "uninstallReach")
 
-set(REACH_RELEASE_TARGETS
-    reach
-    reach_settings
-    reachctl
-    reach_service
-    reach_uwp
-    reach_menu
-    reach_update_helper
-    reach_updater
-    reach_elevate
+if (MSVC)
+    target_link_options(uninstall_reach PRIVATE
+        "/MANIFEST:EMBED"
+        "/MANIFESTUAC:NO"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/uninstaller.manifest"
+    )
+endif()
+
+reach_configure_common(uninstall_reach)
+reach_release_symbols(uninstall_reach)
+reach_configure_windows(uninstall_reach)
+target_compile_features(uninstall_reach PRIVATE cxx_std_17)
+target_link_libraries(uninstall_reach PRIVATE
+    reach_support
+    reach_windows_deploy
+    reach_windows_config
+    reach_windows_support
+    d2d1
+    dwrite
+    windowscodecs
+    dwmapi
+    shell32
+    shlwapi
+    user32
+    advapi32
+    ole32
 )
 
-add_custom_target(reach_release_zip
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "${REACH_DIST_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${REACH_DIST_DIR}/reach"
+set(REACH_INSTALLER_GENERATED_DIR ${CMAKE_BINARY_DIR}/generated/installer)
+set(REACH_INSTALLER_PAYLOAD_ZIP ${REACH_INSTALLER_GENERATED_DIR}/payload.zip)
+set(REACH_INSTALLER_RC ${REACH_INSTALLER_GENERATED_DIR}/installer.rc)
 
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/resources/favicon.ico" REACH_INSTALLER_ICON_PATH)
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/third_party/retriever/resources/retriever.ico"
+     REACH_RETRIEVER_ICON_PATH)
+file(TO_CMAKE_PATH "${REACH_INSTALLER_PAYLOAD_ZIP}" REACH_INSTALLER_PAYLOAD_ZIP_RC)
+
+configure_file(
+    ${CMAKE_SOURCE_DIR}/resources/installer.rc.in
+    ${REACH_INSTALLER_RC}
+    @ONLY
+)
+
+add_custom_command(
+    OUTPUT ${REACH_INSTALLER_PAYLOAD_ZIP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${REACH_INSTALLER_GENERATED_DIR}/stage
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${REACH_INSTALLER_GENERATED_DIR}/stage/app
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${REACH_INSTALLER_GENERATED_DIR}/stage/retriever
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${REACH_INSTALLER_GENERATED_DIR}/stage/app
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${REACH_INSTALLER_GENERATED_DIR}/stage/retriever
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:uninstall_reach>"
+        ${REACH_INSTALLER_GENERATED_DIR}/stage
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:reach>"
         "$<TARGET_FILE:reach_settings>"
@@ -1016,24 +1065,93 @@ add_custom_target(reach_release_zip
         "$<TARGET_FILE:reach_service>"
         "$<TARGET_FILE:reach_uwp>"
         "$<TARGET_FILE:reach_menu>"
-        "$<TARGET_FILE:reach_update_helper>"
-        "$<TARGET_FILE:reach_updater>"
         "$<TARGET_FILE:reach_elevate>"
+        "$<TARGET_FILE:reach_update_helper>"
         "${REACH_RELEASE_IMAGE}"
-        "${REACH_DIST_DIR}/reach"
+        ${REACH_INSTALLER_GENERATED_DIR}/stage/app
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:retriever>"
+        ${REACH_INSTALLER_GENERATED_DIR}/stage/retriever/retriever.exe
+    COMMAND ${CMAKE_COMMAND} -E chdir ${REACH_INSTALLER_GENERATED_DIR}/stage
+        ${CMAKE_COMMAND} -E tar cf "${REACH_INSTALLER_PAYLOAD_ZIP}" --format=zip
+        uninstallReach.exe app retriever
+    DEPENDS
+        reach
+        reach_settings
+        reachctl
+        reach_service
+        reach_uwp
+        reach_menu
+        reach_elevate
+        reach_update_helper
+        uninstall_reach
+        retriever
+        ${REACH_RELEASE_IMAGE}
+    COMMENT "Building installer payload"
+    VERBATIM
+)
+
+add_executable(reach_installer WIN32
+    src/tools/reach_setup/installer_main.cpp
+    src/tools/reach_setup/setup_ui.cpp
+    ${REACH_INSTALLER_RC}
+)
+set_target_properties(reach_installer PROPERTIES OUTPUT_NAME "installer")
+set_property(SOURCE ${REACH_INSTALLER_RC} PROPERTY OBJECT_DEPENDS ${REACH_INSTALLER_PAYLOAD_ZIP})
+
+if (MSVC)
+    target_link_options(reach_installer PRIVATE
+        "/MANIFEST:EMBED"
+        "/MANIFESTUAC:NO"
+        "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/resources/installer.manifest"
+    )
+endif()
+
+reach_configure_common(reach_installer)
+reach_release_symbols(reach_installer)
+reach_configure_windows(reach_installer)
+target_compile_features(reach_installer PRIVATE cxx_std_17)
+target_link_libraries(reach_installer PRIVATE
+    reach_support
+    reach_windows_deploy
+    reach_windows_config
+    reach_windows_support
+    d2d1
+    dwrite
+    windowscodecs
+    dwmapi
+    shell32
+    shlwapi
+    user32
+    advapi32
+    ole32
+)
+
+add_subdirectory(third_party/retriever EXCLUDE_FROM_ALL)
+
+set(REACH_DIST_ROOT "${CMAKE_BINARY_DIR}/dist")
+set(REACH_DIST_DIR "${REACH_DIST_ROOT}/$<CONFIG>")
+set(REACH_ZIP_PATH "${REACH_DIST_ROOT}/reach-v${PROJECT_VERSION}-windows-x64.zip")
+
+add_custom_target(reach_release_zip
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${REACH_DIST_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${REACH_DIST_DIR}"
+
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:reach_installer>"
+        "${REACH_DIST_DIR}"
 
     COMMAND ${CMAKE_COMMAND} -E chdir "${REACH_DIST_DIR}"
         ${CMAKE_COMMAND} -E tar "cfv" "${REACH_ZIP_PATH}" --format=zip
-        "reach"
+        "installer.exe"
 
-    DEPENDS ${REACH_RELEASE_TARGETS}
+    DEPENDS reach_installer
     BYPRODUCTS "${REACH_ZIP_PATH}"
     COMMENT "Creating Reach Release ZIP"
     VERBATIM
 )
 
 set(REACH_SYMBOLS_DIR "${REACH_DIST_ROOT}/$<CONFIG>-symbols")
-set(REACH_SYMBOLS_ZIP_PATH "${REACH_DIST_ROOT}/reach-v${PROJECT_VERSION}-symbols.zip")
+set(REACH_SYMBOLS_ZIP_PATH "${REACH_DIST_ROOT}/reach-v${PROJECT_VERSION}-windows-x64-symbols.zip")
 add_custom_target(reach_symbols_zip
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${REACH_SYMBOLS_DIR}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${REACH_SYMBOLS_DIR}/symbols"
@@ -1042,11 +1160,15 @@ add_custom_target(reach_symbols_zip
         "$<TARGET_PDB_FILE:reach_settings>"
         "$<TARGET_PDB_FILE:reach_service>"
         "$<TARGET_PDB_FILE:reach_uwp>"
+        "$<TARGET_PDB_FILE:reach_installer>"
+        "$<TARGET_PDB_FILE:uninstall_reach>"
+        "$<TARGET_PDB_FILE:reach_elevate>"
         "${REACH_SYMBOLS_DIR}/symbols"
     COMMAND ${CMAKE_COMMAND} -E chdir "${REACH_SYMBOLS_DIR}"
         ${CMAKE_COMMAND} -E tar "cfv" "${REACH_SYMBOLS_ZIP_PATH}" --format=zip
         "symbols"
-    DEPENDS reach reach_settings reach_service reach_uwp
+    DEPENDS reach reach_settings reach_service reach_uwp reach_installer uninstall_reach
+            reach_elevate
     BYPRODUCTS "${REACH_SYMBOLS_ZIP_PATH}"
     COMMENT "Creating Reach symbols ZIP"
     VERBATIM

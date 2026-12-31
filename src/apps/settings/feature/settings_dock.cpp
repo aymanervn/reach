@@ -14,7 +14,7 @@ int32_t reach_settings_model_set_dock_size(reach_settings_model *model, int32_t 
 
 int32_t reach_settings_model_dock_size(const reach_settings_model *model)
 {
-    return model != nullptr ? model->dock_size : REACH_CONFIG_DOCK_SIZE_MAX;
+    return model != nullptr ? model->dock_size : REACH_CONFIG_DOCK_SIZE_DEFAULT;
 }
 
 void reach_settings_model_set_dock_auto_hide(reach_settings_model *model, int32_t auto_hide)

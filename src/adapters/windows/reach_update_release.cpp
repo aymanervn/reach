@@ -237,7 +237,9 @@ int32_t reach_windows_app_update_parse_release(const std::string &json,
     {
         return 0;
     }
-    std::string asset_name = "reach-" + tag + "-Release.zip";
+    std::string asset_name = "reach-" + tag + "-windows-x64.zip";
+    std::string body;
+    (void)reach_json_member_string(json, root, "body", &body);
 
     size_t assets = 0;
     if (!reach_json_find_member(json, root, "assets", &assets) || json[assets] != '[')
@@ -258,6 +260,7 @@ int32_t reach_windows_app_update_parse_release(const std::string &json,
             reach_windows_app_update_release release = {};
             release.tag = tag;
             release.asset_name = asset_name;
+            release.body = body;
             if (!reach_json_member_string(json, index, "browser_download_url",
                                           &release.asset_url) ||
                 !reach_json_member_string(json, index, "digest", &release.digest) ||

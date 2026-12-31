@@ -28,7 +28,7 @@ static reach_result reach_settings_launcher_resolve(reach_settings_launcher *lau
     wchar_t path[MAX_PATH] = {};
     DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (length == 0 || length >= MAX_PATH || !PathRemoveFileSpecW(path) ||
-        !PathAppendW(path, L"reachSetting.exe"))
+        !PathAppendW(path, L"reachSettings.exe"))
     {
         return REACH_ERROR;
     }

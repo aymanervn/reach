@@ -395,6 +395,7 @@ static void reach_crash_report_prune_symbols(void)
 static DWORD WINAPI reach_crash_report_run_proc(void *)
 {
     reach_crash_dump_prune();
+    reach_diagnostics_prune();
 
     reach_crash_report_run previous = {};
     int32_t has_previous = reach_crash_report_read_run(&previous);

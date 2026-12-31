@@ -198,6 +198,21 @@ void reach_settings_layout_wifi(reach_settings_layout *layout, reach_settings_mo
         viewport_y += 3.0f * scale + 10.0f * scale;
     }
 
+    float info_card_height = 72.0f * scale;
+    layout->wifi_info_card = reach_settings_wifi_rect(area_x, area_bottom - info_card_height,
+                                                      area_width, info_card_height);
+    float info_icon = 34.0f * scale;
+    layout->wifi_info_icon = reach_settings_wifi_rect(
+        area_x + 16.0f * scale, layout->wifi_info_card.y + (info_card_height - info_icon) * 0.5f,
+        info_icon, info_icon);
+    float info_text_x = layout->wifi_info_icon.x + info_icon + 14.0f * scale;
+    float info_text_width = layout->wifi_info_card.x + area_width - 16.0f * scale - info_text_x;
+    layout->wifi_info_title = reach_settings_wifi_rect(
+        info_text_x, layout->wifi_info_card.y + 13.0f * scale, info_text_width, 20.0f * scale);
+    layout->wifi_info_subtitle = reach_settings_wifi_rect(
+        info_text_x, layout->wifi_info_card.y + 35.0f * scale, info_text_width, 32.0f * scale);
+    area_bottom = layout->wifi_info_card.y - 12.0f * scale;
+
     layout->wifi_viewport =
         reach_settings_wifi_rect(area_x, viewport_y, area_width, area_bottom - viewport_y);
     layout->wifi_scrollbar_track = reach_settings_wifi_rect(
