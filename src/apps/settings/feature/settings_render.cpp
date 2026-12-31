@@ -1937,6 +1937,8 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         render_account_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_WIDGETS)
         render_widgets_page(input, commands);
+    else if (input->model->selected_page == REACH_SETTINGS_PAGE_SCREEN_TIME)
+        reach_settings_render_screen_time_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_THEME)
         render_theme_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)

@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "reach/core/application.h"
 #include "reach/core/window_id.h"
 #include "reach/support/util.h"
 
@@ -23,6 +24,13 @@ extern "C"
         reach_result (*stop)(reach_foreground_watcher *watcher);
 
         reach_window_id (*foreground)(const reach_foreground_watcher *watcher);
+
+        reach_window_id (*root_owner)(const reach_foreground_watcher *watcher,
+                                      reach_window_id window);
+
+        int32_t (*window_application)(const reach_foreground_watcher *watcher,
+                                      reach_window_id window,
+                                      reach_application_identity *out_identity);
 
         void (*destroy)(reach_foreground_watcher *watcher);
     } reach_foreground_watcher_ops;

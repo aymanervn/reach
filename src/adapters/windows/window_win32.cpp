@@ -506,6 +506,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         }
         return 0;
     }
+    case WM_ENDSESSION:
+        if (wparam != FALSE && window != nullptr && window->callback != nullptr)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_SESSION_ENDING;
+            window->callback(window->callback_user, &event);
+        }
+        return 0;
     case WM_WTSSESSION_CHANGE:
         if (wparam == WTS_SESSION_LOCK)
         {

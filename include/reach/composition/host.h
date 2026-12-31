@@ -20,6 +20,7 @@
 #include "reach/ports/platform_window.h"
 #include "reach/ports/popup_capture.h"
 #include "reach/ports/power_session.h"
+#include "reach/ports/screen_time_store.h"
 #include "reach/ports/render_backend.h"
 #include "reach/ports/recycle_bin.h"
 #include "reach/ports/search_provider.h"
@@ -102,6 +103,7 @@ extern "C"
         reach_wallpaper_surface_port wallpaper_surface;
         reach_popup_capture_port popup_capture;
         reach_power_session_port power_session;
+        reach_screen_time_store_port screen_time_store;
         reach_audio_volume_port audio_volume;
         reach_system_controls_port system_controls;
         reach_wifi_port wifi;

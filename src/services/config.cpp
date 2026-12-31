@@ -40,6 +40,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_TOP_BAR,
     REACH_CONFIG_OPERATION_SET_NOTIFICATIONS,
     REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB,
+    REACH_CONFIG_OPERATION_SET_SCREEN_TIME,
     REACH_CONFIG_OPERATION_SET_DESKTOP_WIDGET,
     REACH_CONFIG_OPERATION_SET_WIDGET_GLASS,
     REACH_CONFIG_OPERATION_SET_WIDGETS_FREE_SIZE,
@@ -76,6 +77,7 @@ struct reach_config_operation
     reach_config_top_bar_settings top_bar;
     reach_config_notification_settings notifications;
     int32_t do_not_disturb;
+    int32_t screen_time;
     int32_t dock_size;
     int32_t dock_auto_hide;
     int32_t dock_recycle_bin;
@@ -239,6 +241,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
         snapshot->notification_sound = operation->notifications.sound;
         reach_copy_utf16(snapshot->notification_sound_path, 260,
                          operation->notifications.sound_path);
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_SCREEN_TIME:
+        *out_changed = snapshot->screen_time != operation->screen_time;
+        snapshot->screen_time = operation->screen_time;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB:
         *out_changed = snapshot->do_not_disturb != operation->do_not_disturb;
@@ -946,6 +952,15 @@ reach_result reach_config_service_set_do_not_disturb(reach_config_service *servi
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DO_NOT_DISTURB;
     operation.do_not_disturb = enabled ? 1 : 0;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_screen_time(reach_config_service *service, int32_t enabled)
+{
+    REACH_ASSERT_UI_THREAD();
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_SCREEN_TIME;
+    operation.screen_time = enabled ? 1 : 0;
     return reach_config_service_commit(service, &operation);
 }
 

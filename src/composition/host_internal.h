@@ -38,6 +38,7 @@ struct reach_idle_watch;
 struct reach_desktop_items;
 struct reach_item_drag_service;
 struct reach_item_menu_service;
+struct reach_screen_time;
 struct reach_input_language_service;
 struct reach_night_light_service;
 struct reach_notification_service;
@@ -665,6 +666,8 @@ struct reach_host
     reach_power_session_port power_session;
     reach_power_service *power;
     reach_idle_watch *idle_watch;
+    reach_screen_time_store_port screen_time_store;
+    reach_screen_time *screen_time;
     reach_theme_service *theme;
 
     reach_window_tracking *window_tracking;
@@ -907,6 +910,7 @@ reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_chan
 void reach_host_note_foreground_window(reach_host *host, uintptr_t foreground_window);
 void reach_host_apply_foreground_change(reach_host *host);
 void reach_host_focus_desktop(reach_host *host);
+void reach_host_note_screen_time_foreground(reach_host *host);
 
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,

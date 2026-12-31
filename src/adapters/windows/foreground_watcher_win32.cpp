@@ -1,4 +1,5 @@
 #include "reach/adapters/windows/app_adapters.h"
+#include "reach/adapters/windows/window_query.h"
 #include <windows.h>
 
 #include <new>
@@ -77,6 +78,36 @@ static reach_window_id reach_foreground_watcher_foreground(const reach_foregroun
     return watcher == nullptr ? 0 : reinterpret_cast<reach_window_id>(GetForegroundWindow());
 }
 
+static reach_window_id reach_foreground_watcher_root_owner(const reach_foreground_watcher *watcher,
+                                                           reach_window_id window)
+{
+    (void)watcher;
+    return reinterpret_cast<reach_window_id>(
+        GetAncestor(reinterpret_cast<HWND>(window), GA_ROOTOWNER));
+}
+
+static int32_t reach_foreground_watcher_window_application(const reach_foreground_watcher *watcher,
+                                                           reach_window_id window,
+                                                           reach_application_identity *out_identity)
+{
+    (void)watcher;
+    *out_identity = {};
+    HWND hwnd = reinterpret_cast<HWND>(window);
+    wchar_t class_name[32] = {};
+    uint16_t path[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    if (!IsWindowVisible(hwnd) || reach_window_is_store_frame(hwnd) ||
+        (GetClassNameW(hwnd, class_name, 32) > 0 && lstrcmpiW(class_name, L"Ghost") == 0) ||
+        !reach_window_query_process_path(hwnd, path, REACH_APPLICATION_TEXT_CAPACITY))
+    {
+        return 0;
+    }
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(hwnd, &process_id);
+    (void)reach_window_process_app_user_model_id_for_process(
+        process_id, out_identity->app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY);
+    return reach_application_identity_add_runtime_path(out_identity, path);
+}
+
 static void reach_foreground_watcher_destroy(reach_foreground_watcher *watcher)
 {
     if (watcher == nullptr)
@@ -115,6 +146,8 @@ reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_po
     out_port->ops.start = reach_foreground_watcher_start;
     out_port->ops.stop = reach_foreground_watcher_stop;
     out_port->ops.foreground = reach_foreground_watcher_foreground;
+    out_port->ops.root_owner = reach_foreground_watcher_root_owner;
+    out_port->ops.window_application = reach_foreground_watcher_window_application;
     out_port->ops.destroy = reach_foreground_watcher_destroy;
     return REACH_OK;
 }

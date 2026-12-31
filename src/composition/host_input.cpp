@@ -2,6 +2,7 @@
 #include "reach/services/file_open.h"
 #include "reach/services/icon_service.h"
 #include "reach/services/night_light.h"
+#include "reach/services/screen_time.h"
 #include "reach/services/system_stats.h"
 #include "reach/services/system_status.h"
 #include "reach/services/wallpaper_tone.h"
@@ -238,18 +239,31 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
 
     if (event->type == REACH_UI_EVENT_SESSION_LOCKED)
     {
+        reach_screen_time_set_locked(host->screen_time, 1);
         reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
                                                    REACH_WALLPAPER_TONE_SUSPEND_SESSION_LOCKED, 1);
         return REACH_OK;
     }
 
+    if (event->type == REACH_UI_EVENT_SESSION_ENDING)
+    {
+        reach_screen_time_save_and_wait(host->screen_time);
+        return REACH_OK;
+    }
+
     if (event->type == REACH_UI_EVENT_SESSION_UNLOCKED)
     {
+        reach_screen_time_set_locked(host->screen_time, 0);
         reach_wallpaper_tone_service_set_suspended(host->wallpaper_tone_service,
                                                    REACH_WALLPAPER_TONE_SUSPEND_SESSION_LOCKED, 0);
         reach_wallpaper_tone_service_request_measure(host->wallpaper_tone_service);
         reach_night_light_service_reapply(host->night_light_service);
         return REACH_OK;
+    }
+
+    if (event->type == REACH_UI_EVENT_FOREGROUND_CHANGED)
+    {
+        reach_host_note_screen_time_foreground(host);
     }
 
     const int32_t game_mode = reach_host_game_mode_enabled(host);

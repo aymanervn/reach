@@ -1,6 +1,7 @@
 #include "host_internal.h"
 
 #include "reach/services/input_language.h"
+#include "reach/services/screen_time.h"
 #include "reach/services/window_parking.h"
 #include "reach/services/window_tracking.h"
 
@@ -378,6 +379,43 @@ void reach_host_focus_desktop(reach_host *host)
     }
 }
 
+void reach_host_note_screen_time_foreground(reach_host *host)
+{
+    const uintptr_t foreground =
+        REACH_PORT_PRESENT(host->foreground_watcher)
+            ? host->foreground_watcher.ops.foreground(host->foreground_watcher.watcher)
+            : 0;
+    if (foreground == 0)
+    {
+        return;
+    }
+    const reach_foreground_watcher_port *watcher = &host->foreground_watcher;
+    const reach_window_snapshot *window =
+        reach_window_tracking_window_by_id(host->window_tracking, foreground);
+    if (window == nullptr)
+    {
+        window = reach_window_tracking_window_by_id(
+            host->window_tracking, watcher->ops.root_owner(watcher->watcher, foreground));
+    }
+    reach_application_identity untracked = {};
+    const reach_application_identity *identity = nullptr;
+    if (window != nullptr)
+    {
+        identity = &window->identity;
+    }
+    else if (watcher->ops.window_application(watcher->watcher, foreground, &untracked))
+    {
+        identity = &untracked;
+    }
+    uint16_t stem[260] = {};
+    reach_copy_path_stem_utf16(stem, 260,
+                               reach_application_identity_primary_runtime_path(identity));
+    const int32_t settings = reach_utf16_equal_ascii_case_insensitive(
+        stem, reinterpret_cast<const uint16_t *>(u"reachSetting"));
+    reach_screen_time_note_foreground(host->screen_time, identity,
+                                      window != nullptr ? window->icon_ref : nullptr, settings);
+}
+
 void reach_host_apply_foreground_change(reach_host *host)
 {
     if (host == nullptr || !REACH_PORT_PRESENT(host->foreground_watcher))
@@ -392,6 +430,7 @@ void reach_host_apply_foreground_change(reach_host *host)
     {
         return;
     }
+    reach_host_note_screen_time_foreground(host);
     const reach_window_snapshot *tracked =
         reach_window_tracking_window_by_id(host->window_tracking, foreground);
     if (tracked != nullptr && (!tracked->topmost || tracked->fullscreen_game))

@@ -232,6 +232,13 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
     {
         result = reach_windows_create_power_session(&dependencies.power_session);
     }
+    uint16_t screen_time_path[260] = {};
+    if (result == REACH_OK && (reach_windows_screen_time_path(screen_time_path, 260) != REACH_OK ||
+                               reach_windows_create_screen_time_store(
+                                   screen_time_path, &dependencies.screen_time_store) != REACH_OK))
+    {
+        dependencies.screen_time_store = {};
+    }
     if (result == REACH_OK)
     {
         result = reach_windows_create_audio_volume(&dependencies.audio_volume);
@@ -412,6 +419,10 @@ reach_result reach_app_create(const reach_host_desc *desc, reach_app **out_app)
         if (REACH_PORT_PRESENT(dependencies.power_session))
         {
             dependencies.power_session.ops.destroy(dependencies.power_session.session);
+        }
+        if (REACH_PORT_PRESENT(dependencies.screen_time_store))
+        {
+            dependencies.screen_time_store.ops.destroy(dependencies.screen_time_store.store);
         }
         if (REACH_FLAT_PORT_PRESENT(dependencies.audio_volume, get_state))
         {

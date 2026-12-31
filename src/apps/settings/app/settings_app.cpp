@@ -13,6 +13,7 @@
 #include "reach/services/bluetooth.h"
 #include "reach/services/config.h"
 #include "reach/services/icon_service.h"
+#include "reach/services/clock.h"
 #include "reach/services/installed_apps.h"
 #include "reach/services/monitor_refresh_retry.h"
 #include "reach/services/monitor_topology.h"
@@ -150,6 +151,10 @@ struct reach_settings_app
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
     reach_windows_config_watch *config_watch;
+    reach_clock_port clock;
+    reach_screen_time_store_port screen_time_store;
+    reach_windows_config_watch *screen_time_watch;
+    std::atomic<int32_t> screen_time_refresh;
     std::atomic<uint32_t> system_controls_change_flags;
     reach_settings_model model;
     reach_settings_layout layout;
@@ -685,6 +690,16 @@ static void reach_settings_load_widget_config(reach_settings_app *app, int32_t a
     }
 }
 
+static void reach_settings_load_screen_time_config(reach_settings_app *app, int32_t animate)
+{
+    std::unique_ptr<reach_config_snapshot> snapshot(new (std::nothrow) reach_config_snapshot());
+    if (snapshot != nullptr &&
+        reach_config_service_snapshot(app->config_service, snapshot.get()) == REACH_OK)
+    {
+        reach_settings_model_set_screen_time(&app->model, snapshot->screen_time, animate);
+    }
+}
+
 static void reach_settings_load_top_bar_config(reach_settings_app *app)
 {
     if (app == nullptr || app->config_service == nullptr)
@@ -766,6 +781,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            model->desktop_widgets == snapshot->desktop_widgets &&
            model->glass_widgets == snapshot->glass_widgets &&
            model->widgets_free_size == snapshot->widgets_free_size &&
+           model->screen_time == snapshot->screen_time &&
            reach_settings_model_top_bar_style(model) == snapshot->top_bar_style &&
            reach_settings_model_top_bar_transparent_text(model) ==
                snapshot->top_bar_transparent_text &&
@@ -808,6 +824,7 @@ static void reach_settings_apply_config_refresh(reach_settings_app *app)
     reach_settings_load_power_config(app);
     reach_settings_load_theme_config(app);
     reach_settings_load_widget_config(app, 1);
+    reach_settings_load_screen_time_config(app, 1);
     reach_settings_load_top_bar_config(app);
     app->dirty = 1;
 }
@@ -1638,6 +1655,74 @@ static void reach_settings_refresh_installed_app_icons(reach_settings_app *app)
     }
 }
 
+static void reach_settings_refresh_screen_time_icons(reach_settings_app *app)
+{
+    if (app->icon_service == nullptr)
+    {
+        return;
+    }
+    const int32_t size_px = (int32_t)(32.0f * reach_settings_app_scale(app));
+    for (size_t index = 0; index < app->model.screen_time_row_count; ++index)
+    {
+        reach_settings_screen_time_row *row = &app->model.screen_time_rows[index];
+        row->icon = reach_icon_service_get(app->icon_service, row->icon_ref, size_px);
+    }
+}
+
+static void reach_settings_load_screen_time(reach_settings_app *app)
+{
+    std::unique_ptr<reach_screen_time_history> history(new (std::nothrow)
+                                                           reach_screen_time_history());
+    reach_clock_sample today = {};
+    if (history == nullptr || app->screen_time_store.ops.load == nullptr ||
+        app->clock.ops.sample_local == nullptr ||
+        app->screen_time_store.ops.load(app->screen_time_store.store, history.get()) != REACH_OK ||
+        app->clock.ops.sample_local(app->clock.source, &today) != REACH_OK)
+    {
+        return;
+    }
+    reach_settings_model_apply_screen_time(&app->model, history.get(), &today,
+                                           reach_clock_sample_day_number(&today));
+    reach_settings_refresh_screen_time_icons(app);
+    app->dirty = 1;
+}
+
+static void reach_settings_on_screen_time_changed_on_worker(void *user)
+{
+    reach_settings_app *app = static_cast<reach_settings_app *>(user);
+    app->screen_time_refresh.store(1);
+    reach_settings_async_notify_any_thread(app);
+}
+
+static void reach_settings_create_screen_time(reach_settings_app *app)
+{
+    uint16_t path[260] = {};
+    if (reach_windows_create_clock(&app->clock) != REACH_OK ||
+        reach_windows_screen_time_path(path, 260) != REACH_OK ||
+        reach_windows_create_screen_time_store(path, &app->screen_time_store) != REACH_OK ||
+        reach_windows_config_watch_create(path, reach_settings_on_screen_time_changed_on_worker,
+                                          app, &app->screen_time_watch) != REACH_OK)
+    {
+        reach_log_error("Could not watch the screen time file; the page will not update live.");
+    }
+}
+
+static void reach_settings_destroy_screen_time(reach_settings_app *app)
+{
+    reach_windows_config_watch_destroy(app->screen_time_watch);
+    app->screen_time_watch = nullptr;
+    if (app->screen_time_store.ops.destroy != nullptr)
+    {
+        app->screen_time_store.ops.destroy(app->screen_time_store.store);
+    }
+    app->screen_time_store = {};
+    if (app->clock.ops.destroy != nullptr)
+    {
+        app->clock.ops.destroy(app->clock.source);
+    }
+    app->clock = {};
+}
+
 static void reach_settings_apply_installed_apps_snapshot(reach_settings_app *app)
 {
     std::unique_ptr<reach_installed_apps_snapshot> snapshot(new (std::nothrow)
@@ -1916,6 +2001,7 @@ static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
     return type == REACH_SETTINGS_HIT_UPDATE_REFRESH || type == REACH_SETTINGS_HIT_UPDATE_INSTALL ||
            type == REACH_SETTINGS_HIT_UPDATE_RESTART || type == REACH_SETTINGS_HIT_REACH_UPDATE ||
            type == REACH_SETTINGS_HIT_DIAGNOSTICS_OPEN || type == REACH_SETTINGS_HIT_POWER_APPLY ||
+           type == REACH_SETTINGS_HIT_SCREEN_TIME_MORE ||
            type == REACH_SETTINGS_HIT_ACCOUNT_PASSWORD ||
            type == REACH_SETTINGS_HIT_APPLICATION_UNINSTALL ||
            type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN ||
@@ -2066,7 +2152,18 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP:
         detail = (uint32_t)(hit.night_light_part * 2 + (hit.night_light_step > 0 ? 1 : 0));
         break;
+    case REACH_SETTINGS_HIT_SCREEN_TIME_VIEW:
+        detail = (uint32_t)hit.screen_time_view;
+        break;
+    case REACH_SETTINGS_HIT_SCREEN_TIME_DAY:
+        detail = (uint32_t)hit.screen_time_day;
+        break;
+    case REACH_SETTINGS_HIT_SCREEN_TIME_APP:
+        detail = (uint32_t)hit.screen_time_row;
+        break;
     case REACH_SETTINGS_HIT_NONE:
+    case REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_SCREEN_TIME_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK:
@@ -2562,6 +2659,11 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         {
             reach_settings_enter_applications_page(app);
         }
+        else if (hit.page == REACH_SETTINGS_PAGE_SCREEN_TIME)
+        {
+            reach_settings_model_open_screen_time(&app->model);
+            reach_settings_load_screen_time(app);
+        }
         else if (hit.page == REACH_SETTINGS_PAGE_UPDATE)
         {
             reach_settings_load_diagnostics(app);
@@ -2706,6 +2808,36 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         else if (hit.type == REACH_SETTINGS_HIT_WIDGET_RESET)
         {
             (void)reach_config_service_reset_widget_positions(app->config_service);
+        }
+    }
+    else if (app->model.selected_page == REACH_SETTINGS_PAGE_SCREEN_TIME)
+    {
+        if (hit.type == REACH_SETTINGS_HIT_SCREEN_TIME_TOGGLE)
+        {
+            (void)reach_config_service_set_screen_time(app->config_service,
+                                                       !app->model.screen_time);
+            reach_settings_load_screen_time_config(app, 1);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_SCREEN_TIME_DAY)
+        {
+            reach_settings_model_select_screen_time_day(&app->model, hit.screen_time_day);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_SCREEN_TIME_VIEW)
+        {
+            reach_settings_model_select_screen_time_view(&app->model, hit.screen_time_view);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_SCREEN_TIME_APP)
+        {
+            reach_settings_model_select_screen_time_app(&app->model, hit.screen_time_row);
+            app->dirty = 1;
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_SCREEN_TIME_MORE)
+        {
+            reach_settings_model_toggle_screen_time_list(&app->model);
+            app->dirty = 1;
         }
     }
     else if (app->model.selected_page == REACH_SETTINGS_PAGE_DISPLAY)
@@ -3405,6 +3537,14 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
         app->dirty = 1;
     }
     else if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
+             app->model.selected_page == REACH_SETTINGS_PAGE_SCREEN_TIME && event->wheel_delta != 0)
+    {
+        reach_settings_model_scroll_screen_time(
+            &app->model, event->wheel_delta > 0 ? -86.0f * reach_settings_app_scale(app)
+                                                : 86.0f * reach_settings_app_scale(app));
+        app->dirty = 1;
+    }
+    else if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
              app->model.selected_page == REACH_SETTINGS_PAGE_THEME && event->wheel_delta != 0)
     {
         float delta = event->wheel_delta > 0 ? -86.0f * reach_settings_app_scale(app)
@@ -3616,8 +3756,11 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
         reach_settings_load_power_config(app);
         reach_settings_load_theme_config(app);
         reach_settings_load_widget_config(app, 0);
+        reach_settings_load_screen_time_config(app, 0);
         reach_settings_load_top_bar_config(app);
     }
+
+    reach_settings_create_screen_time(app);
 
     app->bounds = reach_settings_default_bounds(app);
     reach_settings_refresh_layout(app);
@@ -3762,10 +3905,16 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
     reach_settings_apply_startup_result(app);
     reach_settings_apply_installed_apps_snapshot(app);
     reach_settings_apply_picked_sound(app);
+    if (app->screen_time_refresh.exchange(0) != 0 &&
+        app->model.selected_page == REACH_SETTINGS_PAGE_SCREEN_TIME)
+    {
+        reach_settings_load_screen_time(app);
+    }
     if (reach_icon_service_take_loads_completed(app->icon_service))
     {
         reach_settings_refresh_startup_icons(app);
         reach_settings_refresh_installed_app_icons(app);
+        reach_settings_refresh_screen_time_icons(app);
         reach_settings_refresh_bluetooth_icons(app);
         app->dirty = 1;
     }
@@ -4134,6 +4283,7 @@ void reach_settings_app_destroy(reach_settings_app *app)
     {
         app->windows_update.destroy(app->windows_update.userdata);
     }
+    reach_settings_destroy_screen_time(app);
     reach_windows_config_watch_destroy(app->config_watch);
     app->config_watch = nullptr;
     (void)reach_config_service_flush(app->config_service);

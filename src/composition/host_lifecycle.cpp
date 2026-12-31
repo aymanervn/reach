@@ -9,6 +9,7 @@
 #include "reach/services/idle_watch.h"
 #include "reach/services/input_language.h"
 #include "reach/services/night_light.h"
+#include "reach/services/screen_time.h"
 #include "reach/services/notifications.h"
 #include "reach/services/power.h"
 #include "reach/services/profile.h"
@@ -304,6 +305,7 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_host_release_work_area(host);
         reach_host_stop_app_control(host);
         reach_idle_watch_stop(host->idle_watch);
+        reach_screen_time_stop(host->screen_time);
         reach_power_service_stop(host->power);
         reach_system_status_stop(host->system_status);
         reach_wifi_service_stop(host->wifi_service);
@@ -510,6 +512,13 @@ static void reach_host_cleanup(reach_host *host)
     host->system_sound = {};
     reach_system_stats_destroy(host->system_stats);
     host->system_stats = nullptr;
+    reach_screen_time_destroy(host->screen_time);
+    host->screen_time = nullptr;
+    if (REACH_PORT_PRESENT(host->screen_time_store))
+    {
+        host->screen_time_store.ops.destroy(host->screen_time_store.store);
+    }
+    host->screen_time_store = {};
     reach_clock_destroy(host->clock);
     host->clock = nullptr;
     reach_input_language_service_destroy(host->input_language);
@@ -631,6 +640,7 @@ static void reach_host_cleanup(reach_host *host)
     host->wallpaper_surface = {};
     host->wallpaper = nullptr;
     host->power_session = {};
+    host->screen_time_store = {};
     host->audio_volume = {};
     host->system_controls = {};
     host->media_controls = {};
@@ -726,6 +736,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->wallpaper_surface = dependencies->wallpaper_surface;
     host->popup_capture = dependencies->popup_capture;
     host->power_session = dependencies->power_session;
+    host->screen_time_store = dependencies->screen_time_store;
     host->audio_volume = dependencies->audio_volume;
     host->system_controls = dependencies->system_controls;
     host->media_controls = dependencies->media_controls;
@@ -970,6 +981,13 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->screen_time = nullptr;
+    if (result == REACH_OK &&
+        reach_screen_time_create(host->screen_time_store, host->power_session, dependencies->clock,
+                                 &host->screen_time) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->input_language = nullptr;
     if (result != REACH_OK || reach_input_language_service_create(
                                   dependencies->input_language, &host->input_language) != REACH_OK)
@@ -1117,6 +1135,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
             reach_host_apply_power_config(host, snapshot.get());
             reach_host_apply_display_config(host, snapshot.get());
             reach_host_apply_notification_config(host, snapshot.get());
+            reach_screen_time_set_enabled(host->screen_time, snapshot->screen_time);
         }
     }
     if (result != REACH_OK)
@@ -1282,6 +1301,7 @@ static reach_result reach_host_start_runtime(reach_host *host)
         return result;
     }
     (void)reach_idle_watch_start(host->idle_watch);
+    reach_screen_time_start(host->screen_time);
     (void)reach_wifi_service_start(host->wifi_service);
     (void)reach_bluetooth_service_start(host->bluetooth_service);
     host->started_ports.notifications =
