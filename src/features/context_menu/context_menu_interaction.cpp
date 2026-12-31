@@ -120,6 +120,38 @@ static void reach_context_menu_aim_record(reach_context_menu_aim *aim, float x, 
     aim->samples[aim->sample_count++] = aim->pointer;
 }
 
+int32_t reach_context_menu_heads_for_submenu(reach_context_menu *menu, float x, float y)
+{
+    const double now = reach_motion_now_seconds();
+    reach_context_menu_aim *aim = &menu->aim;
+    reach_context_menu_aim_record(aim, x, y, now);
+    if (!menu->submenu.open)
+    {
+        return 0;
+    }
+    size_t first = 0;
+    while (first + 2 < aim->sample_count &&
+           now - aim->samples[first].seconds > reach_context_menu_aim_heading_seconds)
+    {
+        ++first;
+    }
+    const reach_rect_f32 target = {menu->submenu.bounds.x - menu->state.bounds.x,
+                                   menu->submenu.bounds.y - menu->state.bounds.y,
+                                   menu->submenu.bounds.width, menu->submenu.bounds.height};
+    const float direction = target.x > 0.0f ? 1.0f : -1.0f;
+    const float edge = target.x > 0.0f ? target.x : target.x + target.width;
+    const float approach = (x - aim->samples[first].x) * direction;
+    const float scale = menu->state.dpi_scale;
+    if (approach < reach_context_menu_aim_progress * scale)
+    {
+        return 0;
+    }
+    const float arrival_y =
+        y + (y - aim->samples[first].y) * fmaxf((edge - x) * direction, 0.0f) / approach;
+    const float margin = reach_context_menu_row_height * scale;
+    return arrival_y >= target.y - margin && arrival_y <= target.y + target.height + margin;
+}
+
 static int32_t reach_context_menu_heads_for_window_list(const reach_context_menu *menu,
                                                         double now_seconds)
 {

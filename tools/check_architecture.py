@@ -162,6 +162,7 @@ EXACT_TARGET_LAYERS = {
     "reachctl": "tools",
     "reach_service": "tools",
     "reach_uwp": "tools",
+    "reach_menu": "tools",
     "reach_updater": "tools",
     "reach_elevate": "tools",
     "reach_update_helper": "tools",

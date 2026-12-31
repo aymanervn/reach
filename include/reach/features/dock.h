@@ -39,6 +39,9 @@ extern "C"
         double (*hover_takeover_seconds)(void *user);
         void (*trigger_activated)(void *user, size_t trigger);
         void (*item_windows_changed)(void *user, const reach_menu_request *request);
+        void (*render_dragged)(void *user, const reach_theme *theme, reach_rect_f32 area,
+                               uint64_t parent_id, uint64_t first_id,
+                               reach_render_command_buffer *commands);
     } reach_dock_routes;
 
     typedef reach_result reach_dock_size_submit(void *context, int32_t size_percent);
@@ -62,6 +65,17 @@ extern "C"
     const reach_feature_capsule_ops *reach_dock_capsule_ops(void);
     const reach_bar_reveal_ops *reach_dock_reveal_ops(void);
     void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_bin);
+
+    typedef enum reach_dock_drop_spot
+    {
+        REACH_DOCK_DROP_NONE = 0,
+        REACH_DOCK_DROP_REFUSED,
+        REACH_DOCK_DROP_RECYCLE_BIN
+    } reach_dock_drop_spot;
+
+    reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32 *point,
+                                             reach_rect_f32 dragged, int32_t *out_redraw);
+
 #define REACH_DOCK_FEEDBACK_TRIGGER (SIZE_MAX - 2)
     int32_t reach_dock_retain_context_feedback(reach_dock *dock);
     const reach_feature_control_ops *reach_dock_control_ops(void);

@@ -47,6 +47,7 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 - Auto hide top bar and dock, or keep either of them fixed on screen
 - Resize the dock by dragging its top edge, it can also hold the recycle bin
 - Optional desktop widgets: clock and date, system monitor, now playing, calendar, stopwatch and pomodoro
+- Optional desktop icons, turned on in settings: right-click menus, keyboard control, rename and undo, and drag and drop between the desktop, folders and other apps. Icons make room for widgets
 - Quick settings with Wi-Fi, Bluetooth and sound pages, including the volume of individual apps
 - Topbar displays live system statistics such as network speed, CPU and RAM usage
 - Animations run at the screen's max refresh rate and automatically drop to 60fps when battery saver is on
@@ -56,10 +57,6 @@ Reach replaces Windows Explorer, nothing gets deleted, only an entry in the regi
 - Crash reports and logs are autosaved
 - Reach can be updated from its settings app
 - Almost no idle CPU usage, and very low usage overrall <0.02% (measured on an 8 core Ryzen 7 7800X3D with system information read every 1s). base memory usage depends on the number of monitors, clipboard content and the number of apps on dock and in the tray, as well as the now playing metadata, it starts at around 120MB
-
-## Future plans
-
-- Desktop icons are not supported
 
 ## Requirements
 

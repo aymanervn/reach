@@ -74,6 +74,22 @@ void reach_host_open_passive_menu(reach_host *host, reach_surface_id id,
     }
 }
 
+void reach_host_open_submenu(reach_host *host, reach_surface_id id,
+                             const reach_menu_request *request)
+{
+    reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
+    if (runtime == nullptr || request == nullptr || runtime->surface == nullptr ||
+        runtime->definition->control_ops == nullptr ||
+        runtime->definition->control_ops->open_menu == nullptr)
+    {
+        return;
+    }
+    const reach_feature_menu_context ctx = reach_host_menu_context(host, runtime, request);
+    runtime->definition->control_ops->open_menu(runtime->capsule, request, &ctx);
+    runtime->surface->dirty_flags = 1;
+    reach_host_request_update(host);
+}
+
 void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              const reach_menu_request *request)

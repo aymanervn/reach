@@ -56,6 +56,89 @@ static void reach_desktop_host_notify_display_callback(reach_desktop_host *host)
     reach_callback_gate_call(host->display_callbacks);
 }
 
+static reach_desktop_key reach_desktop_host_key(WPARAM key, bool ctrl)
+{
+    if (ctrl)
+    {
+        switch (key)
+        {
+        case 'A':
+            return REACH_DESKTOP_KEY_SELECT_ALL;
+        case 'C':
+            return REACH_DESKTOP_KEY_COPY;
+        case 'X':
+            return REACH_DESKTOP_KEY_CUT;
+        case 'V':
+            return REACH_DESKTOP_KEY_PASTE;
+        case 'Z':
+            return REACH_DESKTOP_KEY_UNDO;
+        default:
+            return REACH_DESKTOP_KEY_NONE;
+        }
+    }
+    switch (key)
+    {
+    case VK_F2:
+        return REACH_DESKTOP_KEY_RENAME;
+    case VK_F5:
+        return REACH_DESKTOP_KEY_REFRESH;
+    case VK_RETURN:
+        return REACH_DESKTOP_KEY_ENTER;
+    case VK_ESCAPE:
+        return REACH_DESKTOP_KEY_ESCAPE;
+    case VK_BACK:
+        return REACH_DESKTOP_KEY_BACKSPACE;
+    case VK_DELETE:
+        return REACH_DESKTOP_KEY_DELETE;
+    case VK_LEFT:
+        return REACH_DESKTOP_KEY_LEFT;
+    case VK_RIGHT:
+        return REACH_DESKTOP_KEY_RIGHT;
+    case VK_UP:
+        return REACH_DESKTOP_KEY_UP;
+    case VK_DOWN:
+        return REACH_DESKTOP_KEY_DOWN;
+    case VK_HOME:
+        return REACH_DESKTOP_KEY_HOME;
+    case VK_END:
+        return REACH_DESKTOP_KEY_END;
+    default:
+        return REACH_DESKTOP_KEY_NONE;
+    }
+}
+
+bool reach_desktop_host_take_key(reach_desktop_host *host, UINT message, WPARAM key, LPARAM lparam)
+{
+    const auto held = [](int modifier) { return (GetKeyState(modifier) & 0x8000) != 0; };
+    if (host == nullptr || held(VK_LWIN) || held(VK_RWIN))
+    {
+        return false;
+    }
+    reach_ui_event event = {};
+    event.type = REACH_UI_EVENT_DESKTOP_KEY;
+    if (message == WM_CHAR)
+    {
+        if (held(VK_CONTROL) && !held(VK_MENU))
+        {
+            return false;
+        }
+        event.id = key >= L' ' && key != 0x7F ? REACH_DESKTOP_KEY_TEXT : REACH_DESKTOP_KEY_NONE;
+        event.x = (int32_t)key;
+    }
+    else if (!held(VK_MENU) && !(held(VK_CONTROL) && held(VK_SHIFT)))
+    {
+        event.id = (uint32_t)reach_desktop_host_key(key, held(VK_CONTROL));
+        event.modifiers = held(VK_SHIFT) ? REACH_UI_EVENT_MODIFIER_SHIFT : 0u;
+    }
+    if (event.id == REACH_DESKTOP_KEY_NONE)
+    {
+        return false;
+    }
+    event.modifiers |= (HIWORD(lparam) & KF_REPEAT) != 0 ? REACH_UI_EVENT_MODIFIER_REPEAT : 0u;
+    reach_callback_gate_call(host->key_callbacks, event);
+    return true;
+}
+
 static void reach_desktop_host_paint_background(HWND hwnd, HDC dc)
 {
     RECT client = {};
@@ -141,6 +224,14 @@ static LRESULT CALLBACK reach_desktop_host_compat_proc(HWND hwnd, UINT message, 
         if (hwnd == progman && wparam == PBT_POWERSETTINGCHANGE)
         {
             reach_desktop_host_publish_transparency_policy();
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+
+    case WM_KEYDOWN:
+    case WM_CHAR:
+        if (hwnd == progman && reach_desktop_host_take_key(host, message, wparam, lparam))
+        {
+            return 0;
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
 
@@ -607,6 +698,25 @@ static void reach_desktop_host_set_wallpaper_child_callback(
     }
 }
 
+static void
+reach_desktop_host_set_key_callback(reach_desktop_host *host,
+                                    reach_desktop_host_key_callback_any_thread callback_any_thread,
+                                    void *user)
+{
+    if (host == nullptr)
+    {
+        return;
+    }
+    if (callback_any_thread == nullptr)
+    {
+        reach_callback_gate_close(host->key_callbacks);
+    }
+    else
+    {
+        reach_callback_gate_open(host->key_callbacks, callback_any_thread, user);
+    }
+}
+
 static void reach_desktop_host_destroy(reach_desktop_host *host)
 {
     if (host == nullptr)
@@ -616,6 +726,7 @@ static void reach_desktop_host_destroy(reach_desktop_host *host)
 
     reach_desktop_host_set_display_callback(host, nullptr, nullptr);
     reach_desktop_host_set_wallpaper_child_callback(host, nullptr, nullptr);
+    reach_desktop_host_set_key_callback(host, nullptr, nullptr);
 
     host->primary_surface_hwnd.store(nullptr);
     for (HWND surface : host->surfaces)
@@ -710,6 +821,7 @@ reach_result reach_windows_create_desktop_host(reach_desktop_host_port *out_port
     out_port->ops.request_sync = reach_desktop_host_request_sync;
     out_port->ops.set_display_callback = reach_desktop_host_set_display_callback;
     out_port->ops.set_wallpaper_child_callback = reach_desktop_host_set_wallpaper_child_callback;
+    out_port->ops.set_key_callback = reach_desktop_host_set_key_callback;
     out_port->ops.destroy = reach_desktop_host_destroy;
     return REACH_OK;
 }

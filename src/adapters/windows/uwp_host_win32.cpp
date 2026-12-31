@@ -119,10 +119,9 @@ static reach_result reach_uwp_host_launch(reach_uwp_host *host, reach_uwp_host_p
     if (result == REACH_OK)
     {
         std::lock_guard<std::mutex> lock(host->mutex);
-        result = host->stopping
-                     ? REACH_ERROR
-                     : reach_windows_start_helper_in_job(path, child_input, child_output, host->job,
-                                                         &out_process->process);
+        result = host->stopping ? REACH_ERROR
+                                : reach_windows_start_helper(path, child_input, child_output,
+                                                             host->job, &out_process->process);
     }
     reach_uwp_host_close(&child_output);
     reach_uwp_host_close(&child_input);

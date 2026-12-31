@@ -148,6 +148,17 @@ static void reach_platform_window_release_capture(HWND hwnd)
     }
 }
 
+static void reach_platform_window_dispatch_buttons_until(HWND hwnd, LONG time)
+{
+    MSG message = {};
+    while (PeekMessageW(&message, hwnd, WM_LBUTTONDOWN, WM_MBUTTONDBLCLK, PM_NOREMOVE) &&
+           (LONG)(message.time - (DWORD)time) <= 0 &&
+           PeekMessageW(&message, hwnd, message.message, message.message, PM_REMOVE))
+    {
+        DispatchMessageW(&message);
+    }
+}
+
 static HICON reach_load_window_icon(int resource_id, int width, int height)
 {
     HINSTANCE instance = GetModuleHandleW(nullptr);
@@ -425,6 +436,23 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             reach_platform_window_queue_event(window, &event);
         }
         return 0;
+    case REACH_WM_DESKTOP_KEY:
+        if (window != nullptr)
+        {
+            reach_ui_event event = {};
+            event.type = REACH_UI_EVENT_DESKTOP_KEY;
+            event.id = LOWORD(wparam);
+            event.modifiers = HIWORD(wparam);
+            event.x = (int32_t)lparam;
+            reach_platform_window_dispatch_buttons_until(hwnd, GetMessageTime());
+            window =
+                reinterpret_cast<reach_platform_window *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+            if (window != nullptr)
+            {
+                reach_platform_window_queue_event(window, &event);
+            }
+        }
+        return 0;
     case REACH_WM_SYSTEM_STATS_CHANGED:
         if (window != nullptr)
         {
@@ -668,9 +696,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
     case WM_LBUTTONDOWN:
     case WM_MBUTTONDOWN:
     case WM_RBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+    case WM_MBUTTONDBLCLK:
+    case WM_RBUTTONDBLCLK:
         if (window != nullptr)
         {
-            if (message == WM_LBUTTONDOWN &&
+            const bool primary = message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK;
+            const bool middle = message == WM_MBUTTONDOWN || message == WM_MBUTTONDBLCLK;
+            if (message == WM_LBUTTONDOWN && primary &&
                 reach_platform_window_point_in_caption(window, (float)GET_X_LPARAM(lparam),
                                                        (float)GET_Y_LPARAM(lparam)))
             {
@@ -685,9 +718,11 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
 
             reach_ui_event event = {};
             event.type = REACH_UI_EVENT_POINTER_DOWN;
-            event.button = message == WM_RBUTTONDOWN   ? REACH_POINTER_BUTTON_SECONDARY
-                           : message == WM_MBUTTONDOWN ? REACH_POINTER_BUTTON_MIDDLE
-                                                       : REACH_POINTER_BUTTON_PRIMARY;
+            event.button = primary  ? REACH_POINTER_BUTTON_PRIMARY
+                           : middle ? REACH_POINTER_BUTTON_MIDDLE
+                                    : REACH_POINTER_BUTTON_SECONDARY;
+            event.double_click = message == WM_LBUTTONDBLCLK || message == WM_MBUTTONDBLCLK ||
+                                 message == WM_RBUTTONDBLCLK;
             event.modifiers = reach_platform_window_modifiers();
             event.x = point.x;
             event.y = point.y;
@@ -807,6 +842,7 @@ static reach_result reach_register_platform_class(const wchar_t *class_name, int
 {
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = reach_window_proc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
@@ -1418,6 +1454,19 @@ static reach_result reach_platform_window_post_event_any_thread(reach_platform_w
     return PostMessageW(window->hwnd, message, 0, 0) ? REACH_OK : REACH_ERROR;
 }
 
+static reach_result reach_platform_window_post_ui_event_any_thread(reach_platform_window *window,
+                                                                   const reach_ui_event *event)
+{
+    if (window == nullptr || window->hwnd == nullptr || event == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    return PostMessageW(window->hwnd, REACH_WM_DESKTOP_KEY, MAKEWPARAM(event->id, event->modifiers),
+                        event->x)
+               ? REACH_OK
+               : REACH_ERROR;
+}
+
 static void reach_platform_window_destroy(reach_platform_window *window)
 {
     if (window == nullptr)
@@ -1520,6 +1569,7 @@ static reach_result reach_windows_create_window(uint32_t window_flags, reach_win
     out_port->ops.is_active = reach_platform_window_is_active;
     out_port->ops.native_id = reach_platform_window_native_id;
     out_port->ops.post_event_any_thread = reach_platform_window_post_event_any_thread;
+    out_port->ops.post_ui_event_any_thread = reach_platform_window_post_ui_event_any_thread;
     out_port->ops.set_input_passthrough = reach_platform_window_set_input_passthrough;
     out_port->ops.set_input_regions = reach_platform_window_set_input_regions;
     out_port->ops.set_input_presentation = reach_platform_window_set_input_presentation;

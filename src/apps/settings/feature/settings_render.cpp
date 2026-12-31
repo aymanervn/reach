@@ -1147,6 +1147,26 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
+    const theme_toggle_card desktop_icons = {layout->desktop_icons_card,
+                                             {},
+                                             layout->desktop_icons_title,
+                                             layout->desktop_icons_subtitle,
+                                             layout->desktop_icons_toggle,
+                                             REACH_VECTOR_ICON_NONE,
+                                             nullptr,
+                                             L"Desktop icons",
+                                             L"Show the files on your desktop and the recycle bin",
+                                             &model->desktop_icons_toggle,
+                                             REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &desktop_icons);
+    const uint16_t *desktop_icons_side_labels[2] = {(const uint16_t *)u"Right",
+                                                    (const uint16_t *)u"Left"};
+    render_theme_selector_card(
+        input, commands, layout->desktop_icons_side_card, {}, REACH_VECTOR_ICON_NONE,
+        layout->desktop_icons_side_title, layout->desktop_icons_side_subtitle,
+        layout->desktop_icons_side_selector, (const uint16_t *)u"Desktop icon alignment",
+        (const uint16_t *)u"Choose which screen edge the icon grid hugs", desktop_icons_side_labels,
+        2, &model->desktop_icons_side_selection, REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE);
     if (!enabled)
     {
         return;

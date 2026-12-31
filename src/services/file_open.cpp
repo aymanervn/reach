@@ -271,6 +271,12 @@ static void reach_file_open_on_request_any_thread(void *user, const uint16_t *ta
     service->cv.notify_one();
 }
 
+void reach_file_open_service_request(reach_file_open_service *service, const uint16_t *path)
+{
+    REACH_ASSERT_UI_THREAD();
+    reach_file_open_on_request_any_thread(service, path, 1);
+}
+
 static int32_t reach_file_open_queue(reach_file_open_service *service, reach_file_open_job job)
 {
     std::lock_guard<std::mutex> lock(service->mutex);

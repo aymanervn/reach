@@ -16,6 +16,9 @@ extern "C"
 #define REACH_MAX_WALLPAPER_MONITORS 8
 #define REACH_CONFIG_DOCK_SIZE_MIN 50
 #define REACH_CONFIG_DOCK_SIZE_MAX 100
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL 48
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM 64
+#define REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE 96
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MIN 3400
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_MAX 6500
 #define REACH_CONFIG_NIGHT_LIGHT_KELVIN_DEFAULT 3800
@@ -52,6 +55,12 @@ extern "C"
         REACH_CONFIG_TOP_BAR_MODE_DYNAMIC = 0,
         REACH_CONFIG_TOP_BAR_MODE_STATIC = 1
     } reach_config_top_bar_mode;
+
+    typedef enum reach_config_desktop_icons_side
+    {
+        REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT = 0,
+        REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT = 1
+    } reach_config_desktop_icons_side;
 
     typedef enum reach_config_top_bar_transparent_text
     {
@@ -95,6 +104,9 @@ extern "C"
         int32_t dock_size;
         int32_t dock_auto_hide;
         int32_t dock_recycle_bin;
+        int32_t desktop_icons;
+        int32_t desktop_icon_size;
+        reach_config_desktop_icons_side desktop_icons_side;
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_mode top_bar_mode;
         int32_t top_bar_overlay;

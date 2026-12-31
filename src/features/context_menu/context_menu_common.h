@@ -20,6 +20,7 @@ typedef struct reach_context_menu_render_input
     float notch_center_x;
     int32_t notch_side;
     int32_t top_bar_dropdown;
+    int32_t at_pointer;
     float dpi_scale;
     int32_t text_alignment_leading;
     reach_text_measure_port text_measure;
@@ -136,6 +137,10 @@ typedef struct reach_context_menu_aim
 struct reach_context_menu
 {
     reach_context_menu_state state;
+    reach_context_menu_state submenu;
+    size_t submenu_row;
+    float left_room;
+    size_t held_row;
     reach_motion width;
     int32_t layout_initialized;
     int32_t layout_cleanup_pending;
@@ -149,6 +154,7 @@ struct reach_context_menu
     reach_menu_request request;
     std::vector<uintptr_t> request_windows;
     std::vector<reach_rect_f32> slots;
+    std::vector<reach_rect_f32> submenu_slots;
     std::vector<uintptr_t> preview_windows;
     using title = uint16_t[REACH_MENU_TEXT_CAPACITY];
     std::unique_ptr<title[]> titles;
@@ -180,6 +186,16 @@ void reach_context_menu_stop_preview_reflow(reach_context_menu *menu);
 void reach_context_menu_reset_preview_layout(reach_context_menu *menu);
 void reach_context_menu_anchor_presentation(reach_context_menu *menu);
 
+reach_rect_f32 reach_context_menu_surface_bounds(const reach_context_menu *menu);
+int32_t reach_context_menu_heads_for_submenu(reach_context_menu *menu, float x, float y);
+
+static inline int32_t reach_context_menu_opens_submenu(uint32_t command)
+{
+    return command == REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE ||
+           command == REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_BY ||
+           command == REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE;
+}
+
 static inline int32_t reach_context_menu_command_group(uint32_t command)
 {
     switch (command)
@@ -200,6 +216,43 @@ static inline int32_t reach_context_menu_command_group(uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_POWER_LOCK:
     case REACH_CONTEXT_MENU_COMMAND_POWER_SIGN_OUT:
         return 4;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN_WITH:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_NEW_FOLDER:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_NEW_FILE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_PASTE:
+        return 5;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_RECYCLE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_UNDO:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_RUN_AS_ADMIN:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN_LOCATION:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_PRINT:
+    case REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN:
+        return 6;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_PROPERTIES:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_RENAME:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_DUPLICATE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_COMPRESS:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_CREATE_SHORTCUT:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_COPY_PATH:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_BY:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_NAME:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_TYPE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_SIZE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_DATE:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE:
+        return 7;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT:
+        return 10;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_CUT:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_COPY:
+        return 8;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE:
+        return 9;
     default:
         return 0;
     }
@@ -212,6 +265,18 @@ static inline int32_t reach_context_menu_separator_before(const uint32_t *comman
     int32_t group = reach_context_menu_command_group(commands[index]);
     int32_t previous = reach_context_menu_command_group(commands[index - 1]);
     return group != 0 && previous != 0 && group != previous;
+}
+
+static inline int32_t reach_context_menu_has_icons(const uint32_t *icon_ids, size_t count)
+{
+    for (size_t index = 0; icon_ids != nullptr && index < count; ++index)
+    {
+        if (icon_ids[index] != 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 reach_rect_f32 reach_context_menu_preview_bounds_at(const reach_context_menu *menu,

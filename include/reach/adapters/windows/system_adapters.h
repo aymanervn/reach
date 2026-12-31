@@ -6,8 +6,11 @@
 #include "reach/ports/bluetooth.h"
 #include "reach/ports/clipboard.h"
 #include "reach/ports/clock.h"
+#include "reach/ports/desktop_items.h"
 #include "reach/ports/input_language.h"
 #include "reach/ports/input_source.h"
+#include "reach/ports/item_drag.h"
+#include "reach/ports/item_menu.h"
 #include "reach/ports/media_controls.h"
 #include "reach/ports/monitor.h"
 #include "reach/ports/notification_listener.h"
@@ -47,6 +50,9 @@ extern "C"
     reach_result reach_windows_create_user_account(reach_user_account_port *out_port);
     reach_result reach_windows_create_tray_provider(reach_tray_provider_port *out_port);
     reach_result reach_windows_create_recycle_bin(reach_recycle_bin_port *out_port);
+    reach_result reach_windows_create_desktop_items(reach_desktop_items_port *out_port);
+    reach_result reach_windows_create_item_menu(reach_item_menu_port *out_port);
+    reach_result reach_windows_create_item_drag(reach_item_drag_port *out_port);
     reach_result reach_windows_create_clipboard_provider(reach_clipboard_port *out_port);
     reach_result reach_windows_create_input_source(reach_input_source_port *out_port);
     reach_result reach_windows_create_popup_capture(reach_popup_capture_port *out_port);

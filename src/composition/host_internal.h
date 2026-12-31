@@ -35,6 +35,9 @@ struct reach_config_service;
 struct reach_file_open_service;
 struct reach_icon_service;
 struct reach_idle_watch;
+struct reach_desktop_items;
+struct reach_item_drag_service;
+struct reach_item_menu_service;
 struct reach_input_language_service;
 struct reach_night_light_service;
 struct reach_notification_service;
@@ -54,8 +57,6 @@ struct reach_wifi_service;
 struct reach_window_parking;
 struct reach_window_tracking;
 
-#define REACH_HOST_MAX_ITEM_WINDOWS 16
-
 typedef struct reach_host_surface_presentation_frame
 {
     reach_rect_f32 window_bounds;
@@ -66,7 +67,7 @@ typedef struct reach_host_surface_presentation_frame
 using reach_surface_id = uint32_t;
 
 constexpr reach_surface_id REACH_SURFACE_ID_INVALID = UINT32_MAX;
-constexpr size_t REACH_HOST_SURFACE_CAPACITY = 24;
+constexpr size_t REACH_HOST_SURFACE_CAPACITY = 28;
 
 struct reach_surface_key
 {
@@ -142,6 +143,9 @@ typedef struct reach_feature_dependencies
     reach_screen_capture_service *screen_capture;
     reach_config_service *config;
     reach_recycle_bin *recycle_bin;
+    reach_desktop_items *desktop_items;
+    reach_item_menu_service *item_menu;
+    reach_item_drag_service *item_drag;
     reach_wallpaper_tone_service *wallpaper_tone;
     reach_file_open_service *file_open;
     reach_window_layout *window_layout;
@@ -202,6 +206,8 @@ struct reach_surface_spec : reach_surface_traits
     const reach_surface_key *opening_origin;
     reach_surface_edge_reveal_spec edge_reveal;
     reach_surface_bar_reveal_spec bar_reveal;
+    int32_t accepts_item_drop;
+    int32_t forwards_desktop_keys;
 };
 
 typedef struct reach_layout_spec
@@ -240,6 +246,7 @@ typedef struct reach_feature_definition
     size_t window_event_count;
     reach_ui_event_type refresh_world_before_event;
     reach_result (*commit_config)(void *capsule);
+    void (*on_app_foreground)(void *capsule, int32_t *out_redraw);
 } reach_feature_definition;
 
 struct reach_feature_links
@@ -415,6 +422,8 @@ void reach_host_open_passive_menu(reach_host *host, reach_surface_id id,
 void reach_host_refresh_menu(reach_host *host, reach_surface_id id,
                              const reach_feature_layout_anchor *owner,
                              const reach_menu_request *request);
+void reach_host_open_submenu(reach_host *host, reach_surface_id id,
+                             const reach_menu_request *request);
 int32_t reach_host_menu_holds_pointer(reach_host *host, reach_surface_id id);
 void reach_host_pointer_hold_moved(reach_host *host, reach_point_i32 point);
 void reach_host_recheck_pointer_hold(reach_host *host, reach_surface_id id);
@@ -473,6 +482,7 @@ void reach_host_invalidate_surface_z_order(reach_host *host, reach_surface_id id
 void reach_host_hide_all_surfaces(reach_host *host);
 reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *host,
                                                                    reach_surface_id id);
+void reach_host_drag_over_edge_reveal(reach_host *host, reach_surface_id id, reach_point_i32 point);
 reach_result reach_host_create_edge_reveals(reach_host *host);
 reach_result reach_host_start_edge_reveals(reach_host *host);
 void reach_host_stop_edge_reveals(reach_host *host);
@@ -593,6 +603,7 @@ struct reach_host
     reach_host_pending_workspace_change pending_workspace_change;
     uint64_t workspace_switch_request_id;
     int32_t foreground_was_app_window;
+    uintptr_t desktop_focus_from;
     reach_monitor_port monitors;
     int32_t owns_shell;
 
@@ -611,6 +622,7 @@ struct reach_host
     int32_t input_area_failed;
     reach_surface_stack_port surface_stack;
     reach_desktop_host_port desktop_host;
+    reach_platform_window_port desktop_key_target;
     reach_image_loader_port image_loader;
     reach_host_render_storage render_commands;
     reach_host_render_storage popup_render_commands;
@@ -705,6 +717,12 @@ struct reach_host
     reach_profile_service *profile_service;
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
+    reach_desktop_items *desktop_items;
+    reach_desktop_items_port desktop_items_port;
+    reach_item_menu_service *item_menu;
+    reach_item_menu_port item_menu_port;
+    reach_item_drag_service *item_drag;
+    reach_item_drag_port item_drag_port;
     reach_system_stats *system_stats;
     reach_popup_capture_port popup_capture;
 };
@@ -888,6 +906,7 @@ void reach_host_drain_now_playing_retired_covers(reach_host *host);
 reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_changed);
 void reach_host_note_foreground_window(reach_host *host, uintptr_t foreground_window);
 void reach_host_apply_foreground_change(reach_host *host);
+void reach_host_focus_desktop(reach_host *host);
 
 reach_result reach_host_schedule_window_control(reach_host *host,
                                                 reach_window_control_action action,

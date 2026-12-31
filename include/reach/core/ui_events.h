@@ -86,7 +86,8 @@ extern "C"
         REACH_UI_EVENT_WORKSPACE_PREVIOUS = 71,
         REACH_UI_EVENT_FILE_OPEN_REQUESTED = 72,
         REACH_UI_EVENT_DRAG_CANCEL = 73,
-        REACH_UI_EVENT_PRESS_HELD = 74
+        REACH_UI_EVENT_PRESS_HELD = 74,
+        REACH_UI_EVENT_DESKTOP_KEY = 75
     } reach_ui_event_type;
 
     typedef enum reach_ui_edit_key
@@ -102,9 +103,33 @@ extern "C"
         REACH_UI_EDIT_KEY_PASTE = 8
     } reach_ui_edit_key;
 
+    typedef enum reach_desktop_key
+    {
+        REACH_DESKTOP_KEY_NONE = 0,
+        REACH_DESKTOP_KEY_COPY,
+        REACH_DESKTOP_KEY_CUT,
+        REACH_DESKTOP_KEY_PASTE,
+        REACH_DESKTOP_KEY_SELECT_ALL,
+        REACH_DESKTOP_KEY_UNDO,
+        REACH_DESKTOP_KEY_RENAME,
+        REACH_DESKTOP_KEY_REFRESH,
+        REACH_DESKTOP_KEY_ENTER,
+        REACH_DESKTOP_KEY_ESCAPE,
+        REACH_DESKTOP_KEY_BACKSPACE,
+        REACH_DESKTOP_KEY_DELETE,
+        REACH_DESKTOP_KEY_LEFT,
+        REACH_DESKTOP_KEY_RIGHT,
+        REACH_DESKTOP_KEY_UP,
+        REACH_DESKTOP_KEY_DOWN,
+        REACH_DESKTOP_KEY_HOME,
+        REACH_DESKTOP_KEY_END,
+        REACH_DESKTOP_KEY_TEXT
+    } reach_desktop_key;
+
 #define REACH_UI_EVENT_MODIFIER_CTRL 0x1u
 #define REACH_UI_EVENT_MODIFIER_SHIFT 0x2u
 #define REACH_UI_EVENT_MODIFIER_ALT 0x4u
+#define REACH_UI_EVENT_MODIFIER_REPEAT 0x8u
 
     typedef struct reach_ui_event
     {
@@ -115,6 +140,7 @@ extern "C"
         int32_t y;
         int32_t wheel_delta;
         reach_pointer_button button;
+        int32_t double_click;
     } reach_ui_event;
 
 #ifdef __cplusplus

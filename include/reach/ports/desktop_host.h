@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "reach/core/geometry.h"
+#include "reach/core/ui_events.h"
 #include "reach/core/window_id.h"
 #include "reach/support/util.h"
 
@@ -18,6 +19,8 @@ extern "C"
     typedef void (*reach_desktop_host_display_callback_on_worker)(void *user);
     typedef void (*reach_desktop_host_wallpaper_child_callback_on_worker)(void *user,
                                                                           int32_t created);
+
+    typedef void (*reach_desktop_host_key_callback_any_thread)(void *user, reach_ui_event event);
 
     typedef struct reach_desktop_host_ops
     {
@@ -35,6 +38,9 @@ extern "C"
         void (*set_wallpaper_child_callback)(
             reach_desktop_host *host,
             reach_desktop_host_wallpaper_child_callback_on_worker callback_on_worker, void *user);
+        void (*set_key_callback)(reach_desktop_host *host,
+                                 reach_desktop_host_key_callback_any_thread callback_any_thread,
+                                 void *user);
         void (*destroy)(reach_desktop_host *host);
     } reach_desktop_host_ops;
 

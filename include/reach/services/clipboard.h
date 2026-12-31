@@ -1,6 +1,7 @@
 #ifndef REACH_SERVICES_CLIPBOARD_H
 #define REACH_SERVICES_CLIPBOARD_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "reach/ports/clipboard.h"
@@ -29,6 +30,9 @@ extern "C"
     reach_result reach_clipboard_service_save(reach_clipboard_service *service, uint64_t item_id);
     reach_result reach_clipboard_service_set_image(reach_clipboard_service *service,
                                                    const reach_image_view *image);
+    reach_result reach_clipboard_service_read_text(reach_clipboard_service *service,
+                                                   uint16_t *out_text, size_t capacity);
+    int32_t reach_clipboard_service_has_files(reach_clipboard_service *service);
 
 #ifdef __cplusplus
 }

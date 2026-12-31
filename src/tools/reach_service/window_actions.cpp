@@ -393,6 +393,23 @@ reach_result reach_window_management_activate_system_prompt(HWND hwnd)
     return REACH_ERROR;
 }
 
+reach_result reach_window_management_activate_desktop(void)
+{
+    HWND desktop = GetShellWindow();
+    if (desktop == nullptr || !IsWindow(desktop))
+    {
+        return REACH_ERROR;
+    }
+    if (reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
+    {
+        return REACH_OK;
+    }
+
+    reach_window_action_state state = reach_window_management_capture_state(desktop);
+    reach_window_management_log_failure("activate.desktop", desktop, &state, &state);
+    return REACH_ERROR;
+}
+
 reach_result reach_window_management_minimize(HWND hwnd)
 {
     if (hwnd == nullptr || !IsWindow(hwnd))
@@ -534,12 +551,7 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
     {
         if (!raised_any && (flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) == 0)
         {
-            HWND desktop = GetShellWindow();
-            if (desktop == nullptr || !IsWindow(desktop))
-            {
-                return REACH_ERROR;
-            }
-            if (!reach_window_take_foreground_any_thread(desktop, REACH_WINDOW_FOCUS_KEYBOARD))
+            if (reach_window_management_activate_desktop() != REACH_OK)
             {
                 return REACH_ERROR;
             }

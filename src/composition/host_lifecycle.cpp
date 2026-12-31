@@ -12,6 +12,9 @@
 #include "reach/services/notifications.h"
 #include "reach/services/power.h"
 #include "reach/services/profile.h"
+#include "reach/services/desktop_items.h"
+#include "reach/services/item_drag.h"
+#include "reach/services/item_menu.h"
 #include "reach/services/recycle_bin.h"
 #include "reach/services/screen_capture.h"
 #include "reach/services/search.h"
@@ -28,6 +31,7 @@
 
 #include <memory>
 #include <new>
+#include <vector>
 
 static void reach_host_on_config_service_ready_any_thread(void *user,
                                                           reach_config_service_event event)
@@ -282,6 +286,10 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
 {
     host->running = 0;
     host->game_mode_enabled = 0;
+    if (REACH_PORT_PRESENT(host->desktop_host))
+    {
+        host->desktop_host.ops.set_key_callback(host->desktop_host.host, nullptr, nullptr);
+    }
     const auto started = host->started_ports;
     host->started_ports = {};
 
@@ -305,6 +313,9 @@ static void reach_host_stop_runtime(reach_host *host, bool stop_workers)
         reach_recycle_bin_stop(host->recycle_bin);
         reach_system_stats_stop(host->system_stats);
     }
+    reach_desktop_items_stop(host->desktop_items);
+    reach_item_menu_service_stop(host->item_menu);
+    reach_item_drag_service_stop(host->item_drag);
     if (started.now_playing)
     {
         reach_now_playing_service_stop(host->now_playing_service);
@@ -418,6 +429,27 @@ static void reach_host_cleanup(reach_host *host)
     host->night_light_service = nullptr;
     reach_recycle_bin_destroy(host->recycle_bin);
     host->recycle_bin = nullptr;
+    reach_desktop_items_destroy(host->desktop_items);
+    host->desktop_items = nullptr;
+    if (REACH_PORT_PRESENT(host->desktop_items_port))
+    {
+        host->desktop_items_port.ops.destroy(host->desktop_items_port.source);
+    }
+    host->desktop_items_port = {};
+    reach_item_menu_service_destroy(host->item_menu);
+    host->item_menu = nullptr;
+    if (REACH_PORT_PRESENT(host->item_menu_port))
+    {
+        host->item_menu_port.ops.destroy(host->item_menu_port.menu);
+    }
+    host->item_menu_port = {};
+    reach_item_drag_service_destroy(host->item_drag);
+    host->item_drag = nullptr;
+    if (REACH_PORT_PRESENT(host->item_drag_port))
+    {
+        host->item_drag_port.ops.destroy(host->item_drag_port.drag);
+    }
+    host->item_drag_port = {};
     if (REACH_PORT_PRESENT(host->image_loader))
     {
         host->image_loader.ops.destroy(host->image_loader.loader);
@@ -700,6 +732,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     host->notification_listener = dependencies->notification_listener;
     host->system_sound = dependencies->system_sound;
     host->clipboard = dependencies->clipboard;
+    host->desktop_items_port = dependencies->desktop_items;
+    host->item_menu_port = dependencies->item_menu;
+    host->item_drag_port = dependencies->item_drag;
     host->file_handlers = dependencies->file_handlers;
     host->screen_capture = dependencies->screen_capture;
     host->uwp_host = dependencies->uwp_host;
@@ -867,6 +902,30 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         result = REACH_ERROR;
     }
+    host->desktop_items = nullptr;
+    if (result != REACH_OK ||
+        reach_desktop_items_create(dependencies->desktop_items,
+                                   reach_host_on_system_status_ready_any_thread, host,
+                                   &host->desktop_items) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
+    host->item_menu = nullptr;
+    if (result != REACH_OK ||
+        reach_item_menu_service_create(dependencies->item_menu,
+                                       reach_host_on_system_status_ready_any_thread, host,
+                                       &host->item_menu) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
+    host->item_drag = nullptr;
+    if (result != REACH_OK ||
+        reach_item_drag_service_create(dependencies->item_drag,
+                                       reach_host_on_system_status_ready_any_thread, host,
+                                       &host->item_drag) != REACH_OK)
+    {
+        result = REACH_ERROR;
+    }
     host->profile_service = nullptr;
     if (result != REACH_OK ||
         reach_profile_service_create(dependencies->user_account,
@@ -999,6 +1058,9 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.screen_capture = host->screen_capture_service;
     feature_dependencies.config = host->config_service;
     feature_dependencies.recycle_bin = host->recycle_bin;
+    feature_dependencies.desktop_items = host->desktop_items;
+    feature_dependencies.item_menu = host->item_menu;
+    feature_dependencies.item_drag = host->item_drag;
     feature_dependencies.wallpaper_tone = host->wallpaper_tone_service;
     feature_dependencies.file_open = host->file_open_service;
     feature_dependencies.window_layout = host->window_layout;
@@ -1122,6 +1184,46 @@ static void reach_host_clear_unclaimed_work_areas(reach_host *host)
     }
 }
 
+static void reach_host_on_desktop_key_any_thread(void *user, reach_ui_event event)
+{
+    const auto *target = static_cast<const reach_platform_window_port *>(user);
+    if (target == nullptr || !REACH_PORT_PRESENT(*target) ||
+        target->ops.post_ui_event_any_thread(target->window, &event) != REACH_OK)
+    {
+        reach_log_error("a key press could not be delivered");
+    }
+}
+
+static void reach_host_bind_desktop_input(reach_host *host)
+{
+    std::vector<reach_window_id> windows;
+    for (size_t index = 0; index < host->surface_count; ++index)
+    {
+        const reach_surface_id id = host->feature_lifecycle_order[index];
+        const auto &runtime = host->feature_runtimes[id];
+        const auto *surface = runtime.surface;
+        if (surface == nullptr || !REACH_PORT_PRESENT(surface->window))
+        {
+            continue;
+        }
+        if (runtime.definition->surface.forwards_desktop_keys)
+        {
+            host->desktop_key_target = surface->window;
+        }
+        if (!runtime.definition->surface.accepts_item_drop)
+        {
+            continue;
+        }
+        windows.push_back(surface->window.ops.native_id(surface->window.window));
+        const auto *edge = reach_host_edge_reveal_for_surface(host, id);
+        if (edge != nullptr && REACH_PORT_PRESENT(edge->port))
+        {
+            windows.push_back(edge->port.ops.native_id(edge->port.hotspot));
+        }
+    }
+    reach_item_drag_service_start(host->item_drag, windows.data(), windows.size());
+}
+
 static reach_result reach_host_start_runtime(reach_host *host)
 {
     reach_host_clear_unclaimed_work_areas(host);
@@ -1184,6 +1286,20 @@ static reach_result reach_host_start_runtime(reach_host *host)
     (void)reach_bluetooth_service_start(host->bluetooth_service);
     host->started_ports.notifications =
         reach_notification_service_start(host->notification_service) == REACH_OK;
+    reach_item_menu_service_start(host->item_menu);
+    reach_desktop_items_start(host->desktop_items);
+    if (REACH_PORT_PRESENT(host->desktop_host))
+    {
+        host->desktop_host.ops.set_key_callback(host->desktop_host.host, nullptr, nullptr);
+    }
+    host->desktop_key_target = {};
+    reach_host_bind_desktop_input(host);
+    if (REACH_PORT_PRESENT(host->desktop_host))
+    {
+        host->desktop_host.ops.set_key_callback(host->desktop_host.host,
+                                                reach_host_on_desktop_key_any_thread,
+                                                &host->desktop_key_target);
+    }
     (void)reach_system_stats_start(host->system_stats);
     reach_night_light_service_reapply(host->night_light_service);
     if (REACH_FLAT_PORT_PRESENT(host->system_controls, get_network_state))

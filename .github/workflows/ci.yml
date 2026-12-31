@@ -141,6 +141,7 @@ jobs:
             "reach/reach.exe",
             "reach/reachctl.exe",
             "reach/reachElevate.exe",
+            "reach/reachMenu.exe",
             "reach/reachService.exe",
             "reach/reachSetting.exe",
             "reach/reachUpdater.exe",

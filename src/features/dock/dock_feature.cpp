@@ -85,6 +85,8 @@ struct reach_dock
     uint32_t recycle_bin_generation;
     int32_t recycle_bin_shown;
     uint16_t recycle_bin_fallback_icon_ref[REACH_RECYCLE_BIN_ICON_CAPACITY];
+    int32_t recycle_bin_aimed;
+    int32_t dragged_over;
     std::vector<reach_pinned_app_model> pinned_apps;
     size_t pinned_app_count;
     reach_menu_request action_request;
@@ -249,7 +251,8 @@ void reach_dock_attach_recycle_bin(reach_dock *dock, reach_recycle_bin *recycle_
     {
         dock->recycle_bin = recycle_bin;
         dock->icons_dirty = 1;
-        reach_recycle_bin_set_active(recycle_bin, dock->recycle_bin_shown);
+        reach_recycle_bin_set_viewed(recycle_bin, REACH_RECYCLE_BIN_VIEWER_DOCK,
+                                     dock->recycle_bin_shown);
     }
 }
 
@@ -263,8 +266,117 @@ void reach_dock_set_recycle_bin_shown(reach_dock *dock, int32_t shown)
             dock->recycle_bin_shown = next;
             dock->icons_dirty = 1;
         }
-        reach_recycle_bin_set_active(dock->recycle_bin, dock->recycle_bin_shown);
+        reach_recycle_bin_set_viewed(dock->recycle_bin, REACH_RECYCLE_BIN_VIEWER_DOCK,
+                                     dock->recycle_bin_shown);
     }
+}
+
+reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32 *point,
+                                         reach_rect_f32 dragged, int32_t *out_redraw)
+{
+    if (dock == nullptr || out_redraw == nullptr)
+    {
+        return REACH_DOCK_DROP_NONE;
+    }
+    reach_dock_drop_spot spot = REACH_DOCK_DROP_NONE;
+    int32_t over = 0;
+    if (point != nullptr && dock->pointer_layout_valid)
+    {
+        const reach_dock_layout *layout = &dock->pointer_layout;
+        const double now = reach_motion_now_seconds();
+        const int32_t revealing = dock->state.visibility.animation_initialized;
+        const float hidden_by =
+            revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
+        const int32_t sliding = revealing && reach_motion_active_at(&dock->y_motion, now);
+        const reach_rect_f32 visible = {layout->bounds.x, layout->bounds.y + hidden_by,
+                                        layout->bounds.width, layout->bounds.height};
+        if (reach_rect_contains(dock->arranged_monitor_bounds, (float)point->x, (float)point->y) &&
+            reach_rect_contains(visible, (float)point->x, (float)point->y))
+        {
+            const float x = (float)point->x - visible.x;
+            const reach_rect_f32 bin = layout->recycle_bin;
+            spot = !sliding && bin.width > 0.0f && x >= bin.x && x < bin.x + bin.width
+                       ? REACH_DOCK_DROP_RECYCLE_BIN
+                       : REACH_DOCK_DROP_REFUSED;
+        }
+        if (dragged.width > 0.0f && dragged.x < visible.x + visible.width &&
+            visible.x < dragged.x + dragged.width && dragged.y < visible.y + visible.height &&
+            visible.y < dragged.y + dragged.height)
+        {
+            over = 1;
+        }
+    }
+    const int32_t aimed = spot == REACH_DOCK_DROP_RECYCLE_BIN;
+    *out_redraw = dock->recycle_bin_aimed != aimed || dock->dragged_over || over;
+    dock->recycle_bin_aimed = aimed;
+    dock->dragged_over = over;
+    return spot;
+}
+
+void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme, uint64_t clip_id,
+                               uint64_t first_id, reach_render_command_buffer *commands)
+{
+    if (dock == nullptr || !dock->dragged_over || dock->routes.render_dragged == nullptr)
+    {
+        return;
+    }
+    const reach_dock_layout *layout = &dock->pointer_layout;
+    const double now = reach_motion_now_seconds();
+    const int32_t revealing = dock->state.visibility.animation_initialized;
+    const float hidden_by =
+        revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
+    reach_rect_f32 body = {0.0f, 0.0f, layout->bounds.width, layout->bounds.height};
+    if (dock->gpu.mode == REACH_DOCK_GPU_SLOTS)
+    {
+        body.x = reach_motion_value_at(&dock->gpu.body_motion.x, now);
+        body.y = reach_motion_value_at(&dock->gpu.body_motion.y, now);
+        body.width = reach_motion_value_at(&dock->gpu.body_motion.width, now);
+        body.height = reach_motion_value_at(&dock->gpu.body_motion.height, now);
+    }
+    else if (dock->gpu.mode == REACH_DOCK_GPU_SIZE_SCALE)
+    {
+        const float scale = reach_motion_value_at(&dock->gpu.content_scale, now);
+        body.x = reach_motion_value_at(&dock->gpu.content_x, now);
+        body.y = reach_motion_value_at(&dock->gpu.content_y, now);
+        body.width = dock->gpu.raster_layout.bounds.width * scale;
+        body.height = dock->gpu.raster_layout.bounds.height * scale;
+    }
+    reach_render_group clip = {};
+    clip.id = clip_id;
+    clip.bounds = body;
+    clip.has_clip = 1;
+    clip.clip = clip.bounds;
+    clip.clip_radius = reach_dock_corner_radius(body.height);
+    reach_result result = reach_render_command_buffer_begin_group(commands, &clip);
+    reach_render_command_buffer_end_group(commands);
+    reach_render_group still = {};
+    still.id = clip_id + 1;
+    still.parent_id = clip_id;
+    still.bounds = clip.bounds;
+    reach_motion_set(&still.x, -layout->bounds.x);
+    reach_motion_set(&still.y, -layout->bounds.y);
+    if (revealing)
+    {
+        still.y =
+            reach_motion_affine(&dock->y_motion, -1.0f, dock->reveal_shown_y - layout->bounds.y);
+    }
+    if (result == REACH_OK)
+    {
+        result = reach_render_command_buffer_begin_group(commands, &still);
+        reach_render_command_buffer_end_group(commands);
+    }
+    if (result == REACH_OK)
+    {
+        const reach_rect_f32 area = {layout->bounds.x + body.x,
+                                     layout->bounds.y + hidden_by + body.y, body.width,
+                                     body.height};
+        dock->routes.render_dragged(dock->routes.user, theme, area, still.id, first_id, commands);
+    }
+}
+
+int32_t reach_dock_recycle_bin_aimed(const reach_dock *dock)
+{
+    return dock != nullptr && dock->recycle_bin_aimed;
 }
 
 reach_recycle_bin *reach_dock_recycle_bin(reach_dock *dock)
@@ -794,6 +906,8 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->last_build_pinned_app_count = 0;
         dock->dying_identity_count = 0;
         reach_dock_reset_gpu(&dock->gpu);
+        dock->recycle_bin_aimed = 0;
+        dock->dragged_over = 0;
         dock->state.hovered_item = SIZE_MAX;
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;

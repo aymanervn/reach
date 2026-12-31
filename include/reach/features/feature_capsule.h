@@ -75,6 +75,7 @@ extern "C"
         int32_t wheel_delta;
         uint32_t modifiers;
         reach_pointer_button button;
+        int32_t double_click;
         reach_pointer_surface_relation surface_relation;
         int32_t owner_trigger;
         uint64_t area;

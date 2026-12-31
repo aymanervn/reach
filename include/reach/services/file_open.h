@@ -34,6 +34,7 @@ extern "C"
     void reach_file_open_service_snapshot(const reach_file_open_service *service,
                                           reach_file_open_snapshot *out_snapshot);
 
+    void reach_file_open_service_request(reach_file_open_service *service, const uint16_t *path);
     int32_t reach_file_open_service_try_open(reach_file_open_service *service, uint64_t generation,
                                              size_t handler);
     int32_t reach_file_open_service_try_choose_program(reach_file_open_service *service,

@@ -132,6 +132,15 @@ static inline reach_result reach_test_stub_clipboard_capture_current(reach_clipb
 {
     return REACH_NOT_IMPLEMENTED;
 }
+static inline reach_result reach_test_stub_clipboard_read_text(reach_clipboard_provider *,
+                                                               uint16_t *, size_t)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline int32_t reach_test_stub_clipboard_has_files(reach_clipboard_provider *)
+{
+    return 0;
+}
 static inline reach_result reach_test_stub_clipboard_restore(reach_clipboard_provider *, uint64_t)
 {
     return REACH_OK;
@@ -166,6 +175,8 @@ static inline reach_clipboard_port reach_test_stub_clipboard_port(void)
     port.ops.stop = reach_test_stub_clipboard_stop;
     port.ops.capture_current = reach_test_stub_clipboard_capture_current;
     port.ops.restore = reach_test_stub_clipboard_restore;
+    port.ops.read_text = reach_test_stub_clipboard_read_text;
+    port.ops.has_files = reach_test_stub_clipboard_has_files;
     port.ops.release = reach_test_stub_clipboard_release;
     port.ops.destroy = reach_test_stub_clipboard_destroy;
     port.ops.set_image = reach_test_stub_clipboard_set_image;
@@ -223,6 +234,50 @@ static inline reach_config_store_port reach_test_stub_config_store_port(void)
     port.ops.load = reach_test_stub_config_store_load;
     port.ops.save = reach_test_stub_config_store_save;
     port.ops.destroy = reach_test_stub_config_store_destroy;
+    return port;
+}
+#endif
+
+#ifdef REACH_PORTS_DESKTOP_ITEMS_H
+static inline reach_result
+reach_test_stub_desktop_items_list_on_worker(reach_desktop_items_source *, reach_desktop_item *,
+                                             size_t, size_t *)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline reach_result
+reach_test_stub_desktop_items_start_watch(reach_desktop_items_source *,
+                                          void (*changed_on_worker)(void *), void *)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline void reach_test_stub_desktop_items_stop_watch(reach_desktop_items_source *)
+{
+}
+static inline reach_result
+reach_test_stub_desktop_items_load_on_worker(reach_desktop_items_source *,
+                                             reach_desktop_placement *, size_t, size_t *)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline reach_result
+reach_test_stub_desktop_items_save_on_worker(reach_desktop_items_source *,
+                                             const reach_desktop_placement *, size_t)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline void reach_test_stub_desktop_items_destroy(reach_desktop_items_source *)
+{
+}
+static inline reach_desktop_items_port reach_test_stub_desktop_items_port(void)
+{
+    reach_desktop_items_port port = {};
+    port.ops.list_on_worker = reach_test_stub_desktop_items_list_on_worker;
+    port.ops.start_watch = reach_test_stub_desktop_items_start_watch;
+    port.ops.stop_watch = reach_test_stub_desktop_items_stop_watch;
+    port.ops.load_placements_on_worker = reach_test_stub_desktop_items_load_on_worker;
+    port.ops.save_placements_on_worker = reach_test_stub_desktop_items_save_on_worker;
+    port.ops.destroy = reach_test_stub_desktop_items_destroy;
     return port;
 }
 #endif
@@ -440,6 +495,75 @@ static inline reach_installed_apps_port reach_test_stub_installed_apps_port(void
 }
 #endif
 
+#ifdef REACH_PORTS_ITEM_DRAG_H
+static inline reach_result
+reach_test_stub_item_drag_drag_on_worker(reach_item_drag *, const reach_desktop_item *, size_t)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline void reach_test_stub_item_drag_set_cancelled_any_thread(reach_item_drag *, int32_t)
+{
+}
+static inline int32_t reach_test_stub_item_drag_is_over_other_app(reach_item_drag *, int32_t,
+                                                                  int32_t)
+{
+    return 0;
+}
+static inline reach_result reach_test_stub_item_drag_accept_drops(reach_item_drag *,
+                                                                  const reach_window_id *, size_t,
+                                                                  reach_item_drop_callback, void *)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline int32_t
+reach_test_stub_item_drag_save_drop_on_worker(reach_item_drag *, reach_item_drop_callback_on_worker,
+                                              void *)
+{
+    return 0;
+}
+static inline void reach_test_stub_item_drag_finish(reach_item_drag *)
+{
+}
+static inline void reach_test_stub_item_drag_destroy(reach_item_drag *)
+{
+}
+static inline reach_item_drag_port reach_test_stub_item_drag_port(void)
+{
+    reach_item_drag_port port = {};
+    port.ops.drag_on_worker = reach_test_stub_item_drag_drag_on_worker;
+    port.ops.set_cancelled_any_thread = reach_test_stub_item_drag_set_cancelled_any_thread;
+    port.ops.is_over_other_app = reach_test_stub_item_drag_is_over_other_app;
+    port.ops.accept_drops = reach_test_stub_item_drag_accept_drops;
+    port.ops.save_drop_on_worker = reach_test_stub_item_drag_save_drop_on_worker;
+    port.ops.finish_drag = reach_test_stub_item_drag_finish;
+    port.ops.destroy = reach_test_stub_item_drag_destroy;
+    return port;
+}
+#endif
+
+#ifdef REACH_PORTS_ITEM_MENU_H
+static inline reach_result reach_test_stub_item_menu_run_on_worker(reach_item_menu *,
+                                                                   const reach_item_menu_request *,
+                                                                   reach_item_menu_reply *)
+{
+    return REACH_NOT_IMPLEMENTED;
+}
+static inline void reach_test_stub_item_menu_set_cancelled_any_thread(reach_item_menu *, int32_t)
+{
+}
+static inline void reach_test_stub_item_menu_destroy(reach_item_menu *)
+{
+}
+static inline reach_item_menu_port reach_test_stub_item_menu_port(void)
+{
+    reach_item_menu_port port = {};
+    port.ops.run_on_worker = reach_test_stub_item_menu_run_on_worker;
+    port.ops.set_cancelled_any_thread = reach_test_stub_item_menu_set_cancelled_any_thread;
+    port.ops.destroy = reach_test_stub_item_menu_destroy;
+    return port;
+}
+#endif
+
 #ifdef REACH_PORTS_MEDIA_CONTROLS_H
 static inline reach_result reach_test_stub_media_controls_get_state(void *,
                                                                     reach_media_controls_state *)
@@ -647,6 +771,12 @@ reach_test_stub_platform_window_post_event_any_thread(reach_platform_window *, r
     return REACH_OK;
 }
 static inline reach_result
+reach_test_stub_platform_window_post_ui_event_any_thread(reach_platform_window *,
+                                                         const reach_ui_event *)
+{
+    return REACH_OK;
+}
+static inline reach_result
 reach_test_stub_platform_window_set_input_passthrough(reach_platform_window *, int32_t)
 {
     return REACH_OK;
@@ -701,6 +831,7 @@ static inline reach_platform_window_port reach_test_stub_platform_window_port(vo
     port.ops.is_active = reach_test_stub_platform_window_is_active;
     port.ops.native_id = reach_test_stub_platform_window_native_id;
     port.ops.post_event_any_thread = reach_test_stub_platform_window_post_event_any_thread;
+    port.ops.post_ui_event_any_thread = reach_test_stub_platform_window_post_ui_event_any_thread;
     port.ops.set_input_passthrough = reach_test_stub_platform_window_set_input_passthrough;
     port.ops.set_input_regions = reach_test_stub_platform_window_set_input_regions;
     port.ops.destroy = reach_test_stub_platform_window_destroy;

@@ -96,6 +96,8 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_dock_recycle_bin(model, 1);
     reach_settings_model_set_notification_sound(model, REACH_CONFIG_NOTIFICATION_SOUND_WINDOWS,
                                                 nullptr);
+    reach_settings_model_set_desktop_icons(model, 0);
+    reach_settings_model_set_desktop_icons_side(model, REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -613,6 +615,27 @@ static void reach_settings_layout_night_light(reach_settings_layout *layout,
             to, x + padding, times_y + from->field.height + 10.0f * scale, label_width, scale);
     }
     layout->night_light_card.height = to->field.y + to->field.height + padding - y;
+}
+
+static void reach_settings_layout_display(reach_settings_layout *layout,
+                                          const reach_settings_model *model, float scale)
+{
+    reach_settings_layout_night_light(layout, model, scale);
+    const reach_rect_f32 above = layout->night_light_card;
+    const reach_settings_toggle_card_rects desktop_icons = {
+        &layout->desktop_icons_card, nullptr, &layout->desktop_icons_title,
+        &layout->desktop_icons_subtitle, &layout->desktop_icons_toggle};
+    reach_settings_layout_toggle_card(&desktop_icons, above.x,
+                                      above.y + above.height + 12.0f * scale, above.width,
+                                      layout->night_light_toggle_row.height, scale);
+    const float side_height = above.width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
+                                  ? layout->night_light_toggle_row.height
+                                  : 104.0f * scale;
+    reach_settings_layout_selector_card(
+        &layout->desktop_icons_side_card, &layout->desktop_icons_side_title,
+        &layout->desktop_icons_side_subtitle, &layout->desktop_icons_side_selector, nullptr,
+        above.x, layout->desktop_icons_card.y + layout->desktop_icons_card.height + 12.0f * scale,
+        above.width, side_height, 176.0f, scale);
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1305,7 +1328,7 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
 
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
     {
-        reach_settings_layout_night_light(&layout, model, scale);
+        reach_settings_layout_display(&layout, model, scale);
         return layout;
     }
 
@@ -1504,6 +1527,21 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
                 return result;
             }
         }
+    }
+
+    if (layout->desktop_icons_card.width > 0.0f &&
+        reach_settings_rect_contains(layout->desktop_icons_card, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE;
+        return result;
+    }
+    const int32_t side_option =
+        reach_ui_segmented_control_index_at(layout->desktop_icons_side_selector, 2, x, y);
+    if (side_option >= 0)
+    {
+        result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE;
+        result.desktop_icons_side = (reach_config_desktop_icons_side)side_option;
+        return result;
     }
 
     if (layout->widget_reset.width > 0.0f)

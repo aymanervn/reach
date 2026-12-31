@@ -98,6 +98,14 @@ static LRESULT CALLBACK reach_desktop_focus_barrier_proc(HWND hwnd, UINT message
     case WM_CLOSE:
         return 0;
 
+    case WM_KEYDOWN:
+    case WM_CHAR:
+        if (reach_desktop_host_take_key(host, message, wparam, lparam))
+        {
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+
     case WM_ERASEBKGND:
         return 1;
 

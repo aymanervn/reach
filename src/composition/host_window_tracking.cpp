@@ -362,11 +362,13 @@ static int32_t reach_host_foreground_fell_back(const reach_host *host)
            (window == nullptr || !window->visible || window->minimized);
 }
 
-static void reach_host_focus_desktop(reach_host *host)
+void reach_host_focus_desktop(reach_host *host)
 {
     const uintptr_t desktop = REACH_PORT_PRESENT(host->desktop_host)
                                   ? host->desktop_host.ops.shell_window(host->desktop_host.host)
                                   : 0;
+    const uintptr_t previous = reach_window_tracking_current_foreground(host->window_tracking);
+    host->desktop_focus_from = previous != 0 ? previous : host->desktop_focus_from;
     reach_window_tracking_note_current_foreground(host->window_tracking, 0);
     host->foreground_was_app_window = 0;
     if (desktop != 0)
@@ -417,6 +419,25 @@ void reach_host_apply_foreground_change(reach_host *host)
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
         host->foreground_was_app_window =
             reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
+        const uintptr_t previous_from = host->desktop_focus_from;
+        host->desktop_focus_from = 0;
+        if (foreground != previous_from && host->foreground_was_app_window)
+        {
+            for (size_t index = 0; index < host->surface_count; ++index)
+            {
+                auto &runtime = host->feature_runtimes[host->feature_lifecycle_order[index]];
+                if (runtime.capsule == nullptr || runtime.definition->on_app_foreground == nullptr)
+                {
+                    continue;
+                }
+                int32_t redraw = 0;
+                runtime.definition->on_app_foreground(runtime.capsule, &redraw);
+                if (redraw != 0)
+                {
+                    reach_host_notify_surface_route_change(host, runtime.definition->id, 1, 1);
+                }
+            }
+        }
         reach_host_request_update(host);
     }
     if (reach_window_tracking_window_by_id(host->window_tracking, foreground) == nullptr)

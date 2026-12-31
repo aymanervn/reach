@@ -117,6 +117,16 @@ reach_host_edge_reveal_runtime *reach_host_edge_reveal_for_surface(reach_host *h
                : nullptr;
 }
 
+void reach_host_drag_over_edge_reveal(reach_host *host, reach_surface_id id, reach_point_i32 point)
+{
+    reach_host_edge_reveal_runtime *runtime = reach_host_edge_reveal_for_surface(host, id);
+    if (runtime != nullptr && runtime->owner->bar_auto_hide_active && runtime->bounds_valid &&
+        reach_rect_contains(runtime->bounds, (float)point.x, (float)point.y))
+    {
+        reach_host_on_edge_reveal_event(runtime, REACH_SCREEN_HOTSPOT_ENTER);
+    }
+}
+
 reach_result reach_host_create_edge_reveals(reach_host *host)
 {
     if (host == nullptr)

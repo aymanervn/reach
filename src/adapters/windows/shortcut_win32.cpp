@@ -3,7 +3,8 @@
 #include <windows.h>
 #include <shobjidl.h>
 
-int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_info *out_info)
+int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_info *out_info,
+                                    bool resolve)
 {
     if (path == nullptr || path[0] == 0 || out_info == nullptr)
     {
@@ -31,7 +32,10 @@ int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_
         }
         if (SUCCEEDED(hr))
         {
-            (void)link->Resolve(nullptr, SLR_NO_UI | SLR_NOSEARCH | SLR_NOTRACK);
+            if (resolve)
+            {
+                (void)link->Resolve(nullptr, SLR_NO_UI | SLR_NOSEARCH | SLR_NOTRACK);
+            }
             (void)link->GetPath(out_info->target_path, 260, nullptr, SLGP_UNCPRIORITY);
             (void)link->GetArguments(out_info->arguments, 260);
             (void)link->GetIconLocation(out_info->icon_path, 260, &out_info->icon_index);

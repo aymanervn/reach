@@ -32,6 +32,9 @@ extern "C"
                                   reach_clipboard_save_ready_callback ready, void *user);
         void (*write_save_on_worker)(reach_clipboard_save_request *request);
         void (*destroy_save_any_thread)(reach_clipboard_save_request *request);
+        reach_result (*read_text)(reach_clipboard_provider *provider, uint16_t *out_text,
+                                  size_t capacity);
+        int32_t (*has_files)(reach_clipboard_provider *provider);
     } reach_clipboard_provider_ops;
 
     typedef struct reach_clipboard_port

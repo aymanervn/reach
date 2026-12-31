@@ -712,6 +712,8 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
     reach_settings_model_set_notification_sound(&app->model, snapshot->notification_sound,
                                                 snapshot->notification_sound_path);
+    reach_settings_model_set_desktop_icons(&app->model, snapshot->desktop_icons);
+    reach_settings_model_set_desktop_icons_side(&app->model, snapshot->desktop_icons_side);
 }
 
 static void reach_settings_on_config_file_changed_on_worker(void *user)
@@ -780,6 +782,8 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_notification_sound(model) == snapshot->notification_sound &&
            reach_utf16_equal(reach_settings_model_notification_sound_path(model),
                              snapshot->notification_sound_path) &&
+           reach_settings_model_desktop_icons(model) == snapshot->desktop_icons &&
+           reach_settings_model_desktop_icons_side(model) == snapshot->desktop_icons_side &&
            model->glass.enabled == snapshot->glass.enabled &&
            model->glass.intensity == snapshot->glass.intensity &&
            model->night_light_schedule.enabled == snapshot->night_light_schedule.enabled &&
@@ -2729,6 +2733,25 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 reach_settings_focus_night_light_part(app, hit.night_light_part);
             }
             reach_settings_model_step_night_light_part(&app->model, hit.night_light_step);
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
+        {
+            (void)reach_settings_model_toggle_desktop_icons(&app->model);
+            if (app->config_service != nullptr)
+            {
+                (void)reach_config_service_set_desktop_icons(
+                    app->config_service, reach_settings_model_desktop_icons(&app->model));
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE)
+        {
+            if (reach_settings_model_select_desktop_icons_side(&app->model,
+                                                               hit.desktop_icons_side) &&
+                app->config_service != nullptr)
+            {
+                (void)reach_config_service_set_desktop_icons_side(
+                    app->config_service, reach_settings_model_desktop_icons_side(&app->model));
+            }
         }
         app->dirty = 1;
     }

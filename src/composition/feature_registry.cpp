@@ -5,6 +5,7 @@
 #include "reach/features/battery.h"
 #include "reach/features/clipboard.h"
 #include "reach/features/context_menu.h"
+#include "reach/features/desktop_icons.h"
 #include "reach/features/dock.h"
 #include "reach/features/launcher.h"
 #include "reach/features/notification_list.h"
@@ -150,6 +151,41 @@ static reach_result reach_feature_attach_widgets(void *capsule,
     return REACH_OK;
 }
 
+static reach_result
+reach_feature_attach_desktop_icons(void *capsule, const reach_feature_dependencies *dependencies)
+{
+    reach_desktop_icon_size_writer writer = {};
+    if (dependencies != nullptr && dependencies->config != nullptr)
+    {
+        writer = {dependencies->config, [](void *context, int32_t size)
+                  {
+                      return reach_config_service_set_desktop_icon_size(
+                          static_cast<reach_config_service *>(context), size);
+                  }};
+    }
+    reach_desktop_icons_bind_size_writer(static_cast<reach_desktop_icons *>(capsule), writer);
+    reach_desktop_icon_side_writer side_writer = {};
+    if (dependencies != nullptr && dependencies->config != nullptr)
+    {
+        side_writer = {dependencies->config, [](void *context, reach_config_desktop_icons_side side)
+                       {
+                           return reach_config_service_set_desktop_icons_side(
+                               static_cast<reach_config_service *>(context), side);
+                       }};
+    }
+    reach_desktop_icons_bind_side_writer(static_cast<reach_desktop_icons *>(capsule), side_writer);
+    reach_desktop_icons_attach_item_drag(static_cast<reach_desktop_icons *>(capsule),
+                                         dependencies != nullptr ? dependencies->item_drag
+                                                                 : nullptr);
+    reach_desktop_icons_attach_services(
+        static_cast<reach_desktop_icons *>(capsule),
+        dependencies != nullptr ? dependencies->desktop_items : nullptr,
+        dependencies != nullptr ? dependencies->item_menu : nullptr,
+        dependencies != nullptr ? dependencies->recycle_bin : nullptr,
+        dependencies != nullptr ? dependencies->icons : nullptr);
+    return REACH_OK;
+}
+
 static reach_result reach_feature_attach_system_hud(void *capsule,
                                                     const reach_feature_dependencies *dependencies)
 {
@@ -248,6 +284,15 @@ static void reach_feature_stop_tray(void *capsule)
     reach_top_bar_set_tray_popup_open(static_cast<reach_top_bar *>(capsule), 0);
 }
 
+static void reach_feature_desktop_icons_on_app_foreground(void *capsule, int32_t *out_redraw)
+{
+    if (out_redraw != nullptr &&
+        reach_desktop_icons_leave(static_cast<reach_desktop_icons *>(capsule)))
+    {
+        *out_redraw = 1;
+    }
+}
+
 static reach_result
 reach_feature_attach_workspace_slide(void *capsule, const reach_feature_dependencies *dependencies)
 {
@@ -296,6 +341,7 @@ enum reach_host_surface_layer : int32_t
     REACH_HOST_LAYER_STAGE = 50,
     REACH_HOST_LAYER_WIDGETS = 10,
     REACH_HOST_LAYER_TOP_BAR_SHADE = 8,
+    REACH_HOST_LAYER_DESKTOP_ICONS = 6,
     REACH_HOST_LAYER_WINDOW_SNAP_GLASS = 5,
     REACH_HOST_LAYER_WINDOW_SNAP_BACKING = 4,
 };
@@ -309,6 +355,7 @@ enum reach_host_layout_priority : int32_t
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR = 35,
     REACH_HOST_LAYOUT_PRIORITY_TOP_BAR_SHADE = 36,
     REACH_HOST_LAYOUT_PRIORITY_WIDGETS = 37,
+    REACH_HOST_LAYOUT_PRIORITY_DESKTOP_ICONS = 38,
     REACH_HOST_LAYOUT_PRIORITY_TRAY_POPUP = 40,
     REACH_HOST_LAYOUT_PRIORITY_QUICK_SETTINGS = 50,
     REACH_HOST_LAYOUT_PRIORITY_BATTERY = 55,
@@ -523,13 +570,14 @@ reach_result reach_host_set_feature_registry(reach_host *host,
         return REACH_INVALID_ARGUMENT;
     }
     host->surface_count = 0;
+    bool has_key_target = false;
 
     for (reach_surface_id id = 0; id < count; ++id)
     {
         const auto &entry = definitions[id];
         const bool owns_capsule = entry.capsule_owner == nullptr;
         const auto &lifecycle = entry.lifecycle;
-        if (entry.key == nullptr ||
+        if (entry.key == nullptr || (entry.surface.forwards_desktop_keys && has_key_target) ||
             reach_find_registered_surface(host->feature_definitions, id, entry.key) !=
                 REACH_SURFACE_ID_INVALID ||
             entry.capsule_ops == nullptr || entry.capsule_ops->surface_geometry == nullptr ||
@@ -549,6 +597,7 @@ reach_result reach_host_set_feature_registry(reach_host *host,
         {
             return REACH_INVALID_ARGUMENT;
         }
+        has_key_target |= entry.surface.forwards_desktop_keys != 0;
         host->feature_definitions[id] = entry;
         host->feature_definitions[id].id = id;
     }
@@ -615,6 +664,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.resolve_anchor = reach_dock_resolve_anchor;
             definition.surface.plane = REACH_SURFACE_PLANE_SHELL;
             definition.surface.layer = REACH_HOST_LAYER_DOCK;
+            definition.surface.accepts_item_drop = 1;
             definition.surface.edge_reveal = {1, REACH_HOST_LAYER_DOCK_EDGE_REVEAL, {}, 0};
             definition.surface.bar_reveal = {reach_dock_reveal_ops(), 0.0f};
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_DOCK;
@@ -640,6 +690,28 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             definition.surface.bar_reveal = {reach_top_bar_reveal_ops(), 4.0f};
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_TOP_BAR;
             definition.layout.reservation_edge = REACH_LAYOUT_RESERVATION_TOP;
+            return definition;
+        }(),
+        []
+        {
+            reach_feature_definition definition = {};
+            definition.key = &reach_surface_key_for<reach_desktop_icons>();
+            definition.factory = {
+                reach_feature_create<reach_desktop_icons, reach_desktop_icons_create>,
+                reach_feature_destroy<reach_desktop_icons, reach_desktop_icons_destroy>};
+            definition.lifecycle.attach = reach_feature_attach_desktop_icons;
+            definition.lifecycle.detach = reach_feature_detach<reach_feature_attach_desktop_icons>;
+            definition.capsule_ops = reach_desktop_icons_capsule_ops();
+            definition.surface_ops = reach_desktop_icons_surface_ops();
+            reach_feature_set_traits(&definition, reach_desktop_icons_surface_traits());
+            definition.control_ops = reach_desktop_icons_control_ops();
+            definition.routed_events = reach_desktop_icons_events(&definition.routed_event_count);
+            definition.on_app_foreground = reach_feature_desktop_icons_on_app_foreground;
+            definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
+            definition.surface.layer = REACH_HOST_LAYER_DESKTOP_ICONS;
+            definition.surface.accepts_item_drop = 1;
+            definition.surface.forwards_desktop_keys = 1;
+            definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_DESKTOP_ICONS;
             return definition;
         }(),
         []
@@ -1094,6 +1166,7 @@ reach_result reach_host_init_feature_registry(reach_host *host)
             { return reach_widgets_commit_placement(static_cast<reach_widgets *>(capsule)); };
             definition.surface.plane = REACH_SURFACE_PLANE_DESKTOP;
             definition.surface.layer = REACH_HOST_LAYER_WIDGETS;
+            definition.surface.accepts_item_drop = 1;
             definition.layout.priority = REACH_HOST_LAYOUT_PRIORITY_WIDGETS;
             return definition;
         }(),

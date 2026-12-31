@@ -2,8 +2,11 @@
 
 #include "host_internal.h"
 
+#include <algorithm>
+
 #include "reach/services/bluetooth.h"
 #include "reach/services/clock.h"
+#include "reach/services/desktop_items.h"
 #include "reach/services/file_open.h"
 #include "reach/services/theme.h"
 #include "reach/services/tray.h"
@@ -13,6 +16,7 @@
 #include "../src/features/battery/battery_internal.h"
 #include "../src/features/clipboard/clipboard_internal.h"
 #include "../src/features/context_menu/context_menu_internal.h"
+#include "../src/features/desktop_icons/desktop_icons_internal.h"
 #include "../src/features/dock/dock_internal.h"
 #include "../src/features/launcher/launcher_internal.h"
 #include "../src/features/notification_list/notification_list_internal.h"
@@ -28,7 +32,9 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <atomic>
 #include <chrono>
+#include <future>
 #include <memory>
 #include <thread>
 #include "reach/core/motion_presets.h"
@@ -3710,6 +3716,143 @@ static void test_desktop_widgets_render_worst_case(void)
     reach_clock_destroy(clock);
 }
 
+static constexpr size_t fake_desktop_items_total = 2 * REACH_MAX_DESKTOP_ITEMS;
+
+static reach_result fake_desktop_items_list(reach_desktop_items_source *,
+                                            reach_desktop_item *out_items, size_t capacity,
+                                            size_t *out_count)
+{
+    *out_count = fake_desktop_items_total;
+    for (size_t index = 0; index < std::min(capacity, fake_desktop_items_total); ++index)
+    {
+        reach_desktop_item &item = out_items[index];
+        item.kind = REACH_DESKTOP_ITEM_FILE;
+        for (size_t at = 0; at + 1 < REACH_DESKTOP_ITEM_TEXT_CAPACITY; ++at)
+        {
+            item.name[at] = at % 12 == 11 ? ' ' : 'W';
+            item.path[at] = (uint16_t)('a' + (index >> (at % 8)) % 26);
+        }
+    }
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_start_watch(reach_desktop_items_source *,
+                                                   void (*changed_on_worker)(void *user),
+                                                   void *user)
+{
+    changed_on_worker(user);
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_load(reach_desktop_items_source *, reach_desktop_placement *,
+                                            size_t, size_t *out_count)
+{
+    *out_count = 0;
+    return REACH_OK;
+}
+
+static reach_result fake_desktop_items_save(reach_desktop_items_source *,
+                                            const reach_desktop_placement *, size_t)
+{
+    return REACH_OK;
+}
+
+static void fake_desktop_items_release(reach_desktop_items_source *)
+{
+}
+
+struct fake_desktop_items_notice
+{
+    std::promise<void> listed;
+    std::atomic<bool> notified{false};
+};
+
+static void fake_desktop_items_notify(void *user)
+{
+    auto *notice = static_cast<fake_desktop_items_notice *>(user);
+    if (!notice->notified.exchange(true))
+    {
+        notice->listed.set_value();
+    }
+}
+
+static void test_desktop_icons_render_worst_case(void)
+{
+    reach_desktop_items_port port = reach_test_stub_desktop_items_port();
+    port.ops.list_on_worker = fake_desktop_items_list;
+    port.ops.start_watch = fake_desktop_items_start_watch;
+    port.ops.stop_watch = fake_desktop_items_release;
+    port.ops.load_placements_on_worker = fake_desktop_items_load;
+    port.ops.save_placements_on_worker = fake_desktop_items_save;
+    fake_desktop_items_notice notice = {};
+    reach_desktop_items *items = nullptr;
+    expect_true(reach_desktop_items_create(port, fake_desktop_items_notify, &notice, &items) ==
+                    REACH_OK,
+                "a full desktop is available for desktop icons");
+    reach_desktop_items_start(items);
+
+    reach_desktop_icons *icons = nullptr;
+    (void)reach_desktop_icons_create(&icons);
+    reach_desktop_icons_attach_services(icons, items, nullptr, nullptr, nullptr);
+    (void)reach_desktop_icons_set_enabled(icons, 1);
+    notice.listed.get_future().wait();
+
+    const reach_feature_capsule_ops *ops = reach_desktop_icons_capsule_ops();
+    const reach_feature_surface_ops *surface = reach_desktop_icons_surface_ops();
+    reach_feature_tick_result tick = {};
+    ops->tick(icons, 0.0, &tick);
+
+    reach_render_command_buffer_storage storage;
+    reach_render_command_buffer *commands = storage.get();
+    size_t max_groups = 0;
+    size_t max_expected_groups = 0;
+    for (float dpi : {1.0f, 1.25f, 1.5f, 2.0f})
+    {
+        for (reach_rect_f32 monitor : {reach_rect_f32{0.0f, 0.0f, 3840.0f, 2160.0f},
+                                       reach_rect_f32{-1920.0f, 0.0f, 1920.0f, 1080.0f},
+                                       reach_rect_f32{0.0f, 0.0f, 160.0f, 120.0f}})
+        {
+            presentation_contexts contexts = make_presentation_contexts(dpi, monitor);
+            (void)surface->arrange(icons, &contexts.base);
+            for (reach_desktop_icon &icon : icons->list)
+            {
+                icon.selected = true;
+            }
+            icons->gesture = REACH_DESKTOP_ICONS_DRAG;
+            reach_desktop_icons_aim(icons);
+            icons->aim_shown = true;
+            reach_motion_set(&icons->aim_opacity, 1.0f);
+            size_t placed = 0;
+            size_t outlined = 0;
+            for (const reach_desktop_icon &icon : icons->list)
+            {
+                placed += icon.cell.placed != 0;
+                outlined += icon.target.placed != 0;
+            }
+            const size_t expected_groups =
+                2 * placed + outlined + (icons->more.cell.placed != 0 ? 1 : 0);
+            max_expected_groups =
+                expected_groups > max_expected_groups ? expected_groups : max_expected_groups;
+            reach_render_command_buffer_clear(commands);
+            const reach_result result =
+                surface->append_render_commands(icons, &contexts.base, commands);
+            expect_true(result == REACH_OK && commands->count < REACH_MAX_RENDER_COMMANDS &&
+                            commands->group_count == expected_groups &&
+                            commands->group_count <= REACH_MAX_RENDER_GROUPS &&
+                            reach_render_command_buffer_validate_groups(commands) == REACH_OK,
+                        "a full desktop of icons renders within budget");
+            reach_desktop_icons_stop_gesture(icons);
+            max_groups = commands->group_count > max_groups ? commands->group_count : max_groups;
+            reach_rect_f32 regions[REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS] = {};
+            (void)ops->input_regions(icons, regions, REACH_PLATFORM_WINDOW_MAX_INPUT_REGIONS);
+        }
+    }
+    expect_true(max_groups == max_expected_groups && max_expected_groups > 0,
+                "the worst case includes every placed icon, drop outline and overflow cell");
+    reach_desktop_icons_destroy(icons);
+    reach_desktop_items_destroy(items);
+}
+
 static int32_t rect_i32_is(reach_rect_i32 rect, int32_t left, int32_t top, int32_t right,
                            int32_t bottom)
 {
@@ -4067,6 +4210,7 @@ int main(void)
     test_desktop_widgets_render_worst_case();
     test_notification_popups_render_worst_case();
     test_notification_list_render_worst_case();
+    test_desktop_icons_render_worst_case();
     test_stage_compositor_tiles_render_worst_case();
 
     if (failures != 0)

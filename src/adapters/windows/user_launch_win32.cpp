@@ -490,10 +490,10 @@ reach_result reach_windows_open_with_handler_for_user(IAssocHandler *handler, co
     return SUCCEEDED(result) ? REACH_OK : REACH_ERROR;
 }
 
-reach_result reach_windows_start_helper_in_job(const wchar_t *path, HANDLE input, HANDLE output,
-                                               HANDLE job, HANDLE *out_process)
+reach_result reach_windows_start_helper(const wchar_t *path, HANDLE input, HANDLE output,
+                                        HANDLE job, HANDLE *out_process)
 {
-    if (!reach_windows_has_text(path) || job == nullptr || out_process == nullptr)
+    if (!reach_windows_has_text(path) || out_process == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
     }
@@ -516,8 +516,9 @@ reach_result reach_windows_start_helper_in_job(const wchar_t *path, HANDLE input
     const BOOL started =
         UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                   inherited, sizeof(inherited), nullptr, nullptr) &&
-        UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job,
-                                  sizeof(job), nullptr, nullptr) &&
+        (job == nullptr ||
+         UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job,
+                                   sizeof(job), nullptr, nullptr)) &&
         SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) &&
         SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) &&
         CreateProcessW(path, nullptr, nullptr, nullptr, TRUE, EXTENDED_STARTUPINFO_PRESENT, nullptr,

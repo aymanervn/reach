@@ -70,3 +70,62 @@ int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model
                            REACH_MOTION_PRESET_BOUNCY);
     return 1;
 }
+
+void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown)
+{
+    if (model == nullptr)
+    {
+        return;
+    }
+    model->desktop_icons = shown ? 1 : 0;
+    reach_motion_set(&model->desktop_icons_toggle, model->desktop_icons ? 1.0f : 0.0f);
+}
+
+int32_t reach_settings_model_desktop_icons(const reach_settings_model *model)
+{
+    return model != nullptr && model->desktop_icons;
+}
+
+int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model)
+{
+    if (model == nullptr)
+    {
+        return 0;
+    }
+    model->desktop_icons = model->desktop_icons ? 0 : 1;
+    reach_settings_animate(&model->desktop_icons_toggle, model->desktop_icons ? 1.0f : 0.0f,
+                           REACH_MOTION_PRESET_BOUNCY);
+    return 1;
+}
+
+void reach_settings_model_set_desktop_icons_side(reach_settings_model *model,
+                                                 reach_config_desktop_icons_side side)
+{
+    if (model == nullptr || side < REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT ||
+        side > REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT)
+    {
+        return;
+    }
+    model->desktop_icons_side = side;
+    reach_motion_set(&model->desktop_icons_side_selection, (float)side);
+}
+
+reach_config_desktop_icons_side
+reach_settings_model_desktop_icons_side(const reach_settings_model *model)
+{
+    return model != nullptr ? model->desktop_icons_side : REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT;
+}
+
+int32_t reach_settings_model_select_desktop_icons_side(reach_settings_model *model,
+                                                       reach_config_desktop_icons_side side)
+{
+    if (model == nullptr || side < REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT ||
+        side > REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT || model->desktop_icons_side == side)
+    {
+        return 0;
+    }
+    model->desktop_icons_side = side;
+    reach_settings_animate(&model->desktop_icons_side_selection, (float)side,
+                           REACH_MOTION_PRESET_FADE_IN);
+    return 1;
+}

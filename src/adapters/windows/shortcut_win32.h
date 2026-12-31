@@ -11,6 +11,7 @@ struct reach_windows_shortcut_info
     int32_t icon_index;
 };
 
-int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_info *out_info);
+int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_info *out_info,
+                                    bool resolve = true);
 
 #endif

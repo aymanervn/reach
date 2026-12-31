@@ -10,6 +10,7 @@ int32_t reach_window_management_is_fullscreen_game(HWND hwnd);
 reach_result reach_window_management_activate(HWND hwnd);
 reach_result reach_window_management_activate_exact(HWND hwnd);
 reach_result reach_window_management_activate_system_prompt(HWND hwnd);
+reach_result reach_window_management_activate_desktop(void);
 reach_result reach_window_management_close_system_prompt(HWND hwnd);
 reach_result reach_window_management_minimize(HWND hwnd);
 reach_result reach_window_management_restack(HWND lower_reference, const HWND *lower_windows,
