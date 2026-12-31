@@ -8,6 +8,8 @@ Open items only.
 - A renderer-backed scroll container (`rendering.md`, Scrolling).
 - An installer that puts Reach in `Program Files`, because the `reachService` task runs as admin (`reach_service_task_win32.cpp`) from a folder normal programs can write to. Decide with it: manual installs into a writable folder, moving existing installs, and who restarts Reach after an update.
 - The admin part of an update must prove its files are genuine: it unpacks into the temp folder (`reach_updater_temp_dir`), and the zip's hash is checked only at download.
+- Replace the Shift+right-click Win32 context menu in `reachMenu.exe` by enumerating third-party shell extensions (`IContextMenu` / `IExplorerCommand`) into Reach's own menu (`src/tools/reach_menu/reach_menu.cpp`, `src/features/context_menu/`).
+- Move harmless desktop file operations (`New folder`, `New file`, `Copy path`, `Rename`, quiet `Move`, `Run as admin`, `Print`, `Create shortcut`) out of `reachMenu.exe` into an in-process Windows adapter so `reachMenu.exe` isolates only third-party shell extensions (`src/tools/reach_menu/reach_menu.cpp`, `src/adapters/windows/item_menu_win32.cpp`).
 
 ## Bugs
 
