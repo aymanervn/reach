@@ -182,6 +182,22 @@ static void reach_window_snap_glass_capsule_geometry(const void *capsule,
     out->stack_window = glass->window;
     out->stack_in_front = glass->in_front;
     out->deadline_seconds = reach_window_snap_glass_deadline(glass);
+    if (glass->edge.covering)
+    {
+        out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT;
+    }
+}
+
+static int32_t reach_window_snap_glass_capsule_needs_frame(const void *capsule)
+{
+    return capsule != nullptr &&
+           static_cast<const reach_window_snap *>(capsule)->glass.edge.covering != 0;
+}
+
+static void reach_window_snap_glass_capsule_committed(void *capsule, reach_result result,
+                                                      reach_feature_tick_result *out)
+{
+    reach_window_snap_edges_committed(static_cast<reach_window_snap *>(capsule), result, out);
 }
 
 const reach_feature_capsule_ops *reach_window_snap_glass_capsule_ops(void)
@@ -198,6 +214,8 @@ const reach_feature_capsule_ops *reach_window_snap_glass_capsule_ops(void)
         value.input_areas = reach_window_snap_edges_areas;
         value.surface_geometry = reach_window_snap_glass_capsule_geometry;
         value.presentation_visible = reach_window_snap_glass_capsule_is_open;
+        value.needs_frame = reach_window_snap_glass_capsule_needs_frame;
+        value.presentation_committed = reach_window_snap_glass_capsule_committed;
         return value;
     }();
     return &ops;

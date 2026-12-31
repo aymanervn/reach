@@ -2,6 +2,28 @@
 
 #include <algorithm>
 
+static int32_t reach_window_snap_backing_window_landing(const reach_window_snap *snap,
+                                                        reach_window_id window)
+{
+    if (snap->landing.phase == REACH_WINDOW_SNAP_LANDING_CLOSED ||
+        snap->landing.phase == REACH_WINDOW_SNAP_LANDING_CLEARING)
+    {
+        return 0;
+    }
+    if (snap->landing.covered == window)
+    {
+        return 1;
+    }
+    for (size_t index = 0; index < snap->landing.tile_count; ++index)
+    {
+        if (snap->landing.tiles[index].window == window)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void reach_window_snap_backing_sync(reach_window_snap *snap, reach_feature_tick_result *out)
 {
     auto &backing = snap->backing;
@@ -18,6 +40,7 @@ void reach_window_snap_backing_sync(reach_window_snap *snap, reach_feature_tick_
             const auto &window = windows[index];
             if (window.id == backing.moving || !window.visible || window.minimized ||
                 window.maximized || window.behind_desktop ||
+                reach_window_snap_backing_window_landing(snap, window.id) ||
                 !reach_window_tracking_window_in_active_workspace(snap->windows, &window))
             {
                 continue;
@@ -73,6 +96,17 @@ static void reach_window_snap_backing_capsule_notify(void *capsule,
     reach_window_snap_backing_sync(snap, out);
 }
 
+static void reach_window_snap_backing_capsule_tick(void *capsule, double delta_seconds,
+                                                   reach_feature_tick_result *out)
+{
+    (void)delta_seconds;
+    if (capsule == nullptr)
+    {
+        return;
+    }
+    reach_window_snap_backing_sync(static_cast<reach_window_snap *>(capsule), out);
+}
+
 const reach_feature_control_ops *reach_window_snap_backing_control_ops(void)
 {
     static const reach_feature_control_ops ops = []
@@ -108,6 +142,7 @@ const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void)
     static const reach_feature_capsule_ops ops = []
     {
         reach_feature_capsule_ops value = {};
+        value.tick = reach_window_snap_backing_capsule_tick;
         value.is_open = reach_window_snap_backing_is_open;
         value.presentation_visible = reach_window_snap_backing_is_open;
         value.surface_geometry = reach_window_snap_backing_geometry;

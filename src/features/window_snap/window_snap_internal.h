@@ -132,6 +132,7 @@ struct reach_window_snap_edge_card
     reach_window_id window;
     uint32_t spot;
     int32_t hidden;
+    int32_t pending_hide;
     reach_rect_f32 rect;
     reach_motion opacity;
 };
@@ -149,6 +150,7 @@ struct reach_window_snap_edge_view
     size_t mark_count;
     reach_window_snap_edge_card cards[REACH_SNAP_LAYOUT_MAX_SPOTS];
     size_t card_count;
+    int32_t covering;
     reach_motion opacity;
     reach_motion grow;
     reach_motion knob;
@@ -358,6 +360,8 @@ int32_t reach_window_snap_edges_sequence(const void *capsule);
 size_t reach_window_snap_edges_areas(const void *capsule, reach_feature_input_area *out,
                                      size_t max_areas);
 void reach_window_snap_edge_cards_show_windows(reach_window_snap *snap);
+void reach_window_snap_edges_committed(reach_window_snap *snap, reach_result result,
+                                       reach_feature_tick_result *out);
 int32_t reach_window_snap_edge_view_visible(const reach_window_snap_edge_view *view);
 double reach_window_snap_edge_view_deadline(const reach_window_snap_edge_view *view);
 reach_result reach_window_snap_edge_view_render(reach_window_snap *snap,

@@ -82,9 +82,11 @@ static reach_rect_f32 reach_window_snap_edge_strip(const reach_snap_edge_geometr
 void reach_window_snap_edge_cards_show_windows(reach_window_snap *snap)
 {
     reach_window_snap_edge_view *view = &snap->glass.edge;
+    view->covering = 0;
     for (size_t index = 0; index < view->card_count; ++index)
     {
         reach_window_snap_edge_card *card = &view->cards[index];
+        card->pending_hide = 0;
         if (card->hidden)
         {
             if (snap->apps != nullptr)
@@ -98,7 +100,7 @@ void reach_window_snap_edge_cards_show_windows(reach_window_snap *snap)
 
 static int32_t reach_window_snap_edge_card_visible(const reach_window_snap_edge_card *card)
 {
-    return card->hidden || reach_motion_active(&card->opacity);
+    return card->hidden || card->pending_hide || reach_motion_active(&card->opacity);
 }
 
 static void reach_window_snap_edge_cards_release_placed(reach_window_snap *snap)
@@ -197,18 +199,19 @@ static void reach_window_snap_edge_cards_init(reach_window_snap *snap, reach_win
         {
             continue;
         }
-        if (reach_app_control_set_window_hidden(snap->apps, window, 1) != REACH_OK)
-        {
-            continue;
-        }
         reach_window_snap_edge_card *card = &view->cards[view->card_count++];
         *card = {};
         card->window = window;
         card->spot = spot;
         card->rect = reach_rect_i32_to_f32(bounds);
-        card->hidden = 1;
+        card->hidden = 0;
+        card->pending_hide = 1;
         reach_window_layout_edge_defer(snap->layout, window);
         reach_motion_set(&card->opacity, 1.0f);
+    }
+    if (view->card_count > 0)
+    {
+        view->covering = 1;
     }
 }
 
@@ -259,9 +262,20 @@ static void reach_window_snap_edge_view_hide(reach_window_snap *snap)
     }
     const double now = reach_motion_now_seconds();
     const reach_motion_spec fade = reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT);
+    const reach_motion_spec card_fade = reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT);
     view->shown = 0;
+    view->covering = 0;
     snap->edge_view_changed = 1;
     reach_motion_animate_spec_to_at(&view->opacity, 0.0f, fade, now);
+    for (size_t index = 0; index < view->card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &view->cards[index];
+        if (card->pending_hide != 0)
+        {
+            card->pending_hide = 0;
+            reach_motion_animate_spec_to_at(&card->opacity, 0.0f, card_fade, now);
+        }
+    }
     reach_window_snap_edge_cards_refresh_rects(snap);
     reach_window_snap_edge_cards_release_placed(snap);
 }
@@ -317,6 +331,44 @@ static void reach_window_snap_edges_end_drag(reach_window_snap *snap, int32_t ca
         snap->edges.dragged = 0;
         reach_window_layout_edge_end(snap->layout, cancelled);
         reach_window_snap_edge_view_hide(snap);
+    }
+}
+
+void reach_window_snap_edges_committed(reach_window_snap *snap, reach_result result,
+                                       reach_feature_tick_result *out)
+{
+    if (snap == nullptr || !snap->glass.edge.covering)
+    {
+        return;
+    }
+    snap->glass.edge.covering = 0;
+    const int32_t hide_allowed =
+        result == REACH_OK && snap->glass.edge.shown && snap->edges.dragged != 0;
+    const double now = reach_motion_now_seconds();
+    const reach_motion_spec fade = reach_motion_preset_spec(REACH_MOTION_PRESET_CARD_FADE_OUT);
+    for (size_t index = 0; index < snap->glass.edge.card_count; ++index)
+    {
+        reach_window_snap_edge_card *card = &snap->glass.edge.cards[index];
+        if (card->pending_hide == 0)
+        {
+            continue;
+        }
+        card->pending_hide = 0;
+        if (hide_allowed && snap->apps != nullptr &&
+            reach_app_control_set_window_hidden(snap->apps, card->window, 1) == REACH_OK)
+        {
+            card->hidden = 1;
+        }
+        else if (hide_allowed)
+        {
+            reach_motion_set(&card->opacity, 0.0f);
+            reach_window_snap_request_redraw(out);
+        }
+        else
+        {
+            reach_motion_animate_spec_to_at(&card->opacity, 0.0f, fade, now);
+            reach_window_snap_request_redraw(out);
+        }
     }
 }
 
