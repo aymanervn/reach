@@ -122,6 +122,8 @@ extern "C"
                                                         int32_t shown);
     reach_result reach_config_service_set_desktop_icon_size(reach_config_service *service,
                                                             int32_t size);
+    reach_result reach_config_service_set_desktop_icons_side(reach_config_service *service,
+                                                             reach_config_desktop_icons_side side);
     reach_result reach_config_service_set_dock_recycle_bin(reach_config_service *service,
                                                            int32_t shown);
     reach_result reach_config_service_set_wallpapers(reach_config_service *service,

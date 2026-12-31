@@ -76,9 +76,11 @@ void reach_desktop_icons_remember_places(reach_desktop_icons *icons)
     reach_desktop_icons_remember(icons, std::move(undo));
 }
 
-static void reach_desktop_icons_hide(reach_desktop_icons *icons,
-                                     const std::vector<reach_desktop_item> &items)
+void reach_desktop_icons_hide(reach_desktop_icons *icons,
+                              const std::vector<reach_desktop_item> &items)
 {
+    const bool waiting = std::any_of(icons->list.begin(), icons->list.end(),
+                                     [](const reach_desktop_icon &icon) { return icon.leaving; });
     for (const reach_desktop_item &item : items)
     {
         const size_t index = reach_desktop_icons_find(icons->list, item);
@@ -89,7 +91,10 @@ static void reach_desktop_icons_hide(reach_desktop_icons *icons,
             icons->list[index].cell = {};
         }
     }
-    icons->leaving_until = 0.0;
+    if (!waiting)
+    {
+        icons->leaving_until = 0.0;
+    }
     icons->layout_dirty = true;
 }
 
@@ -114,8 +119,8 @@ void reach_desktop_icons_delete(reach_desktop_icons *icons,
     (void)reach_desktop_icons_clear_selection(icons);
 }
 
-static void reach_desktop_icons_restore_places(reach_desktop_icons *icons,
-                                               const std::vector<reach_desktop_placement> &places)
+void reach_desktop_icons_restore_places(reach_desktop_icons *icons,
+                                        const std::vector<reach_desktop_placement> &places)
 {
     reach_desktop_items_place(icons->service, places.data(), places.size());
     for (reach_desktop_icon &icon : icons->list)
@@ -126,7 +131,7 @@ static void reach_desktop_icons_restore_places(reach_desktop_icons *icons,
                                 [&](const reach_desktop_placement &placement)
                                 {
                                     return placement.kind == icon.item.kind &&
-                                           reach_utf16_equal(placement.path, path);
+                                           reach_path_equals(placement.path, path);
                                 });
         };
         auto place = find(icon.item.path);
@@ -170,18 +175,30 @@ void reach_desktop_icons_undo_last(reach_desktop_icons *icons)
     {
         return;
     }
-    const reach_desktop_undo undo = std::move(icons->undo.back());
-    icons->undo.pop_back();
-    if (undo.kind == REACH_DESKTOP_UNDO_PLACES)
+    if (icons->undo.back().kind == REACH_DESKTOP_UNDO_PLACES)
     {
-        if (undo.icon_size != icons->icon_size &&
-            !reach_desktop_icons_write_size(icons, undo.icon_size))
+        const int32_t target_size = icons->undo.back().icon_size;
+        if (target_size != icons->icon_size)
         {
+            if (!reach_desktop_icons_write_size(icons, target_size))
+            {
+                return;
+            }
+            const reach_desktop_undo undo = std::move(icons->undo.back());
+            icons->undo.pop_back();
+            icons->pending_size_restore = true;
+            icons->pending_size_target = target_size;
+            icons->pending_size_places = undo.places;
+            icons->refill_due = false;
             return;
         }
+        const reach_desktop_undo undo = std::move(icons->undo.back());
+        icons->undo.pop_back();
         reach_desktop_icons_restore_places(icons, undo.places);
         return;
     }
+    const reach_desktop_undo undo = std::move(icons->undo.back());
+    icons->undo.pop_back();
     icons->leaving_until = 0.0;
     icons->arrival_until = 0.0;
     reach_desktop_icons_run(icons,
@@ -197,6 +214,9 @@ void reach_desktop_icons_sort(reach_desktop_icons *icons, reach_item_menu_reply 
     {
         sorted[index] = index;
     }
+    sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+                                [&](size_t index) { return icons->list[index].leaving; }),
+                 sorted.end());
     std::stable_sort(sorted.begin(), sorted.end(),
                      [&](size_t left, size_t right)
                      {
@@ -242,6 +262,7 @@ void reach_desktop_icons_adopt_created(reach_desktop_icons *icons)
     if (reach_motion_now_seconds() >= icons->created_until)
     {
         icons->known = icons->list;
+        icons->created_name = nullptr;
         return;
     }
     size_t created = reach_desktop_icons_none;
@@ -319,6 +340,28 @@ void reach_desktop_icons_resize(reach_desktop_icons *icons, int32_t size)
     }
 }
 
+static bool reach_desktop_icons_write_side(const reach_desktop_icons *icons,
+                                           reach_config_desktop_icons_side side)
+{
+    if (icons->side_writer.submit == nullptr ||
+        icons->side_writer.submit(icons->side_writer.context, side) != REACH_OK)
+    {
+        reach_log_error("desktop icons: the icon alignment could not be saved");
+        return false;
+    }
+    return true;
+}
+
+void reach_desktop_icons_choose_side(reach_desktop_icons *icons,
+                                     reach_config_desktop_icons_side side)
+{
+    const bool align_left = side == REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT;
+    if (icons->align_left == align_left || !reach_desktop_icons_write_side(icons, side))
+    {
+        return;
+    }
+}
+
 static void reach_desktop_icons_handle_reply(reach_desktop_icons *icons,
                                              reach_item_menu_reply reply,
                                              const std::vector<reach_desktop_item> &items,
@@ -334,6 +377,7 @@ static void reach_desktop_icons_handle_reply(reach_desktop_icons *icons,
         break;
     case REACH_ITEM_MENU_REPLY_RENAMED:
         reach_desktop_icons_remember_rename(icons, items);
+        icons->leaving_until = reach_motion_now_seconds() + reach_desktop_icons_leaving_seconds;
         break;
     case REACH_ITEM_MENU_REPLY_DELETE:
     case REACH_ITEM_MENU_REPLY_DELETE_PERMANENTLY:
@@ -356,8 +400,16 @@ static void reach_desktop_icons_handle_reply(reach_desktop_icons *icons,
         break;
     case REACH_ITEM_MENU_REPLY_CREATED:
         icons->undo.clear();
+        icons->created_name = nullptr;
         icons->created_until = reach_motion_now_seconds() + reach_desktop_icons_created_seconds;
         reach_desktop_items_refresh(icons->service);
+        break;
+    case REACH_ITEM_MENU_REPLY_NONE:
+        if (std::any_of(icons->list.begin(), icons->list.end(),
+                        [](const reach_desktop_icon &icon) { return icon.rename_pending; }))
+        {
+            icons->items_generation = 0;
+        }
         break;
     case REACH_ITEM_MENU_REPLY_REFRESH:
         icons->items_generation = 0;

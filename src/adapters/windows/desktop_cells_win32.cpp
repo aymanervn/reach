@@ -7,8 +7,11 @@
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <mutex>
 #include <stdio.h>
 #include <string>
+
+static std::mutex g_reach_desktop_cells_mutex;
 
 static const wchar_t *REACH_DESKTOP_CELLS_HEADER = L"[positions]\r\n";
 
@@ -47,6 +50,11 @@ static bool reach_desktop_cells_parse(const std::wstring &line, reach_desktop_pl
 reach_result reach_desktop_cells_load(reach_desktop_placement *out_placements, size_t capacity,
                                       size_t *out_count)
 {
+    if (out_placements == nullptr || out_count == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> guard(g_reach_desktop_cells_mutex);
     *out_count = 0;
     wchar_t path[MAX_PATH] = {};
     std::wstring text;
@@ -54,20 +62,32 @@ reach_result reach_desktop_cells_load(reach_desktop_placement *out_placements, s
     {
         return REACH_ERROR;
     }
-    for (size_t start = 0; start < text.size() && *out_count < capacity;)
+    size_t valid = 0;
+    for (size_t start = 0; start < text.size();)
     {
         const size_t end = std::min(text.find_first_of(L"\r\n", start), text.size());
-        if (reach_desktop_cells_parse(text.substr(start, end - start), &out_placements[*out_count]))
+        reach_desktop_placement placement = {};
+        if (reach_desktop_cells_parse(text.substr(start, end - start), &placement))
         {
-            *out_count += 1;
+            if (valid < capacity)
+            {
+                out_placements[valid] = placement;
+            }
+            valid += 1;
         }
         start = end + 1;
     }
+    *out_count = valid;
     return REACH_OK;
 }
 
 reach_result reach_desktop_cells_save(const reach_desktop_placement *placements, size_t count)
 {
+    if (count > 0 && placements == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> guard(g_reach_desktop_cells_mutex);
     wchar_t path[MAX_PATH] = {};
     if (!reach_desktop_cells_path(path))
     {

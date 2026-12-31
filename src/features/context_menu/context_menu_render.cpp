@@ -41,7 +41,8 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
     }
 
     const reach_color separator = reach_ui_separator_color(input->theme);
-    if (!input->at_pointer)
+    const int32_t scissored = !input->at_pointer;
+    if (scissored)
     {
         reach_render_command_buffer_set_scissor(out_commands, input->item_viewport);
     }
@@ -186,7 +187,10 @@ reach_result reach_context_menu_build_render_commands(const reach_context_menu_r
         }
     }
 
-    reach_render_command_buffer_clear_scissor(out_commands);
+    if (scissored)
+    {
+        reach_render_command_buffer_clear_scissor(out_commands);
+    }
 
     return REACH_OK;
 }

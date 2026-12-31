@@ -169,6 +169,7 @@ void reach_item_menu_service_stop(reach_item_menu_service *service)
         service->stopped = 1;
         service->requests.clear();
         service->answers.clear();
+        service->failed = 0;
         if (service->has_port)
         {
             service->port.ops.set_cancelled_any_thread(service->port.menu, 1);
@@ -186,10 +187,6 @@ void reach_item_menu_service_destroy(reach_item_menu_service *service)
     }
     reach_item_menu_service_stop(service);
     reach_lazy_worker_destroy(service->worker);
-    if (service->has_port)
-    {
-        service->port.ops.destroy(service->port.menu);
-    }
     delete service;
 }
 
@@ -213,10 +210,15 @@ void reach_item_menu_service_run(reach_item_menu_service *service,
                            [](const reach_item_menu_queued &waiting)
                            { return waiting.request.action == REACH_ITEM_MENU_ACTION_OPEN; }),
             requests.end());
-        requests.push_back({*request, {request->items, request->items + request->count}});
+        std::vector<reach_desktop_item> queued_items;
+        if (request->items != nullptr && request->count > 0)
+        {
+            queued_items.assign(request->items, request->items + request->count);
+        }
+        requests.push_back({*request, std::move(queued_items)});
         service->failed = 0;
         service->replaced |= service->opening;
-        if (service->opening || request->action == REACH_ITEM_MENU_ACTION_OPEN)
+        if (service->opening)
         {
             service->port.ops.set_cancelled_any_thread(service->port.menu, 1);
         }
@@ -244,14 +246,6 @@ int32_t reach_item_menu_service_take_reply(reach_item_menu_service *service,
     *out_request = service->taken.queued.request;
     out_request->items = service->taken.queued.items.data();
     return 1;
-}
-
-uint32_t reach_item_menu_service_find_extras(reach_item_menu_service *service, const uint16_t *path)
-{
-    REACH_ASSERT_UI_THREAD();
-    return service != nullptr && service->has_port
-               ? service->port.ops.find_extras(service->port.menu, path)
-               : 0;
 }
 
 int32_t reach_item_menu_service_is_changing_files(reach_item_menu_service *service)

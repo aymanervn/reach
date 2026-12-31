@@ -5,6 +5,7 @@
 #include <iterator>
 
 static constexpr float reach_desktop_icons_highlight_inset_dp = 2.0f;
+static constexpr double reach_desktop_icons_aim_dwell_seconds = 0.18;
 
 static bool reach_desktop_icons_blocked(const reach_desktop_icons *icons, reach_desktop_cell cell)
 {
@@ -117,9 +118,10 @@ struct reach_desktop_grid
 reach_rect_f32 reach_desktop_icons_cell_rect(const reach_desktop_icons *icons,
                                              reach_desktop_cell cell)
 {
-    return {icons->grid_origin.x + (float)(icons->columns - 1 - cell.column) * icons->cell_width,
-            icons->grid_origin.y + (float)cell.row * icons->cell_height, icons->cell_width,
-            icons->cell_height};
+    const int32_t column = icons->align_left ? cell.column : icons->columns - 1 - cell.column;
+    return {std::round(icons->grid_origin.x + (float)column * icons->cell_width),
+            std::round(icons->grid_origin.y + (float)cell.row * icons->cell_height),
+            icons->cell_width, icons->cell_height};
 }
 
 reach_rect_f32 reach_desktop_icons_highlight_rect(const reach_desktop_icons *icons,
@@ -147,8 +149,12 @@ static void reach_desktop_icons_name_more(reach_desktop_icons *icons)
 void reach_desktop_icons_place(reach_desktop_icons *icons)
 {
     reach_desktop_grid grid(icons);
-    const bool overflows =
-        icons->total > icons->list.size() || icons->list.size() > grid.open_count();
+    size_t active = 0;
+    for (const reach_desktop_icon &icon : icons->list)
+    {
+        active += icon.leaving ? 0 : 1;
+    }
+    const bool overflows = icons->total > icons->list.size() || active > grid.open_count();
     icons->more.cell = overflows ? grid.last() : reach_desktop_cell{};
     grid.take(icons->more.cell);
     std::vector<reach_desktop_cell> before;
@@ -162,7 +168,7 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
     {
         for (reach_desktop_icon &icon : icons->list)
         {
-            if (icon.saved == saved && grid.available(icon.home))
+            if (!icon.leaving && icon.saved == saved && grid.available(icon.home))
             {
                 icon.cell = icon.home;
                 grid.take(icon.cell);
@@ -172,7 +178,7 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
     for (size_t index = 0; index < icons->list.size(); ++index)
     {
         reach_desktop_icon &icon = icons->list[index];
-        if (icon.home.placed && !icon.cell.placed && grid.available(before[index]))
+        if (!icon.leaving && icon.home.placed && !icon.cell.placed && grid.available(before[index]))
         {
             icon.cell = before[index];
             grid.take(icon.cell);
@@ -180,7 +186,7 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
     }
     for (reach_desktop_icon &icon : icons->list)
     {
-        if (icon.home.placed && !icon.cell.placed)
+        if (!icon.leaving && icon.home.placed && !icon.cell.placed)
         {
             icon.cell = grid.nearest(icon.home.column, icon.home.row);
             grid.take(icon.cell);
@@ -188,7 +194,7 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
     }
     for (reach_desktop_icon &icon : icons->list)
     {
-        if (!icon.home.placed)
+        if (!icon.leaving && !icon.home.placed)
         {
             icon.home = icon.cell = grid.first();
             grid.take(icon.cell);
@@ -218,12 +224,23 @@ void reach_desktop_icons_place(reach_desktop_icons *icons)
 void reach_desktop_icons_line_up(reach_desktop_icons *icons, const std::vector<size_t> &order)
 {
     reach_desktop_grid grid(icons);
+    size_t active = 0;
+    for (const size_t index : order)
+    {
+        active += icons->list[index].leaving ? 0 : 1;
+    }
+    icons->more.cell = active > grid.open_count() ? grid.last() : reach_desktop_cell{};
     grid.take(icons->more.cell);
     const reach_desktop_cell last = {grid.columns > 0 && grid.rows > 0, grid.columns - 1,
                                      grid.rows - 1};
     for (const size_t index : order)
     {
         reach_desktop_icon &icon = icons->list[index];
+        if (icon.leaving)
+        {
+            icon.cell = {};
+            continue;
+        }
         icon.cell = grid.first();
         icon.home = icon.cell.placed ? icon.cell : last;
         icon.saved = icon.home.placed != 0;
@@ -239,7 +256,8 @@ reach_desktop_cell reach_desktop_icons_cell_at(const reach_desktop_icons *icons,
     }
     const auto at = [](float distance, float size, int32_t count)
     { return std::clamp((int32_t)std::floor(distance / size), 0, count - 1); };
-    return {1, icons->columns - 1 - at(x - icons->grid_origin.x, icons->cell_width, icons->columns),
+    const int32_t visual = at(x - icons->grid_origin.x, icons->cell_width, icons->columns);
+    return {1, icons->align_left ? visual : icons->columns - 1 - visual,
             at(y - icons->grid_origin.y, icons->cell_height, icons->rows)};
 }
 
@@ -266,30 +284,55 @@ void reach_desktop_icons_aim(reach_desktop_icons *icons)
             bottom = std::max(bottom, icon.cell.row);
         }
     }
-    if (left > right || top > bottom)
+    int32_t columns = 0;
+    int32_t rows = 0;
+    if (left <= right && top <= bottom)
     {
-        return;
-    }
-    const int32_t columns =
-        std::clamp((int32_t)std::lround(-icons->drag_offset.x / icons->cell_width), -left,
-                   icons->columns - 1 - right);
-    const int32_t rows = std::clamp((int32_t)std::lround(icons->drag_offset.y / icons->cell_height),
-                                    -top, icons->rows - 1 - bottom);
-    for (reach_desktop_icon &icon : icons->list)
-    {
-        const reach_desktop_cell wanted = {1, icon.cell.column + columns, icon.cell.row + rows};
-        if (icon.selected && icon.cell.placed && grid.available(wanted))
+        columns = std::clamp((int32_t)std::lround((icons->align_left ? icons->drag_offset.x
+                                                                     : -icons->drag_offset.x) /
+                                                  icons->cell_width),
+                             -left, icons->columns - 1 - right);
+        rows = std::clamp((int32_t)std::lround(icons->drag_offset.y / icons->cell_height), -top,
+                          icons->rows - 1 - bottom);
+        for (reach_desktop_icon &icon : icons->list)
         {
-            icon.target = wanted;
-            grid.take(wanted);
+            const reach_desktop_cell wanted = {1, icon.cell.column + columns, icon.cell.row + rows};
+            if (icon.selected && icon.cell.placed && grid.available(wanted))
+            {
+                icon.target = wanted;
+                grid.take(wanted);
+            }
+        }
+        for (reach_desktop_icon &icon : icons->list)
+        {
+            if (icon.selected && icon.cell.placed && !icon.target.placed)
+            {
+                icon.target = grid.nearest(icon.cell.column + columns, icon.cell.row + rows);
+                grid.take(icon.target);
+            }
         }
     }
-    for (reach_desktop_icon &icon : icons->list)
+    bool any_moved = false;
+    for (const reach_desktop_icon &icon : icons->list)
     {
-        if (icon.selected && icon.cell.placed && !icon.target.placed)
-        {
-            icon.target = grid.nearest(icon.cell.column + columns, icon.cell.row + rows);
-            grid.take(icon.target);
-        }
+        any_moved |= icon.target.placed &&
+                     (icon.target.column != icon.cell.column || icon.target.row != icon.cell.row);
+    }
+    if (!any_moved || icons->drop_target != reach_desktop_icons_none ||
+        icons->external_drop_spot != REACH_DESKTOP_DROP_NONE)
+    {
+        icons->aim_has_delta = false;
+        icons->aim_due = 0.0;
+        icons->aim_shown = false;
+        reach_motion_set(&icons->aim_opacity, 0.0f);
+    }
+    else if (!icons->aim_has_delta || icons->aim_dx != columns || icons->aim_dy != rows)
+    {
+        icons->aim_has_delta = true;
+        icons->aim_dx = columns;
+        icons->aim_dy = rows;
+        icons->aim_shown = false;
+        reach_motion_set(&icons->aim_opacity, 0.0f);
+        icons->aim_due = reach_motion_now_seconds() + reach_desktop_icons_aim_dwell_seconds;
     }
 }

@@ -1,5 +1,4 @@
 #include "reach/adapters/windows/system_adapters.h"
-#include "shortcut_win32.h"
 #include "user_launch_win32.h"
 #include "window_management/shell_access_win32.h"
 
@@ -19,6 +18,7 @@ static_assert(REACH_ITEM_MENU_PATH_CAPACITY == REACH_DESKTOP_ITEM_TEXT_CAPACITY,
 
 static const DWORD REACH_ITEM_MENU_OPEN_TIMEOUT_MS = 5000;
 static const DWORD REACH_ITEM_MENU_PATIENCE_MS = 500;
+static const DWORD REACH_ITEM_MENU_CHANGE_TIMEOUT_MS = 30000;
 
 struct reach_item_menu
 {
@@ -107,11 +107,24 @@ static reach_result reach_item_menu_wait_for_choice(const reach_item_menu *menu,
                                                     reach_item_menu_reply *out_reply)
 {
     const HANDLE handles[] = {process, menu->cancel_event};
-    if (WaitForMultipleObjects(ARRAYSIZE(handles), handles, FALSE, INFINITE) == WAIT_OBJECT_0)
+    const DWORD wait = WaitForMultipleObjects(ARRAYSIZE(handles), handles, FALSE, INFINITE);
+    if (wait == WAIT_OBJECT_0)
     {
         (void)reach_item_menu_read_reply(process, out_reply);
     }
+    else
+    {
+        (void)TerminateProcess(process, 1);
+    }
     return REACH_OK;
+}
+
+static bool reach_item_menu_is_background(const reach_item_menu_request *request)
+{
+    return request->action == REACH_ITEM_MENU_ACTION_PASTE ||
+           request->action == REACH_ITEM_MENU_ACTION_COPY_ITEMS ||
+           request->action == REACH_ITEM_MENU_ACTION_DELETE_PERMANENTLY ||
+           (request->action == REACH_ITEM_MENU_ACTION_MOVE_ITEMS && !request->can_undo);
 }
 
 static reach_result reach_item_menu_wait_for_change(const reach_item_menu *menu, HANDLE process,
@@ -119,26 +132,21 @@ static reach_result reach_item_menu_wait_for_change(const reach_item_menu *menu,
                                                     reach_item_menu_reply *out_reply)
 {
     const HANDLE handles[] = {process, menu->cancel_event};
-    const reach_item_menu_action action = request->action;
-    const bool runs_in_background =
-        action == REACH_ITEM_MENU_ACTION_PASTE || action == REACH_ITEM_MENU_ACTION_COPY_ITEMS ||
-        action == REACH_ITEM_MENU_ACTION_DELETE_PERMANENTLY ||
-        (action == REACH_ITEM_MENU_ACTION_MOVE_ITEMS && !request->can_undo);
-    DWORD wait = WAIT_TIMEOUT;
-    if (!runs_in_background)
-    {
-        wait = WaitForMultipleObjects(ARRAYSIZE(handles), handles, FALSE, INFINITE);
-    }
-    if (wait != WAIT_OBJECT_0)
-    {
-        wait = WaitForSingleObject(process, REACH_ITEM_MENU_PATIENCE_MS);
-    }
+    const bool background = reach_item_menu_is_background(request);
+    const DWORD wait = WaitForMultipleObjects(ARRAYSIZE(handles), handles, FALSE,
+                                              background ? REACH_ITEM_MENU_PATIENCE_MS
+                                                         : REACH_ITEM_MENU_CHANGE_TIMEOUT_MS);
     if (wait == WAIT_OBJECT_0)
     {
         return reach_item_menu_read_reply(process, out_reply);
     }
-    *out_reply = REACH_ITEM_MENU_REPLY_CHANGED;
-    return REACH_OK;
+    if (background)
+    {
+        *out_reply = REACH_ITEM_MENU_REPLY_CHANGED;
+        return REACH_OK;
+    }
+    (void)TerminateProcess(process, 1);
+    return REACH_ERROR;
 }
 
 static reach_result reach_item_menu_wait(const reach_item_menu *menu, HANDLE ready, HANDLE process,
@@ -203,11 +211,21 @@ static reach_result reach_item_menu_win32_run(reach_item_menu *menu,
     if (ready != nullptr && CreatePipe(&child_input, &request, nullptr, (DWORD)message.size()) &&
         reach_windows_start_helper(path, child_input, ready, nullptr, &process) == REACH_OK)
     {
+        CloseHandle(child_input);
+        child_input = nullptr;
         reach_item_menu_grant_foreground(process);
         DWORD written = 0;
-        opened = WriteFile(request, message.data(), (DWORD)message.size(), &written, nullptr) &&
-                 written == message.size() &&
-                 reach_item_menu_wait(menu, ready, process, menu_request, out_reply) == REACH_OK;
+        const bool sent =
+            WriteFile(request, message.data(), (DWORD)message.size(), &written, nullptr) &&
+            written == message.size();
+        CloseHandle(request);
+        request = nullptr;
+        if (!sent)
+        {
+            (void)TerminateProcess(process, 1);
+        }
+        opened =
+            sent && reach_item_menu_wait(menu, ready, process, menu_request, out_reply) == REACH_OK;
     }
     else
     {
@@ -237,39 +255,6 @@ static void reach_item_menu_win32_destroy(reach_item_menu *menu)
     }
 }
 
-static bool reach_item_menu_is_program(const wchar_t *path)
-{
-    const wchar_t *extension = PathFindExtensionW(path);
-    return lstrcmpiW(extension, L".exe") == 0 || lstrcmpiW(extension, L".bat") == 0 ||
-           lstrcmpiW(extension, L".cmd") == 0;
-}
-
-static uint32_t reach_item_menu_win32_find_extras(reach_item_menu *, const uint16_t *path)
-{
-    const auto *file = reinterpret_cast<const wchar_t *>(path);
-    const wchar_t *extension = PathFindExtensionW(file);
-    uint32_t extras = reach_item_menu_is_program(file) ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN : 0;
-    if (lstrcmpiW(extension, L".lnk") == 0)
-    {
-        reach_windows_shortcut_info shortcut = {};
-        if (reach_windows_read_shortcut(file, &shortcut, false) && shortcut.target_path[0] != 0)
-        {
-            extras |= REACH_ITEM_MENU_EXTRA_OPEN_LOCATION;
-            extras |= reach_item_menu_is_program(shortcut.target_path)
-                          ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN
-                          : 0;
-        }
-        return extras;
-    }
-    DWORD length = 0;
-    if (extension[0] != 0 && SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_COMMAND, extension,
-                                                         L"print", nullptr, &length)))
-    {
-        extras |= REACH_ITEM_MENU_EXTRA_PRINT;
-    }
-    return extras;
-}
-
 reach_result reach_windows_create_item_menu(reach_item_menu_port *out_port)
 {
     if (out_port == nullptr)
@@ -291,7 +276,6 @@ reach_result reach_windows_create_item_menu(reach_item_menu_port *out_port)
     out_port->menu = menu;
     out_port->ops.run_on_worker = reach_item_menu_win32_run;
     out_port->ops.set_cancelled_any_thread = reach_item_menu_win32_set_cancelled;
-    out_port->ops.find_extras = reach_item_menu_win32_find_extras;
     out_port->ops.destroy = reach_item_menu_win32_destroy;
     return REACH_OK;
 }

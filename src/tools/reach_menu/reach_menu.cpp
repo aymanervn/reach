@@ -26,6 +26,7 @@ static const UINT REACH_MENU_OWN_COMMAND = 0x7f00;
 static const UINT REACH_MENU_PASTE_COMMAND = REACH_MENU_OWN_COMMAND + REACH_ITEM_MENU_REPLY_PASTE;
 static const ULONGLONG REACH_MENU_SETTLE_MS = 10000;
 static const ULONGLONG REACH_MENU_FOCUS_RETURN_MS = 250;
+static const ULONGLONG REACH_MENU_MAX_WAIT_MS = 30000;
 static const ULONGLONG REACH_MENU_CLIPBOARD_WAIT_MS = 3000;
 static const DWORD REACH_MENU_CLIPBOARD_RETRY_MS = 20;
 static const double REACH_MENU_SECONDS_PER_DAY = 86400.0;
@@ -35,6 +36,7 @@ static HANDLE reach_menu_ready;
 static ComPtr<IContextMenu2> reach_menu_context2;
 static ComPtr<IContextMenu3> reach_menu_context3;
 static bool reach_menu_new_items_pending;
+static HMENU reach_menu_new_submenu;
 static reach_item_menu_reply reach_menu_reply;
 
 class reach_menu_reference final : public IUnknown
@@ -235,8 +237,10 @@ static LRESULT CALLBACK reach_menu_owner_proc(HWND window, UINT message, WPARAM 
     {
         SetEvent(reach_menu_ready);
     }
-    else if (message == WM_INITMENUPOPUP && std::exchange(reach_menu_new_items_pending, false))
+    else if (message == WM_INITMENUPOPUP && reach_menu_new_items_pending &&
+             reinterpret_cast<HMENU>(wparam) == reach_menu_new_submenu)
     {
+        reach_menu_new_items_pending = false;
         reach_menu_load_new_items(window);
     }
     if (message == WM_INITMENUPOPUP || message == WM_DRAWITEM || message == WM_MEASUREITEM ||
@@ -391,6 +395,20 @@ static void reach_menu_add_own_items(HMENU menu, const reach_item_menu_header &h
     (void)InsertMenuW(menu, at, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
 }
 
+static void reach_menu_note_new_submenu(HMENU menu)
+{
+    reach_menu_new_submenu = nullptr;
+    for (int index = 0; index < GetMenuItemCount(menu); ++index)
+    {
+        const HMENU submenu = GetSubMenu(menu, index);
+        if (submenu != nullptr)
+        {
+            reach_menu_new_submenu = submenu;
+            return;
+        }
+    }
+}
+
 static UINT reach_menu_choose(HWND owner, HMENU menu, IContextMenu *context,
                               const reach_item_menu_header &header,
                               const std::vector<reach_item_menu_entry> &entries)
@@ -409,6 +427,7 @@ static UINT reach_menu_choose(HWND owner, HMENU menu, IContextMenu *context,
     {
         if (background)
         {
+            reach_menu_note_new_submenu(menu);
             reach_menu_add_paste(owner, menu);
             reach_menu_add_own_items(menu, header);
             reach_menu_new_items_pending = true;
@@ -428,7 +447,7 @@ static UINT reach_menu_choose(HWND owner, HMENU menu, IContextMenu *context,
     return command;
 }
 
-static void reach_menu_run(HWND owner, IContextMenu *context, UINT command,
+static bool reach_menu_run(HWND owner, IContextMenu *context, UINT command,
                            const reach_item_menu_header &header, const std::wstring &directory)
 {
     CMINVOKECOMMANDINFOEX info = {};
@@ -444,7 +463,9 @@ static void reach_menu_run(HWND owner, IContextMenu *context, UINT command,
     if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
     {
         reach_menu_log("the command failed", result);
+        return false;
     }
+    return true;
 }
 
 static HRESULT reach_menu_run_verb(HWND owner, IContextMenu *context, const char *verb,
@@ -567,6 +588,7 @@ static void reach_menu_wait_for_command(HWND owner, const reach_menu_reference &
     const HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, nullptr,
                                                reach_menu_on_window_event, GetCurrentProcessId(), 0,
                                                WINEVENT_OUTOFCONTEXT);
+    const ULONGLONG started = GetTickCount64();
     ULONGLONG idle_since = GetTickCount64();
     bool was_busy = false;
     for (;;)
@@ -578,6 +600,11 @@ static void reach_menu_wait_for_command(HWND owner, const reach_menu_reference &
             DispatchMessageW(&message);
         }
         const ULONGLONG now = GetTickCount64();
+        const ULONGLONG spent = now - started;
+        if (spent >= REACH_MENU_MAX_WAIT_MS)
+        {
+            break;
+        }
         const LONG holders = reference.holders;
         own_holders = std::min(own_holders, holders);
         const bool busy = holders > own_holders || reach_menu_has_window();
@@ -593,7 +620,9 @@ static void reach_menu_wait_for_command(HWND owner, const reach_menu_reference &
             reach_menu_return_foreground(owner);
         }
         const ULONGLONG deadline = focus_is_due ? settle_ms : focus_return_ms;
-        const DWORD wait = busy ? INFINITE : (DWORD)(deadline - (now - idle_since));
+        const ULONGLONG remaining = REACH_MENU_MAX_WAIT_MS - spent;
+        const DWORD wait =
+            busy ? (DWORD)remaining : (DWORD)std::min(remaining, deadline - (now - idle_since));
         (void)MsgWaitForMultipleObjectsEx(0, nullptr, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
     if (hook != nullptr)
@@ -652,8 +681,10 @@ static bool reach_menu_paste(HWND owner, const reach_menu_reference &reference)
     if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
     {
         reach_menu_log("paste failed", result);
+        return false;
     }
     reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_FOCUS_RETURN_MS);
+    reach_menu_reply = REACH_ITEM_MENU_REPLY_CHANGED;
     return true;
 }
 
@@ -662,7 +693,7 @@ static bool reach_menu_put_on_clipboard(HWND owner, IContextMenu *context, const
 {
     const ULONGLONG deadline = GetTickCount64() + REACH_MENU_CLIPBOARD_WAIT_MS;
     HRESULT result = reach_menu_run_verb(owner, context, verb, wide_verb);
-    while (FAILED(result) && reach_menu_wait_for_clipboard(deadline))
+    while (result == CLIPBRD_E_CANT_OPEN && reach_menu_wait_for_clipboard(deadline))
     {
         result = reach_menu_run_verb(owner, context, verb, wide_verb);
     }
@@ -699,6 +730,10 @@ static bool reach_menu_set_clipboard_text(const std::wstring &text)
 
 static bool reach_menu_copy_paths(HWND owner, const std::vector<reach_item_menu_entry> &entries)
 {
+    if (entries.empty())
+    {
+        return false;
+    }
     std::wstring text;
     for (const reach_item_menu_entry &entry : entries)
     {
@@ -735,19 +770,22 @@ static bool reach_menu_launch(HWND owner, IContextMenu *context,
     {
         command = GetMenuDefaultItem(menu, FALSE, 0);
     }
-    const bool found = command != (UINT)-1;
-    if (found)
+    bool launched = false;
+    if (command != (UINT)-1)
     {
         const LONG own_holders = reference.holders;
-        SetEvent(reach_menu_ready);
-        reach_menu_run(owner, context, command, header, reach_menu_directory(entries));
-        reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_SETTLE_MS);
+        launched = reach_menu_run(owner, context, command, header, reach_menu_directory(entries));
+        if (launched)
+        {
+            SetEvent(reach_menu_ready);
+            reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_SETTLE_MS);
+        }
     }
     if (menu != nullptr)
     {
         DestroyMenu(menu);
     }
-    return found;
+    return launched;
 }
 
 template <typename type>
@@ -802,17 +840,32 @@ static bool reach_menu_create_new(bool folder)
         SUCCEEDED(result) ? std::wstring(desktop) + L"\\" + name : std::wstring();
     CoTaskMemFree(desktop);
     std::wstring path = base + extension;
-    for (int number = 2;
-         SUCCEEDED(result) && !(folder ? CreateDirectoryW(path.c_str(), nullptr)
-                                       : reach_menu_create_empty_file(path.c_str()));
-         ++number)
+    bool created = false;
+    for (int number = 2; number <= 99999 && SUCCEEDED(result) && !created; ++number)
     {
-        const DWORD error = GetLastError();
-        if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS)
+        if (path.size() < REACH_ITEM_MENU_PATH_CAPACITY)
         {
-            result = HRESULT_FROM_WIN32(error);
+            created = folder ? CreateDirectoryW(path.c_str(), nullptr) != FALSE
+                             : reach_menu_create_empty_file(path.c_str());
         }
-        path = base + L" (" + std::to_wstring(number) + L")" + extension;
+        if (!created)
+        {
+            if (path.size() >= REACH_ITEM_MENU_PATH_CAPACITY)
+            {
+                result = HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
+                break;
+            }
+            const DWORD error = GetLastError();
+            if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS)
+            {
+                result = HRESULT_FROM_WIN32(error);
+            }
+            path = base + L" (" + std::to_wstring(number) + L")" + extension;
+        }
+    }
+    if (!created && SUCCEEDED(result))
+    {
+        result = HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
     }
     if (FAILED(result))
     {
@@ -829,12 +882,20 @@ static bool reach_menu_run_and_wait(HWND owner, IContextMenu *context, const cha
                                     const wchar_t *wide_verb, const reach_menu_reference &reference)
 {
     const LONG own_holders = reference.holders;
-    SetEvent(reach_menu_ready);
+    const bool modal = lstrcmpiA(verb, "properties") == 0;
+    if (modal)
+    {
+        SetEvent(reach_menu_ready);
+    }
     const HRESULT result = reach_menu_run_verb(owner, context, verb, wide_verb);
     if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
     {
         reach_menu_log("the command failed", result);
         return false;
+    }
+    if (!modal)
+    {
+        SetEvent(reach_menu_ready);
     }
     reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_SETTLE_MS);
     return true;
@@ -853,11 +914,19 @@ static bool reach_menu_execute(HWND owner, const std::vector<reach_item_menu_ent
     info.lpFile = reach_menu_path(entries[0]);
     info.lpDirectory = directory.c_str();
     info.nShow = SW_SHOWNORMAL;
-    SetEvent(reach_menu_ready);
+    const bool modal = lstrcmpiW(verb, L"runas") == 0 || lstrcmpiW(verb, L"print") == 0;
+    if (modal)
+    {
+        SetEvent(reach_menu_ready);
+    }
     if (!ShellExecuteExW(&info) && GetLastError() != ERROR_CANCELLED)
     {
         reach_menu_log("the command failed", HRESULT_FROM_WIN32(GetLastError()));
         return false;
+    }
+    if (!modal)
+    {
+        SetEvent(reach_menu_ready);
     }
     reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_SETTLE_MS);
     return true;
@@ -911,15 +980,19 @@ static bool reach_menu_compress(HWND owner, const std::vector<reach_item_menu_en
     {
         DWORD effect = DROPEFFECT_COPY;
         result = target->DragEnter(data.Get(), MK_LBUTTON, {}, &effect);
-        effect = DROPEFFECT_COPY;
-        SetEvent(reach_menu_ready);
-        result = SUCCEEDED(result) ? target->Drop(data.Get(), MK_LBUTTON, {}, &effect) : result;
+        if (SUCCEEDED(result))
+        {
+            effect = DROPEFFECT_COPY;
+            SetEvent(reach_menu_ready);
+            result = target->Drop(data.Get(), MK_LBUTTON, {}, &effect);
+        }
     }
     if (FAILED(result))
     {
         reach_menu_log("the items could not be compressed", result);
         return false;
     }
+    reach_menu_reply = REACH_ITEM_MENU_REPLY_CHANGED;
     reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_SETTLE_MS);
     return true;
 }
@@ -1071,8 +1144,10 @@ static HRESULT reach_menu_transfer_with_windows(HWND owner,
         }
         if (SUCCEEDED(result))
         {
-            result = copy ? operation->CopyItem(item.Get(), parent.Get(), nullptr, nullptr)
-                          : operation->MoveItem(item.Get(), parent.Get(), nullptr, nullptr);
+            const wchar_t *name = PathFindFileNameW(reach_menu_path(entries[index + 1]));
+            const wchar_t *target_name = *name == L'\0' ? nullptr : name;
+            result = copy ? operation->CopyItem(item.Get(), parent.Get(), target_name, nullptr)
+                          : operation->MoveItem(item.Get(), parent.Get(), target_name, nullptr);
         }
     }
     if (FAILED(result))
@@ -1119,6 +1194,7 @@ static bool reach_menu_transfer(HWND owner, const reach_item_menu_header &header
         return false;
     }
     reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_FOCUS_RETURN_MS);
+    reach_menu_reply = REACH_ITEM_MENU_REPLY_CHANGED;
     return true;
 }
 
@@ -1192,39 +1268,23 @@ static size_t reach_menu_count_existing(const std::vector<reach_item_menu_entry>
                                  { return reach_menu_exists(reach_menu_path(entry)); });
 }
 
-static size_t reach_menu_wait_for_existing(HWND owner, const reach_menu_reference &reference,
-                                           LONG own_holders,
-                                           const std::vector<reach_item_menu_entry> &entries,
-                                           size_t wanted, bool cancelled)
+static std::vector<LPITEMIDLIST>
+reach_menu_deleted_matches(const std::vector<reach_menu_deleted_item> &deleted, const wchar_t *path)
 {
-    const ULONGLONG started = GetTickCount64();
-    for (;;)
+    std::vector<LPITEMIDLIST> matches;
+    for (const reach_menu_deleted_item &entry : deleted)
     {
-        reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_FOCUS_RETURN_MS,
-                                    REACH_MENU_FOCUS_RETURN_MS);
-        const size_t existing = reach_menu_count_existing(entries);
-        if (cancelled || existing == wanted || GetTickCount64() - started >= REACH_MENU_SETTLE_MS)
+        for (const auto name :
+             {&reach_menu_deleted_item::path_with_extension, &reach_menu_deleted_item::path})
         {
-            return existing;
-        }
-    }
-}
-
-static LPITEMIDLIST reach_menu_find_deleted(const std::vector<reach_menu_deleted_item> &deleted,
-                                            const wchar_t *path)
-{
-    for (const auto name :
-         {&reach_menu_deleted_item::path_with_extension, &reach_menu_deleted_item::path})
-    {
-        for (const reach_menu_deleted_item &entry : deleted)
-        {
-            if (CompareStringOrdinal((entry.*name).c_str(), -1, path, -1, TRUE) == CSTR_EQUAL)
+            if (CompareStringOrdinal((entry.*name).c_str(), -1, path, -1, TRUE) == CSTR_EQUAL &&
+                std::find(matches.begin(), matches.end(), entry.item) == matches.end())
             {
-                return entry.item;
+                matches.push_back(entry.item);
             }
         }
     }
-    return nullptr;
+    return matches;
 }
 
 static bool reach_menu_restore(HWND owner, const reach_item_menu_header &header,
@@ -1245,16 +1305,29 @@ static bool reach_menu_restore(HWND owner, const reach_item_menu_header &header,
     CoTaskMemFree(folder);
     const auto deleted = reach_menu_list_deleted(bin.Get(), header.deleted_after);
     std::vector<LPCITEMIDLIST> items;
+    bool unique = !entries.empty();
     for (const reach_item_menu_entry &entry : entries)
     {
-        const LPITEMIDLIST item = reach_menu_find_deleted(deleted, reach_menu_path(entry));
-        if (item != nullptr && std::find(items.begin(), items.end(), item) == items.end())
+        const std::vector<LPITEMIDLIST> matches =
+            reach_menu_deleted_matches(deleted, reach_menu_path(entry));
+        if (matches.size() != 1 || std::find(items.begin(), items.end(), matches[0]) != items.end())
         {
-            items.push_back(item);
+            unique = false;
+            break;
         }
+        items.push_back(matches[0]);
+    }
+    if (!unique)
+    {
+        reach_log_error("restore failed: an item is not uniquely found in the recycle bin");
+    }
+    else if (reach_menu_count_existing(entries) != 0)
+    {
+        unique = false;
+        reach_log_error("restore failed: the original location already holds an item");
     }
     const bool found =
-        !items.empty() && items.size() == entries.size() &&
+        unique &&
         SUCCEEDED(bin->GetUIObjectOf(owner, (UINT)items.size(), items.data(), IID_IContextMenu,
                                      nullptr, reinterpret_cast<void **>(context.GetAddressOf())));
     bool restored = false;
@@ -1267,11 +1340,10 @@ static bool reach_menu_restore(HWND owner, const reach_item_menu_header &header,
         {
             reach_menu_log("restore failed", result);
         }
-        restored = reach_menu_wait_for_existing(
-                       owner, reference, own_holders, entries, entries.size(),
-                       result == HRESULT_FROM_WIN32(ERROR_CANCELLED)) == entries.size();
+        reach_menu_wait_for_command(owner, reference, own_holders, REACH_MENU_FOCUS_RETURN_MS);
+        restored = SUCCEEDED(result) && reach_menu_count_existing(entries) == entries.size();
     }
-    else
+    else if (unique)
     {
         reach_log_error("restore failed: not every item is in the recycle bin");
     }
@@ -1326,6 +1398,10 @@ static bool reach_menu_recycle_anywhere(HWND owner,
 
 static bool reach_menu_are_on_desktop(const std::vector<reach_item_menu_entry> &entries)
 {
+    if (entries.empty())
+    {
+        return false;
+    }
     ComPtr<IShellFolder> desktop;
     if (FAILED(SHGetDesktopFolder(&desktop)))
     {
@@ -1376,8 +1452,9 @@ static bool reach_menu_show(HWND owner, IContextMenu *context, const reach_item_
         command >= REACH_MENU_FIRST_COMMAND && command <= REACH_MENU_LAST_COMMAND
             ? reach_menu_verb(context, command)
             : std::wstring();
-    reach_menu_reply = command > REACH_MENU_OWN_COMMAND
-                           ? (reach_item_menu_reply)(command - REACH_MENU_OWN_COMMAND)
+    const bool own = command > REACH_MENU_OWN_COMMAND &&
+                     command < REACH_MENU_OWN_COMMAND + REACH_ITEM_MENU_REPLY_COUNT;
+    reach_menu_reply = own ? (reach_item_menu_reply)(command - REACH_MENU_OWN_COMMAND)
                            : reach_menu_reply_for_verb(verb, entries, shift);
     if (reach_menu_reply != REACH_ITEM_MENU_REPLY_NONE)
     {
@@ -1515,6 +1592,7 @@ static bool reach_menu_serve(const reach_item_menu_header &header,
         served = reach_menu_run_action(owner, context.Get(), header, entries, reference);
     }
     reach_menu_return_foreground(owner);
+    DestroyWindow(owner);
     return served;
 }
 

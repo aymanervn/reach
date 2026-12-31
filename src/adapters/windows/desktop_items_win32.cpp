@@ -1,5 +1,7 @@
 #include "desktop_cells_internal.h"
 
+#include "shortcut_win32.h"
+
 #include "reach/adapters/windows/system_adapters.h"
 #include "reach/ports/desktop_items.h"
 
@@ -13,9 +15,22 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 static const DWORD REACH_DESKTOP_ITEMS_SETTLE_MS = 300;
+
+struct reach_desktop_items_metadata
+{
+    uint64_t size;
+    uint64_t modified;
+    DWORD attributes;
+    std::wstring name;
+    std::wstring type;
+    std::wstring size_text;
+    std::wstring modified_text;
+    uint32_t menu_extras;
+};
 
 struct reach_desktop_items_source
 {
@@ -24,6 +39,7 @@ struct reach_desktop_items_source
     void (*changed)(void *user);
     void *user;
     bool long_path_logged;
+    std::unordered_map<std::wstring, reach_desktop_items_metadata> metadata;
 };
 
 static std::wstring reach_desktop_items_folder(REFKNOWNFOLDERID id, bool *out_missing = nullptr)
@@ -44,40 +60,48 @@ static std::wstring reach_desktop_items_folder(REFKNOWNFOLDERID id, bool *out_mi
     return folder;
 }
 
-static void reach_desktop_items_copy_text(uint16_t *out, const wchar_t *text)
+template <size_t N>
+static void reach_desktop_items_copy_text(uint16_t (&out)[N], const wchar_t *text)
 {
-    (void)reach_copy_utf16(out, REACH_DESKTOP_ITEM_TEXT_CAPACITY,
-                           reinterpret_cast<const uint16_t *>(text));
+    (void)reach_copy_utf16(out, N, reinterpret_cast<const uint16_t *>(text));
 }
 
-static void reach_desktop_items_describe(const WIN32_FIND_DATAW &found, const wchar_t *type,
-                                         reach_desktop_item *item)
+static bool reach_item_menu_is_program(const wchar_t *path)
 {
-    wchar_t text[REACH_DESKTOP_ITEM_DETAIL_CAPACITY] = {};
-    const auto keep = [&text](uint16_t *out)
-    {
-        (void)reach_copy_utf16(out, REACH_DESKTOP_ITEM_DETAIL_CAPACITY,
-                               reinterpret_cast<const uint16_t *>(text));
-    };
-    item->folder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    item->size = ((uint64_t)found.nFileSizeHigh << 32) | found.nFileSizeLow;
-    item->modified = ((uint64_t)found.ftLastWriteTime.dwHighDateTime << 32) |
-                     found.ftLastWriteTime.dwLowDateTime;
-    (void)wcsncpy_s(text, type, _TRUNCATE);
-    keep(item->type);
-    if (!item->folder && StrFormatByteSizeW((LONGLONG)item->size, text, ARRAYSIZE(text)) != nullptr)
-    {
-        keep(item->size_text);
-    }
-    DWORD format = FDTF_SHORTDATE | FDTF_SHORTTIME;
-    if (SHFormatDateTimeW(&found.ftLastWriteTime, &format, text, ARRAYSIZE(text)) > 0)
-    {
-        keep(item->modified_text);
-    }
+    const wchar_t *extension = PathFindExtensionW(path);
+    return lstrcmpiW(extension, L".exe") == 0 || lstrcmpiW(extension, L".bat") == 0 ||
+           lstrcmpiW(extension, L".cmd") == 0;
 }
 
-static bool reach_desktop_items_read_folder(reach_desktop_items_source *source, REFKNOWNFOLDERID id,
-                                            bool required, std::vector<reach_desktop_item> *items)
+static uint32_t reach_item_menu_win32_find_extras(const wchar_t *path)
+{
+    const wchar_t *extension = PathFindExtensionW(path);
+    uint32_t extras = reach_item_menu_is_program(path) ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN : 0;
+    if (lstrcmpiW(extension, L".lnk") == 0)
+    {
+        reach_windows_shortcut_info shortcut = {};
+        if (reach_windows_read_shortcut(path, &shortcut, false) && shortcut.target_path[0] != 0)
+        {
+            extras |= REACH_ITEM_MENU_EXTRA_OPEN_LOCATION;
+            extras |= reach_item_menu_is_program(shortcut.target_path)
+                          ? REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN
+                          : 0;
+        }
+        return extras;
+    }
+    DWORD length = 0;
+    if (extension[0] != 0 && SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_COMMAND, extension,
+                                                         L"print", nullptr, &length)))
+    {
+        extras |= REACH_ITEM_MENU_EXTRA_PRINT;
+    }
+    return extras;
+}
+
+static bool reach_desktop_items_read_folder(
+    reach_desktop_items_source *source, REFKNOWNFOLDERID id, bool required,
+    std::vector<reach_desktop_item> *items,
+    std::unordered_map<std::wstring, reach_desktop_items_metadata> *fresh)
 {
     bool missing = false;
     const std::wstring folder = reach_desktop_items_folder(id, &missing);
@@ -113,12 +137,59 @@ static bool reach_desktop_items_read_folder(reach_desktop_items_source *source, 
         reach_desktop_item item = {};
         item.kind = REACH_DESKTOP_ITEM_FILE;
         reach_desktop_items_copy_text(item.path, path.c_str());
-        SHFILEINFOW info = {};
-        const bool named = SHGetFileInfoW(path.c_str(), 0, &info, sizeof(info),
-                                          SHGFI_DISPLAYNAME | SHGFI_TYPENAME) != 0 &&
-                           info.szDisplayName[0] != 0;
-        reach_desktop_items_copy_text(item.name, named ? info.szDisplayName : found.cFileName);
-        reach_desktop_items_describe(found, info.szTypeName, &item);
+        const uint64_t size = ((uint64_t)found.nFileSizeHigh << 32) | found.nFileSizeLow;
+        const uint64_t modified = ((uint64_t)found.ftLastWriteTime.dwHighDateTime << 32) |
+                                  found.ftLastWriteTime.dwLowDateTime;
+        const auto known = source->metadata.find(path);
+        const bool unchanged = known != source->metadata.end() && known->second.size == size &&
+                               known->second.modified == modified &&
+                               known->second.attributes == found.dwFileAttributes;
+        std::wstring name;
+        std::wstring type;
+        std::wstring size_text;
+        std::wstring modified_text;
+        if (unchanged)
+        {
+            name = known->second.name;
+            type = known->second.type;
+            size_text = known->second.size_text;
+            modified_text = known->second.modified_text;
+            item.menu_extras = known->second.menu_extras;
+            (*fresh)[path] = known->second;
+        }
+        else
+        {
+            SHFILEINFOW info = {};
+            const bool named = SHGetFileInfoW(path.c_str(), 0, &info, sizeof(info),
+                                              SHGFI_DISPLAYNAME | SHGFI_TYPENAME) != 0 &&
+                               info.szDisplayName[0] != 0;
+            name = named ? info.szDisplayName : found.cFileName;
+            type = info.szTypeName;
+            if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+            {
+                item.menu_extras = reach_item_menu_win32_find_extras(path.c_str());
+                wchar_t bytes[REACH_DESKTOP_ITEM_DETAIL_CAPACITY] = {};
+                if (StrFormatByteSizeW((LONGLONG)size, bytes, ARRAYSIZE(bytes)) != nullptr)
+                {
+                    size_text = bytes;
+                }
+            }
+            wchar_t stamp[REACH_DESKTOP_ITEM_DETAIL_CAPACITY] = {};
+            DWORD format = FDTF_SHORTDATE | FDTF_SHORTTIME;
+            if (SHFormatDateTimeW(&found.ftLastWriteTime, &format, stamp, ARRAYSIZE(stamp)) > 0)
+            {
+                modified_text = stamp;
+            }
+            (*fresh)[path] = {size, modified,  found.dwFileAttributes, name,
+                              type, size_text, modified_text,          item.menu_extras};
+        }
+        item.folder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        item.size = size;
+        item.modified = modified;
+        reach_desktop_items_copy_text(item.name, name.c_str());
+        reach_desktop_items_copy_text(item.type, type.c_str());
+        reach_desktop_items_copy_text(item.size_text, size_text.c_str());
+        reach_desktop_items_copy_text(item.modified_text, modified_text.c_str());
         items->push_back(item);
     } while (FindNextFileW(search, &found));
     const DWORD error = GetLastError();
@@ -155,11 +226,13 @@ static reach_result reach_desktop_items_win32_list(reach_desktop_items_source *s
     *out_count = 0;
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     std::vector<reach_desktop_item> items;
+    std::unordered_map<std::wstring, reach_desktop_items_metadata> fresh;
     const bool listed =
-        reach_desktop_items_read_folder(source, FOLDERID_Desktop, true, &items) &&
-        reach_desktop_items_read_folder(source, FOLDERID_PublicDesktop, false, &items);
+        reach_desktop_items_read_folder(source, FOLDERID_Desktop, true, &items, &fresh) &&
+        reach_desktop_items_read_folder(source, FOLDERID_PublicDesktop, false, &items, &fresh);
     if (listed)
     {
+        source->metadata.swap(fresh);
         std::stable_sort(
             items.begin(), items.end(),
             [](const reach_desktop_item &a, const reach_desktop_item &b)
@@ -185,12 +258,13 @@ static void reach_desktop_items_watch_main(reach_desktop_items_source *source)
     for (const KNOWNFOLDERID &id : {FOLDERID_Desktop, FOLDERID_PublicDesktop})
     {
         const std::wstring folder = reach_desktop_items_folder(id);
-        const HANDLE handle = folder.empty()
-                                  ? INVALID_HANDLE_VALUE
-                                  : FindFirstChangeNotificationW(folder.c_str(), FALSE,
-                                                                 FILE_NOTIFY_CHANGE_FILE_NAME |
-                                                                     FILE_NOTIFY_CHANGE_DIR_NAME |
-                                                                     FILE_NOTIFY_CHANGE_ATTRIBUTES);
+        const HANDLE handle =
+            folder.empty() ? INVALID_HANDLE_VALUE
+                           : FindFirstChangeNotificationW(
+                                 folder.c_str(), FALSE,
+                                 FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+                                     FILE_NOTIFY_CHANGE_ATTRIBUTES | FILE_NOTIFY_CHANGE_LAST_WRITE |
+                                     FILE_NOTIFY_CHANGE_SIZE);
         if (handle != INVALID_HANDLE_VALUE)
         {
             handles.push_back(handle);

@@ -60,8 +60,9 @@ static size_t reach_desktop_icons_beside(const reach_desktop_icons *icons, reach
         const reach_desktop_cell cell = icons->list[index].cell;
         const int64_t right = from.column - cell.column;
         const int64_t down = cell.row - from.row;
-        const int64_t ahead = key == REACH_DESKTOP_KEY_LEFT    ? -right
-                              : key == REACH_DESKTOP_KEY_RIGHT ? right
+        const int64_t column_ahead = icons->align_left ? right : -right;
+        const int64_t ahead = key == REACH_DESKTOP_KEY_LEFT    ? column_ahead
+                              : key == REACH_DESKTOP_KEY_RIGHT ? -column_ahead
                               : key == REACH_DESKTOP_KEY_UP    ? -down
                                                                : down;
         const bool sideways = key == REACH_DESKTOP_KEY_LEFT || key == REACH_DESKTOP_KEY_RIGHT;
@@ -137,9 +138,22 @@ static bool reach_desktop_icons_search(reach_desktop_icons *icons, uint16_t char
     icons->search.push_back(reach_desktop_icons_fold(character));
     const bool repeated = std::all_of(icons->search.begin(), icons->search.end(),
                                       [&](uint16_t typed) { return typed == icons->search[0]; });
-    const size_t length = repeated ? 1 : icons->search.size();
     const size_t count = icons->list.size();
+    const size_t full = icons->search.size();
     const size_t start = icons->current < count ? icons->current + (repeated ? 1 : 0) : 0;
+    if (repeated && full > 1)
+    {
+        for (size_t step = 0; step < count; ++step)
+        {
+            const size_t index = (start + step) % count;
+            if (icons->list[index].cell.placed &&
+                reach_desktop_icons_starts_with(icons->list[index].item.name, icons->search, full))
+            {
+                return reach_desktop_icons_go_to(icons, index, false);
+            }
+        }
+    }
+    const size_t length = repeated ? 1 : full;
     for (size_t step = 0; step < count; ++step)
     {
         const size_t index = (start + step) % count;
@@ -216,6 +230,7 @@ static bool reach_desktop_icons_press_key(reach_desktop_icons *icons, const reac
         }
         return false;
     case REACH_DESKTOP_KEY_PASTE:
+        icons->arrival_until = 0.0;
         reach_desktop_icons_run(icons, REACH_ITEM_MENU_ACTION_PASTE, {});
         return false;
     case REACH_DESKTOP_KEY_DELETE:

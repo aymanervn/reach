@@ -1,6 +1,8 @@
 #include "reach/adapters/windows/system_adapters.h"
 
 #include "reach/ports/item_drag.h"
+#include "reach/protocol/item_menu_protocol.h"
+#include "reach/support/util.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -19,17 +21,30 @@
 
 using Microsoft::WRL::ComPtr;
 
+static constexpr uint32_t reach_item_drag_transfer_limit = REACH_ITEM_MENU_MAX_ITEMS / 2;
+
 struct reach_item_drop_contents
 {
     ComPtr<IStream> data;
+    ComPtr<IStream> async;
     std::vector<reach_desktop_item> files;
     POINTL at = {};
-    bool asynchronous = false;
-    HANDLE done = nullptr;
     std::wstring kept;
-    std::atomic<ULONGLONG> progressed{0};
-    std::atomic<bool> abandoned{false};
-    std::atomic<bool> saved{false};
+
+    void finish(bool done)
+    {
+        if (async != nullptr)
+        {
+            ComPtr<IDataObjectAsyncCapability> capability;
+            if (SUCCEEDED(
+                    CoGetInterfaceAndReleaseStream(async.Detach(), IID_PPV_ARGS(&capability))))
+            {
+                (void)capability->EndOperation(done ? S_OK : E_FAIL, nullptr,
+                                               done ? DROPEFFECT_COPY : DROPEFFECT_NONE);
+            }
+        }
+        release();
+    }
 
     void release()
     {
@@ -38,15 +53,16 @@ struct reach_item_drop_contents
             (void)CoReleaseMarshalData(data.Get());
             data.Reset();
         }
+        if (async != nullptr)
+        {
+            (void)CoReleaseMarshalData(async.Get());
+            async.Reset();
+        }
     }
 
     ~reach_item_drop_contents()
     {
         release();
-        if (done != nullptr)
-        {
-            CloseHandle(done);
-        }
     }
 };
 
@@ -67,7 +83,6 @@ struct reach_item_drag
 
     std::mutex mutex;
     std::vector<std::shared_ptr<reach_item_drop_contents>> contents;
-    std::shared_ptr<reach_item_drop_contents> current;
 };
 
 static bool reach_item_drag_button_held(void)
@@ -132,6 +147,10 @@ static ComPtr<IDataObject> reach_item_drag_data(const reach_desktop_item *items,
     std::vector<PIDLIST_ABSOLUTE> ids;
     for (size_t index = 0; index < count; ++index)
     {
+        if (items[index].kind != REACH_DESKTOP_ITEM_FILE || items[index].path[0] == 0)
+        {
+            continue;
+        }
         PIDLIST_ABSOLUTE id = nullptr;
         if (SUCCEEDED(SHParseDisplayName(reinterpret_cast<const wchar_t *>(items[index].path),
                                          nullptr, &id, 0, nullptr)))
@@ -190,8 +209,8 @@ static bool reach_item_drag_begin_activity(reach_item_drag_activity *activity)
         return false;
     }
     (void)CoEnableCallCancellation(nullptr);
-    activity->thread.store(GetCurrentThreadId());
     ResetEvent(activity->idle);
+    activity->thread.store(GetCurrentThreadId());
     return true;
 }
 
@@ -222,17 +241,18 @@ static reach_result reach_item_drag_win32_drag(reach_item_drag *drag,
 
 static void reach_item_drag_wait_for(reach_item_drag_activity *activity)
 {
-    static constexpr ULONGLONG patience_ms = 1000;
-    const ULONGLONG started = GetTickCount64();
-    DWORD signaled = 0;
-    while (CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS, 50, 1, &activity->idle, &signaled) ==
-           RPC_S_CALLPENDING)
+    const DWORD thread = activity->thread.load();
+    if (thread != 0)
     {
-        const DWORD thread = activity->thread.load();
-        if (thread != 0 && GetTickCount64() - started >= patience_ms)
-        {
-            (void)CoCancelCall(thread, 0);
-        }
+        (void)CoCancelCall(thread, 0);
+        (void)PostThreadMessageW(thread, WM_NULL, 0, 0);
+    }
+    DWORD signaled = 0;
+    const HRESULT waited =
+        CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS, 2000, 1, &activity->idle, &signaled);
+    if (waited == RPC_S_CALLPENDING || FAILED(waited))
+    {
+        reach_log_error("item drag: a worker thread ignored the cancellation request");
     }
 }
 
@@ -284,8 +304,11 @@ static bool reach_item_drag_is_temporary(const std::vector<reach_desktop_item> &
         {
             continue;
         }
-        if (GetLongPathNameW(reinterpret_cast<const wchar_t *>(item.path), path, MAX_PATH) == 0 ||
-            PathIsPrefixW(folder, path))
+        if (GetLongPathNameW(reinterpret_cast<const wchar_t *>(item.path), path, MAX_PATH) == 0)
+        {
+            return false;
+        }
+        if (PathIsPrefixW(folder, path))
         {
             return true;
         }
@@ -301,9 +324,14 @@ static bool reach_item_drag_read_files(IDataObject *data, std::vector<reach_desk
     {
         return false;
     }
+    if (medium.tymed != TYMED_HGLOBAL || medium.hGlobal == nullptr)
+    {
+        ReleaseStgMedium(&medium);
+        return false;
+    }
     const auto files = static_cast<HDROP>(medium.hGlobal);
     const UINT count = DragQueryFileW(files, 0xFFFFFFFF, nullptr, 0);
-    bool read = count > 0 && count <= REACH_MAX_DESKTOP_ITEMS;
+    bool read = count > 0 && count <= reach_item_drag_transfer_limit;
     for (UINT index = 0; read && index < count; ++index)
     {
         reach_desktop_item item = {};
@@ -335,16 +363,16 @@ static bool reach_item_drag_has_folder(const std::vector<reach_desktop_item> &it
         { return PathIsDirectoryW(reinterpret_cast<const wchar_t *>(item.path)) != FALSE; });
 }
 
-static bool reach_item_drag_are_plain_files(const std::vector<reach_desktop_item> &items)
+static bool reach_item_drag_is_reserved_name(const std::wstring &name)
 {
-    return !items.empty() && std::all_of(items.begin(), items.end(),
-                                         [](const reach_desktop_item &item)
-                                         {
-                                             const DWORD attributes = GetFileAttributesW(
-                                                 reinterpret_cast<const wchar_t *>(item.path));
-                                             return attributes != INVALID_FILE_ATTRIBUTES &&
-                                                    (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
-                                         });
+    static constexpr const wchar_t *reserved[] = {
+        L"CON",  L"PRN",  L"AUX",  L"NUL",  L"COM1", L"COM2", L"COM3", L"COM4",
+        L"COM5", L"COM6", L"COM7", L"COM8", L"COM9", L"LPT1", L"LPT2", L"LPT3",
+        L"LPT4", L"LPT5", L"LPT6", L"LPT7", L"LPT8", L"LPT9"};
+    std::wstring base = name.substr(0, name.find_first_of(L'.'));
+    base.erase(base.find_last_not_of(L" .") + 1);
+    return std::any_of(std::begin(reserved), std::end(reserved), [&base](const wchar_t *entry)
+                       { return _wcsicmp(base.c_str(), entry) == 0; });
 }
 
 static bool reach_item_drag_name_file(const std::wstring &folder, const wchar_t *wanted,
@@ -359,6 +387,10 @@ static bool reach_item_drag_name_file(const std::wstring &folder, const wchar_t 
         name.begin(), name.end(), [](wchar_t character)
         { return character < L' ' || wcschr(L":*?\"<>|", character) != nullptr; }, L'_');
     name.erase(name.find_last_not_of(L" .") + 1);
+    if (!name.empty() && reach_item_drag_is_reserved_name(name))
+    {
+        name.insert(name.begin(), L'_');
+    }
     static constexpr size_t room_for_number = 8;
     const size_t used = folder.size() + 1 + room_for_number;
     if (name.empty() || used >= REACH_DESKTOP_ITEM_TEXT_CAPACITY)
@@ -375,9 +407,23 @@ static bool reach_item_drag_name_file(const std::wstring &folder, const wchar_t 
     const std::wstring beginning =
         folder + L"\\" + name.substr(0, std::min(dot, limit - extension.size()));
     std::wstring path = beginning + extension;
-    for (size_t number = 2; GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; ++number)
+    bool free_name = false;
+    for (size_t number = 2;; ++number)
     {
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+        {
+            free_name = true;
+            break;
+        }
+        if (number > 99999)
+        {
+            break;
+        }
         path = beginning + L" (" + std::to_wstring(number) + L")" + extension;
+    }
+    if (!free_name || path.size() >= REACH_DESKTOP_ITEM_TEXT_CAPACITY)
+    {
+        return false;
     }
     std::copy_n(path.c_str(), path.size() + 1, reinterpret_cast<wchar_t *>(item->path));
     return true;
@@ -409,8 +455,7 @@ static bool reach_item_drag_write_stream(const reach_item_drag *drag,
     for (;;)
     {
         ULONG read = 0;
-        contents.progressed.store(GetTickCount64());
-        if (drag->cancelled.load() || contents.abandoned.load() ||
+        if (drag->cancelled.load() ||
             FAILED(stream->Read(buffer.data(), (ULONG)buffer.size(), &read)))
         {
             return false;
@@ -438,12 +483,27 @@ static bool reach_item_drag_write_storage(const wchar_t *path, IStorage *storage
 static bool reach_item_drag_mark_from_internet(const wchar_t *path)
 {
     static const char mark[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
-    const std::wstring stream = L"\\\\?\\" + std::wstring(path) + L":Zone.Identifier";
+    const std::wstring text(path);
+    std::wstring stream;
+    if (text.rfind(L"\\\\", 0) == 0 && text.rfind(L"\\\\?\\", 0) != 0)
+    {
+        stream = L"\\\\?\\UNC\\" + text.substr(2) + L":Zone.Identifier";
+    }
+    else if (text.rfind(L"\\\\?\\", 0) == 0)
+    {
+        stream = text + L":Zone.Identifier";
+    }
+    else
+    {
+        stream = L"\\\\?\\" + text + L":Zone.Identifier";
+    }
     const HANDLE file = CreateFileW(stream.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                                     FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE)
     {
-        return false;
+        const DWORD error = GetLastError();
+        return error == ERROR_INVALID_FUNCTION || error == ERROR_NOT_SUPPORTED ||
+               error == ERROR_INVALID_NAME;
     }
     const bool written = reach_item_drag_write(file, mark, sizeof(mark) - 1);
     CloseHandle(file);
@@ -457,7 +517,7 @@ static bool reach_item_drag_save_medium(const reach_item_drag *drag,
 {
     if (medium.tymed == TYMED_ISTORAGE)
     {
-        return reach_item_drag_write_storage(path, medium.pstg);
+        return medium.pstg != nullptr && reach_item_drag_write_storage(path, medium.pstg);
     }
     const HANDLE file =
         CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -468,9 +528,10 @@ static bool reach_item_drag_save_medium(const reach_item_drag *drag,
     bool saved = false;
     if (medium.tymed == TYMED_ISTREAM)
     {
-        saved = reach_item_drag_write_stream(drag, contents, file, medium.pstm);
+        saved = medium.pstm != nullptr &&
+                reach_item_drag_write_stream(drag, contents, file, medium.pstm);
     }
-    else if (medium.tymed == TYMED_HGLOBAL)
+    else if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal != nullptr)
     {
         const SIZE_T held = GlobalSize(medium.hGlobal);
         const uint64_t told =
@@ -493,8 +554,13 @@ static bool reach_item_drag_read_descriptions(IDataObject *data,
 {
     FORMATETC format = reach_item_drag_descriptor_format();
     STGMEDIUM medium = {};
-    if (FAILED(data->GetData(&format, &medium)))
+    if (data == nullptr || FAILED(data->GetData(&format, &medium)))
     {
+        return false;
+    }
+    if (medium.tymed != TYMED_HGLOBAL || medium.hGlobal == nullptr)
+    {
+        ReleaseStgMedium(&medium);
         return false;
     }
     const SIZE_T size = GlobalSize(medium.hGlobal);
@@ -502,7 +568,7 @@ static bool reach_item_drag_read_descriptions(IDataObject *data,
     if (group != nullptr)
     {
         const size_t header = offsetof(FILEGROUPDESCRIPTORW, fgd);
-        if (size >= header && group->cItems <= REACH_MAX_DESKTOP_ITEMS &&
+        if (size >= header && group->cItems <= reach_item_drag_transfer_limit &&
             size >= header + group->cItems * sizeof(FILEDESCRIPTORW))
         {
             descriptions->assign(group->fgd, group->fgd + group->cItems);
@@ -530,11 +596,10 @@ static bool reach_item_drag_save_contents(const reach_item_drag *drag,
         description.cFileName[MAX_PATH - 1] = 0;
         if (((description.dwFlags & FD_ATTRIBUTES) != 0 &&
              (description.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) ||
-            drag->cancelled.load() || contents.abandoned.load())
+            drag->cancelled.load())
         {
             return false;
         }
-        contents.progressed.store(GetTickCount64());
         saved->push_back({});
         const auto *path = reinterpret_cast<const wchar_t *>(saved->back().path);
         FORMATETC format = {(CLIPFORMAT)contents_format, nullptr, DVASPECT_CONTENT, (LONG)index,
@@ -557,21 +622,12 @@ static bool reach_item_drag_save_contents(const reach_item_drag *drag,
     return true;
 }
 
-struct reach_item_drag_copying
+static DWORD CALLBACK reach_item_drag_copy_progress(LARGE_INTEGER, LARGE_INTEGER, LARGE_INTEGER,
+                                                    LARGE_INTEGER, DWORD, DWORD, HANDLE, HANDLE,
+                                                    void *user)
 {
-    const reach_item_drag *drag;
-    reach_item_drop_contents *contents;
-};
-
-static DWORD CALLBACK reach_item_drag_on_copied(LARGE_INTEGER, LARGE_INTEGER, LARGE_INTEGER,
-                                                LARGE_INTEGER, DWORD, DWORD, HANDLE, HANDLE,
-                                                void *user)
-{
-    const auto *copying = static_cast<const reach_item_drag_copying *>(user);
-    copying->contents->progressed.store(GetTickCount64());
-    return copying->drag->cancelled.load() || copying->contents->abandoned.load()
-               ? PROGRESS_CANCEL
-               : PROGRESS_CONTINUE;
+    const auto *drag = static_cast<const reach_item_drag *>(user);
+    return drag->cancelled.load() ? PROGRESS_CANCEL : PROGRESS_CONTINUE;
 }
 
 static bool reach_item_drag_copy_files(const reach_item_drag *drag,
@@ -579,15 +635,15 @@ static bool reach_item_drag_copy_files(const reach_item_drag *drag,
                                        const std::wstring &folder,
                                        std::vector<reach_desktop_item> *saved)
 {
-    reach_item_drag_copying copying = {drag, &contents};
     for (const reach_desktop_item &file : contents.files)
     {
         const auto *path = reinterpret_cast<const wchar_t *>(file.path);
         saved->push_back({});
-        if (drag->cancelled.load() || contents.abandoned.load() ||
+        if (drag->cancelled.load() ||
             !reach_item_drag_name_file(folder, PathFindFileNameW(path), &saved->back()) ||
             !CopyFileExW(path, reinterpret_cast<const wchar_t *>(saved->back().path),
-                         reach_item_drag_on_copied, &copying, nullptr, COPY_FILE_FAIL_IF_EXISTS))
+                         reach_item_drag_copy_progress, const_cast<reach_item_drag *>(drag),
+                         nullptr, COPY_FILE_FAIL_IF_EXISTS))
         {
             return false;
         }
@@ -605,7 +661,8 @@ static void reach_item_drag_remove_files(const std::wstring &folder)
     }
     do
     {
-        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+        if ((found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ==
+            0)
         {
             (void)DeleteFileW((folder + L"\\" + found.cFileName).c_str());
         }
@@ -613,26 +670,130 @@ static void reach_item_drag_remove_files(const std::wstring &folder)
     FindClose(search);
 }
 
-static void reach_item_drag_remove_old_folders(const std::wstring &beginning)
+static bool reach_item_drag_marshal_data(IDataObject *data, reach_item_drop_contents *contents,
+                                         ComPtr<IDataObjectAsyncCapability> *capability)
+{
+    ComPtr<IDataObjectAsyncCapability> source;
+    BOOL asynchronous = FALSE;
+    if (FAILED(data->QueryInterface(IID_PPV_ARGS(&source))) ||
+        FAILED(source->GetAsyncMode(&asynchronous)) || asynchronous == FALSE ||
+        FAILED(CoMarshalInterThreadInterfaceInStream(IID_IDataObject, data, &contents->data)) ||
+        FAILED(CoMarshalInterThreadInterfaceInStream(IID_IDataObjectAsyncCapability, source.Get(),
+                                                     &contents->async)))
+    {
+        return false;
+    }
+    *capability = source;
+    return true;
+}
+
+static std::mutex reach_item_drag_staging_mutex;
+static std::vector<std::wstring> reach_item_drag_staging_held;
+
+static void reach_item_drag_hold_staging(const std::wstring &folder)
+{
+    std::lock_guard<std::mutex> lock(reach_item_drag_staging_mutex);
+    reach_item_drag_staging_held.push_back(folder);
+}
+
+static void reach_item_drag_release_staging(const std::wstring &folder)
+{
+    std::lock_guard<std::mutex> lock(reach_item_drag_staging_mutex);
+    auto &held = reach_item_drag_staging_held;
+    held.erase(std::remove(held.begin(), held.end(), folder), held.end());
+}
+
+static bool reach_item_drag_is_staging_held(const std::wstring &folder)
+{
+    std::lock_guard<std::mutex> lock(reach_item_drag_staging_mutex);
+    return std::find(reach_item_drag_staging_held.begin(), reach_item_drag_staging_held.end(),
+                     folder) != reach_item_drag_staging_held.end();
+}
+
+static bool reach_item_drag_is_staging_name(const std::wstring &name)
+{
+    if (name.size() != 38 || name[0] != L'{' || name[37] != L'}')
+    {
+        return false;
+    }
+    for (size_t index = 1; index < 37; ++index)
+    {
+        const wchar_t character = name[index];
+        const bool hex =
+            (character >= L'0' && character <= L'9') || (character >= L'A' && character <= L'F');
+        const bool dash = index == 9 || index == 14 || index == 19 || index == 24;
+        if (dash)
+        {
+            if (character != L'-')
+            {
+                return false;
+            }
+        }
+        else if (!hex)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static std::wstring reach_item_drag_staging_root(void)
+{
+    PWSTR local_app_data = nullptr;
+    std::wstring parent;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr,
+                                       &local_app_data)) &&
+        local_app_data != nullptr)
+    {
+        parent = std::wstring(local_app_data) + L"\\Reach";
+    }
+    CoTaskMemFree(local_app_data);
+    if (parent.empty())
+    {
+        return {};
+    }
+    const std::wstring root = parent + L"\\drop-staging";
+    const HRESULT created = SHCreateDirectoryExW(nullptr, root.c_str(), nullptr);
+    const DWORD parent_attributes = GetFileAttributesW(parent.c_str());
+    const DWORD attributes = GetFileAttributesW(root.c_str());
+    if ((created != ERROR_SUCCESS && created != ERROR_ALREADY_EXISTS) ||
+        attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) !=
+            FILE_ATTRIBUTE_DIRECTORY ||
+        parent_attributes == INVALID_FILE_ATTRIBUTES ||
+        (parent_attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) !=
+            FILE_ATTRIBUTE_DIRECTORY)
+    {
+        return {};
+    }
+    return root;
+}
+
+static void reach_item_drag_remove_staging(const std::wstring &root)
 {
     static constexpr uint64_t minute = 60ull * 10000000;
     static constexpr uint64_t day = 24 * 60 * minute;
     WIN32_FIND_DATAW found = {};
-    const HANDLE search = FindFirstFileW((beginning + L"*").c_str(), &found);
+    const HANDLE search = FindFirstFileW((root + L"\\*").c_str(), &found);
     if (search == INVALID_HANDLE_VALUE)
     {
         return;
     }
     FILETIME now = {};
     GetSystemTimeAsFileTime(&now);
-    const std::wstring parent = beginning.substr(0, beginning.find_last_of(L'\\') + 1);
     const auto ticks = [](FILETIME time)
     { return ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime; };
     do
     {
-        const std::wstring folder = parent + found.cFileName;
-        if ((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0 &&
-            ticks(now) > ticks(found.ftLastWriteTime) + day)
+        const std::wstring folder = root + L"\\" + found.cFileName;
+        const bool owned = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+                           (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0 &&
+                           reach_item_drag_is_staging_name(found.cFileName);
+        if (!owned || reach_item_drag_is_staging_held(folder))
+        {
+            continue;
+        }
+        if (ticks(now) > ticks(found.ftLastWriteTime) + day)
         {
             reach_item_drag_remove_files(folder);
         }
@@ -646,25 +807,33 @@ static void reach_item_drag_remove_old_folders(const std::wstring &beginning)
 
 static std::wstring reach_item_drag_make_folder(void)
 {
-    wchar_t short_folder[MAX_PATH] = {};
-    wchar_t folder[MAX_PATH] = {};
     GUID id = {};
     wchar_t name[40] = {};
-    if (GetTempPathW(MAX_PATH, short_folder) == 0 ||
-        GetLongPathNameW(short_folder, folder, MAX_PATH) == 0 || FAILED(CoCreateGuid(&id)) ||
-        StringFromGUID2(id, name, 40) == 0)
+    const std::wstring root = reach_item_drag_staging_root();
+    if (root.empty() || FAILED(CoCreateGuid(&id)) || StringFromGUID2(id, name, 40) == 0)
     {
         return {};
     }
-    const std::wstring beginning = std::wstring(folder) + L"reach-drop-";
-    reach_item_drag_remove_old_folders(beginning);
-    const std::wstring path = beginning + name;
+    const std::wstring path = root + L"\\" + name;
     return CreateDirectoryW(path.c_str(), nullptr) ? path : std::wstring();
 }
 
 static bool reach_item_drag_keep_files(reach_item_drop_contents *contents)
 {
+    for (const reach_desktop_item &file : contents->files)
+    {
+        const auto *source = reinterpret_cast<const wchar_t *>(file.path);
+        const DWORD attributes = GetFileAttributesW(source);
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            return false;
+        }
+    }
     contents->kept = reach_item_drag_make_folder();
+    if (!contents->kept.empty())
+    {
+        reach_item_drag_hold_staging(contents->kept);
+    }
     std::vector<reach_desktop_item> kept;
     for (const reach_desktop_item &file : contents->files)
     {
@@ -681,40 +850,42 @@ static bool reach_item_drag_keep_files(reach_item_drop_contents *contents)
     return true;
 }
 
-static bool reach_item_drag_save(const reach_item_drag *drag, reach_item_drop_contents *contents,
-                                 std::vector<reach_desktop_item> *saved)
+static void reach_item_drag_drop_kept(reach_item_drop_contents *contents)
 {
-    ComPtr<IDataObject> data;
-    if (contents->data != nullptr)
-    {
-        const HRESULT unmarshaled =
-            CoGetInterfaceAndReleaseStream(contents->data.Detach(), IID_PPV_ARGS(&data));
-        if (FAILED(unmarshaled))
-        {
-            return false;
-        }
-    }
-    const std::wstring folder = reach_item_drag_make_folder();
-    const bool done = !folder.empty() &&
-                      (data == nullptr ? reach_item_drag_copy_files(drag, *contents, folder, saved)
-                                       : reach_item_drag_save_contents(drag, *contents, data.Get(),
-                                                                       folder, saved));
     if (!contents->kept.empty())
     {
         reach_item_drag_remove_files(contents->kept);
         (void)RemoveDirectoryW(contents->kept.c_str());
+        reach_item_drag_release_staging(contents->kept);
+        contents->kept.clear();
     }
-    if (contents->asynchronous && data != nullptr)
+}
+
+static bool reach_item_drag_save(const reach_item_drag *drag, reach_item_drop_contents *contents,
+                                 std::vector<reach_desktop_item> *saved)
+{
+    const std::wstring staging = reach_item_drag_staging_root();
+    if (!staging.empty())
     {
-        ComPtr<IDataObjectAsyncCapability> capability;
-        if (SUCCEEDED(data.As(&capability)))
-        {
-            (void)capability->EndOperation(done ? S_OK : E_FAIL, nullptr,
-                                           done ? DROPEFFECT_COPY : DROPEFFECT_NONE);
-        }
+        reach_item_drag_remove_staging(staging);
     }
-    if (done && !contents->abandoned.load())
+    ComPtr<IDataObject> data;
+    const bool unmarshaled =
+        contents->data == nullptr ||
+        SUCCEEDED(CoGetInterfaceAndReleaseStream(contents->data.Detach(), IID_PPV_ARGS(&data)));
+    const std::wstring folder = reach_item_drag_make_folder();
+    if (!folder.empty())
     {
+        reach_item_drag_hold_staging(folder);
+    }
+    const bool done = unmarshaled && !folder.empty() &&
+                      (data == nullptr ? reach_item_drag_copy_files(drag, *contents, folder, saved)
+                                       : reach_item_drag_save_contents(drag, *contents, data.Get(),
+                                                                       folder, saved));
+    reach_item_drag_drop_kept(contents);
+    if (done)
+    {
+        reach_item_drag_release_staging(folder);
         return true;
     }
     for (const reach_desktop_item &item : *saved)
@@ -724,12 +895,17 @@ static bool reach_item_drag_save(const reach_item_drag *drag, reach_item_drop_co
             (void)DeleteFileW(reinterpret_cast<const wchar_t *>(item.path));
         }
     }
-    (void)RemoveDirectoryW(folder.c_str());
+    if (!folder.empty())
+    {
+        (void)RemoveDirectoryW(folder.c_str());
+        reach_item_drag_release_staging(folder);
+    }
     return false;
 }
 
-static int32_t reach_item_drag_win32_save_drop(reach_item_drag *drag,
-                                               reach_item_drop_callback callback, void *user)
+static int32_t
+reach_item_drag_win32_save_drop(reach_item_drag *drag,
+                                reach_item_drop_callback_on_worker callback_on_worker, void *user)
 {
     std::shared_ptr<reach_item_drop_contents> contents;
     {
@@ -740,20 +916,22 @@ static int32_t reach_item_drag_win32_save_drop(reach_item_drag *drag,
         }
         contents = drag->contents.front();
         drag->contents.erase(drag->contents.begin());
-        contents->progressed.store(GetTickCount64());
-        drag->current = contents;
     }
     std::vector<reach_desktop_item> saved;
     bool done = false;
-    if (reach_item_drag_begin_activity(&drag->saving))
+    const bool active = reach_item_drag_begin_activity(&drag->saving);
+    if (!active || drag->cancelled.load())
     {
-        done = !drag->cancelled.load() && reach_item_drag_save(drag, contents.get(), &saved);
-        contents->release();
-        reach_item_drag_end_activity(&drag->saving);
+        reach_item_drag_drop_kept(contents.get());
     }
+    else
     {
-        std::lock_guard<std::mutex> lock(drag->mutex);
-        drag->current.reset();
+        done = reach_item_drag_save(drag, contents.get(), &saved);
+    }
+    if (active)
+    {
+        contents->finish(done);
+        reach_item_drag_end_activity(&drag->saving);
     }
     reach_item_drop drop = {};
     drop.saved = 1;
@@ -762,9 +940,7 @@ static int32_t reach_item_drag_win32_save_drop(reach_item_drag *drag,
     drop.y = contents->at.y;
     drop.items = saved.data();
     drop.count = done ? saved.size() : 0;
-    contents->saved.store(done);
-    (void)callback(user, &drop);
-    SetEvent(contents->done);
+    (void)callback_on_worker(user, &drop);
     return 1;
 }
 
@@ -807,6 +983,10 @@ class reach_item_drop_target final : public IDropTarget
 
     STDMETHODIMP DragEnter(IDataObject *data, DWORD keys, POINTL at, DWORD *effect) override
     {
+        if (data == nullptr || effect == nullptr)
+        {
+            return E_POINTER;
+        }
         read(data);
         *effect = hover(keys, at, *effect);
         POINT point = {at.x, at.y};
@@ -819,6 +999,10 @@ class reach_item_drop_target final : public IDropTarget
 
     STDMETHODIMP DragOver(DWORD keys, POINTL at, DWORD *effect) override
     {
+        if (effect == nullptr)
+        {
+            return E_POINTER;
+        }
         *effect = hover(keys, at, *effect);
         POINT point = {at.x, at.y};
         if (helper_ != nullptr)
@@ -841,6 +1025,10 @@ class reach_item_drop_target final : public IDropTarget
 
     STDMETHODIMP Drop(IDataObject *data, DWORD keys, POINTL at, DWORD *effect) override
     {
+        if (data == nullptr || effect == nullptr)
+        {
+            return E_POINTER;
+        }
         read(data);
         DWORD chosen = hover(keys, at, *effect);
         POINT point = {at.x, at.y};
@@ -894,85 +1082,57 @@ class reach_item_drop_target final : public IDropTarget
     {
         const auto contents = std::make_shared<reach_item_drop_contents>();
         contents->at = at;
-        contents->done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        const bool busy = is_busy();
         ComPtr<IDataObjectAsyncCapability> capability;
         bool ready = false;
-        if (reach_item_drag_are_plain_files(items_))
+        bool started = false;
+        if (!items_.empty())
         {
             contents->files = items_;
-            contents->asynchronous = reach_item_drag_keep_files(contents.get());
-            ready = true;
+            ready = reach_item_drag_keep_files(contents.get());
+            if (!ready)
+            {
+                contents->files.clear();
+            }
         }
-        else if (has_contents_ && SUCCEEDED(CoMarshalInterThreadInterfaceInStream(
-                                      IID_IDataObject, data, &contents->data)))
+        if (!ready && has_contents_ &&
+            reach_item_drag_marshal_data(data, contents.get(), &capability))
         {
-            BOOL asynchronous = FALSE;
-            contents->asynchronous = SUCCEEDED(data->QueryInterface(IID_PPV_ARGS(&capability))) &&
-                                     SUCCEEDED(capability->GetAsyncMode(&asynchronous)) &&
-                                     asynchronous && SUCCEEDED(capability->StartOperation(nullptr));
             ready = true;
         }
-        ready = ready && contents->done != nullptr && (contents->asynchronous || !busy);
+        if (ready && capability != nullptr)
+        {
+            started = SUCCEEDED(capability->StartOperation(nullptr));
+            ready = started;
+        }
         if (ready)
         {
-            std::lock_guard<std::mutex> lock(drag_->mutex);
-            drag_->contents.push_back(contents);
+            {
+                std::lock_guard<std::mutex> lock(drag_->mutex);
+                drag_->contents.push_back(contents);
+            }
+            if (report(REACH_ITEM_DROP_SAVING, at, DROPEFFECT_COPY))
+            {
+                return true;
+            }
+            bool erased = false;
+            {
+                std::lock_guard<std::mutex> lock(drag_->mutex);
+                auto &queue = drag_->contents;
+                erased = std::find(queue.begin(), queue.end(), contents) != queue.end();
+                queue.erase(std::remove(queue.begin(), queue.end(), contents), queue.end());
+            }
+            if (!erased)
+            {
+                return false;
+            }
         }
-        if (ready && report(REACH_ITEM_DROP_SAVING, at, DROPEFFECT_COPY))
-        {
-            return contents->asynchronous || wait(*contents);
-        }
-        {
-            std::lock_guard<std::mutex> lock(drag_->mutex);
-            auto &queued = drag_->contents;
-            queued.erase(std::remove(queued.begin(), queued.end(), contents), queued.end());
-        }
-        if (!contents->kept.empty())
-        {
-            reach_item_drag_remove_files(contents->kept);
-            (void)RemoveDirectoryW(contents->kept.c_str());
-        }
-        if (contents->asynchronous && capability != nullptr)
+        if (started)
         {
             (void)capability->EndOperation(E_FAIL, nullptr, DROPEFFECT_NONE);
         }
+        reach_item_drag_drop_kept(contents.get());
         (void)report(REACH_ITEM_DROP_FAILED, at, DROPEFFECT_NONE);
         return false;
-    }
-
-    bool is_busy() const
-    {
-        static constexpr ULONGLONG stalled_ms = 10000;
-        std::shared_ptr<reach_item_drop_contents> current;
-        bool busy = false;
-        {
-            std::lock_guard<std::mutex> lock(drag_->mutex);
-            current = drag_->current;
-            busy = current != nullptr || !drag_->contents.empty();
-        }
-        if (current != nullptr && GetTickCount64() - current->progressed.load() >= stalled_ms)
-        {
-            current->abandoned.store(true);
-            const DWORD thread = drag_->saving.thread.load();
-            if (thread != 0)
-            {
-                (void)CoCancelCall(thread, 0);
-            }
-        }
-        return busy;
-    }
-
-    static bool wait(reach_item_drop_contents &contents)
-    {
-        static constexpr DWORD patience_ms = 5000;
-        DWORD signaled = 0;
-        if (FAILED(CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS, patience_ms, 1, &contents.done,
-                                            &signaled)))
-        {
-            contents.abandoned.store(true);
-        }
-        return contents.saved.load();
     }
 
     DWORD choose(DWORD keys, DWORD allowed) const
@@ -1030,9 +1190,15 @@ static void reach_item_drag_stop_accepting(reach_item_drag *drag)
         (void)RevokeDragDrop(window);
     }
     drag->windows.clear();
+    std::vector<std::shared_ptr<reach_item_drop_contents>> queued;
     {
         std::lock_guard<std::mutex> lock(drag->mutex);
-        drag->contents.clear();
+        queued.swap(drag->contents);
+    }
+    for (const auto &contents : queued)
+    {
+        reach_item_drag_drop_kept(contents.get());
+        contents->finish(false);
     }
     if (drag->ole)
     {

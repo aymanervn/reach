@@ -40,7 +40,7 @@ reach_desktop_icons_menu_files(const reach_desktop_icons *icons)
 
 static void reach_desktop_icons_show_menu(const reach_desktop_icons *icons, reach_menu_kind kind,
                                           const std::vector<uint32_t> &commands,
-                                          uint32_t checked = 0)
+                                          uint32_t checked_mask = 0)
 {
     if (icons->routes.open_menu == nullptr)
     {
@@ -51,9 +51,13 @@ static void reach_desktop_icons_show_menu(const reach_desktop_icons *icons, reac
     request.drop_direction = REACH_POPUP_DROP_DOWN;
     request.pointer_x = (float)icons->menu_point.x;
     request.pointer_y = (float)icons->menu_point.y;
-    request.checked_command = checked;
+    request.checked_mask = checked_mask;
     for (uint32_t command : commands)
     {
+        if (request.command_count >= REACH_CONTEXT_MENU_MAX_ITEMS)
+        {
+            break;
+        }
         request.commands[request.command_count++] = command;
     }
     icons->routes.open_menu(icons->routes.user, &request);
@@ -118,16 +122,8 @@ static void reach_desktop_icons_show_first_menu(const reach_desktop_icons *icons
 
 static void reach_desktop_icons_show_more_menu(reach_desktop_icons *icons)
 {
-    if (!icons->menu_extras_found)
-    {
-        const std::vector<reach_desktop_item> files = reach_desktop_icons_menu_files(icons);
-        icons->menu_extras =
-            files.size() == 1 && !files[0].folder
-                ? reach_item_menu_service_find_extras(icons->item_menu, files[0].path)
-                : 0;
-        icons->menu_extras_found = true;
-    }
-    const uint32_t extras = icons->menu_extras;
+    const std::vector<reach_desktop_item> files = reach_desktop_icons_menu_files(icons);
+    const uint32_t extras = files.size() == 1 && !files[0].folder ? files[0].menu_extras : 0;
     std::vector<uint32_t> commands;
     if ((extras & REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN) != 0)
     {
@@ -182,7 +178,6 @@ void reach_desktop_icons_open_menu(reach_desktop_icons *icons, const reach_point
         return;
     }
     icons->menu_items.clear();
-    icons->menu_extras_found = false;
     icons->menu_point = {event->x, event->y};
     if (pressed != reach_desktop_icons_none)
     {
@@ -245,16 +240,30 @@ static bool reach_desktop_icons_view_command(reach_desktop_icons *icons, uint32_
                                        REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_DATE});
         return true;
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE:
-        reach_desktop_icons_show_menu(icons, REACH_MENU_KIND_SUBMENU,
-                                      {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL,
-                                       REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM,
-                                       REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE},
-                                      icons->icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL
-                                          ? REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL
-                                      : icons->icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE
-                                          ? REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE
-                                          : REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM);
+    {
+        const std::vector<uint32_t> view = {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL,
+                                            REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM,
+                                            REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE,
+                                            REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT,
+                                            REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT};
+        const uint32_t size = icons->icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_SMALL
+                                  ? REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL
+                              : icons->icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE
+                                  ? REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE
+                                  : REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM;
+        uint32_t checked_mask = 0;
+        for (size_t index = 0; index < view.size(); ++index)
+        {
+            const bool checked =
+                view[index] == size ||
+                (view[index] == REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT &&
+                 !icons->align_left) ||
+                (view[index] == REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT && icons->align_left);
+            checked_mask |= checked ? 1u << index : 0u;
+        }
+        reach_desktop_icons_show_menu(icons, REACH_MENU_KIND_SUBMENU, view, checked_mask);
         return true;
+    }
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_NAME:
         reach_desktop_icons_sort(icons, REACH_ITEM_MENU_REPLY_SORT_NAME);
         return true;
@@ -276,6 +285,12 @@ static bool reach_desktop_icons_view_command(reach_desktop_icons *icons, uint32_
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE:
         reach_desktop_icons_resize(icons, REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE);
         return true;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT:
+        reach_desktop_icons_choose_side(icons, REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT);
+        return true;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT:
+        reach_desktop_icons_choose_side(icons, REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT);
+        return true;
     default:
         return false;
     }
@@ -284,7 +299,7 @@ static bool reach_desktop_icons_view_command(reach_desktop_icons *icons, uint32_
 bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t command)
 {
     if (!icons->enabled || command < REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN ||
-        command > REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE)
+        command > REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT)
     {
         return false;
     }

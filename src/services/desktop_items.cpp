@@ -1,17 +1,20 @@
 #include "reach/services/desktop_items.h"
 
 #include "reach/ports/port_contract.h"
+#include "reach/support/lazy_worker.h"
 
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <new>
-#include <thread>
+#include <utility>
 #include <vector>
 
 static constexpr int REACH_DESKTOP_ITEMS_FILE_ATTEMPTS = 5;
 static constexpr std::chrono::milliseconds REACH_DESKTOP_ITEMS_FILE_RETRY(40);
+static constexpr size_t REACH_DESKTOP_ITEMS_BUFFER_START = 256;
+static constexpr size_t REACH_DESKTOP_ITEMS_BUFFER_CEILING = (size_t)1 << 20;
 
 struct reach_desktop_items
 {
@@ -19,14 +22,17 @@ struct reach_desktop_items
     int32_t has_port = 0;
     void (*notify)(void *user);
     void *notify_user;
+    reach_lazy_worker *worker = nullptr;
 
-    std::thread thread;
     std::mutex mutex;
     std::condition_variable cv;
     int32_t stop = 0;
     int32_t pending = 0;
     int32_t active = 0;
     int32_t watching = 0;
+    bool load_tried = false;
+    bool save_failed = false;
+    bool list_failed = false;
     uint32_t generation = 0;
     std::vector<reach_desktop_item> items;
     std::vector<reach_desktop_cell> cells;
@@ -36,14 +42,27 @@ struct reach_desktop_items
     int32_t placements_dirty = 0;
 };
 
-static void reach_desktop_items_changed(void *user)
+static void reach_desktop_items_changed_any_thread(void *user)
 {
     auto *service = static_cast<reach_desktop_items *>(user);
     {
         std::lock_guard<std::mutex> lock(service->mutex);
         service->pending = 1;
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
+}
+
+static bool reach_desktop_items_stopping(reach_desktop_items *service)
+{
+    std::lock_guard<std::mutex> lock(service->mutex);
+    return service->stop != 0;
+}
+
+static void reach_desktop_items_wait_retry(reach_desktop_items *service)
+{
+    std::unique_lock<std::mutex> lock(service->mutex);
+    service->cv.wait_for(lock, REACH_DESKTOP_ITEMS_FILE_RETRY,
+                         [service] { return service->stop != 0; });
 }
 
 static bool reach_desktop_items_equal(const std::vector<reach_desktop_item> &left,
@@ -52,51 +71,101 @@ static bool reach_desktop_items_equal(const std::vector<reach_desktop_item> &lef
     return std::equal(left.begin(), left.end(), right.begin(), right.end(),
                       [](const reach_desktop_item &a, const reach_desktop_item &b)
                       {
-                          return a.kind == b.kind && reach_utf16_equal(a.path, b.path) &&
+                          return a.kind == b.kind && a.menu_extras == b.menu_extras &&
+                                 reach_utf16_equal(a.path, b.path) &&
                                  reach_utf16_equal(a.name, b.name) && a.size == b.size &&
                                  a.modified == b.modified;
                       });
 }
 
-template <typename left_type, typename right_type>
-static bool reach_desktop_items_same_target(const left_type &left, const right_type &right)
+static std::u16string reach_desktop_items_key(int32_t kind, const uint16_t *path)
 {
-    return left.kind == right.kind && reach_utf16_equal(left.path, right.path);
+    std::u16string key(1, static_cast<char16_t>(kind == REACH_DESKTOP_ITEM_RECYCLE_BIN ? 1 : 0));
+    key.append(reinterpret_cast<const char16_t *>(path));
+    return key;
 }
 
-template <typename list_type, typename target_type>
-static auto reach_desktop_items_find(const list_type &list, const target_type &target)
+static std::vector<std::u16string>
+reach_desktop_items_placement_keys(const std::vector<reach_desktop_placement> &placements)
 {
-    return std::find_if(list.begin(), list.end(), [&](const auto &entry)
-                        { return reach_desktop_items_same_target(entry, target); });
+    std::vector<std::u16string> keys;
+    keys.reserve(placements.size());
+    for (const reach_desktop_placement &placement : placements)
+    {
+        keys.push_back(reach_desktop_items_key(placement.kind, placement.path));
+    }
+    std::sort(keys.begin(), keys.end());
+    return keys;
+}
+
+static std::vector<std::u16string>
+reach_desktop_items_item_keys(const std::vector<reach_desktop_item> &items)
+{
+    std::vector<std::u16string> keys;
+    keys.reserve(items.size());
+    for (const reach_desktop_item &item : items)
+    {
+        keys.push_back(reach_desktop_items_key(item.kind, item.path));
+    }
+    std::sort(keys.begin(), keys.end());
+    return keys;
 }
 
 static void reach_desktop_items_merge(std::vector<reach_desktop_placement> *placements,
                                       const std::vector<reach_desktop_placement> &older)
 {
+    std::vector<std::u16string> seen = reach_desktop_items_placement_keys(*placements);
     for (const reach_desktop_placement &placement : older)
     {
-        if (placements->size() < REACH_MAX_DESKTOP_PLACEMENTS &&
-            reach_desktop_items_find(*placements, placement) == placements->end())
+        const std::u16string key = reach_desktop_items_key(placement.kind, placement.path);
+        if (std::binary_search(seen.begin(), seen.end(), key))
         {
-            placements->push_back(placement);
+            continue;
         }
+        seen.insert(std::upper_bound(seen.begin(), seen.end(), key), key);
+        placements->push_back(placement);
     }
 }
 
 static void reach_desktop_items_load_placements(reach_desktop_items *service)
 {
-    std::vector<reach_desktop_placement> loaded(REACH_MAX_DESKTOP_PLACEMENTS);
+    std::vector<reach_desktop_placement> loaded;
     size_t count = 0;
+    size_t capacity = REACH_DESKTOP_ITEMS_BUFFER_START;
     bool read = false;
-    for (int attempt = 0; attempt < REACH_DESKTOP_ITEMS_FILE_ATTEMPTS && !read; ++attempt)
+    int attempt = 0;
+    while (!read)
     {
-        if (attempt > 0)
+        loaded.resize(capacity);
+        size_t got = 0;
+        if (service->port.ops.load_placements_on_worker(service->port.source, loaded.data(),
+                                                        loaded.size(), &got) != REACH_OK)
         {
-            std::this_thread::sleep_for(REACH_DESKTOP_ITEMS_FILE_RETRY);
+            ++attempt;
+            if (attempt >= REACH_DESKTOP_ITEMS_FILE_ATTEMPTS)
+            {
+                break;
+            }
+            reach_desktop_items_wait_retry(service);
+            if (reach_desktop_items_stopping(service))
+            {
+                return;
+            }
+            continue;
         }
-        read = service->port.ops.load_placements_on_worker(service->port.source, loaded.data(),
-                                                           loaded.size(), &count) == REACH_OK;
+        if (got <= loaded.size())
+        {
+            count = got;
+            read = true;
+        }
+        else if (capacity >= REACH_DESKTOP_ITEMS_BUFFER_CEILING)
+        {
+            break;
+        }
+        else
+        {
+            capacity = std::min(std::max(got, capacity * 2), REACH_DESKTOP_ITEMS_BUFFER_CEILING);
+        }
     }
     if (!read)
     {
@@ -113,45 +182,86 @@ static void reach_desktop_items_load_placements(reach_desktop_items *service)
 static void reach_desktop_items_follow_rename(reach_desktop_items *service,
                                               const std::vector<reach_desktop_item> &listed)
 {
-    const auto gone_from = [](const std::vector<reach_desktop_item> &items,
-                              const std::vector<reach_desktop_item> &other)
+    const std::vector<std::u16string> had = reach_desktop_items_item_keys(service->items);
+    const std::vector<std::u16string> now = reach_desktop_items_item_keys(listed);
+    const reach_desktop_item *vanished_item = nullptr;
+    const reach_desktop_item *appeared_item = nullptr;
+    size_t vanished_count = 0;
+    size_t appeared_count = 0;
+    for (const reach_desktop_item &item : service->items)
     {
-        std::vector<const reach_desktop_item *> gone;
-        for (const reach_desktop_item &item : items)
+        if (!std::binary_search(now.begin(), now.end(),
+                                reach_desktop_items_key(item.kind, item.path)))
         {
-            if (reach_desktop_items_find(other, item) == other.end())
-            {
-                gone.push_back(&item);
-            }
+            vanished_item = &item;
+            vanished_count += 1;
         }
-        return gone;
-    };
-    const auto vanished = gone_from(service->items, listed);
-    const auto appeared = gone_from(listed, service->items);
-    if (vanished.size() != 1 || appeared.size() != 1)
+    }
+    for (const reach_desktop_item &item : listed)
+    {
+        if (!std::binary_search(had.begin(), had.end(),
+                                reach_desktop_items_key(item.kind, item.path)))
+        {
+            appeared_item = &item;
+            appeared_count += 1;
+        }
+    }
+    if (vanished_count != 1 || appeared_count != 1)
     {
         return;
     }
-    const auto old = reach_desktop_items_find(service->placements, *vanished[0]);
-    if (old == service->placements.end() ||
-        reach_desktop_items_find(service->placements, *appeared[0]) != service->placements.end())
+    if (vanished_item->kind != appeared_item->kind ||
+        vanished_item->folder != appeared_item->folder)
     {
         return;
     }
-    reach_desktop_placement &placement = service->placements[old - service->placements.begin()];
-    (void)reach_copy_utf16(placement.path, REACH_DESKTOP_ITEM_TEXT_CAPACITY, appeared[0]->path);
-    service->placements_dirty = 1;
+    const std::vector<std::u16string> placed =
+        reach_desktop_items_placement_keys(service->placements);
+    if (!std::binary_search(placed.begin(), placed.end(),
+                            reach_desktop_items_key(vanished_item->kind, vanished_item->path)) ||
+        std::binary_search(placed.begin(), placed.end(),
+                           reach_desktop_items_key(appeared_item->kind, appeared_item->path)))
+    {
+        return;
+    }
+    const std::u16string vanished =
+        reach_desktop_items_key(vanished_item->kind, vanished_item->path);
+    for (reach_desktop_placement &placement : service->placements)
+    {
+        if (reach_desktop_items_key(placement.kind, placement.path) == vanished)
+        {
+            (void)reach_copy_utf16(placement.path, REACH_DESKTOP_ITEM_TEXT_CAPACITY,
+                                   appeared_item->path);
+            service->placements_dirty = 1;
+            break;
+        }
+    }
 }
 
 static void reach_desktop_items_update_cells(reach_desktop_items *service)
 {
-    service->cells.assign(service->items.size(), {});
-    for (size_t index = 0; index < service->items.size(); ++index)
+    std::vector<std::pair<std::u16string, size_t>> index;
+    index.reserve(service->placements.size());
+    for (size_t placement_index = 0; placement_index < service->placements.size();
+         ++placement_index)
     {
-        const auto placement = reach_desktop_items_find(service->placements, service->items[index]);
-        if (placement != service->placements.end())
+        const reach_desktop_placement &placement = service->placements[placement_index];
+        index.emplace_back(reach_desktop_items_key(placement.kind, placement.path),
+                           placement_index);
+    }
+    std::sort(index.begin(), index.end());
+    service->cells.assign(service->items.size(), {});
+    for (size_t item_index = 0; item_index < service->items.size(); ++item_index)
+    {
+        const reach_desktop_item &item = service->items[item_index];
+        const std::u16string key = reach_desktop_items_key(item.kind, item.path);
+        const auto found =
+            std::lower_bound(index.begin(), index.end(), key,
+                             [](const std::pair<std::u16string, size_t> &entry,
+                                const std::u16string &wanted) { return entry.first < wanted; });
+        if (found != index.end() && found->first == key)
         {
-            service->cells[index] = placement->cell;
+            service->cells[item_index] = service->placements[found->second].cell;
         }
     }
 }
@@ -160,24 +270,32 @@ static bool reach_desktop_items_publish(reach_desktop_items *service,
                                         std::vector<reach_desktop_item> *listed, size_t total)
 {
     std::lock_guard<std::mutex> lock(service->mutex);
+    if (!service->active)
+    {
+        return false;
+    }
     if (service->total == service->items.size() && total == listed->size())
     {
         reach_desktop_items_follow_rename(service, *listed);
     }
-    if (service->placements_loaded && listed->size() < REACH_MAX_DESKTOP_ITEMS)
+    if (service->placements_loaded)
     {
+        const std::vector<std::u16string> keys = reach_desktop_items_item_keys(*listed);
         const auto gone = std::remove_if(
             service->placements.begin(), service->placements.end(),
-            [&](const reach_desktop_placement &placement)
-            { return reach_desktop_items_find(*listed, placement) == listed->end(); });
+            [&keys](const reach_desktop_placement &placement)
+            {
+                return !std::binary_search(keys.begin(), keys.end(),
+                                           reach_desktop_items_key(placement.kind, placement.path));
+            });
         if (gone != service->placements.end())
         {
             service->placements.erase(gone, service->placements.end());
             service->placements_dirty = 1;
         }
     }
-    if (!service->active || (service->generation != 0 && service->total == total &&
-                             reach_desktop_items_equal(service->items, *listed)))
+    if (service->generation != 0 && service->total == total &&
+        reach_desktop_items_equal(service->items, *listed))
     {
         return false;
     }
@@ -195,7 +313,11 @@ static bool reach_desktop_items_save(reach_desktop_items *service,
     {
         if (attempt > 0)
         {
-            std::this_thread::sleep_for(REACH_DESKTOP_ITEMS_FILE_RETRY);
+            reach_desktop_items_wait_retry(service);
+            if (reach_desktop_items_stopping(service))
+            {
+                return false;
+            }
         }
         if (service->port.ops.save_placements_on_worker(service->port.source, placements.data(),
                                                         placements.size()) == REACH_OK)
@@ -206,77 +328,85 @@ static bool reach_desktop_items_save(reach_desktop_items *service,
     return false;
 }
 
-static void reach_desktop_items_main(reach_desktop_items *service)
+static void reach_desktop_items_run_on_worker(void *user)
 {
-    bool list_failed = false;
-    bool save_failed = false;
-    bool load_tried = false;
-    for (;;)
+    auto *service = static_cast<reach_desktop_items *>(user);
+    std::vector<reach_desktop_placement> placements;
+    bool list = false;
+    bool save = false;
     {
-        bool stop = false;
-        bool list = false;
-        bool save = false;
-        std::vector<reach_desktop_placement> placements;
-        {
-            std::unique_lock<std::mutex> lock(service->mutex);
-            service->cv.wait(lock,
-                             [service]()
-                             {
-                                 return service->stop || service->pending ||
-                                        (service->placements_dirty && service->placements_loaded);
-                             });
-            stop = service->stop != 0;
-            list = service->pending != 0;
-            save = (service->placements_dirty || save_failed) && service->placements_loaded;
-            service->pending = 0;
-            if (save)
-            {
-                service->placements_dirty = 0;
-                placements = service->placements;
-            }
-        }
-
-        if (save)
-        {
-            const bool failed = !reach_desktop_items_save(service, placements);
-            if (failed && !save_failed)
-            {
-                reach_log_error("desktop items: the icon positions could not be saved");
-            }
-            save_failed = failed;
-        }
-        if (stop)
+        std::lock_guard<std::mutex> lock(service->mutex);
+        if (service->stop != 0)
         {
             return;
         }
-        if (!list)
+        list = service->pending != 0;
+        save = (service->placements_dirty || service->save_failed) && service->placements_loaded;
+        service->pending = 0;
+        if (save)
         {
-            continue;
+            service->placements_dirty = 0;
+            placements = service->placements;
         }
-        if (!load_tried)
+    }
+    if (save)
+    {
+        const bool failed = !reach_desktop_items_save(service, placements);
+        if (failed && !service->save_failed)
         {
-            load_tried = true;
-            reach_desktop_items_load_placements(service);
+            reach_log_error("desktop items: the icon positions could not be saved");
         }
+        service->save_failed = failed;
+    }
+    if (!list || reach_desktop_items_stopping(service))
+    {
+        return;
+    }
+    if (!service->load_tried)
+    {
+        service->load_tried = true;
+        reach_desktop_items_load_placements(service);
+    }
 
-        std::vector<reach_desktop_item> listed(REACH_MAX_DESKTOP_ITEMS);
-        size_t count = 0;
-        const bool failed = service->port.ops.list_on_worker(service->port.source, listed.data(),
-                                                             listed.size(), &count) != REACH_OK;
-        if (failed && !list_failed)
-        {
-            reach_log_error("desktop items: the desktop could not be listed");
-        }
-        list_failed = failed;
+    std::vector<reach_desktop_item> listed;
+    size_t capacity = REACH_DESKTOP_ITEMS_BUFFER_START;
+    size_t count = 0;
+    bool failed = false;
+    for (;;)
+    {
+        listed.resize(capacity);
+        size_t got = 0;
+        failed = service->port.ops.list_on_worker(service->port.source, listed.data(),
+                                                  listed.size(), &got) != REACH_OK;
         if (failed)
         {
-            continue;
+            break;
         }
-        listed.resize(std::min(count, listed.size()));
-        if (reach_desktop_items_publish(service, &listed, count) && service->notify != nullptr)
+        if (got <= listed.size())
         {
-            service->notify(service->notify_user);
+            count = got;
+            break;
         }
+        if (capacity >= REACH_DESKTOP_ITEMS_BUFFER_CEILING)
+        {
+            failed = true;
+            break;
+        }
+        capacity = std::min(std::max(got, capacity * 2), REACH_DESKTOP_ITEMS_BUFFER_CEILING);
+    }
+    if (failed && !service->list_failed)
+    {
+        reach_log_error("desktop items: the desktop could not be listed");
+    }
+    service->list_failed = failed;
+    if (failed)
+    {
+        return;
+    }
+    listed.resize(std::min(count, listed.size()));
+    if (reach_desktop_items_publish(service, &listed, count) && service->notify != nullptr)
+    {
+        service->notify(service->notify_user);
     }
 }
 
@@ -299,8 +429,35 @@ reach_result reach_desktop_items_create(reach_desktop_items_port port,
     service->has_port = REACH_PORT_PRESENT(service->port);
     service->notify = notify_on_worker;
     service->notify_user = notify_user;
+    reach_lazy_worker_ops worker_ops = {};
+    worker_ops.run_on_worker = reach_desktop_items_run_on_worker;
+    if (reach_lazy_worker_create(worker_ops, service, &service->worker) != REACH_OK)
+    {
+        delete service;
+        return REACH_ERROR;
+    }
     *out_service = service;
     return REACH_OK;
+}
+
+void reach_desktop_items_start(reach_desktop_items *service)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr)
+    {
+        return;
+    }
+    reach_lazy_worker_allow_start(service->worker);
+    bool wake = false;
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        wake = service->pending != 0 ||
+               (service->placements_dirty != 0 && service->placements_loaded != 0);
+    }
+    if (wake)
+    {
+        (void)reach_lazy_worker_wake_any_thread(service->worker);
+    }
 }
 
 static void reach_desktop_items_stop_watch(reach_desktop_items *service)
@@ -324,14 +481,15 @@ void reach_desktop_items_stop(reach_desktop_items *service)
         std::lock_guard<std::mutex> lock(service->mutex);
         service->stop = 1;
     }
-    service->cv.notify_one();
-    if (service->thread.joinable())
-    {
-        service->thread.join();
-    }
+    service->cv.notify_all();
+    reach_lazy_worker_stop(service->worker);
+    std::lock_guard<std::mutex> lock(service->mutex);
     service->stop = 0;
     service->pending = 0;
     service->active = 0;
+    service->load_tried = false;
+    service->save_failed = false;
+    service->list_failed = false;
 }
 
 void reach_desktop_items_destroy(reach_desktop_items *service)
@@ -342,10 +500,7 @@ void reach_desktop_items_destroy(reach_desktop_items *service)
         return;
     }
     reach_desktop_items_stop(service);
-    if (service->has_port)
-    {
-        service->port.ops.destroy(service->port.source);
-    }
+    reach_lazy_worker_destroy(service->worker);
     delete service;
 }
 
@@ -366,29 +521,18 @@ void reach_desktop_items_set_active(reach_desktop_items *service, int32_t active
         std::lock_guard<std::mutex> lock(service->mutex);
         service->pending = 0;
         service->generation = 0;
+        service->total = 0;
         service->items.clear();
         service->cells.clear();
         return;
     }
 
-    if (!service->thread.joinable())
-    {
-        try
-        {
-            service->thread = std::thread(reach_desktop_items_main, service);
-        }
-        catch (...)
-        {
-            std::lock_guard<std::mutex> lock(service->mutex);
-            service->active = 0;
-            return;
-        }
-    }
-    service->watching = service->port.ops.start_watch(
-                            service->port.source, reach_desktop_items_changed, service) == REACH_OK;
+    service->watching =
+        service->port.ops.start_watch(service->port.source, reach_desktop_items_changed_any_thread,
+                                      service) == REACH_OK;
     if (!service->watching)
     {
-        reach_desktop_items_changed(service);
+        reach_desktop_items_changed_any_thread(service);
     }
 }
 
@@ -397,7 +541,7 @@ void reach_desktop_items_refresh(reach_desktop_items *service)
     REACH_ASSERT_UI_THREAD();
     if (service != nullptr && service->active)
     {
-        reach_desktop_items_changed(service);
+        reach_desktop_items_changed_any_thread(service);
     }
 }
 
@@ -435,7 +579,7 @@ void reach_desktop_items_place(reach_desktop_items *service,
                                const reach_desktop_placement *placements, size_t count)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || placements == nullptr || count > REACH_MAX_DESKTOP_PLACEMENTS)
+    if (service == nullptr || (placements == nullptr && count > 0))
     {
         return;
     }
@@ -447,5 +591,5 @@ void reach_desktop_items_place(reach_desktop_items *service,
         reach_desktop_items_update_cells(service);
         service->placements_dirty = 1;
     }
-    service->cv.notify_one();
+    (void)reach_lazy_worker_wake_any_thread(service->worker);
 }

@@ -386,6 +386,11 @@ static reach_result reach_config_store_load(reach_config_store *store,
                                               icon_size == REACH_CONFIG_DESKTOP_ICON_SIZE_LARGE
                                           ? icon_size
                                           : REACH_CONFIG_DESKTOP_ICON_SIZE_MEDIUM;
+    wchar_t icons_side[16] = {};
+    (void)GetPrivateProfileStringW(L"desktop", L"icons_side", L"right", icons_side, 16, path);
+    out_snapshot->desktop_icons_side = lstrcmpiW(icons_side, L"left") == 0
+                                           ? REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT
+                                           : REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT;
     int32_t top_bar_style = (int32_t)GetPrivateProfileIntW(
         L"top_bar", L"style", REACH_CONFIG_TOP_BAR_STYLE_TRANSPARENT, path);
     out_snapshot->top_bar_style = top_bar_style >= REACH_CONFIG_TOP_BAR_STYLE_SPLIT &&
@@ -638,6 +643,9 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->desktop_icons ? 1 : 0));
     text.append(L"\r\nicon_size=");
     text.append(std::to_wstring(snapshot->desktop_icon_size));
+    text.append(L"\r\nicons_side=");
+    text.append(snapshot->desktop_icons_side == REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT ? L"left"
+                                                                                     : L"right");
     uint32_t saved_widgets = 0;
     uint32_t saved_glass = 0;
     for (size_t index = 0; index < REACH_MAX_DESKTOP_WIDGETS; ++index)

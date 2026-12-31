@@ -61,10 +61,6 @@ static void reach_item_drag_service_run_on_worker(void *user)
     {
         reach_log_error("item drag: the drag could not start");
     }
-    {
-        std::lock_guard<std::mutex> lock(service->mutex);
-        service->dragged.clear();
-    }
 }
 
 static void reach_item_drag_service_save_on_worker(void *user)
@@ -97,7 +93,12 @@ static int32_t reach_item_drag_service_receive(void *user, const reach_item_drop
                                              earlier.drop.kind == REACH_ITEM_DROP_LEFT;
                                   }),
                    received.end());
-    received.push_back({*drop, {drop->items, drop->items + drop->count}});
+    std::vector<reach_desktop_item> drop_items;
+    if (drop->items != nullptr && drop->count > 0)
+    {
+        drop_items.assign(drop->items, drop->items + drop->count);
+    }
+    received.push_back({*drop, std::move(drop_items)});
     if (service->notify != nullptr)
     {
         service->notify(service->notify_user);
@@ -162,13 +163,20 @@ void reach_item_drag_service_start(reach_item_drag_service *service, const reach
 void reach_item_drag_service_stop(reach_item_drag_service *service)
 {
     REACH_ASSERT_UI_THREAD();
-    if (service == nullptr || !service->has_port)
+    if (service == nullptr)
     {
         return;
     }
-    service->port.ops.set_cancelled_any_thread(service->port.drag, 1);
-    service->port.ops.finish_drag(service->port.drag);
-    (void)service->port.ops.accept_drops(service->port.drag, nullptr, 0, nullptr, nullptr);
+    if (service->has_port)
+    {
+        service->port.ops.set_cancelled_any_thread(service->port.drag, 1);
+        service->port.ops.finish_drag(service->port.drag);
+        (void)service->port.ops.accept_drops(service->port.drag, nullptr, 0, nullptr, nullptr);
+    }
+    {
+        std::lock_guard<std::mutex> lock(service->mutex);
+        service->dragged.clear();
+    }
     service->received.clear();
     reach_lazy_worker_stop(service->worker);
     reach_lazy_worker_stop(service->saver);
@@ -185,10 +193,6 @@ void reach_item_drag_service_destroy(reach_item_drag_service *service)
     reach_item_drag_service_stop(service);
     reach_lazy_worker_destroy(service->worker);
     reach_lazy_worker_destroy(service->saver);
-    if (service->has_port)
-    {
-        service->port.ops.destroy(service->port.drag);
-    }
     delete service;
 }
 

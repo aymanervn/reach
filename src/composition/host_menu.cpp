@@ -78,7 +78,9 @@ void reach_host_open_submenu(reach_host *host, reach_surface_id id,
                              const reach_menu_request *request)
 {
     reach_feature_runtime *runtime = reach_host_surface_runtime(host, id);
-    if (runtime == nullptr || request == nullptr)
+    if (runtime == nullptr || request == nullptr || runtime->surface == nullptr ||
+        runtime->definition->control_ops == nullptr ||
+        runtime->definition->control_ops->open_menu == nullptr)
     {
         return;
     }

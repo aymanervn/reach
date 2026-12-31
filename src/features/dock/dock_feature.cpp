@@ -279,31 +279,34 @@ reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32
         return REACH_DOCK_DROP_NONE;
     }
     reach_dock_drop_spot spot = REACH_DOCK_DROP_NONE;
-    if (point != nullptr && dock->pointer_layout_valid &&
-        reach_rect_contains(dock->arranged_monitor_bounds, (float)point->x, (float)point->y))
+    int32_t over = 0;
+    if (point != nullptr && dock->pointer_layout_valid)
     {
         const reach_dock_layout *layout = &dock->pointer_layout;
         const double now = reach_motion_now_seconds();
         const int32_t revealing = dock->state.visibility.animation_initialized;
         const float hidden_by =
             revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
-        const bool sliding = revealing && reach_motion_active_at(&dock->y_motion, now);
-        const float x = (float)point->x - layout->bounds.x;
-        const float y = (float)point->y - layout->bounds.y - hidden_by;
-        const reach_rect_f32 bin = layout->recycle_bin;
-        if (x >= 0.0f && x < layout->bounds.width && y >= 0.0f)
+        const int32_t sliding = revealing && reach_motion_active_at(&dock->y_motion, now);
+        const reach_rect_f32 visible = {layout->bounds.x, layout->bounds.y + hidden_by,
+                                        layout->bounds.width, layout->bounds.height};
+        if (reach_rect_contains(dock->arranged_monitor_bounds, (float)point->x, (float)point->y) &&
+            reach_rect_contains(visible, (float)point->x, (float)point->y))
         {
+            const float x = (float)point->x - visible.x;
+            const reach_rect_f32 bin = layout->recycle_bin;
             spot = !sliding && bin.width > 0.0f && x >= bin.x && x < bin.x + bin.width
                        ? REACH_DOCK_DROP_RECYCLE_BIN
                        : REACH_DOCK_DROP_REFUSED;
         }
+        if (dragged.width > 0.0f && dragged.x < visible.x + visible.width &&
+            visible.x < dragged.x + dragged.width && dragged.y < visible.y + visible.height &&
+            visible.y < dragged.y + dragged.height)
+        {
+            over = 1;
+        }
     }
     const int32_t aimed = spot == REACH_DOCK_DROP_RECYCLE_BIN;
-    const reach_rect_f32 bounds = dock->pointer_layout.bounds;
-    const int32_t over =
-        point != nullptr && dock->pointer_layout_valid && dragged.width > 0.0f &&
-        dragged.x < bounds.x + bounds.width && bounds.x < dragged.x + dragged.width &&
-        dragged.y < bounds.y + bounds.height && bounds.y < dragged.y + dragged.height;
     *out_redraw = dock->recycle_bin_aimed != aimed || dock->dragged_over || over;
     dock->recycle_bin_aimed = aimed;
     dock->dragged_over = over;
@@ -317,24 +320,45 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
     {
         return;
     }
-    const reach_rect_f32 bounds = dock->pointer_layout.bounds;
+    const reach_dock_layout *layout = &dock->pointer_layout;
+    const double now = reach_motion_now_seconds();
+    const int32_t revealing = dock->state.visibility.animation_initialized;
+    const float hidden_by =
+        revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
+    reach_rect_f32 body = {0.0f, 0.0f, layout->bounds.width, layout->bounds.height};
+    if (dock->gpu.mode == REACH_DOCK_GPU_SLOTS)
+    {
+        body.x = reach_motion_value_at(&dock->gpu.body_motion.x, now);
+        body.y = reach_motion_value_at(&dock->gpu.body_motion.y, now);
+        body.width = reach_motion_value_at(&dock->gpu.body_motion.width, now);
+        body.height = reach_motion_value_at(&dock->gpu.body_motion.height, now);
+    }
+    else if (dock->gpu.mode == REACH_DOCK_GPU_SIZE_SCALE)
+    {
+        const float scale = reach_motion_value_at(&dock->gpu.content_scale, now);
+        body.x = reach_motion_value_at(&dock->gpu.content_x, now);
+        body.y = reach_motion_value_at(&dock->gpu.content_y, now);
+        body.width = dock->gpu.raster_layout.bounds.width * scale;
+        body.height = dock->gpu.raster_layout.bounds.height * scale;
+    }
     reach_render_group clip = {};
     clip.id = clip_id;
-    clip.bounds = {0.0f, 0.0f, bounds.width, bounds.height};
+    clip.bounds = body;
     clip.has_clip = 1;
     clip.clip = clip.bounds;
-    clip.clip_radius = reach_dock_corner_radius(bounds.height);
+    clip.clip_radius = reach_dock_corner_radius(body.height);
     reach_result result = reach_render_command_buffer_begin_group(commands, &clip);
     reach_render_command_buffer_end_group(commands);
     reach_render_group still = {};
     still.id = clip_id + 1;
     still.parent_id = clip_id;
     still.bounds = clip.bounds;
-    reach_motion_set(&still.x, -bounds.x);
-    reach_motion_set(&still.y, -bounds.y);
-    if (dock->state.visibility.animation_initialized)
+    reach_motion_set(&still.x, -layout->bounds.x);
+    reach_motion_set(&still.y, -layout->bounds.y);
+    if (revealing)
     {
-        still.y = reach_motion_affine(&dock->y_motion, -1.0f, dock->reveal_shown_y - bounds.y);
+        still.y =
+            reach_motion_affine(&dock->y_motion, -1.0f, dock->reveal_shown_y - layout->bounds.y);
     }
     if (result == REACH_OK)
     {
@@ -343,7 +367,10 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
     }
     if (result == REACH_OK)
     {
-        dock->routes.render_dragged(dock->routes.user, theme, bounds, still.id, first_id, commands);
+        const reach_rect_f32 area = {layout->bounds.x + body.x,
+                                     layout->bounds.y + hidden_by + body.y, body.width,
+                                     body.height};
+        dock->routes.render_dragged(dock->routes.user, theme, area, still.id, first_id, commands);
     }
 }
 
@@ -879,6 +906,8 @@ static void reach_dock_capsule_reset(void *capsule)
         dock->last_build_pinned_app_count = 0;
         dock->dying_identity_count = 0;
         reach_dock_reset_gpu(&dock->gpu);
+        dock->recycle_bin_aimed = 0;
+        dock->dragged_over = 0;
         dock->state.hovered_item = SIZE_MAX;
         dock->hover_owner_key = 0;
         dock->hover_deadline = 0.0;

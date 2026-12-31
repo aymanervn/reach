@@ -16,6 +16,7 @@ struct reach_desktop_icon_label
 {
     size_t first_length;
     size_t second_start;
+    std::vector<uint16_t> second_line;
     float width;
     bool measured;
 };
@@ -63,6 +64,12 @@ struct reach_desktop_undo
     int64_t time;
 };
 
+struct reach_desktop_saving_target
+{
+    bool refused;
+    reach_desktop_item item;
+};
+
 struct reach_desktop_icons
 {
     reach_desktop_items *service;
@@ -83,6 +90,7 @@ struct reach_desktop_icons
     int32_t enabled;
     int32_t bundled_font;
     bool layout_dirty;
+    bool metrics_dirty;
     reach_rect_f32 bounds;
     float scale;
     reach_point_f32 grid_origin;
@@ -97,14 +105,19 @@ struct reach_desktop_icons
     reach_point_f32 drag_offset;
     reach_rect_f32 box;
     size_t pressed;
+    size_t last_clicked;
     bool open_armed;
+    bool more_pressed;
+    bool more_armed;
     bool menu_armed;
     bool press_ctrl;
     bool press_shift;
     bool press_was_selected;
 
     int32_t icon_size;
+    bool align_left;
     reach_desktop_icon_size_writer size_writer;
+    reach_desktop_icon_side_writer side_writer;
     bool refill_due;
     bool save_due;
     size_t current;
@@ -112,6 +125,9 @@ struct reach_desktop_icons
     std::vector<uint16_t> search;
     double searched_at;
     std::vector<reach_desktop_undo> undo;
+    bool pending_size_restore;
+    int32_t pending_size_target;
+    std::vector<reach_desktop_placement> pending_size_places;
 
     size_t editing;
     reach_text_edit edit;
@@ -121,8 +137,6 @@ struct reach_desktop_icons
     double paste_until;
 
     std::vector<reach_desktop_item> menu_items;
-    uint32_t menu_extras;
-    bool menu_extras_found;
     reach_point_i32 menu_point;
 
     std::vector<reach_desktop_icon> known;
@@ -134,10 +148,16 @@ struct reach_desktop_icons
     double leaving_until;
 
     size_t drop_target;
-    bool dock_told;
-    reach_desktop_dock_spot dock_spot;
-    int32_t dock_has_bin;
-    std::vector<reach_desktop_item> saving_targets;
+    bool external_drop_told;
+    reach_desktop_drop_spot external_drop_spot;
+    bool aim_has_delta;
+    int32_t aim_dx;
+    int32_t aim_dy;
+    double aim_due;
+    bool aim_shown;
+    reach_motion aim_opacity;
+    int32_t hide_recycle_bin;
+    std::vector<reach_desktop_saving_target> saving_targets;
     size_t hovered;
     double hover_due;
     bool tip_shown;
@@ -155,6 +175,8 @@ reach_desktop_icon_metrics reach_desktop_icons_metrics(const reach_desktop_icons
 
 int32_t reach_desktop_icons_set_enabled(reach_desktop_icons *icons, int32_t enabled);
 int32_t reach_desktop_icons_set_icon_size(reach_desktop_icons *icons, int32_t size);
+int32_t reach_desktop_icons_set_side(reach_desktop_icons *icons,
+                                     reach_config_desktop_icons_side side);
 int32_t reach_desktop_icons_set_bundled_font(reach_desktop_icons *icons, int32_t bundled_font);
 void reach_desktop_icons_retain(reach_desktop_icons *icons);
 int32_t reach_desktop_icons_arrange(reach_desktop_icons *icons, reach_rect_f32 monitor,
@@ -168,7 +190,7 @@ void reach_desktop_icons_remember_path(reach_desktop_icon *icon);
 int32_t reach_desktop_icons_icon_px(const reach_desktop_icons *icons);
 reach_desktop_icon_label reach_desktop_icons_wrap(const reach_desktop_icons *icons,
                                                   const reach_text_measure_port *text_measure,
-                                                  const uint16_t *name);
+                                                  const uint16_t *name, bool extension_aware);
 
 reach_rect_f32 reach_desktop_icons_cell_rect(const reach_desktop_icons *icons,
                                              reach_desktop_cell cell);
@@ -201,11 +223,17 @@ void reach_desktop_icons_save_places(reach_desktop_icons *icons);
 void reach_desktop_icons_remember_places(reach_desktop_icons *icons);
 void reach_desktop_icons_delete(reach_desktop_icons *icons,
                                 const std::vector<reach_desktop_item> &items, bool permanently);
+void reach_desktop_icons_hide(reach_desktop_icons *icons,
+                              const std::vector<reach_desktop_item> &items);
+void reach_desktop_icons_restore_places(reach_desktop_icons *icons,
+                                        const std::vector<reach_desktop_placement> &places);
 void reach_desktop_icons_undo_last(reach_desktop_icons *icons);
 void reach_desktop_icons_adopt_created(reach_desktop_icons *icons);
 void reach_desktop_icons_expect_created(reach_desktop_icons *icons, const char16_t *name);
 void reach_desktop_icons_sort(reach_desktop_icons *icons, reach_item_menu_reply order);
 void reach_desktop_icons_resize(reach_desktop_icons *icons, int32_t size);
+void reach_desktop_icons_choose_side(reach_desktop_icons *icons,
+                                     reach_config_desktop_icons_side side);
 void reach_desktop_icons_open_menu(reach_desktop_icons *icons, const reach_pointer_event *event,
                                    float x, float y);
 bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t command);
@@ -218,9 +246,9 @@ size_t reach_desktop_icons_index_at(const reach_desktop_icons *icons, float x, f
 void reach_desktop_icons_expect_arrivals(reach_desktop_icons *icons, float x, float y);
 void reach_desktop_icons_report_failure(reach_desktop_icons *icons, reach_item_menu_action action);
 
-void reach_desktop_icons_aim_dock(reach_desktop_icons *icons, float x, float y);
-void reach_desktop_icons_leave_dock(reach_desktop_icons *icons);
-int32_t reach_desktop_icons_set_dock_has_bin(reach_desktop_icons *icons, int32_t has_bin);
+void reach_desktop_icons_aim_external(reach_desktop_icons *icons, float x, float y);
+void reach_desktop_icons_leave_external(reach_desktop_icons *icons);
+int32_t reach_desktop_icons_set_hide_recycle_bin(reach_desktop_icons *icons, int32_t has_bin);
 size_t reach_desktop_icons_drop_target_at(const reach_desktop_icons *icons, float x, float y,
                                           bool dragging_selection);
 void reach_desktop_icons_drop_selection(reach_desktop_icons *icons, size_t target, bool copy);

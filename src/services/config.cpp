@@ -50,6 +50,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN,
     REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS,
     REACH_CONFIG_OPERATION_SET_DESKTOP_ICON_SIZE,
+    REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS_SIDE,
     REACH_CONFIG_OPERATION_SET_WALLPAPERS,
     REACH_CONFIG_OPERATION_SET_MONITOR_WALLPAPER,
     REACH_CONFIG_OPERATION_SET_VERSION,
@@ -80,6 +81,7 @@ struct reach_config_operation
     int32_t dock_recycle_bin;
     int32_t desktop_icons;
     int32_t desktop_icon_size;
+    reach_config_desktop_icons_side desktop_icons_side;
     uint32_t pin_id;
     size_t target_index;
     reach_config_widget_placement widget_placement;
@@ -302,6 +304,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_SET_DESKTOP_ICON_SIZE:
         *out_changed = snapshot->desktop_icon_size != operation->desktop_icon_size;
         snapshot->desktop_icon_size = operation->desktop_icon_size;
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS_SIDE:
+        *out_changed = snapshot->desktop_icons_side != operation->desktop_icons_side;
+        snapshot->desktop_icons_side = operation->desktop_icons_side;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_WALLPAPERS:
         *out_changed = !reach_path_equals(snapshot->wallpaper_path, operation->path);
@@ -1061,6 +1067,21 @@ reach_result reach_config_service_set_desktop_icon_size(reach_config_service *se
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DESKTOP_ICON_SIZE;
     operation.desktop_icon_size = size;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_desktop_icons_side(reach_config_service *service,
+                                                         reach_config_desktop_icons_side side)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (side != REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT &&
+        side != REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS_SIDE;
+    operation.desktop_icons_side = side;
     return reach_config_service_commit(service, &operation);
 }
 

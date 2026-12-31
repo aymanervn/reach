@@ -122,6 +122,7 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
+        REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -345,6 +346,8 @@ extern "C"
         uint16_t notification_sound_path[260];
         int32_t desktop_icons;
         reach_motion desktop_icons_toggle;
+        reach_config_desktop_icons_side desktop_icons_side;
+        reach_motion desktop_icons_side_selection;
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -572,6 +575,10 @@ extern "C"
         reach_rect_f32 desktop_icons_title;
         reach_rect_f32 desktop_icons_subtitle;
         reach_rect_f32 desktop_icons_toggle;
+        reach_rect_f32 desktop_icons_side_card;
+        reach_rect_f32 desktop_icons_side_title;
+        reach_rect_f32 desktop_icons_side_subtitle;
+        reach_rect_f32 desktop_icons_side_selector;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -685,6 +692,7 @@ extern "C"
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_transparent_text top_bar_transparent_text;
         reach_config_notification_sound notification_sound;
+        reach_config_desktop_icons_side desktop_icons_side;
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
@@ -892,6 +900,12 @@ extern "C"
     void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_desktop_icons(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model);
+    void reach_settings_model_set_desktop_icons_side(reach_settings_model *model,
+                                                     reach_config_desktop_icons_side side);
+    reach_config_desktop_icons_side
+    reach_settings_model_desktop_icons_side(const reach_settings_model *model);
+    int32_t reach_settings_model_select_desktop_icons_side(reach_settings_model *model,
+                                                           reach_config_desktop_icons_side side);
     float reach_settings_slider_ratio_at(const reach_settings_slider_card_layout *slider, float x);
     int32_t reach_settings_model_power_dirty(const reach_settings_model *model);
     void reach_settings_model_power_mark_applied(reach_settings_model *model);

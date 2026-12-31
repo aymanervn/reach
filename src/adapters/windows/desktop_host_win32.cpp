@@ -118,6 +118,10 @@ bool reach_desktop_host_take_key(reach_desktop_host *host, UINT message, WPARAM 
     event.type = REACH_UI_EVENT_DESKTOP_KEY;
     if (message == WM_CHAR)
     {
+        if (held(VK_CONTROL) && !held(VK_MENU))
+        {
+            return false;
+        }
         event.id = key >= L' ' && key != 0x7F ? REACH_DESKTOP_KEY_TEXT : REACH_DESKTOP_KEY_NONE;
         event.x = (int32_t)key;
     }

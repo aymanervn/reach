@@ -68,7 +68,9 @@ extern "C"
         REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE = 624,
         REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE = 625,
         REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_BY = 626,
-        REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE = 627
+        REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE = 627,
+        REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT = 628,
+        REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT = 629
     } reach_context_menu_command;
 
     typedef struct reach_menu_window
@@ -99,7 +101,7 @@ extern "C"
 
         uint32_t commands[REACH_CONTEXT_MENU_MAX_ITEMS];
         size_t command_count;
-        uint32_t checked_command;
+        uint32_t checked_mask;
 
         reach_menu_window *windows;
         size_t window_count;

@@ -14,7 +14,6 @@ extern "C"
 #define REACH_MAX_DESKTOP_ITEMS 256
 #define REACH_DESKTOP_ITEM_TEXT_CAPACITY 260
 #define REACH_DESKTOP_ITEM_DETAIL_CAPACITY 80
-#define REACH_MAX_DESKTOP_PLACEMENTS 512
 #define REACH_DESKTOP_CELL_LIMIT 1024
 
     typedef enum reach_desktop_item_kind
@@ -23,9 +22,17 @@ extern "C"
         REACH_DESKTOP_ITEM_RECYCLE_BIN = 1
     } reach_desktop_item_kind;
 
+    typedef enum reach_item_menu_extra
+    {
+        REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN = 1u << 0,
+        REACH_ITEM_MENU_EXTRA_OPEN_LOCATION = 1u << 1,
+        REACH_ITEM_MENU_EXTRA_PRINT = 1u << 2
+    } reach_item_menu_extra;
+
     typedef struct reach_desktop_item
     {
         reach_desktop_item_kind kind;
+        uint32_t menu_extras;
         uint16_t path[REACH_DESKTOP_ITEM_TEXT_CAPACITY];
         uint16_t name[REACH_DESKTOP_ITEM_TEXT_CAPACITY];
         int32_t folder;

@@ -57,8 +57,6 @@ struct reach_wifi_service;
 struct reach_window_parking;
 struct reach_window_tracking;
 
-#define REACH_HOST_MAX_ITEM_WINDOWS 16
-
 typedef struct reach_host_surface_presentation_frame
 {
     reach_rect_f32 window_bounds;
@@ -208,6 +206,8 @@ struct reach_surface_spec : reach_surface_traits
     const reach_surface_key *opening_origin;
     reach_surface_edge_reveal_spec edge_reveal;
     reach_surface_bar_reveal_spec bar_reveal;
+    int32_t accepts_item_drop;
+    int32_t forwards_desktop_keys;
 };
 
 typedef struct reach_layout_spec
@@ -246,6 +246,7 @@ typedef struct reach_feature_definition
     size_t window_event_count;
     reach_ui_event_type refresh_world_before_event;
     reach_result (*commit_config)(void *capsule);
+    void (*on_app_foreground)(void *capsule, int32_t *out_redraw);
 } reach_feature_definition;
 
 struct reach_feature_links
@@ -379,9 +380,6 @@ reach_result reach_host_apply_feature_action(reach_host *host, reach_feature_run
                                              const reach_capsule_action *action);
 void reach_host_bind_interfeature_routes(reach_host *host);
 void reach_host_clear_interfeature_routes(reach_host *host);
-void reach_host_on_desktop_key_any_thread(void *user, reach_ui_event event);
-void reach_host_clear_desktop_selection(reach_host *host);
-void reach_host_start_item_drag(reach_host *host);
 reach_result reach_host_create_registered_features(reach_host *host);
 reach_result
 reach_host_create_registered_surface_ports(reach_host *host,
@@ -624,6 +622,7 @@ struct reach_host
     int32_t input_area_failed;
     reach_surface_stack_port surface_stack;
     reach_desktop_host_port desktop_host;
+    reach_platform_window_port desktop_key_target;
     reach_image_loader_port image_loader;
     reach_host_render_storage render_commands;
     reach_host_render_storage popup_render_commands;
@@ -719,8 +718,11 @@ struct reach_host
     reach_night_light_service *night_light_service;
     reach_recycle_bin *recycle_bin;
     reach_desktop_items *desktop_items;
+    reach_desktop_items_port desktop_items_port;
     reach_item_menu_service *item_menu;
+    reach_item_menu_port item_menu_port;
     reach_item_drag_service *item_drag;
+    reach_item_drag_port item_drag_port;
     reach_system_stats *system_stats;
     reach_popup_capture_port popup_capture;
 };

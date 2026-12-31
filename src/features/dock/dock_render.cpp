@@ -471,10 +471,14 @@ static void reach_dock_push_recycle_bin(const reach_dock_render_input *input,
     reach_render_command_buffer_begin_group(commands, &bin_group);
     if (input->recycle_bin_aimed)
     {
+        const float dock_radius = reach_dock_corner_radius(layout->bounds.height);
+        const float inset = fminf(fminf(aim_box.x, aim_box.y),
+                                  fminf(layout->bounds.width - (aim_box.x + aim_box.width),
+                                        layout->bounds.height - (aim_box.y + aim_box.height)));
         reach_render_command aim = {};
         aim.type = REACH_RENDER_COMMAND_RECT;
         aim.rect = aim_box;
-        aim.radius = icon_box_radius + aim_margin;
+        aim.radius = reach_nested_radius(dock_radius, inset, REACH_RADIUS_MIN * input->dpi_scale);
         aim.color = input->theme->accent.selection;
         (void)reach_render_command_buffer_push(commands, &aim);
     }

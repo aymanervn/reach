@@ -18,18 +18,24 @@ static void reach_desktop_icons_notify(void *capsule,
     {
         const bool taken = reach_desktop_icons_menu_command(icons, notification->menu_command);
         const bool changes =
-            taken && notification->menu_command < REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE;
+            taken &&
+            (notification->menu_command < REACH_CONTEXT_MENU_COMMAND_DESKTOP_MORE ||
+             notification->menu_command == REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT ||
+             notification->menu_command == REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT);
         out->relayout = changes;
         out->redraw = changes;
     }
     else if (notification->kind == REACH_FEATURE_NOTIFICATION_CONFIG_CHANGED &&
              notification->config != nullptr)
     {
-        const int32_t changed =
-            reach_desktop_icons_set_enabled(icons, notification->config->desktop_icons) |
-            reach_desktop_icons_set_icon_size(icons, notification->config->desktop_icon_size) |
-            reach_desktop_icons_set_dock_has_bin(icons, notification->config->dock_recycle_bin) |
-            reach_desktop_icons_set_bundled_font(icons, notification->config->bundled_font);
+        int32_t changed = 0;
+        changed |= reach_desktop_icons_set_enabled(icons, notification->config->desktop_icons);
+        changed |=
+            reach_desktop_icons_set_icon_size(icons, notification->config->desktop_icon_size);
+        changed |= reach_desktop_icons_set_side(icons, notification->config->desktop_icons_side);
+        changed |=
+            reach_desktop_icons_set_hide_recycle_bin(icons, notification->config->dock_recycle_bin);
+        changed |= reach_desktop_icons_set_bundled_font(icons, notification->config->bundled_font);
         out->relayout = changed;
         out->redraw = changed;
     }

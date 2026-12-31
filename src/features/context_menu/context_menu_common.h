@@ -154,6 +154,7 @@ struct reach_context_menu
     reach_menu_request request;
     std::vector<uintptr_t> request_windows;
     std::vector<reach_rect_f32> slots;
+    std::vector<reach_rect_f32> submenu_slots;
     std::vector<uintptr_t> preview_windows;
     using title = uint16_t[REACH_MENU_TEXT_CAPACITY];
     std::unique_ptr<title[]> titles;
@@ -244,6 +245,9 @@ static inline int32_t reach_context_menu_command_group(uint32_t command)
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM:
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE:
         return 7;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT:
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT:
+        return 10;
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_CUT:
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_COPY:
         return 8;

@@ -85,6 +85,8 @@ static const reach_context_menu_desktop_row *reach_context_menu_find_desktop_row
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_SMALL, u"Small", nullptr, 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_MEDIUM, u"Medium", nullptr, 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICONS_LARGE, u"Large", nullptr, 0},
+        {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_RIGHT, u"Align right", nullptr, 0},
+        {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT, u"Align left", nullptr, 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_SORT_BY, u"Sort by", nullptr,
          REACH_VECTOR_ICON_ARROW_RIGHT},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_ICON_SIZE, u"Icon size", nullptr,
@@ -352,7 +354,8 @@ void reach_context_menu_reset(reach_context_menu *menu)
         return;
     }
     menu->state.open = 0;
-    menu->submenu.open = 0;
+    menu->submenu = {};
+    menu->state.at_pointer = 0;
     menu->left_room = 0.0f;
     menu->aim = {};
     reach_pressable_reset(&menu->pressable, nullptr);
@@ -379,6 +382,8 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->state.item_windows = nullptr;
     std::vector<reach_rect_f32>().swap(menu->slots);
     menu->state.item_slots = nullptr;
+    std::vector<reach_rect_f32>().swap(menu->submenu_slots);
+    menu->submenu.item_slots = nullptr;
     std::vector<reach_context_menu_preview_origin>().swap(menu->preview_origins);
     reach_motion_set(&menu->hover, 0.0f);
     reach_motion_set(&menu->close_hover, 0.0f);
@@ -471,7 +476,8 @@ int32_t reach_context_menu_set_hovered(reach_context_menu *menu, size_t index)
 }
 
 static void reach_context_menu_place(reach_context_menu_state *state,
-                                     const reach_context_menu_open_context *ctx, float anchor_ratio)
+                                     const reach_context_menu_open_context *ctx, float anchor_ratio,
+                                     float min_width = 0.0f)
 {
     state->anchored = ctx->anchored;
     state->drop_direction = ctx->drop_direction;
@@ -539,6 +545,10 @@ static void reach_context_menu_place(reach_context_menu_state *state,
     if (state->power_open)
     {
         popup_width = ceilf(popup_width * reach_context_menu_power_width_ratio);
+    }
+    if (state->at_pointer != 0 && min_width > 0.0f)
+    {
+        popup_width = fmaxf(popup_width, roundf(min_width * scale));
     }
     float notch_height = reach_popup_notch_height_scaled(scale);
     float separator_gap = reach_context_menu_separator_gap * scale;
@@ -757,9 +767,10 @@ static void reach_context_menu_fill(reach_context_menu_state *state,
     for (size_t index = 0; ctx->request != nullptr && index < state->item_count; ++index)
     {
         const uint32_t command = state->item_commands[index];
-        state->item_icon_ids[index] = command != 0 && command == ctx->request->checked_command
-                                          ? REACH_VECTOR_ICON_CHECK
-                                          : REACH_VECTOR_ICON_NONE;
+        state->item_icon_ids[index] =
+            command != 0 && ((ctx->request->checked_mask >> index) & 1u) != 0
+                ? REACH_VECTOR_ICON_CHECK
+                : REACH_VECTOR_ICON_NONE;
     }
 }
 
@@ -771,9 +782,11 @@ static float reach_context_menu_left_room(const reach_context_menu_state *state,
     {
         has_submenu |= reach_context_menu_opens_submenu(state->item_commands[index]);
     }
-    const float room = roundf(reach_context_menu_submenu_room * state->dpi_scale);
+    const float scale = state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
+    const float margin = reach_context_menu_screen_margin * scale;
+    const float room = roundf(reach_context_menu_submenu_room * scale);
     const float right = state->bounds.x + state->bounds.width + room;
-    return has_submenu && right > ctx->monitor.x + ctx->monitor.width ? room : 0.0f;
+    return has_submenu && right > ctx->monitor.x + ctx->monitor.width - margin ? room : 0.0f;
 }
 
 void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_index,
@@ -804,7 +817,8 @@ void reach_context_menu_open_for_item(reach_context_menu *menu, size_t target_in
     menu->request.windows = nullptr;
     menu->slots.resize(state->item_count);
     state->item_slots = menu->slots.data();
-    reach_context_menu_place(state, ctx, reach_context_menu_item_anchor_ratio);
+    reach_context_menu_place(state, ctx, reach_context_menu_item_anchor_ratio,
+                             state->at_pointer ? reach_context_menu_pointer_min_width : 0.0f);
     menu->left_room = reach_context_menu_left_room(state, ctx);
     state->target_index = target_index;
     state->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
@@ -828,9 +842,12 @@ void reach_context_menu_open_submenu(reach_context_menu *menu,
     submenu->at_pointer = 1;
     submenu->hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     reach_context_menu_fill(submenu, ctx);
-    reach_context_menu_place(submenu, ctx, reach_context_menu_item_anchor_ratio);
+    menu->submenu_slots.resize(submenu->item_count);
+    submenu->item_slots = menu->submenu_slots.data();
+    reach_context_menu_place(submenu, ctx, reach_context_menu_item_anchor_ratio,
+                             reach_context_menu_submenu_min_width);
 
-    const float scale = submenu->dpi_scale;
+    const float scale = submenu->dpi_scale > 0.0f ? submenu->dpi_scale : 1.0f;
     const float border = reach_border_thickness(scale);
     const float margin = reach_context_menu_screen_margin * scale;
     const float notch_height = reach_popup_notch_height_scaled(scale);
@@ -840,8 +857,11 @@ void reach_context_menu_open_submenu(reach_context_menu *menu,
     const float top = ctx->monitor.y + margin - notch_height - parent.y;
     const float bottom =
         ctx->monitor.y + ctx->monitor.height - margin - submenu->bounds.height - parent.y;
-    const float y = roundf(fmaxf(top, fminf(bottom, row.y - submenu->item_slots[0].y)));
-    submenu->bounds.x = parent.x + x;
+    const float first_y = submenu->item_count > 0 ? submenu->item_slots[0].y : 0.0f;
+    const float y = roundf(fmaxf(top, fminf(bottom, row.y - first_y)));
+    const float min_x = ctx->monitor.x + margin;
+    const float max_x = ctx->monitor.x + ctx->monitor.width - margin - width;
+    submenu->bounds.x = fmaxf(min_x, fminf(max_x, parent.x + x));
     submenu->bounds.y = parent.y + y;
     submenu->open = 1;
     reach_context_menu_anchor_presentation(menu);
@@ -952,6 +972,12 @@ static int32_t reach_context_menu_capsule_wants_pointer_move(const void *capsule
     return reach_context_menu_is_open(static_cast<const reach_context_menu *>(capsule));
 }
 
+static float reach_context_menu_hidden_notch_height(const reach_context_menu_state *state)
+{
+    const float scale = state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
+    return state->at_pointer ? reach_popup_notch_height_scaled(scale) : 0.0f;
+}
+
 static int32_t reach_context_menu_point_in_bounds(const reach_context_menu *menu, int32_t x,
                                                   int32_t y)
 {
@@ -960,6 +986,12 @@ static int32_t reach_context_menu_point_in_bounds(const reach_context_menu *menu
     reach_rect_f32 bounds = {0, 0, menu->state.bounds.width, menu->state.bounds.height};
     if (menu->state.window_list_open && menu->layout_initialized)
         bounds = reach_rect_motion_value_at(&menu->previews.body, reach_motion_now_seconds());
+    else if (menu->state.at_pointer)
+    {
+        const float notch = reach_context_menu_hidden_notch_height(&menu->state);
+        bounds.y += notch;
+        bounds.height -= notch;
+    }
     return x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y &&
            y <= bounds.y + bounds.height;
 }
@@ -975,10 +1007,12 @@ static int32_t reach_context_menu_submenu_hit(const reach_context_menu *menu, in
     }
     x -= (int32_t)lroundf(submenu->bounds.x - menu->state.bounds.x);
     y -= (int32_t)lroundf(submenu->bounds.y - menu->state.bounds.y);
+    const float notch = reach_context_menu_hidden_notch_height(submenu);
     *out_index =
         reach_context_menu_hit_test_items(submenu->item_slots, submenu->item_count, x, y).index;
-    return reach_rect_contains_inclusive(
-        {0.0f, 0.0f, submenu->bounds.width, submenu->bounds.height}, (float)x, (float)y);
+    return (float)y >= notch && reach_rect_contains_inclusive({0.0f, notch, submenu->bounds.width,
+                                                               submenu->bounds.height - notch},
+                                                              (float)x, (float)y);
 }
 
 static int32_t reach_context_menu_point_in_item_viewport(const reach_context_menu_state *state,
@@ -1259,7 +1293,7 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
         }
         if (kind == REACH_CONTEXT_MENU_PRESSABLE_SUBMENU_ITEM)
         {
-            reach_context_menu_command_action(&menu->request, menu->request_windows,
+            reach_context_menu_command_action(&menu->request, menu->request_windows.data(),
                                               menu->submenu.item_commands[index], &out->action);
             break;
         }
@@ -1488,7 +1522,7 @@ static size_t reach_context_menu_capsule_input_regions_at(const void *capsule, d
                                                           size_t max_regions)
 {
     const reach_context_menu *menu = static_cast<const reach_context_menu *>(capsule);
-    if (menu == nullptr || out_regions == nullptr || max_regions < 2)
+    if (menu == nullptr || out_regions == nullptr || max_regions == 0)
     {
         return 0;
     }
@@ -1503,8 +1537,14 @@ static size_t reach_context_menu_capsule_input_regions_at(const void *capsule, d
     {
         if (panel == &menu->state || panel->open)
         {
-            out_regions[count++] = {panel->bounds.x - surface.x, panel->bounds.y - surface.y,
-                                    panel->bounds.width, panel->bounds.height};
+            if (count >= max_regions)
+            {
+                break;
+            }
+            const float notch = reach_context_menu_hidden_notch_height(panel);
+            out_regions[count++] = {panel->bounds.x - surface.x,
+                                    panel->bounds.y - surface.y + notch, panel->bounds.width,
+                                    panel->bounds.height - notch};
         }
     }
     return count;
@@ -1537,11 +1577,10 @@ reach_result reach_context_menu_create(reach_context_menu **out_menu)
         return REACH_INVALID_ARGUMENT;
     }
     reach_context_menu *menu = new (std::nothrow) reach_context_menu();
-    if (menu != nullptr)
-        if (menu == nullptr)
-        {
-            return REACH_ERROR;
-        }
+    if (menu == nullptr)
+    {
+        return REACH_ERROR;
+    }
     reach_feature_transition_init(&menu->popup_transition, REACH_FEATURE_TRANSITION_FROM_BELOW);
     reach_pressable_init(&menu->pressable);
     reach_context_menu_reset(menu);

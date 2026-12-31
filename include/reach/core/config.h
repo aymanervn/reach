@@ -56,6 +56,12 @@ extern "C"
         REACH_CONFIG_TOP_BAR_MODE_STATIC = 1
     } reach_config_top_bar_mode;
 
+    typedef enum reach_config_desktop_icons_side
+    {
+        REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT = 0,
+        REACH_CONFIG_DESKTOP_ICONS_SIDE_LEFT = 1
+    } reach_config_desktop_icons_side;
+
     typedef enum reach_config_top_bar_transparent_text
     {
         REACH_CONFIG_TOP_BAR_TRANSPARENT_TEXT_AUTO = 0,
@@ -100,6 +106,7 @@ extern "C"
         int32_t dock_recycle_bin;
         int32_t desktop_icons;
         int32_t desktop_icon_size;
+        reach_config_desktop_icons_side desktop_icons_side;
         reach_config_top_bar_style top_bar_style;
         reach_config_top_bar_mode top_bar_mode;
         int32_t top_bar_overlay;

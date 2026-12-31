@@ -419,12 +419,23 @@ void reach_host_apply_foreground_change(reach_host *host)
         reach_window_tracking_note_current_foreground(host->window_tracking, foreground);
         host->foreground_was_app_window =
             reach_window_tracking_window_by_id(host->window_tracking, foreground) != nullptr;
-        if (foreground != host->desktop_focus_from)
+        const uintptr_t previous_from = host->desktop_focus_from;
+        host->desktop_focus_from = 0;
+        if (foreground != previous_from && host->foreground_was_app_window)
         {
-            host->desktop_focus_from = 0;
-            if (host->foreground_was_app_window)
+            for (size_t index = 0; index < host->surface_count; ++index)
             {
-                reach_host_clear_desktop_selection(host);
+                auto &runtime = host->feature_runtimes[host->feature_lifecycle_order[index]];
+                if (runtime.capsule == nullptr || runtime.definition->on_app_foreground == nullptr)
+                {
+                    continue;
+                }
+                int32_t redraw = 0;
+                runtime.definition->on_app_foreground(runtime.capsule, &redraw);
+                if (redraw != 0)
+                {
+                    reach_host_notify_surface_route_change(host, runtime.definition->id, 1, 1);
+                }
             }
         }
         reach_host_request_update(host);

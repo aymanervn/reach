@@ -70,8 +70,8 @@ extern "C"
         reach_window_id (*native_id)(const reach_platform_window *window);
         reach_result (*post_event_any_thread)(reach_platform_window *window,
                                               reach_ui_event_type type);
-        reach_result (*post_desktop_key_any_thread)(reach_platform_window *window,
-                                                    const reach_ui_event *event);
+        reach_result (*post_ui_event_any_thread)(reach_platform_window *window,
+                                                 const reach_ui_event *event);
         reach_result (*set_input_passthrough)(reach_platform_window *window, int32_t enabled);
         reach_result (*set_input_regions)(reach_platform_window *window,
                                           const reach_rect_f32 *regions, size_t region_count);

@@ -16,6 +16,7 @@ extern "C"
     reach_result reach_desktop_items_create(reach_desktop_items_port port,
                                             void (*notify_on_worker)(void *user), void *notify_user,
                                             reach_desktop_items **out_service);
+    void reach_desktop_items_start(reach_desktop_items *service);
     void reach_desktop_items_stop(reach_desktop_items *service);
     void reach_desktop_items_destroy(reach_desktop_items *service);
 

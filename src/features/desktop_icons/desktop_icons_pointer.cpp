@@ -41,12 +41,20 @@ int32_t reach_desktop_icons_tracking(const void *capsule)
 void reach_desktop_icons_stop_gesture(reach_desktop_icons *icons)
 {
     reach_draggable_end(&icons->drag, nullptr);
-    reach_desktop_icons_leave_dock(icons);
+    reach_desktop_icons_leave_external(icons);
     icons->drop_target = reach_desktop_icons_none;
+    icons->aim_has_delta = false;
+    icons->aim_dx = 0;
+    icons->aim_dy = 0;
+    icons->aim_due = 0.0;
+    icons->aim_shown = false;
+    reach_motion_set(&icons->aim_opacity, 0.0f);
     icons->gesture = REACH_DESKTOP_ICONS_IDLE;
     icons->drag_offset = {};
     icons->box = {};
     icons->more.selected = false;
+    icons->more_pressed = false;
+    icons->more_armed = false;
     icons->open_armed = false;
     icons->menu_armed = false;
 }
@@ -73,7 +81,7 @@ static void reach_desktop_icons_press(reach_desktop_icons *icons, const reach_po
     icons->press_shift = (event->modifiers & REACH_UI_EVENT_MODIFIER_SHIFT) != 0 &&
                          index != reach_desktop_icons_none && icons->anchor < icons->list.size();
     icons->arrival_until = 0.0;
-    icons->open_armed = index != reach_desktop_icons_none && index == icons->pressed &&
+    icons->open_armed = index != reach_desktop_icons_none && index == icons->last_clicked &&
                         event->double_click && !icons->press_ctrl && !icons->press_shift;
     icons->pressed = index;
     for (reach_desktop_icon &icon : icons->list)
@@ -103,8 +111,9 @@ static void reach_desktop_icons_press(reach_desktop_icons *icons, const reach_po
         icon.selected_before_box = icon.selected;
     }
     icons->more.selected = reach_desktop_icons_hits(icons, icons->more.cell, x, y);
-    icons->open_armed |= icons->more.selected && !event->double_click;
-    icons->gesture = icons->more.selected                ? REACH_DESKTOP_ICONS_MORE
+    icons->more_pressed = icons->more.selected;
+    icons->more_armed = icons->more_pressed && !event->double_click;
+    icons->gesture = icons->more_pressed                 ? REACH_DESKTOP_ICONS_MORE
                      : index != reach_desktop_icons_none ? REACH_DESKTOP_ICONS_PRESS
                                                          : REACH_DESKTOP_ICONS_BOX;
     reach_draggable_begin(&icons->drag, 0, (int32_t)std::lround(x), (int32_t)std::lround(y));
@@ -135,9 +144,9 @@ static bool reach_desktop_icons_track(reach_desktop_icons *icons, float x, float
     }
     if (icons->gesture == REACH_DESKTOP_ICONS_MORE)
     {
-        const bool was_over = icons->more.selected;
-        icons->more.selected = reach_desktop_icons_hits(icons, icons->more.cell, x, y);
-        return icons->more.selected != was_over;
+        const bool was_over = icons->more_armed;
+        icons->more_armed = reach_desktop_icons_hits(icons, icons->more.cell, x, y);
+        return icons->more_armed != was_over;
     }
     reach_draggable_update(&icons->drag, (int32_t)std::lround(x), (int32_t)std::lround(y), nullptr);
     if (!reach_draggable_moved(&icons->drag))
@@ -151,10 +160,14 @@ static bool reach_desktop_icons_track(reach_desktop_icons *icons, float x, float
     }
     icons->gesture = REACH_DESKTOP_ICONS_DRAG;
     icons->drag_offset = {x - (float)icons->drag.start_x, y - (float)icons->drag.start_y};
-    reach_desktop_icons_aim_dock(icons, x, y);
-    if (icons->dock_spot != REACH_DESKTOP_DOCK_NONE)
+    reach_desktop_icons_aim_external(icons, x, y);
+    if (icons->external_drop_spot != REACH_DESKTOP_DROP_NONE)
     {
         icons->drop_target = reach_desktop_icons_none;
+        icons->aim_has_delta = false;
+        icons->aim_due = 0.0;
+        icons->aim_shown = false;
+        reach_motion_set(&icons->aim_opacity, 0.0f);
         for (reach_desktop_icon &icon : icons->list)
         {
             icon.target = {};
@@ -193,10 +206,11 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
                                         reach_capsule_action *out)
 {
     (void)reach_desktop_icons_track(icons, x, y);
+    icons->last_clicked = reach_desktop_icons_none;
     out->kind = REACH_FEATURE_ACTION_FOCUS_DESKTOP;
     if (icons->gesture == REACH_DESKTOP_ICONS_MORE)
     {
-        if (!icons->more.selected || !icons->open_armed)
+        if (!icons->more_armed)
         {
             out->kind = REACH_FEATURE_ACTION_NONE;
             return;
@@ -208,7 +222,7 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
     }
     if (icons->gesture == REACH_DESKTOP_ICONS_DRAG)
     {
-        if (icons->dock_spot == REACH_DESKTOP_DOCK_RECYCLE_BIN)
+        if (icons->external_drop_spot == REACH_DESKTOP_DROP_RECYCLE_BIN)
         {
             reach_desktop_icons_delete(icons, reach_desktop_icons_selected(icons, false), false);
         }
@@ -216,7 +230,7 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
         {
             reach_desktop_icons_drop_selection(icons, icons->drop_target, ctrl);
         }
-        else if (ctrl && icons->dock_spot == REACH_DESKTOP_DOCK_NONE)
+        else if (ctrl && icons->external_drop_spot == REACH_DESKTOP_DROP_NONE)
         {
             reach_desktop_icons_copy_to(icons, reach_desktop_icons_selected(icons, false), x, y);
         }
@@ -245,12 +259,13 @@ static void reach_desktop_icons_release(reach_desktop_icons *icons, bool ctrl, f
     else if (!icons->press_shift)
     {
         reach_desktop_icons_select_only(icons, icons->pressed);
+        icons->last_clicked = icons->pressed;
     }
 }
 
 static void reach_desktop_icons_abandon(reach_desktop_icons *icons)
 {
-    if (!reach_draggable_moved(&icons->drag))
+    if (!reach_draggable_moved(&icons->drag) && icons->gesture != REACH_DESKTOP_ICONS_INTERRUPTED)
     {
         for (reach_desktop_icon &icon : icons->list)
         {
@@ -258,6 +273,7 @@ static void reach_desktop_icons_abandon(reach_desktop_icons *icons)
         }
     }
     icons->pressed = reach_desktop_icons_none;
+    icons->last_clicked = reach_desktop_icons_none;
 }
 
 static void reach_desktop_icons_press_other(reach_desktop_icons *icons,
@@ -265,6 +281,7 @@ static void reach_desktop_icons_press_other(reach_desktop_icons *icons,
                                             reach_capsule_pointer_result *out)
 {
     out->handled = 1;
+    out->redraw = 1;
     if (event->button != REACH_POINTER_BUTTON_SECONDARY || reach_desktop_icons_tracking(icons))
     {
         return;
@@ -275,6 +292,7 @@ static void reach_desktop_icons_press_other(reach_desktop_icons *icons,
         reach_desktop_icons_select_only(icons, index);
     }
     icons->pressed = icons->current = icons->anchor = index;
+    icons->last_clicked = reach_desktop_icons_none;
     icons->menu_armed = true;
     out->redraw = 1;
     out->action.kind = REACH_FEATURE_ACTION_FOCUS_DESKTOP;
@@ -297,6 +315,11 @@ void reach_desktop_icons_handle_pointer(void *capsule, const reach_pointer_event
     const float y = (float)event->y - icons->bounds.y;
     const bool primary = event->button == REACH_POINTER_BUTTON_PRIMARY;
     const bool tracking = reach_desktop_icons_tracking(icons) != 0;
+    if (icons->hidden && !(tracking && (event->kind == REACH_POINTER_EVENT_UP ||
+                                        event->kind == REACH_POINTER_EVENT_CANCEL)))
+    {
+        return;
+    }
     if (event->kind == REACH_POINTER_EVENT_DOWN)
     {
         out->redraw = reach_desktop_icons_forget_hover(icons);
@@ -305,6 +328,7 @@ void reach_desktop_icons_handle_pointer(void *capsule, const reach_pointer_event
             if (reach_rect_contains(icons->edit_rect, x, y))
             {
                 out->handled = 1;
+                out->action.kind = REACH_FEATURE_ACTION_FOCUS_DESKTOP;
                 return;
             }
             reach_desktop_icons_end_rename(icons, true);
@@ -354,6 +378,7 @@ void reach_desktop_icons_handle_pointer(void *capsule, const reach_pointer_event
         {
             reach_desktop_icons_abandon(icons);
         }
+        icons->pressed = reach_desktop_icons_none;
         reach_desktop_icons_stop_gesture(icons);
         out->capture = -1;
     }

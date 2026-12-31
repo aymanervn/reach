@@ -1,6 +1,7 @@
 #ifndef REACH_FEATURES_DESKTOP_ICONS_H
 #define REACH_FEATURES_DESKTOP_ICONS_H
 
+#include "reach/core/config.h"
 #include "reach/features/common/menu_commands.h"
 #include "reach/features/feature_capsule.h"
 #include "reach/features/feature_contract.h"
@@ -19,12 +20,12 @@ extern "C"
 
     typedef reach_result reach_desktop_text_read(void *user, uint16_t *out_text, size_t capacity);
 
-    typedef enum reach_desktop_dock_spot
+    typedef enum reach_desktop_drop_spot
     {
-        REACH_DESKTOP_DOCK_NONE = 0,
-        REACH_DESKTOP_DOCK_REFUSED,
-        REACH_DESKTOP_DOCK_RECYCLE_BIN
-    } reach_desktop_dock_spot;
+        REACH_DESKTOP_DROP_NONE = 0,
+        REACH_DESKTOP_DROP_REFUSED,
+        REACH_DESKTOP_DROP_RECYCLE_BIN
+    } reach_desktop_drop_spot;
 
     typedef struct reach_desktop_icons_routes
     {
@@ -35,8 +36,8 @@ extern "C"
         void (*open_menu)(void *user, const reach_menu_request *request);
         void (*open_target)(void *user, const reach_feature_target *target);
         void (*open_with)(void *user, const uint16_t *path);
-        reach_desktop_dock_spot (*drag_over_dock)(void *user, const reach_point_i32 *point,
-                                                  reach_rect_f32 dragged);
+        reach_desktop_drop_spot (*drag_over_external)(void *user, const reach_point_i32 *point,
+                                                      reach_rect_f32 dragged);
     } reach_desktop_icons_routes;
 
     typedef reach_result reach_desktop_icon_size_submit(void *context, int32_t size);
@@ -46,6 +47,15 @@ extern "C"
         void *context;
         reach_desktop_icon_size_submit *submit;
     } reach_desktop_icon_size_writer;
+
+    typedef reach_result reach_desktop_icon_side_submit(void *context,
+                                                        reach_config_desktop_icons_side side);
+
+    typedef struct reach_desktop_icon_side_writer
+    {
+        void *context;
+        reach_desktop_icon_side_submit *submit;
+    } reach_desktop_icon_side_writer;
 
     reach_result reach_desktop_icons_create(reach_desktop_icons **out_icons);
     void reach_desktop_icons_destroy(reach_desktop_icons *icons);
@@ -59,6 +69,8 @@ extern "C"
                                               reach_item_drag_service *item_drag);
     void reach_desktop_icons_bind_size_writer(reach_desktop_icons *icons,
                                               reach_desktop_icon_size_writer writer);
+    void reach_desktop_icons_bind_side_writer(reach_desktop_icons *icons,
+                                              reach_desktop_icon_side_writer writer);
     int32_t reach_desktop_icons_set_hidden(reach_desktop_icons *icons, int32_t hidden);
     int32_t reach_desktop_icons_set_obstacles(reach_desktop_icons *icons,
                                               const reach_rect_f32 *obstacles, size_t count);

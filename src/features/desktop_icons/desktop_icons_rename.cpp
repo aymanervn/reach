@@ -46,20 +46,29 @@ void reach_desktop_icons_begin_rename(reach_desktop_icons *icons, size_t index)
     const size_t folder_length = reach_desktop_icons_file_name(item.path);
     const uint16_t *file_name = item.path + folder_length;
     const size_t name_length = reach_strlen_utf16(item.name);
-    const bool shows_file_name = std::equal(item.name, item.name + name_length, file_name);
+    const size_t file_name_length = reach_strlen_utf16(file_name);
+    const bool shows_file_name =
+        name_length <= file_name_length &&
+        std::equal(item.name, item.name + name_length, file_name) &&
+        (name_length == file_name_length || file_name[name_length] == u'.');
     const uint16_t *text = shows_file_name ? item.name : file_name;
     const size_t length = reach_strlen_utf16(text);
 
-    icons->editing = index;
-    icons->edit_extension.assign(file_name + length, file_name + reach_strlen_utf16(file_name));
+    icons->edit_extension.assign(file_name + length, file_name + file_name_length);
     const size_t used = folder_length + icons->edit_extension.size();
+    if (used >= REACH_DESKTOP_ITEM_TEXT_CAPACITY - 1)
+    {
+        return;
+    }
+    icons->editing = index;
     reach_text_edit_init(&icons->edit, std::min(REACH_DESKTOP_ITEM_TEXT_CAPACITY - 1 - used,
                                                 (size_t)REACH_TEXT_EDIT_CAPACITY - 1));
     reach_text_edit_set_text(&icons->edit, text);
     icons->edit.selection_anchor = 0;
-    icons->edit.caret = (int32_t)(item.folder || !icons->edit_extension.empty()
-                                      ? icons->edit.length
-                                      : reach_desktop_icons_stem_length(text, length));
+    icons->edit.caret =
+        (int32_t)(item.folder || !icons->edit_extension.empty()
+                      ? icons->edit.length
+                      : reach_desktop_icons_stem_length(icons->edit.text, icons->edit.length));
     icons->current = icons->anchor = index;
     icons->layout_dirty = true;
 }
@@ -95,8 +104,16 @@ void reach_desktop_icons_end_rename(reach_desktop_icons *icons, bool save)
         return;
     }
     reach_desktop_icon &icon = icons->list[index];
+    const size_t folder_length = reach_desktop_icons_file_name(icon.item.path);
+    if (typed.size() >= REACH_DESKTOP_ITEM_TEXT_CAPACITY ||
+        folder_length + typed.size() + icons->edit_extension.size() >=
+            REACH_DESKTOP_ITEM_TEXT_CAPACITY)
+    {
+        reach_desktop_icons_report_failure(icons, REACH_ITEM_MENU_ACTION_RENAME);
+        return;
+    }
     reach_desktop_item renamed = icon.item;
-    uint16_t *end = renamed.path + reach_desktop_icons_file_name(renamed.path);
+    uint16_t *end = renamed.path + folder_length;
     end = std::copy(typed.begin(), typed.end(), end);
     end = std::copy(icons->edit_extension.begin(), icons->edit_extension.end(), end);
     *end = 0;
@@ -112,12 +129,16 @@ void reach_desktop_icons_end_rename(reach_desktop_icons *icons, bool save)
             return;
         }
     }
+    std::fill(std::begin(renamed.name), std::end(renamed.name), 0);
     *std::copy(typed.begin(), typed.end(), renamed.name) = 0;
     reach_desktop_icons_run(icons, REACH_ITEM_MENU_ACTION_RENAME, {icon.item, renamed}, true);
-    reach_desktop_icons_remember_path(&icon);
+    if (!icon.rename_pending)
+    {
+        reach_desktop_icons_remember_path(&icon);
+    }
     icon.rename_pending = true;
     icon.item = renamed;
-    icon.label.measured = false;
+    icon.label = {};
 }
 
 void reach_desktop_icons_paste_text(reach_desktop_icons *icons)
@@ -141,12 +162,40 @@ void reach_desktop_icons_paste_text(reach_desktop_icons *icons)
         }
         return;
     }
+    uint16_t previous = 0;
     for (const uint16_t *character = text; *character != 0; ++character)
     {
-        if (reach_desktop_icons_allows(*character))
+        const uint16_t ch = *character;
+        if (!reach_desktop_icons_allows(ch))
         {
-            (void)reach_text_edit_insert_char(&icons->edit, *character);
+            previous = 0;
+            continue;
         }
+        const bool high = ch >= 0xD800 && ch <= 0xDBFF;
+        const bool low = ch >= 0xDC00 && ch <= 0xDFFF;
+        if (low)
+        {
+            if (previous >= 0xD800 && previous <= 0xDBFF)
+            {
+                (void)reach_text_edit_insert_char(&icons->edit, ch);
+            }
+            previous = 0;
+            continue;
+        }
+        if (high)
+        {
+            const size_t limit =
+                icons->edit.max_length > 0
+                    ? std::min(icons->edit.max_length, (size_t)REACH_TEXT_EDIT_CAPACITY - 1)
+                    : (size_t)REACH_TEXT_EDIT_CAPACITY - 1;
+            if (character[1] < 0xDC00 || character[1] > 0xDFFF || icons->edit.length + 2 > limit)
+            {
+                previous = 0;
+                continue;
+            }
+        }
+        (void)reach_text_edit_insert_char(&icons->edit, ch);
+        previous = ch;
     }
     icons->layout_dirty = true;
 }

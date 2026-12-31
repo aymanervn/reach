@@ -445,7 +445,12 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             event.modifiers = HIWORD(wparam);
             event.x = (int32_t)lparam;
             reach_platform_window_dispatch_buttons_until(hwnd, GetMessageTime());
-            reach_platform_window_queue_event(window, &event);
+            window =
+                reinterpret_cast<reach_platform_window *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+            if (window != nullptr)
+            {
+                reach_platform_window_queue_event(window, &event);
+            }
         }
         return 0;
     case REACH_WM_SYSTEM_STATS_CHANGED:
@@ -698,8 +703,9 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
         {
             const bool primary = message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK;
             const bool middle = message == WM_MBUTTONDOWN || message == WM_MBUTTONDBLCLK;
-            if (primary && reach_platform_window_point_in_caption(
-                               window, (float)GET_X_LPARAM(lparam), (float)GET_Y_LPARAM(lparam)))
+            if (message == WM_LBUTTONDOWN && primary &&
+                reach_platform_window_point_in_caption(window, (float)GET_X_LPARAM(lparam),
+                                                       (float)GET_Y_LPARAM(lparam)))
             {
                 ReleaseCapture();
                 SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
@@ -1448,8 +1454,8 @@ static reach_result reach_platform_window_post_event_any_thread(reach_platform_w
     return PostMessageW(window->hwnd, message, 0, 0) ? REACH_OK : REACH_ERROR;
 }
 
-static reach_result reach_platform_window_post_desktop_key_any_thread(reach_platform_window *window,
-                                                                      const reach_ui_event *event)
+static reach_result reach_platform_window_post_ui_event_any_thread(reach_platform_window *window,
+                                                                   const reach_ui_event *event)
 {
     if (window == nullptr || window->hwnd == nullptr || event == nullptr)
     {
@@ -1563,7 +1569,7 @@ static reach_result reach_windows_create_window(uint32_t window_flags, reach_win
     out_port->ops.is_active = reach_platform_window_is_active;
     out_port->ops.native_id = reach_platform_window_native_id;
     out_port->ops.post_event_any_thread = reach_platform_window_post_event_any_thread;
-    out_port->ops.post_desktop_key_any_thread = reach_platform_window_post_desktop_key_any_thread;
+    out_port->ops.post_ui_event_any_thread = reach_platform_window_post_ui_event_any_thread;
     out_port->ops.set_input_passthrough = reach_platform_window_set_input_passthrough;
     out_port->ops.set_input_regions = reach_platform_window_set_input_regions;
     out_port->ops.set_input_presentation = reach_platform_window_set_input_presentation;

@@ -11,25 +11,30 @@
 
 static constexpr float reach_desktop_icons_min_cell_width_dp = 96.0f;
 static constexpr float reach_desktop_icons_icon_margin_dp = 20.0f;
-static constexpr float reach_desktop_icons_label_gap_dp = 8.0f;
-static constexpr float reach_desktop_icons_label_height_dp = 46.0f;
+static constexpr float reach_desktop_icons_label_gap_dp = 6.0f;
+static constexpr float reach_desktop_icons_label_height_dp = 36.0f;
 static constexpr float reach_desktop_icons_overlay_max_width_dp = 280.0f;
 static constexpr float reach_desktop_icons_overlay_padding_dp = 6.0f;
-static constexpr float reach_desktop_icons_icon_top_dp = 8.0f;
+static constexpr float reach_desktop_icons_icon_top_dp = 6.0f;
 static constexpr float reach_desktop_icons_square_margin_dp = 6.0f;
 static constexpr float reach_desktop_icons_label_margin_dp = 2.0f;
 static constexpr float reach_desktop_icons_label_padding_x_dp = 6.0f;
 static constexpr float reach_desktop_icons_label_padding_y_dp = 2.0f;
 static constexpr float reach_desktop_icons_line_height_dp = 15.0f;
 static constexpr float reach_desktop_icons_glyph_ratio = 0.6f;
+static constexpr uint64_t reach_desktop_icons_icon_stride = 6;
 static constexpr uint64_t reach_desktop_icons_icon_group = 1;
-static constexpr uint64_t reach_desktop_icons_target_group =
-    reach_desktop_icons_icon_group + REACH_MAX_DESKTOP_ITEMS;
-static constexpr uint64_t reach_desktop_icons_box_group =
-    reach_desktop_icons_target_group + REACH_MAX_DESKTOP_ITEMS;
+static constexpr uint64_t reach_desktop_icons_target_group = UINT64_C(0x100000000);
+static constexpr uint64_t reach_desktop_icons_box_group = uint64_t(1) << 62;
 static constexpr uint64_t reach_desktop_icons_more_group = reach_desktop_icons_box_group + 1;
 static constexpr uint64_t reach_desktop_icons_edit_group = reach_desktop_icons_more_group + 1;
 static constexpr uint64_t reach_desktop_icons_tip_group = reach_desktop_icons_edit_group + 1;
+
+static_assert(reach_desktop_icons_icon_stride * (uint64_t(1) << 24) <
+                      reach_desktop_icons_target_group &&
+                  reach_desktop_icons_target_group + (uint64_t(1) << 24) <
+                      reach_desktop_icons_box_group,
+              "desktop icon group ids overlap the drop-outline or overlay groups");
 
 int32_t reach_desktop_icons_icon_px(const reach_desktop_icons *icons)
 {
@@ -118,16 +123,33 @@ static float reach_desktop_icons_label_width(const reach_desktop_icons *icons)
                (reach_desktop_icons_label_margin_dp + reach_desktop_icons_label_padding_x_dp);
 }
 
+static void reach_desktop_icons_finish_label(reach_desktop_icon_label *label,
+                                             const reach_desktop_icons *icons,
+                                             const reach_text_measure_port *text_measure,
+                                             const uint16_t *name)
+{
+    const float first = reach_desktop_icons_measure(icons, text_measure, name, label->first_length);
+    const float second = reach_desktop_icons_measure(icons, text_measure, label->second_line.data(),
+                                                     label->second_line.size());
+    label->width =
+        std::min(std::max(first, second), std::floor(reach_desktop_icons_label_width(icons)));
+}
+
 reach_desktop_icon_label reach_desktop_icons_wrap(const reach_desktop_icons *icons,
                                                   const reach_text_measure_port *text_measure,
-                                                  const uint16_t *name)
+                                                  const uint16_t *name, bool extension_aware)
 {
     const float available = std::floor(reach_desktop_icons_label_width(icons));
     const size_t length = reach_strlen_utf16(name);
     const float full = reach_desktop_icons_measure(icons, text_measure, name, length);
     if (full <= available || length < 2)
     {
-        return {length, length, std::min(full, available), true};
+        reach_desktop_icon_label label = {};
+        label.first_length = length;
+        label.second_start = length;
+        label.width = std::min(full, available);
+        label.measured = true;
+        return label;
     }
     reach_desktop_icon_label label = {};
     label.measured = true;
@@ -138,18 +160,73 @@ reach_desktop_icon_label reach_desktop_icons_wrap(const reach_desktop_icons *ico
     {
         ++label.second_start;
     }
-    const float first = reach_desktop_icons_measure(icons, text_measure, name, label.first_length);
-    const float second = reach_desktop_icons_measure(icons, text_measure, name + label.second_start,
-                                                     length - label.second_start);
-    label.width = std::min(std::max(first, second), available);
+    size_t dot = 0;
+    if (extension_aware)
+    {
+        for (size_t index = 1; index + 1 < length; ++index)
+        {
+            if (name[index] == u'.')
+            {
+                dot = index;
+            }
+        }
+    }
+    const float second_full = reach_desktop_icons_measure(
+        icons, text_measure, name + label.second_start, length - label.second_start);
+    if (dot > 0 && dot >= label.second_start && second_full > available)
+    {
+        std::vector<uint16_t> suffix;
+        suffix.reserve(length - dot + 1);
+        suffix.push_back(u'\u2026');
+        suffix.insert(suffix.end(), name + dot, name + length);
+        if (reach_desktop_icons_measure(icons, text_measure, suffix.data(), suffix.size()) <=
+            available)
+        {
+            size_t end = label.second_start;
+            for (;;)
+            {
+                size_t candidate = end + 1;
+                if (candidate >= dot)
+                {
+                    break;
+                }
+                if (candidate > label.second_start && candidate < length &&
+                    name[candidate - 1] >= 0xD800 && name[candidate - 1] <= 0xDBFF &&
+                    name[candidate] >= 0xDC00 && name[candidate] <= 0xDFFF)
+                {
+                    candidate += 1;
+                }
+                if (candidate > dot)
+                {
+                    break;
+                }
+                std::vector<uint16_t> probe;
+                probe.reserve(candidate - label.second_start + suffix.size());
+                probe.insert(probe.end(), name + label.second_start, name + candidate);
+                probe.insert(probe.end(), suffix.begin(), suffix.end());
+                if (reach_desktop_icons_measure(icons, text_measure, probe.data(), probe.size()) >
+                    available)
+                {
+                    break;
+                }
+                end = candidate;
+            }
+            label.second_line.assign(name + label.second_start, name + end);
+            label.second_line.insert(label.second_line.end(), suffix.begin(), suffix.end());
+            reach_desktop_icons_finish_label(&label, icons, text_measure, name);
+            return label;
+        }
+    }
+    label.second_line.assign(name + label.second_start, name + length);
+    reach_desktop_icons_finish_label(&label, icons, text_measure, name);
     return label;
 }
 
-static void reach_desktop_icons_push_line(const reach_desktop_icons *icons,
-                                          const reach_theme *theme, reach_rect_f32 rect,
-                                          const uint16_t *text, size_t length,
-                                          reach_render_command_buffer *commands,
-                                          int32_t alignment = REACH_TEXT_ALIGNMENT_CENTER)
+static reach_result reach_desktop_icons_push_line(const reach_desktop_icons *icons,
+                                                  const reach_theme *theme, reach_rect_f32 rect,
+                                                  const uint16_t *text, size_t length,
+                                                  reach_render_command_buffer *commands,
+                                                  int32_t alignment = REACH_TEXT_ALIGNMENT_CENTER)
 {
     reach_render_command command = {};
     command.type = REACH_RENDER_COMMAND_TEXT;
@@ -160,80 +237,204 @@ static void reach_desktop_icons_push_line(const reach_desktop_icons *icons,
     command.text_ellipsis = 1;
     command.color = theme->text.primary;
     std::copy_n(text, std::min(length, std::size(command.text) - 1), command.text);
-    (void)reach_render_command_buffer_push(commands, &command);
+    return reach_render_command_buffer_push(commands, &command);
 }
 
-static void reach_desktop_icons_render_label(const reach_desktop_icons *icons,
-                                             const reach_desktop_icon &source, bool selected,
-                                             float top, const reach_theme *theme,
-                                             reach_render_command_buffer *commands)
+static void reach_desktop_icons_label_lines(const reach_desktop_icon &source, size_t *first_length,
+                                            const uint16_t **second, size_t *second_length)
 {
-    const float scale = icons->scale;
-    const uint16_t *name = source.item.name;
-    const reach_desktop_icon_label &label = source.label;
-    const size_t second_length = reach_strlen_utf16(name + label.second_start);
-    const float line_height = reach_desktop_icons_line_height_dp * scale;
-    const float padding_x = reach_desktop_icons_label_padding_x_dp * scale;
-    const float padding_y = reach_desktop_icons_label_padding_y_dp * scale;
-    const float width = std::ceil(label.width) + 2.0f * padding_x;
+    const size_t name_length = reach_strlen_utf16(source.item.name);
+    *first_length = std::min(source.label.first_length, name_length);
+    const size_t second_start =
+        std::min(std::max(source.label.second_start, *first_length), name_length);
+    *second = source.label.second_line.empty() ? source.item.name + second_start
+                                               : source.label.second_line.data();
+    *second_length = source.label.second_line.empty() ? name_length - second_start
+                                                      : source.label.second_line.size();
+}
 
-    reach_render_command pill = {};
-    pill.type = REACH_RENDER_COMMAND_RECT;
-    pill.rect = {std::floor((icons->cell_width - width) * 0.5f), top, width,
-                 (second_length > 0 ? 2.0f : 1.0f) * line_height + 2.0f * padding_y};
-    pill.radius = REACH_RADIUS_MIN * scale;
-    pill.color = selected ? theme->accent.fill : theme->surface.base;
-    (void)reach_render_command_buffer_push(commands, &pill);
-
+static reach_result
+reach_desktop_icons_push_label_lines(const reach_desktop_icons *icons, const reach_theme *theme,
+                                     const uint16_t *name, float top, size_t first_length,
+                                     const uint16_t *second, size_t second_length,
+                                     reach_render_command_buffer *commands)
+{
+    const float line_height = reach_desktop_icons_line_height_dp * icons->scale;
+    const float padding_y = reach_desktop_icons_label_padding_y_dp * icons->scale;
     const float text_width = reach_desktop_icons_label_width(icons);
-    reach_rect_f32 line = {(icons->cell_width - text_width) * 0.5f, pill.rect.y + padding_y,
-                           text_width, line_height};
-    reach_desktop_icons_push_line(icons, theme, line, name, label.first_length, commands);
-    if (second_length > 0)
+    reach_rect_f32 line = {(icons->cell_width - text_width) * 0.5f, top + padding_y, text_width,
+                           line_height};
+    reach_result result =
+        reach_desktop_icons_push_line(icons, theme, line, name, first_length, commands);
+    if (second_length > 0 && result == REACH_OK)
     {
         line.y += line_height;
-        reach_desktop_icons_push_line(icons, theme, line, name + label.second_start, second_length,
-                                      commands);
+        result = reach_desktop_icons_push_line(icons, theme, line, second, second_length, commands);
     }
+    return result;
+}
+
+static reach_rect_f32 reach_desktop_icons_label_rect(const reach_desktop_icons *icons, float top,
+                                                     size_t second_length)
+{
+    const float line_height = reach_desktop_icons_line_height_dp * icons->scale;
+    const float padding_y = reach_desktop_icons_label_padding_y_dp * icons->scale;
+    const float text_width = reach_desktop_icons_label_width(icons);
+    return {(icons->cell_width - text_width) * 0.5f, top + padding_y, text_width,
+            (second_length > 0 ? 2.0f : 1.0f) * line_height};
+}
+
+static reach_result reach_desktop_icons_render_label(const reach_desktop_icons *icons,
+                                                     const reach_desktop_icon &source,
+                                                     bool selected, bool pill, float top,
+                                                     const reach_theme *theme,
+                                                     reach_render_command_buffer *commands)
+{
+    if (!source.label.measured)
+    {
+        return REACH_OK;
+    }
+    size_t first_length = 0;
+    const uint16_t *second = nullptr;
+    size_t second_length = 0;
+    reach_desktop_icons_label_lines(source, &first_length, &second, &second_length);
+    if (pill)
+    {
+        const float scale = icons->scale;
+        const float line_height = reach_desktop_icons_line_height_dp * scale;
+        const float padding_x = reach_desktop_icons_label_padding_x_dp * scale;
+        const float padding_y = reach_desktop_icons_label_padding_y_dp * scale;
+        const float width = std::ceil(source.label.width) + 2.0f * padding_x;
+        reach_render_command background = {};
+        background.type = REACH_RENDER_COMMAND_RECT;
+        background.rect = {std::floor((icons->cell_width - width) * 0.5f), top, width,
+                           (second_length > 0 ? 2.0f : 1.0f) * line_height + 2.0f * padding_y};
+        background.radius = REACH_RADIUS_MIN * scale;
+        background.color = selected ? theme->accent.fill : theme->surface.base;
+        const reach_result result = reach_render_command_buffer_push(commands, &background);
+        if (result != REACH_OK)
+        {
+            return result;
+        }
+    }
+    return reach_desktop_icons_push_label_lines(icons, theme, source.item.name, top, first_length,
+                                                second, second_length, commands);
+}
+
+static reach_rect_f32 reach_desktop_icons_shadow_bounds(const reach_desktop_icons *icons,
+                                                        reach_rect_f32 rect,
+                                                        const reach_shadow *shadow)
+{
+    const reach_shadow_pad pad = reach_theme_shadow_pad(shadow, icons->scale);
+    return {rect.x - pad.left, rect.y - pad.top, rect.width + pad.left + pad.right,
+            rect.height + pad.top + pad.bottom};
+}
+
+static reach_result reach_desktop_icons_begin_shadow_caster(const reach_desktop_icons *icons,
+                                                            uint64_t id, uint64_t parent_id,
+                                                            reach_rect_f32 bounds,
+                                                            const reach_shadow *shadow,
+                                                            reach_render_command_buffer *commands)
+{
+    reach_render_group caster = {};
+    caster.id = id;
+    caster.parent_id = parent_id;
+    caster.bounds = bounds;
+    caster.has_shadow = 1;
+    caster.shadow = *shadow;
+    caster.shadow.offset_x *= icons->scale;
+    caster.shadow.offset_y *= icons->scale;
+    caster.shadow.blur *= icons->scale;
+    return reach_render_command_buffer_begin_group(commands, &caster);
+}
+
+static reach_result reach_desktop_icons_begin_shadow_source(const reach_desktop_icons *icons,
+                                                            uint64_t id, uint64_t parent_id,
+                                                            reach_rect_f32 bounds,
+                                                            reach_render_command_buffer *commands)
+{
+    reach_render_group group = {};
+    group.id = id;
+    group.parent_id = parent_id;
+    group.bounds = bounds;
+    return reach_render_command_buffer_begin_group(commands, &group);
+}
+
+static reach_result reach_desktop_icons_push_shadowed_icon(const reach_desktop_icons *icons,
+                                                           uint64_t caster_id, uint64_t parent_id,
+                                                           reach_rect_f32 icon_rect,
+                                                           uint64_t icon_id,
+                                                           const reach_theme *theme,
+                                                           reach_render_command_buffer *commands)
+{
+    const reach_rect_f32 bounds =
+        reach_desktop_icons_shadow_bounds(icons, icon_rect, &theme->shadow);
+    reach_result result = reach_desktop_icons_begin_shadow_caster(icons, caster_id, parent_id,
+                                                                  bounds, &theme->shadow, commands);
+    if (result == REACH_OK)
+    {
+        reach_render_command_buffer_end_group(commands);
+        result = reach_desktop_icons_begin_shadow_source(icons, caster_id + 1, caster_id, bounds,
+                                                         commands);
+    }
+    if (result == REACH_OK)
+    {
+        reach_render_command command = {};
+        command.type = REACH_RENDER_COMMAND_ICON;
+        command.rect = icon_rect;
+        command.icon_id = icon_id;
+        command.color.a = 1.0f;
+        result = reach_render_command_buffer_push(commands, &command);
+    }
+    reach_render_command_buffer_end_group(commands);
+    return result;
 }
 
 static reach_result reach_desktop_icons_begin_group(const reach_desktop_icons *icons,
                                                     reach_render_command_buffer *commands,
                                                     uint64_t id, reach_rect_f32 rect,
-                                                    uint64_t parent_id = 0)
+                                                    uint64_t parent_id = 0,
+                                                    const reach_motion *opacity = nullptr)
 {
     reach_render_group group = {};
     group.id = id;
     group.parent_id = parent_id;
     group.bounds = {0.0f, 0.0f, rect.width, rect.height};
-    group.opacity = icons->presence;
+    group.opacity = opacity != nullptr ? *opacity : icons->presence;
     reach_motion_set(&group.x, std::round(rect.x));
     reach_motion_set(&group.y, std::round(rect.y));
     return reach_render_command_buffer_begin_group(commands, &group);
 }
 
-static void reach_desktop_icons_push_selection(const reach_desktop_icons *icons,
-                                               const reach_theme *theme, reach_rect_f32 rect,
-                                               float radius, reach_render_command_buffer *commands)
+static reach_result reach_desktop_icons_push_selection(const reach_desktop_icons *icons,
+                                                       const reach_theme *theme,
+                                                       reach_rect_f32 rect, float radius,
+                                                       reach_render_command_buffer *commands)
 {
     reach_render_command command = {};
     command.type = REACH_RENDER_COMMAND_RECT;
     command.rect = rect;
     command.radius = radius * icons->scale;
     command.color = theme->accent.selection;
-    (void)reach_render_command_buffer_push(commands, &command);
+    return reach_render_command_buffer_push(commands, &command);
 }
 
 static reach_result reach_desktop_icons_render_selection(const reach_desktop_icons *icons,
                                                          const reach_theme *theme, uint64_t id,
                                                          reach_rect_f32 rect, float radius,
+                                                         const reach_motion *opacity,
                                                          reach_render_command_buffer *commands)
 {
-    const reach_result result = reach_desktop_icons_begin_group(icons, commands, id, rect);
+    const reach_result result =
+        reach_desktop_icons_begin_group(icons, commands, id, rect, 0, opacity);
     if (result == REACH_OK)
     {
-        reach_desktop_icons_push_selection(icons, theme, {0.0f, 0.0f, rect.width, rect.height},
-                                           radius, commands);
+        const reach_result pushed = reach_desktop_icons_push_selection(
+            icons, theme, {0.0f, 0.0f, rect.width, rect.height}, radius, commands);
+        if (pushed != REACH_OK)
+        {
+            return pushed;
+        }
         reach_render_command_buffer_end_group(commands);
     }
     return result;
@@ -251,7 +452,7 @@ static reach_result reach_desktop_icons_render_icon(const reach_desktop_icons *i
         cell.x += icons->drag_offset.x;
         cell.y += icons->drag_offset.y;
     }
-    const reach_result result =
+    reach_result result =
         reach_desktop_icons_begin_group(icons, commands, group_id, cell, parent_id);
     if (result != REACH_OK)
     {
@@ -260,26 +461,71 @@ static reach_result reach_desktop_icons_render_icon(const reach_desktop_icons *i
     const bool selected = source.selected || index == icons->drop_target;
     if (selected)
     {
-        reach_desktop_icons_push_selection(icons, theme, reach_desktop_icons_square_rect(icons),
-                                           REACH_RADIUS_SMALL, commands);
-    }
-    reach_render_command icon = {};
-    icon.type = REACH_RENDER_COMMAND_ICON;
-    icon.rect = reach_desktop_icons_icon_rect(icons);
-    icon.icon_id = reach_desktop_icons_icon_id(icons, index);
-    icon.color.a = 1.0f;
-    if (icon.icon_id != 0)
-    {
-        (void)reach_render_command_buffer_push(commands, &icon);
-    }
-    if (index != icons->editing)
-    {
-        reach_desktop_icons_render_label(
-            icons, source, selected, reach_desktop_icons_metrics(icons).label_top * icons->scale,
-            theme, commands);
+        result = reach_desktop_icons_push_selection(
+            icons, theme, reach_desktop_icons_square_rect(icons), REACH_RADIUS_SMALL, commands);
     }
     reach_render_command_buffer_end_group(commands);
-    return REACH_OK;
+    if (result != REACH_OK)
+    {
+        return result;
+    }
+    size_t first_length = 0;
+    const uint16_t *second = nullptr;
+    size_t second_length = 0;
+    reach_desktop_icons_label_lines(source, &first_length, &second, &second_length);
+    const uint64_t icon = reach_desktop_icons_icon_id(icons, index);
+    const reach_rect_f32 icon_rect = reach_desktop_icons_icon_rect(icons);
+    const float label_top = reach_desktop_icons_metrics(icons).label_top * icons->scale;
+    if (icon != 0)
+    {
+        result = reach_desktop_icons_push_shadowed_icon(icons, group_id + 1, group_id, icon_rect,
+                                                        icon, theme, commands);
+    }
+    if (result == REACH_OK && source.label.measured && !selected && index != icons->editing)
+    {
+        const reach_rect_f32 bounds = reach_desktop_icons_shadow_bounds(
+            icons, reach_desktop_icons_label_rect(icons, label_top, second_length),
+            &theme->top_bar_text_shadow);
+        result = reach_desktop_icons_begin_shadow_caster(icons, group_id + 3, group_id, bounds,
+                                                         &theme->top_bar_text_shadow, commands);
+        if (result == REACH_OK)
+        {
+            reach_render_command_buffer_end_group(commands);
+            result = reach_desktop_icons_begin_shadow_source(icons, group_id + 4, group_id + 3,
+                                                             bounds, commands);
+        }
+        if (result == REACH_OK)
+        {
+            result =
+                reach_desktop_icons_push_label_lines(icons, theme, source.item.name, label_top,
+                                                     first_length, second, second_length, commands);
+        }
+        reach_render_command_buffer_end_group(commands);
+    }
+    if (result == REACH_OK)
+    {
+        reach_render_group content = {};
+        content.id = group_id + 5;
+        content.parent_id = group_id;
+        content.bounds = {0.0f, 0.0f, cell.width, cell.height};
+        result = reach_render_command_buffer_begin_group(commands, &content);
+        if (result == REACH_OK && icon != 0)
+        {
+            reach_render_command command = {};
+            command.type = REACH_RENDER_COMMAND_ICON;
+            command.rect = icon_rect;
+            command.icon_id = icon;
+            command.color.a = 1.0f;
+            result = reach_render_command_buffer_push(commands, &command);
+        }
+        if (result == REACH_OK && index != icons->editing)
+        {
+            result = reach_desktop_icons_render_label(icons, source, selected, selected, label_top,
+                                                      theme, commands);
+        }
+        reach_render_command_buffer_end_group(commands);
+    }
+    return result;
 }
 
 static reach_result reach_desktop_icons_render_more(const reach_desktop_icons *icons,
@@ -287,7 +533,7 @@ static reach_result reach_desktop_icons_render_more(const reach_desktop_icons *i
                                                     reach_render_command_buffer *commands)
 {
     const reach_rect_f32 cell = reach_desktop_icons_cell_rect(icons, icons->more.cell);
-    const reach_result result =
+    reach_result result =
         reach_desktop_icons_begin_group(icons, commands, reach_desktop_icons_more_group, cell);
     if (result != REACH_OK)
     {
@@ -296,10 +542,11 @@ static reach_result reach_desktop_icons_render_more(const reach_desktop_icons *i
     const float height =
         (reach_desktop_icons_line_height_dp + 2.0f * reach_desktop_icons_label_padding_y_dp) *
         icons->scale;
-    reach_desktop_icons_render_label(icons, icons->more, icons->more.selected,
-                                     std::round((cell.height - height) * 0.5f), theme, commands);
+    result = reach_desktop_icons_render_label(icons, icons->more, icons->more.selected, true,
+                                              std::round((cell.height - height) * 0.5f), theme,
+                                              commands);
     reach_render_command_buffer_end_group(commands);
-    return REACH_OK;
+    return result;
 }
 
 static reach_rect_f32 reach_desktop_icons_overlay_rect(const reach_desktop_icons *icons,
@@ -317,7 +564,7 @@ static reach_rect_f32 reach_desktop_icons_overlay_rect(const reach_desktop_icons
                                std::max(0.0f, icons->bounds.width - width));
     const float below = cell.y + top;
     const float y = below + height <= icons->bounds.height ? below : cell.y - height;
-    return {std::round(x), std::round(y), width, height};
+    return {std::round(x), std::round(std::max(0.0f, y)), width, height};
 }
 
 void reach_desktop_icons_arrange_overlays(reach_desktop_icons *icons,
@@ -368,7 +615,7 @@ static reach_result reach_desktop_icons_begin_overlay(const reach_desktop_icons 
         panel.rect = {0.0f, 0.0f, rect.width, rect.height};
         panel.radius = REACH_RADIUS_MIN * icons->scale;
         panel.color = theme->surface.base;
-        (void)reach_render_command_buffer_push(commands, &panel);
+        return reach_render_command_buffer_push(commands, &panel);
     }
     return result;
 }
@@ -409,7 +656,7 @@ static reach_result reach_desktop_icons_render_tip(const reach_desktop_icons *ic
                                                    reach_render_command_buffer *commands)
 {
     const reach_rect_f32 rect = icons->tip_rect;
-    const reach_result result = reach_desktop_icons_begin_overlay(
+    reach_result result = reach_desktop_icons_begin_overlay(
         icons, theme, reach_desktop_icons_tip_group, rect, commands);
     if (result != REACH_OK)
     {
@@ -424,13 +671,13 @@ static reach_result reach_desktop_icons_render_tip(const reach_desktop_icons *ic
         const size_t length = reach_strlen_utf16(text);
         if (length > 0)
         {
-            reach_desktop_icons_push_line(icons, theme, line, text, length, commands,
-                                          REACH_TEXT_ALIGNMENT_LEADING);
+            result = reach_desktop_icons_push_line(icons, theme, line, text, length, commands,
+                                                   REACH_TEXT_ALIGNMENT_LEADING);
             line.y += line.height;
         }
     }
     reach_render_command_buffer_end_group(commands);
-    return REACH_OK;
+    return result;
 }
 
 void reach_desktop_icons_render_dragged(const reach_desktop_icons *icons, const reach_theme *theme,
@@ -457,8 +704,9 @@ void reach_desktop_icons_render_dragged(const reach_desktop_icons *icons, const 
             {
                 continue;
             }
-            (void)reach_desktop_icons_render_icon(icons, index, theme, first_id + index, cell,
-                                                  commands, parent_id);
+            (void)reach_desktop_icons_render_icon(
+                icons, index, theme, first_id + reach_desktop_icons_icon_stride * index, cell,
+                commands, parent_id);
         }
     }
 }
@@ -471,19 +719,22 @@ reach_result reach_desktop_icons_render(const reach_desktop_icons *icons, const 
         return REACH_INVALID_ARGUMENT;
     }
     const bool dragging = icons->gesture == REACH_DESKTOP_ICONS_DRAG;
+    const bool outlining = dragging && icons->aim_shown &&
+                           icons->drop_target == reach_desktop_icons_none &&
+                           icons->external_drop_spot == REACH_DESKTOP_DROP_NONE;
     reach_result result = REACH_OK;
-    for (size_t index = 0; dragging && index < icons->list.size() && result == REACH_OK; ++index)
+    for (size_t index = 0; outlining && index < icons->list.size() && result == REACH_OK; ++index)
     {
         const reach_desktop_cell target = icons->list[index].target;
-        if (target.placed && icons->drop_target == reach_desktop_icons_none)
+        if (target.placed)
         {
             const reach_rect_f32 cell = reach_desktop_icons_cell_rect(icons, target);
             reach_rect_f32 square = reach_desktop_icons_square_rect(icons);
             square.x += cell.x;
             square.y += cell.y;
-            result = reach_desktop_icons_render_selection(icons, theme,
-                                                          reach_desktop_icons_target_group + index,
-                                                          square, REACH_RADIUS_SMALL, commands);
+            result = reach_desktop_icons_render_selection(
+                icons, theme, reach_desktop_icons_target_group + index, square, REACH_RADIUS_SMALL,
+                &icons->aim_opacity, commands);
         }
     }
     if (result == REACH_OK && icons->more.cell.placed)
@@ -498,15 +749,17 @@ reach_result reach_desktop_icons_render(const reach_desktop_icons *icons, const 
             if (icon.cell.placed && (dragging && icon.selected) == lifted)
             {
                 result = reach_desktop_icons_render_icon(
-                    icons, index, theme, reach_desktop_icons_icon_group + index,
+                    icons, index, theme,
+                    reach_desktop_icons_icon_group + reach_desktop_icons_icon_stride * index,
                     reach_desktop_icons_cell_rect(icons, icon.cell), commands);
             }
         }
     }
     if (result == REACH_OK && icons->box.width >= 1.0f && icons->box.height >= 1.0f)
     {
-        result = reach_desktop_icons_render_selection(icons, theme, reach_desktop_icons_box_group,
-                                                      icons->box, REACH_RADIUS_MIN, commands);
+        result =
+            reach_desktop_icons_render_selection(icons, theme, reach_desktop_icons_box_group,
+                                                 icons->box, REACH_RADIUS_MIN, nullptr, commands);
     }
     if (result == REACH_OK && icons->editing != reach_desktop_icons_none)
     {
