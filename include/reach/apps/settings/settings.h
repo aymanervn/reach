@@ -60,7 +60,8 @@ extern "C"
 #define REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH 264.0f
 #define REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT 176.0f
 #define REACH_SETTINGS_WALLPAPER_THUMBNAIL_WIDTH 160.0f
-#define REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY (REACH_WALLPAPER_LIBRARY_CAPACITY + 1)
+#define REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY                                                  \
+    (REACH_WALLPAPER_LIBRARY_CAPACITY + REACH_MAX_WALLPAPER_MONITORS)
 
     typedef enum reach_settings_page
     {
@@ -129,6 +130,8 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
         REACH_SETTINGS_HIT_WALLPAPER_BROWSE,
         REACH_SETTINGS_HIT_WALLPAPER_DISMISS,
+        REACH_SETTINGS_HIT_WALLPAPER_MONITOR,
+        REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE,
         REACH_SETTINGS_HIT_WALLPAPER_PICTURE,
         REACH_SETTINGS_HIT_WALLPAPER_REMOVE,
         REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_TRACK,
@@ -260,8 +263,14 @@ extern "C"
     {
         uint16_t path[260];
         uint64_t thumbnail;
-        int32_t removable;
+        int32_t unkept;
     } reach_settings_wallpaper_picture;
+
+    typedef struct reach_settings_wallpaper_monitor
+    {
+        reach_rect_i32 bounds;
+        uint64_t preview;
+    } reach_settings_wallpaper_monitor;
 
     typedef struct reach_settings_model
     {
@@ -364,11 +373,15 @@ extern "C"
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
         uint16_t wallpaper_path[260];
-        uint64_t wallpaper_preview;
+        uint16_t monitor_wallpaper_paths[REACH_MAX_WALLPAPER_MONITORS][260];
+        size_t wallpaper_monitor_count;
+        reach_settings_wallpaper_monitor wallpaper_monitors[REACH_MAX_WALLPAPER_MONITORS];
+        size_t wallpaper_monitor_index;
+        int32_t wallpaper_same;
+        reach_motion wallpaper_same_toggle;
+        uint16_t wallpaper_measured_path[260];
         uint32_t wallpaper_width;
         uint32_t wallpaper_height;
-        float wallpaper_monitor_aspect;
-        int32_t wallpaper_unkept;
         reach_wallpaper_keep_status wallpaper_problem;
         uint16_t wallpaper_problem_path[260];
         size_t wallpaper_picture_count;
@@ -610,9 +623,14 @@ extern "C"
         reach_rect_f32 wallpaper_problem_reason;
         reach_rect_f32 wallpaper_dismiss_button;
         reach_rect_f32 wallpaper_shown_card;
-        reach_rect_f32 wallpaper_preview;
+        size_t wallpaper_monitor_count;
+        reach_rect_f32 wallpaper_monitors[REACH_MAX_WALLPAPER_MONITORS];
         reach_rect_f32 wallpaper_shown_name;
         reach_rect_f32 wallpaper_shown_size;
+        reach_rect_f32 wallpaper_same_card;
+        reach_rect_f32 wallpaper_same_title;
+        reach_rect_f32 wallpaper_same_subtitle;
+        reach_rect_f32 wallpaper_same_toggle;
         reach_rect_f32 wallpaper_pictures_card;
         reach_rect_f32 wallpaper_pictures_title;
         reach_rect_f32 wallpaper_pictures_subtitle;
@@ -947,16 +965,34 @@ extern "C"
     void reach_settings_model_set_dock_recycle_bin(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_dock_recycle_bin(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
-    void reach_settings_model_set_wallpaper(reach_settings_model *model, const uint16_t *path);
+    void reach_settings_model_set_wallpapers(reach_settings_model *model,
+                                             const reach_config_snapshot *config);
+    int32_t reach_settings_model_shows_wallpapers(const reach_settings_model *model,
+                                                  const reach_config_snapshot *config);
+    void reach_settings_model_set_wallpaper_monitors(reach_settings_model *model,
+                                                     const reach_rect_i32 *bounds, size_t count);
+    const uint16_t *reach_settings_model_monitor_wallpaper(const reach_settings_model *model,
+                                                           size_t monitor_index);
     const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model);
+    int32_t reach_settings_model_uses_wallpaper(const reach_settings_model *model,
+                                                const uint16_t *path);
+    int32_t reach_settings_model_wallpaper_per_monitor(const reach_settings_model *model);
+    void reach_settings_model_select_wallpaper_monitor(reach_settings_model *model,
+                                                       size_t monitor_index);
+    void reach_settings_model_choose_wallpaper(reach_settings_model *model, size_t monitor_index,
+                                               const uint16_t *path);
+    void reach_settings_model_replace_wallpaper(reach_settings_model *model, const uint16_t *source,
+                                                const uint16_t *kept);
+    int32_t reach_settings_model_keeps_wallpaper(const reach_settings_model *model,
+                                                 const uint16_t *path);
+    void reach_settings_model_toggle_same_wallpaper(reach_settings_model *model);
     void reach_settings_model_set_wallpaper_problem(reach_settings_model *model,
                                                     reach_wallpaper_keep_status problem,
                                                     const uint16_t *source);
     int32_t reach_settings_wallpaper_in_use(const reach_config_snapshot *config,
                                             const uint16_t *path);
     void reach_settings_model_set_wallpaper_pictures(reach_settings_model *model,
-                                                     const reach_wallpaper_listing *listing,
-                                                     const reach_config_snapshot *in_use);
+                                                     const reach_wallpaper_listing *listing);
     void reach_settings_model_remove_wallpaper_picture(reach_settings_model *model, size_t index);
     void reach_settings_model_scroll_wallpaper(reach_settings_model *model, float delta);
     void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);

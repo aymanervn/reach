@@ -36,6 +36,7 @@ struct reach_wallpaper_library_job
     reach_wallpaper_library_job_kind kind;
     std::wstring path;
     reach_wallpaper_keep_reason reason;
+    size_t monitor_index;
     uint64_t removals;
 };
 
@@ -360,8 +361,9 @@ static void reach_wallpaper_library_run_on_worker(void *user)
         }
         if (job.kind == REACH_WALLPAPER_LIBRARY_KEEP)
         {
-            const reach_wallpaper_keep_result kept =
+            reach_wallpaper_keep_result kept =
                 reach_wallpaper_library_keep_blocking(job.path, job.reason);
+            kept.monitor_index = job.monitor_index;
             std::lock_guard<std::mutex> lock(library->mutex);
             library->kept.push_back(kept);
         }
@@ -383,7 +385,8 @@ static void reach_wallpaper_library_run_on_worker(void *user)
 static reach_result reach_wallpaper_library_queue(void *userdata,
                                                   reach_wallpaper_library_job_kind kind,
                                                   const uint16_t *path,
-                                                  reach_wallpaper_keep_reason reason)
+                                                  reach_wallpaper_keep_reason reason,
+                                                  size_t monitor_index)
 {
     reach_wallpaper_library *library = static_cast<reach_wallpaper_library *>(userdata);
     if (library == nullptr || path == nullptr)
@@ -408,27 +411,30 @@ static reach_result reach_wallpaper_library_queue(void *userdata,
         const int32_t adds =
             kind == REACH_WALLPAPER_LIBRARY_KEEP && reason == REACH_WALLPAPER_KEEP_TO_ADD;
         (adds ? library->adds : library->jobs)
-            .push_back({kind, reinterpret_cast<const wchar_t *>(path), reason, library->removals});
+            .push_back({kind, reinterpret_cast<const wchar_t *>(path), reason, monitor_index,
+                        library->removals});
     }
     return reach_lazy_worker_wake_any_thread(library->worker);
 }
 
 static reach_result reach_wallpaper_library_keep(void *userdata, const uint16_t *source,
-                                                 reach_wallpaper_keep_reason reason)
+                                                 reach_wallpaper_keep_reason reason,
+                                                 size_t monitor_index)
 {
-    return reach_wallpaper_library_queue(userdata, REACH_WALLPAPER_LIBRARY_KEEP, source, reason);
+    return reach_wallpaper_library_queue(userdata, REACH_WALLPAPER_LIBRARY_KEEP, source, reason,
+                                         monitor_index);
 }
 
 static reach_result reach_wallpaper_library_remove(void *userdata, const uint16_t *path)
 {
     return reach_wallpaper_library_queue(userdata, REACH_WALLPAPER_LIBRARY_REMOVE, path,
-                                         REACH_WALLPAPER_KEEP_TO_ADD);
+                                         REACH_WALLPAPER_KEEP_TO_ADD, 0);
 }
 
 static reach_result reach_wallpaper_library_list(void *userdata, const uint16_t *shown)
 {
     return reach_wallpaper_library_queue(userdata, REACH_WALLPAPER_LIBRARY_LIST, shown,
-                                         REACH_WALLPAPER_KEEP_TO_ADD);
+                                         REACH_WALLPAPER_KEEP_TO_ADD, 0);
 }
 
 static int32_t reach_wallpaper_library_take_kept(void *userdata,

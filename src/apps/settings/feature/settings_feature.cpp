@@ -7,6 +7,8 @@
 
 #include <string.h>
 
+#include <algorithm>
+
 #include "settings_pages_internal.h"
 #include "reach/core/motion_presets.h"
 
@@ -643,34 +645,63 @@ static void reach_settings_layout_display(reach_settings_layout *layout,
         above.width, side_height, 176.0f, scale);
 }
 
+static reach_rect_f32 reach_settings_layout_wallpaper_monitors(reach_settings_layout *layout,
+                                                               const reach_settings_model *model,
+                                                               float x, float y, float width,
+                                                               float scale)
+{
+    const size_t count = model->wallpaper_monitor_count;
+    if (count == 0)
+    {
+        return reach_settings_rect(x, y, 0.0f, 0.0f);
+    }
+    reach_rect_i32 desk = model->wallpaper_monitors[0].bounds;
+    for (size_t index = 1; index < count; ++index)
+    {
+        const reach_rect_i32 bounds = model->wallpaper_monitors[index].bounds;
+        desk.left = std::min(desk.left, bounds.left);
+        desk.top = std::min(desk.top, bounds.top);
+        desk.right = std::max(desk.right, bounds.right);
+        desk.bottom = std::max(desk.bottom, bounds.bottom);
+    }
+    const float desk_width = fmaxf((float)(desk.right - desk.left), 1.0f);
+    const float desk_height = fmaxf((float)(desk.bottom - desk.top), 1.0f);
+    const float ratio =
+        fminf(fminf(width, REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH * scale) / desk_width,
+              REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT * scale / desk_height);
+    const float inset = count > 1 ? REACH_SETTINGS_ACCENT_RING_INSET * scale : 0.0f;
+    layout->wallpaper_monitor_count = count;
+    for (size_t index = 0; index < count; ++index)
+    {
+        const reach_rect_i32 bounds = model->wallpaper_monitors[index].bounds;
+        layout->wallpaper_monitors[index] = reach_settings_rect(
+            x + (float)(bounds.left - desk.left) * ratio + inset,
+            y + (float)(bounds.top - desk.top) * ratio + inset,
+            fmaxf((float)(bounds.right - bounds.left) * ratio - inset * 2.0f, 1.0f),
+            fmaxf((float)(bounds.bottom - bounds.top) * ratio - inset * 2.0f, 1.0f));
+    }
+    return reach_settings_rect(x, y, desk_width * ratio, desk_height * ratio);
+}
+
 static float reach_settings_layout_wallpaper_shown(reach_settings_layout *layout,
                                                    const reach_settings_model *model, float x,
                                                    float y, float width, float scale)
 {
     const float inset = 16.0f * scale;
     const float inner_width = width - inset * 2.0f;
-    const float aspect =
-        model->wallpaper_monitor_aspect > 0.0f
-            ? model->wallpaper_monitor_aspect
-            : REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH / REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT;
-    const float preview_width =
-        fminf(inner_width, fminf(REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH,
-                                 REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT * aspect) *
-                               scale);
-    const float preview_height = preview_width / aspect;
-    layout->wallpaper_preview =
-        reach_settings_rect(x + inset, y + inset, preview_width, preview_height);
+    const reach_rect_f32 monitors = reach_settings_layout_wallpaper_monitors(
+        layout, model, x + inset, y + inset, inner_width, scale);
 
-    const float side_width = inner_width - preview_width - inset;
+    const float side_width = inner_width - monitors.width - inset;
     const bool beside = side_width >= 140.0f * scale;
-    const float text_x = beside ? x + inset + preview_width + inset : x + inset;
-    const float text_y = beside ? y + inset : y + inset + preview_height + 12.0f * scale;
+    const float text_x = beside ? monitors.x + monitors.width + inset : x + inset;
+    const float text_y = beside ? y + inset : monitors.y + monitors.height + 12.0f * scale;
     const float text_width = beside ? side_width : inner_width;
     layout->wallpaper_shown_name = reach_settings_rect(text_x, text_y, text_width, 20.0f * scale);
     layout->wallpaper_shown_size =
         reach_settings_rect(text_x, text_y + 22.0f * scale, text_width, 16.0f * scale);
     const float text_bottom = text_y + 38.0f * scale;
-    const float bottom = fmaxf(text_bottom, y + inset + preview_height) + inset;
+    const float bottom = fmaxf(text_bottom, monitors.y + monitors.height) + inset;
     layout->wallpaper_shown_card = reach_settings_rect(x, y, width, bottom - y);
     return bottom;
 }
@@ -704,8 +735,8 @@ static float reach_settings_layout_wallpaper_pictures(reach_settings_layout *lay
             x + inset + (float)(index % columns) * (picture_width + gap),
             top + (float)(index / columns) * (picture_height + gap), picture_width, picture_height);
         layout->wallpaper_pictures[index] = picture;
-        if (model->wallpaper_pictures[index].removable &&
-            !reach_path_equals(model->wallpaper_pictures[index].path, model->wallpaper_path))
+        if (!model->wallpaper_pictures[index].unkept &&
+            !reach_settings_model_uses_wallpaper(model, model->wallpaper_pictures[index].path))
         {
             layout->wallpaper_remove_buttons[index] =
                 reach_settings_rect(picture.x + picture.width - remove_inset - remove_size,
@@ -749,6 +780,15 @@ static void reach_settings_layout_wallpaper(reach_settings_layout *layout,
         y += header_height + gap;
     }
     y = reach_settings_layout_wallpaper_shown(layout, model, x, y, width, scale) + gap;
+    if (model->wallpaper_monitor_count > 1)
+    {
+        const reach_settings_toggle_card_rects same = {
+            &layout->wallpaper_same_card, nullptr, &layout->wallpaper_same_title,
+            &layout->wallpaper_same_subtitle, &layout->wallpaper_same_toggle};
+        const float same_height = 72.0f * scale;
+        reach_settings_layout_toggle_card(&same, x, y, width, same_height, scale);
+        y += same_height + gap;
+    }
     y = reach_settings_layout_wallpaper_pictures(layout, model, x, y, width, header_height, scale);
     reach_settings_layout_scroll(&model->wallpaper_scroll, layout->wallpaper_viewport,
                                  layout->wallpaper_scrollbar_track, y - start, 34.0f * scale,
@@ -1635,6 +1675,21 @@ static int32_t reach_settings_hit_test_wallpaper(const reach_settings_layout *la
     {
         result->type = REACH_SETTINGS_HIT_WALLPAPER_BROWSE;
         return 1;
+    }
+    if (layout->wallpaper_same_card.width > 0.0f &&
+        reach_settings_rect_contains(layout->wallpaper_same_card, x, y))
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE;
+        return 1;
+    }
+    for (size_t index = 0; index < layout->wallpaper_monitor_count; ++index)
+    {
+        if (reach_settings_rect_contains(layout->wallpaper_monitors[index], x, y))
+        {
+            result->type = REACH_SETTINGS_HIT_WALLPAPER_MONITOR;
+            result->wallpaper_index = index;
+            return 1;
+        }
     }
     for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
     {

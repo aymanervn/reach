@@ -1231,38 +1231,76 @@ static void render_wallpaper_problem(const reach_settings_render_input *input,
                        (const uint16_t *)u"Dismiss", REACH_SETTINGS_HIT_WALLPAPER_DISMISS);
 }
 
-static void render_wallpaper_preview(const reach_settings_render_input *input,
-                                     reach_render_command_buffer *commands)
+static void render_wallpaper_ring(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                                  float radius)
+{
+    const float gap = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
+    reach_settings_push_bordered_background(
+        commands,
+        {bounds.x - gap, bounds.y - gap, bounds.width + gap * 2.0f, bounds.height + gap * 2.0f},
+        radius + gap, reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH),
+        input->theme->surface.card, input->theme->accent.text);
+}
+
+static void render_wallpaper_monitor_number(const reach_settings_render_input *input,
+                                            reach_render_command_buffer *commands,
+                                            reach_rect_f32 monitor, size_t index)
+{
+    const float size = reach_settings_scale(input, 18.0f);
+    const float inset = reach_settings_scale(input, 6.0f);
+    const reach_rect_f32 badge = {monitor.x + inset, monitor.y + monitor.height - inset - size,
+                                  size, size};
+    uint16_t number[8] = {};
+    append_number(number, 8, index + 1);
+    reach_settings_push_rect(commands, badge, reach_settings_scale(input, 4.0f),
+                             input->theme->screenshot_scrim);
+    reach_settings_push_text(
+        commands, badge, number, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+        REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER, input->theme->on_color, 0);
+}
+
+static void render_wallpaper_monitor(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, size_t monitor_index)
 {
     const reach_settings_model *model = input->model;
-    const reach_rect_f32 preview = input->layout->wallpaper_preview;
+    const reach_rect_f32 monitor = input->layout->wallpaper_monitors[monitor_index];
+    const uint16_t *path = reach_settings_model_monitor_wallpaper(model, monitor_index);
     const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
-    reach_settings_push_rect(commands, preview, radius, input->theme->fill.secondary);
-    uint64_t image = model->wallpaper_preview;
+    if (reach_settings_model_wallpaper_per_monitor(model) &&
+        monitor_index == model->wallpaper_monitor_index)
+    {
+        render_wallpaper_ring(input, commands, monitor, radius);
+    }
+    reach_settings_push_rect(commands, monitor, radius, input->theme->fill.secondary);
+    uint64_t image = model->wallpaper_monitors[monitor_index].preview;
     for (size_t index = 0; image == 0 && index < model->wallpaper_picture_count; ++index)
     {
-        if (reach_path_equals(model->wallpaper_pictures[index].path, model->wallpaper_path))
+        if (reach_path_equals(model->wallpaper_pictures[index].path, path))
         {
             image = model->wallpaper_pictures[index].thumbnail;
         }
     }
-    if (image == 0)
+    if (image != 0)
     {
-        return;
+        push_wallpaper_picture(commands, monitor, radius, image);
+        const reach_color shell = input->theme->top_bar_transparent_scrim;
+        const float bar_height = monitor.height * 0.045f;
+        const float dock_width = monitor.width * 0.32f;
+        const float dock_height = monitor.height * 0.068f;
+        reach_settings_push_masked_rect(
+            commands, {monitor.x, monitor.y, monitor.width, bar_height}, radius,
+            REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
+        reach_settings_push_rect(
+            commands,
+            {monitor.x + (monitor.width - dock_width) * 0.5f,
+             monitor.y + monitor.height - dock_height * 1.5f, dock_width, dock_height},
+            fminf(reach_settings_scale(input, 4.0f), dock_height * 0.5f), shell);
     }
-    push_wallpaper_picture(commands, preview, radius, image);
-    const reach_color shell = input->theme->top_bar_transparent_scrim;
-    reach_settings_push_masked_rect(
-        commands, {preview.x, preview.y, preview.width, reach_settings_scale(input, 8.0f)}, radius,
-        REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
-    const float dock_width = preview.width * 0.32f;
-    const float dock_height = reach_settings_scale(input, 12.0f);
-    reach_settings_push_rect(
-        commands,
-        {preview.x + (preview.width - dock_width) * 0.5f,
-         preview.y + preview.height - dock_height - reach_settings_scale(input, 6.0f), dock_width,
-         dock_height},
-        reach_settings_scale(input, 4.0f), shell);
+    if (model->wallpaper_monitor_count > 1)
+    {
+        render_wallpaper_monitor_number(input, commands, monitor, monitor_index);
+    }
 }
 
 static void render_wallpaper_shown(const reach_settings_render_input *input,
@@ -1270,18 +1308,55 @@ static void render_wallpaper_shown(const reach_settings_render_input *input,
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
-    const uint16_t *name = path_file_name(model->wallpaper_path);
+    const uint16_t *path = reach_settings_model_wallpaper(model);
+    uint16_t name[260] = {};
+    if (reach_settings_model_wallpaper_per_monitor(model))
+    {
+        append_text(name, 260, (const uint16_t *)u"Monitor ");
+        append_number(name, 260, model->wallpaper_monitor_index + 1);
+        append_text(name, 260, (const uint16_t *)u": ");
+    }
+    append_text(name, 260,
+                path[0] != 0 ? path_file_name(path) : (const uint16_t *)u"No picture chosen");
     uint16_t size[32] = {};
-    if (model->wallpaper_width > 0 && model->wallpaper_height > 0)
+    if (model->wallpaper_width > 0 && model->wallpaper_height > 0 &&
+        reach_utf16_equal(path, model->wallpaper_measured_path))
     {
         append_number(size, 32, model->wallpaper_width);
         append_text(size, 32, (const uint16_t *)u" \u00D7 ");
         append_number(size, 32, model->wallpaper_height);
     }
     render_card_header(input, commands, layout->wallpaper_shown_card, {}, REACH_VECTOR_ICON_NONE,
-                       layout->wallpaper_shown_name, layout->wallpaper_shown_size,
-                       name[0] != 0 ? name : (const uint16_t *)u"No picture chosen", size);
-    render_wallpaper_preview(input, commands);
+                       layout->wallpaper_shown_name, layout->wallpaper_shown_size, name, size);
+    for (size_t index = 0; index < layout->wallpaper_monitor_count; ++index)
+    {
+        render_wallpaper_monitor(input, commands, index);
+    }
+}
+
+static void render_wallpaper_same(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    reach_ui_toggle_style toggle_style = {};
+    toggle_style.track_off = input->theme->text.tertiary;
+    toggle_style.track_on = input->theme->accent.fill;
+    toggle_style.knob = input->theme->on_color;
+    const theme_toggle_card same = {layout->wallpaper_same_card,
+                                    {},
+                                    layout->wallpaper_same_title,
+                                    layout->wallpaper_same_subtitle,
+                                    layout->wallpaper_same_toggle,
+                                    REACH_VECTOR_ICON_NONE,
+                                    nullptr,
+                                    L"Same picture on all monitors",
+                                    model->wallpaper_same
+                                        ? L"Turn off to choose one for each monitor"
+                                        : L"Click a monitor above, then choose its picture",
+                                    &model->wallpaper_same_toggle,
+                                    REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &same);
 }
 
 static void render_wallpaper_pictures(const reach_settings_render_input *input,
@@ -1297,19 +1372,14 @@ static void render_wallpaper_pictures(const reach_settings_render_input *input,
                        (const uint16_t *)u"Add pictures", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
 
     const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
-    const float ring_gap = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
+    const uint16_t *shown = reach_settings_model_wallpaper(model);
     for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
     {
         const reach_settings_wallpaper_picture *picture = &model->wallpaper_pictures[index];
         const reach_rect_f32 bounds = layout->wallpaper_pictures[index];
-        if (reach_path_equals(picture->path, model->wallpaper_path))
+        if (reach_path_equals(picture->path, shown))
         {
-            reach_settings_push_bordered_background(
-                commands,
-                {bounds.x - ring_gap, bounds.y - ring_gap, bounds.width + ring_gap * 2.0f,
-                 bounds.height + ring_gap * 2.0f},
-                radius + ring_gap, reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH),
-                input->theme->surface.card, input->theme->accent.text);
+            render_wallpaper_ring(input, commands, bounds, radius);
         }
         reach_settings_push_rect(commands, bounds, radius, input->theme->fill.secondary);
         if (picture->thumbnail != 0)
@@ -1341,6 +1411,10 @@ static void render_wallpaper_page(const reach_settings_render_input *input,
         render_wallpaper_problem(input, commands);
     }
     render_wallpaper_shown(input, commands);
+    if (layout->wallpaper_same_card.width > 0.0f)
+    {
+        render_wallpaper_same(input, commands);
+    }
     render_wallpaper_pictures(input, commands);
     reach_render_command_buffer_clear_scissor(commands);
     if (layout->wallpaper_scrollbar_thumb.height > 0.0f)

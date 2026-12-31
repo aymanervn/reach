@@ -34,6 +34,7 @@ extern "C"
     {
         reach_wallpaper_keep_status status;
         reach_wallpaper_keep_reason reason;
+        size_t monitor_index;
         uint16_t source[260];
         uint16_t path[260];
     } reach_wallpaper_keep_result;
@@ -52,7 +53,7 @@ extern "C"
         void *userdata;
 
         reach_result (*keep)(void *userdata, const uint16_t *source,
-                             reach_wallpaper_keep_reason reason);
+                             reach_wallpaper_keep_reason reason, size_t monitor_index);
 
         reach_result (*remove)(void *userdata, const uint16_t *path);
 
