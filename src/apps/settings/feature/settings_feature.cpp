@@ -622,20 +622,25 @@ static void reach_settings_layout_display(reach_settings_layout *layout,
 {
     reach_settings_layout_night_light(layout, model, scale);
     const reach_rect_f32 above = layout->night_light_card;
+    const float gap = 12.0f * scale;
+    const float control_card_height = above.width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
+                                          ? layout->night_light_toggle_row.height
+                                          : 104.0f * scale;
+    reach_settings_layout_selector_card(&layout->wallpaper_card, &layout->wallpaper_title,
+                                        &layout->wallpaper_subtitle, &layout->wallpaper_button,
+                                        nullptr, above.x, above.y + above.height + gap, above.width,
+                                        control_card_height, 148.0f, scale);
     const reach_settings_toggle_card_rects desktop_icons = {
         &layout->desktop_icons_card, nullptr, &layout->desktop_icons_title,
         &layout->desktop_icons_subtitle, &layout->desktop_icons_toggle};
-    reach_settings_layout_toggle_card(&desktop_icons, above.x,
-                                      above.y + above.height + 12.0f * scale, above.width,
-                                      layout->night_light_toggle_row.height, scale);
-    const float side_height = above.width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
-                                  ? layout->night_light_toggle_row.height
-                                  : 104.0f * scale;
+    reach_settings_layout_toggle_card(
+        &desktop_icons, above.x, layout->wallpaper_card.y + layout->wallpaper_card.height + gap,
+        above.width, layout->night_light_toggle_row.height, scale);
     reach_settings_layout_selector_card(
         &layout->desktop_icons_side_card, &layout->desktop_icons_side_title,
         &layout->desktop_icons_side_subtitle, &layout->desktop_icons_side_selector, nullptr,
-        above.x, layout->desktop_icons_card.y + layout->desktop_icons_card.height + 12.0f * scale,
-        above.width, side_height, 176.0f, scale);
+        above.x, layout->desktop_icons_card.y + layout->desktop_icons_card.height + gap,
+        above.width, control_card_height, 176.0f, scale);
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1529,6 +1534,12 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         }
     }
 
+    if (layout->wallpaper_button.width > 0.0f &&
+        reach_settings_rect_contains(layout->wallpaper_button, x, y))
+    {
+        result.type = REACH_SETTINGS_HIT_WALLPAPER_BROWSE;
+        return result;
+    }
     if (layout->desktop_icons_card.width > 0.0f &&
         reach_settings_rect_contains(layout->desktop_icons_card, x, y))
     {

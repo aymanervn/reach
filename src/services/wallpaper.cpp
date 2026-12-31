@@ -152,6 +152,14 @@ int32_t reach_wallpaper_apply_snapshot(reach_wallpaper *wallpaper, reach_config_
     {
         return 0;
     }
+    for (size_t index = 0; wallpaper->has_surface && index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        if (wallpaper->monitor_paths[index][0] != 0 &&
+            snapshot->monitor_wallpaper_paths[index][0] == 0)
+        {
+            (void)wallpaper->surface.ops.clear_monitor_wallpaper(wallpaper->surface.surface, index);
+        }
+    }
     int32_t changed = reach_wallpaper_seed_or_apply(
         &wallpaper->service, &wallpaper->surface, snapshot->wallpaper_path, 260,
         snapshot->monitor_wallpaper_paths, REACH_MAX_WALLPAPER_MONITORS, wallpaper->path, 260);

@@ -146,6 +146,7 @@ struct reach_settings_app
     reach_app_launcher_port installed_apps_launcher;
     reach_system_sound_port system_sound;
     reach_file_picker_port file_picker;
+    reach_file_picker_port wallpaper_picker;
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
@@ -685,6 +686,12 @@ static void reach_settings_load_widget_config(reach_settings_app *app, int32_t a
     }
 }
 
+static const uint16_t *reach_settings_shown_wallpaper(const reach_config_snapshot *snapshot)
+{
+    return snapshot->monitor_wallpaper_paths[0][0] != 0 ? snapshot->monitor_wallpaper_paths[0]
+                                                        : snapshot->wallpaper_path;
+}
+
 static void reach_settings_load_top_bar_config(reach_settings_app *app)
 {
     if (app == nullptr || app->config_service == nullptr)
@@ -712,6 +719,7 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
     reach_settings_model_set_dock_recycle_bin(&app->model, snapshot->dock_recycle_bin);
     reach_settings_model_set_notification_sound(&app->model, snapshot->notification_sound,
                                                 snapshot->notification_sound_path);
+    reach_settings_model_set_wallpaper(&app->model, reach_settings_shown_wallpaper(snapshot.get()));
     reach_settings_model_set_desktop_icons(&app->model, snapshot->desktop_icons);
     reach_settings_model_set_desktop_icons_side(&app->model, snapshot->desktop_icons_side);
 }
@@ -782,6 +790,8 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
            reach_settings_model_notification_sound(model) == snapshot->notification_sound &&
            reach_utf16_equal(reach_settings_model_notification_sound_path(model),
                              snapshot->notification_sound_path) &&
+           reach_utf16_equal(reach_settings_model_wallpaper(model),
+                             reach_settings_shown_wallpaper(snapshot)) &&
            reach_settings_model_desktop_icons(model) == snapshot->desktop_icons &&
            reach_settings_model_desktop_icons_side(model) == snapshot->desktop_icons_side &&
            model->glass.enabled == snapshot->glass.enabled &&
@@ -1923,11 +1933,11 @@ static int32_t reach_settings_hit_is_button(reach_settings_hit_type type)
            type == REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT ||
            type == REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY ||
            type == REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE ||
-           type == REACH_SETTINGS_HIT_WIFI_SCAN || type == REACH_SETTINGS_HIT_WIFI_ADD ||
-           type == REACH_SETTINGS_HIT_WIFI_KNOWN || type == REACH_SETTINGS_HIT_WIFI_BACK ||
-           type == REACH_SETTINGS_HIT_WIFI_SHOW_KEY || type == REACH_SETTINGS_HIT_WIFI_CONNECT ||
-           type == REACH_SETTINGS_HIT_WIFI_DISCONNECT || type == REACH_SETTINGS_HIT_WIFI_FORGET ||
-           type == REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY ||
+           type == REACH_SETTINGS_HIT_WALLPAPER_BROWSE || type == REACH_SETTINGS_HIT_WIFI_SCAN ||
+           type == REACH_SETTINGS_HIT_WIFI_ADD || type == REACH_SETTINGS_HIT_WIFI_KNOWN ||
+           type == REACH_SETTINGS_HIT_WIFI_BACK || type == REACH_SETTINGS_HIT_WIFI_SHOW_KEY ||
+           type == REACH_SETTINGS_HIT_WIFI_CONNECT || type == REACH_SETTINGS_HIT_WIFI_DISCONNECT ||
+           type == REACH_SETTINGS_HIT_WIFI_FORGET || type == REACH_SETTINGS_HIT_WIFI_ADD_SHOW_KEY ||
            type == REACH_SETTINGS_HIT_WIFI_ADD_SUBMIT ||
            type == REACH_SETTINGS_HIT_BLUETOOTH_SCAN ||
            type == REACH_SETTINGS_HIT_BLUETOOTH_ACTION ||
@@ -1997,6 +2007,36 @@ static void reach_settings_apply_picked_sound(reach_settings_app *app)
     reach_settings_model_pick_notification_sound(&app->model, path);
     reach_settings_save_notification_config(app);
     reach_settings_play_notification_sound(app);
+    app->dirty = 1;
+}
+
+static void reach_settings_browse_wallpaper(reach_settings_app *app)
+{
+    if (REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, open))
+    {
+        reach_file_picker_request request = {};
+        request.owner = app->window.ops.native_id(app->window.window);
+        request.title = (const uint16_t *)u"Choose a background picture";
+        request.filter_label = (const uint16_t *)u"Pictures";
+        request.filter_pattern =
+            (const uint16_t *)u"*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.webp;*.tif;*.tiff;*.gif;"
+                              u"*.heic;*.heif;*.avif;*.wdp;*.jxr";
+        (void)app->wallpaper_picker.open(app->wallpaper_picker.userdata, &request,
+                                         reach_settings_async_notify_any_thread, app);
+    }
+}
+
+static void reach_settings_apply_picked_wallpaper(reach_settings_app *app)
+{
+    uint16_t path[260] = {};
+    if (app->config_service == nullptr || !REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, open) ||
+        !app->wallpaper_picker.take(app->wallpaper_picker.userdata, path, 260))
+    {
+        return;
+    }
+    const uint16_t no_monitor_paths[1][260] = {};
+    (void)reach_config_service_set_wallpapers(app->config_service, path, no_monitor_paths, 0);
+    reach_settings_model_set_wallpaper(&app->model, path);
     app->dirty = 1;
 }
 
@@ -2733,6 +2773,10 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 reach_settings_focus_night_light_part(app, hit.night_light_part);
             }
             reach_settings_model_step_night_light_part(&app->model, hit.night_light_step);
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_BROWSE)
+        {
+            reach_settings_browse_wallpaper(app);
         }
         else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
         {
@@ -3532,6 +3576,7 @@ reach_result reach_settings_app_create(reach_settings_app **out_app,
     (void)reach_windows_create_startup_apps(&app->startup_apps);
     (void)reach_windows_create_system_sound(&app->system_sound);
     (void)reach_windows_create_file_picker(&app->file_picker);
+    (void)reach_windows_create_file_picker(&app->wallpaper_picker);
     reach_icon_provider_port icon_provider = {};
     if (reach_windows_create_icon_provider(&icon_provider) == REACH_OK)
     {
@@ -3762,6 +3807,7 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
     reach_settings_apply_startup_result(app);
     reach_settings_apply_installed_apps_snapshot(app);
     reach_settings_apply_picked_sound(app);
+    reach_settings_apply_picked_wallpaper(app);
     if (reach_icon_service_take_loads_completed(app->icon_service))
     {
         reach_settings_refresh_startup_icons(app);
@@ -4067,6 +4113,11 @@ void reach_settings_app_destroy(reach_settings_app *app)
     {
         app->file_picker.destroy(app->file_picker.userdata);
         app->file_picker = {};
+    }
+    if (REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, open))
+    {
+        app->wallpaper_picker.destroy(app->wallpaper_picker.userdata);
+        app->wallpaper_picker = {};
     }
     if (REACH_FLAT_PORT_PRESENT(app->system_sound, play))
     {

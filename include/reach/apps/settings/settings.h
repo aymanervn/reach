@@ -121,6 +121,7 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY,
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
+        REACH_SETTINGS_HIT_WALLPAPER_BROWSE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
@@ -344,6 +345,7 @@ extern "C"
         reach_config_notification_sound notification_sound;
         reach_motion notification_sound_selection;
         uint16_t notification_sound_path[260];
+        uint16_t wallpaper_path[260];
         int32_t desktop_icons;
         reach_motion desktop_icons_toggle;
         reach_config_desktop_icons_side desktop_icons_side;
@@ -571,6 +573,10 @@ extern "C"
         reach_rect_f32 notification_sound_selector;
         reach_rect_f32 notification_sound_play_button;
         reach_rect_f32 notification_sound_browse_button;
+        reach_rect_f32 wallpaper_card;
+        reach_rect_f32 wallpaper_title;
+        reach_rect_f32 wallpaper_subtitle;
+        reach_rect_f32 wallpaper_button;
         reach_rect_f32 desktop_icons_card;
         reach_rect_f32 desktop_icons_title;
         reach_rect_f32 desktop_icons_subtitle;
@@ -897,6 +903,8 @@ extern "C"
     void reach_settings_model_set_dock_recycle_bin(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_dock_recycle_bin(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_dock_recycle_bin(reach_settings_model *model);
+    void reach_settings_model_set_wallpaper(reach_settings_model *model, const uint16_t *path);
+    const uint16_t *reach_settings_model_wallpaper(const reach_settings_model *model);
     void reach_settings_model_set_desktop_icons(reach_settings_model *model, int32_t shown);
     int32_t reach_settings_model_desktop_icons(const reach_settings_model *model);
     int32_t reach_settings_model_toggle_desktop_icons(reach_settings_model *model);

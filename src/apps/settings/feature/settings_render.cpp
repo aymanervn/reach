@@ -480,22 +480,35 @@ static void render_theme_selector_card(const reach_settings_render_input *input,
                                              reach_settings_control_group_id(hit, 0), selection);
 }
 
+static const uint16_t *path_file_name(const uint16_t *path)
+{
+    const uint16_t *name = path;
+    for (const uint16_t *at = path; *at != 0; ++at)
+    {
+        if (*at == '\\')
+        {
+            name = at + 1;
+        }
+    }
+    return name;
+}
+
+static void render_pill_button(const reach_settings_render_input *input,
+                               reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                               const uint16_t *label, reach_settings_hit_type hit)
+{
+    reach_ui_button_style style = reach_settings_muted_button_style(input);
+    style.radius = bounds.height * 0.5f;
+    reach_ui_button_render(commands, bounds, label, &style, 1, 2,
+                           reach_settings_model_button_press_motion(input->model, hit));
+}
+
 static const uint16_t *notification_sound_subtitle(const reach_settings_model *model)
 {
     switch (reach_settings_model_notification_sound(model))
     {
     case REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM:
-    {
-        const uint16_t *name = reach_settings_model_notification_sound_path(model);
-        for (const uint16_t *at = name; *at != 0; ++at)
-        {
-            if (*at == '\\')
-            {
-                name = at + 1;
-            }
-        }
-        return name;
-    }
+        return path_file_name(reach_settings_model_notification_sound_path(model));
     case REACH_CONFIG_NOTIFICATION_SOUND_NONE:
         return (const uint16_t *)u"Popup cards show without a sound";
     default:
@@ -526,14 +539,10 @@ static void render_notification_sound_card(const reach_settings_render_input *in
                     REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE}};
     for (const auto &button : buttons)
     {
-        if (button.bounds.width <= 0.0f)
+        if (button.bounds.width > 0.0f)
         {
-            continue;
+            render_pill_button(input, commands, button.bounds, button.label, button.hit);
         }
-        reach_ui_button_style style = reach_settings_muted_button_style(input);
-        style.radius = button.bounds.height * 0.5f;
-        reach_ui_button_render(commands, button.bounds, button.label, &style, 1, 2,
-                               reach_settings_model_button_press_motion(input->model, button.hit));
     }
 }
 
@@ -1147,6 +1156,13 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
+    const uint16_t *wallpaper = path_file_name(reach_settings_model_wallpaper(model));
+    render_card_header(input, commands, layout->wallpaper_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_title, layout->wallpaper_subtitle,
+                       (const uint16_t *)u"Background",
+                       wallpaper[0] != 0 ? wallpaper : (const uint16_t *)u"No picture chosen");
+    render_pill_button(input, commands, layout->wallpaper_button,
+                       (const uint16_t *)u"Choose picture", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
     const theme_toggle_card desktop_icons = {layout->desktop_icons_card,
                                              {},
                                              layout->desktop_icons_title,
