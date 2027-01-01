@@ -1,6 +1,7 @@
 #ifndef REACH_FEATURES_DOCK_INTERNAL_H
 #define REACH_FEATURES_DOCK_INTERNAL_H
 
+#include "reach/core/config.h"
 #include "reach/core/metrics.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
@@ -21,12 +22,45 @@ extern "C"
 #define REACH_DOCK_BOTTOM_MARGIN_DP REACH_DOCK_BOTTOM_MARGIN
 #define REACH_DOCK_SIDE_MARGIN_DP 32.0f
 
+    static inline int32_t reach_dock_position_is_vertical(reach_config_dock_position position)
+    {
+        return position == REACH_CONFIG_DOCK_POSITION_LEFT ||
+               position == REACH_CONFIG_DOCK_POSITION_RIGHT;
+    }
+
+    static inline reach_bar_edge reach_dock_bar_edge(reach_config_dock_position position)
+    {
+        if (position == REACH_CONFIG_DOCK_POSITION_LEFT)
+        {
+            return REACH_BAR_EDGE_LEFT;
+        }
+        if (position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+        {
+            return REACH_BAR_EDGE_RIGHT;
+        }
+        return REACH_BAR_EDGE_BOTTOM;
+    }
+
+    static inline int32_t reach_dock_popup_direction(reach_config_dock_position position)
+    {
+        if (position == REACH_CONFIG_DOCK_POSITION_LEFT)
+        {
+            return REACH_POPUP_DROP_RIGHT;
+        }
+        if (position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+        {
+            return REACH_POPUP_DROP_LEFT;
+        }
+        return REACH_POPUP_DROP_UP;
+    }
+
     typedef struct reach_dock_model
     {
         float height;
         float icon_size;
         float gap;
         int32_t visible;
+        reach_config_dock_position position;
     } reach_dock_model;
 
     typedef struct reach_dock_layout
@@ -44,7 +78,17 @@ extern "C"
         float content_scale;
         float max_size_scale;
         reach_rect_f32 resize_edge;
+        reach_config_dock_position position;
     } reach_dock_layout;
+
+    static inline float reach_dock_layout_thickness(const reach_dock_layout *layout)
+    {
+        return reach_dock_position_is_vertical(layout->position) ? layout->bounds.width
+                                                                 : layout->bounds.height;
+    }
+
+    void reach_dock_set_position(reach_dock *dock, reach_config_dock_position position);
+    reach_config_dock_position reach_dock_position(const reach_dock *dock);
 
     void reach_dock_model_defaults(reach_dock_model *dock);
     reach_result reach_dock_layout_compute(const reach_dock_model *dock,
@@ -247,7 +291,7 @@ extern "C"
     reach_point_i32 reach_dock_local_point(const reach_dock_layout *layout, int32_t x, int32_t y);
     reach_rect_f32 reach_dock_rect_to_screen(const reach_dock_layout *layout, reach_rect_f32 rect);
     int32_t reach_dock_item_anchor(const reach_dock *dock, size_t index, reach_rect_f32 *out_button,
-                                   float *out_bar_edge_y);
+                                   float *out_bar_edge_x, float *out_bar_edge_y);
     int32_t reach_dock_clear_context_feedback(reach_dock *dock);
 
     typedef struct reach_dock_render_context

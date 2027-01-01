@@ -94,16 +94,22 @@ void reach_feature_transition_set_anchor(reach_feature_transition *transition, f
 }
 
 void reach_feature_transition_set_trigger(reach_feature_transition *transition,
-                                          reach_rect_f32 surface_bounds, float trigger_x)
+                                          reach_rect_f32 surface_bounds, float trigger_axis)
 {
     if (transition == nullptr)
         return;
     float width = fmaxf(0.0f, surface_bounds.width);
-    reach_feature_transition_set_anchor(transition,
-                                        fminf(fmaxf(trigger_x - surface_bounds.x, 0.0f), width),
-                                        transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE
-                                            ? 0.0f
-                                            : fmaxf(0.0f, surface_bounds.height));
+    float height = fmaxf(0.0f, surface_bounds.height);
+    float anchor_x = fminf(fmaxf(trigger_axis - surface_bounds.x, 0.0f), width);
+    float anchor_y = transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ? 0.0f
+                     : transition->direction == REACH_FEATURE_TRANSITION_FROM_BELOW
+                         ? height
+                         : fminf(fmaxf(trigger_axis - surface_bounds.y, 0.0f), height);
+    if (transition->direction == REACH_FEATURE_TRANSITION_FROM_LEFT)
+        anchor_x = 0.0f;
+    else if (transition->direction == REACH_FEATURE_TRANSITION_FROM_RIGHT)
+        anchor_x = width;
+    reach_feature_transition_set_anchor(transition, anchor_x, anchor_y);
 }
 
 int32_t reach_feature_transition_set_open(reach_feature_transition *transition, int32_t open)
@@ -197,6 +203,7 @@ void reach_feature_transition_presentation(const reach_feature_transition *trans
     geometry->presentation.translation_bounds = {};
     geometry->presentation.group.opacity = transition->opacity;
     reach_motion_set(&geometry->presentation.group.scale, 1.0f);
+    reach_motion_set(&geometry->presentation.group.x, 0.0f);
     reach_motion_set(&geometry->presentation.group.y, 0.0f);
     if (transition->rises)
     {
@@ -205,15 +212,39 @@ void reach_feature_transition_presentation(const reach_feature_transition *trans
             &transition->rise, 1.0f - transition->rise_scale, transition->rise_scale);
         if (distance > 0.0f)
         {
-            float start =
-                transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ? -distance : distance;
-            geometry->presentation.group.y = reach_motion_affine(&transition->rise, -start, start);
-            geometry->presentation.translation_bounds = {0.0f, fminf(start, 0.0f), 0.0f, distance};
+            const int32_t horizontal =
+                transition->direction == REACH_FEATURE_TRANSITION_FROM_LEFT ||
+                transition->direction == REACH_FEATURE_TRANSITION_FROM_RIGHT;
+            float start = transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ||
+                                  transition->direction == REACH_FEATURE_TRANSITION_FROM_LEFT
+                              ? -distance
+                              : distance;
+            if (horizontal)
+            {
+                geometry->presentation.group.x =
+                    reach_motion_affine(&transition->rise, -start, start);
+                geometry->presentation.translation_bounds = {fminf(start, 0.0f), 0.0f, distance,
+                                                             0.0f};
+            }
+            else
+            {
+                geometry->presentation.group.y =
+                    reach_motion_affine(&transition->rise, -start, start);
+                geometry->presentation.translation_bounds = {0.0f, fminf(start, 0.0f), 0.0f,
+                                                             distance};
+            }
         }
     }
     reach_rect_f32 bounds = geometry->visible_bounds;
-    float anchor_x = transition->has_anchor ? transition->anchor_x : bounds.width * 0.5f;
+    const int32_t side_rise = transition->direction == REACH_FEATURE_TRANSITION_FROM_LEFT ||
+                              transition->direction == REACH_FEATURE_TRANSITION_FROM_RIGHT;
+    float anchor_x = transition->has_anchor ? transition->anchor_x
+                     : transition->direction == REACH_FEATURE_TRANSITION_FROM_LEFT ? 0.0f
+                     : transition->direction == REACH_FEATURE_TRANSITION_FROM_RIGHT
+                         ? bounds.width
+                         : bounds.width * 0.5f;
     float anchor_y = transition->has_anchor ? transition->anchor_y
+                     : side_rise            ? bounds.height * 0.5f
                      : transition->direction == REACH_FEATURE_TRANSITION_FROM_ABOVE ? 0.0f
                                                                                     : bounds.height;
     reach_motion_set(&geometry->presentation.center_x, anchor_x);

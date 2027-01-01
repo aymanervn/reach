@@ -16,6 +16,42 @@ reach_rect_f32 reach_dock_resize_edge_rect(const reach_dock_layout *layout)
         return none;
     }
 
+    if (reach_dock_position_is_vertical(layout->position))
+    {
+        float content_right = layout->trigger_button.x + layout->trigger_button.width;
+        float content_left = layout->trigger_button.x;
+        for (size_t index = 0; index < layout->app_slot_count; ++index)
+        {
+            if (layout->app_slots[index].x + layout->app_slots[index].width > content_right)
+            {
+                content_right = layout->app_slots[index].x + layout->app_slots[index].width;
+            }
+            if (layout->app_slots[index].x < content_left)
+            {
+                content_left = layout->app_slots[index].x;
+            }
+        }
+
+        float depth = layout->native_height * reach_dock_metrics_values.resize_edge_height_ratio;
+        float radius = reach_dock_corner_radius(layout->bounds.width);
+        float height = layout->bounds.height - radius * 2.0f;
+        if (layout->position == REACH_CONFIG_DOCK_POSITION_LEFT)
+        {
+            depth = fminf(depth, layout->bounds.width - content_right);
+            if (depth <= 0.0f || height <= 0.0f)
+            {
+                return none;
+            }
+            return {layout->bounds.width - depth, radius, depth, height};
+        }
+        depth = fminf(depth, content_left);
+        if (depth <= 0.0f || height <= 0.0f)
+        {
+            return none;
+        }
+        return {0.0f, radius, depth, height};
+    }
+
     float content_top = layout->trigger_button.y;
     for (size_t index = 0; index < layout->app_slot_count; ++index)
     {
@@ -122,8 +158,9 @@ float reach_dock_slot_box_x(const reach_dock_layout *layout, size_t index)
         return 0.0f;
     }
 
-    float icon_box_size = reach_dock_icon_box_size(layout->bounds.height);
-    return reach_dock_icon_box_for_slot(layout->app_slots[index], icon_box_size).x;
+    float icon_box_size = reach_dock_icon_box_size(reach_dock_layout_thickness(layout));
+    reach_rect_f32 box = reach_dock_icon_box_for_slot(layout->app_slots[index], icon_box_size);
+    return reach_dock_position_is_vertical(layout->position) ? box.y : box.x;
 }
 
 static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int32_t y,
@@ -139,8 +176,11 @@ static void reach_dock_drag_begin(reach_dock *dock, size_t index, int32_t x, int
 
     float box_x = reach_dock_item_current_x(dock, ctx->layout, index);
     uint32_t key = reach_dock_item_key_at(&state->model, index);
-    reach_reorder_drag_begin(&state->drag.item, reach_dock_reorder_key(key), x, y,
-                             (float)x - ctx->layout->bounds.x, box_x, reach_motion_now_seconds());
+    const float cursor = reach_dock_position_is_vertical(ctx->layout->position)
+                             ? (float)y - ctx->layout->bounds.y
+                             : (float)x - ctx->layout->bounds.x;
+    reach_reorder_drag_begin(&state->drag.item, reach_dock_reorder_key(key), x, y, cursor, box_x,
+                             reach_motion_now_seconds());
     state->drag.target_index = index;
     state->drag.preview_active = 1;
     state->drag.preview_pinned = state->model.items[index].pinned;
@@ -188,16 +228,28 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
     if (layout->running_separator.width > 0.0f && pinned_count > 0 && pinned_count < count &&
         (current_pinned || allow_cross_to_pinned))
     {
+        const int32_t vertical = reach_dock_position_is_vertical(layout->position);
         std::vector<reach_rect_f32> slots(count + 1);
         for (size_t index = 0; index < pinned_count; ++index)
         {
             slots[index] = layout->app_slots[index];
         }
         const float icon_width = layout->app_slots[0].width;
-        const float sep_center =
-            layout->running_separator.x + layout->running_separator.width * 0.5f;
-        slots[pinned_count] = {sep_center - icon_width * 0.5f, layout->app_slots[0].y, icon_width,
-                               layout->app_slots[0].height};
+        if (vertical)
+        {
+            const float sep_center =
+                layout->running_separator.y + layout->running_separator.height * 0.5f;
+            slots[pinned_count] = {layout->app_slots[0].x,
+                                   sep_center - layout->app_slots[0].height * 0.5f, icon_width,
+                                   layout->app_slots[0].height};
+        }
+        else
+        {
+            const float sep_center =
+                layout->running_separator.x + layout->running_separator.width * 0.5f;
+            slots[pinned_count] = {sep_center - icon_width * 0.5f, layout->app_slots[0].y,
+                                   icon_width, layout->app_slots[0].height};
+        }
         for (size_t index = pinned_count; index < count; ++index)
         {
             slots[index + 1] = layout->app_slots[index];
@@ -205,7 +257,10 @@ static size_t reach_dock_drag_reorder_target(const reach_dock_feature_model *mod
 
         const size_t visual_current = current_pinned ? current_index : current_index + 1;
         const size_t visual_target =
-            reach_horizontal_reorder_target(slots.data(), count + 1, visual_current, dragged_box_x);
+            (vertical ? reach_vertical_reorder_target(slots.data(), count + 1, visual_current,
+                                                      dragged_box_x)
+                      : reach_horizontal_reorder_target(slots.data(), count + 1, visual_current,
+                                                        dragged_box_x));
         if (visual_target == SIZE_MAX)
         {
             return SIZE_MAX;
@@ -279,9 +334,11 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
         return;
     }
 
-    int32_t local_cursor_x = static_cast<int32_t>((float)x - ctx->layout->bounds.x);
+    const int32_t local_cursor = reach_dock_position_is_vertical(ctx->layout->position)
+                                     ? static_cast<int32_t>((float)y - ctx->layout->bounds.y)
+                                     : static_cast<int32_t>((float)x - ctx->layout->bounds.x);
     out->redraw |= reach_reorder_drag_move(
-        &state->drag.item, (float)local_cursor_x, reach_dock_slot_box_x(ctx->layout, 0),
+        &state->drag.item, (float)local_cursor, reach_dock_slot_box_x(ctx->layout, 0),
         reach_dock_slot_box_x(ctx->layout, ctx->layout->app_slot_count - 1),
         reach_motion_now_seconds());
 
@@ -455,7 +512,11 @@ size_t reach_dock_reorder_target(const reach_dock_feature_model *model,
         return current_index;
     }
 
-    size_t local_target = reach_horizontal_reorder_target(
-        layout->app_slots.data() + begin, range_count, current_index - begin, dragged_box_x);
+    size_t local_target =
+        reach_dock_position_is_vertical(layout->position)
+            ? reach_vertical_reorder_target(layout->app_slots.data() + begin, range_count,
+                                            current_index - begin, dragged_box_x)
+            : reach_horizontal_reorder_target(layout->app_slots.data() + begin, range_count,
+                                              current_index - begin, dragged_box_x);
     return local_target == SIZE_MAX ? SIZE_MAX : begin + local_target;
 }

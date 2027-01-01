@@ -16,7 +16,18 @@ float reach_popup_radius(float dpi_scale)
 
 int32_t reach_popup_notch_side(int32_t direction)
 {
-    return direction == REACH_POPUP_DROP_DOWN ? REACH_NOTCH_SIDE_TOP : REACH_NOTCH_SIDE_BOTTOM;
+    if (direction == REACH_POPUP_DROP_DOWN)
+        return REACH_NOTCH_SIDE_TOP;
+    if (direction == REACH_POPUP_DROP_RIGHT)
+        return REACH_NOTCH_SIDE_LEFT;
+    if (direction == REACH_POPUP_DROP_LEFT)
+        return REACH_NOTCH_SIDE_RIGHT;
+    return REACH_NOTCH_SIDE_BOTTOM;
+}
+
+static int32_t reach_popup_side_direction(int32_t direction)
+{
+    return direction == REACH_POPUP_DROP_RIGHT || direction == REACH_POPUP_DROP_LEFT;
 }
 
 static float reach_popup_clamp(float value, float min_value, float max_value)
@@ -74,12 +85,35 @@ float reach_popup_anchored_height_limit(const reach_popup_anchor *anchor, float 
     float vertical_margin = margin * 2.0f < anchor->monitor.height ? margin : 0.0f;
     float top = anchor->monitor.y + vertical_margin;
     float bottom = anchor->monitor.y + anchor->monitor.height - vertical_margin;
+    if (reach_popup_side_direction(anchor->direction))
+        return fmaxf(0.0f, bottom - top);
     float offset = anchor->has_bar_offset ? anchor->bar_offset : margin;
     float edge = anchor->direction == REACH_POPUP_DROP_DOWN ? anchor->bar_edge_y + offset
                                                             : anchor->bar_edge_y - offset;
     if (!anchor->overflow_scrolls || !(edge >= top && edge <= bottom))
         return fmaxf(0.0f, bottom - top);
     return anchor->direction == REACH_POPUP_DROP_DOWN ? bottom - edge : edge - top;
+}
+
+float reach_popup_anchored_width_limit(const reach_popup_anchor *anchor, float margin)
+{
+    if (anchor == nullptr || !(anchor->monitor.width > 0.0f) || !(anchor->monitor.height > 0.0f))
+        return INFINITY;
+    float horizontal_margin = margin * 2.0f < anchor->monitor.width ? margin : 0.0f;
+    float left = anchor->monitor.x + horizontal_margin;
+    float right = anchor->monitor.x + anchor->monitor.width - horizontal_margin;
+    float offset = anchor->has_bar_offset ? anchor->bar_offset : margin;
+    if (anchor->direction == REACH_POPUP_DROP_RIGHT)
+    {
+        float edge = anchor->bar_edge_x + offset;
+        return edge >= left && edge <= right ? right - edge : fmaxf(0.0f, right - left);
+    }
+    if (anchor->direction == REACH_POPUP_DROP_LEFT)
+    {
+        float edge = anchor->bar_edge_x - offset;
+        return edge >= left && edge <= right ? edge - left : fmaxf(0.0f, right - left);
+    }
+    return fmaxf(0.0f, right - left);
 }
 
 reach_popup_placement reach_popup_place(const reach_popup_anchor *anchor, float width, float height,
@@ -94,10 +128,26 @@ reach_popup_placement reach_popup_place(const reach_popup_anchor *anchor, float 
     float limit = reach_popup_anchored_height_limit(anchor, margin);
     if (height > limit)
         height = limit;
+    float offset = anchor->has_bar_offset ? anchor->bar_offset : margin;
+    if (reach_popup_side_direction(anchor->direction))
+    {
+        float width_limit = reach_popup_anchored_width_limit(anchor, margin);
+        if (anchor->overflow_scrolls && width > width_limit)
+            width = width_limit;
+        placement.bounds.width = width;
+        placement.bounds.height = height;
+        placement.bounds.x = anchor->direction == REACH_POPUP_DROP_RIGHT
+                                 ? anchor->bar_edge_x + offset
+                                 : anchor->bar_edge_x - width - offset;
+        placement.bounds.y = anchor->button.y + anchor->button.height * 0.5f - height * 0.5f;
+        placement.bounds = reach_popup_constrain_bounds(placement.bounds, anchor->monitor, margin);
+        placement.notch_anchor_x = anchor->button.y + anchor->button.height * 0.5f;
+        placement.notch_side = reach_popup_notch_side(anchor->direction);
+        return placement;
+    }
     placement.bounds.width = width;
     placement.bounds.height = height;
     placement.bounds.x = anchor->button.x + anchor->button.width * 0.5f - width * 0.5f;
-    float offset = anchor->has_bar_offset ? anchor->bar_offset : margin;
     placement.bounds.y = anchor->direction == REACH_POPUP_DROP_DOWN
                              ? anchor->bar_edge_y + offset
                              : anchor->bar_edge_y - height - offset;
@@ -195,9 +245,80 @@ reach_result reach_popup_width_motion(const reach_popup_anchor *anchor, const re
     float horizontal_margin = margin * 2 < anchor->monitor.width ? margin : 0;
     float left = anchor->monitor.x + horizontal_margin;
     float right = anchor->monitor.x + anchor->monitor.width - horizontal_margin;
+    float minimum = 0, maximum = 0;
+    if (reach_popup_side_direction(anchor->direction))
+    {
+        if (!isfinite(anchor->button.y) || !isfinite(anchor->button.height) ||
+            !isfinite(anchor->bar_edge_x))
+            return REACH_INVALID_ARGUMENT;
+        float vertical_margin = margin * 2 < anchor->monitor.height ? margin : 0;
+        float top = anchor->monitor.y + vertical_margin;
+        float bottom = anchor->monitor.y + anchor->monitor.height - vertical_margin;
+        if (constrained)
+        {
+            result.width =
+                reach_motion_clamp(width, 0, reach_popup_anchored_width_limit(anchor, margin));
+            result.height =
+                reach_motion_clamp(height, 0, reach_popup_anchored_height_limit(anchor, margin));
+        }
+        else
+            result.height = *height;
+        if (!reach_popup_positive_extent(&result.width) ||
+            reach_motion_range(&result.width, &minimum, &maximum) != REACH_OK)
+            return REACH_INVALID_ARGUMENT;
+        if (!reach_popup_positive_extent(&result.height) ||
+            reach_motion_range(&result.height, &minimum, &maximum) != REACH_OK)
+            return REACH_INVALID_ARGUMENT;
+        float bar_offset = anchor->has_bar_offset ? anchor->bar_offset : margin;
+        if (anchor->direction == REACH_POPUP_DROP_RIGHT)
+        {
+            float anchor_x = anchor->bar_edge_x + bar_offset;
+            if (constrained)
+            {
+                result.x = reach_motion_affine(&result.width, -1.0f, right);
+                result.x = reach_motion_clamp(&result.x, left, fmaxf(left, anchor_x));
+            }
+            else
+                reach_motion_set(&result.x, anchor_x);
+        }
+        else
+        {
+            float anchor_x = anchor->bar_edge_x - bar_offset;
+            result.x = reach_motion_affine(&result.width, -1.0f,
+                                           constrained ? fminf(anchor_x, right) : anchor_x);
+            if (constrained)
+                result.x = reach_motion_clamp(&result.x, left, right);
+        }
+        float owner_y = anchor->button.y + anchor->button.height * 0.5f;
+        reach_motion centered_y = reach_motion_affine(&result.height, -0.5f, owner_y);
+        if (constrained)
+        {
+            reach_motion max_y = reach_motion_affine(&result.height, -1.0f, bottom);
+            if (reach_motion_min(&centered_y, &max_y, &result.y) != REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            result.y = reach_motion_clamp(&result.y, top, bottom);
+        }
+        else
+            result.y = centered_y;
+        *out_bounds = result;
+        *out_notch_center = reach_motion_affine(&result.y, -1.0f, owner_y);
+        if (constrained)
+        {
+            float y_min = 0, y_max = 0, height_min = 0, height_max = 0;
+            if (reach_motion_range(&result.y, &y_min, &y_max) != REACH_OK ||
+                reach_motion_range(&result.height, &height_min, &height_max) != REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            float notch_low =
+                reach_popup_clamp_notch_center_scaled(owner_y - y_max, height_min, dpi_scale);
+            float notch_high =
+                reach_popup_clamp_notch_center_scaled(owner_y - y_min, height_max, dpi_scale);
+            *out_notch_center = reach_motion_clamp(out_notch_center, fminf(notch_low, notch_high),
+                                                   fmaxf(notch_low, notch_high));
+        }
+        return REACH_OK;
+    }
     if (constrained)
         result.width = reach_motion_clamp(width, 0, right - left);
-    float minimum = 0, maximum = 0;
     if (!reach_popup_positive_extent(&result.width) ||
         reach_motion_range(&result.width, &minimum, &maximum) != REACH_OK || minimum <= 0)
         return REACH_INVALID_ARGUMENT;
@@ -308,8 +429,10 @@ static reach_render_command reach_popup_shape(const reach_popup_background_input
     shape.rect.width = input->bounds.width;
     shape.rect.height = input->bounds.height;
     shape.radius = reach_popup_input_radius(input);
+    const int32_t side =
+        input->notch_side == REACH_NOTCH_SIDE_LEFT || input->notch_side == REACH_NOTCH_SIDE_RIGHT;
     shape.notch_center_x = reach_popup_clamp_notch_center_scaled(
-        input->notch_center_x, input->bounds.width, input->dpi_scale);
+        input->notch_center_x, side ? input->bounds.height : input->bounds.width, input->dpi_scale);
     shape.notch_width = reach_popup_notch_width_scaled(input->dpi_scale);
     shape.notch_height = reach_popup_notch_height_scaled(input->dpi_scale);
     shape.notch_side = input->notch_side;
@@ -317,13 +440,26 @@ static reach_render_command reach_popup_shape(const reach_popup_background_input
     {
         shape.type = REACH_RENDER_COMMAND_RECT;
         if (input->notch_side == REACH_NOTCH_SIDE_TOP)
+        {
             shape.rect.y = shape.notch_height;
-        shape.rect.height = fmaxf(1.0f, shape.rect.height - shape.notch_height);
+            shape.rect.height = fmaxf(1.0f, shape.rect.height - shape.notch_height);
+        }
+        else if (side)
+        {
+            if (input->notch_side == REACH_NOTCH_SIDE_LEFT)
+                shape.rect.x = shape.notch_height;
+            shape.rect.width = fmaxf(1.0f, shape.rect.width - shape.notch_height);
+        }
+        else
+            shape.rect.height = fmaxf(1.0f, shape.rect.height - shape.notch_height);
         shape.notch_width = 0;
         shape.notch_height = 0;
     }
     shape.radius =
-        fminf(shape.radius, fminf(shape.rect.width, shape.rect.height - shape.notch_height) * .5f);
+        fminf(shape.radius,
+              fminf(shape.rect.width - (side && !input->hide_notch ? shape.notch_height : 0.0f),
+                    shape.rect.height - (!side && !input->hide_notch ? shape.notch_height : 0.0f)) *
+                  .5f);
     return shape;
 }
 
@@ -374,6 +510,29 @@ reach_result reach_popup_push_height_background(const reach_popup_background_inp
         return REACH_INVALID_ARGUMENT;
     if (input->hide_notch)
     {
+        const int32_t side = input->notch_side == REACH_NOTCH_SIDE_LEFT ||
+                             input->notch_side == REACH_NOTCH_SIDE_RIGHT;
+        float notch_height = reach_popup_notch_height_scaled(input->dpi_scale);
+        if (side)
+        {
+            if (input->bounds.width <= notch_height)
+                return REACH_INVALID_ARGUMENT;
+            reach_rect_motion bounds = {};
+            reach_motion_set(&bounds.x,
+                             input->notch_side == REACH_NOTCH_SIDE_LEFT ? notch_height : 0);
+            reach_motion_set(&bounds.y, 0);
+            reach_motion_set(&bounds.width, input->bounds.width - notch_height);
+            bounds.height = *height;
+            reach_color background = reach_popup_background_color(input);
+            float radius = reach_popup_input_radius(input);
+            float width_min = 0.0f, width_max = 0.0f;
+            if (reach_motion_range(&bounds.width, &width_min, &width_max) != REACH_OK)
+                return REACH_INVALID_ARGUMENT;
+            return reach_ui_motion_background_render(
+                out_commands, &bounds, fmaxf(0.0f, fminf(radius, width_min * .5f)),
+                reach_border_thickness(input->dpi_scale), background, input->theme->border,
+                &input->theme->shadow, input->dpi_scale, first_group_id, parent_id, input->glass);
+        }
         reach_popup_background_input tallest = *input;
         tallest.bounds.height = maximum;
         reach_render_command shape = reach_popup_shape(&tallest);
@@ -540,8 +699,30 @@ reach_result reach_popup_push_width_background(const reach_popup_background_inpu
     bool height_changes = height_minimum != height_maximum;
     float radius = reach_popup_input_radius(input);
     float notch_height = reach_popup_notch_height_scaled(input->dpi_scale);
-    if (input->bounds.height <= notch_height)
+    const int32_t side =
+        input->notch_side == REACH_NOTCH_SIDE_LEFT || input->notch_side == REACH_NOTCH_SIDE_RIGHT;
+    if (side ? input->bounds.width <= notch_height : input->bounds.height <= notch_height)
         return REACH_INVALID_ARGUMENT;
+    if (input->hide_notch && side)
+    {
+        reach_rect_motion bounds = {};
+        reach_motion_set(&bounds.x, input->notch_side == REACH_NOTCH_SIDE_LEFT ? notch_height : 0);
+        reach_motion_set(&bounds.y, 0);
+        bounds.width = reach_motion_affine(width, 1, -notch_height);
+        if (height != nullptr)
+            bounds.height = *height;
+        else
+            reach_motion_set(&bounds.height, input->bounds.height);
+        float rest_width =
+            reach_motion_value_at(&bounds.width, reach_motion_deadline(&bounds.width));
+        float rest_height =
+            reach_motion_value_at(&bounds.height, reach_motion_deadline(&bounds.height));
+        reach_color background = reach_popup_background_color(input);
+        return reach_ui_motion_background_render(
+            out_commands, &bounds, fmaxf(0, fminf(radius, fminf(rest_width, rest_height) * .5f)),
+            reach_border_thickness(input->dpi_scale), background, input->theme->border,
+            &input->theme->shadow, input->dpi_scale, first_group_id, parent_id, input->glass);
+    }
     if (input->hide_notch)
     {
         reach_rect_motion bounds = {};

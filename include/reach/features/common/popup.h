@@ -14,7 +14,9 @@ extern "C"
     typedef enum reach_popup_drop_direction
     {
         REACH_POPUP_DROP_UP = 0,
-        REACH_POPUP_DROP_DOWN = 1
+        REACH_POPUP_DROP_DOWN = 1,
+        REACH_POPUP_DROP_RIGHT = 2,
+        REACH_POPUP_DROP_LEFT = 3
     } reach_popup_drop_direction;
 
     typedef enum reach_popup_alignment
@@ -29,6 +31,7 @@ extern "C"
         reach_rect_f32 button;
         reach_rect_f32 monitor;
         float bar_edge_y;
+        float bar_edge_x;
         float bar_height;
         int32_t direction;
         float bar_offset;
@@ -48,6 +51,7 @@ extern "C"
     int32_t reach_popup_notch_side(int32_t direction);
 
     float reach_popup_anchored_height_limit(const reach_popup_anchor *anchor, float margin);
+    float reach_popup_anchored_width_limit(const reach_popup_anchor *anchor, float margin);
     reach_popup_placement reach_popup_place(const reach_popup_anchor *anchor, float width,
                                             float height, float margin);
     reach_rect_f32 reach_popup_constrain_bounds(reach_rect_f32 bounds, reach_rect_f32 monitor,

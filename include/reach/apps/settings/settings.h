@@ -123,6 +123,7 @@ extern "C"
         REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE,
         REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE,
+        REACH_SETTINGS_HIT_DOCK_POSITION,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD,
         REACH_SETTINGS_HIT_ACCOUNT_PASSWORD_FIELD,
         REACH_SETTINGS_HIT_STARTUP_TOGGLE,
@@ -367,6 +368,8 @@ extern "C"
         reach_motion desktop_icons_toggle;
         reach_config_desktop_icons_side desktop_icons_side;
         reach_motion desktop_icons_side_selection;
+        reach_config_dock_position dock_position;
+        reach_motion dock_position_selection;
         int32_t dragging_slider;
         int32_t hovered_button;
         reach_motion button_press_feedback;
@@ -606,6 +609,10 @@ extern "C"
         reach_rect_f32 desktop_icons_side_title;
         reach_rect_f32 desktop_icons_side_subtitle;
         reach_rect_f32 desktop_icons_side_selector;
+        reach_rect_f32 dock_position_card;
+        reach_rect_f32 dock_position_title;
+        reach_rect_f32 dock_position_subtitle;
+        reach_rect_f32 dock_position_selector;
         reach_rect_f32 top_bar_auto_hide_card;
         reach_rect_f32 top_bar_auto_hide_title;
         reach_rect_f32 top_bar_auto_hide_subtitle;
@@ -724,6 +731,7 @@ extern "C"
         reach_config_top_bar_transparent_text top_bar_transparent_text;
         reach_config_notification_sound notification_sound;
         reach_config_desktop_icons_side desktop_icons_side;
+        reach_config_dock_position dock_position;
         size_t wifi_index;
         size_t wifi_security_option;
         size_t bluetooth_index;
@@ -951,6 +959,12 @@ extern "C"
     reach_settings_model_desktop_icons_side(const reach_settings_model *model);
     int32_t reach_settings_model_select_desktop_icons_side(reach_settings_model *model,
                                                            reach_config_desktop_icons_side side);
+    void reach_settings_model_set_dock_position(reach_settings_model *model,
+                                                reach_config_dock_position position);
+    reach_config_dock_position
+    reach_settings_model_dock_position(const reach_settings_model *model);
+    int32_t reach_settings_model_select_dock_position(reach_settings_model *model,
+                                                      reach_config_dock_position position);
     float reach_settings_slider_ratio_at(const reach_settings_slider_card_layout *slider, float x);
     int32_t reach_settings_model_power_dirty(const reach_settings_model *model);
     void reach_settings_model_power_mark_applied(reach_settings_model *model);

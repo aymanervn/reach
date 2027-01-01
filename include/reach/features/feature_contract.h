@@ -151,6 +151,7 @@ extern "C"
         int32_t bounds_valid;
         reach_rect_f32 anchor_button;
         float anchor_bar_edge_y;
+        float anchor_bar_edge_x;
         float anchor_bar_height;
         int32_t anchor_direction;
         int32_t anchor_valid;
@@ -174,6 +175,7 @@ extern "C"
     {
         reach_rect_f32 button;
         float bar_edge_y;
+        float bar_edge_x;
         float bar_height;
         int32_t direction;
     } reach_feature_anchor;

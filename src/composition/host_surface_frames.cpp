@@ -113,6 +113,16 @@ static void reach_host_apply_work_area_claim(reach_rect_i32 *work_area, reach_re
         int32_t bottom = (int32_t)floorf(claim->edge_value);
         work_area->bottom = bottom < work_area->bottom ? bottom : work_area->bottom;
     }
+    else if (claim->edge == REACH_LAYOUT_RESERVATION_LEFT)
+    {
+        int32_t left = (int32_t)ceilf(claim->edge_value);
+        work_area->left = left > work_area->left ? left : work_area->left;
+    }
+    else if (claim->edge == REACH_LAYOUT_RESERVATION_RIGHT)
+    {
+        int32_t right = (int32_t)floorf(claim->edge_value);
+        work_area->right = right < work_area->right ? right : work_area->right;
+    }
 }
 
 reach_rect_i32 reach_host_merge_work_area(reach_rect_i32 monitor,
@@ -126,29 +136,68 @@ reach_rect_i32 reach_host_merge_work_area(reach_rect_i32 monitor,
     return work_area;
 }
 
+static reach_layout_reservation_edge reach_host_reservation_edge_from_bar(reach_bar_edge edge)
+{
+    switch (edge)
+    {
+    case REACH_BAR_EDGE_TOP:
+        return REACH_LAYOUT_RESERVATION_TOP;
+    case REACH_BAR_EDGE_LEFT:
+        return REACH_LAYOUT_RESERVATION_LEFT;
+    case REACH_BAR_EDGE_RIGHT:
+        return REACH_LAYOUT_RESERVATION_RIGHT;
+    default:
+        return REACH_LAYOUT_RESERVATION_BOTTOM;
+    }
+}
+
+static reach_bar_edge reach_host_bar_edge_from_reservation(reach_layout_reservation_edge edge)
+{
+    switch (edge)
+    {
+    case REACH_LAYOUT_RESERVATION_TOP:
+        return REACH_BAR_EDGE_TOP;
+    case REACH_LAYOUT_RESERVATION_LEFT:
+        return REACH_BAR_EDGE_LEFT;
+    case REACH_LAYOUT_RESERVATION_RIGHT:
+        return REACH_BAR_EDGE_RIGHT;
+    default:
+        return REACH_BAR_EDGE_BOTTOM;
+    }
+}
+
 static void reach_host_record_work_area_claim(reach_feature_runtime *desc,
                                               const reach_feature_surface_geometry *geometry,
                                               reach_rect_f32 monitor_bounds)
 {
-    if (desc == nullptr || geometry == nullptr || !geometry->manage_monitor_work_area)
+    if (desc == nullptr || geometry == nullptr || desc->definition == nullptr)
+    {
+        return;
+    }
+    desc->resolved_reservation_edge =
+        geometry->has_work_area_edge
+            ? reach_host_reservation_edge_from_bar(geometry->work_area_edge)
+            : desc->definition->layout.reservation_edge;
+    if (!geometry->manage_monitor_work_area)
     {
         return;
     }
 
     reach_rect_i32 monitor = reach_host_monitor_rect(monitor_bounds);
     reach_host_work_area_claim claim = {};
-    claim.edge = desc->definition->layout.reservation_edge;
     claim.monitor = monitor;
-    if (geometry->reserve_monitor_work_area && claim.edge != REACH_LAYOUT_RESERVATION_NONE)
+    if (geometry->reserve_monitor_work_area &&
+        desc->resolved_reservation_edge != REACH_LAYOUT_RESERVATION_NONE)
     {
         float clearance =
             geometry->work_area_clearance > 0.0f ? geometry->work_area_clearance : 0.0f;
-        reach_bar_edge edge =
-            claim.edge == REACH_LAYOUT_RESERVATION_TOP ? REACH_BAR_EDGE_TOP : REACH_BAR_EDGE_BOTTOM;
+        reach_bar_edge edge = reach_host_bar_edge_from_reservation(desc->resolved_reservation_edge);
+        claim.edge = desc->resolved_reservation_edge;
         claim.active = 1;
-        reach_rect_f32 reserved_bounds = geometry->work_area_bounds.height > 0.0f
-                                             ? geometry->work_area_bounds
-                                             : geometry->visible_bounds;
+        reach_rect_f32 reserved_bounds =
+            geometry->work_area_bounds.width > 0.0f && geometry->work_area_bounds.height > 0.0f
+                ? geometry->work_area_bounds
+                : geometry->visible_bounds;
         claim.edge_value = reach_bar_reserved_edge(edge, reserved_bounds, clearance);
     }
     desc->work_area_claim = claim;
@@ -252,6 +301,7 @@ static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
                                                   reach_rect_f32 monitor_bounds)
 {
     reach_rect_f32 available = monitor_bounds;
+    float right = monitor_bounds.x + monitor_bounds.width;
     float bottom = monitor_bounds.y + monitor_bounds.height;
     for (size_t index = 0; index < host->surface_count; ++index)
     {
@@ -262,7 +312,7 @@ static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
         }
 
         reach_rect_f32 reserved = runtime->resolved_bounds;
-        if (runtime->definition->layout.reservation_edge == REACH_LAYOUT_RESERVATION_TOP)
+        if (runtime->resolved_reservation_edge == REACH_LAYOUT_RESERVATION_TOP)
         {
             float edge = reserved.y + reserved.height;
             if (edge > available.y)
@@ -270,16 +320,32 @@ static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
                 available.y = edge;
             }
         }
-        else if (runtime->definition->layout.reservation_edge == REACH_LAYOUT_RESERVATION_BOTTOM)
+        else if (runtime->resolved_reservation_edge == REACH_LAYOUT_RESERVATION_BOTTOM)
         {
             if (reserved.y < bottom)
             {
                 bottom = reserved.y;
             }
         }
+        else if (runtime->resolved_reservation_edge == REACH_LAYOUT_RESERVATION_LEFT)
+        {
+            float edge = reserved.x + reserved.width;
+            if (edge > available.x)
+            {
+                available.x = edge;
+            }
+        }
+        else if (runtime->resolved_reservation_edge == REACH_LAYOUT_RESERVATION_RIGHT)
+        {
+            if (reserved.x < right)
+            {
+                right = reserved.x;
+            }
+        }
     }
 
     available.height = bottom > available.y ? bottom - available.y : 0.0f;
+    available.width = right > available.x ? right - available.x : 0.0f;
     return available;
 }
 
@@ -437,6 +503,7 @@ static int32_t reach_host_surface_layout_context_equal(const reach_feature_surfa
            a->bounds_valid == b->bounds_valid &&
            reach_rect_equal(a->anchor_button, b->anchor_button) &&
            a->anchor_bar_edge_y == b->anchor_bar_edge_y &&
+           a->anchor_bar_edge_x == b->anchor_bar_edge_x &&
            a->anchor_bar_height == b->anchor_bar_height &&
            a->anchor_direction == b->anchor_direction && a->anchor_valid == b->anchor_valid &&
            a->window_thumbnails_supported == b->window_thumbnails_supported &&
@@ -458,6 +525,8 @@ static int32_t reach_host_surface_geometry_equal(const reach_feature_surface_geo
            reach_motion_equal(&a->desktop_blur, &b->desktop_blur) &&
            a->manage_monitor_work_area == b->manage_monitor_work_area &&
            a->reserve_monitor_work_area == b->reserve_monitor_work_area &&
+           a->has_work_area_edge == b->has_work_area_edge &&
+           a->work_area_edge == b->work_area_edge &&
            a->work_area_clearance == b->work_area_clearance &&
            reach_rect_equal(a->work_area_bounds, b->work_area_bounds) &&
            a->bar_reveal_policy == b->bar_reveal_policy && a->bar_hold_shown == b->bar_hold_shown &&
@@ -748,6 +817,7 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
                 surface_ctx.anchor_bounds = desc->resolved_anchor_bounds;
                 surface_ctx.anchor_button = desc->resolved_anchor.button;
                 surface_ctx.anchor_bar_edge_y = desc->resolved_anchor.bar_edge_y;
+                surface_ctx.anchor_bar_edge_x = desc->resolved_anchor.bar_edge_x;
                 surface_ctx.anchor_bar_height = desc->resolved_anchor.bar_height;
                 surface_ctx.anchor_direction = desc->resolved_anchor.direction;
                 surface_ctx.anchor_valid = 1;
@@ -852,7 +922,9 @@ reach_result reach_host_frame_registered_surface(reach_host *host, reach_feature
             geometry.visible_bounds, geometry.envelope_bounds, shadow_pad, translation,
             maximum_scale);
         bounds = frame.window_bounds;
-        bounds.y += reach_host_bar_parking_offset(desc, geometry.visible_bounds);
+        reach_point_f32 parking = reach_host_bar_parking_offset(desc, geometry.visible_bounds);
+        bounds.x += parking.x;
+        bounds.y += parking.y;
         surface_ctx.content_rect = frame.content_rect;
         surface_ctx.render_transform = frame.render_transform;
         surface_ctx.content_transform_active = 1;

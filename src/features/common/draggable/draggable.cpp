@@ -167,3 +167,35 @@ size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count
     }
     return target;
 }
+
+size_t reach_vertical_reorder_target(const reach_rect_f32 *slots, size_t count,
+                                     size_t current_index, float dragged_y)
+{
+    if (slots == nullptr || count == 0 || current_index >= count)
+    {
+        return SIZE_MAX;
+    }
+
+    size_t target = current_index;
+    while (target > 0)
+    {
+        float threshold =
+            slots[target - 1].y + slots[target - 1].height * REACH_REORDER_NEIGHBOR_THRESHOLD;
+        if (dragged_y > threshold)
+        {
+            break;
+        }
+        --target;
+    }
+    while (target + 1 < count)
+    {
+        float threshold =
+            slots[target + 1].y - slots[target + 1].height * REACH_REORDER_NEIGHBOR_THRESHOLD;
+        if (dragged_y < threshold)
+        {
+            break;
+        }
+        ++target;
+    }
+    return target;
+}

@@ -62,6 +62,13 @@ extern "C"
         REACH_CONFIG_TOP_BAR_MODE_STATIC = 1
     } reach_config_top_bar_mode;
 
+    typedef enum reach_config_dock_position
+    {
+        REACH_CONFIG_DOCK_POSITION_BOTTOM = 0,
+        REACH_CONFIG_DOCK_POSITION_LEFT = 1,
+        REACH_CONFIG_DOCK_POSITION_RIGHT = 2
+    } reach_config_dock_position;
+
     typedef enum reach_config_desktop_icons_side
     {
         REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT = 0,
@@ -110,6 +117,7 @@ extern "C"
         int32_t dock_size;
         int32_t dock_auto_hide;
         int32_t dock_recycle_bin;
+        reach_config_dock_position dock_position;
         int32_t desktop_icons;
         int32_t desktop_icon_size;
         reach_config_desktop_icons_side desktop_icons_side;

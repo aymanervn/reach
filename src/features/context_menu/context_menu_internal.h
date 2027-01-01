@@ -16,6 +16,7 @@ extern "C"
         float dpi_scale;
         reach_rect_f32 anchor_button;
         float bar_edge_y;
+        float bar_edge_x;
         int32_t drop_direction;
         int32_t anchored;
         float pointer_x;
@@ -93,7 +94,7 @@ extern "C"
 
     size_t reach_context_menu_window_list_remove(reach_context_menu *menu, uintptr_t window);
     reach_rect_union reach_context_menu_hover_shape(reach_rect_f32 popup_bounds,
-                                                    reach_rect_f32 anchor_slot, float bar_edge_y,
+                                                    reach_rect_f32 anchor_slot, float bar_edge,
                                                     int32_t drop_direction, float margin);
     const reach_context_menu_state *reach_context_menu_state_ptr(const reach_context_menu *menu);
 

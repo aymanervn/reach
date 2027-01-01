@@ -163,7 +163,9 @@ typedef enum reach_layout_reservation_edge
 {
     REACH_LAYOUT_RESERVATION_NONE = 0,
     REACH_LAYOUT_RESERVATION_TOP = 1,
-    REACH_LAYOUT_RESERVATION_BOTTOM = 2
+    REACH_LAYOUT_RESERVATION_BOTTOM = 2,
+    REACH_LAYOUT_RESERVATION_LEFT = 3,
+    REACH_LAYOUT_RESERVATION_RIGHT = 4
 } reach_layout_reservation_edge;
 
 typedef struct reach_host_work_area_claim
@@ -287,6 +289,7 @@ typedef struct reach_feature_runtime
     reach_rect_f32 resolved_bounds;
     int32_t resolved_bounds_valid;
     int32_t bar_auto_hide_active;
+    reach_layout_reservation_edge resolved_reservation_edge;
     reach_host_work_area_claim work_area_claim;
     reach_window_id preferred_front_source;
     int32_t presentation_visible;
@@ -940,8 +943,8 @@ void reach_host_suspend_pointer_move_subscriptions(reach_host *host);
 void reach_host_request_bar_visibility_update(reach_host *host);
 void reach_host_sync_bar_layout_conditions(reach_host *host);
 int32_t reach_host_bar_reveal_enabled(const reach_feature_runtime *runtime);
-float reach_host_bar_parking_offset(const reach_feature_runtime *runtime,
-                                    reach_rect_f32 shown_bounds);
+reach_point_f32 reach_host_bar_parking_offset(const reach_feature_runtime *runtime,
+                                              reach_rect_f32 shown_bounds);
 float reach_host_bar_protected_clearance(const reach_host *host,
                                          const reach_feature_runtime *runtime);
 reach_rect_i32 reach_host_merge_work_area(reach_rect_i32 monitor,

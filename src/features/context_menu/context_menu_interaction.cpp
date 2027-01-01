@@ -167,15 +167,41 @@ static int32_t reach_context_menu_heads_for_window_list(const reach_context_menu
         return 0;
     }
     const reach_rect_f32 popup = menu->previews.body_envelope;
-    const int32_t drops_down = menu->state.drop_direction == REACH_POPUP_DROP_DOWN;
-    const float approach = drops_down ? aim->pointer.y - aim->samples[first].y
-                                      : aim->samples[first].y - aim->pointer.y;
+    const int32_t direction = menu->state.drop_direction;
+    const int32_t side_drop =
+        direction == REACH_POPUP_DROP_LEFT || direction == REACH_POPUP_DROP_RIGHT;
+    float approach = 0.0f, remaining = 0.0f;
+    if (direction == REACH_POPUP_DROP_RIGHT)
+    {
+        approach = aim->pointer.x - aim->samples[first].x;
+        remaining = popup.x - aim->pointer.x;
+    }
+    else if (direction == REACH_POPUP_DROP_LEFT)
+    {
+        approach = aim->samples[first].x - aim->pointer.x;
+        remaining = aim->pointer.x - popup.x - popup.width;
+    }
+    else if (direction == REACH_POPUP_DROP_DOWN)
+    {
+        approach = aim->pointer.y - aim->samples[first].y;
+        remaining = popup.y - aim->pointer.y;
+    }
+    else
+    {
+        approach = aim->samples[first].y - aim->pointer.y;
+        remaining = aim->pointer.y - popup.y - popup.height;
+    }
     if (approach < reach_context_menu_aim_progress * menu->state.dpi_scale)
     {
         return 0;
     }
-    const float remaining =
-        drops_down ? popup.y - aim->pointer.y : aim->pointer.y - popup.y - popup.height;
+    if (side_drop)
+    {
+        const float arrival_y = aim->pointer.y + (aim->pointer.y - aim->samples[first].y) *
+                                                     fmaxf(remaining, 0.0f) / approach;
+        return arrival_y >= popup.y - menu->hover_margin &&
+               arrival_y <= popup.y + popup.height + menu->hover_margin;
+    }
     const float arrival_x = aim->pointer.x + (aim->pointer.x - aim->samples[first].x) *
                                                  fmaxf(remaining, 0.0f) / approach;
     return arrival_x >= popup.x - menu->hover_margin &&

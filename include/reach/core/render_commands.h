@@ -117,7 +117,9 @@ extern "C"
     typedef enum reach_notch_side
     {
         REACH_NOTCH_SIDE_BOTTOM = 0,
-        REACH_NOTCH_SIDE_TOP = 1
+        REACH_NOTCH_SIDE_TOP = 1,
+        REACH_NOTCH_SIDE_LEFT = 2,
+        REACH_NOTCH_SIDE_RIGHT = 3
     } reach_notch_side;
 
     typedef enum reach_vector_icon_id

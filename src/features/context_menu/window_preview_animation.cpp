@@ -147,10 +147,13 @@ void reach_context_menu_preview_nav_at(const reach_context_menu *menu, double no
     auto body = reach_rect_motion_value_at(&menu->previews.body, now);
     auto viewport = reach_context_menu_preview_bounds_at(menu, &menu->previews.viewport, now);
     float border = menu->previews.border;
+    const float notch = reach_popup_notch_height_scaled(menu->state.dpi_scale);
+    const float left_notch = menu->state.drop_direction == REACH_POPUP_DROP_RIGHT ? notch : 0.0f;
+    const float right_notch = menu->state.drop_direction == REACH_POPUP_DROP_LEFT ? notch : 0.0f;
     float size = fminf(menu->previews.nav_size, fmaxf(0.0f, body.width - border * 2.0f) * 0.5f);
     if (out_prev != nullptr)
-        *out_prev = {body.x + border, viewport.y, size, viewport.height};
+        *out_prev = {body.x + left_notch + border, viewport.y, size, viewport.height};
     if (out_next != nullptr)
-        *out_next = {body.x + fmaxf(border, body.width - border - size), viewport.y, size,
-                     viewport.height};
+        *out_next = {body.x + fmaxf(left_notch + border, body.width - right_notch - border - size),
+                     viewport.y, size, viewport.height};
 }

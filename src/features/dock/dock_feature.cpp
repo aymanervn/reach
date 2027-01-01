@@ -20,8 +20,6 @@
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
 
-static const reach_bar_edge REACH_DOCK_EDGE = REACH_BAR_EDGE_BOTTOM;
-
 enum reach_dock_slot_lifecycle
 {
     REACH_DOCK_SLOT_EMPTY = 0,
@@ -283,21 +281,27 @@ reach_dock_drop_spot reach_dock_aim_drop(reach_dock *dock, const reach_point_i32
     if (point != nullptr && dock->pointer_layout_valid)
     {
         const reach_dock_layout *layout = &dock->pointer_layout;
+        const int32_t vertical = reach_dock_position_is_vertical(layout->position);
         const double now = reach_motion_now_seconds();
         const int32_t revealing = dock->state.visibility.animation_initialized;
         const float hidden_by =
             revealing ? reach_motion_value_at(&dock->y_motion, now) - dock->reveal_shown_y : 0.0f;
         const int32_t sliding = revealing && reach_motion_active_at(&dock->y_motion, now);
-        const reach_rect_f32 visible = {layout->bounds.x, layout->bounds.y + hidden_by,
-                                        layout->bounds.width, layout->bounds.height};
+        const reach_rect_f32 visible =
+            vertical ? reach_rect_f32{layout->bounds.x + hidden_by, layout->bounds.y,
+                                      layout->bounds.width, layout->bounds.height}
+                     : reach_rect_f32{layout->bounds.x, layout->bounds.y + hidden_by,
+                                      layout->bounds.width, layout->bounds.height};
         if (reach_rect_contains(dock->arranged_monitor_bounds, (float)point->x, (float)point->y) &&
             reach_rect_contains(visible, (float)point->x, (float)point->y))
         {
             const float x = (float)point->x - visible.x;
+            const float y = (float)point->y - visible.y;
             const reach_rect_f32 bin = layout->recycle_bin;
-            spot = !sliding && bin.width > 0.0f && x >= bin.x && x < bin.x + bin.width
-                       ? REACH_DOCK_DROP_RECYCLE_BIN
-                       : REACH_DOCK_DROP_REFUSED;
+            const int32_t over_bin =
+                vertical ? (!sliding && bin.height > 0.0f && y >= bin.y && y < bin.y + bin.height)
+                         : (!sliding && bin.width > 0.0f && x >= bin.x && x < bin.x + bin.width);
+            spot = over_bin ? REACH_DOCK_DROP_RECYCLE_BIN : REACH_DOCK_DROP_REFUSED;
         }
         if (dragged.width > 0.0f && dragged.x < visible.x + visible.width &&
             visible.x < dragged.x + dragged.width && dragged.y < visible.y + visible.height &&
@@ -321,6 +325,7 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
         return;
     }
     const reach_dock_layout *layout = &dock->pointer_layout;
+    const int32_t vertical = reach_dock_position_is_vertical(layout->position);
     const double now = reach_motion_now_seconds();
     const int32_t revealing = dock->state.visibility.animation_initialized;
     const float hidden_by =
@@ -346,7 +351,7 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
     clip.bounds = body;
     clip.has_clip = 1;
     clip.clip = clip.bounds;
-    clip.clip_radius = reach_dock_corner_radius(body.height);
+    clip.clip_radius = reach_dock_corner_radius(vertical ? body.width : body.height);
     reach_result result = reach_render_command_buffer_begin_group(commands, &clip);
     reach_render_command_buffer_end_group(commands);
     reach_render_group still = {};
@@ -357,8 +362,16 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
     reach_motion_set(&still.y, -layout->bounds.y);
     if (revealing)
     {
-        still.y =
-            reach_motion_affine(&dock->y_motion, -1.0f, dock->reveal_shown_y - layout->bounds.y);
+        if (vertical)
+        {
+            still.x = reach_motion_affine(&dock->y_motion, -1.0f,
+                                          dock->reveal_shown_y - layout->bounds.x);
+        }
+        else
+        {
+            still.y = reach_motion_affine(&dock->y_motion, -1.0f,
+                                          dock->reveal_shown_y - layout->bounds.y);
+        }
     }
     if (result == REACH_OK)
     {
@@ -367,9 +380,9 @@ void reach_dock_render_dragged(const reach_dock *dock, const reach_theme *theme,
     }
     if (result == REACH_OK)
     {
-        const reach_rect_f32 area = {layout->bounds.x + body.x,
-                                     layout->bounds.y + hidden_by + body.y, body.width,
-                                     body.height};
+        const reach_rect_f32 area = {layout->bounds.x + body.x + (vertical ? hidden_by : 0.0f),
+                                     layout->bounds.y + body.y + (vertical ? 0.0f : hidden_by),
+                                     body.width, body.height};
         dock->routes.render_dragged(dock->routes.user, theme, area, still.id, first_id, commands);
     }
 }
@@ -793,7 +806,7 @@ static void reach_dock_resize_apply_percent(reach_dock *dock, float percent)
     reach_motion_set(&dock->size_scale, percent / (float)REACH_CONFIG_DOCK_SIZE_MAX);
 }
 
-static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_y)
+static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_axis)
 {
     const float max_scale = dock->pointer_layout.max_size_scale;
     const int32_t cap = max_scale > 0.0f && max_scale < 1.0f
@@ -801,7 +814,7 @@ static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_y)
                             : REACH_CONFIG_DOCK_SIZE_MAX;
     dock->resize_active = 1;
     dock->resize_start_scale = dock->size_scale.to;
-    dock->resize_start_y = screen_y;
+    dock->resize_start_y = screen_axis;
     dock->resize_start_setting = dock->configured_size;
     dock->resize_start_visible_percent =
         (float)(dock->configured_size < cap ? dock->configured_size : cap);
@@ -818,15 +831,17 @@ static void reach_dock_resize_begin(reach_dock *dock, int32_t screen_y)
     dock->resize_percent = start_percent;
 }
 
-static int32_t reach_dock_resize_move(reach_dock *dock, int32_t screen_y)
+static int32_t reach_dock_resize_move(reach_dock *dock, int32_t screen_axis)
 {
     const float native_height = dock->pointer_layout.native_height > 0.0f
                                     ? dock->pointer_layout.native_height
                                     : dock->pointer_layout.bounds.height;
     if (native_height <= 0.0f)
         return 0;
-    float percent = dock->resize_start_visible_percent +
-                    (float)(dock->resize_start_y - screen_y) / native_height * 100.0f;
+    const float delta = dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT
+                            ? (float)(screen_axis - dock->resize_start_y)
+                            : (float)(dock->resize_start_y - screen_axis);
+    float percent = dock->resize_start_visible_percent + delta / native_height * 100.0f;
     int32_t rounded = (int32_t)lroundf(percent);
     if (rounded < REACH_CONFIG_DOCK_SIZE_MIN)
         rounded = REACH_CONFIG_DOCK_SIZE_MIN;
@@ -1052,7 +1067,9 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
         if (dock->resize_edge_armed || dock->resize_active)
         {
             out->cursor_region = dock->pointer_layout.resize_edge;
-            out->cursor_kind = REACH_CURSOR_RESIZE_VERTICAL;
+            out->cursor_kind = reach_dock_position_is_vertical(dock->pointer_layout.position)
+                                   ? REACH_CURSOR_RESIZE_HORIZONTAL
+                                   : REACH_CURSOR_RESIZE_VERTICAL;
         }
     }
     if (dock == nullptr)
@@ -1084,15 +1101,30 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     }
     out->manage_monitor_work_area = 1;
     out->reserve_monitor_work_area = !dock->auto_hide && dock->settled_bounds_valid;
+    out->has_work_area_edge = 1;
+    out->work_area_edge = reach_dock_bar_edge(dock->metrics.position);
     out->bar_reveal_policy =
         dock->auto_hide ? REACH_FEATURE_BAR_REVEAL_ALWAYS : REACH_FEATURE_BAR_REVEAL_FULLSCREEN;
     out->bar_hold_shown = dock->attention.hold_deadline > 0.0;
     if (out->reserve_monitor_work_area)
     {
-        float gap_below = dock->arranged_monitor_bounds.y + dock->arranged_monitor_bounds.height -
-                          (dock->settled_bounds.y + dock->settled_bounds.height);
+        float gap = 0.0f;
+        if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+        {
+            gap = dock->settled_bounds.x - dock->arranged_monitor_bounds.x;
+        }
+        else if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+        {
+            gap = dock->arranged_monitor_bounds.x + dock->arranged_monitor_bounds.width -
+                  (dock->settled_bounds.x + dock->settled_bounds.width);
+        }
+        else
+        {
+            gap = dock->arranged_monitor_bounds.y + dock->arranged_monitor_bounds.height -
+                  (dock->settled_bounds.y + dock->settled_bounds.height);
+        }
         out->work_area_bounds = dock->settled_bounds;
-        out->work_area_clearance = gap_below > 0.0f ? gap_below : 0.0f;
+        out->work_area_clearance = gap > 0.0f ? gap : 0.0f;
     }
     const int32_t gpu_animating =
         dock->gpu.mode == REACH_DOCK_GPU_SLOTS || dock->gpu.mode == REACH_DOCK_GPU_SIZE_SCALE;
@@ -1108,11 +1140,29 @@ static void reach_dock_capsule_surface_geometry(const void *capsule,
     }
     out->presentation.retained = 1;
     out->presentation.max_scale = 1.0f;
-    out->presentation.translation_bounds = {
-        0.0f, 0.0f, 0.0f, dock->max_reveal_travel > 0.0f ? dock->max_reveal_travel : 0.0f};
+    const float reveal_travel = dock->max_reveal_travel > 0.0f ? dock->max_reveal_travel : 0.0f;
+    if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+    {
+        out->presentation.translation_bounds = {-reveal_travel, 0.0f, reveal_travel, 0.0f};
+    }
+    else if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+    {
+        out->presentation.translation_bounds = {0.0f, 0.0f, reveal_travel, 0.0f};
+    }
+    else
+    {
+        out->presentation.translation_bounds = {0.0f, 0.0f, 0.0f, reveal_travel};
+    }
     reach_motion_set(&out->presentation.group.opacity, 1.0f);
     reach_motion_set(&out->presentation.group.scale, 1.0f);
-    out->presentation.group.y = dock->presentation_y;
+    if (reach_dock_position_is_vertical(dock->metrics.position))
+    {
+        out->presentation.group.x = dock->presentation_y;
+    }
+    else
+    {
+        out->presentation.group.y = dock->presentation_y;
+    }
     if (dock->state.visibility.animation_initialized &&
         reach_motion_active_at(&dock->y_motion, dock->sampled_seconds))
     {
@@ -1343,10 +1393,12 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
 
     if (dock->resize_active)
     {
+        const int32_t screen_axis =
+            reach_dock_position_is_vertical(dock->metrics.position) ? event->x : event->y;
         if (event->kind == REACH_POINTER_EVENT_MOVE)
         {
             out->handled = 1;
-            if (reach_dock_resize_move(dock, event->y))
+            if (reach_dock_resize_move(dock, screen_axis))
             {
                 out->redraw = 1;
                 out->relayout = 1;
@@ -1355,7 +1407,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         else if (event->kind == REACH_POINTER_EVENT_UP &&
                  event->button == REACH_POINTER_BUTTON_PRIMARY)
         {
-            (void)reach_dock_resize_move(dock, event->y);
+            (void)reach_dock_resize_move(dock, screen_axis);
             reach_dock_resize_commit(dock);
             (void)reach_dock_resize_edge_disarm(dock);
             out->handled = out->redraw = out->relayout = 1;
@@ -1373,7 +1425,8 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         return;
     }
 
-    const int32_t raw_screen_y = event->y;
+    const int32_t raw_screen_axis =
+        reach_dock_position_is_vertical(dock->metrics.position) ? event->x : event->y;
     reach_pointer_event local_event = *event;
     if (dock->pointer_layout_valid)
     {
@@ -1398,7 +1451,7 @@ static void reach_dock_capsule_handle_pointer(void *capsule, const reach_pointer
         if (hit.type == REACH_DOCK_HIT_RESIZE_EDGE && dock->resize_edge_armed &&
             event->button == REACH_POINTER_BUTTON_PRIMARY)
         {
-            reach_dock_resize_begin(dock, raw_screen_y);
+            reach_dock_resize_begin(dock, raw_screen_axis);
             out->handled = 1;
             out->redraw = 1;
             out->relayout = 1;
@@ -1658,6 +1711,47 @@ void reach_dock_set_auto_hide(reach_dock *dock, int32_t auto_hide)
     }
 }
 
+reach_config_dock_position reach_dock_position(const reach_dock *dock)
+{
+    return dock != nullptr ? dock->metrics.position : REACH_CONFIG_DOCK_POSITION_BOTTOM;
+}
+
+void reach_dock_set_position(reach_dock *dock, reach_config_dock_position position)
+{
+    if (dock == nullptr || position < REACH_CONFIG_DOCK_POSITION_BOTTOM ||
+        position > REACH_CONFIG_DOCK_POSITION_RIGHT || dock->metrics.position == position)
+    {
+        return;
+    }
+    dock->metrics.position = position;
+    reach_dock_resize_cancel(dock);
+    (void)reach_dock_resize_edge_disarm(dock);
+    reach_reorder_drag_reset(&dock->state.drag.item);
+    dock->state.drag.target_index = SIZE_MAX;
+    dock->state.drag.preview_active = 0;
+    dock->state.drag.preview_pinned = 0;
+    dock->state.drag.started_pinned = 0;
+    dock->state.drag.started_pin_id = 0;
+    dock->state.drag.pending_active = 0;
+    dock->state.drag.pending_key = 0;
+    dock->state.drag.pending_pinned = 0;
+    dock->state.drag.pending_deadline = 0.0;
+    reach_dock_reset_reveal_state(dock);
+    reach_motion_set(&dock->y_motion, 0.0f);
+    reach_motion_set(&dock->presentation_y, 0.0f);
+    dock->presentation_y_valid = 1;
+    dock->reveal_shown_y = 0.0f;
+    dock->reveal_travel = 0.0f;
+    dock->max_reveal_travel = 0.0f;
+    dock->settled_bounds_valid = 0;
+    dock->pointer_layout_valid = 0;
+    dock->envelope_bounds = {};
+    reach_bar_trespass_cache_reset(&dock->trespass);
+    reach_dock_reset_gpu(&dock->gpu);
+    reach_dock_clear_item_x_animations(dock);
+    reach_dock_mark_items_changed(dock);
+}
+
 void reach_dock_apply_config(reach_dock *dock, float height, int32_t size)
 {
     if (dock == nullptr)
@@ -1807,14 +1901,22 @@ int32_t reach_dock_clear_context_feedback(reach_dock *dock)
     return reach_pressable_clear_latched_feedback(&dock->state.pressable, &feedback);
 }
 
-static reach_rect_f32 reach_dock_protected_band(reach_rect_f32 shown_bounds,
+static reach_rect_f32 reach_dock_protected_band(reach_bar_edge edge, reach_rect_f32 shown_bounds,
                                                 reach_rect_f32 monitor_bounds,
                                                 float protected_clearance)
 {
-    reach_rect_f32 band = reach_bar_protected_band(REACH_DOCK_EDGE, shown_bounds, monitor_bounds,
-                                                   protected_clearance);
-    band.x = shown_bounds.x;
-    band.width = shown_bounds.width;
+    reach_rect_f32 band =
+        reach_bar_protected_band(edge, shown_bounds, monitor_bounds, protected_clearance);
+    if (reach_bar_edge_is_vertical(edge))
+    {
+        band.y = shown_bounds.y;
+        band.height = shown_bounds.height;
+    }
+    else
+    {
+        band.x = shown_bounds.x;
+        band.width = shown_bounds.width;
+    }
     return band;
 }
 
@@ -1824,7 +1926,8 @@ static int32_t reach_dock_query_trespass(void *context, reach_rect_f32 shown_bou
 {
     const reach_dock *dock = static_cast<const reach_dock *>(context);
     reach_rect_f32 protected_band =
-        reach_dock_protected_band(shown_bounds, monitor_bounds, protected_clearance);
+        reach_dock_protected_band(reach_dock_bar_edge(dock->metrics.position), shown_bounds,
+                                  monitor_bounds, protected_clearance);
     return reach_window_tracking_any_trespassing(dock->windows, monitor_bounds, protected_band,
                                                  excluded_window);
 }
@@ -1839,7 +1942,9 @@ reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_reque
     }
 
     reach_bar_visibility_request bar_request = *request;
-    bar_request.edge = REACH_DOCK_EDGE;
+    const reach_bar_edge edge = reach_dock_bar_edge(animations->metrics.position);
+    const int32_t vertical = reach_bar_edge_is_vertical(edge);
+    bar_request.edge = edge;
     bar_request.pointer_sequence_active =
         animations->resize_active || reach_pressable_tracking(&animations->state.pressable);
     bar_request.can_hide = request->auto_hide_active &&
@@ -1850,13 +1955,25 @@ reach_dock_bar_update_visibility(void *capsule, const reach_bar_visibility_reque
 
     reach_bar_visibility_result result = reach_bar_update_visibility(
         &animations->state.visibility, &animations->y_motion, &bar_request);
-    animations->reveal_shown_y = request->shown_bounds.y;
-    const float hidden_y = reach_bar_hidden_position(
-        REACH_DOCK_EDGE, request->shown_bounds, request->monitor_bounds, request->hidden_clearance);
-    animations->reveal_travel = hidden_y - request->shown_bounds.y;
-    const float env_y = animations->envelope_bounds.height > 0.0f ? animations->envelope_bounds.y
-                                                                  : request->shown_bounds.y;
-    animations->max_reveal_travel = hidden_y > env_y ? hidden_y - env_y : 0.0f;
+    animations->reveal_shown_y = vertical ? request->shown_bounds.x : request->shown_bounds.y;
+    const float hidden_pos = reach_bar_hidden_position(
+        edge, request->shown_bounds, request->monitor_bounds, request->hidden_clearance);
+    animations->reveal_travel = hidden_pos - animations->reveal_shown_y;
+    if (edge == REACH_BAR_EDGE_LEFT || edge == REACH_BAR_EDGE_RIGHT)
+    {
+        const float env_x = animations->envelope_bounds.width > 0.0f ? animations->envelope_bounds.x
+                                                                     : request->shown_bounds.x;
+        animations->max_reveal_travel = edge == REACH_BAR_EDGE_LEFT
+                                            ? (env_x > hidden_pos ? env_x - hidden_pos : 0.0f)
+                                            : (hidden_pos > env_x ? hidden_pos - env_x : 0.0f);
+    }
+    else
+    {
+        const float env_y = animations->envelope_bounds.height > 0.0f
+                                ? animations->envelope_bounds.y
+                                : request->shown_bounds.y;
+        animations->max_reveal_travel = hidden_pos > env_y ? hidden_pos - env_y : 0.0f;
+    }
     reach_dock_sync_presentation_y(animations, reach_motion_now_seconds());
     if (!result.visible && reach_dock_clear_context_feedback(animations))
     {
@@ -1875,7 +1992,19 @@ static reach_bar_reveal_animation reach_dock_bar_animation(const void *capsule)
     }
 
     animation.position_animating = reach_motion_active_at(&dock->y_motion, dock->sampled_seconds);
-    animation.animated_y = reach_motion_value_at(&dock->y_motion, dock->sampled_seconds);
+    const float value = reach_motion_value_at(&dock->y_motion, dock->sampled_seconds);
+    const reach_bar_edge edge = reach_dock_bar_edge(dock->metrics.position);
+    animation.edge = edge;
+    if (reach_bar_edge_is_vertical(edge))
+    {
+        animation.animated_x = value;
+        animation.animated_y = dock->pointer_layout.bounds.y;
+    }
+    else
+    {
+        animation.animated_x = dock->pointer_layout.bounds.x;
+        animation.animated_y = value;
+    }
     animation.content_animating =
         dock->gpu.mode == REACH_DOCK_GPU_CPU_FALLBACK &&
         (reach_dock_slots_animating(dock) || reach_dock_size_animating(dock));
@@ -2413,8 +2542,10 @@ static int32_t reach_dock_build_recycle_bin_request(reach_dock *dock, float poin
                                                     reach_menu_request *out_request)
 {
     reach_rect_f32 anchor = {};
+    float bar_edge_x = 0.0f;
     float bar_edge_y = 0.0f;
-    if (!reach_dock_item_anchor(dock, REACH_DOCK_RECYCLE_BIN_INDEX, &anchor, &bar_edge_y))
+    if (!reach_dock_item_anchor(dock, REACH_DOCK_RECYCLE_BIN_INDEX, &anchor, &bar_edge_x,
+                                &bar_edge_y))
     {
         return 0;
     }
@@ -2423,13 +2554,14 @@ static int32_t reach_dock_build_recycle_bin_request(reach_dock *dock, float poin
     out_request->owner_identity = REACH_DOCK_RECYCLE_BIN_KEY;
     out_request->pointer_x = pointer_x;
     out_request->pointer_y = pointer_y;
-    out_request->drop_direction = REACH_POPUP_DROP_UP;
+    out_request->drop_direction = reach_dock_popup_direction(dock->metrics.position);
     out_request->commands[0] = REACH_CONTEXT_MENU_COMMAND_EMPTY_RECYCLE_BIN;
     out_request->command_count = 1;
     reach_copy_utf16(out_request->label, REACH_MENU_TEXT_CAPACITY,
                      (const uint16_t *)u"Recycle Bin");
     out_request->anchored = 1;
     out_request->anchor_button = anchor;
+    out_request->bar_edge_x = bar_edge_x;
     out_request->bar_edge_y = bar_edge_y;
     return 1;
 }
@@ -2454,7 +2586,7 @@ int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float
     out_request->target_index = item_index;
     out_request->pointer_x = pointer_x;
     out_request->pointer_y = pointer_y;
-    out_request->drop_direction = REACH_POPUP_DROP_UP;
+    out_request->drop_direction = reach_dock_popup_direction(dock->metrics.position);
 
     const reach_dock_item_model *item = reach_dock_item_at(dock, item_index);
     out_request->owner_identity = item->key;
@@ -2511,11 +2643,13 @@ int32_t reach_dock_build_menu_request(reach_dock *dock, size_t item_index, float
     }
 
     reach_rect_f32 anchor = {};
+    float bar_edge_x = 0.0f;
     float bar_edge_y = 0.0f;
-    if (reach_dock_item_anchor(dock, item_index, &anchor, &bar_edge_y))
+    if (reach_dock_item_anchor(dock, item_index, &anchor, &bar_edge_x, &bar_edge_y))
     {
         out_request->anchored = 1;
         out_request->anchor_button = anchor;
+        out_request->bar_edge_x = bar_edge_x;
         out_request->bar_edge_y = bar_edge_y;
     }
     return 1;
@@ -3083,12 +3217,31 @@ static void reach_dock_populate_layout(const reach_dock *dock, const reach_dock_
         native_height, ctx->icon_size * dpi_scale, ctx->gap * dpi_scale, native_border_thickness,
         layout->available_width, app_slot_units, 1.0f);
     layout->max_size_scale = full_fit.scale < 1.0f ? full_fit.scale : 1.0f;
-    const float center_x = layout->bounds.x + layout->bounds.width * 0.5f;
-    const float bottom = layout->bounds.y + layout->bounds.height;
-    layout->bounds.x = center_x - fit.width * 0.5f;
-    layout->bounds.y = bottom - fit.height;
-    layout->bounds.width = fit.width;
-    layout->bounds.height = fit.height;
+    const int32_t vertical = reach_dock_position_is_vertical(layout->position);
+    const float center_y = layout->bounds.y + layout->bounds.height * 0.5f;
+    if (vertical)
+    {
+        if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+        {
+            const float left = layout->bounds.x;
+            layout->bounds = {left, center_y - fit.width * 0.5f, fit.height, fit.width};
+        }
+        else
+        {
+            const float right = layout->bounds.x + layout->bounds.width;
+            layout->bounds = {right - fit.height, center_y - fit.width * 0.5f, fit.height,
+                              fit.width};
+        }
+    }
+    else
+    {
+        const float center_x = layout->bounds.x + layout->bounds.width * 0.5f;
+        const float bottom = layout->bounds.y + layout->bounds.height;
+        layout->bounds.x = center_x - fit.width * 0.5f;
+        layout->bounds.y = bottom - fit.height;
+        layout->bounds.width = fit.width;
+        layout->bounds.height = fit.height;
+    }
     layout->native_height = native_height;
     layout->content_scale = fit.scale;
 
@@ -3097,70 +3250,131 @@ static void reach_dock_populate_layout(const reach_dock *dock, const reach_dock_
     const float border_thickness = native_border_thickness * fit.scale;
     const float app_slot_width = icon_size + gap;
 
-    const float top = (layout->bounds.height - icon_size) * 0.5f;
-
-    float x = border_thickness + fit.outer_padding;
-    layout->trigger_button.width = icon_size;
-    layout->trigger_button.height = icon_size;
-    layout->trigger_button.x = x;
-    layout->trigger_button.y = top;
-    x += app_slot_width;
-
-    layout->running_separator = {};
-    size_t item_index = 0;
-    for (size_t at = 0; at < dock->slot_order_count; ++at)
+    if (vertical)
     {
-        size_t pool = dock->slot_order[at];
-        const reach_dock_slot *slot = &dock->slots[pool];
-        const float slot_reveal = slot_reveals[pool];
-        if (slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
+        const float cross = (layout->bounds.width - icon_size) * 0.5f;
+        float cursor = border_thickness + fit.outer_padding;
+        layout->trigger_button = {cross, cursor, icon_size, icon_size};
+        cursor += app_slot_width;
+
+        layout->running_separator = {};
+        size_t item_index = 0;
+        for (size_t at = 0; at < dock->slot_order_count; ++at)
         {
-            if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
-                slot->lifecycle == REACH_DOCK_SLOT_STEADY)
+            size_t pool = dock->slot_order[at];
+            const reach_dock_slot *slot = &dock->slots[pool];
+            const float slot_reveal = slot_reveals[pool];
+            if (slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
             {
-                const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
-                                               reach_dock_metrics_values.separator_height_ratio;
-                const float sep_center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
-                layout->running_separator = reach_ui_vertical_separator_bounds(
-                    sep_center_x, (layout->bounds.height - separator_height) * 0.5f,
-                    separator_height);
-                layout->running_separator.x -= layout->running_separator.width * 0.5f;
+                if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                    slot->lifecycle == REACH_DOCK_SLOT_STEADY)
+                {
+                    const float separator_length = reach_dock_icon_box_size(layout->bounds.width) *
+                                                   reach_dock_metrics_values.separator_height_ratio;
+                    const float sep_center_y = cursor - gap * (1.0f - slot_reveal) * 0.5f;
+                    layout->running_separator = reach_ui_horizontal_separator_bounds(
+                        (layout->bounds.width - separator_length) * 0.5f, sep_center_y,
+                        separator_length);
+                    layout->running_separator.y -= layout->running_separator.height * 0.5f;
+                }
+                cursor += slot_reveal * gap;
+                continue;
             }
-            x += slot_reveal * gap;
-            continue;
+            if ((slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                 slot->lifecycle == REACH_DOCK_SLOT_STEADY) &&
+                item_index < layout->app_slot_count)
+            {
+                layout->app_slots[item_index] = {cross, cursor, icon_size, icon_size};
+                ++item_index;
+            }
+            cursor += slot_reveal * app_slot_width;
         }
-        if ((slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
-             slot->lifecycle == REACH_DOCK_SLOT_STEADY) &&
-            item_index < layout->app_slot_count)
+
+        for (; item_index < layout->app_slot_count; ++item_index)
+        {
+            layout->app_slots[item_index] = {cross, cursor, icon_size, icon_size};
+            cursor += app_slot_width;
+        }
+
+        layout->recycle_bin = {};
+        layout->recycle_bin_separator = {};
+        if (dock->recycle_bin_shown)
+        {
+            const float separator_length = reach_dock_icon_box_size(layout->bounds.width) *
+                                           reach_dock_metrics_values.separator_height_ratio;
+            layout->recycle_bin_separator = reach_ui_horizontal_separator_bounds(
+                (layout->bounds.width - separator_length) * 0.5f, cursor, separator_length);
+            layout->recycle_bin_separator.y -= layout->recycle_bin_separator.height * 0.5f;
+            layout->recycle_bin = {cross, cursor + gap, icon_size, icon_size};
+        }
+    }
+    else
+    {
+        const float top = (layout->bounds.height - icon_size) * 0.5f;
+
+        float x = border_thickness + fit.outer_padding;
+        layout->trigger_button.width = icon_size;
+        layout->trigger_button.height = icon_size;
+        layout->trigger_button.x = x;
+        layout->trigger_button.y = top;
+        x += app_slot_width;
+
+        layout->running_separator = {};
+        size_t item_index = 0;
+        for (size_t at = 0; at < dock->slot_order_count; ++at)
+        {
+            size_t pool = dock->slot_order[at];
+            const reach_dock_slot *slot = &dock->slots[pool];
+            const float slot_reveal = slot_reveals[pool];
+            if (slot->kind == REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR)
+            {
+                if (slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                    slot->lifecycle == REACH_DOCK_SLOT_STEADY)
+                {
+                    const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
+                                                   reach_dock_metrics_values.separator_height_ratio;
+                    const float sep_center_x = x - gap * (1.0f - slot_reveal) * 0.5f;
+                    layout->running_separator = reach_ui_vertical_separator_bounds(
+                        sep_center_x, (layout->bounds.height - separator_height) * 0.5f,
+                        separator_height);
+                    layout->running_separator.x -= layout->running_separator.width * 0.5f;
+                }
+                x += slot_reveal * gap;
+                continue;
+            }
+            if ((slot->lifecycle == REACH_DOCK_SLOT_APPEARING ||
+                 slot->lifecycle == REACH_DOCK_SLOT_STEADY) &&
+                item_index < layout->app_slot_count)
+            {
+                layout->app_slots[item_index].x = x;
+                layout->app_slots[item_index].y = top;
+                layout->app_slots[item_index].width = icon_size;
+                layout->app_slots[item_index].height = icon_size;
+                ++item_index;
+            }
+            x += slot_reveal * app_slot_width;
+        }
+
+        for (; item_index < layout->app_slot_count; ++item_index)
         {
             layout->app_slots[item_index].x = x;
             layout->app_slots[item_index].y = top;
             layout->app_slots[item_index].width = icon_size;
             layout->app_slots[item_index].height = icon_size;
-            ++item_index;
+            x += app_slot_width;
         }
-        x += slot_reveal * app_slot_width;
-    }
 
-    for (; item_index < layout->app_slot_count; ++item_index)
-    {
-        layout->app_slots[item_index].x = x;
-        layout->app_slots[item_index].y = top;
-        layout->app_slots[item_index].width = icon_size;
-        layout->app_slots[item_index].height = icon_size;
-        x += app_slot_width;
-    }
-
-    layout->recycle_bin = {};
-    layout->recycle_bin_separator = {};
-    if (dock->recycle_bin_shown)
-    {
-        const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
-                                       reach_dock_metrics_values.separator_height_ratio;
-        layout->recycle_bin_separator = reach_ui_vertical_separator_bounds(
-            x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
-        layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
-        layout->recycle_bin = {x + gap, top, icon_size, icon_size};
+        layout->recycle_bin = {};
+        layout->recycle_bin_separator = {};
+        if (dock->recycle_bin_shown)
+        {
+            const float separator_height = reach_dock_icon_box_size(layout->bounds.height) *
+                                           reach_dock_metrics_values.separator_height_ratio;
+            layout->recycle_bin_separator = reach_ui_vertical_separator_bounds(
+                x, (layout->bounds.height - separator_height) * 0.5f, separator_height);
+            layout->recycle_bin_separator.x -= layout->recycle_bin_separator.width * 0.5f;
+            layout->recycle_bin = {x + gap, top, icon_size, icon_size};
+        }
     }
 
     layout->resize_edge = reach_dock_resize_edge_rect(layout);
@@ -3253,18 +3467,42 @@ static int32_t reach_dock_try_build_gpu_size_scale(reach_dock *dock,
     const float s1 = end_layout.content_scale;
     const float end_w = end_layout.bounds.width;
     const float end_h = end_layout.bounds.height;
-    const float w_per_scale = end_w / s1;
-    const float h_per_scale = end_layout.native_height;
+    const int32_t vertical = reach_dock_position_is_vertical(end_layout.position);
+    const float w_per_scale = vertical ? end_layout.native_height : end_w / s1;
+    const float h_per_scale = vertical ? end_h / s1 : end_layout.native_height;
     const float env_w = fmaxf(w_per_scale * fmaxf(s_max, s_raster), raster_layout.bounds.width);
     const float env_h = fmaxf(h_per_scale * fmaxf(s_max, s_raster), raster_layout.bounds.height);
-    const float center_x = end_layout.bounds.x + end_w * 0.5f;
-    const float bottom = end_layout.bounds.y + end_h;
+    const float center_y = end_layout.bounds.y + end_h * 0.5f;
 
     reach_dock_reset_gpu(&dock->gpu);
     dock->gpu.mode = REACH_DOCK_GPU_SIZE_SCALE;
-    dock->gpu.active_bounds =
-        dock->resize_active ? raster_layout.bounds
-                            : reach_rect_f32{center_x - env_w * 0.5f, bottom - env_h, env_w, env_h};
+    if (vertical)
+    {
+        if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+        {
+            const float right = end_layout.bounds.x + end_w;
+            dock->gpu.active_bounds =
+                dock->resize_active
+                    ? raster_layout.bounds
+                    : reach_rect_f32{right - env_w, center_y - env_h * 0.5f, env_w, env_h};
+        }
+        else
+        {
+            dock->gpu.active_bounds =
+                dock->resize_active
+                    ? raster_layout.bounds
+                    : reach_rect_f32{end_layout.bounds.x, center_y - env_h * 0.5f, env_w, env_h};
+        }
+    }
+    else
+    {
+        const float center_x = end_layout.bounds.x + end_w * 0.5f;
+        const float bottom = end_layout.bounds.y + end_h;
+        dock->gpu.active_bounds =
+            dock->resize_active
+                ? raster_layout.bounds
+                : reach_rect_f32{center_x - env_w * 0.5f, bottom - env_h, env_w, env_h};
+    }
     dock->gpu.raster_layout = raster_layout;
     if (dock->resize_active)
     {
@@ -3275,23 +3513,61 @@ static int32_t reach_dock_try_build_gpu_size_scale(reach_dock *dock,
         reach_motion_set(&dock->gpu.body_motion.height, end_h);
         dock->gpu.deadline_seconds = 0.0;
         reach_motion_set(&dock->gpu.content_scale, ratio);
-        reach_motion_set(&dock->gpu.content_x,
-                         end_w * 0.5f - raster_layout.bounds.width * 0.5f * ratio);
-        reach_motion_set(&dock->gpu.content_y, end_h - raster_layout.bounds.height * ratio);
+        if (vertical)
+        {
+            if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+            {
+                reach_motion_set(&dock->gpu.content_x, 0.0f);
+            }
+            else
+            {
+                reach_motion_set(&dock->gpu.content_x, end_w - raster_layout.bounds.width * ratio);
+            }
+            reach_motion_set(&dock->gpu.content_y,
+                             end_h * 0.5f - raster_layout.bounds.height * 0.5f * ratio);
+        }
+        else
+        {
+            reach_motion_set(&dock->gpu.content_x,
+                             end_w * 0.5f - raster_layout.bounds.width * 0.5f * ratio);
+            reach_motion_set(&dock->gpu.content_y, end_h - raster_layout.bounds.height * ratio);
+        }
     }
     else
     {
         dock->gpu.body_motion.width = reach_motion_affine(&dock->size_scale, w_per_scale, 0.0f);
         dock->gpu.body_motion.height = reach_motion_affine(&dock->size_scale, h_per_scale, 0.0f);
-        dock->gpu.body_motion.x =
-            reach_motion_affine(&dock->size_scale, -w_per_scale * 0.5f, end_w * 0.5f);
-        dock->gpu.body_motion.y = reach_motion_affine(&dock->size_scale, -h_per_scale, end_h);
         dock->gpu.deadline_seconds = reach_motion_deadline(&dock->size_scale);
         dock->gpu.content_scale = reach_motion_affine(&dock->size_scale, 1.0f / s_raster, 0.0f);
-        dock->gpu.content_x = reach_motion_affine(&dock->gpu.content_scale,
-                                                  -raster_layout.bounds.width * 0.5f, end_w * 0.5f);
-        dock->gpu.content_y =
-            reach_motion_affine(&dock->gpu.content_scale, -raster_layout.bounds.height, end_h);
+        if (vertical)
+        {
+            if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+            {
+                reach_motion_set(&dock->gpu.body_motion.x, 0.0f);
+                reach_motion_set(&dock->gpu.content_x, 0.0f);
+            }
+            else
+            {
+                dock->gpu.body_motion.x =
+                    reach_motion_affine(&dock->size_scale, -w_per_scale, end_w);
+                dock->gpu.content_x = reach_motion_affine(&dock->gpu.content_scale,
+                                                          -raster_layout.bounds.width, end_w);
+            }
+            dock->gpu.body_motion.y =
+                reach_motion_affine(&dock->size_scale, -h_per_scale * 0.5f, end_h * 0.5f);
+            dock->gpu.content_y = reach_motion_affine(
+                &dock->gpu.content_scale, -raster_layout.bounds.height * 0.5f, end_h * 0.5f);
+        }
+        else
+        {
+            dock->gpu.body_motion.x =
+                reach_motion_affine(&dock->size_scale, -w_per_scale * 0.5f, end_w * 0.5f);
+            dock->gpu.body_motion.y = reach_motion_affine(&dock->size_scale, -h_per_scale, end_h);
+            dock->gpu.content_x = reach_motion_affine(
+                &dock->gpu.content_scale, -raster_layout.bounds.width * 0.5f, end_w * 0.5f);
+            dock->gpu.content_y =
+                reach_motion_affine(&dock->gpu.content_scale, -raster_layout.bounds.height, end_h);
+        }
     }
     *out_layout = end_layout;
     return 1;
@@ -3367,47 +3643,88 @@ static int32_t reach_dock_try_build_gpu_slots(reach_dock *dock, const reach_dock
                                &start_layout);
     reach_dock_populate_layout(dock, ctx, base_layout, end_reveals.data(), ctx->size_scale,
                                &end_layout);
+    const int32_t vertical = reach_dock_position_is_vertical(base_layout->position);
     if (fabsf(start_layout.content_scale - end_layout.content_scale) > 0.0001f ||
         start_layout.bounds.width <= 0.0f || end_layout.bounds.width <= 0.0f ||
-        fabsf(start_layout.bounds.height - end_layout.bounds.height) > 0.0001f)
+        (vertical ? fabsf(start_layout.bounds.width - end_layout.bounds.width) > 0.0001f
+                  : fabsf(start_layout.bounds.height - end_layout.bounds.height) > 0.0001f))
     {
         return 0;
     }
 
-    const float w0 = start_layout.bounds.width;
-    const float w1 = end_layout.bounds.width;
-    const float w_min = fminf(w0 + (w1 - w0) * p_min, w0 + (w1 - w0) * p_max);
-    const float w_max = fmaxf(fmaxf(w0, w1), fmaxf(w0 + (w1 - w0) * p_min, w0 + (w1 - w0) * p_max));
-    if (w_min <= 0.0f ||
-        (base_layout->available_width > 0.0f && w_max > base_layout->available_width + 0.5f))
+    float span0;
+    float span1;
+    float span_min;
+    float span_max;
+    if (vertical)
     {
-        return 0;
+        span0 = start_layout.bounds.height;
+        span1 = end_layout.bounds.height;
+        span_min = fminf(span0 + (span1 - span0) * p_min, span0 + (span1 - span0) * p_max);
+        span_max = fmaxf(fmaxf(span0, span1),
+                         fmaxf(span0 + (span1 - span0) * p_min, span0 + (span1 - span0) * p_max));
+        if (span_min <= 0.0f ||
+            (base_layout->available_width > 0.0f && span_max > base_layout->available_width + 0.5f))
+        {
+            return 0;
+        }
+    }
+    else
+    {
+        span0 = start_layout.bounds.width;
+        span1 = end_layout.bounds.width;
+        span_min = fminf(span0 + (span1 - span0) * p_min, span0 + (span1 - span0) * p_max);
+        span_max = fmaxf(fmaxf(span0, span1),
+                         fmaxf(span0 + (span1 - span0) * p_min, span0 + (span1 - span0) * p_max));
+        if (span_min <= 0.0f ||
+            (base_layout->available_width > 0.0f && span_max > base_layout->available_width + 0.5f))
+        {
+            return 0;
+        }
     }
 
-    const float pill_x0 = start_layout.bounds.x - end_layout.bounds.x;
-    const float center_x = end_layout.bounds.x + w1 * 0.5f;
-    auto slot_dx_motion = [&](float start_x, float end_x)
+    const float pill0 = vertical ? start_layout.bounds.y - end_layout.bounds.y
+                                 : start_layout.bounds.x - end_layout.bounds.x;
+    auto slot_delta = [&](float start_pos, float end_pos)
     {
-        const float dx0 = (pill_x0 + start_x) - end_x;
-        return reach_motion_affine(&p, -dx0, dx0);
+        const float d0 = (pill0 + start_pos) - end_pos;
+        return reach_motion_affine(&p, -d0, d0);
     };
 
     reach_dock_reset_gpu(&dock->gpu);
     dock->gpu.mode = REACH_DOCK_GPU_SLOTS;
-    dock->gpu.active_bounds = {center_x - w_max * 0.5f, end_layout.bounds.y, w_max,
-                               end_layout.bounds.height};
-    dock->gpu.body_motion.width = reach_motion_affine(&p, w1 - w0, w0);
-    reach_motion_set(&dock->gpu.body_motion.height, end_layout.bounds.height);
-    dock->gpu.body_motion.x = reach_motion_affine(&p, -pill_x0, pill_x0);
-    reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
+    if (vertical)
+    {
+        dock->gpu.active_bounds = {end_layout.bounds.x,
+                                   end_layout.bounds.y + span1 * 0.5f - span_max * 0.5f,
+                                   end_layout.bounds.width, span_max};
+        reach_motion_set(&dock->gpu.body_motion.x, 0.0f);
+        reach_motion_set(&dock->gpu.body_motion.width, end_layout.bounds.width);
+        dock->gpu.body_motion.height = reach_motion_affine(&p, span1 - span0, span0);
+        dock->gpu.body_motion.y = reach_motion_affine(&p, -pill0, pill0);
+    }
+    else
+    {
+        dock->gpu.active_bounds = {end_layout.bounds.x + span1 * 0.5f - span_max * 0.5f,
+                                   end_layout.bounds.y, span_max, end_layout.bounds.height};
+        reach_motion_set(&dock->gpu.body_motion.y, 0.0f);
+        reach_motion_set(&dock->gpu.body_motion.height, end_layout.bounds.height);
+        dock->gpu.body_motion.width = reach_motion_affine(&p, span1 - span0, span0);
+        dock->gpu.body_motion.x = reach_motion_affine(&p, -pill0, pill0);
+    }
     dock->gpu.deadline_seconds = reach_motion_deadline(&canonical);
     dock->gpu.trigger_x =
-        slot_dx_motion(start_layout.trigger_button.x, end_layout.trigger_button.x);
-    dock->gpu.recycle_bin_x = slot_dx_motion(start_layout.recycle_bin.x, end_layout.recycle_bin.x);
-    dock->gpu.recycle_sep_x =
-        slot_dx_motion(start_layout.recycle_bin_separator.x, end_layout.recycle_bin_separator.x);
+        slot_delta(vertical ? start_layout.trigger_button.y : start_layout.trigger_button.x,
+                   vertical ? end_layout.trigger_button.y : end_layout.trigger_button.x);
+    dock->gpu.recycle_bin_x =
+        slot_delta(vertical ? start_layout.recycle_bin.y : start_layout.recycle_bin.x,
+                   vertical ? end_layout.recycle_bin.y : end_layout.recycle_bin.x);
+    dock->gpu.recycle_sep_x = slot_delta(
+        vertical ? start_layout.recycle_bin_separator.y : start_layout.recycle_bin_separator.x,
+        vertical ? end_layout.recycle_bin_separator.y : end_layout.recycle_bin_separator.x);
     dock->gpu.running_sep_x =
-        slot_dx_motion(start_layout.running_separator.x, end_layout.running_separator.x);
+        slot_delta(vertical ? start_layout.running_separator.y : start_layout.running_separator.x,
+                   vertical ? end_layout.running_separator.y : end_layout.running_separator.x);
 
     size_t running_sep_pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_RUNNING_SEPARATOR,
                                                    REACH_DOCK_RUNNING_SEPARATOR_KEY);
@@ -3425,7 +3742,8 @@ static int32_t reach_dock_try_build_gpu_slots(reach_dock *dock, const reach_dock
     for (size_t index = 0; index < count; ++index)
     {
         dock->gpu.item_x[index] =
-            slot_dx_motion(start_layout.app_slots[index].x, end_layout.app_slots[index].x);
+            slot_delta(vertical ? start_layout.app_slots[index].y : start_layout.app_slots[index].x,
+                       vertical ? end_layout.app_slots[index].y : end_layout.app_slots[index].x);
         const uint32_t key = reach_dock_item_key_at(&dock->state.model, index);
         const size_t pool = reach_dock_slot_find(dock, REACH_DOCK_SLOT_KIND_APP, key);
         if (pool < dock->slots.size() && dock->slots[pool].lifecycle == REACH_DOCK_SLOT_APPEARING)
@@ -3525,15 +3843,42 @@ void reach_dock_build_layout(reach_dock *dock, const reach_dock_build_context *c
         dock->gpu.active_bounds = reach_dock_rect_union(layout->bounds, settled_layout.bounds);
     }
 
-    const float env_center_x = base_layout.bounds.x + base_layout.bounds.width * 0.5f;
-    const float env_bottom = base_layout.bounds.y + base_layout.bounds.height;
-    const float env_height =
-        base_layout.native_height > 0.0f ? base_layout.native_height : base_layout.bounds.height;
-    const float env_width = base_layout.available_width > 0.0f ? ceilf(base_layout.available_width)
-                                                               : ceilf(layout->bounds.width);
-    const float env_left = floorf(env_center_x - env_width * 0.5f);
-    const float env_right = ceilf(env_center_x + env_width * 0.5f);
-    dock->envelope_bounds = {env_left, env_bottom - env_height, env_right - env_left, env_height};
+    if (reach_dock_position_is_vertical(base_layout.position))
+    {
+        const float env_thickness =
+            base_layout.native_height > 0.0f ? base_layout.native_height : base_layout.bounds.width;
+        const float env_len = base_layout.available_width > 0.0f
+                                  ? ceilf(base_layout.available_width)
+                                  : ceilf(layout->bounds.height);
+        const float env_center_y = base_layout.bounds.y + base_layout.bounds.height * 0.5f;
+        const float env_top = floorf(env_center_y - env_len * 0.5f);
+        const float env_bottom = ceilf(env_center_y + env_len * 0.5f);
+        if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+        {
+            const float env_right = base_layout.bounds.x + base_layout.bounds.width;
+            dock->envelope_bounds = {env_right - env_thickness, env_top, env_thickness,
+                                     env_bottom - env_top};
+        }
+        else
+        {
+            dock->envelope_bounds = {base_layout.bounds.x, env_top, env_thickness,
+                                     env_bottom - env_top};
+        }
+    }
+    else
+    {
+        const float env_center_x = base_layout.bounds.x + base_layout.bounds.width * 0.5f;
+        const float env_bottom = base_layout.bounds.y + base_layout.bounds.height;
+        const float env_height = base_layout.native_height > 0.0f ? base_layout.native_height
+                                                                  : base_layout.bounds.height;
+        const float env_width = base_layout.available_width > 0.0f
+                                    ? ceilf(base_layout.available_width)
+                                    : ceilf(layout->bounds.width);
+        const float env_left = floorf(env_center_x - env_width * 0.5f);
+        const float env_right = ceilf(env_center_x + env_width * 0.5f);
+        dock->envelope_bounds = {env_left, env_bottom - env_height, env_right - env_left,
+                                 env_height};
+    }
 
     dock->pointer_layout = *layout;
     dock->pointer_layout_valid = 1;
@@ -3586,10 +3931,10 @@ reach_rect_f32 reach_dock_rect_to_screen(const reach_dock_layout *layout, reach_
 }
 
 int32_t reach_dock_item_anchor(const reach_dock *dock, size_t index, reach_rect_f32 *out_button,
-                               float *out_bar_edge_y)
+                               float *out_bar_edge_x, float *out_bar_edge_y)
 {
     if (dock == nullptr || !dock->pointer_layout_valid || out_button == nullptr ||
-        out_bar_edge_y == nullptr)
+        out_bar_edge_x == nullptr || out_bar_edge_y == nullptr)
     {
         return 0;
     }
@@ -3602,7 +3947,21 @@ int32_t reach_dock_item_anchor(const reach_dock *dock, size_t index, reach_rect_
     }
     *out_button = reach_dock_rect_to_screen(layout, recycle_bin ? layout->recycle_bin
                                                                 : layout->app_slots[index]);
-    *out_bar_edge_y = dock->pointer_layout.bounds.y;
+    if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_LEFT)
+    {
+        *out_bar_edge_x = layout->bounds.x + layout->bounds.width;
+        *out_bar_edge_y = 0.0f;
+    }
+    else if (dock->metrics.position == REACH_CONFIG_DOCK_POSITION_RIGHT)
+    {
+        *out_bar_edge_x = layout->bounds.x;
+        *out_bar_edge_y = 0.0f;
+    }
+    else
+    {
+        *out_bar_edge_x = 0.0f;
+        *out_bar_edge_y = layout->bounds.y;
+    }
     return 1;
 }
 
@@ -3656,7 +4015,14 @@ void reach_dock_item_x_snapshot_take(reach_dock *dock, const reach_dock_layout *
             reach_dock_reorder_key(reach_dock_item_key_at(&state->model, index)),
             reach_dock_item_current_x(dock, old_layout, index)};
     }
-    if (old_layout != nullptr && old_layout->running_separator.width > 0.0f)
+    if (old_layout != nullptr && reach_dock_position_is_vertical(old_layout->position) &&
+        old_layout->running_separator.height > 0.0f)
+    {
+        out_snapshot->running_separator_present = 1;
+        out_snapshot->running_separator_x =
+            old_layout->running_separator.y + reach_motion_value(&state->running_separator_x);
+    }
+    else if (old_layout != nullptr && old_layout->running_separator.width > 0.0f)
     {
         out_snapshot->running_separator_present = 1;
         out_snapshot->running_separator_x =
@@ -3684,9 +4050,12 @@ void reach_dock_item_x_rebind(reach_dock *dock, const reach_dock_layout *layout,
     reach_reorder_slides_rebind(state->item_slides.data(), state->item_slides.size(),
                                 snapshot->items.data(), snapshot->count, rest.data(), count,
                                 &state->drag.item, now);
+    const int32_t vertical = reach_dock_position_is_vertical(layout->position);
     const float separator_offset =
-        snapshot->running_separator_present && layout->running_separator.width > 0.0f
-            ? snapshot->running_separator_x - layout->running_separator.x
+        snapshot->running_separator_present && (vertical ? layout->running_separator.height
+                                                         : layout->running_separator.width) > 0.0f
+            ? snapshot->running_separator_x -
+                  (vertical ? layout->running_separator.y : layout->running_separator.x)
             : 0.0f;
     reach_reorder_slide_start(&state->running_separator_x, separator_offset, now);
 }

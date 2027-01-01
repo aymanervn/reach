@@ -48,6 +48,7 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_DOCK_SIZE,
     REACH_CONFIG_OPERATION_SET_DOCK_AUTO_HIDE,
     REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN,
+    REACH_CONFIG_OPERATION_SET_DOCK_POSITION,
     REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS,
     REACH_CONFIG_OPERATION_SET_DESKTOP_ICON_SIZE,
     REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS_SIDE,
@@ -79,6 +80,7 @@ struct reach_config_operation
     int32_t dock_size;
     int32_t dock_auto_hide;
     int32_t dock_recycle_bin;
+    reach_config_dock_position dock_position;
     int32_t desktop_icons;
     int32_t desktop_icon_size;
     reach_config_desktop_icons_side desktop_icons_side;
@@ -296,6 +298,10 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_SET_DOCK_RECYCLE_BIN:
         *out_changed = snapshot->dock_recycle_bin != operation->dock_recycle_bin;
         snapshot->dock_recycle_bin = operation->dock_recycle_bin;
+        return REACH_OK;
+    case REACH_CONFIG_OPERATION_SET_DOCK_POSITION:
+        *out_changed = snapshot->dock_position != operation->dock_position;
+        snapshot->dock_position = operation->dock_position;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS:
         *out_changed = snapshot->desktop_icons != operation->desktop_icons;
@@ -1082,6 +1088,20 @@ reach_result reach_config_service_set_desktop_icons_side(reach_config_service *s
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_SET_DESKTOP_ICONS_SIDE;
     operation.desktop_icons_side = side;
+    return reach_config_service_commit(service, &operation);
+}
+
+reach_result reach_config_service_set_dock_position(reach_config_service *service,
+                                                    reach_config_dock_position position)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (position < REACH_CONFIG_DOCK_POSITION_BOTTOM || position > REACH_CONFIG_DOCK_POSITION_RIGHT)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    reach_config_operation operation = {};
+    operation.type = REACH_CONFIG_OPERATION_SET_DOCK_POSITION;
+    operation.dock_position = position;
     return reach_config_service_commit(service, &operation);
 }
 

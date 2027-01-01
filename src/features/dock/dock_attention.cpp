@@ -181,8 +181,16 @@ float reach_dock_attention_hop_height(const reach_theme *theme, const reach_dock
                                       float dpi_scale, reach_rect_f32 icon)
 {
     const reach_dock_metrics &metrics = reach_dock_metrics_values;
+    const reach_shadow_pad pad = reach_theme_shadow_pad(&theme->shadow, dpi_scale);
     const float overhang = metrics.attention_badge_overhang * layout->content_scale;
-    const float headroom =
-        icon.y + reach_theme_shadow_pad(&theme->shadow, dpi_scale).top - overhang;
+    float headroom;
+    if (reach_dock_position_is_vertical(layout->position))
+    {
+        headroom = layout->position == REACH_CONFIG_DOCK_POSITION_LEFT
+                       ? layout->bounds.width - (icon.x + icon.width) + pad.right - overhang
+                       : icon.x + pad.left - overhang;
+        return fmaxf(0.0f, fminf(metrics.attention_hop_height_ratio * icon.width, headroom));
+    }
+    headroom = icon.y + pad.top - overhang;
     return fmaxf(0.0f, fminf(metrics.attention_hop_height_ratio * icon.height, headroom));
 }

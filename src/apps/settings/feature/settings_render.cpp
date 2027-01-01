@@ -1167,6 +1167,14 @@ static void render_display_page(const reach_settings_render_input *input,
         layout->desktop_icons_side_selector, (const uint16_t *)u"Desktop icon alignment",
         (const uint16_t *)u"Choose which screen edge the icon grid hugs", desktop_icons_side_labels,
         2, &model->desktop_icons_side_selection, REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE);
+    const uint16_t *dock_position_labels[3] = {
+        (const uint16_t *)u"Bottom", (const uint16_t *)u"Left", (const uint16_t *)u"Right"};
+    render_theme_selector_card(
+        input, commands, layout->dock_position_card, {}, REACH_VECTOR_ICON_NONE,
+        layout->dock_position_title, layout->dock_position_subtitle, layout->dock_position_selector,
+        (const uint16_t *)u"Dock position",
+        (const uint16_t *)u"Choose which screen edge the dock sits on", dock_position_labels, 3,
+        &model->dock_position_selection, REACH_SETTINGS_HIT_DOCK_POSITION);
     if (!enabled)
     {
         return;

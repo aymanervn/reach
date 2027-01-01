@@ -100,17 +100,25 @@ static int32_t reach_host_bar_retained(const reach_feature_runtime *runtime)
     return geometry.presentation.retained;
 }
 
-float reach_host_bar_parking_offset(const reach_feature_runtime *runtime,
-                                    reach_rect_f32 shown_bounds)
+reach_point_f32 reach_host_bar_parking_offset(const reach_feature_runtime *runtime,
+                                              reach_rect_f32 shown_bounds)
 {
     if (runtime == nullptr || !reach_host_bar_reveal_enabled(runtime) ||
         runtime->definition->surface.bar_reveal.ops->animation == nullptr)
     {
-        return 0.0f;
+        return {0.0f, 0.0f};
     }
     reach_bar_reveal_animation animation =
         runtime->definition->surface.bar_reveal.ops->animation(runtime->capsule);
-    return animation.position_animating ? 0.0f : animation.animated_y - shown_bounds.y;
+    if (animation.position_animating)
+    {
+        return {0.0f, 0.0f};
+    }
+    if (reach_bar_edge_is_vertical(animation.edge))
+    {
+        return {animation.animated_x - shown_bounds.x, 0.0f};
+    }
+    return {0.0f, animation.animated_y - shown_bounds.y};
 }
 
 float reach_host_bar_protected_clearance(const reach_host *host,
@@ -472,9 +480,13 @@ int32_t reach_host_can_move_bars_without_redraw(const reach_host *host)
         {
             return 0;
         }
+        float animated_axis = reach_bar_edge_is_vertical(animation.edge) ? animation.animated_x
+                                                                         : animation.animated_y;
         position_animating = position_animating || animation.position_animating ||
                              (desc->surface != nullptr && desc->surface->bounds_valid &&
-                              desc->surface->last_bounds.y != animation.animated_y);
+                              (reach_bar_edge_is_vertical(animation.edge)
+                                   ? desc->surface->last_bounds.x != animated_axis
+                                   : desc->surface->last_bounds.y != animated_axis));
     }
 
     return position_animating && host->has_layout && !host->dirty.update_requested &&
@@ -499,14 +511,21 @@ reach_result reach_host_move_bar_animation_frame(reach_host *host)
         }
         reach_bar_reveal_animation animation =
             desc->definition->surface.bar_reveal.ops->animation(desc->capsule);
+        float animated_axis = reach_bar_edge_is_vertical(animation.edge) ? animation.animated_x
+                                                                         : animation.animated_y;
+        float last_axis = reach_bar_edge_is_vertical(animation.edge) ? desc->surface->last_bounds.x
+                                                                     : desc->surface->last_bounds.y;
         if (!animation.position_animating &&
-            (!desc->surface->bounds_valid || desc->surface->last_bounds.y == animation.animated_y))
+            (!desc->surface->bounds_valid || last_axis == animated_axis))
         {
             continue;
         }
 
         reach_rect_f32 bounds = desc->surface->last_bounds;
-        bounds.y = animation.animated_y;
+        if (reach_bar_edge_is_vertical(animation.edge))
+            bounds.x = animated_axis;
+        else
+            bounds.y = animated_axis;
         int32_t window_changed = 0;
         reach_result result = reach_host_apply_window_state(
             &desc->surface->window, bounds,

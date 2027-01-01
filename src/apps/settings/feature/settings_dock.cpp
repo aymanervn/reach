@@ -129,3 +129,34 @@ int32_t reach_settings_model_select_desktop_icons_side(reach_settings_model *mod
                            REACH_MOTION_PRESET_FADE_IN);
     return 1;
 }
+
+void reach_settings_model_set_dock_position(reach_settings_model *model,
+                                            reach_config_dock_position position)
+{
+    if (model == nullptr || position < REACH_CONFIG_DOCK_POSITION_BOTTOM ||
+        position > REACH_CONFIG_DOCK_POSITION_RIGHT)
+    {
+        return;
+    }
+    model->dock_position = position;
+    reach_motion_set(&model->dock_position_selection, (float)position);
+}
+
+reach_config_dock_position reach_settings_model_dock_position(const reach_settings_model *model)
+{
+    return model != nullptr ? model->dock_position : REACH_CONFIG_DOCK_POSITION_BOTTOM;
+}
+
+int32_t reach_settings_model_select_dock_position(reach_settings_model *model,
+                                                  reach_config_dock_position position)
+{
+    if (model == nullptr || position < REACH_CONFIG_DOCK_POSITION_BOTTOM ||
+        position > REACH_CONFIG_DOCK_POSITION_RIGHT || model->dock_position == position)
+    {
+        return 0;
+    }
+    model->dock_position = position;
+    reach_settings_animate(&model->dock_position_selection, (float)position,
+                           REACH_MOTION_PRESET_FADE_IN);
+    return 1;
+}

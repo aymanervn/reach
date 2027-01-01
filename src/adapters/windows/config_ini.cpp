@@ -379,6 +379,13 @@ static reach_result reach_config_store_load(reach_config_store *store,
         (int32_t)GetPrivateProfileIntW(L"dock", L"auto_hide", 1, path) != 0;
     out_snapshot->dock_recycle_bin =
         (int32_t)GetPrivateProfileIntW(L"dock", L"recycle_bin", 1, path) != 0;
+    wchar_t dock_position[16] = {};
+    (void)GetPrivateProfileStringW(L"dock", L"position", L"bottom", dock_position, 16, path);
+    out_snapshot->dock_position =
+        lstrcmpiW(dock_position, L"left") == 0
+            ? REACH_CONFIG_DOCK_POSITION_LEFT
+            : (lstrcmpiW(dock_position, L"right") == 0 ? REACH_CONFIG_DOCK_POSITION_RIGHT
+                                                       : REACH_CONFIG_DOCK_POSITION_BOTTOM);
     out_snapshot->desktop_icons =
         (int32_t)GetPrivateProfileIntW(L"desktop", L"icons", 1, path) != 0;
     const int32_t icon_size = (int32_t)GetPrivateProfileIntW(
@@ -640,6 +647,11 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->dock_auto_hide ? 1 : 0));
     text.append(L"\r\nrecycle_bin=");
     text.append(std::to_wstring(snapshot->dock_recycle_bin ? 1 : 0));
+    text.append(L"\r\nposition=");
+    text.append(
+        snapshot->dock_position == REACH_CONFIG_DOCK_POSITION_LEFT
+            ? L"left"
+            : (snapshot->dock_position == REACH_CONFIG_DOCK_POSITION_RIGHT ? L"right" : L"bottom"));
     text.append(L"\r\n\r\n[desktop]\r\nicons=");
     text.append(std::to_wstring(snapshot->desktop_icons ? 1 : 0));
     text.append(L"\r\nicon_size=");

@@ -109,6 +109,7 @@ extern "C"
 
         reach_rect_f32 anchor_button;
         float bar_edge_y;
+        float bar_edge_x;
         int32_t drop_direction;
         int32_t anchored;
         float pointer_x;

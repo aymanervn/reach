@@ -209,7 +209,10 @@ static reach_result reach_context_menu_render_panel(const reach_context_menu_sta
     input.item_icon_ids = state->item_icon_ids;
     input.item_count = state->item_count;
     input.hovered_index = state->hovered_index;
-    input.notch_center_x = state->notch_anchor_x - state->bounds.x;
+    const int32_t side_drop = state->drop_direction == REACH_POPUP_DROP_LEFT ||
+                              state->drop_direction == REACH_POPUP_DROP_RIGHT;
+    input.notch_center_x = side_drop ? (state->notch_anchor_x - state->bounds.y)
+                                     : (state->notch_anchor_x - state->bounds.x);
     input.notch_side = reach_popup_notch_side(state->drop_direction);
     input.top_bar_dropdown = state->power_open;
     input.at_pointer = state->at_pointer;

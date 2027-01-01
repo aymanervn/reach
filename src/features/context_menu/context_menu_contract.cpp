@@ -40,6 +40,7 @@ reach_context_menu_request_context(const reach_menu_request *request,
     open.monitor = ctx->monitor;
     open.anchor_button = request->anchor_button;
     open.bar_edge_y = request->bar_edge_y;
+    open.bar_edge_x = request->bar_edge_x;
     open.drop_direction = request->drop_direction;
     open.anchored = request->anchored;
     open.pointer_x = request->pointer_x;
@@ -143,6 +144,7 @@ static int32_t reach_context_menu_surface_arrange(void *capsule,
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.anchor_button = ctx->anchor_button;
     arrange.bar_edge_y = ctx->anchor_bar_edge_y;
+    arrange.bar_edge_x = ctx->anchor_bar_edge_x;
     arrange.drop_direction = ctx->anchor_direction;
     arrange.anchored = 1;
     arrange.text_measure = ctx->text_measure;

@@ -19,7 +19,10 @@ reach_result reach_host_render_popup_surface(reach_host *host, reach_surface_id 
     reach_popup_background_input popup = {};
     popup.theme = reach_theme_service_theme(host->theme);
     popup.bounds = bounds;
-    popup.notch_center_x = notch_anchor_x - bounds.x;
+    popup.notch_center_x =
+        notch_side == REACH_NOTCH_SIDE_LEFT || notch_side == REACH_NOTCH_SIDE_RIGHT
+            ? notch_anchor_x - bounds.y
+            : notch_anchor_x - bounds.x;
     popup.notch_side = notch_side;
     popup.dpi_scale = reach_host_surface_dpi_scale(host, surface_id);
     popup.glass = popup.theme->glass;

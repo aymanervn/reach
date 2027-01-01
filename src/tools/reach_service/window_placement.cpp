@@ -641,6 +641,7 @@ static void reach_placement_refit_work_area(const RECT *work_area)
                        ? g_callbacks.manipulated_any_thread()
                        : nullptr;
     const LONG work_height = work_area->bottom - work_area->top;
+    const LONG work_width = work_area->right - work_area->left;
     int32_t moved = 0;
 
     for (size_t index = 0; index < count; ++index)
@@ -685,13 +686,15 @@ static void reach_placement_refit_work_area(const RECT *work_area)
             continue;
         }
 
-        if (frame.top >= work_area->top && frame.bottom <= work_area->bottom)
+        if (frame.left >= work_area->left && frame.right <= work_area->right &&
+            frame.top >= work_area->top && frame.bottom <= work_area->bottom)
         {
             continue;
         }
 
         RECT target = frame;
         const LONG height = frame.bottom - frame.top;
+        const LONG width = frame.right - frame.left;
         const int32_t resizable = (GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_THICKFRAME) != 0;
         if (height > work_height && resizable)
         {
@@ -711,6 +714,26 @@ static void reach_placement_refit_work_area(const RECT *work_area)
                 LONG shift = work_area->top - target.top;
                 target.top += shift;
                 target.bottom += shift;
+            }
+        }
+        if (width > work_width && resizable)
+        {
+            target.left = work_area->left;
+            target.right = work_area->right;
+        }
+        else
+        {
+            if (target.right > work_area->right)
+            {
+                LONG shift = target.right - work_area->right;
+                target.left -= shift;
+                target.right -= shift;
+            }
+            if (target.left < work_area->left)
+            {
+                LONG shift = work_area->left - target.left;
+                target.left += shift;
+                target.right += shift;
             }
         }
         if (reach_placement_rect_near(frame, target))

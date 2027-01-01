@@ -298,9 +298,12 @@ int32_t reach_context_menu_window_list_hold_shape(const reach_context_menu *menu
     {
         return 0;
     }
+    const int32_t side_drop = menu->state.drop_direction == REACH_POPUP_DROP_LEFT ||
+                              menu->state.drop_direction == REACH_POPUP_DROP_RIGHT;
     *out_shape = reach_context_menu_hover_shape(
-        menu->previews.body_envelope, menu->request.anchor_button, menu->request.bar_edge_y,
-        menu->state.drop_direction, menu->hover_margin);
+        menu->previews.body_envelope, menu->request.anchor_button,
+        side_drop ? menu->request.bar_edge_x : menu->request.bar_edge_y, menu->state.drop_direction,
+        menu->hover_margin);
     return 1;
 }
 
@@ -551,6 +554,8 @@ static void reach_context_menu_place(reach_context_menu_state *state,
         popup_width = fmaxf(popup_width, roundf(min_width * scale));
     }
     float notch_height = reach_popup_notch_height_scaled(scale);
+    const int32_t side_drop = ctx->drop_direction == REACH_POPUP_DROP_LEFT ||
+                              ctx->drop_direction == REACH_POPUP_DROP_RIGHT;
     float separator_gap = reach_context_menu_separator_gap * scale;
     float content_height = item_height * (float)state->item_count;
     for (size_t index = 1; index < state->item_count; ++index)
@@ -562,6 +567,11 @@ static void reach_context_menu_place(reach_context_menu_state *state,
     }
     float popup_body_height = padding * 2.0f + content_height;
     float popup_height = popup_body_height + notch_height + border_thickness * 2.0f;
+    if (side_drop)
+    {
+        popup_width += notch_height;
+        popup_height = popup_body_height + border_thickness * 2.0f;
+    }
 
     reach_rect_f32 placed = {};
     if (ctx->anchored)
@@ -570,6 +580,7 @@ static void reach_context_menu_place(reach_context_menu_state *state,
         anchor.button = ctx->anchor_button;
         anchor.monitor = ctx->monitor;
         anchor.bar_edge_y = ctx->bar_edge_y;
+        anchor.bar_edge_x = ctx->bar_edge_x;
         anchor.direction = ctx->drop_direction;
         anchor.bar_offset = state->power_open ? reach_popup_hidden_notch_bar_offset_scaled(scale)
                                               : reach_popup_bar_gap_scaled(scale);
@@ -603,13 +614,15 @@ static void reach_context_menu_place(reach_context_menu_state *state,
     }
 
     state->bounds = placed;
+    float items_x = border_thickness + padding +
+                    (ctx->drop_direction == REACH_POPUP_DROP_RIGHT ? notch_height : 0.0f);
+    float items_right = state->bounds.width - border_thickness - padding -
+                        (ctx->drop_direction == REACH_POPUP_DROP_LEFT ? notch_height : 0.0f);
     float items_y = border_thickness + padding +
                     (ctx->drop_direction == REACH_POPUP_DROP_DOWN ? notch_height : 0.0f);
     float items_bottom = state->bounds.height - border_thickness - padding -
                          (ctx->drop_direction == REACH_POPUP_DROP_UP ? notch_height : 0.0f);
-    state->item_viewport = {border_thickness + padding, items_y,
-                            state->bounds.width - border_thickness * 2.0f - padding * 2.0f,
-                            items_bottom - items_y};
+    state->item_viewport = {items_x, items_y, items_right - items_x, items_bottom - items_y};
     if (state->item_viewport.width < 0.0f)
     {
         state->item_viewport.width = 0.0f;
@@ -625,8 +638,7 @@ static void reach_context_menu_place(reach_context_menu_state *state,
         {
             item_y += separator_gap;
         }
-        state->item_slots[index] = {border_thickness + padding, item_y, state->item_viewport.width,
-                                    item_height};
+        state->item_slots[index] = {items_x, item_y, state->item_viewport.width, item_height};
         item_y += item_height;
     }
 }
@@ -895,36 +907,77 @@ static reach_rect_f32 reach_context_menu_grow(reach_rect_f32 rect, float margin)
 }
 
 reach_rect_union reach_context_menu_hover_shape(reach_rect_f32 popup_bounds,
-                                                reach_rect_f32 anchor_slot, float bar_edge_y,
+                                                reach_rect_f32 anchor_slot, float bar_edge,
                                                 int32_t drop_direction, float margin)
 {
+    if (drop_direction == REACH_POPUP_DROP_RIGHT || drop_direction == REACH_POPUP_DROP_LEFT)
+    {
+        const int32_t right_drop = drop_direction == REACH_POPUP_DROP_RIGHT;
+        reach_rect_union side_shape = {};
+        reach_rect_f32 popup = reach_context_menu_grow(popup_bounds, margin);
+        if (right_drop)
+        {
+            if (popup.x < bar_edge)
+            {
+                popup.width = fmaxf(0.0f, popup.x + popup.width - bar_edge);
+                popup.x = bar_edge;
+            }
+        }
+        else if (popup.x + popup.width > bar_edge)
+        {
+            popup.width = fmaxf(0.0f, bar_edge - popup.x);
+        }
+        side_shape.rects[side_shape.count++] = popup;
+        reach_rect_f32 slot = reach_context_menu_grow(anchor_slot, margin);
+        if (right_drop)
+            slot.width = fmaxf(slot.width, bar_edge - slot.x);
+        else if (slot.x > bar_edge)
+        {
+            slot.width += slot.x - bar_edge;
+            slot.x = bar_edge;
+        }
+        else
+            slot.width = fmaxf(slot.width, bar_edge - slot.x);
+        side_shape.rects[side_shape.count++] = slot;
+        float side_left = right_drop ? fminf(bar_edge, popup_bounds.x)
+                                     : fminf(popup_bounds.x + popup_bounds.width, bar_edge);
+        float side_right = right_drop ? fmaxf(bar_edge, popup_bounds.x)
+                                      : fmaxf(popup_bounds.x + popup_bounds.width, bar_edge);
+        float side_top = fminf(popup_bounds.y, anchor_slot.y) - margin;
+        float side_bottom =
+            fmaxf(popup_bounds.y + popup_bounds.height, anchor_slot.y + anchor_slot.height) +
+            margin;
+        side_shape.rects[side_shape.count++] = {side_left, side_top, side_right - side_left,
+                                                side_bottom - side_top};
+        return side_shape;
+    }
     float corridor_left = fminf(popup_bounds.x, anchor_slot.x);
     float corridor_right =
         fmaxf(popup_bounds.x + popup_bounds.width, anchor_slot.x + anchor_slot.width);
     float corridor_top =
-        drop_direction == REACH_POPUP_DROP_DOWN ? bar_edge_y : popup_bounds.y + popup_bounds.height;
-    float corridor_bottom = drop_direction == REACH_POPUP_DROP_DOWN ? popup_bounds.y : bar_edge_y;
+        drop_direction == REACH_POPUP_DROP_DOWN ? bar_edge : popup_bounds.y + popup_bounds.height;
+    float corridor_bottom = drop_direction == REACH_POPUP_DROP_DOWN ? popup_bounds.y : bar_edge;
     reach_rect_union shape = {};
     reach_rect_f32 popup = reach_context_menu_grow(popup_bounds, margin);
-    if (drop_direction == REACH_POPUP_DROP_DOWN && popup.y < bar_edge_y)
+    if (drop_direction == REACH_POPUP_DROP_DOWN && popup.y < bar_edge)
     {
-        popup.height = fmaxf(0.0f, popup.y + popup.height - bar_edge_y);
-        popup.y = bar_edge_y;
+        popup.height = fmaxf(0.0f, popup.y + popup.height - bar_edge);
+        popup.y = bar_edge;
     }
-    else if (drop_direction != REACH_POPUP_DROP_DOWN && popup.y + popup.height > bar_edge_y)
+    else if (drop_direction != REACH_POPUP_DROP_DOWN && popup.y + popup.height > bar_edge)
     {
-        popup.height = fmaxf(0.0f, bar_edge_y - popup.y);
+        popup.height = fmaxf(0.0f, bar_edge - popup.y);
     }
     shape.rects[shape.count++] = popup;
     reach_rect_f32 slot = reach_context_menu_grow(anchor_slot, margin);
     if (drop_direction == REACH_POPUP_DROP_DOWN)
     {
-        slot.height = fmaxf(slot.height, bar_edge_y - slot.y);
+        slot.height = fmaxf(slot.height, bar_edge - slot.y);
     }
-    else if (bar_edge_y < slot.y)
+    else if (bar_edge < slot.y)
     {
-        slot.height += slot.y - bar_edge_y;
-        slot.y = bar_edge_y;
+        slot.height += slot.y - bar_edge;
+        slot.y = bar_edge;
     }
     shape.rects[shape.count++] = slot;
     shape.rects[shape.count++] = {corridor_left - margin, corridor_top,

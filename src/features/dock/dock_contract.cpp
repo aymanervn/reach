@@ -41,6 +41,7 @@ static void reach_dock_notify(void *capsule, const reach_feature_notification *n
     {
         reach_dock_apply_config(dock, notification->config->dock_height,
                                 notification->config->dock_size);
+        reach_dock_set_position(dock, notification->config->dock_position);
         reach_dock_set_auto_hide(dock, notification->config->dock_auto_hide);
         reach_dock_set_recycle_bin_shown(dock, notification->config->dock_recycle_bin);
         out->relayout = 1;
@@ -115,14 +116,16 @@ int32_t reach_dock_resolve_anchor(const void *capsule, uint32_t slot, size_t ind
         index = reach_dock_index_for_key(dock, (uint32_t)identity);
     }
     reach_rect_f32 button = {};
+    float bar_edge_x = 0.0f;
     float bar_edge_y = 0.0f;
-    if (!reach_dock_item_anchor(dock, index, &button, &bar_edge_y))
+    if (!reach_dock_item_anchor(dock, index, &button, &bar_edge_x, &bar_edge_y))
     {
         return 0;
     }
     out->button = button;
+    out->bar_edge_x = bar_edge_x;
     out->bar_edge_y = bar_edge_y;
-    out->direction = REACH_POPUP_DROP_UP;
+    out->direction = reach_dock_popup_direction(reach_dock_position(dock));
     return 1;
 }
 

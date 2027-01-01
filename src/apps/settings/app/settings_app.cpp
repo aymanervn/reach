@@ -732,6 +732,7 @@ static void reach_settings_load_top_bar_config(reach_settings_app *app)
                                                 snapshot->notification_sound_path);
     reach_settings_model_set_desktop_icons(&app->model, snapshot->desktop_icons);
     reach_settings_model_set_desktop_icons_side(&app->model, snapshot->desktop_icons_side);
+    reach_settings_model_set_dock_position(&app->model, snapshot->dock_position);
 }
 
 static void reach_settings_on_config_file_changed_on_worker(void *user)
@@ -802,6 +803,7 @@ static int32_t reach_settings_model_shows_config(const reach_settings_app *app,
                              snapshot->notification_sound_path) &&
            reach_settings_model_desktop_icons(model) == snapshot->desktop_icons &&
            reach_settings_model_desktop_icons_side(model) == snapshot->desktop_icons_side &&
+           reach_settings_model_dock_position(model) == snapshot->dock_position &&
            model->glass.enabled == snapshot->glass.enabled &&
            model->glass.intensity == snapshot->glass.intensity &&
            model->night_light_schedule.enabled == snapshot->night_light_schedule.enabled &&
@@ -3183,6 +3185,15 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             {
                 (void)reach_config_service_set_desktop_icons_side(
                     app->config_service, reach_settings_model_desktop_icons_side(&app->model));
+            }
+        }
+        else if (hit.type == REACH_SETTINGS_HIT_DOCK_POSITION)
+        {
+            if (reach_settings_model_select_dock_position(&app->model, hit.dock_position) &&
+                app->config_service != nullptr)
+            {
+                (void)reach_config_service_set_dock_position(
+                    app->config_service, reach_settings_model_dock_position(&app->model));
             }
         }
         app->dirty = 1;

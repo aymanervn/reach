@@ -126,6 +126,8 @@ extern "C"
                                                              reach_config_desktop_icons_side side);
     reach_result reach_config_service_set_dock_recycle_bin(reach_config_service *service,
                                                            int32_t shown);
+    reach_result reach_config_service_set_dock_position(reach_config_service *service,
+                                                        reach_config_dock_position position);
     reach_result reach_config_service_set_wallpapers(reach_config_service *service,
                                                      const uint16_t *wallpaper_path,
                                                      const uint16_t monitor_wallpaper_paths[][260],

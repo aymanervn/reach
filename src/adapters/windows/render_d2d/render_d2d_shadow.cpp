@@ -52,13 +52,29 @@ static float reach_d2d_shadow_notch_reserve_bottom(const reach_d2d_shadow_key *k
     return key->has_notch && key->notch_side == REACH_NOTCH_SIDE_BOTTOM ? key->notch_height : 0.0f;
 }
 
+static int32_t reach_d2d_shadow_key_is_side_notch(const reach_d2d_shadow_key *key)
+{
+    return key->notch_side == REACH_NOTCH_SIDE_LEFT || key->notch_side == REACH_NOTCH_SIDE_RIGHT;
+}
+
+static float reach_d2d_shadow_notch_reserve_left(const reach_d2d_shadow_key *key)
+{
+    return key->has_notch && key->notch_side == REACH_NOTCH_SIDE_LEFT ? key->notch_height : 0.0f;
+}
+
+static float reach_d2d_shadow_notch_reserve_right(const reach_d2d_shadow_key *key)
+{
+    return key->has_notch && key->notch_side == REACH_NOTCH_SIDE_RIGHT ? key->notch_height : 0.0f;
+}
+
 static float reach_d2d_shadow_bake_width(const reach_d2d_shadow_key *key)
 {
     if (!reach_d2d_shadow_stretches_x(key))
     {
         return key->content_width;
     }
-    return 2.0f * reach_d2d_shadow_cap(key) + REACH_D2D_SHADOW_STRETCH_BAND;
+    return 2.0f * reach_d2d_shadow_cap(key) + REACH_D2D_SHADOW_STRETCH_BAND +
+           reach_d2d_shadow_notch_reserve_left(key) + reach_d2d_shadow_notch_reserve_right(key);
 }
 
 static float reach_d2d_shadow_bake_height(const reach_d2d_shadow_key *key)
@@ -86,19 +102,29 @@ static reach_d2d_shadow_key reach_d2d_shadow_key_from_command(const reach_render
         key.notch_width = command->notch_width;
         key.notch_height = command->notch_height;
         key.notch_side = command->notch_side;
-        key.notch_offset_x = command->notch_center_x - command->rect.x;
+        key.notch_offset_x = command->notch_side == REACH_NOTCH_SIDE_LEFT ||
+                                     command->notch_side == REACH_NOTCH_SIDE_RIGHT
+                                 ? command->notch_center_x - command->rect.y
+                                 : command->notch_center_x - command->rect.x;
     }
 
+    const int32_t side_notch = reach_d2d_shadow_key_is_side_notch(&key);
     float cap = reach_d2d_shadow_cap(&key);
-    float min_width = 2.0f * cap + REACH_D2D_SHADOW_STRETCH_BAND;
+    float min_width = 2.0f * cap + REACH_D2D_SHADOW_STRETCH_BAND +
+                      reach_d2d_shadow_notch_reserve_left(&key) +
+                      reach_d2d_shadow_notch_reserve_right(&key);
     float min_height = min_width + reach_d2d_shadow_notch_reserve_top(&key) +
                        reach_d2d_shadow_notch_reserve_bottom(&key);
 
-    if (key.has_notch || command->rect.width < min_width)
+    if ((!side_notch && key.has_notch) || command->rect.width < min_width)
     {
         key.content_width = command->rect.width;
     }
-    if (command->rect.height < min_height)
+    if (side_notch)
+    {
+        key.content_height = command->rect.height;
+    }
+    else if (command->rect.height < min_height)
     {
         key.content_height = command->rect.height;
     }
@@ -201,8 +227,10 @@ static reach_result reach_d2d_shadow_bake(reach_render_backend *backend,
     shape.notch_width = key->has_notch ? key->notch_width : 0.0f;
     shape.notch_height = key->has_notch ? key->notch_height : 0.0f;
     shape.notch_side = key->notch_side;
-    shape.notch_center_x =
-        key->has_notch ? pad.left + key->notch_offset_x : pad.left + content_width * 0.5f;
+    shape.notch_center_x = !key->has_notch ? pad.left + content_width * 0.5f
+                           : reach_d2d_shadow_key_is_side_notch(key)
+                               ? pad.top + key->notch_offset_x
+                               : pad.left + key->notch_offset_x;
 
     ID2D1PathGeometry *geometry = nullptr;
     if (reach_d2d_create_notched_rounded_rect_geometry(backend->device->factory, &shape,
@@ -426,8 +454,10 @@ reach_result reach_d2d_draw_shadow(reach_render_backend *backend,
     float dest_y[4] = {};
 
     reach_d2d_shadow_axis(source_width, command->rect.x - pad.left,
-                          command->rect.width + pad.left + pad.right, pad.left + cap,
-                          pad.right + cap, reach_d2d_shadow_stretches_x(&key), source_x, dest_x);
+                          command->rect.width + pad.left + pad.right,
+                          pad.left + cap + reach_d2d_shadow_notch_reserve_left(&key),
+                          pad.right + cap + reach_d2d_shadow_notch_reserve_right(&key),
+                          reach_d2d_shadow_stretches_x(&key), source_x, dest_x);
     reach_d2d_shadow_axis(source_height, command->rect.y - pad.top,
                           command->rect.height + pad.top + pad.bottom,
                           pad.top + cap + reach_d2d_shadow_notch_reserve_top(&key),

@@ -53,6 +53,9 @@ extern "C"
     size_t reach_horizontal_reorder_target(const reach_rect_f32 *slots, size_t count,
                                            size_t current_index, float dragged_x);
 
+    size_t reach_vertical_reorder_target(const reach_rect_f32 *slots, size_t count,
+                                         size_t current_index, float dragged_y);
+
 #ifdef __cplusplus
 }
 #endif

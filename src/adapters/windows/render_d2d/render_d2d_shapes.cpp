@@ -296,6 +296,41 @@ reach_result reach_d2d_create_notched_rounded_rect_geometry(ID2D1Factory *factor
 
     notch_center = (notch_left + notch_right) * 0.5f;
 
+    const int32_t side_notch = command->notch_side == REACH_NOTCH_SIDE_LEFT ||
+                               command->notch_side == REACH_NOTCH_SIDE_RIGHT;
+    float body_edge = w;
+    if (side_notch)
+    {
+        float local_center = command->notch_center_x - y;
+        if (r > h * 0.5f)
+        {
+            r = h * 0.5f;
+        }
+        if (r > (w - notch_height) * 0.5f)
+        {
+            r = (w - notch_height) * 0.5f;
+        }
+        float notch_top = local_center - notch_width * 0.5f;
+        float notch_bottom = local_center + notch_width * 0.5f;
+        if (notch_top < r)
+        {
+            notch_top = r;
+        }
+        if (notch_bottom > h - r)
+        {
+            notch_bottom = h - r;
+        }
+        if (notch_top > notch_bottom)
+        {
+            notch_top = notch_bottom = h * 0.5f;
+        }
+        local_center = (notch_top + notch_bottom) * 0.5f;
+        body_edge = w - notch_height;
+        notch_left = notch_top;
+        notch_right = notch_bottom;
+        notch_center = local_center;
+    }
+
     ID2D1PathGeometry *geometry = nullptr;
     ID2D1GeometrySink *sink = nullptr;
 
@@ -306,7 +341,48 @@ reach_result reach_d2d_create_notched_rounded_rect_geometry(ID2D1Factory *factor
         hr = geometry->Open(&sink);
     }
 
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) && side_notch)
+    {
+        const int32_t right = command->notch_side == REACH_NOTCH_SIDE_RIGHT;
+        auto fx = [&](float value) { return right ? (x + value) : (x + w - value); };
+        auto fy = [&](float value) { return y + value; };
+
+        sink->BeginFigure(D2D1::Point2F(fx(0.0f), fy(r)), D2D1_FIGURE_BEGIN_FILLED);
+        sink->AddLine(D2D1::Point2F(fx(0.0f), fy(h - r)));
+
+        D2D1_ARC_SEGMENT arc = {};
+        arc.size = D2D1::SizeF(r, r);
+        arc.rotationAngle = 0.0f;
+        arc.sweepDirection =
+            right ? D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE : D2D1_SWEEP_DIRECTION_CLOCKWISE;
+        arc.arcSize = D2D1_ARC_SIZE_SMALL;
+
+        arc.point = D2D1::Point2F(fx(r), fy(h));
+        sink->AddArc(arc);
+
+        sink->AddLine(D2D1::Point2F(fx(body_edge - r), fy(h)));
+
+        arc.point = D2D1::Point2F(fx(body_edge), fy(h - r));
+        sink->AddArc(arc);
+
+        sink->AddLine(D2D1::Point2F(fx(body_edge), fy(notch_right)));
+        sink->AddLine(D2D1::Point2F(fx(w), fy(notch_center)));
+        sink->AddLine(D2D1::Point2F(fx(body_edge), fy(notch_left)));
+        sink->AddLine(D2D1::Point2F(fx(body_edge), fy(r)));
+
+        arc.point = D2D1::Point2F(fx(body_edge - r), fy(0.0f));
+        sink->AddArc(arc);
+
+        sink->AddLine(D2D1::Point2F(fx(r), fy(0.0f)));
+
+        arc.point = D2D1::Point2F(fx(0.0f), fy(r));
+        sink->AddArc(arc);
+
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        hr = sink->Close();
+    }
+
+    if (SUCCEEDED(hr) && !side_notch)
     {
         const int32_t mirrored = command->notch_side == REACH_NOTCH_SIDE_TOP;
         auto fy = [&](float value) { return reach_d2d_notch_mirror_y(value, y, h, mirrored); };

@@ -198,7 +198,9 @@ static int32_t reach_render_stretch_command_valid(const reach_render_group *sour
                                                   const reach_render_stretch *stretch,
                                                   const reach_render_command *command)
 {
-    float extent = 0.0f, top_notch = 0.0f, bottom_notch = 0.0f;
+    float extent = 0.0f, top_notch = 0.0f, bottom_notch = 0.0f, left_notch = 0.0f,
+          right_notch = 0.0f;
+    int32_t side_notch = 0;
     float minimum = 0, maximum = 0;
     if (reach_motion_range(&stretch->width, &minimum, &maximum) != REACH_OK)
         return 0;
@@ -222,7 +224,17 @@ static int32_t reach_render_stretch_command_valid(const reach_render_group *sour
         return 0;
     if (command->notch_width > 0.0f && command->notch_height > 0.0f)
     {
-        if (command->notch_side == REACH_NOTCH_SIDE_TOP)
+        if (command->notch_side == REACH_NOTCH_SIDE_LEFT)
+        {
+            side_notch = 1;
+            left_notch = command->notch_height;
+        }
+        else if (command->notch_side == REACH_NOTCH_SIDE_RIGHT)
+        {
+            side_notch = 1;
+            right_notch = command->notch_height;
+        }
+        else if (command->notch_side == REACH_NOTCH_SIDE_TOP)
             top_notch = command->notch_height;
         else
             bottom_notch = command->notch_height;
@@ -234,7 +246,9 @@ static int32_t reach_render_stretch_command_valid(const reach_render_group *sour
         extent = reach_theme_shadow_extent(&shadow, 1.0f);
     }
     int32_t horizontal_motion = width_changes || stretch->focal_x.generation != 0;
-    if (horizontal_motion && command->notch_width > 0 && command->notch_height > 0)
+    if (side_notch && height_changes)
+        return 0;
+    if (horizontal_motion && !side_notch && command->notch_width > 0 && command->notch_height > 0)
     {
         float center = command->notch_center_x - source->bounds.x;
         float half = command->notch_width * 0.5f + extent;
@@ -252,9 +266,10 @@ static int32_t reach_render_stretch_command_valid(const reach_render_group *sour
             return 0;
     }
     if (horizontal_motion &&
-        (stretch->left < command->rect.x - source->bounds.x + command->radius + extent ||
+        (stretch->left <
+             command->rect.x - source->bounds.x + command->radius + extent + left_notch ||
          stretch->right < source->bounds.x + source->bounds.width - command->rect.x -
-                              command->rect.width + command->radius + extent))
+                              command->rect.width + command->radius + extent + right_notch))
         return 0;
     if (height_changes &&
         (stretch->top < command->rect.y - source->bounds.y + command->radius + extent + top_notch ||

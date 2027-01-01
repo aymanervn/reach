@@ -101,6 +101,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_model_set_glass_widgets(model, REACH_DESKTOP_WIDGET_MASK, 0);
     reach_settings_model_set_desktop_icons(model, 1);
     reach_settings_model_set_desktop_icons_side(model, REACH_CONFIG_DESKTOP_ICONS_SIDE_RIGHT);
+    reach_settings_model_set_dock_position(model, REACH_CONFIG_DOCK_POSITION_BOTTOM);
     reach_motion_set(&model->button_press_feedback, 0.0f);
     reach_pressable_init(&model->button_pressable);
     for (size_t field = 0; field < REACH_SETTINGS_ACCOUNT_FIELD_COUNT; ++field)
@@ -639,6 +640,12 @@ static void reach_settings_layout_display(reach_settings_layout *layout,
         &layout->desktop_icons_side_subtitle, &layout->desktop_icons_side_selector, nullptr,
         above.x, layout->desktop_icons_card.y + layout->desktop_icons_card.height + 12.0f * scale,
         above.width, side_height, 176.0f, scale);
+    const float dock_position_y =
+        layout->desktop_icons_side_card.y + layout->desktop_icons_side_card.height + 12.0f * scale;
+    reach_settings_layout_selector_card(&layout->dock_position_card, &layout->dock_position_title,
+                                        &layout->dock_position_subtitle,
+                                        &layout->dock_position_selector, nullptr, above.x,
+                                        dock_position_y, above.width, side_height, 240.0f, scale);
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1622,6 +1629,14 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
     {
         result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE;
         result.desktop_icons_side = (reach_config_desktop_icons_side)side_option;
+        return result;
+    }
+    const int32_t dock_position_option =
+        reach_ui_segmented_control_index_at(layout->dock_position_selector, 3, x, y);
+    if (dock_position_option >= 0)
+    {
+        result.type = REACH_SETTINGS_HIT_DOCK_POSITION;
+        result.dock_position = (reach_config_dock_position)dock_position_option;
         return result;
     }
 

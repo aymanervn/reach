@@ -13,7 +13,9 @@ extern "C"
     typedef enum reach_feature_transition_direction
     {
         REACH_FEATURE_TRANSITION_FROM_BELOW = 0,
-        REACH_FEATURE_TRANSITION_FROM_ABOVE = 1
+        REACH_FEATURE_TRANSITION_FROM_ABOVE = 1,
+        REACH_FEATURE_TRANSITION_FROM_LEFT = 2,
+        REACH_FEATURE_TRANSITION_FROM_RIGHT = 3
     } reach_feature_transition_direction;
 
     typedef struct reach_feature_transition

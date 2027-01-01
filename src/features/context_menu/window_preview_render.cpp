@@ -83,6 +83,9 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     const auto &layout = menu->previews;
     float scale = state.dpi_scale;
     float card_scale = layout.card_scale;
+    const float layout_notch = reach_popup_notch_height_scaled(scale);
+    const float left_notch = state.drop_direction == REACH_POPUP_DROP_RIGHT ? layout_notch : 0.0f;
+    const float right_notch = state.drop_direction == REACH_POPUP_DROP_LEFT ? layout_notch : 0.0f;
     reach_render_command_buffer_clear(out);
     float minimum = 0, maximum_width = 0;
     if (reach_motion_range(&layout.body.width, &minimum, &maximum_width) != REACH_OK)
@@ -123,7 +126,8 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         label.id = 4;
         label.parent_id = body.id;
         label.bounds = {0, 0, ceilf(layout.label_width) + 1, ceilf(layout.label_height)};
-        label.x = reach_motion_affine(&menu->width, .5f, -layout.label_width * .5f);
+        label.x = reach_motion_affine(&menu->width, .5f,
+                                      .5f * (left_notch - right_notch) - layout.label_width * .5f);
         reach_motion_set(&label.y, layout.header_y);
         label.opacity = menu->reflow;
         reach_render_command text = {};
@@ -298,9 +302,9 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         float nav_width = layout.nav_size;
         float nav_height = layout.cards[0].height;
         reach_motion prev_x = {};
-        reach_motion_set(&prev_x, layout.border);
-        reach_motion next_x =
-            reach_motion_affine(&layout.body.width, 1.0f, -(layout.border + nav_width));
+        reach_motion_set(&prev_x, left_notch + layout.border);
+        reach_motion next_x = reach_motion_affine(&layout.body.width, 1.0f,
+                                                  -(right_notch + layout.border + nav_width));
         int32_t prev_enabled = layout.page_start > 0;
         int32_t next_enabled = layout.page_start + layout.count < state.item_count;
         result = reach_preview_push_nav_button(out, 64, body.id, theme, scale, prev_x,

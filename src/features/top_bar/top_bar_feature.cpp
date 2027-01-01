@@ -2235,6 +2235,8 @@ static reach_bar_reveal_animation reach_top_bar_bar_animation(const void *capsul
         reach_motion_active_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
     animation.animated_y =
         reach_motion_value_at(&top_bar->motions[REACH_TOP_BAR_ANIM_Y], top_bar->sampled_seconds);
+    animation.animated_x = top_bar->state.layout.bounds.x;
+    animation.edge = REACH_BAR_EDGE_TOP;
     animation.content_animating =
         top_bar->gpu.cpu_fallback && reach_top_bar_width_animation_active(top_bar);
     return animation;

@@ -339,13 +339,30 @@ int32_t reach_system_hud_arrange(reach_system_hud *hud, const reach_system_hud_a
     float width = inner_width + border * 2.0f;
     float height = inner_height + border * 2.0f;
     float gap = 12.0f * scale;
-    float dock_top = ctx->dock_shown_bounds.height > 0.0f
-                         ? ctx->dock_shown_bounds.y
-                         : ctx->monitor_bounds.y + ctx->monitor_bounds.height - 76.0f * scale;
-    reach_system_hud_layout next = {};
-    next.bounds = {ctx->monitor_bounds.x + (ctx->monitor_bounds.width - width) * 0.5f,
-                   dock_top - gap - height, width, height};
+    float hud_x = ctx->monitor_bounds.x + (ctx->monitor_bounds.width - width) * 0.5f;
     float screen_margin = 24.0f * scale;
+    const int32_t bottom_dock =
+        ctx->dock_shown_bounds.width > 0.0f && ctx->dock_shown_bounds.height > 0.0f &&
+        ctx->dock_shown_bounds.x < hud_x + width &&
+        ctx->dock_shown_bounds.x + ctx->dock_shown_bounds.width > hud_x &&
+        ctx->dock_shown_bounds.y > ctx->monitor_bounds.y + ctx->monitor_bounds.height * 0.5f;
+    reach_system_hud_layout next = {};
+    next.bounds.x = hud_x;
+    next.bounds.width = width;
+    next.bounds.height = height;
+    if (bottom_dock)
+    {
+        next.bounds.y = ctx->dock_shown_bounds.y - gap - height;
+    }
+    else if (ctx->dock_shown_bounds.width > 0.0f && ctx->dock_shown_bounds.height > 0.0f)
+    {
+        next.bounds.y = ctx->monitor_bounds.y + ctx->monitor_bounds.height - screen_margin - height;
+    }
+    else
+    {
+        next.bounds.y =
+            ctx->monitor_bounds.y + ctx->monitor_bounds.height - 76.0f * scale - gap - height;
+    }
     float minimum_y = ctx->monitor_bounds.y + screen_margin;
     float maximum_y = ctx->monitor_bounds.y + ctx->monitor_bounds.height - screen_margin - height;
     if (next.bounds.y < minimum_y)

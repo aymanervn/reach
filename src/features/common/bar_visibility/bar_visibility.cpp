@@ -16,6 +16,14 @@ float reach_bar_hidden_position(reach_bar_edge edge, reach_rect_f32 shown_bounds
     {
         return monitor_bounds.y - shown_bounds.height - clearance;
     }
+    if (edge == REACH_BAR_EDGE_LEFT)
+    {
+        return monitor_bounds.x - shown_bounds.width - clearance;
+    }
+    if (edge == REACH_BAR_EDGE_RIGHT)
+    {
+        return monitor_bounds.x + monitor_bounds.width + clearance;
+    }
     return monitor_bounds.y + monitor_bounds.height + clearance;
 }
 
@@ -37,8 +45,19 @@ float reach_bar_reveal_progress(float animated_y, float shown_y, float hidden_y)
 float reach_bar_reserved_edge(reach_bar_edge edge, reach_rect_f32 shown_bounds, float clearance)
 {
     float resolved_clearance = clearance > 0.0f ? clearance : 0.0f;
-    return edge == REACH_BAR_EDGE_TOP ? shown_bounds.y + shown_bounds.height + resolved_clearance
-                                      : shown_bounds.y - resolved_clearance;
+    if (edge == REACH_BAR_EDGE_TOP)
+    {
+        return shown_bounds.y + shown_bounds.height + resolved_clearance;
+    }
+    if (edge == REACH_BAR_EDGE_LEFT)
+    {
+        return shown_bounds.x + shown_bounds.width + resolved_clearance;
+    }
+    if (edge == REACH_BAR_EDGE_RIGHT)
+    {
+        return shown_bounds.x - resolved_clearance;
+    }
+    return shown_bounds.y - resolved_clearance;
 }
 
 void reach_bar_trespass_cache_reset(reach_bar_trespass_cache *cache)
@@ -77,20 +96,33 @@ int32_t reach_bar_trespass_cache_query(reach_bar_trespass_cache *cache, reach_re
 reach_rect_f32 reach_bar_protected_band(reach_bar_edge edge, reach_rect_f32 shown_bounds,
                                         reach_rect_f32 monitor_bounds, float protected_clearance)
 {
+    float monitor_right = monitor_bounds.x + monitor_bounds.width;
     float monitor_bottom = monitor_bounds.y + monitor_bounds.height;
     float reserved_edge = reach_bar_reserved_edge(edge, shown_bounds, protected_clearance);
-    float depth = edge == REACH_BAR_EDGE_TOP ? reserved_edge - monitor_bounds.y
-                                             : monitor_bottom - reserved_edge;
+    float limit = reach_bar_edge_is_vertical(edge) ? monitor_bounds.width : monitor_bounds.height;
+    float origin = reach_bar_edge_is_vertical(edge) ? monitor_bounds.x : monitor_bounds.y;
+    float depth = edge == REACH_BAR_EDGE_TOP || edge == REACH_BAR_EDGE_LEFT
+                      ? reserved_edge - origin
+                      : limit - (reserved_edge - origin);
     if (depth < 0.0f)
     {
         depth = 0.0f;
     }
-    if (depth > monitor_bounds.height)
+    if (depth > limit)
     {
-        depth = monitor_bounds.height;
+        depth = limit;
     }
 
     reach_rect_f32 band = monitor_bounds;
+    if (reach_bar_edge_is_vertical(edge))
+    {
+        band.width = depth;
+        if (edge == REACH_BAR_EDGE_RIGHT)
+        {
+            band.x = monitor_right - depth;
+        }
+        return band;
+    }
     band.height = depth;
     if (edge == REACH_BAR_EDGE_BOTTOM)
     {
@@ -113,6 +145,30 @@ static reach_rect_f32 reach_bar_reveal_edge_bounds(reach_bar_edge edge, int32_t 
                                                    reach_rect_f32 shown_bounds,
                                                    reach_rect_f32 monitor_bounds)
 {
+    if (reach_bar_edge_is_vertical(edge))
+    {
+        float inset = reach_bar_reveal_span_inset(span_start_inset, shown_bounds.height);
+        float monitor_right = monitor_bounds.x + monitor_bounds.width;
+        reach_rect_f32 bounds = {};
+        bounds.y = shown_bounds.y + inset;
+        bounds.height = shown_bounds.height - inset;
+        if (edge == REACH_BAR_EDGE_LEFT)
+        {
+            bounds.x =
+                mode == REACH_BAR_REVEAL_EDGE_BRIDGE ? monitor_bounds.x : monitor_bounds.x - 1.0f;
+            bounds.width = mode == REACH_BAR_REVEAL_EDGE_BRIDGE
+                               ? shown_bounds.x + shown_bounds.width - monitor_bounds.x
+                               : 3.0f;
+        }
+        else
+        {
+            bounds.x = mode == REACH_BAR_REVEAL_EDGE_BRIDGE ? shown_bounds.x : monitor_right - 2.0f;
+            bounds.width =
+                mode == REACH_BAR_REVEAL_EDGE_BRIDGE ? monitor_right - shown_bounds.x : 3.0f;
+        }
+        return bounds;
+    }
+
     float inset = reach_bar_reveal_span_inset(span_start_inset, shown_bounds.width);
 
     reach_rect_f32 bounds = {};
@@ -174,13 +230,17 @@ reach_bar_visibility_result reach_bar_update_visibility(reach_bar_visibility_sta
         return result;
     }
     double now = reach_motion_now_seconds();
+    const int32_t vertical = reach_bar_edge_is_vertical(request->edge);
 
-    float hidden_y = reach_bar_hidden_position(request->edge, request->shown_bounds,
-                                               request->monitor_bounds, request->hidden_clearance);
+    float hidden_position = reach_bar_hidden_position(
+        request->edge, request->shown_bounds, request->monitor_bounds, request->hidden_clearance);
     reach_rect_f32 current_bounds = request->shown_bounds;
     if (state->animation_initialized)
     {
-        current_bounds.y = reach_motion_value_at(y, now);
+        if (vertical)
+            current_bounds.x = reach_motion_value_at(y, now);
+        else
+            current_bounds.y = reach_motion_value_at(y, now);
     }
     reach_rect_f32 bridge_bounds = reach_bar_reveal_edge_bounds(
         request->edge, REACH_BAR_REVEAL_EDGE_BRIDGE, request->reveal_span_inset,
@@ -237,32 +297,39 @@ reach_bar_visibility_result reach_bar_update_visibility(reach_bar_visibility_sta
         reveal_edge_shown = 1;
     }
 
-    float target_y = target_hidden ? hidden_y : request->shown_bounds.y;
+    float target_axis = target_hidden
+                            ? hidden_position
+                            : (vertical ? request->shown_bounds.x : request->shown_bounds.y);
 
     if (!state->animation_initialized)
     {
         state->animation_initialized = 1;
         state->target_hidden = target_hidden;
-        reach_motion_set(y, target_y);
+        reach_motion_set(y, target_axis);
     }
 
     if (state->target_hidden != target_hidden)
     {
         state->target_hidden = target_hidden;
-        reach_motion_animate_spec_to_at(y, target_y, request->reveal, now);
+        reach_motion_animate_spec_to_at(y, target_axis, request->reveal, now);
     }
-    else if (fabsf(y->to - target_y) >= 0.01f)
+    else if (fabsf(y->to - target_axis) >= 0.01f)
     {
-        reach_motion_set(y, target_y);
+        reach_motion_set(y, target_axis);
     }
 
     result.reveal_transition_active = reach_motion_active_at(y, now);
 
     reach_rect_f32 animated = request->shown_bounds;
-    animated.y = reach_motion_value_at(y, now);
+    float animated_axis = reach_motion_value_at(y, now);
+    if (vertical)
+        animated.x = animated_axis;
+    else
+        animated.y = animated_axis;
     result.animated_bounds = animated;
-    result.reveal_progress =
-        reach_bar_reveal_progress(animated.y, request->shown_bounds.y, hidden_y);
+    result.reveal_progress = reach_bar_reveal_progress(
+        animated_axis, vertical ? request->shown_bounds.x : request->shown_bounds.y,
+        hidden_position);
     if (reveal_edge_shown)
     {
         result.reveal_bounds = reach_bar_reveal_edge_bounds(

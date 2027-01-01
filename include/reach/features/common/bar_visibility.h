@@ -15,8 +15,15 @@ extern "C"
     typedef enum reach_bar_edge
     {
         REACH_BAR_EDGE_BOTTOM = 0,
-        REACH_BAR_EDGE_TOP = 1
+        REACH_BAR_EDGE_TOP = 1,
+        REACH_BAR_EDGE_LEFT = 2,
+        REACH_BAR_EDGE_RIGHT = 3
     } reach_bar_edge;
+
+    static inline int32_t reach_bar_edge_is_vertical(reach_bar_edge edge)
+    {
+        return edge == REACH_BAR_EDGE_LEFT || edge == REACH_BAR_EDGE_RIGHT;
+    }
 
     typedef struct reach_bar_visibility_state
     {
@@ -64,7 +71,9 @@ extern "C"
     {
         int32_t position_animating;
         int32_t content_animating;
+        float animated_x;
         float animated_y;
+        reach_bar_edge edge;
     } reach_bar_reveal_animation;
 
     typedef int32_t (*reach_bar_trespass_query_fn)(void *context, reach_rect_f32 shown_bounds,
