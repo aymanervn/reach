@@ -1342,25 +1342,47 @@ reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t
                 auto current = reach_identity_registration(manager);
                 if (reach_identity_matches(current, install_dir))
                 {
+                    reach_identity_log(0, "existing identity registration reused", S_OK);
                     return;
                 }
+                int32_t removed_current = 0;
                 std::wstring previous;
-                if (current && reach_identity_version_matches(current.Id().Version()))
+                if (current)
                 {
                     previous = current.EffectiveExternalPath().c_str();
-                    if (previous.empty() || !allow_move)
+                    int32_t same_folder = !previous.empty() &&
+                                          reach_identity_same_folder(previous.c_str(), install_dir);
+                    if (!same_folder && !allow_move)
                     {
                         *move_deferred = 1;
                         result = REACH_ERROR;
                         return;
                     }
-                    auto removed = manager.RemovePackageAsync(current.Id().FullName()).get();
-                    winrt::check_hresult(removed.ExtendedErrorCode());
+                    if (reach_identity_version_matches(current.Id().Version()))
+                    {
+                        auto removed = manager.RemovePackageAsync(current.Id().FullName()).get();
+                        winrt::check_hresult(removed.ExtendedErrorCode());
+                        removed_current = 1;
+                    }
                 }
                 HRESULT added = reach_identity_add_package(manager, package_url, folder_url);
+                if (current && !removed_current &&
+                    (FAILED(added) ||
+                     !reach_identity_matches(reach_identity_registration(manager), install_dir)))
+                {
+                    auto latest = reach_identity_registration(manager);
+                    if (latest)
+                    {
+                        auto removed = manager.RemovePackageAsync(latest.Id().FullName()).get();
+                        winrt::check_hresult(removed.ExtendedErrorCode());
+                        removed_current = 1;
+                        added = reach_identity_add_package(manager, package_url, folder_url);
+                    }
+                }
                 if (FAILED(added))
                 {
-                    if (!previous.empty() &&
+                    if (removed_current && !previous.empty() &&
+                        !reach_identity_same_folder(previous.c_str(), install_dir) &&
                         reach_windows_identity_machine_ready(previous.c_str()) &&
                         reach_identity_resolve_package_path(previous.c_str(), package_path,
                                                             REACH_IDENTITY_PATH_CAPACITY) &&
@@ -1386,66 +1408,6 @@ reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t
             catch (winrt::hresult_error const &error)
             {
                 reach_identity_log(1, "registration failed", static_cast<HRESULT>(error.code()));
-                result = REACH_ERROR;
-            }
-        });
-    return result;
-}
-
-reach_result reach_windows_identity_reregister(const wchar_t *install_dir)
-{
-    if (install_dir == nullptr || install_dir[0] == 0)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-    if (!reach_windows_identity_machine_ready(install_dir))
-    {
-        reach_identity_log(1, "signed identity package not ready", E_FAIL);
-        return REACH_ERROR;
-    }
-
-    wchar_t package_path[REACH_IDENTITY_PATH_CAPACITY] = {};
-    std::wstring package_url;
-    std::wstring folder_url;
-    if (!reach_identity_resolve_package_path(install_dir, package_path,
-                                             REACH_IDENTITY_PATH_CAPACITY) ||
-        !reach_identity_file_url(package_path, &package_url) ||
-        !reach_identity_file_url(install_dir, &folder_url))
-    {
-        reach_identity_log(1, "reregistration path failed", HRESULT_FROM_WIN32(GetLastError()));
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    reach_result result = REACH_OK;
-    reach_identity_on_mta(
-        [&]()
-        {
-            try
-            {
-                deployment::PackageManager manager;
-                auto current = reach_identity_registration(manager);
-                if (current)
-                {
-                    auto removed = manager.RemovePackageAsync(current.Id().FullName()).get();
-                    winrt::check_hresult(removed.ExtendedErrorCode());
-                }
-                HRESULT added = reach_identity_add_package(manager, package_url, folder_url);
-                if (FAILED(added))
-                {
-                    result = REACH_ERROR;
-                    return;
-                }
-                if (!reach_identity_matches(reach_identity_registration(manager), install_dir))
-                {
-                    reach_identity_log(1, "reregistration verification failed", E_FAIL);
-                    result = REACH_ERROR;
-                    return;
-                }
-                reach_identity_log(0, "identity reregistered", S_OK);
-            }
-            catch (winrt::hresult_error const &error)
-            {
-                reach_identity_log(1, "reregistration failed", static_cast<HRESULT>(error.code()));
                 result = REACH_ERROR;
             }
         });

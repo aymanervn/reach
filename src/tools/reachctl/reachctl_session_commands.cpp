@@ -428,9 +428,10 @@ reach_result reachctl_finish_user_install(const uint16_t *reach_exe, int32_t lau
     if (wcscpy_s(app_dir, reinterpret_cast<const wchar_t *>(reach_exe)) == 0 &&
         PathRemoveFileSpecW(app_dir))
     {
-        if (reach_windows_identity_reregister(app_dir) != REACH_OK)
+        int32_t move_deferred = 0;
+        if (reach_windows_identity_register(app_dir, 1, &move_deferred) != REACH_OK)
         {
-            reach_log_error("identity: per-user re-registration failed");
+            reach_log_error("identity: per-user registration failed");
         }
 
         wchar_t root[MAX_PATH] = {};

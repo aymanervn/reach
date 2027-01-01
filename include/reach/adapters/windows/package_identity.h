@@ -17,8 +17,6 @@ extern "C"
     reach_result reach_windows_identity_register(const wchar_t *install_dir, int32_t allow_move,
                                                  int32_t *move_deferred);
 
-    reach_result reach_windows_identity_reregister(const wchar_t *install_dir);
-
     reach_result reach_windows_identity_cleanup(const wchar_t *install_dir);
 
     reach_result reach_windows_identity_remove(const wchar_t *install_dir);
