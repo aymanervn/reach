@@ -666,14 +666,6 @@ static reach_service_window_snapshot reach_helper_inspect_window(HWND hwnd)
     return snapshot;
 }
 
-static void reach_helper_publish_game_mode(void)
-{
-    HWND foreground = GetForegroundWindow();
-    int32_t game_mode_active = reach_window_management_is_fullscreen_game(foreground);
-    InterlockedExchange(&g_game_mode_active, game_mode_active ? 1 : 0);
-    (void)reach_service_shared_publish_game_mode(game_mode_active);
-}
-
 static BOOL CALLBACK reach_helper_enum_windows_proc(HWND hwnd, LPARAM param)
 {
     reinterpret_cast<std::vector<HWND> *>(param)->push_back(hwnd);
@@ -696,6 +688,38 @@ static int32_t reach_helper_window_is_desktop(HWND hwnd, HWND shell_window, DWOR
     return process_id == shell_pid && GetClassNameW(hwnd, class_name, 64) > 0 &&
            lstrcmpiW(class_name, L"WorkerW") == 0 &&
            FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) != nullptr;
+}
+
+static int32_t reach_helper_window_is_behind_desktop(HWND hwnd)
+{
+    if (hwnd == nullptr)
+    {
+        return 0;
+    }
+    HWND shell_window = GetShellWindow();
+    DWORD shell_pid = 0;
+    if (shell_window != nullptr)
+    {
+        (void)GetWindowThreadProcessId(shell_window, &shell_pid);
+    }
+    for (HWND cursor = GetWindow(hwnd, GW_HWNDPREV); cursor != nullptr;
+         cursor = GetWindow(cursor, GW_HWNDPREV))
+    {
+        if (reach_helper_window_is_desktop(cursor, shell_window, shell_pid))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_helper_publish_game_mode(void)
+{
+    HWND foreground = GetForegroundWindow();
+    int32_t game_mode_active = reach_window_management_is_fullscreen_game(foreground) &&
+                               !reach_helper_window_is_behind_desktop(foreground);
+    InterlockedExchange(&g_game_mode_active, game_mode_active ? 1 : 0);
+    (void)reach_service_shared_publish_game_mode(game_mode_active);
 }
 
 static reach_helper_window_state reach_helper_collect_window_state(void)
