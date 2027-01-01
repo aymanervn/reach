@@ -1642,7 +1642,24 @@ static HRESULT sync_layer(reach_render_backend *backend, reach_d2d_retained_laye
         layer.dcomp_surface.Reset();
         layer.capacity_width = layer.capacity_height = 0;
         hr = reach_d2d_sync_window_thumbnail(backend, layer, local[0]);
-        if (SUCCEEDED(hr))
+        if (hr == S_FALSE)
+        {
+            layer.thumbnail.reset();
+            if ((uint64_t)width * height * 4 <= surface_budget_left(backend, layer))
+            {
+                hr = draw_layer(backend, layer, local, width, height, &surface_recreated, false,
+                                false);
+            }
+            else
+            {
+                hr = S_OK;
+                layer.commands = local;
+                layer.width = width;
+                layer.height = height;
+                record_retained_bytes(backend);
+            }
+        }
+        else if (SUCCEEDED(hr))
         {
             layer.commands = local;
             layer.width = width;

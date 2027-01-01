@@ -1522,7 +1522,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         !service->attention.prepare(live, service->attention_count) ||
         !service->workspace_windows.prepare(live, service->workspace_window_count) ||
         !service->workspace_ids.prepare(live, service->workspace_window_count) ||
-        !service->index_entries.prepare(index_size))
+        !service->index_entries.prepare(index_size, service->index_size))
         return REACH_ERROR;
 
     const reach_window_snapshot *old_windows = service->open_windows;
@@ -1532,7 +1532,6 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
     int32_t items_changed = changed;
     int32_t icon_identity_changed = changed;
     size_t accepted = 0;
-    service->index_size = 0;
     for (size_t index = 0; index < count; ++index)
     {
         reach_window_snapshot snapshot = {};
@@ -1547,7 +1546,15 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
 
         const size_t out_index = accepted++;
         reach_rect_f32 frame = {};
-        if (service->window_manager.ops.frame_bounds(service->window_manager.manager, snapshot.id,
+        size_t previous = 0;
+        if (snapshot.minimized &&
+            reach_window_tracking_open_window_index(service, snapshot.id, &previous) &&
+            old_windows[previous].process_id == snapshot.process_id)
+        {
+            frame = service->frame_sets[service->active_set][previous];
+        }
+        if ((frame.width <= 0.0f || frame.height <= 0.0f) &&
+            service->window_manager.ops.frame_bounds(service->window_manager.manager, snapshot.id,
                                                      &frame) != REACH_OK)
         {
             frame = {};
@@ -1622,10 +1629,10 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
     service->active_set = next;
     service->group_ids = service->group_id_sets[next].get();
     service->retry_refresh = false;
+    service->index_size = index_size;
     if (index_size)
     {
         std::fill_n(service->index_entries.get(), index_size, reach_window_index_entry{});
-        service->index_size = index_size;
         for (size_t i = 0; i < service->open_window_count; ++i)
         {
             uintptr_t id = service->open_windows[i].id;
