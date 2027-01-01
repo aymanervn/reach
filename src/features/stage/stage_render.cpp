@@ -17,10 +17,10 @@ static float reach_stage_scaled(const reach_stage_render_context *ctx, float val
     return value * scale;
 }
 
-float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,
-                                  const reach_text_measure_port *measure)
+float reach_stage_tile_pill_width(const reach_stage_tile *tile, float container_width,
+                                  float dpi_scale, const reach_text_measure_port *measure)
 {
-    if (tile == nullptr || reach_stage_tile_fading(tile) || tile_width <= 0.0f)
+    if (tile == nullptr || reach_stage_tile_fading(tile) || container_width <= 0.0f)
     {
         return 0.0f;
     }
@@ -31,7 +31,9 @@ float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width
                                            REACH_TEXT_WEIGHT_SEMIBOLD, 0.56f)
             : 0.0f;
     float desired = 42.0f * scale + ceilf(text_width);
-    float maximum = tile_width - 16.0f * scale;
+    float cap = REACH_STAGE_NAME_PILL_MAX_WIDTH * scale;
+    float available = container_width - REACH_STAGE_NAME_PILL_MARGIN * 2.0f * scale;
+    float maximum = available < cap ? available : cap;
     if (maximum <= 0.0f)
     {
         return 0.0f;
@@ -232,13 +234,10 @@ static reach_result reach_stage_push_name_pill(const reach_stage *stage,
 
     const reach_theme *theme = ctx->theme;
     float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    float tile_width =
-        reach_motion_value_at(&motion->rect.width, reach_motion_deadline(&motion->rect.width));
-    if (tile_width <= 0.0f)
-    {
-        tile_width = tile->target_rect.width;
-    }
-    float pill_width = reach_stage_tile_pill_width(tile, tile_width, scale, &ctx->text_measure);
+    reach_rect_f32 container = reach_stage_pill_container_bounds(state);
+    float container_width = container.width > 0.0f ? container.width : ctx->bounds.width;
+    float pill_width =
+        reach_stage_tile_pill_width(tile, container_width, scale, &ctx->text_measure);
     float pill_height = 28.0f * scale;
     if (pill_width <= 0.0f || pill_height <= 0.0f)
     {
@@ -257,7 +256,8 @@ static reach_result reach_stage_push_name_pill(const reach_stage *stage,
     const float pad_b = ceilf(pad.bottom);
     pill_group.bounds = {-pad_l, -pad_t, ceilf(pill_width) + pad_l + pad_r,
                          ceilf(pill_height) + pad_t + pad_b};
-    if (reach_motion_combine(&rect.x, 1.0f, &rect.width, 0.5f, -0.5f * pill_width, &pill_group.x) !=
+    float pill_offset_x = reach_stage_tile_pill_offset_x(state, tile, pill_width, scale);
+    if (reach_motion_combine(&rect.x, 1.0f, &rect.width, 0.5f, pill_offset_x, &pill_group.x) !=
         REACH_OK)
     {
         return REACH_ERROR;
@@ -642,6 +642,7 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
         return;
     }
     float scale = dpi_scale > 0.0f ? dpi_scale : reach_stage_dpi_scale(stage);
+    reach_rect_f32 container = reach_stage_pill_container_bounds(&stage->state);
     for (size_t index = 0; index < stage->state.tile_count; ++index)
     {
         reach_stage_tile *tile = &stage->state.tiles[index];
@@ -652,12 +653,12 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
             tile->pill_width_dpi_scale = 0.0f;
             continue;
         }
-        if (tile->pill_width <= 0.0f || tile->pill_width_tile_width != tile->target_rect.width ||
+        if (tile->pill_width <= 0.0f || tile->pill_width_tile_width != container.width ||
             tile->pill_width_dpi_scale != scale)
         {
             tile->pill_width =
-                reach_stage_tile_pill_width(tile, tile->target_rect.width, scale, text_measure);
-            tile->pill_width_tile_width = tile->target_rect.width;
+                reach_stage_tile_pill_width(tile, container.width, scale, text_measure);
+            tile->pill_width_tile_width = container.width;
             tile->pill_width_dpi_scale = scale;
         }
     }

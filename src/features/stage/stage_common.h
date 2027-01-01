@@ -390,7 +390,48 @@ void reach_stage_end_tile_drag(reach_stage *stage);
 reach_rect_f32 reach_stage_drag_rect_at(const reach_stage *stage, double now);
 void reach_stage_settle_reflow(reach_stage *stage);
 void reach_stage_depart_tile(reach_stage *stage, size_t index);
-float reach_stage_tile_pill_width(const reach_stage_tile *tile, float tile_width, float dpi_scale,
-                                  const reach_text_measure_port *measure);
+#define REACH_STAGE_NAME_PILL_MAX_WIDTH 260.0f
+#define REACH_STAGE_NAME_PILL_MARGIN 8.0f
+
+static inline reach_rect_f32 reach_stage_pill_container_bounds(const reach_stage_state *state)
+{
+    if (state == nullptr)
+    {
+        return {};
+    }
+    return state->available_bounds.width > 0.0f ? state->available_bounds : state->bounds;
+}
+
+static inline float reach_stage_tile_pill_offset_x(const reach_stage_state *state,
+                                                   const reach_stage_tile *tile, float pill_width,
+                                                   float scale)
+{
+    float offset = -0.5f * pill_width;
+    reach_rect_f32 container = reach_stage_pill_container_bounds(state);
+    if (container.width <= 0.0f || tile == nullptr)
+    {
+        return offset;
+    }
+    float margin = REACH_STAGE_NAME_PILL_MARGIN * scale;
+    float min_x = container.x + margin;
+    float max_x = container.x + container.width - margin - pill_width;
+    if (max_x < min_x)
+    {
+        max_x = min_x;
+    }
+    float target_x = tile->target_rect.x + (tile->target_rect.width - pill_width) * 0.5f;
+    if (target_x < min_x)
+    {
+        offset += min_x - target_x;
+    }
+    else if (target_x > max_x)
+    {
+        offset += max_x - target_x;
+    }
+    return offset;
+}
+
+float reach_stage_tile_pill_width(const reach_stage_tile *tile, float container_width,
+                                  float dpi_scale, const reach_text_measure_port *measure);
 
 #endif

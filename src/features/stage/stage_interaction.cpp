@@ -288,7 +288,8 @@ static int32_t reach_stage_update_drag_drop(reach_stage *stage, reach_point_f32 
     return changed;
 }
 
-reach_rect_f32 reach_stage_tile_close_button_rect(const reach_stage *stage, size_t index)
+static reach_rect_f32 reach_stage_tile_pill_rect(const reach_stage *stage, size_t index,
+                                                 int32_t resting)
 {
     reach_rect_f32 rect = {};
     if (stage == nullptr || index >= stage->state.tile_count)
@@ -297,28 +298,50 @@ reach_rect_f32 reach_stage_tile_close_button_rect(const reach_stage *stage, size
     }
 
     const reach_stage_tile *tile = &stage->state.tiles[index];
-    if (tile->departing || tile->current_rect.width <= 0.0f || tile->current_rect.height <= 0.0f)
+    reach_rect_f32 tile_rect = resting ? tile->target_rect : tile->current_rect;
+    if (tile->departing || tile_rect.width <= 0.0f || tile_rect.height <= 0.0f)
     {
         return rect;
     }
 
     float scale = stage->state.dpi_scale > 0.0f ? stage->state.dpi_scale : 1.0f;
-    float pill_width =
-        tile->pill_width > 0.0f
-            ? tile->pill_width
-            : reach_stage_tile_pill_width(tile, tile->current_rect.width, scale, nullptr);
+    reach_rect_f32 container = reach_stage_pill_container_bounds(&stage->state);
+    float pill_width = tile->pill_width > 0.0f
+                           ? tile->pill_width
+                           : reach_stage_tile_pill_width(tile, container.width, scale, nullptr);
     float pill_height = 28.0f * scale;
-    float size = 20.0f * scale;
-    float right_inset = 4.0f * scale;
-    if (pill_width < size + right_inset * 2.0f)
+    if (pill_width <= 0.0f || pill_height <= 0.0f)
     {
         return rect;
     }
 
-    float pill_x = tile->current_rect.x + (tile->current_rect.width - pill_width) * 0.5f;
-    float pill_y = tile->current_rect.y + (tile->current_rect.height - pill_height) * 0.5f;
-    rect.x = pill_x + pill_width - right_inset - size;
-    rect.y = pill_y + (pill_height - size) * 0.5f;
+    float pill_offset_x = reach_stage_tile_pill_offset_x(&stage->state, tile, pill_width, scale);
+    rect.x = tile_rect.x + tile_rect.width * 0.5f + pill_offset_x;
+    rect.y = tile_rect.y + (tile_rect.height - pill_height) * 0.5f;
+    rect.width = pill_width;
+    rect.height = pill_height;
+    return rect;
+}
+
+reach_rect_f32 reach_stage_tile_close_button_rect(const reach_stage *stage, size_t index)
+{
+    reach_rect_f32 rect = {};
+    reach_rect_f32 pill = reach_stage_tile_pill_rect(stage, index, 0);
+    if (pill.width <= 0.0f || pill.height <= 0.0f)
+    {
+        return rect;
+    }
+
+    float scale = stage->state.dpi_scale > 0.0f ? stage->state.dpi_scale : 1.0f;
+    float size = 20.0f * scale;
+    float right_inset = 4.0f * scale;
+    if (pill.width < size + right_inset * 2.0f)
+    {
+        return rect;
+    }
+
+    rect.x = pill.x + pill.width - right_inset - size;
+    rect.y = pill.y + (pill.height - size) * 0.5f;
     rect.width = size;
     rect.height = size;
     return rect;
@@ -348,9 +371,25 @@ static int32_t reach_stage_tile_in_rects(const reach_stage *stage, reach_point_f
         {
             continue;
         }
-        if (reach_rect_contains(resting ? tile->target_rect : tile->current_rect, point.x,
-                                point.y) ||
-            reach_rect_contains(reach_stage_tile_close_button_rect(stage, index), point.x, point.y))
+        if (reach_rect_contains(reach_stage_tile_pill_rect(stage, index, resting), point.x,
+                                point.y))
+        {
+            if (out_index != nullptr)
+            {
+                *out_index = index;
+            }
+            return 1;
+        }
+    }
+
+    for (size_t index = 0; index < stage->state.tile_count; ++index)
+    {
+        const reach_stage_tile *tile = &stage->state.tiles[index];
+        if (!reach_stage_tile_takes_pointer(tile))
+        {
+            continue;
+        }
+        if (reach_rect_contains(resting ? tile->target_rect : tile->current_rect, point.x, point.y))
         {
             if (out_index != nullptr)
             {
