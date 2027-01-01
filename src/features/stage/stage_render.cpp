@@ -143,8 +143,7 @@ enum
     REACH_STAGE_GROUP_WORKSPACE_CLOSE_BACKING,
     REACH_STAGE_GROUP_WORKSPACE_CLOSE_GLYPH,
     REACH_STAGE_GROUP_DRAGGED_TILE,
-    REACH_STAGE_GROUP_DRAGGED_TILE_BACKGROUND,
-    REACH_STAGE_GROUP_DRAGGED_TILE_THUMBNAIL
+    REACH_STAGE_GROUP_DRAGGED_TILE_BACKGROUND
 };
 
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 4
@@ -1314,7 +1313,7 @@ static reach_result reach_stage_push_dragged_tile(const reach_stage *stage,
     const reach_rect_f32 source = {0.0f, 0.0f, ceilf(tile->source_rect.width),
                                    ceilf(tile->source_rect.height)};
     reach_render_group thumbnail = {};
-    thumbnail.id = reach_stage_group_id(REACH_STAGE_GROUP_DRAGGED_TILE_THUMBNAIL, tile->window);
+    thumbnail.id = reach_stage_group_id(REACH_STAGE_GROUP_THUMBNAIL, tile->window);
     thumbnail.parent_id = overlay.id;
     thumbnail.bounds = source;
     reach_motion_set(&thumbnail.scale, width / source.width);
