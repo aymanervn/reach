@@ -1188,12 +1188,17 @@ void reach_stage_handle_event(void *capsule, const reach_ui_event *event,
                               reach_capsule_event_result *out);
 
 void reach_stage_attach_services(reach_stage *stage, reach_window_tracking *windows,
-                                 reach_icon_service *icons)
+                                 reach_icon_service *icons, reach_wallpaper *wallpaper)
 {
     if (stage != nullptr)
     {
         stage->windows = windows;
         stage->icons = icons;
+        stage->wallpaper = wallpaper;
+        if (wallpaper == nullptr)
+        {
+            stage->wallpaper_image_id = 0;
+        }
     }
 }
 

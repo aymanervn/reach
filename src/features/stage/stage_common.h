@@ -118,6 +118,8 @@ struct reach_stage
 
     reach_window_tracking *windows;
     reach_icon_service *icons;
+    reach_wallpaper *wallpaper;
+    uint64_t wallpaper_image_id;
     reach_display_environment display;
     reach_stage_routes routes;
     int32_t desktop_hidden;

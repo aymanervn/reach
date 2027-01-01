@@ -8,6 +8,7 @@
 #include "reach/core/limits.h"
 #include "reach/services/window_tracking.h"
 #include "reach/services/icon_service.h"
+#include "reach/services/wallpaper.h"
 #include "reach/features/common/display_environment.h"
 #include "reach/core/render_commands.h"
 #include "reach/core/theme.h"
@@ -33,7 +34,7 @@ extern "C"
     reach_result reach_stage_create(reach_stage **out_stage);
     void reach_stage_destroy(reach_stage *stage);
     void reach_stage_attach_services(reach_stage *stage, reach_window_tracking *windows,
-                                     reach_icon_service *icons);
+                                     reach_icon_service *icons, reach_wallpaper *wallpaper);
     void reach_stage_set_routes(reach_stage *stage, const reach_stage_routes *routes);
     void reach_stage_force_close(reach_stage *stage);
     const reach_feature_capsule_ops *reach_stage_capsule_ops(void);

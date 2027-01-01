@@ -213,21 +213,23 @@ reach_result reach_host_apply_config_snapshot(reach_host *host,
         }
     }
 
+    const reach_config_snapshot *effective_snapshot = snapshot;
+    std::unique_ptr<reach_config_snapshot> writable_snapshot;
     if (apply_wallpaper)
     {
-        std::unique_ptr<reach_config_snapshot> writable_snapshot(
-            new (std::nothrow) reach_config_snapshot(*snapshot));
+        writable_snapshot.reset(new (std::nothrow) reach_config_snapshot(*snapshot));
         if (writable_snapshot == nullptr)
         {
             return REACH_ERROR;
         }
         reach_host_seed_or_apply_wallpaper(host, writable_snapshot.get());
+        effective_snapshot = writable_snapshot.get();
     }
-    reach_host_apply_power_config(host, snapshot);
-    reach_host_apply_display_config(host, snapshot);
-    reach_window_layout_apply_config(host->window_layout, snapshot);
-    reach_host_apply_notification_config(host, snapshot);
-    reach_host_notify_config_changed(host, snapshot);
+    reach_host_apply_power_config(host, effective_snapshot);
+    reach_host_apply_display_config(host, effective_snapshot);
+    reach_window_layout_apply_config(host->window_layout, effective_snapshot);
+    reach_host_apply_notification_config(host, effective_snapshot);
+    reach_host_notify_config_changed(host, effective_snapshot);
     return REACH_OK;
 }
 
@@ -411,5 +413,10 @@ void reach_host_reload_wallpaper(reach_host *host, int32_t force)
         reach_config_service_snapshot(host->config_service, snapshot.get()) == REACH_OK)
     {
         reach_wallpaper_reload(host->wallpaper, snapshot.get(), force);
+        if (force)
+        {
+            reach_host_drain_wallpaper_retired_thumbnails(host);
+            reach_host_mark_all_surfaces_dirty(host);
+        }
     }
 }

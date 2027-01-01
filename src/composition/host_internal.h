@@ -149,6 +149,7 @@ typedef struct reach_feature_dependencies
     reach_wallpaper_tone_service *wallpaper_tone;
     reach_file_open_service *file_open;
     reach_window_layout *window_layout;
+    reach_wallpaper *wallpaper;
 } reach_feature_dependencies;
 
 typedef struct reach_feature_lifecycle_ops
@@ -906,6 +907,7 @@ void reach_host_drain_icon_evictions(reach_host *host);
 void reach_host_drain_registered_render_resources(reach_host *host);
 void reach_host_release_registered_render_resources(reach_host *host);
 void reach_host_drain_now_playing_retired_covers(reach_host *host);
+void reach_host_drain_wallpaper_retired_thumbnails(reach_host *host);
 reach_result reach_host_refresh_open_windows(reach_host *host, int32_t *out_changed);
 void reach_host_note_foreground_window(reach_host *host, uintptr_t foreground_window);
 void reach_host_apply_foreground_change(reach_host *host);

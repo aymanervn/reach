@@ -136,7 +136,6 @@ enum
     REACH_STAGE_GROUP_WORKSPACE_ADD,
     REACH_STAGE_GROUP_WORKSPACE_ADD_HIGHLIGHT,
     REACH_STAGE_GROUP_WORKSPACE_BORDER,
-    REACH_STAGE_GROUP_WORKSPACE_BORDER_FILL,
     REACH_STAGE_GROUP_WORKSPACE_CONTENT,
     REACH_STAGE_GROUP_WORKSPACE_LABEL,
     REACH_STAGE_GROUP_WORKSPACE_INDICATOR,
@@ -149,8 +148,8 @@ enum
 
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 4
 #define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 7
-#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (7 + REACH_MAX_WORKSPACES * 9)
-#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_COMMANDS (5 + REACH_MAX_WORKSPACES * 12)
+#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (7 + REACH_MAX_WORKSPACES * 8)
+#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_COMMANDS (5 + REACH_MAX_WORKSPACES * 13)
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS +
                       REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS + 13 <=
                   REACH_MAX_RENDER_GROUPS,
@@ -642,6 +641,13 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
         return;
     }
     float scale = dpi_scale > 0.0f ? dpi_scale : reach_stage_dpi_scale(stage);
+    int32_t thumbnail_width = (int32_t)ceilf(REACH_STAGE_WORKSPACE_CARD_WIDTH * scale * 2.0f);
+    int32_t thumbnail_height = (int32_t)ceilf(REACH_STAGE_WORKSPACE_CARD_WIDTH *
+                                              REACH_STAGE_WORKSPACE_CARD_ASPECT * scale * 2.0f);
+    stage->wallpaper_image_id =
+        stage->wallpaper != nullptr
+            ? reach_wallpaper_thumbnail(stage->wallpaper, thumbnail_width, thumbnail_height)
+            : 0;
     reach_rect_f32 container = reach_stage_pill_container_bounds(&stage->state);
     for (size_t index = 0; index < stage->state.tile_count; ++index)
     {
@@ -827,7 +833,7 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
     result = reach_render_command_buffer_begin_group(commands, &line_group);
     if (result == REACH_OK)
     {
-        result = reach_ui_separator_render(commands, line_local, reach_ui_separator_color(theme));
+        result = reach_ui_separator_render(commands, line_local, theme->text.primary);
     }
     reach_render_command_buffer_end_group(commands);
     if (result != REACH_OK)
@@ -954,26 +960,54 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                 REACH_STAGE_WORKSPACE_CARD_WIDTH * scale > 0.0f
                     ? card_local.width / (REACH_STAGE_WORKSPACE_CARD_WIDTH * scale)
                     : 1.0f;
+            reach_rect_f32 card_rect = reach_render_pixel_aligned_rect(
+                {shadow_pad.left, shadow_pad.top, card_local.width, card_local.height});
+            float card_radius = fminf(REACH_RADIUS_SMALL * scale, card_rect.height * 0.5f);
             reach_render_command shape = {};
             shape.type = REACH_RENDER_COMMAND_RECT;
-            shape.rect = {shadow_pad.left, shadow_pad.top, card_local.width, card_local.height};
-            shape.radius = fminf(REACH_RADIUS_SMALL * scale, card_local.height * 0.5f);
-            reach_render_group fill_group = {};
-            fill_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER_FILL,
-                                                 stage->workspace_ids[index]);
-            fill_group.bounds = card_group.bounds;
-            fill_group.opacity = reach_motion_affine(&highlight, -1.0f, 1.0f);
-            reach_motion_set(&fill_group.scale, 1.0f);
-            shape.color = theme->fill.secondary;
-            result = reach_stage_push_child(commands, fill_group, &shape, 1);
-            reach_render_group accent_group = fill_group;
-            accent_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER,
-                                                   stage->workspace_ids[index]);
-            accent_group.opacity = highlight;
-            reach_render_command accent = shape;
-            accent.color = theme->accent.fill;
+            shape.rect = card_rect;
+            shape.radius = card_radius;
+            result = reach_render_push_shadow(commands, &shape, &theme->shadow, scale);
             if (result == REACH_OK)
-                result = reach_stage_push_child(commands, accent_group, &accent, 1);
+            {
+                if (stage->wallpaper_image_id != 0)
+                {
+                    reach_render_command thumbnail = {};
+                    thumbnail.type = REACH_RENDER_COMMAND_ICON;
+                    thumbnail.rect = card_rect;
+                    thumbnail.icon_id = stage->wallpaper_image_id;
+                    thumbnail.icon_crop_to_fill = 1;
+                    thumbnail.radius = card_radius;
+                    thumbnail.corner_mask = REACH_RENDER_CORNER_ALL;
+                    thumbnail.color = {1.0f, 1.0f, 1.0f, 1.0f};
+                    result = reach_render_command_buffer_push(commands, &thumbnail);
+                }
+                else
+                {
+                    reach_render_command fallback = shape;
+                    fallback.color = theme->surface.item;
+                    fallback.color.a = 1.0f;
+                    result = reach_render_command_buffer_push(commands, &fallback);
+                }
+            }
+            if (result == REACH_OK && reach_stage_motion_visible(&highlight))
+            {
+                float card_border = reach_line_thickness(2.0f * scale);
+                reach_render_command border_ring = shape;
+                border_ring.fill_gradient = REACH_RENDER_FILL_BORDER_RING;
+                border_ring.color = theme->accent.fill;
+                border_ring.clip_rect = {card_rect.x + card_border, card_rect.y + card_border,
+                                         fmaxf(0.0f, card_rect.width - card_border * 2.0f),
+                                         fmaxf(0.0f, card_rect.height - card_border * 2.0f)};
+                border_ring.clip_radius = fmaxf(0.0f, card_radius - card_border);
+                reach_render_group border_group = {};
+                border_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER,
+                                                       stage->workspace_ids[index]);
+                border_group.bounds = card_group.bounds;
+                border_group.opacity = reach_motion_clamp(&highlight, 0.0f, 1.0f);
+                reach_motion_set(&border_group.scale, 1.0f);
+                result = reach_stage_push_child(commands, border_group, &border_ring, 1);
+            }
             if (result == REACH_OK)
             {
                 reach_render_group content = {};

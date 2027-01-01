@@ -450,10 +450,6 @@ static void reach_host_cleanup(reach_host *host)
         host->item_drag_port.ops.destroy(host->item_drag_port.drag);
     }
     host->item_drag_port = {};
-    if (REACH_PORT_PRESENT(host->image_loader))
-    {
-        host->image_loader.ops.destroy(host->image_loader.loader);
-    }
     if (REACH_PORT_PRESENT(host->input_source))
     {
         host->input_source.ops.destroy(host->input_source.source);
@@ -551,6 +547,10 @@ static void reach_host_cleanup(reach_host *host)
     host->icon_service = nullptr;
     reach_wallpaper_destroy(host->wallpaper);
     host->wallpaper = nullptr;
+    if (REACH_PORT_PRESENT(host->image_loader))
+    {
+        host->image_loader.ops.destroy(host->image_loader.loader);
+    }
     reach_host_destroy_registered_features(host);
     if (REACH_PORT_PRESENT(host->wallpaper_service))
     {
@@ -829,7 +829,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
 
     host->wallpaper = nullptr;
     if (result == REACH_OK &&
-        reach_wallpaper_create(host->wallpaper_service, host->wallpaper_surface,
+        reach_wallpaper_create(host->wallpaper_service, host->wallpaper_surface, host->image_loader,
                                &host->wallpaper) != REACH_OK)
     {
         result = REACH_ERROR;
@@ -1065,6 +1065,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.file_open = host->file_open_service;
     feature_dependencies.window_layout = host->window_layout;
     feature_dependencies.notifications = host->notification_service;
+    feature_dependencies.wallpaper = host->wallpaper;
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);
@@ -1094,11 +1095,11 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
         }
         else if (reach_config_service_snapshot(host->config_service, snapshot.get()) == REACH_OK)
         {
+            reach_host_seed_or_apply_wallpaper(host, snapshot.get());
             reach_host_notify_config_changed(host, snapshot.get());
             (void)reach_host_set_pinned_apps(host, snapshot->pinned_apps,
                                              snapshot->pinned_app_count);
             reach_host_notify_pinned_apps_changed(host);
-            reach_host_seed_or_apply_wallpaper(host, snapshot.get());
             if (snapshot->power_shutdown_minutes != 0 || snapshot->power_restart_minutes != 0)
             {
                 snapshot->power_shutdown_minutes = 0;
