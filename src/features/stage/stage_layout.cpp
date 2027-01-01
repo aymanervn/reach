@@ -231,18 +231,21 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
         return;
     }
     int32_t can_add = reach_stage_can_add_workspace(stage);
+    float full_left = state->bounds.width > 0.0f ? state->bounds.x : available.x;
+    float full_width = state->bounds.width > 0.0f ? state->bounds.width : available.width;
+    float full_right = full_left + full_width;
     reach_rect_f32 collapsed = {};
-    collapsed.x = available.x;
+    collapsed.x = full_left;
     collapsed.y = available.y;
-    collapsed.width = available.width;
+    collapsed.width = full_width;
     collapsed.height = REACH_STAGE_WORKSPACE_BAR_STRIP_HEIGHT * scale;
     stage->workspace_bar_rect = collapsed;
 
     float expanded_height = REACH_STAGE_WORKSPACE_BAR_EXPANDED_HEIGHT * scale;
     reach_rect_f32 expanded = {};
-    expanded.x = available.x;
+    expanded.x = full_left;
     expanded.y = available.y;
-    expanded.width = available.width;
+    expanded.width = full_width;
     expanded.height = expanded_height;
     stage->workspace_bar_expanded_rect = expanded;
 
@@ -254,11 +257,31 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     float gap = REACH_STAGE_WORKSPACE_BAR_GAP * scale;
     float inner = (float)count * card_width + (float)(count > 1 ? count - 1 : 0) * gap;
     float right_reserved = can_add ? plus_width + expanded_padding + gap : expanded_padding;
-    float available_inner = available.width - expanded_padding - right_reserved;
-    if (available_inner < 0.0f)
+
+    float safe_left = full_left;
+    if (state->left_reserved_bounds.width > 0.0f && state->left_reserved_bounds.height > 0.0f &&
+        state->left_reserved_bounds.y < expanded.y + expanded.height &&
+        state->left_reserved_bounds.y + state->left_reserved_bounds.height > expanded.y)
     {
-        available_inner = 0.0f;
+        safe_left =
+            fmaxf(safe_left, state->left_reserved_bounds.x + state->left_reserved_bounds.width);
     }
+    float safe_right = full_right;
+    if (state->right_reserved_bounds.width > 0.0f && state->right_reserved_bounds.height > 0.0f &&
+        state->right_reserved_bounds.y < expanded.y + expanded.height &&
+        state->right_reserved_bounds.y + state->right_reserved_bounds.height > expanded.y)
+    {
+        safe_right = fminf(safe_right, state->right_reserved_bounds.x);
+    }
+    if (safe_right < safe_left)
+    {
+        safe_right = safe_left;
+    }
+    stage->workspace_safe_left = safe_left;
+    stage->workspace_safe_right = safe_right;
+
+    float safe_width = safe_right - safe_left;
+    float available_inner = fmaxf(0.0f, safe_width - expanded_padding - right_reserved);
     if (inner > available_inner && inner > 0.0f)
     {
         float factor = available_inner / inner;
@@ -274,18 +297,19 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     float close_size = REACH_STAGE_WORKSPACE_CLOSE_SIZE * scale * content_scale;
     float close_inset = REACH_STAGE_WORKSPACE_CLOSE_INSET * scale * content_scale;
     float start_x = expanded.x + (expanded.width - inner) * 0.5f;
-    if (can_add)
+    float min_start_x = safe_left + expanded_padding;
+    float max_start_x = safe_right - right_reserved - inner;
+    if (max_start_x < min_start_x)
     {
-        float max_start_x = expanded.x + expanded.width - right_reserved - inner;
-        if (start_x > max_start_x)
-        {
-            start_x = max_start_x;
-        }
-        float min_start_x = expanded.x + expanded_padding;
-        if (start_x < min_start_x)
-        {
-            start_x = min_start_x;
-        }
+        start_x = min_start_x;
+    }
+    else if (start_x > max_start_x)
+    {
+        start_x = max_start_x;
+    }
+    else if (start_x < min_start_x)
+    {
+        start_x = min_start_x;
     }
     float card_y = expanded.y + (expanded.height - card_height) * 0.5f;
     for (size_t index = 0; index < count; ++index)
@@ -309,8 +333,13 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     reach_stage_move_workspace_cards(stage, &previous, now);
     if (can_add)
     {
+        float add_x = safe_right - plus_padding - plus_width;
+        if (add_x < safe_left)
+        {
+            add_x = safe_left;
+        }
         reach_rect_f32 add = {};
-        add.x = available.x + available.width - plus_padding - plus_width;
+        add.x = add_x;
         add.y = card_y;
         add.width = plus_width;
         add.height = card_height;

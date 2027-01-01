@@ -88,6 +88,8 @@ static int32_t reach_stage_surface_arrange(void *capsule, const reach_feature_su
 {
     reach_stage *stage = static_cast<reach_stage *>(capsule);
     int32_t changed = reach_stage_set_available_bounds(stage, ctx->available_bounds);
+    changed |= reach_stage_set_side_reserved_bounds(stage, ctx->left_reserved_bounds,
+                                                    ctx->right_reserved_bounds);
     reach_stage_prepare_surface(stage, ctx->dpi_scale, &ctx->text_measure);
     return changed;
 }

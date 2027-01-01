@@ -74,6 +74,8 @@ extern "C"
         float animation_seconds;
         reach_rect_f32 bounds;
         reach_rect_f32 available_bounds;
+        reach_rect_f32 left_reserved_bounds;
+        reach_rect_f32 right_reserved_bounds;
         float dpi_scale;
         size_t tile_count;
         size_t tile_generation;
@@ -100,6 +102,8 @@ extern "C"
     int32_t reach_stage_is_open(const reach_stage *stage);
     void reach_stage_set_display(reach_stage *stage, const reach_display_environment *display);
     int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 bounds);
+    int32_t reach_stage_set_side_reserved_bounds(reach_stage *stage, reach_rect_f32 left_bounds,
+                                                 reach_rect_f32 right_bounds);
     int32_t reach_stage_set_open(reach_stage *stage, int32_t open);
     int32_t reach_stage_sync_windows(reach_stage *stage);
     int32_t reach_stage_cover_workspace_change(reach_stage *stage, int32_t direction, int32_t edge);

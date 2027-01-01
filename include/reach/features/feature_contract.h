@@ -138,6 +138,8 @@ extern "C"
         uint32_t theme_revision;
         reach_rect_f32 monitor_bounds;
         reach_rect_f32 available_bounds;
+        reach_rect_f32 left_reserved_bounds;
+        reach_rect_f32 right_reserved_bounds;
         reach_rect_f32 anchor_bounds;
         reach_rect_f32 last_bounds;
         reach_rect_f32 visible_bounds;

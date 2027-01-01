@@ -30,6 +30,8 @@ static void reach_stage_reset_workspace_bar(reach_stage *stage)
     stage->workspace_bar_rect = {};
     stage->workspace_bar_expanded_rect = {};
     stage->workspace_add_button = {};
+    stage->workspace_safe_left = 0.0f;
+    stage->workspace_safe_right = 0.0f;
     for (size_t index = 0; index < REACH_MAX_WORKSPACES; ++index)
     {
         stage->workspace_cards[index] = {};
@@ -259,6 +261,31 @@ int32_t reach_stage_set_available_bounds(reach_stage *stage, reach_rect_f32 boun
     }
     reach_stage_clear_tile_hover(stage);
     reach_stage_update_hover_pill(stage, reach_motion_now_seconds());
+    reach_stage_prepare_frame(stage, reach_motion_now_seconds());
+    return 1;
+}
+
+int32_t reach_stage_set_side_reserved_bounds(reach_stage *stage, reach_rect_f32 left_bounds,
+                                             reach_rect_f32 right_bounds)
+{
+    if (stage == nullptr || stage->state.closing ||
+        (reach_rect_equal(stage->state.left_reserved_bounds, left_bounds) &&
+         reach_rect_equal(stage->state.right_reserved_bounds, right_bounds)))
+    {
+        return 0;
+    }
+
+    if (stage->state.open)
+    {
+        reach_stage_sync_compositor(stage);
+    }
+    stage->state.left_reserved_bounds = left_bounds;
+    stage->state.right_reserved_bounds = right_bounds;
+    if (!stage->state.open)
+    {
+        return 1;
+    }
+    reach_stage_layout_workspace_bar(stage);
     reach_stage_prepare_frame(stage, reach_motion_now_seconds());
     return 1;
 }

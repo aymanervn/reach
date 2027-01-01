@@ -89,6 +89,8 @@ struct reach_stage
     size_t workspace_close_hover_index;
     reach_rect_f32 workspace_bar_rect;
     reach_rect_f32 workspace_bar_expanded_rect;
+    float workspace_safe_left;
+    float workspace_safe_right;
     reach_rect_f32 workspace_cards[REACH_MAX_WORKSPACES];
     reach_reorder_slide workspace_card_centers[REACH_MAX_WORKSPACES];
     reach_reorder_slide workspace_card_widths[REACH_MAX_WORKSPACES];
@@ -193,6 +195,27 @@ reach_stage_workspace_collapsed_indicator_rect(const reach_stage *stage, size_t 
     float total = (float)stage->workspace_count * width +
                   (float)(stage->workspace_count > 1 ? stage->workspace_count - 1 : 0) * gap;
     float start_x = stage->workspace_bar_rect.x + (stage->workspace_bar_rect.width - total) * 0.5f;
+    if (stage->workspace_safe_right > stage->workspace_safe_left)
+    {
+        float padding = REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING * scale;
+        float right_span = reach_stage_can_add_workspace(stage)
+                               ? padding + REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE * scale + gap
+                               : padding;
+        float min_x = stage->workspace_safe_left + padding;
+        float max_x = stage->workspace_safe_right - right_span - total;
+        if (max_x < min_x)
+        {
+            max_x = min_x;
+        }
+        if (start_x > max_x)
+        {
+            start_x = max_x;
+        }
+        if (start_x < min_x)
+        {
+            start_x = min_x;
+        }
+    }
     reach_rect_f32 rect = {};
     rect.x = start_x + (float)index * (width + gap);
     rect.y = stage->workspace_bar_rect.y + (stage->workspace_bar_rect.height - height) * 0.5f;
@@ -211,7 +234,8 @@ static inline reach_rect_f32 reach_stage_workspace_collapsed_plus_rect(const rea
     float padding = REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING * scale;
     reach_rect_f32 bar = stage->workspace_bar_rect;
     reach_rect_f32 rect = {};
-    rect.x = bar.x + bar.width - padding - plus;
+    rect.x = stage->workspace_add_button.width > 0.0f ? stage->workspace_add_button.x
+                                                      : bar.x + bar.width - padding - plus;
     rect.y = bar.y + (bar.height - plus) * 0.5f;
     rect.width = plus;
     rect.height = plus;

@@ -297,9 +297,40 @@ void reach_host_release_work_area(reach_host *host)
     host->work_area_refit_pending = 0;
 }
 
-static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
-                                                  reach_rect_f32 monitor_bounds)
+static void reach_host_union_reserved(reach_rect_f32 *bounds, reach_rect_f32 reserved)
 {
+    if (reserved.width <= 0.0f || reserved.height <= 0.0f)
+    {
+        return;
+    }
+    if (bounds->width <= 0.0f || bounds->height <= 0.0f)
+    {
+        *bounds = reserved;
+        return;
+    }
+    float left = fminf(bounds->x, reserved.x);
+    float top = fminf(bounds->y, reserved.y);
+    float right = fmaxf(bounds->x + bounds->width, reserved.x + reserved.width);
+    float bottom = fmaxf(bounds->y + bounds->height, reserved.y + reserved.height);
+    bounds->x = left;
+    bounds->y = top;
+    bounds->width = right > left ? right - left : 0.0f;
+    bounds->height = bottom > top ? bottom - top : 0.0f;
+}
+
+static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
+                                                  reach_rect_f32 monitor_bounds,
+                                                  reach_rect_f32 *out_left_reserved,
+                                                  reach_rect_f32 *out_right_reserved)
+{
+    if (out_left_reserved != nullptr)
+    {
+        *out_left_reserved = {};
+    }
+    if (out_right_reserved != nullptr)
+    {
+        *out_right_reserved = {};
+    }
     reach_rect_f32 available = monitor_bounds;
     float right = monitor_bounds.x + monitor_bounds.width;
     float bottom = monitor_bounds.y + monitor_bounds.height;
@@ -334,12 +365,20 @@ static reach_rect_f32 reach_host_available_bounds(const reach_host *host,
             {
                 available.x = edge;
             }
+            if (out_left_reserved != nullptr)
+            {
+                reach_host_union_reserved(out_left_reserved, reserved);
+            }
         }
         else if (runtime->resolved_reservation_edge == REACH_LAYOUT_RESERVATION_RIGHT)
         {
             if (reserved.x < right)
             {
                 right = reserved.x;
+            }
+            if (out_right_reserved != nullptr)
+            {
+                reach_host_union_reserved(out_right_reserved, reserved);
             }
         }
     }
@@ -361,7 +400,8 @@ static void reach_host_fill_surface_context(reach_host *host, const reach_featur
     if (ctx != nullptr && desc->definition != nullptr &&
         desc->definition->layout.uses_reserved_bounds)
     {
-        out->available_bounds = reach_host_available_bounds(host, out->monitor_bounds);
+        out->available_bounds = reach_host_available_bounds(
+            host, out->monitor_bounds, &out->left_reserved_bounds, &out->right_reserved_bounds);
     }
     out->last_bounds = desc->surface->last_bounds;
     out->text_measure.context = desc->surface->renderer.backend;
@@ -496,6 +536,8 @@ static int32_t reach_host_surface_layout_context_equal(const reach_feature_surfa
     return a->theme == b->theme && a->theme_revision == b->theme_revision &&
            reach_rect_equal(a->monitor_bounds, b->monitor_bounds) &&
            reach_rect_equal(a->available_bounds, b->available_bounds) &&
+           reach_rect_equal(a->left_reserved_bounds, b->left_reserved_bounds) &&
+           reach_rect_equal(a->right_reserved_bounds, b->right_reserved_bounds) &&
            reach_rect_equal(a->anchor_bounds, b->anchor_bounds) &&
            a->text_measure.context == b->text_measure.context &&
            a->text_measure.measure == b->text_measure.measure && a->dpi_scale == b->dpi_scale &&
