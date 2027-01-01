@@ -1158,9 +1158,9 @@ static void reach_top_bar_populate_layout_pass(reach_top_bar *top_bar,
     size_t slot_count = workspace_layout.slot_count;
     size_t active_slot = workspace_layout.active_slot;
     const float workspace_active_width =
-        (has_app_icon ? metrics.workspace_icon_size : metrics.workspace_pill_width) * scale;
+        (has_app_icon ? metrics.tray_icon_size : metrics.workspace_pill_width) * scale;
     const float workspace_active_height =
-        (has_app_icon ? metrics.workspace_icon_size : metrics.workspace_pill_height) * scale;
+        (has_app_icon ? metrics.tray_icon_size : metrics.workspace_pill_height) * scale;
     const float workspace_dot = metrics.workspace_dot_size * scale;
     const float workspace_gap = group_gap;
     float workspace_span = 0.0f;

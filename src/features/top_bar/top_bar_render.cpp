@@ -424,7 +424,7 @@ static void reach_top_bar_push_workspace(const reach_top_bar_render_input *input
         if (input->current_app_icon_id != 0)
         {
             reach_rect_f32 icon_box =
-                reach_top_bar_center_square(local, metrics.workspace_icon_size * input->dpi_scale);
+                reach_top_bar_center_square(local, metrics.tray_icon_size * input->dpi_scale);
             reach_render_command icon = {};
             icon.type = REACH_RENDER_COMMAND_ICON;
             icon.rect = icon_box;

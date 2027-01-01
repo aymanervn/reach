@@ -91,7 +91,6 @@ struct reach_top_bar_metrics
 
     float workspace_pill_width;
     float workspace_pill_height;
-    float workspace_icon_size;
     float workspace_dot_size;
     float workspace_press_scale;
 
@@ -159,7 +158,6 @@ static constexpr reach_top_bar_metrics reach_top_bar_make_metrics()
 
     metrics.workspace_pill_width = 26.0f;
     metrics.workspace_pill_height = 14.0f;
-    metrics.workspace_icon_size = 12.0f;
     metrics.workspace_dot_size = 6.0f;
     metrics.workspace_press_scale = 0.85f;
 
