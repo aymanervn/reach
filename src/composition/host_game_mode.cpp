@@ -2,27 +2,14 @@
 
 #include "reach/services/system_stats.h"
 #include "reach/services/wallpaper_tone.h"
-#include "reach/services/window_tracking.h"
 
 static int32_t reach_host_detect_game_mode(const reach_host *host)
 {
-    if (host == nullptr || !REACH_PORT_PRESENT(host->window_manager))
+    if (host != nullptr && REACH_PORT_PRESENT(host->window_manager))
     {
-        return 0;
+        return host->window_manager.ops.game_mode_active(host->window_manager.manager);
     }
-    int32_t active = host->window_manager.ops.game_mode_active(host->window_manager.manager);
-    if (active && host->window_tracking != nullptr)
-    {
-        uintptr_t foreground = reach_window_tracking_foreground(host->window_tracking);
-        const reach_window_snapshot *snapshot =
-            foreground != 0 ? reach_window_tracking_window_by_id(host->window_tracking, foreground)
-                            : nullptr;
-        if (snapshot != nullptr && snapshot->behind_desktop != 0)
-        {
-            return 0;
-        }
-    }
-    return active;
+    return 0;
 }
 
 static void reach_host_close_transient_ui_for_game_mode(reach_host *host)
