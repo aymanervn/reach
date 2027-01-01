@@ -226,11 +226,6 @@ static void reach_sleep_restore_maximize(const reach_sleep_restore_entry *entry)
     }
     placement.flags =
         reach_window_placement_needs_direct_call(entry->hwnd) ? 0 : WPF_ASYNCWINDOWPLACEMENT;
-    if (IsZoomed(entry->hwnd))
-    {
-        placement.showCmd = SW_SHOWNOACTIVATE;
-        (void)reach_window_placement_set_normal(entry->hwnd, &placement, &entry->normal);
-    }
     placement.showCmd = SW_SHOWMAXIMIZED;
     (void)reach_window_placement_set_normal(entry->hwnd, &placement, &entry->normal);
 }
@@ -326,12 +321,23 @@ static void reach_sleep_restore_pass(void)
             }
             const RECT expected_frame =
                 EqualRect(&search.info.rcWork, &entry.work) ? entry.frame : search.info.rcWork;
-            if (!IsZoomed(entry.hwnd) ||
-                MonitorFromWindow(entry.hwnd, MONITOR_DEFAULTTONEAREST) != search.found ||
-                !reach_sleep_restore_rect_near(frame, expected_frame) ||
-                !reach_sleep_restore_rect_near(normal, entry.normal))
+            const int32_t maximized = IsZoomed(entry.hwnd);
+            const int32_t refit =
+                maximized &&
+                (MonitorFromWindow(entry.hwnd, MONITOR_DEFAULTTONEAREST) != search.found ||
+                 !reach_sleep_restore_rect_near(frame, expected_frame));
+            const int32_t restore_normal =
+                !maximized || !reach_sleep_restore_rect_near(normal, entry.normal);
+            if (refit)
+            {
+                reach_window_placement_refit_maximized(entry.hwnd, expected_frame);
+            }
+            if (restore_normal)
             {
                 reach_sleep_restore_maximize(&entry);
+            }
+            if (refit || restore_normal)
+            {
                 if (reach_sleep_restore_record_attempt(entry.hwnd) >=
                     REACH_SLEEP_RESTORE_MAX_ATTEMPTS)
                 {

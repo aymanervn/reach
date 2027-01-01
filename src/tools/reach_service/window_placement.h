@@ -25,6 +25,7 @@ reach_result reach_window_placement_place(const reach_service_window_placement *
 void reach_window_placement_measure(HWND hwnd, reach_service_placement_result *result);
 
 int32_t reach_window_placement_frame(HWND hwnd, RECT *out_frame);
+int32_t reach_window_placement_refit_maximized(HWND hwnd, const RECT &frame);
 int32_t reach_window_placement_in_spot(HWND hwnd);
 int32_t reach_window_placement_needs_direct_call(HWND hwnd);
 int32_t reach_window_placement_own_rect(HWND hwnd, RECT *out_rect);

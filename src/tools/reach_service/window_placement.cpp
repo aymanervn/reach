@@ -618,6 +618,15 @@ static int32_t reach_placement_set_rect(HWND hwnd, const RECT *rect, UINT delive
     return placed;
 }
 
+int32_t reach_window_placement_refit_maximized(HWND hwnd, const RECT &frame)
+{
+    const RECT borders = reach_placement_borders(hwnd);
+    const RECT outer = {frame.left - borders.left, frame.top - borders.top,
+                        frame.right + borders.right, frame.bottom + borders.bottom};
+    const UINT delivery = reach_window_placement_needs_direct_call(hwnd) ? 0u : SWP_ASYNCWINDOWPOS;
+    return reach_placement_set_rect(hwnd, &outer, SWP_FRAMECHANGED | delivery);
+}
+
 static void reach_placement_refit_work_area(const RECT *work_area)
 {
     if (work_area == nullptr || work_area->right <= work_area->left ||
@@ -666,19 +675,10 @@ static void reach_placement_refit_work_area(const RECT *work_area)
         {
             continue;
         }
-        RECT borders = reach_placement_borders(hwnd);
-        const UINT async_flag =
-            reach_window_placement_needs_direct_call(hwnd) ? 0u : SWP_ASYNCWINDOWPOS;
-
         if (IsZoomed(hwnd))
         {
-            if (reach_placement_rect_near(frame, *work_area))
-            {
-                continue;
-            }
-            RECT outer = {work_area->left - borders.left, work_area->top - borders.top,
-                          work_area->right + borders.right, work_area->bottom + borders.bottom};
-            if (reach_placement_set_rect(hwnd, &outer, SWP_FRAMECHANGED | async_flag))
+            if (!reach_placement_rect_near(frame, *work_area) &&
+                reach_window_placement_refit_maximized(hwnd, *work_area))
             {
                 moved = 1;
             }
@@ -691,6 +691,9 @@ static void reach_placement_refit_work_area(const RECT *work_area)
             continue;
         }
 
+        RECT borders = reach_placement_borders(hwnd);
+        const UINT async_flag =
+            reach_window_placement_needs_direct_call(hwnd) ? 0u : SWP_ASYNCWINDOWPOS;
         RECT target = frame;
         const LONG height = frame.bottom - frame.top;
         const LONG width = frame.right - frame.left;
