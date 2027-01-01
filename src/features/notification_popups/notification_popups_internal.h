@@ -42,6 +42,7 @@ extern "C"
         int32_t hovered;
         reach_motion enter_progress;
         reach_motion exit_progress;
+        reach_motion swipe_offset;
         reach_motion y;
         reach_notification_card_layout layout;
     } reach_notification_card;

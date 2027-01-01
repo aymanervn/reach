@@ -80,6 +80,7 @@ struct reach_notification_list_exit
     reach_notification_record record;
     float width;
     float opacity;
+    float start_x;
     int32_t slides;
     reach_motion progress;
 };
@@ -126,6 +127,11 @@ struct reach_notification_list_panel
     double age_deadline;
     double scroll_deadline;
     reach_pressable pressable;
+    float press_x;
+    float press_y;
+    uint64_t swipe_key;
+    int32_t swiping;
+    reach_motion swipe_offset;
     int32_t clear_hovered;
     uint32_t app_clear_ids[REACH_NOTIFICATION_LIST_CAPACITY];
     uint32_t app_clear_count;

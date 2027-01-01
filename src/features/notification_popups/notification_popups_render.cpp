@@ -52,7 +52,6 @@ static reach_result reach_notification_popups_render_card(
     const reach_theme *theme = ctx->theme;
     const float scale = popups->state.scale;
     const reach_rect_f32 bounds = card->layout.bounds;
-    const float slide = REACH_NOTIFICATION_POPUPS_SLIDE_DISTANCE * scale;
     const reach_shadow_pad pad = reach_theme_shadow_pad(&theme->shadow, scale);
     const float left = ceilf(pad.left);
     const float top = ceilf(pad.top);
@@ -61,7 +60,7 @@ static reach_result reach_notification_popups_render_card(
     group.id = card->render_id;
     group.bounds = {-left, -top, left + ceilf(bounds.width + pad.right),
                     top + ceilf(bounds.height + pad.bottom)};
-    group.x = reach_motion_affine(&card->enter_progress, -slide, slide);
+    group.x = reach_notification_card_x(card, scale);
     group.y = card->y;
     group.opacity = reach_notification_card_exiting(card)
                         ? reach_motion_affine(&card->exit_progress, -1.0f, 1.0f)

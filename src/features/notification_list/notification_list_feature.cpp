@@ -23,6 +23,9 @@ static void reach_notification_list_release_data(reach_notification_list_panel *
 static void reach_notification_list_reset_input(reach_notification_list_panel *panel)
 {
     reach_pressable_reset(&panel->pressable, nullptr);
+    panel->swiping = 0;
+    panel->swipe_key = REACH_NOTIFICATION_LIST_NO_KEY;
+    reach_motion_set(&panel->swipe_offset, 0.0f);
     panel->clear_hovered = 0;
     panel->app_clear_count = 0;
     panel->app_clear_shown_key = REACH_NOTIFICATION_LIST_NO_KEY;
