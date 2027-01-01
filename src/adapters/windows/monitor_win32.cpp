@@ -47,16 +47,22 @@ static uint32_t reach_monitor_device_id(const wchar_t *device)
     return hash != 0 ? hash : 1u;
 }
 
-static uint32_t reach_monitor_panel_id(const wchar_t *device)
+static std::wstring reach_monitor_device_identity(const wchar_t *device)
 {
     DISPLAY_DEVICEW panel = {};
     panel.cb = sizeof(panel);
     if (EnumDisplayDevicesW(device, 0, &panel, EDD_GET_DEVICE_INTERFACE_NAME) &&
         panel.DeviceID[0] != L'\0')
     {
-        return reach_monitor_device_id(panel.DeviceID);
+        return panel.DeviceID;
     }
-    return reach_monitor_device_id(device);
+    return device != nullptr ? device : L"";
+}
+
+static uint32_t reach_monitor_panel_id(const wchar_t *device)
+{
+    std::wstring identity = reach_monitor_device_identity(device);
+    return reach_monitor_device_id(identity.c_str());
 }
 
 static BOOL CALLBACK reach_monitor_enum_proc(HMONITOR monitor, HDC dc, LPRECT rect, LPARAM param)
@@ -97,7 +103,7 @@ static BOOL CALLBACK reach_monitor_enum_proc(HMONITOR monitor, HDC dc, LPRECT re
     }
 
     list->monitors.push_back(item);
-    list->devices.emplace_back(info.szDevice);
+    list->devices.push_back(reach_monitor_device_identity(info.szDevice));
     return TRUE;
 }
 
@@ -320,11 +326,14 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
     {
         for (size_t index = 0; index < list->devices.size(); ++index)
         {
-            if (list->devices[index] == list->controlled_device &&
-                reach_monitor_apply_work_area(list->monitors[index].bounds,
-                                              list->monitors[index].bounds) != REACH_OK)
+            if (list->devices[index] == list->controlled_device)
             {
-                return REACH_ERROR;
+                if (reach_monitor_apply_work_area(list->monitors[index].bounds,
+                                                  list->monitors[index].bounds) != REACH_OK)
+                {
+                    return REACH_ERROR;
+                }
+                list->monitors[index].work_area = list->monitors[index].bounds;
             }
         }
     }

@@ -1360,6 +1360,11 @@ static reach_result reach_helper_execute_placement(const reach_service_request *
         response->action_result = REACH_SERVICE_ACTION_SUCCEEDED;
         return REACH_OK;
     }
+    for (uint32_t index = 0; index < request->placement_count; ++index)
+    {
+        reach_sleep_restore_forget(
+            reinterpret_cast<HWND>(static_cast<uintptr_t>(request->placements[index].window)));
+    }
     reach_result result = reach_window_placement_place(
         request->placements, request->placement_count, response->placements);
     response->action_result =
@@ -1437,6 +1442,7 @@ static reach_result reach_helper_execute(const reach_service_request *request,
                                : reach_helper_activate_window(hwnd);
         break;
     case REACH_SERVICE_COMMAND_MINIMIZE:
+        reach_sleep_restore_forget(hwnd);
         result = reach_window_management_minimize(hwnd);
         break;
     case REACH_SERVICE_COMMAND_CLOSE:
