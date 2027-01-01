@@ -8,7 +8,7 @@
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
 
-static constexpr float reach_preview_height_dp = 80.0f;
+static constexpr float reach_preview_height_dp = 100.0f;
 static constexpr float reach_preview_min_slot_aspect = 1.2f;
 static constexpr float reach_preview_max_slot_aspect = reach_preview_min_slot_aspect * 2.0f;
 static constexpr float reach_preview_gap_dp = 10.0f;

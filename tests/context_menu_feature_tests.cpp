@@ -630,7 +630,7 @@ static void test_preview_row_fits_every_window_across_dpi(void)
             }
             if (monitor.width >= 1920.0f && monitor.height >= 1080.0f)
             {
-                expect_near(common_height, 80.0f * scale, 0.01f,
+                expect_near(common_height, 100.0f * scale, 0.01f,
                             "paginated previews keep their full nominal height");
             }
         }
@@ -650,7 +650,7 @@ static void test_preview_row_fits_every_window_across_dpi(void)
         reach_rect_f32 rect = {};
         reach_context_menu_thumbnail_at(menu, 0, &window, &rect);
         expect_true(reach_context_menu_thumbnail_count(menu) == 3, "few windows all show");
-        expect_near(rect.height, 80.0f * scale, 0.01f,
+        expect_near(rect.height, 100.0f * scale, 0.01f,
                     "unconstrained preview height is DPI-scaled DP");
     }
     reach_context_menu_destroy(menu);
@@ -907,7 +907,7 @@ static void test_preview_pagination_and_arrows(void)
                 "twenty-five items paginate from the first window");
     expect_true(reach_context_menu_thumbnail_count(menu) == 20,
                 "the first page caps at twenty items");
-    expect_near(first_thumbnail_height(menu), 80.0f, 0.01f,
+    expect_near(first_thumbnail_height(menu), 100.0f, 0.01f,
                 "paginated thumbnails stay at full height");
     reach_rect_f32 first_page_bounds = state->bounds;
     reach_feature_surface_geometry band = {};
@@ -1069,7 +1069,7 @@ static void test_preview_width_animation_retarget_and_reset(void)
     reach_window_id window = 0;
     reach_rect_f32 rect = {};
     reach_context_menu_thumbnail_at(menu, 0, &window, &rect);
-    expect_near(rect.height, 80.0f, 0.01f, "settled previews return to nominal height");
+    expect_near(rect.height, 100.0f, 0.01f, "settled previews return to nominal height");
     request.window_count = 1;
     reach_context_menu_open_window_list(menu, 4, &ctx);
     advance_preview_layout(menu, &ctx, 0.03);
