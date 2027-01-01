@@ -827,217 +827,282 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
     }
 }
 
-static void render_theme_page(const reach_settings_render_input *input,
-                              reach_render_command_buffer *commands)
+static void render_settings_section(const reach_settings_render_input *input,
+                                    reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                                    const uint16_t *title)
+{
+    reach_settings_push_text(
+        commands, bounds, title, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+        REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, input->theme->text.secondary, 1);
+}
+
+static void render_theme_or_desktop_page(const reach_settings_render_input *input,
+                                         reach_render_command_buffer *commands)
 {
     const reach_settings_model *model = input->model;
     const reach_settings_layout *layout = input->layout;
-    if (model->top_bar_now_playing_picker_open)
+    const bool desktop = model->selected_page == REACH_SETTINGS_PAGE_DESKTOP;
+    if (desktop && model->top_bar_now_playing_picker_open)
     {
         render_now_playing_picker_view(input, commands);
         return;
     }
     reach_color accent = input->theme->accent.text;
-    reach_render_command_buffer_set_scissor(commands, layout->theme_viewport);
+    reach_render_command_buffer_set_scissor(commands, layout->page_viewport);
 
     reach_ui_toggle_style toggle_style = {};
     toggle_style.track_off = input->theme->text.tertiary;
     toggle_style.track_on = input->theme->accent.fill;
     toggle_style.knob = input->theme->on_color;
 
-    const theme_toggle_card cards[] = {
-        {layout->theme_fps_card, layout->theme_fps_icon, layout->theme_fps_title,
-         layout->theme_fps_subtitle, layout->theme_fps_toggle, REACH_VECTOR_ICON_ARROW_UP, nullptr,
-         L"Adaptive animations",
-         L"Match your main display's refresh rate\nBattery saver sets animations to 60 Hz",
-         &model->theme_fps_toggle, REACH_SETTINGS_HIT_THEME_FPS_TOGGLE},
-        {layout->theme_font_card, layout->theme_font_icon, layout->theme_font_title,
-         layout->theme_font_subtitle, layout->theme_font_toggle, REACH_VECTOR_ICON_NONE, L"F",
-         L"Use JetBrains Mono", L"Off uses the Windows system font", &model->theme_font_toggle,
-         REACH_SETTINGS_HIT_THEME_FONT_TOGGLE},
-    };
-    for (size_t index = 0; index < sizeof(cards) / sizeof(cards[0]); ++index)
+    if (!desktop)
     {
-        render_theme_toggle_card(input, commands, &toggle_style, &cards[index]);
-    }
+        const uint16_t *reach_theme_labels[2] = {(const uint16_t *)u"Dark",
+                                                 (const uint16_t *)u"Light"};
+        render_theme_selector_card(
+            input, commands, layout->theme_reach_card, layout->theme_reach_icon,
+            REACH_VECTOR_ICON_BRIGHTNESS, layout->theme_reach_title, layout->theme_reach_subtitle,
+            layout->theme_reach_selector, (const uint16_t *)u"Reach theme",
+            (const uint16_t *)u"Choose the Reach interface theme", reach_theme_labels, 2,
+            &model->theme_reach_selection, REACH_SETTINGS_HIT_THEME_REACH);
+        render_accent_card(input, commands);
 
-    const uint16_t *reach_theme_labels[2] = {(const uint16_t *)u"Dark", (const uint16_t *)u"Light"};
-    render_theme_selector_card(
-        input, commands, layout->theme_reach_card, layout->theme_reach_icon,
-        REACH_VECTOR_ICON_BRIGHTNESS, layout->theme_reach_title, layout->theme_reach_subtitle,
-        layout->theme_reach_selector, (const uint16_t *)u"Reach theme",
-        (const uint16_t *)u"Choose the Reach interface theme", reach_theme_labels, 2,
-        &model->theme_reach_selection, REACH_SETTINGS_HIT_THEME_REACH);
-    render_accent_card(input, commands);
+        const theme_toggle_card glass = {layout->theme_glass_card,
+                                         {},
+                                         layout->theme_glass_title,
+                                         layout->theme_glass_subtitle,
+                                         layout->theme_glass_toggle,
+                                         REACH_VECTOR_ICON_NONE,
+                                         nullptr,
+                                         L"Glass effect",
+                                         L"Show a blurred backdrop behind bars and menus",
+                                         &model->glass_toggle,
+                                         REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &glass);
 
-    const theme_toggle_card glass = {layout->theme_glass_card,
-                                     {},
-                                     layout->theme_glass_title,
-                                     layout->theme_glass_subtitle,
-                                     layout->theme_glass_toggle,
-                                     REACH_VECTOR_ICON_NONE,
-                                     nullptr,
-                                     L"Glass effect",
-                                     L"Show a blurred backdrop behind bars and menus",
-                                     &model->glass_toggle,
-                                     REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &glass);
-
-    reach_settings_push_text(
-        commands, layout->theme_windows_section_title, (const uint16_t *)u"System appearance",
-        reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_SEMIBOLD,
-        input->text_alignment_leading, input->theme->text.secondary, 1);
-    const uint16_t *theme_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
-        (const uint16_t *)u"Follow Reach", (const uint16_t *)u"Light", (const uint16_t *)u"Dark"};
-    reach_motion system_theme = {}, app_theme = {};
-    reach_motion_set(&system_theme, (float)reach_settings_model_windows_system_theme(model));
-    reach_motion_set(&app_theme, (float)reach_settings_model_windows_app_theme(model));
-    render_theme_selector_card(
-        input, commands, layout->theme_windows_system_card, {}, REACH_VECTOR_ICON_NONE,
-        layout->theme_windows_system_title, layout->theme_windows_system_subtitle,
-        layout->theme_windows_system_selector, (const uint16_t *)u"System theme",
-        (const uint16_t *)u"Taskbar, Start, and system surfaces", theme_labels,
-        REACH_SETTINGS_SELECTOR_ITEM_COUNT, &system_theme,
-        REACH_SETTINGS_HIT_THEME_WINDOWS_SYSTEM_THEME);
-    render_theme_selector_card(
-        input, commands, layout->theme_windows_app_card, {}, REACH_VECTOR_ICON_NONE,
-        layout->theme_windows_app_title, layout->theme_windows_app_subtitle,
-        layout->theme_windows_app_selector, (const uint16_t *)u"Application theme",
-        (const uint16_t *)u"Supported apps and Windows dialogs", theme_labels,
-        REACH_SETTINGS_SELECTOR_ITEM_COUNT, &app_theme, REACH_SETTINGS_HIT_THEME_WINDOWS_APP_THEME);
-
-    reach_settings_push_text(
-        commands, layout->theme_desktop_section_title, (const uint16_t *)u"Desktop appearance",
-        reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_SEMIBOLD,
-        input->text_alignment_leading, input->theme->text.secondary, 1);
-    const uint16_t *top_bar_style_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
-        (const uint16_t *)u"Split", (const uint16_t *)u"Unified", (const uint16_t *)u"Transparent"};
-    render_theme_selector_card(input, commands, layout->top_bar_style_card, {},
-                               REACH_VECTOR_ICON_NONE, layout->top_bar_style_title,
-                               layout->top_bar_style_subtitle, layout->top_bar_style_selector,
-                               (const uint16_t *)u"Top bar style",
-                               (const uint16_t *)u"Choose how top bar items are grouped and framed",
-                               top_bar_style_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
-                               &model->top_bar_style_selection, REACH_SETTINGS_HIT_TOP_BAR_STYLE);
-    const uint16_t *top_bar_transparent_text_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
-        (const uint16_t *)u"Auto", (const uint16_t *)u"Light", (const uint16_t *)u"Dark"};
-    render_theme_selector_card(
-        input, commands, layout->top_bar_transparent_text_card, {}, REACH_VECTOR_ICON_NONE,
-        layout->top_bar_transparent_text_title, layout->top_bar_transparent_text_subtitle,
-        layout->top_bar_transparent_text_selector, (const uint16_t *)u"Transparent bar text",
-        (const uint16_t *)u"Match bare top bar text to the wallpaper or pick a fixed tone",
-        top_bar_transparent_text_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
-        &model->top_bar_transparent_text_selection, REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT);
-    theme_toggle_card auto_hide = {layout->top_bar_auto_hide_card,
-                                   {},
-                                   layout->top_bar_auto_hide_title,
-                                   layout->top_bar_auto_hide_subtitle,
-                                   layout->top_bar_auto_hide_toggle,
-                                   REACH_VECTOR_ICON_NONE,
-                                   nullptr,
-                                   L"Auto hide top bar",
-                                   L"Hide it when a window enters its screen region",
-                                   &model->top_bar_mode_toggle,
-                                   REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &auto_hide);
-    theme_toggle_card push = {layout->top_bar_push_card,
-                              {},
-                              layout->top_bar_push_title,
-                              layout->top_bar_push_subtitle,
-                              layout->top_bar_push_toggle,
-                              REACH_VECTOR_ICON_NONE,
-                              nullptr,
-                              L"Move windows when the bar appears",
-                              L"Turn off to show the bar over windows instead",
-                              &model->top_bar_push_toggle,
-                              REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &push);
-    {
-        const float card_radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
-        reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,
-                                 input->theme->surface.card);
-        reach_settings_push_text(
-            commands, layout->top_bar_now_playing_target_title, (const uint16_t *)u"Open music app",
-            reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM), REACH_TEXT_WEIGHT_SEMIBOLD,
-            input->text_alignment_leading, input->theme->text.primary, 1);
-        reach_settings_push_text(
-            commands, layout->top_bar_now_playing_target_subtitle,
-            (const uint16_t *)u"Use \"last\", an executable path, or an https:// URL (opens in "
-                              u"browser)\nOr select a packaged app",
-            reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_NORMAL,
-            input->text_alignment_leading, input->theme->text.secondary, 0);
-        reach_ui_selection_item_style field_style = reach_settings_pill_style(input);
-        field_style.background = input->theme->fill.secondary;
-        field_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
-        const int32_t focused = model->top_bar_now_playing_target_focused;
-        const reach_rect_f32 field_rect = layout->top_bar_now_playing_target_field;
-        reach_ui_selection_item_backdrop_render(commands, field_rect, &field_style,
-                                                focused ? 1.0f : 0.0f);
-        reach_ui_textbox_state state = {};
-        state.text = model->top_bar_now_playing_target_edit.text;
-        state.placeholder = (const uint16_t *)u"last, C:\\path\\app.exe, or https://...";
-        state.text_alignment = input->text_alignment_leading;
-        state.caret_index = model->top_bar_now_playing_target_edit.caret;
-        state.caret_visible = focused && model->top_bar_now_playing_target_caret.visible;
-        state.caret = focused && input->retained_supported
-                          ? &model->top_bar_now_playing_target_caret
-                          : nullptr;
-        state.caret_id = UINT64_C(0x2A00000000000000);
-        state.caret_viewport = layout->theme_viewport;
-        reach_text_edit_selection_range(&model->top_bar_now_playing_target_edit,
-                                        &state.selection_start, &state.selection_end);
-        if (!focused)
-        {
-            state.selection_start = 0;
-            state.selection_end = 0;
-        }
-        state.text_color = input->theme->text.primary;
-        state.placeholder_color = input->theme->text.tertiary;
-        state.selection_color = input->theme->accent.selection;
-        const float text_inset = reach_settings_scale(input, 10.0f);
-        reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
-                                    field_rect.width - text_inset * 2.0f, field_rect.height};
-        reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f, &state);
-        reach_ui_button_style picker_style = reach_settings_muted_button_style(input);
-        picker_style.radius = layout->top_bar_now_playing_picker_button.height * 0.5f;
-        reach_ui_button_render(commands, layout->top_bar_now_playing_picker_button,
-                               (const uint16_t *)u"Packaged apps", &picker_style, 1, 2,
-                               reach_settings_model_button_press_motion(
-                                   model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN));
-    }
-    render_notification_sound_card(input, commands);
-    int32_t dock_size = reach_settings_model_dock_size(model);
-    render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",
-                       (const uint16_t *)u"Change the size of the dock",
-                       (float)(dock_size - REACH_CONFIG_DOCK_SIZE_MIN) /
-                           (float)(REACH_CONFIG_DOCK_SIZE_MAX - REACH_CONFIG_DOCK_SIZE_MIN),
-                       dock_size);
-    theme_toggle_card dock_auto_hide = {layout->dock_auto_hide_card,
-                                        {},
-                                        layout->dock_auto_hide_title,
-                                        layout->dock_auto_hide_subtitle,
-                                        layout->dock_auto_hide_toggle,
+        const theme_toggle_card font = {layout->theme_font_card,
+                                        layout->theme_font_icon,
+                                        layout->theme_font_title,
+                                        layout->theme_font_subtitle,
+                                        layout->theme_font_toggle,
                                         REACH_VECTOR_ICON_NONE,
-                                        nullptr,
-                                        L"Auto hide dock",
-                                        L"Hide it when a window enters its screen region",
-                                        &model->dock_auto_hide_toggle,
-                                        REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &dock_auto_hide);
-    theme_toggle_card dock_recycle_bin = {layout->dock_recycle_bin_card,
-                                          {},
-                                          layout->dock_recycle_bin_title,
-                                          layout->dock_recycle_bin_subtitle,
-                                          layout->dock_recycle_bin_toggle,
-                                          REACH_VECTOR_ICON_NONE,
-                                          nullptr,
-                                          L"Show recycle bin",
-                                          L"Keep the recycle bin at the end of the dock",
-                                          &model->dock_recycle_bin_toggle,
-                                          REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &dock_recycle_bin);
+                                        L"F",
+                                        L"Use JetBrains Mono",
+                                        L"Off uses the Windows system font",
+                                        &model->theme_font_toggle,
+                                        REACH_SETTINGS_HIT_THEME_FONT_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &font);
+        render_settings_section(input, commands, layout->theme_windows_section_title,
+                                (const uint16_t *)u"System appearance");
+        const uint16_t *theme_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
+            (const uint16_t *)u"Follow Reach", (const uint16_t *)u"Light",
+            (const uint16_t *)u"Dark"};
+        reach_motion system_theme = {}, app_theme = {};
+        reach_motion_set(&system_theme, (float)reach_settings_model_windows_system_theme(model));
+        reach_motion_set(&app_theme, (float)reach_settings_model_windows_app_theme(model));
+        render_theme_selector_card(
+            input, commands, layout->theme_windows_system_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->theme_windows_system_title, layout->theme_windows_system_subtitle,
+            layout->theme_windows_system_selector, (const uint16_t *)u"System theme",
+            (const uint16_t *)u"Taskbar, Start, and system surfaces", theme_labels,
+            REACH_SETTINGS_SELECTOR_ITEM_COUNT, &system_theme,
+            REACH_SETTINGS_HIT_THEME_WINDOWS_SYSTEM_THEME);
+        render_theme_selector_card(
+            input, commands, layout->theme_windows_app_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->theme_windows_app_title, layout->theme_windows_app_subtitle,
+            layout->theme_windows_app_selector, (const uint16_t *)u"Application theme",
+            (const uint16_t *)u"Supported apps and Windows dialogs", theme_labels,
+            REACH_SETTINGS_SELECTOR_ITEM_COUNT, &app_theme,
+            REACH_SETTINGS_HIT_THEME_WINDOWS_APP_THEME);
+    }
+    else
+    {
+        render_settings_section(input, commands, layout->desktop_top_bar_section_title,
+                                (const uint16_t *)u"Top bar");
+        const uint16_t *top_bar_style_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
+            (const uint16_t *)u"Split", (const uint16_t *)u"Unified",
+            (const uint16_t *)u"Transparent"};
+        render_theme_selector_card(
+            input, commands, layout->top_bar_style_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->top_bar_style_title, layout->top_bar_style_subtitle,
+            layout->top_bar_style_selector, (const uint16_t *)u"Top bar style",
+            (const uint16_t *)u"Choose how top bar items are grouped and framed",
+            top_bar_style_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
+            &model->top_bar_style_selection, REACH_SETTINGS_HIT_TOP_BAR_STYLE);
+        const uint16_t *top_bar_transparent_text_labels[REACH_SETTINGS_SELECTOR_ITEM_COUNT] = {
+            (const uint16_t *)u"Auto", (const uint16_t *)u"Light", (const uint16_t *)u"Dark"};
+        render_theme_selector_card(
+            input, commands, layout->top_bar_transparent_text_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->top_bar_transparent_text_title, layout->top_bar_transparent_text_subtitle,
+            layout->top_bar_transparent_text_selector, (const uint16_t *)u"Transparent bar text",
+            (const uint16_t *)u"Match bare top bar text to the wallpaper or pick a fixed tone",
+            top_bar_transparent_text_labels, REACH_SETTINGS_SELECTOR_ITEM_COUNT,
+            &model->top_bar_transparent_text_selection,
+            REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT);
+        theme_toggle_card auto_hide = {layout->top_bar_auto_hide_card,
+                                       {},
+                                       layout->top_bar_auto_hide_title,
+                                       layout->top_bar_auto_hide_subtitle,
+                                       layout->top_bar_auto_hide_toggle,
+                                       REACH_VECTOR_ICON_NONE,
+                                       nullptr,
+                                       L"Auto hide top bar",
+                                       L"Hide it when a window enters its screen region",
+                                       &model->top_bar_mode_toggle,
+                                       REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &auto_hide);
+        theme_toggle_card push = {layout->top_bar_push_card,
+                                  {},
+                                  layout->top_bar_push_title,
+                                  layout->top_bar_push_subtitle,
+                                  layout->top_bar_push_toggle,
+                                  REACH_VECTOR_ICON_NONE,
+                                  nullptr,
+                                  L"Move windows when the bar appears",
+                                  L"Turn off to show the bar over windows instead",
+                                  &model->top_bar_push_toggle,
+                                  REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &push);
+        {
+            const float card_radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
+            reach_settings_push_rect(commands, layout->top_bar_now_playing_target_card, card_radius,
+                                     input->theme->surface.card);
+            reach_settings_push_text(commands, layout->top_bar_now_playing_target_title,
+                                     (const uint16_t *)u"Open music app",
+                                     reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
+                                     REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading,
+                                     input->theme->text.primary, 1);
+            reach_settings_push_text(
+                commands, layout->top_bar_now_playing_target_subtitle,
+                (const uint16_t *)u"Use \"last\", an executable path, or an https:// URL (opens in "
+                                  u"browser)\nOr select a packaged app",
+                reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL), REACH_TEXT_WEIGHT_NORMAL,
+                input->text_alignment_leading, input->theme->text.secondary, 0);
+            reach_ui_selection_item_style field_style = reach_settings_pill_style(input);
+            field_style.background = input->theme->fill.secondary;
+            field_style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
+            const int32_t focused = model->top_bar_now_playing_target_focused;
+            const reach_rect_f32 field_rect = layout->top_bar_now_playing_target_field;
+            reach_ui_selection_item_backdrop_render(commands, field_rect, &field_style,
+                                                    focused ? 1.0f : 0.0f);
+            reach_ui_textbox_state state = {};
+            state.text = model->top_bar_now_playing_target_edit.text;
+            state.placeholder = (const uint16_t *)u"last, C:\\path\\app.exe, or https://...";
+            state.text_alignment = input->text_alignment_leading;
+            state.caret_index = model->top_bar_now_playing_target_edit.caret;
+            state.caret_visible = focused && model->top_bar_now_playing_target_caret.visible;
+            state.caret = focused && input->retained_supported
+                              ? &model->top_bar_now_playing_target_caret
+                              : nullptr;
+            state.caret_id = UINT64_C(0x2A00000000000000);
+            state.caret_viewport = layout->page_viewport;
+            reach_text_edit_selection_range(&model->top_bar_now_playing_target_edit,
+                                            &state.selection_start, &state.selection_end);
+            if (!focused)
+            {
+                state.selection_start = 0;
+                state.selection_end = 0;
+            }
+            state.text_color = input->theme->text.primary;
+            state.placeholder_color = input->theme->text.tertiary;
+            state.selection_color = input->theme->accent.selection;
+            const float text_inset = reach_settings_scale(input, 10.0f);
+            reach_rect_f32 text_rect = {field_rect.x + text_inset, field_rect.y,
+                                        field_rect.width - text_inset * 2.0f, field_rect.height};
+            reach_ui_textbox_render(commands, text_rect, &field_style, focused ? 1.0f : 0.0f,
+                                    &state);
+            reach_ui_button_style picker_style = reach_settings_muted_button_style(input);
+            picker_style.radius = layout->top_bar_now_playing_picker_button.height * 0.5f;
+            reach_ui_button_render(commands, layout->top_bar_now_playing_picker_button,
+                                   (const uint16_t *)u"Packaged apps", &picker_style, 1, 2,
+                                   reach_settings_model_button_press_motion(
+                                       model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN));
+        }
+        render_settings_section(input, commands, layout->desktop_dock_section_title,
+                                (const uint16_t *)u"Dock");
+        const uint16_t *dock_position_labels[3] = {
+            (const uint16_t *)u"Bottom", (const uint16_t *)u"Left", (const uint16_t *)u"Right"};
+        render_theme_selector_card(
+            input, commands, layout->dock_position_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->dock_position_title, layout->dock_position_subtitle,
+            layout->dock_position_selector, (const uint16_t *)u"Dock position",
+            (const uint16_t *)u"Choose which screen edge the dock sits on", dock_position_labels, 3,
+            &model->dock_position_selection, REACH_SETTINGS_HIT_DOCK_POSITION);
+        int32_t dock_size = reach_settings_model_dock_size(model);
+        render_slider_card(input, commands, &layout->dock_size, (const uint16_t *)u"Dock size",
+                           (const uint16_t *)u"Change the size of the dock",
+                           (float)(dock_size - REACH_CONFIG_DOCK_SIZE_MIN) /
+                               (float)(REACH_CONFIG_DOCK_SIZE_MAX - REACH_CONFIG_DOCK_SIZE_MIN),
+                           dock_size);
+        theme_toggle_card dock_auto_hide = {layout->dock_auto_hide_card,
+                                            {},
+                                            layout->dock_auto_hide_title,
+                                            layout->dock_auto_hide_subtitle,
+                                            layout->dock_auto_hide_toggle,
+                                            REACH_VECTOR_ICON_NONE,
+                                            nullptr,
+                                            L"Auto hide dock",
+                                            L"Hide it when a window enters its screen region",
+                                            &model->dock_auto_hide_toggle,
+                                            REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &dock_auto_hide);
+        theme_toggle_card dock_recycle_bin = {layout->dock_recycle_bin_card,
+                                              {},
+                                              layout->dock_recycle_bin_title,
+                                              layout->dock_recycle_bin_subtitle,
+                                              layout->dock_recycle_bin_toggle,
+                                              REACH_VECTOR_ICON_NONE,
+                                              nullptr,
+                                              L"Show recycle bin",
+                                              L"Keep the recycle bin at the end of the dock",
+                                              &model->dock_recycle_bin_toggle,
+                                              REACH_SETTINGS_HIT_DOCK_RECYCLE_BIN_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &dock_recycle_bin);
+        render_settings_section(input, commands, layout->desktop_icons_section_title,
+                                (const uint16_t *)u"Desktop icons");
+        const theme_toggle_card desktop_icons = {
+            layout->desktop_icons_card,
+            {},
+            layout->desktop_icons_title,
+            layout->desktop_icons_subtitle,
+            layout->desktop_icons_toggle,
+            REACH_VECTOR_ICON_NONE,
+            nullptr,
+            L"Desktop icons",
+            L"Show the files on your desktop and the recycle bin",
+            &model->desktop_icons_toggle,
+            REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &desktop_icons);
+        const uint16_t *desktop_icons_side_labels[2] = {(const uint16_t *)u"Right",
+                                                        (const uint16_t *)u"Left"};
+        render_theme_selector_card(
+            input, commands, layout->desktop_icons_side_card, {}, REACH_VECTOR_ICON_NONE,
+            layout->desktop_icons_side_title, layout->desktop_icons_side_subtitle,
+            layout->desktop_icons_side_selector, (const uint16_t *)u"Desktop icon alignment",
+            (const uint16_t *)u"Choose which screen edge the icon grid hugs",
+            desktop_icons_side_labels, 2, &model->desktop_icons_side_selection,
+            REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE);
+        render_settings_section(input, commands, layout->desktop_notifications_section_title,
+                                (const uint16_t *)u"Notifications");
+        render_notification_sound_card(input, commands);
+        render_settings_section(input, commands, layout->desktop_motion_section_title,
+                                (const uint16_t *)u"Motion");
+        const theme_toggle_card animations = {
+            layout->adaptive_animations_card,
+            layout->adaptive_animations_icon,
+            layout->adaptive_animations_title,
+            layout->adaptive_animations_subtitle,
+            layout->adaptive_animations_toggle,
+            REACH_VECTOR_ICON_ARROW_UP,
+            nullptr,
+            L"Adaptive animations",
+            L"Match your main display's refresh rate\nBattery saver sets animations to 60 Hz",
+            &model->adaptive_animations_toggle,
+            REACH_SETTINGS_HIT_ADAPTIVE_ANIMATIONS_TOGGLE};
+        render_theme_toggle_card(input, commands, &toggle_style, &animations);
+    }
     reach_render_command_buffer_clear_scissor(commands);
-    if (layout->theme_scrollbar_thumb.height > 0.0f)
+    if (layout->page_scrollbar_thumb.height > 0.0f)
     {
         (void)reach_scroll_view_push_scrollbar(
             &input->model->theme_scroll, {0.0f, 0.0f, 0.0f, 0.0f},
@@ -1143,34 +1208,6 @@ static void render_display_page(const reach_settings_render_input *input,
                                         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
                                         error};
     render_theme_toggle_card(input, commands, &toggle_style, &schedule);
-    const theme_toggle_card desktop_icons = {layout->desktop_icons_card,
-                                             {},
-                                             layout->desktop_icons_title,
-                                             layout->desktop_icons_subtitle,
-                                             layout->desktop_icons_toggle,
-                                             REACH_VECTOR_ICON_NONE,
-                                             nullptr,
-                                             L"Desktop icons",
-                                             L"Show the files on your desktop and the recycle bin",
-                                             &model->desktop_icons_toggle,
-                                             REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE};
-    render_theme_toggle_card(input, commands, &toggle_style, &desktop_icons);
-    const uint16_t *desktop_icons_side_labels[2] = {(const uint16_t *)u"Right",
-                                                    (const uint16_t *)u"Left"};
-    render_theme_selector_card(
-        input, commands, layout->desktop_icons_side_card, {}, REACH_VECTOR_ICON_NONE,
-        layout->desktop_icons_side_title, layout->desktop_icons_side_subtitle,
-        layout->desktop_icons_side_selector, (const uint16_t *)u"Desktop icon alignment",
-        (const uint16_t *)u"Choose which screen edge the icon grid hugs", desktop_icons_side_labels,
-        2, &model->desktop_icons_side_selection, REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE);
-    const uint16_t *dock_position_labels[3] = {
-        (const uint16_t *)u"Bottom", (const uint16_t *)u"Left", (const uint16_t *)u"Right"};
-    render_theme_selector_card(
-        input, commands, layout->dock_position_card, {}, REACH_VECTOR_ICON_NONE,
-        layout->dock_position_title, layout->dock_position_subtitle, layout->dock_position_selector,
-        (const uint16_t *)u"Dock position",
-        (const uint16_t *)u"Choose which screen edge the dock sits on", dock_position_labels, 3,
-        &model->dock_position_selection, REACH_SETTINGS_HIT_DOCK_POSITION);
     if (!enabled)
     {
         return;
@@ -2272,8 +2309,9 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         render_account_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_WIDGETS)
         render_widgets_page(input, commands);
-    else if (input->model->selected_page == REACH_SETTINGS_PAGE_THEME)
-        render_theme_page(input, commands);
+    else if (input->model->selected_page == REACH_SETTINGS_PAGE_THEME ||
+             input->model->selected_page == REACH_SETTINGS_PAGE_DESKTOP)
+        render_theme_or_desktop_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
         render_display_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_STARTUP_APPS)

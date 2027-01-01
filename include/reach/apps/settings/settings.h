@@ -28,7 +28,7 @@ extern "C"
 {
 #endif
 
-#define REACH_SETTINGS_NAV_ITEM_COUNT 10
+#define REACH_SETTINGS_NAV_ITEM_COUNT 11
 #define REACH_SETTINGS_POWER_TIMER_COUNT 5
 #define REACH_SETTINGS_WIDGET_SECTION_COUNT 3
 #define REACH_SETTINGS_POWER_OPTION_COUNT 6
@@ -68,7 +68,8 @@ extern "C"
         REACH_SETTINGS_PAGE_UPDATE = 6,
         REACH_SETTINGS_PAGE_APPLICATIONS = 7,
         REACH_SETTINGS_PAGE_DISPLAY = 8,
-        REACH_SETTINGS_PAGE_WIDGETS = 9
+        REACH_SETTINGS_PAGE_WIDGETS = 9,
+        REACH_SETTINGS_PAGE_DESKTOP = 10
     } reach_settings_page;
 
     typedef enum reach_settings_hit_type
@@ -87,7 +88,7 @@ extern "C"
         REACH_SETTINGS_HIT_POWER_OPTION,
         REACH_SETTINGS_HIT_POWER_APPLY,
         REACH_SETTINGS_HIT_POWER_WAIT_TOGGLE,
-        REACH_SETTINGS_HIT_THEME_FPS_TOGGLE,
+        REACH_SETTINGS_HIT_ADAPTIVE_ANIMATIONS_TOGGLE,
         REACH_SETTINGS_HIT_THEME_FONT_TOGGLE,
         REACH_SETTINGS_HIT_THEME_REACH,
         REACH_SETTINGS_HIT_THEME_ACCENT,
@@ -97,8 +98,8 @@ extern "C"
         REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP,
         REACH_SETTINGS_HIT_THEME_WINDOWS_SYSTEM_THEME,
         REACH_SETTINGS_HIT_THEME_WINDOWS_APP_THEME,
-        REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK,
-        REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB,
+        REACH_SETTINGS_HIT_PAGE_SCROLLBAR_TRACK,
+        REACH_SETTINGS_HIT_PAGE_SCROLLBAR_THUMB,
         REACH_SETTINGS_HIT_TOP_BAR_STYLE,
         REACH_SETTINGS_HIT_TOP_BAR_TRANSPARENT_TEXT,
         REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE,
@@ -316,7 +317,8 @@ extern "C"
         int32_t installed_apps_status;
         int32_t theme_high_refresh_rate;
         reach_scroll_view theme_scroll;
-        reach_motion theme_fps_toggle;
+        reach_scroll_view desktop_scroll;
+        reach_motion adaptive_animations_toggle;
         int32_t theme_bundled_font;
         reach_motion theme_font_toggle;
         reach_config_glass_settings glass;
@@ -518,15 +520,15 @@ extern "C"
         reach_rect_f32 installed_app_uninstall_buttons[REACH_INSTALLED_APP_MAX_ENTRIES];
         size_t installed_app_row_count;
         float installed_apps_content_height;
-        reach_rect_f32 theme_viewport;
-        reach_rect_f32 theme_scrollbar_track;
-        reach_rect_f32 theme_scrollbar_thumb;
-        float theme_content_height;
-        reach_rect_f32 theme_fps_card;
-        reach_rect_f32 theme_fps_icon;
-        reach_rect_f32 theme_fps_title;
-        reach_rect_f32 theme_fps_subtitle;
-        reach_rect_f32 theme_fps_toggle;
+        reach_rect_f32 page_viewport;
+        reach_rect_f32 page_scrollbar_track;
+        reach_rect_f32 page_scrollbar_thumb;
+        float page_content_height;
+        reach_rect_f32 adaptive_animations_card;
+        reach_rect_f32 adaptive_animations_icon;
+        reach_rect_f32 adaptive_animations_title;
+        reach_rect_f32 adaptive_animations_subtitle;
+        reach_rect_f32 adaptive_animations_toggle;
         reach_rect_f32 theme_font_card;
         reach_rect_f32 theme_font_icon;
         reach_rect_f32 theme_font_title;
@@ -562,7 +564,11 @@ extern "C"
         reach_rect_f32 theme_windows_app_title;
         reach_rect_f32 theme_windows_app_subtitle;
         reach_rect_f32 theme_windows_app_selector;
-        reach_rect_f32 theme_desktop_section_title;
+        reach_rect_f32 desktop_top_bar_section_title;
+        reach_rect_f32 desktop_dock_section_title;
+        reach_rect_f32 desktop_icons_section_title;
+        reach_rect_f32 desktop_notifications_section_title;
+        reach_rect_f32 desktop_motion_section_title;
         reach_rect_f32 top_bar_style_card;
         reach_rect_f32 top_bar_style_title;
         reach_rect_f32 top_bar_style_subtitle;
@@ -885,7 +891,7 @@ extern "C"
     reach_settings_model_windows_app_theme(const reach_settings_model *model);
     int32_t reach_settings_model_select_windows_app_theme(reach_settings_model *model,
                                                           reach_config_theme_preference preference);
-    void reach_settings_model_scroll_theme(reach_settings_model *model, float delta);
+    void reach_settings_model_scroll_page(reach_settings_model *model, float delta);
     void reach_settings_model_set_top_bar_style(reach_settings_model *model,
                                                 reach_config_top_bar_style style);
     reach_config_top_bar_style

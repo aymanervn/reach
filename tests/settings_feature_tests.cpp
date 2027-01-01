@@ -676,7 +676,7 @@ static void test_top_bar_push_toggle_hit_testing(void)
 {
     std::unique_ptr<reach_settings_model> model(new reach_settings_model());
     reach_settings_model_init(model.get());
-    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_THEME);
+    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_DESKTOP);
     reach_rect_f32 bounds = {0.0f, 0.0f, 900.0f, 1400.0f};
     reach_settings_layout layout =
         reach_settings_layout_for_bounds(bounds, nullptr, 1.0f, model.get());
@@ -715,12 +715,12 @@ static void test_dock_auto_hide_preference(void)
                     reach_motion_value(&model->dock_auto_hide_toggle) == 1.0f,
                 "dock auto hide can be set from config");
 
-    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_THEME);
+    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_DESKTOP);
     reach_rect_f32 bounds = {0.0f, 0.0f, 900.0f, 2400.0f};
     reach_settings_layout layout =
         reach_settings_layout_for_bounds(bounds, nullptr, 1.0f, model.get());
     expect_true(layout.dock_auto_hide_toggle.width > 0.0f,
-                "theme page lays out the dock auto hide toggle");
+                "Desktop page lays out the dock auto hide toggle");
     expect_true(layout.dock_auto_hide_card.y >=
                     layout.dock_size.card.y + layout.dock_size.card.height,
                 "dock auto hide card sits below the dock size slider");
@@ -730,35 +730,35 @@ static void test_dock_auto_hide_preference(void)
     expect_true(hit.type == REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE,
                 "dock auto hide card hit-tests as its toggle");
 }
-static void test_display_scrollbar_hit_testing(void)
+static void test_desktop_scrollbar_hit_testing(void)
 {
     std::unique_ptr<reach_settings_model> model(new reach_settings_model());
     reach_settings_model_init(model.get());
-    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_THEME);
+    reach_settings_model_select_page(model.get(), REACH_SETTINGS_PAGE_DESKTOP);
     reach_rect_f32 bounds = {0.0f, 0.0f, 900.0f, 380.0f};
     reach_settings_layout layout =
         reach_settings_layout_for_bounds(bounds, nullptr, 1.0f, model.get());
-    expect_true(layout.theme_scrollbar_thumb.height > 0.0f,
-                "overflowing display page lays out a scrollbar thumb");
+    expect_true(layout.page_scrollbar_thumb.height > 0.0f,
+                "overflowing Desktop page lays out a scrollbar thumb");
 
     reach_settings_hit_result hit = reach_settings_hit_test(
-        &layout, layout.theme_scrollbar_thumb.x + 1.0f, layout.theme_scrollbar_thumb.y + 1.0f);
-    expect_true(hit.type == REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB,
-                "display scrollbar thumb is hit-testable");
+        &layout, layout.page_scrollbar_thumb.x + 1.0f, layout.page_scrollbar_thumb.y + 1.0f);
+    expect_true(hit.type == REACH_SETTINGS_HIT_PAGE_SCROLLBAR_THUMB,
+                "Desktop scrollbar thumb is hit-testable");
 
-    hit = reach_settings_hit_test(&layout, layout.theme_scrollbar_track.x + 1.0f,
-                                  layout.theme_scrollbar_track.y +
-                                      layout.theme_scrollbar_track.height - 1.0f);
-    expect_true(hit.type == REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK,
-                "display scrollbar track is hit-testable");
+    hit = reach_settings_hit_test(&layout, layout.page_scrollbar_track.x + 1.0f,
+                                  layout.page_scrollbar_track.y +
+                                      layout.page_scrollbar_track.height - 1.0f);
+    expect_true(hit.type == REACH_SETTINGS_HIT_PAGE_SCROLLBAR_TRACK,
+                "Desktop scrollbar track is hit-testable");
 
-    (void)reach_scroll_view_pointer_down(&model->theme_scroll,
-                                         layout.theme_scrollbar_thumb.x + 1.0f,
-                                         layout.theme_scrollbar_thumb.y + 1.0f, 0.0);
-    (void)reach_scroll_view_pointer_move(&model->theme_scroll,
-                                         layout.theme_scrollbar_thumb.y + 21.0f, 0.0);
-    expect_true(reach_scroll_view_position(&model->theme_scroll) > 0.0f,
-                "dragging the display thumb scrolls");
+    (void)reach_scroll_view_pointer_down(&model->desktop_scroll,
+                                         layout.page_scrollbar_thumb.x + 1.0f,
+                                         layout.page_scrollbar_thumb.y + 1.0f, 0.0);
+    (void)reach_scroll_view_pointer_move(&model->desktop_scroll,
+                                         layout.page_scrollbar_thumb.y + 21.0f, 0.0);
+    expect_true(reach_scroll_view_position(&model->desktop_scroll) > 0.0f,
+                "dragging the Desktop thumb scrolls");
 }
 
 static void test_bluetooth_radio_stops_scan(void)
@@ -978,7 +978,7 @@ int main(void)
     test_top_bar_preferences();
     test_top_bar_push_toggle_hit_testing();
     test_dock_auto_hide_preference();
-    test_display_scrollbar_hit_testing();
+    test_desktop_scrollbar_hit_testing();
     test_bluetooth_radio_stops_scan();
     test_installed_apps_loader();
     test_radio_toggle_animations();

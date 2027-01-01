@@ -78,6 +78,8 @@ static int reach_d2d_vector_icon_resource(uint64_t icon_id)
         return 234;
     case REACH_VECTOR_ICON_CLOSE:
         return 235;
+    case REACH_VECTOR_ICON_DESKTOP:
+        return 260;
     case REACH_VECTOR_ICON_RESIZE:
         return 236;
     case REACH_VECTOR_ICON_SETTINGS:

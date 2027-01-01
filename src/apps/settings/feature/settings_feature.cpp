@@ -52,6 +52,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_scroll_init(&model->installed_apps_scroll);
     reach_loader_model_init(&model->installed_apps_loader, 0.7f);
     reach_settings_scroll_init(&model->theme_scroll);
+    reach_settings_scroll_init(&model->desktop_scroll);
     reach_settings_scroll_init(&model->top_bar_now_playing_picker_scroll);
     reach_settings_scroll_init(&model->wifi_scroll);
     reach_settings_scroll_init(&model->bluetooth_scroll);
@@ -206,7 +207,7 @@ static auto reach_settings_active_caret(Model *model) -> decltype(&model->power_
     if (model->selected_page == REACH_SETTINGS_PAGE_WIFI &&
         model->wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE)
         return &model->wifi_caret;
-    if (model->selected_page == REACH_SETTINGS_PAGE_THEME)
+    if (model->selected_page == REACH_SETTINGS_PAGE_DESKTOP)
     {
         if (model->top_bar_now_playing_picker_open)
         {
@@ -316,6 +317,7 @@ const reach_settings_nav_item *reach_settings_nav_items(size_t *out_count)
         {REACH_SETTINGS_PAGE_POWER_SLEEP, REACH_VECTOR_ICON_SLEEP, (const uint16_t *)L"Energy"},
         {REACH_SETTINGS_PAGE_THEME, REACH_VECTOR_ICON_BRIGHTNESS, (const uint16_t *)L"Theme"},
         {REACH_SETTINGS_PAGE_DISPLAY, REACH_VECTOR_ICON_RESIZE, (const uint16_t *)L"Display"},
+        {REACH_SETTINGS_PAGE_DESKTOP, REACH_VECTOR_ICON_DESKTOP, (const uint16_t *)u"Desktop"},
         {REACH_SETTINGS_PAGE_WIDGETS, REACH_VECTOR_ICON_WIDGETS, (const uint16_t *)u"Widgets"},
         {REACH_SETTINGS_PAGE_UPDATE, REACH_VECTOR_ICON_RESTART, (const uint16_t *)L"Updates"},
     };
@@ -349,6 +351,8 @@ const uint16_t *reach_settings_page_title(reach_settings_page page)
         return (const uint16_t *)u"Widgets";
     case REACH_SETTINGS_PAGE_DISPLAY:
         return reach_settings_display_page_title();
+    case REACH_SETTINGS_PAGE_DESKTOP:
+        return (const uint16_t *)u"Desktop";
     case REACH_SETTINGS_PAGE_UPDATE:
         return reach_settings_update_page_title();
     default:
@@ -373,6 +377,7 @@ const uint16_t *reach_settings_page_placeholder(reach_settings_page page)
     case REACH_SETTINGS_PAGE_POWER_SLEEP:
         return reach_settings_power_sleep_page_placeholder();
     case REACH_SETTINGS_PAGE_THEME:
+    case REACH_SETTINGS_PAGE_DESKTOP:
     case REACH_SETTINGS_PAGE_DISPLAY:
         return (const uint16_t *)L"";
     case REACH_SETTINGS_PAGE_UPDATE:
@@ -619,33 +624,6 @@ static void reach_settings_layout_night_light(reach_settings_layout *layout,
             to, x + padding, times_y + from->field.height + 10.0f * scale, label_width, scale);
     }
     layout->night_light_card.height = to->field.y + to->field.height + padding - y;
-}
-
-static void reach_settings_layout_display(reach_settings_layout *layout,
-                                          const reach_settings_model *model, float scale)
-{
-    reach_settings_layout_night_light(layout, model, scale);
-    const reach_rect_f32 above = layout->night_light_card;
-    const reach_settings_toggle_card_rects desktop_icons = {
-        &layout->desktop_icons_card, nullptr, &layout->desktop_icons_title,
-        &layout->desktop_icons_subtitle, &layout->desktop_icons_toggle};
-    reach_settings_layout_toggle_card(&desktop_icons, above.x,
-                                      above.y + above.height + 12.0f * scale, above.width,
-                                      layout->night_light_toggle_row.height, scale);
-    const float side_height = above.width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
-                                  ? layout->night_light_toggle_row.height
-                                  : 104.0f * scale;
-    reach_settings_layout_selector_card(
-        &layout->desktop_icons_side_card, &layout->desktop_icons_side_title,
-        &layout->desktop_icons_side_subtitle, &layout->desktop_icons_side_selector, nullptr,
-        above.x, layout->desktop_icons_card.y + layout->desktop_icons_card.height + 12.0f * scale,
-        above.width, side_height, 176.0f, scale);
-    const float dock_position_y =
-        layout->desktop_icons_side_card.y + layout->desktop_icons_side_card.height + 12.0f * scale;
-    reach_settings_layout_selector_card(&layout->dock_position_card, &layout->dock_position_title,
-                                        &layout->dock_position_subtitle,
-                                        &layout->dock_position_selector, nullptr, above.x,
-                                        dock_position_y, above.width, side_height, 240.0f, scale);
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1046,7 +1024,7 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
                                      layout.scroll_time, &layout.installed_apps_scrollbar_thumb);
     }
 
-    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
         model->top_bar_now_playing_picker_open)
     {
         float scrollbar_width = 6.0f * scale;
@@ -1160,182 +1138,215 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         return layout;
     }
 
-    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_THEME)
+    if (model != nullptr && (model->selected_page == REACH_SETTINGS_PAGE_THEME ||
+                             model->selected_page == REACH_SETTINGS_PAGE_DESKTOP))
     {
+        const bool desktop = model->selected_page == REACH_SETTINGS_PAGE_DESKTOP;
+        reach_scroll_view *scroll = desktop ? &model->desktop_scroll : &model->theme_scroll;
         float area_x = layout.content_title.x;
         float viewport_y = layout.content_title.y + layout.content_title.height + 14.0f * scale;
         float viewport_bottom = layout.content.y + layout.content.height - 24.0f * scale;
         float scrollbar_width = 5.0f * scale;
         float area_width =
             layout.content.x + layout.content.width - 28.0f * scale - area_x - scrollbar_width;
-        layout.theme_viewport =
+        layout.page_viewport =
             reach_settings_rect(area_x, viewport_y, area_width,
                                 viewport_bottom > viewport_y ? viewport_bottom - viewport_y : 0.0f);
-        layout.theme_scrollbar_track = reach_settings_rect(
-            layout.theme_viewport.x + layout.theme_viewport.width + 8.0f * scale, viewport_y,
-            scrollbar_width, layout.theme_viewport.height);
-        float area_y =
-            viewport_y - reach_scroll_view_value_at(&model->theme_scroll, layout.scroll_time);
+        layout.page_scrollbar_track =
+            reach_settings_rect(layout.page_viewport.x + layout.page_viewport.width + 8.0f * scale,
+                                viewport_y, scrollbar_width, layout.page_viewport.height);
+        float area_y = viewport_y - reach_scroll_view_value_at(scroll, layout.scroll_time);
 
         float card_height = 72.0f * scale;
         float card_spacing = 12.0f * scale;
-        reach_settings_toggle_card_rects cards[] = {
-            {&layout.theme_fps_card, &layout.theme_fps_icon, &layout.theme_fps_title,
-             &layout.theme_fps_subtitle, &layout.theme_fps_toggle},
-            {&layout.theme_font_card, &layout.theme_font_icon, &layout.theme_font_title,
-             &layout.theme_font_subtitle, &layout.theme_font_toggle},
+        const float appearance_card_height =
+            area_width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale ? 76.0f * scale
+                                                                     : 104.0f * scale;
+        const auto section = [&](reach_rect_f32 &title, float y)
+        {
+            title = reach_settings_rect(area_x, y, area_width, 18.0f * scale);
+            return y + 26.0f * scale;
         };
-        float toggle_card_y = area_y;
-        for (size_t index = 0; index < sizeof(cards) / sizeof(cards[0]); ++index)
+        reach_rect_f32 last_card = {};
+        if (!desktop)
         {
-            float toggle_card_height = card_height + (index == 0 ? 16.0f * scale : 0.0f);
-            reach_settings_layout_toggle_card(&cards[index], area_x, toggle_card_y, area_width,
-                                              toggle_card_height, scale);
-            toggle_card_y += toggle_card_height + card_spacing;
+            const float theme_card_y = area_y;
+            const float theme_card_height = area_width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
+                                                ? card_height
+                                                : 104.0f * scale;
+            reach_settings_layout_selector_card(
+                &layout.theme_reach_card, &layout.theme_reach_title, &layout.theme_reach_subtitle,
+                &layout.theme_reach_selector, &layout.theme_reach_icon, area_x, theme_card_y,
+                area_width, theme_card_height, 176.0f, scale);
+
+            float accent_card_y = theme_card_y + theme_card_height + card_spacing;
+            float accent_selector_width =
+                REACH_SETTINGS_ACCENT_SWATCH_PITCH * (REACH_ACCENT_PRESET_COUNT - 1) +
+                REACH_SETTINGS_ACCENT_SWATCH_SIZE + REACH_SETTINGS_ACCENT_RING_INSET * 2.0f;
+            reach_settings_layout_selector_card(
+                &layout.theme_accent_card, &layout.theme_accent_title,
+                &layout.theme_accent_subtitle, &layout.theme_accent_selector,
+                &layout.theme_accent_icon, area_x, accent_card_y, area_width, theme_card_height,
+                accent_selector_width, scale);
+            float swatch_size = REACH_SETTINGS_ACCENT_SWATCH_SIZE * scale;
+            for (size_t index = 0; index < REACH_ACCENT_PRESET_COUNT; ++index)
+            {
+                layout.theme_accent_swatches[index] = reach_settings_rect(
+                    layout.theme_accent_selector.x + REACH_SETTINGS_ACCENT_RING_INSET * scale +
+                        REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale * (float)index,
+                    layout.theme_accent_selector.y +
+                        (layout.theme_accent_selector.height - swatch_size) * 0.5f,
+                    swatch_size, swatch_size);
+            }
+
+            reach_settings_toggle_card_rects glass = {
+                &layout.theme_glass_card, nullptr, &layout.theme_glass_title,
+                &layout.theme_glass_subtitle, &layout.theme_glass_toggle};
+            float glass_y = accent_card_y + theme_card_height + card_spacing;
+            reach_settings_layout_toggle_card(&glass, area_x, glass_y, area_width, card_height,
+                                              scale);
+
+            reach_settings_toggle_card_rects font = {
+                &layout.theme_font_card, &layout.theme_font_icon, &layout.theme_font_title,
+                &layout.theme_font_subtitle, &layout.theme_font_toggle};
+            const float font_y = glass_y + card_height + card_spacing;
+            reach_settings_layout_toggle_card(&font, area_x, font_y, area_width, card_height,
+                                              scale);
+            const float appearance_y =
+                section(layout.theme_windows_section_title, font_y + card_height + 18.0f * scale);
+            reach_settings_layout_selector_card(
+                &layout.theme_windows_system_card, &layout.theme_windows_system_title,
+                &layout.theme_windows_system_subtitle, &layout.theme_windows_system_selector,
+                nullptr, area_x, appearance_y, area_width, appearance_card_height,
+                REACH_SETTINGS_SELECTOR_WIDTH, scale);
+            reach_settings_layout_selector_card(
+                &layout.theme_windows_app_card, &layout.theme_windows_app_title,
+                &layout.theme_windows_app_subtitle, &layout.theme_windows_app_selector, nullptr,
+                area_x, appearance_y + appearance_card_height + card_spacing, area_width,
+                appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
+
+            last_card = layout.theme_windows_app_card;
         }
-        layout.theme_fps_subtitle.height = 32.0f * scale;
-
-        float theme_card_y = toggle_card_y;
-        float theme_card_height =
-            area_width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale ? card_height : 104.0f * scale;
-        reach_settings_layout_selector_card(
-            &layout.theme_reach_card, &layout.theme_reach_title, &layout.theme_reach_subtitle,
-            &layout.theme_reach_selector, &layout.theme_reach_icon, area_x, theme_card_y,
-            area_width, theme_card_height, 176.0f, scale);
-
-        float accent_card_y = theme_card_y + theme_card_height + card_spacing;
-        float accent_selector_width =
-            REACH_SETTINGS_ACCENT_SWATCH_PITCH * (REACH_ACCENT_PRESET_COUNT - 1) +
-            REACH_SETTINGS_ACCENT_SWATCH_SIZE + REACH_SETTINGS_ACCENT_RING_INSET * 2.0f;
-        reach_settings_layout_selector_card(
-            &layout.theme_accent_card, &layout.theme_accent_title, &layout.theme_accent_subtitle,
-            &layout.theme_accent_selector, &layout.theme_accent_icon, area_x, accent_card_y,
-            area_width, theme_card_height, accent_selector_width, scale);
-        float swatch_size = REACH_SETTINGS_ACCENT_SWATCH_SIZE * scale;
-        for (size_t index = 0; index < REACH_ACCENT_PRESET_COUNT; ++index)
+        else
         {
-            layout.theme_accent_swatches[index] = reach_settings_rect(
-                layout.theme_accent_selector.x + REACH_SETTINGS_ACCENT_RING_INSET * scale +
-                    REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale * (float)index,
-                layout.theme_accent_selector.y +
-                    (layout.theme_accent_selector.height - swatch_size) * 0.5f,
-                swatch_size, swatch_size);
+            const float desktop_y = section(layout.desktop_top_bar_section_title, area_y);
+            reach_settings_layout_selector_card(
+                &layout.top_bar_style_card, &layout.top_bar_style_title,
+                &layout.top_bar_style_subtitle, &layout.top_bar_style_selector, nullptr, area_x,
+                desktop_y, area_width, appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH,
+                scale);
+            reach_settings_layout_selector_card(
+                &layout.top_bar_transparent_text_card, &layout.top_bar_transparent_text_title,
+                &layout.top_bar_transparent_text_subtitle,
+                &layout.top_bar_transparent_text_selector, nullptr, area_x,
+                desktop_y + appearance_card_height + card_spacing, area_width,
+                appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
+            reach_settings_toggle_card_rects auto_hide = {
+                &layout.top_bar_auto_hide_card, nullptr, &layout.top_bar_auto_hide_title,
+                &layout.top_bar_auto_hide_subtitle, &layout.top_bar_auto_hide_toggle};
+            reach_settings_layout_toggle_card(&auto_hide, area_x,
+                                              layout.top_bar_transparent_text_card.y +
+                                                  layout.top_bar_transparent_text_card.height +
+                                                  card_spacing,
+                                              area_width, card_height, scale);
+            reach_settings_toggle_card_rects push = {
+                &layout.top_bar_push_card, nullptr, &layout.top_bar_push_title,
+                &layout.top_bar_push_subtitle, &layout.top_bar_push_toggle};
+            reach_settings_layout_toggle_card(&push, area_x,
+                                              layout.top_bar_auto_hide_card.y +
+                                                  layout.top_bar_auto_hide_card.height +
+                                                  card_spacing,
+                                              area_width, card_height, scale);
+            const float np_y =
+                layout.top_bar_push_card.y + layout.top_bar_push_card.height + card_spacing;
+            const float np_card_height = 112.0f * scale;
+            layout.top_bar_now_playing_target_card =
+                reach_settings_rect(area_x, np_y, area_width, np_card_height);
+            const float np_inset = 16.0f * scale;
+            const float np_inner_width = area_width - np_inset * 2.0f;
+            layout.top_bar_now_playing_target_title =
+                reach_settings_rect(area_x + np_inset, np_y + 13.0f * scale,
+                                    np_inner_width > 0.0f ? np_inner_width : 0.0f, 18.0f * scale);
+            layout.top_bar_now_playing_target_subtitle =
+                reach_settings_rect(area_x + np_inset, np_y + 33.0f * scale,
+                                    np_inner_width > 0.0f ? np_inner_width : 0.0f, 28.0f * scale);
+            const float np_control_y = np_y + 68.0f * scale;
+            const float np_control_height = 32.0f * scale;
+            const float np_picker_width = 132.0f * scale;
+            const float np_control_gap = 8.0f * scale;
+            layout.top_bar_now_playing_picker_button =
+                reach_settings_rect(area_x + area_width - np_inset - np_picker_width, np_control_y,
+                                    np_picker_width, np_control_height);
+            const float np_field_width =
+                layout.top_bar_now_playing_picker_button.x - np_control_gap - (area_x + np_inset);
+            layout.top_bar_now_playing_target_field = reach_settings_rect(
+                area_x + np_inset, np_control_y, np_field_width > 0.0f ? np_field_width : 0.0f,
+                np_control_height);
+            const float dock_y =
+                section(layout.desktop_dock_section_title, np_y + np_card_height + 18.0f * scale);
+            reach_settings_layout_selector_card(
+                &layout.dock_position_card, &layout.dock_position_title,
+                &layout.dock_position_subtitle, &layout.dock_position_selector, nullptr, area_x,
+                dock_y, area_width, appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
+            reach_settings_layout_slider_card(&layout.dock_size, area_x,
+                                              dock_y + appearance_card_height + card_spacing,
+                                              area_width, appearance_card_height, scale);
+            reach_settings_toggle_card_rects dock_auto_hide = {
+                &layout.dock_auto_hide_card, nullptr, &layout.dock_auto_hide_title,
+                &layout.dock_auto_hide_subtitle, &layout.dock_auto_hide_toggle};
+            reach_settings_layout_toggle_card(&dock_auto_hide, area_x,
+                                              layout.dock_size.card.y +
+                                                  layout.dock_size.card.height + card_spacing,
+                                              area_width, card_height, scale);
+            reach_settings_toggle_card_rects dock_recycle_bin = {
+                &layout.dock_recycle_bin_card, nullptr, &layout.dock_recycle_bin_title,
+                &layout.dock_recycle_bin_subtitle, &layout.dock_recycle_bin_toggle};
+            reach_settings_layout_toggle_card(&dock_recycle_bin, area_x,
+                                              layout.dock_auto_hide_card.y +
+                                                  layout.dock_auto_hide_card.height + card_spacing,
+                                              area_width, card_height, scale);
+            const float icons_y = section(layout.desktop_icons_section_title,
+                                          layout.dock_recycle_bin_card.y +
+                                              layout.dock_recycle_bin_card.height + 18.0f * scale);
+            reach_settings_toggle_card_rects icons = {
+                &layout.desktop_icons_card, nullptr, &layout.desktop_icons_title,
+                &layout.desktop_icons_subtitle, &layout.desktop_icons_toggle};
+            reach_settings_layout_toggle_card(&icons, area_x, icons_y, area_width, card_height,
+                                              scale);
+            reach_settings_layout_selector_card(
+                &layout.desktop_icons_side_card, &layout.desktop_icons_side_title,
+                &layout.desktop_icons_side_subtitle, &layout.desktop_icons_side_selector, nullptr,
+                area_x, icons_y + card_height + card_spacing, area_width, appearance_card_height,
+                176.0f, scale);
+            const float notifications_y =
+                section(layout.desktop_notifications_section_title,
+                        layout.desktop_icons_side_card.y + appearance_card_height + 18.0f * scale);
+            reach_settings_layout_notification_sound_card(
+                &layout, reach_settings_model_notification_sound(model), area_x, notifications_y,
+                area_width, scale);
+            const float motion_y =
+                section(layout.desktop_motion_section_title,
+                        notifications_y + layout.notification_sound_card.height + 18.0f * scale);
+            reach_settings_toggle_card_rects animations = {
+                &layout.adaptive_animations_card, &layout.adaptive_animations_icon,
+                &layout.adaptive_animations_title, &layout.adaptive_animations_subtitle,
+                &layout.adaptive_animations_toggle};
+            reach_settings_layout_toggle_card(&animations, area_x, motion_y, area_width,
+                                              card_height + 16.0f * scale, scale);
+            layout.adaptive_animations_subtitle.height = 32.0f * scale;
+            last_card = layout.adaptive_animations_card;
         }
-
-        reach_settings_toggle_card_rects glass = {
-            &layout.theme_glass_card, nullptr, &layout.theme_glass_title,
-            &layout.theme_glass_subtitle, &layout.theme_glass_toggle};
-        float glass_y = accent_card_y + theme_card_height + card_spacing;
-        reach_settings_layout_toggle_card(&glass, area_x, glass_y, area_width, card_height, scale);
-
-        float section_y =
-            layout.theme_glass_card.y + layout.theme_glass_card.height + 18.0f * scale;
-        layout.theme_windows_section_title =
-            reach_settings_rect(area_x, section_y, area_width, 18.0f * scale);
-        float appearance_y = section_y + 26.0f * scale;
-        float appearance_card_height = area_width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale
-                                           ? 76.0f * scale
-                                           : 104.0f * scale;
-        reach_settings_layout_selector_card(
-            &layout.theme_windows_system_card, &layout.theme_windows_system_title,
-            &layout.theme_windows_system_subtitle, &layout.theme_windows_system_selector, nullptr,
-            area_x, appearance_y, area_width, appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH,
-            scale);
-        reach_settings_layout_selector_card(
-            &layout.theme_windows_app_card, &layout.theme_windows_app_title,
-            &layout.theme_windows_app_subtitle, &layout.theme_windows_app_selector, nullptr, area_x,
-            appearance_y + appearance_card_height + card_spacing, area_width,
-            appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
-
-        float desktop_section_y =
-            appearance_y + 2.0f * appearance_card_height + card_spacing + 18.0f * scale;
-        layout.theme_desktop_section_title =
-            reach_settings_rect(area_x, desktop_section_y, area_width, 18.0f * scale);
-        float desktop_y = desktop_section_y + 26.0f * scale;
-        reach_settings_layout_selector_card(
-            &layout.top_bar_style_card, &layout.top_bar_style_title, &layout.top_bar_style_subtitle,
-            &layout.top_bar_style_selector, nullptr, area_x, desktop_y, area_width,
-            appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
-        reach_settings_layout_selector_card(
-            &layout.top_bar_transparent_text_card, &layout.top_bar_transparent_text_title,
-            &layout.top_bar_transparent_text_subtitle, &layout.top_bar_transparent_text_selector,
-            nullptr, area_x, desktop_y + appearance_card_height + card_spacing, area_width,
-            appearance_card_height, REACH_SETTINGS_SELECTOR_WIDTH, scale);
-        reach_settings_toggle_card_rects auto_hide = {
-            &layout.top_bar_auto_hide_card, nullptr, &layout.top_bar_auto_hide_title,
-            &layout.top_bar_auto_hide_subtitle, &layout.top_bar_auto_hide_toggle};
-        reach_settings_layout_toggle_card(&auto_hide, area_x,
-                                          layout.top_bar_transparent_text_card.y +
-                                              layout.top_bar_transparent_text_card.height +
-                                              card_spacing,
-                                          area_width, card_height, scale);
-        reach_settings_toggle_card_rects push = {
-            &layout.top_bar_push_card, nullptr, &layout.top_bar_push_title,
-            &layout.top_bar_push_subtitle, &layout.top_bar_push_toggle};
-        reach_settings_layout_toggle_card(&push, area_x,
-                                          layout.top_bar_auto_hide_card.y +
-                                              layout.top_bar_auto_hide_card.height + card_spacing,
-                                          area_width, card_height, scale);
-        const float np_y =
-            layout.top_bar_push_card.y + layout.top_bar_push_card.height + card_spacing;
-        const float np_card_height = 112.0f * scale;
-        layout.top_bar_now_playing_target_card =
-            reach_settings_rect(area_x, np_y, area_width, np_card_height);
-        const float np_inset = 16.0f * scale;
-        const float np_inner_width = area_width - np_inset * 2.0f;
-        layout.top_bar_now_playing_target_title =
-            reach_settings_rect(area_x + np_inset, np_y + 13.0f * scale,
-                                np_inner_width > 0.0f ? np_inner_width : 0.0f, 18.0f * scale);
-        layout.top_bar_now_playing_target_subtitle =
-            reach_settings_rect(area_x + np_inset, np_y + 33.0f * scale,
-                                np_inner_width > 0.0f ? np_inner_width : 0.0f, 28.0f * scale);
-        const float np_control_y = np_y + 68.0f * scale;
-        const float np_control_height = 32.0f * scale;
-        const float np_picker_width = 132.0f * scale;
-        const float np_control_gap = 8.0f * scale;
-        layout.top_bar_now_playing_picker_button =
-            reach_settings_rect(area_x + area_width - np_inset - np_picker_width, np_control_y,
-                                np_picker_width, np_control_height);
-        const float np_field_width =
-            layout.top_bar_now_playing_picker_button.x - np_control_gap - (area_x + np_inset);
-        layout.top_bar_now_playing_target_field =
-            reach_settings_rect(area_x + np_inset, np_control_y,
-                                np_field_width > 0.0f ? np_field_width : 0.0f, np_control_height);
-        reach_settings_layout_notification_sound_card(
-            &layout, reach_settings_model_notification_sound(model), area_x,
-            layout.top_bar_now_playing_target_card.y +
-                layout.top_bar_now_playing_target_card.height + card_spacing,
-            area_width, scale);
-        reach_settings_layout_slider_card(&layout.dock_size, area_x,
-                                          layout.notification_sound_card.y +
-                                              layout.notification_sound_card.height + card_spacing,
-                                          area_width, appearance_card_height, scale);
-        reach_settings_toggle_card_rects dock_auto_hide = {
-            &layout.dock_auto_hide_card, nullptr, &layout.dock_auto_hide_title,
-            &layout.dock_auto_hide_subtitle, &layout.dock_auto_hide_toggle};
-        reach_settings_layout_toggle_card(&dock_auto_hide, area_x,
-                                          layout.dock_size.card.y + layout.dock_size.card.height +
-                                              card_spacing,
-                                          area_width, card_height, scale);
-        reach_settings_toggle_card_rects dock_recycle_bin = {
-            &layout.dock_recycle_bin_card, nullptr, &layout.dock_recycle_bin_title,
-            &layout.dock_recycle_bin_subtitle, &layout.dock_recycle_bin_toggle};
-        reach_settings_layout_toggle_card(&dock_recycle_bin, area_x,
-                                          layout.dock_auto_hide_card.y +
-                                              layout.dock_auto_hide_card.height + card_spacing,
-                                          area_width, card_height, scale);
-        layout.theme_content_height =
-            layout.dock_recycle_bin_card.y + layout.dock_recycle_bin_card.height +
-            reach_scroll_view_value_at(&model->theme_scroll, layout.scroll_time) - viewport_y;
-        reach_settings_layout_scroll(&model->theme_scroll, layout.theme_viewport,
-                                     layout.theme_scrollbar_track, layout.theme_content_height,
-                                     34.0f * scale, layout.scroll_time,
-                                     &layout.theme_scrollbar_thumb);
+        layout.page_content_height = last_card.y + last_card.height +
+                                     reach_scroll_view_value_at(scroll, layout.scroll_time) -
+                                     viewport_y;
+        reach_settings_layout_scroll(scroll, layout.page_viewport, layout.page_scrollbar_track,
+                                     layout.page_content_height, 34.0f * scale, layout.scroll_time,
+                                     &layout.page_scrollbar_thumb);
     }
 
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
     {
-        reach_settings_layout_display(&layout, model, scale);
+        reach_settings_layout_night_light(&layout, model, scale);
         return layout;
     }
 
@@ -1614,29 +1625,6 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         }
     }
 
-    if (layout->desktop_icons_card.width > 0.0f &&
-        reach_settings_rect_contains(layout->desktop_icons_card, x, y))
-    {
-        result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE;
-        return result;
-    }
-    const int32_t side_option =
-        reach_ui_segmented_control_index_at(layout->desktop_icons_side_selector, 2, x, y);
-    if (side_option >= 0)
-    {
-        result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE;
-        result.desktop_icons_side = (reach_config_desktop_icons_side)side_option;
-        return result;
-    }
-    const int32_t dock_position_option =
-        reach_ui_segmented_control_index_at(layout->dock_position_selector, 3, x, y);
-    if (dock_position_option >= 0)
-    {
-        result.type = REACH_SETTINGS_HIT_DOCK_POSITION;
-        result.dock_position = (reach_config_dock_position)dock_position_option;
-        return result;
-    }
-
     if (layout->widget_reset.width > 0.0f)
     {
         if (reach_settings_rect_contains(layout->widget_reset, x, y))
@@ -1795,34 +1783,60 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
             }
         }
     }
-    if (layout->theme_scrollbar_thumb.height > 0.0f &&
-        reach_settings_rect_contains(layout->theme_scrollbar_thumb, x, y))
+    if (layout->page_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->page_scrollbar_thumb, x, y))
     {
-        result.type = REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB;
+        result.type = REACH_SETTINGS_HIT_PAGE_SCROLLBAR_THUMB;
         return result;
     }
-    if (layout->theme_scrollbar_thumb.height > 0.0f &&
-        reach_settings_rect_contains(layout->theme_scrollbar_track, x, y))
+    if (layout->page_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->page_scrollbar_track, x, y))
     {
-        result.type = REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK;
+        result.type = REACH_SETTINGS_HIT_PAGE_SCROLLBAR_TRACK;
         return result;
     }
-    int32_t theme_pointer = layout->theme_viewport.width > 0.0f &&
-                            reach_settings_rect_contains(layout->theme_viewport, x, y);
+    int32_t page_pointer = layout->page_viewport.width > 0.0f &&
+                           reach_settings_rect_contains(layout->page_viewport, x, y);
+    if (page_pointer)
+    {
+        if (layout->desktop_icons_card.width > 0.0f &&
+            reach_settings_rect_contains(layout->desktop_icons_card, x, y))
+        {
+            result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE;
+            return result;
+        }
+        const int32_t side_option =
+            reach_ui_segmented_control_index_at(layout->desktop_icons_side_selector, 2, x, y);
+        if (side_option >= 0)
+        {
+            result.type = REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE;
+            result.desktop_icons_side = (reach_config_desktop_icons_side)side_option;
+            return result;
+        }
+        const int32_t dock_position_option =
+            reach_ui_segmented_control_index_at(layout->dock_position_selector, 3, x, y);
+        if (dock_position_option >= 0)
+        {
+            result.type = REACH_SETTINGS_HIT_DOCK_POSITION;
+            result.dock_position = (reach_config_dock_position)dock_position_option;
+            return result;
+        }
+    }
     const struct
     {
         reach_rect_f32 card;
         reach_rect_f32 toggle;
         reach_settings_hit_type type;
     } theme_cards[] = {
-        {layout->theme_fps_card, layout->theme_fps_toggle, REACH_SETTINGS_HIT_THEME_FPS_TOGGLE},
+        {layout->adaptive_animations_card, layout->adaptive_animations_toggle,
+         REACH_SETTINGS_HIT_ADAPTIVE_ANIMATIONS_TOGGLE},
         {layout->theme_font_card, layout->theme_font_toggle, REACH_SETTINGS_HIT_THEME_FONT_TOGGLE},
         {layout->theme_glass_card, layout->theme_glass_toggle,
          REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE},
     };
     for (size_t index = 0; index < sizeof(theme_cards) / sizeof(theme_cards[0]); ++index)
     {
-        if (theme_pointer && theme_cards[index].toggle.width > 0.0f &&
+        if (page_pointer && theme_cards[index].toggle.width > 0.0f &&
             (reach_settings_rect_contains(theme_cards[index].toggle, x, y) ||
              reach_settings_rect_contains(theme_cards[index].card, x, y)))
         {
@@ -1831,15 +1845,15 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         }
     }
     int32_t option =
-        theme_pointer ? reach_ui_segmented_control_index_at(layout->theme_reach_selector, 2, x, y)
-                      : -1;
+        page_pointer ? reach_ui_segmented_control_index_at(layout->theme_reach_selector, 2, x, y)
+                     : -1;
     if (option >= 0)
     {
         result.type = REACH_SETTINGS_HIT_THEME_REACH;
         result.theme_light = option == 1;
         return result;
     }
-    for (size_t index = 0; theme_pointer && index < REACH_ACCENT_PRESET_COUNT; ++index)
+    for (size_t index = 0; page_pointer && index < REACH_ACCENT_PRESET_COUNT; ++index)
     {
         reach_rect_f32 swatch = layout->theme_accent_swatches[index];
         float margin = (REACH_SETTINGS_ACCENT_SWATCH_PITCH - REACH_SETTINGS_ACCENT_SWATCH_SIZE) *
@@ -1854,46 +1868,46 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
             return result;
         }
     }
-    if (theme_pointer && layout->top_bar_auto_hide_toggle.width > 0.0f &&
+    if (page_pointer && layout->top_bar_auto_hide_toggle.width > 0.0f &&
         (reach_settings_rect_contains(layout->top_bar_auto_hide_toggle, x, y) ||
          reach_settings_rect_contains(layout->top_bar_auto_hide_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_AUTO_HIDE_TOGGLE;
         return result;
     }
-    if (theme_pointer && layout->top_bar_push_toggle.width > 0.0f &&
+    if (page_pointer && layout->top_bar_push_toggle.width > 0.0f &&
         (reach_settings_rect_contains(layout->top_bar_push_toggle, x, y) ||
          reach_settings_rect_contains(layout->top_bar_push_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_PUSH_TOGGLE;
         return result;
     }
-    if (theme_pointer && layout->notification_sound_play_button.width > 0.0f &&
+    if (page_pointer && layout->notification_sound_play_button.width > 0.0f &&
         reach_settings_rect_contains(layout->notification_sound_play_button, x, y))
     {
         result.type = REACH_SETTINGS_HIT_NOTIFICATION_SOUND_PLAY;
         return result;
     }
-    if (theme_pointer && layout->notification_sound_browse_button.width > 0.0f &&
+    if (page_pointer && layout->notification_sound_browse_button.width > 0.0f &&
         reach_settings_rect_contains(layout->notification_sound_browse_button, x, y))
     {
         result.type = REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE;
         return result;
     }
 
-    if (theme_pointer && reach_settings_rect_contains(layout->dock_size.slider, x, y))
+    if (page_pointer && reach_settings_rect_contains(layout->dock_size.slider, x, y))
     {
         result.type = REACH_SETTINGS_HIT_DOCK_SIZE;
         return result;
     }
-    if (theme_pointer && layout->dock_auto_hide_toggle.width > 0.0f &&
+    if (page_pointer && layout->dock_auto_hide_toggle.width > 0.0f &&
         (reach_settings_rect_contains(layout->dock_auto_hide_toggle, x, y) ||
          reach_settings_rect_contains(layout->dock_auto_hide_card, x, y)))
     {
         result.type = REACH_SETTINGS_HIT_DOCK_AUTO_HIDE_TOGGLE;
         return result;
     }
-    if (theme_pointer && layout->dock_recycle_bin_toggle.width > 0.0f &&
+    if (page_pointer && layout->dock_recycle_bin_toggle.width > 0.0f &&
         (reach_settings_rect_contains(layout->dock_recycle_bin_toggle, x, y) ||
          reach_settings_rect_contains(layout->dock_recycle_bin_card, x, y)))
     {
@@ -1901,7 +1915,7 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         return result;
     }
 
-    option = theme_pointer
+    option = page_pointer
                  ? reach_ui_segmented_control_index_at(layout->top_bar_style_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1911,7 +1925,7 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.top_bar_style = (reach_config_top_bar_style)option;
         return result;
     }
-    option = theme_pointer
+    option = page_pointer
                  ? reach_ui_segmented_control_index_at(layout->top_bar_transparent_text_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1921,7 +1935,7 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.top_bar_transparent_text = (reach_config_top_bar_transparent_text)option;
         return result;
     }
-    option = theme_pointer
+    option = page_pointer
                  ? reach_ui_segmented_control_index_at(layout->notification_sound_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1931,7 +1945,7 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.notification_sound = (reach_config_notification_sound)option;
         return result;
     }
-    option = theme_pointer
+    option = page_pointer
                  ? reach_ui_segmented_control_index_at(layout->theme_windows_system_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1941,7 +1955,7 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         result.theme_preference = (reach_config_theme_preference)option;
         return result;
     }
-    option = theme_pointer
+    option = page_pointer
                  ? reach_ui_segmented_control_index_at(layout->theme_windows_app_selector,
                                                        REACH_SETTINGS_SELECTOR_ITEM_COUNT, x, y)
                  : -1;
@@ -1988,13 +2002,13 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
             }
         }
     }
-    if (theme_pointer && layout->top_bar_now_playing_picker_button.width > 0.0f &&
+    if (page_pointer && layout->top_bar_now_playing_picker_button.width > 0.0f &&
         reach_settings_rect_contains(layout->top_bar_now_playing_picker_button, x, y))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_OPEN;
         return result;
     }
-    if (theme_pointer && layout->top_bar_now_playing_target_field.width > 0.0f &&
+    if (page_pointer && layout->top_bar_now_playing_target_field.width > 0.0f &&
         reach_settings_rect_contains(layout->top_bar_now_playing_target_field, x, y))
     {
         result.type = REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_TARGET;
@@ -2227,13 +2241,10 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
 
 static reach_scroll_view *reach_settings_model_scrolls(reach_settings_model *model, size_t index)
 {
-    reach_scroll_view *scrolls[] = {&model->update_scroll,
-                                    &model->startup_scroll,
-                                    &model->installed_apps_scroll,
-                                    &model->theme_scroll,
-                                    &model->top_bar_now_playing_picker_scroll,
-                                    &model->wifi_scroll,
-                                    &model->bluetooth_scroll};
+    reach_scroll_view *scrolls[] = {
+        &model->update_scroll, &model->startup_scroll,  &model->installed_apps_scroll,
+        &model->theme_scroll,  &model->desktop_scroll,  &model->top_bar_now_playing_picker_scroll,
+        &model->wifi_scroll,   &model->bluetooth_scroll};
     return index < sizeof(scrolls) / sizeof(scrolls[0]) ? scrolls[index] : nullptr;
 }
 
@@ -2272,9 +2283,10 @@ reach_scroll_view *reach_settings_model_scroll_for_hit(reach_settings_model *mod
     case REACH_SETTINGS_HIT_APPLICATION_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_APPLICATION_SCROLLBAR_THUMB:
         return &model->installed_apps_scroll;
-    case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
-    case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
-        return &model->theme_scroll;
+    case REACH_SETTINGS_HIT_PAGE_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_PAGE_SCROLLBAR_THUMB:
+        return model->selected_page == REACH_SETTINGS_PAGE_DESKTOP ? &model->desktop_scroll
+                                                                   : &model->theme_scroll;
     case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB:
         return &model->top_bar_now_playing_picker_scroll;

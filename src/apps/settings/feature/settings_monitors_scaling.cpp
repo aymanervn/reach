@@ -1,11 +1,14 @@
 #include "settings_pages_internal.h"
 #include "reach/core/motion_presets.h"
 
-void reach_settings_model_scroll_theme(reach_settings_model *model, float delta)
+void reach_settings_model_scroll_page(reach_settings_model *model, float delta)
 {
     if (model != nullptr)
     {
-        (void)reach_scroll_view_scroll_by(&model->theme_scroll, delta, reach_motion_now_seconds());
+        reach_scroll_view *scroll = model->selected_page == REACH_SETTINGS_PAGE_DESKTOP
+                                        ? &model->desktop_scroll
+                                        : &model->theme_scroll;
+        (void)reach_scroll_view_scroll_by(scroll, delta, reach_motion_now_seconds());
     }
 }
 
@@ -26,7 +29,7 @@ void reach_settings_model_set_high_refresh_rate(reach_settings_model *model, int
         return;
     }
     model->theme_high_refresh_rate = enabled ? 1 : 0;
-    reach_motion_set(&model->theme_fps_toggle, enabled ? 1.0f : 0.0f);
+    reach_motion_set(&model->adaptive_animations_toggle, enabled ? 1.0f : 0.0f);
 }
 
 int32_t reach_settings_model_high_refresh_rate(const reach_settings_model *model)
@@ -41,7 +44,8 @@ int32_t reach_settings_model_toggle_high_refresh_rate(reach_settings_model *mode
         return 0;
     }
     model->theme_high_refresh_rate = model->theme_high_refresh_rate ? 0 : 1;
-    reach_settings_animate(&model->theme_fps_toggle, model->theme_high_refresh_rate ? 1.0f : 0.0f,
+    reach_settings_animate(&model->adaptive_animations_toggle,
+                           model->theme_high_refresh_rate ? 1.0f : 0.0f,
                            REACH_MOTION_PRESET_BOUNCY);
     return 1;
 }

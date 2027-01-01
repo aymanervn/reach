@@ -2452,8 +2452,8 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
         detail = (uint32_t)(hit.night_light_part * 2 + (hit.night_light_step > 0 ? 1 : 0));
         break;
     case REACH_SETTINGS_HIT_NONE:
-    case REACH_SETTINGS_HIT_THEME_SCROLLBAR_TRACK:
-    case REACH_SETTINGS_HIT_THEME_SCROLLBAR_THUMB:
+    case REACH_SETTINGS_HIT_PAGE_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_PAGE_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_UPDATE_SCROLLBAR_TRACK:
@@ -2874,7 +2874,7 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             reach_settings_model_wifi_blur(&app->model);
             app->dirty = 1;
         }
-        else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
+        else if (app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP)
         {
             if (app->model.top_bar_now_playing_target_focused)
             {
@@ -3155,7 +3155,11 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
             }
             reach_settings_model_step_night_light_part(&app->model, hit.night_light_step);
         }
-        else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
+        app->dirty = 1;
+    }
+    else if (app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP)
+    {
+        if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_TOGGLE)
         {
             (void)reach_settings_model_toggle_desktop_icons(&app->model);
             if (app->config_service != nullptr)
@@ -3163,6 +3167,7 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 (void)reach_config_service_set_desktop_icons(
                     app->config_service, reach_settings_model_desktop_icons(&app->model));
             }
+            app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_DESKTOP_ICONS_SIDE)
         {
@@ -3173,6 +3178,7 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 (void)reach_config_service_set_desktop_icons_side(
                     app->config_service, reach_settings_model_desktop_icons_side(&app->model));
             }
+            app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_DOCK_POSITION)
         {
@@ -3182,12 +3188,9 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
                 (void)reach_config_service_set_dock_position(
                     app->config_service, reach_settings_model_dock_position(&app->model));
             }
+            app->dirty = 1;
         }
-        app->dirty = 1;
-    }
-    else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
-    {
-        if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_STYLE)
+        else if (hit.type == REACH_SETTINGS_HIT_TOP_BAR_STYLE)
         {
             if (reach_settings_model_select_top_bar_style(&app->model, hit.top_bar_style))
             {
@@ -3288,19 +3291,22 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         {
             reach_settings_browse_notification_sound(app);
         }
-        else if (hit.type == REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE)
+        else if (hit.type == REACH_SETTINGS_HIT_ADAPTIVE_ANIMATIONS_TOGGLE)
+        {
+            (void)reach_settings_model_toggle_high_refresh_rate(&app->model);
+            reach_settings_save_theme_config(app);
+            app->dirty = 1;
+        }
+    }
+    else if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME)
+    {
+        if (hit.type == REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE)
         {
             reach_settings_model_set_glass_enabled(&app->model, !app->model.glass.enabled);
             if (app->config_service != nullptr)
             {
                 (void)reach_config_service_toggle_glass(app->config_service);
             }
-            app->dirty = 1;
-        }
-        else if (hit.type == REACH_SETTINGS_HIT_THEME_FPS_TOGGLE)
-        {
-            (void)reach_settings_model_toggle_high_refresh_rate(&app->model);
-            reach_settings_save_theme_config(app);
             app->dirty = 1;
         }
         else if (hit.type == REACH_SETTINGS_HIT_THEME_FONT_TOGGLE)
@@ -3412,10 +3418,10 @@ static void reach_settings_handle_text_event(reach_settings_app *app, const reac
                               app->model.account_focused_field >= 0;
     int32_t wifi_focused = app->model.selected_page == REACH_SETTINGS_PAGE_WIFI &&
                            app->model.wifi_focused_field != REACH_SETTINGS_WIFI_FIELD_NONE;
-    int32_t now_playing_focused = app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+    int32_t now_playing_focused = app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
                                   !app->model.top_bar_now_playing_picker_open &&
                                   app->model.top_bar_now_playing_target_focused;
-    int32_t now_playing_picker_focused = app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+    int32_t now_playing_picker_focused = app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
                                          app->model.top_bar_now_playing_picker_open &&
                                          app->model.top_bar_now_playing_picker_search_focused;
     if (!power_focused && !account_focused && !wifi_focused && !now_playing_focused &&
@@ -3767,7 +3773,7 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
             }
             app->dirty = 1;
         }
-        if (app->model.selected_page == REACH_SETTINGS_PAGE_THEME &&
+        if (app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
             app->model.top_bar_now_playing_picker_open)
         {
             if (event->type == REACH_UI_EVENT_ESCAPE)
@@ -3834,7 +3840,9 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
         app->dirty = 1;
     }
     else if (event->type == REACH_UI_EVENT_POINTER_WHEEL &&
-             app->model.selected_page == REACH_SETTINGS_PAGE_THEME && event->wheel_delta != 0)
+             (app->model.selected_page == REACH_SETTINGS_PAGE_THEME ||
+              app->model.selected_page == REACH_SETTINGS_PAGE_DESKTOP) &&
+             event->wheel_delta != 0)
     {
         float delta = event->wheel_delta > 0 ? -86.0f * reach_settings_app_scale(app)
                                              : 86.0f * reach_settings_app_scale(app);
@@ -3844,7 +3852,7 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
         }
         else
         {
-            reach_settings_model_scroll_theme(&app->model, delta);
+            reach_settings_model_scroll_page(&app->model, delta);
         }
         app->dirty = 1;
     }
@@ -4138,17 +4146,17 @@ static double reach_settings_app_caret_deadline(const reach_settings_app *app)
         else if (model->wifi_focused_field == REACH_SETTINGS_WIFI_FIELD_ADD_KEY)
             field = app->layout.wifi_add_key_field;
     }
-    else if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+    else if (model->selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
              model->top_bar_now_playing_picker_open &&
              model->top_bar_now_playing_picker_search_focused)
     {
         field = app->layout.top_bar_now_playing_picker_search_field;
         viewport = field;
     }
-    else if (model->selected_page == REACH_SETTINGS_PAGE_THEME &&
+    else if (model->selected_page == REACH_SETTINGS_PAGE_DESKTOP &&
              !model->top_bar_now_playing_picker_open && model->top_bar_now_playing_target_focused)
     {
-        viewport = app->layout.theme_viewport;
+        viewport = app->layout.page_viewport;
         field = app->layout.top_bar_now_playing_target_field;
     }
     if (field.width <= 0.0f || field.height <= 0.0f || viewport.width <= 0.0f ||
@@ -4432,18 +4440,17 @@ void reach_settings_app_open_section(reach_settings_app *app, const wchar_t *sec
     }
     if (lstrcmpiW(section, L"top-bar-now-playing") == 0)
     {
-        reach_settings_model_select_page(&app->model, REACH_SETTINGS_PAGE_THEME);
+        reach_settings_model_select_page(&app->model, REACH_SETTINGS_PAGE_DESKTOP);
         reach_settings_model_top_bar_now_playing_picker_close(&app->model);
         reach_settings_refresh_bounds(app);
         reach_settings_refresh_layout(app);
-        const float target_scroll =
-            app->layout.top_bar_now_playing_target_card.y - app->layout.theme_viewport.y - 24.0f;
-        if (target_scroll > 0.0f)
-        {
-            (void)reach_scroll_view_set_position(&app->model.theme_scroll, target_scroll);
-            (void)reach_scroll_view_sync(&app->model.theme_scroll, REACH_SCROLL_VIEW_SET,
-                                         reach_motion_now_seconds());
-        }
+        const float scroll_offset =
+            reach_scroll_view_value_at(&app->model.desktop_scroll, app->layout.scroll_time);
+        const float target_scroll = scroll_offset + app->layout.top_bar_now_playing_target_card.y -
+                                    app->layout.page_viewport.y - 24.0f;
+        (void)reach_scroll_view_set_position(&app->model.desktop_scroll, target_scroll);
+        (void)reach_scroll_view_sync(&app->model.desktop_scroll, REACH_SCROLL_VIEW_SET,
+                                     reach_motion_now_seconds());
         reach_settings_model_top_bar_now_playing_focus(&app->model);
         app->dirty = 1;
     }
