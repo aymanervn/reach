@@ -13,12 +13,9 @@ static constexpr float reach_preview_min_slot_aspect = 1.2f;
 static constexpr float reach_preview_max_slot_aspect = reach_preview_min_slot_aspect * 2.0f;
 static constexpr float reach_preview_gap_dp = 10.0f;
 static constexpr size_t reach_preview_max_page_items = 20;
-static constexpr float reach_preview_pill_height_dp = 24.0f;
-static constexpr float reach_preview_pill_left_dp = 10.0f;
-static constexpr float reach_preview_pill_right_dp = 3.0f;
-static constexpr float reach_preview_pill_gap_dp = 4.0f;
-static constexpr float reach_preview_pill_close_dp = 18.0f;
-static constexpr float reach_preview_pill_margin_dp = 12.0f;
+static constexpr float reach_preview_card_header_dp = 20.0f;
+static constexpr float reach_preview_card_header_gap_dp = 4.0f;
+static constexpr float reach_preview_card_close_dp = 18.0f;
 static constexpr float reach_preview_nav_size_dp = 28.0f;
 static constexpr float reach_preview_header_dp = reach_context_menu_label_height;
 static constexpr double reach_preview_reopen_close_grace_seconds = 1.5;
@@ -265,14 +262,18 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     int32_t label_mode = state->item_count == 0;
     float base_border = reach_border_thickness(1.0f);
     float margin_dp = reach_context_menu_screen_margin;
-    float pad_x_dp = label_mode ? reach_context_menu_label_padding_x : 0.0f;
-    float pad_y_dp = label_mode ? reach_context_menu_label_padding_y : 0.0f;
+    float pad_x_dp =
+        label_mode ? reach_context_menu_label_padding_x : reach_context_menu_preview_padding;
+    float pad_y_dp =
+        label_mode ? reach_context_menu_label_padding_y : reach_context_menu_preview_padding;
+    float card_header_dp =
+        label_mode ? 0.0f : reach_preview_card_header_dp + reach_preview_card_header_gap_dp;
     float width_chrome = 2.0f * (margin_dp + pad_x_dp + base_border) +
                          (side_drop ? reach_popup_notch_height() : 0.0f);
     scale = fminf(scale, available_width / (width_chrome + 1.0f));
     float chrome_units = 2.0f * (margin_dp + pad_y_dp + base_border) +
                          (side_drop ? 0.0f : reach_popup_notch_height()) +
-                         (label_mode ? reach_preview_header_dp : 0.0f);
+                         (label_mode ? reach_preview_header_dp : card_header_dp);
     scale = fminf(scale, available_height / (chrome_units + 1.0f));
     float border = reach_border_thickness(scale);
     float gap = reach_preview_gap_dp * scale;
@@ -285,12 +286,16 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     const float layout_notch = side_drop ? 0.0f : notch;
     float label_padding_x = reach_context_menu_label_padding_x * scale;
     float label_padding_y = reach_context_menu_label_padding_y * scale;
+    float preview_pad = reach_context_menu_preview_padding * scale;
     const float room_notch = side_drop ? notch : 0.0f;
     float room =
         label_mode
             ? fmaxf(0.0f, available_width - 2.0f * (margin + border + label_padding_x) - room_notch)
-            : fmaxf(1.0f, available_width - 2.0f * (margin + border) - room_notch);
-    float max_card_height = fmaxf(1.0f, available_height - 2.0f * (margin + border) - layout_notch);
+            : fmaxf(1.0f, available_width - 2.0f * (margin + border + preview_pad) - room_notch);
+    float card_header_total =
+        (reach_preview_card_header_dp + reach_preview_card_header_gap_dp) * scale;
+    float max_card_height = fmaxf(1.0f, available_height - 2.0f * (margin + border + preview_pad) -
+                                            layout_notch - (label_mode ? 0.0f : card_header_total));
     std::vector<float> aspects(state->item_count);
     std::vector<int32_t> live(state->item_count);
     for (size_t index = 0; index < state->item_count; ++index)
@@ -387,14 +392,19 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     float fit_scale = label_mode ? 1.0f
                                  : reach_window_preview_row_fit(slot_aspects.data() + page_start,
                                                                 page_len, height, gap, page_room);
-    float tallest_popup = label_mode ? (border + label_padding_y) * 2.0f + layout_notch + header
-                                     : border * 2.0f + layout_notch + base_height;
+    float tallest_popup =
+        label_mode ? (border + label_padding_y) * 2.0f + layout_notch + header
+                   : (border + preview_pad) * 2.0f + layout_notch + base_height + card_header_total;
     float label_width = label_mode ? fminf(room, ceilf(reach_text_width_or_estimate(
                                                      &ctx->text_measure, menu->request.label,
                                                      reach_context_menu_label_text_size * scale,
-                                                     REACH_TEXT_WEIGHT_NORMAL, .55f)))
+                                                     REACH_TEXT_WEIGHT_SEMIBOLD, .56f)))
                                    : 0.0f;
     height *= fit_scale;
+    float card_scale = label_mode ? scale : scale * fit_scale;
+    float card_header_height = reach_preview_card_header_dp * card_scale;
+    float card_header_gap = reach_preview_card_header_gap_dp * card_scale;
+    float card_total_height = label_mode ? 0.0f : height + card_header_height + card_header_gap;
     float card_gap = gap * fit_scale;
     float content_width = 0.0f;
     for (size_t visible = 0; visible < page_len; ++visible)
@@ -403,7 +413,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         content_width += (visible > 0 ? card_gap : 0.0f) + slot_aspects[index] * height;
     }
     reach_context_menu_preview_layout layout = {};
-    layout.card_scale = label_mode ? scale : scale * fit_scale;
+    layout.card_scale = card_scale;
     layout.label_mode = label_mode;
     layout.label_width = label_width;
     layout.label_height = header;
@@ -413,14 +423,16 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     layout.paginated = paginated;
     layout.nav_size = paginated ? nav_size : 0.0f;
     layout.nav_gap = 0.0f;
-    float side_inset = border + (paginated ? layout.nav_size : 0.0f);
+    float side_inset = border + (label_mode ? label_padding_x : preview_pad) +
+                       (paginated ? layout.nav_size : 0.0f);
     float row_width = fminf(page_room, content_width);
-    float target_width = label_mode ? label_width + (label_padding_x + border) * 2.0f
-                                    : fminf(room + border * 2.0f, row_width + side_inset * 2.0f);
+    float target_width =
+        label_mode ? label_width + (label_padding_x + border) * 2.0f
+                   : fminf(room + (border + preview_pad) * 2.0f, row_width + side_inset * 2.0f);
     target_width += side_drop ? notch : 0.0f;
-    float content = label_mode ? header : height;
+    float content = label_mode ? header : card_total_height;
     float chrome_y = label_mode ? (border + label_padding_y) * 2.0f + layout_notch
-                                : border * 2.0f + layout_notch;
+                                : (border + preview_pad) * 2.0f + layout_notch;
     double now = reach_motion_now_seconds();
     int32_t cut = force_cut || !menu->layout_initialized ||
                   !reach_feature_transition_visible(&menu->popup_transition) || monitor_changed ||
@@ -437,7 +449,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     if (menu->previews.cards.size() < layout.count)
         menu->previews.cards.resize(layout.count);
     layout.border = border;
-    layout.header_y = border + (label_mode ? label_padding_y : 0.0f) +
+    layout.header_y = border + (label_mode ? label_padding_y : preview_pad) +
                       (ctx->drop_direction == REACH_POPUP_DROP_DOWN ? notch : 0.0f);
     int32_t sources_changed = layout.count != menu->previews.count ||
                               label_mode != menu->previews.label_mode ||
@@ -446,11 +458,8 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     int32_t membership_changed = sources_changed;
     int32_t source_geometry_changed = 0;
     size_t survivors = 0;
-    float pill_height = fminf(reach_preview_pill_height_dp * layout.card_scale, height);
-    float pill_close = fminf(reach_preview_pill_close_dp * layout.card_scale, pill_height * 0.75f);
-    float pill_left = reach_preview_pill_left_dp * layout.card_scale;
-    float pill_right = reach_preview_pill_right_dp * layout.card_scale;
-    float pill_gap = reach_preview_pill_gap_dp * layout.card_scale;
+    float close_size = fminf(reach_preview_card_close_dp * layout.card_scale, card_header_height);
+    float thumb_top = card_header_height + card_header_gap;
     for (size_t visible = 0; visible < layout.count; ++visible)
     {
         size_t index = page_start + visible;
@@ -459,46 +468,38 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.index = index;
         card.live = live[index];
         card.slot_width = slot_aspects[index] * height;
-        card.height = height;
+        card.height = card_total_height;
+        card.header_height = card_header_height;
+        card.thumb_height = height;
         if (aspects[index] < reach_preview_min_slot_aspect)
         {
             card.source_width = aspects[index] * height;
             card.source_height = height;
             card.thumb_x = (card.slot_width - card.source_width) * 0.5f;
-            card.thumb_y = 0.0f;
+            card.thumb_y = thumb_top;
         }
         else if (aspects[index] > reach_preview_max_slot_aspect)
         {
             card.source_width = card.slot_width;
             card.source_height = card.slot_width / aspects[index];
             card.thumb_x = 0.0f;
-            card.thumb_y = (height - card.source_height) * 0.5f;
+            card.thumb_y = thumb_top + (height - card.source_height) * 0.5f;
         }
         else
         {
             card.source_width = card.slot_width;
             card.source_height = height;
             card.thumb_x = 0.0f;
-            card.thumb_y = 0.0f;
+            card.thumb_y = thumb_top;
         }
-        const uint16_t *label =
-            state->item_titles[index][0] ? state->item_titles[index] : (const uint16_t *)u"App";
-        float text_width = reach_text_width_or_estimate(
-            &ctx->text_measure, label, reach_context_menu_label_text_size * layout.card_scale,
-            REACH_TEXT_WEIGHT_SEMIBOLD, 0.56f);
-        float desired_pill = pill_left + ceilf(text_width) + pill_gap + pill_close + pill_right;
-        float max_pill =
-            fmaxf(0.0f, card.slot_width - reach_preview_pill_margin_dp * layout.card_scale);
-        card.pill_width = fminf(desired_pill, max_pill);
-        card.pill_height = pill_height;
-        card.pill_x = (card.slot_width - card.pill_width) * 0.5f;
-        card.pill_y = (height - pill_height) * 0.5f;
-        float close_x = fmaxf(0.0f, card.pill_width - pill_right - pill_close);
-        float close_y = (pill_height - pill_close) * 0.5f;
-        card.close_local = {close_x, close_y, pill_close, pill_close};
+        float close_x = fmaxf(0.0f, card.slot_width - close_size);
+        float close_y = (card_header_height - close_size) * 0.5f;
+        card.close_local = {close_x, close_y, close_size, close_size};
         source_geometry_changed |=
             card.slot_width != menu->previews.cards[visible].slot_width ||
             card.height != menu->previews.cards[visible].height ||
+            card.header_height != menu->previews.cards[visible].header_height ||
+            card.thumb_height != menu->previews.cards[visible].thumb_height ||
             card.thumb_x != menu->previews.cards[visible].thumb_x ||
             card.thumb_y != menu->previews.cards[visible].thumb_y ||
             card.source_width != menu->previews.cards[visible].source_width ||
@@ -595,8 +596,9 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     }
     else if (ctx->anchored)
     {
-        float band_height = fmaxf((border + label_padding_y) * 2.0f + notch + header,
-                                  border * 2.0f + notch + base_height);
+        float band_height =
+            fmaxf((border + label_padding_y) * 2.0f + notch + header,
+                  (border + preview_pad) * 2.0f + notch + base_height + card_header_total);
         float horizontal_margin = margin * 2.0f < ctx->monitor.width ? margin : 0.0f;
         float vertical_margin = margin * 2.0f < ctx->monitor.height ? margin : 0.0f;
         float band_offset = reach_popup_hidden_notch_bar_offset_scaled(scale);
@@ -639,7 +641,7 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     layout.body.x = reach_motion_affine(&layout.body.x, 1, -layout.envelope.x);
     layout.body.y = reach_motion_affine(&layout.body.y, 1, -layout.envelope.y);
     reach_motion fit = {};
-    float viewport_inset = label_mode ? (border + label_padding_x) : side_inset;
+    float viewport_inset = side_inset;
     auto available =
         reach_motion_affine(&menu->width, 1, -(viewport_inset * 2.0f + (side_drop ? notch : 0.0f)));
     available = reach_motion_clamp(&available, 0, page_room);
@@ -665,11 +667,11 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
         card.size = size;
         if (reach_motion_combine(&center, 1, &size, prefix - content_width * .5f, 0,
                                  &card.motion.x) != REACH_OK ||
-            reach_motion_combine(&layout.card_size, content * .5f, &size, -height * .5f,
+            reach_motion_combine(&layout.card_size, content * .5f, &size, -card_total_height * .5f,
                                  layout.header_y, &card.motion.y) != REACH_OK)
             return 0;
         card.motion.width = reach_motion_affine(&size, card.slot_width, 0);
-        card.motion.height = reach_motion_affine(&size, height, 0);
+        card.motion.height = reach_motion_affine(&size, card_total_height, 0);
         prefix += card.slot_width + card_gap;
     }
     state->dpi_scale = scale;
@@ -691,15 +693,16 @@ static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
     {
         const auto &card = layout.cards[index];
         const auto &old = menu->previews.cards[index];
-        changed |= card.index != old.index ||
-                   (card.slot_width != old.slot_width || card.height != old.height ||
-                    card.thumb_x != old.thumb_x || card.thumb_y != old.thumb_y ||
-                    card.source_width != old.source_width ||
-                    card.source_height != old.source_height || card.pill_width != old.pill_width) ||
-                   !reach_motion_equal(&card.motion.x, &old.motion.x) ||
-                   !reach_motion_equal(&card.motion.y, &old.motion.y) ||
-                   !reach_motion_equal(&card.motion.width, &old.motion.width) ||
-                   !reach_motion_equal(&card.motion.height, &old.motion.height);
+        changed |=
+            card.index != old.index ||
+            (card.slot_width != old.slot_width || card.height != old.height ||
+             card.thumb_x != old.thumb_x || card.thumb_y != old.thumb_y ||
+             card.source_width != old.source_width || card.source_height != old.source_height ||
+             card.header_height != old.header_height || card.thumb_height != old.thumb_height) ||
+            !reach_motion_equal(&card.motion.x, &old.motion.x) ||
+            !reach_motion_equal(&card.motion.y, &old.motion.y) ||
+            !reach_motion_equal(&card.motion.width, &old.motion.width) ||
+            !reach_motion_equal(&card.motion.height, &old.motion.height);
     }
     if (membership_changed)
     {

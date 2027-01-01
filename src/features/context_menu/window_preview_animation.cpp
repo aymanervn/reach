@@ -124,10 +124,8 @@ reach_context_menu_preview_card_at(const reach_context_menu *menu, size_t index,
     card.live = source.live;
     card.preview = reach_context_menu_preview_bounds_at(menu, &source.motion, now);
     float size = reach_motion_value_at(&source.size, now);
-    card.pill = {card.preview.x + source.pill_x * size, card.preview.y + source.pill_y * size,
-                 source.pill_width * size, source.pill_height * size};
-    card.close = {card.pill.x + source.close_local.x * size,
-                  card.pill.y + source.close_local.y * size, source.close_local.width * size,
+    card.close = {card.preview.x + source.close_local.x * size,
+                  card.preview.y + source.close_local.y * size, source.close_local.width * size,
                   source.close_local.height * size};
     return card;
 }

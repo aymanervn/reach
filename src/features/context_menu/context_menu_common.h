@@ -62,14 +62,12 @@ typedef struct reach_context_menu_preview_card
     size_t index;
     float slot_width;
     float height;
+    float header_height;
+    float thumb_height;
     float thumb_x;
     float thumb_y;
     float source_width;
     float source_height;
-    float pill_width;
-    float pill_height;
-    float pill_x;
-    float pill_y;
     reach_rect_f32 close_local;
     reach_rect_motion motion;
     reach_motion size;
@@ -82,7 +80,6 @@ typedef struct reach_context_menu_preview_placement
     reach_window_id window;
     size_t index;
     reach_rect_f32 preview;
-    reach_rect_f32 pill;
     reach_rect_f32 close;
     int32_t live;
 } reach_context_menu_preview_placement;

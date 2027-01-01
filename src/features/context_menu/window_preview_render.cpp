@@ -109,10 +109,10 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
     popup.notch_side = reach_popup_notch_side(state.drop_direction);
     popup.dpi_scale = scale;
     popup.hide_notch = 1;
-    popup.background_color_override = theme->surface.base;
+    popup.background_color_override = theme->surface.base_translucent;
     popup.has_background_color_override = 1;
     popup.glass = theme->glass;
-    popup.corner_radius = layout.label_mode ? 0.0f : REACH_RADIUS_MEDIUM * scale;
+    popup.corner_radius = REACH_RADIUS_SMALL * scale;
     result = reach_popup_push_width_background(&popup, &layout.body.width, &layout.body.height,
                                                &layout.notch, body.id, 8, out);
     if (result != REACH_OK)
@@ -135,18 +135,21 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         text.rect = {0, 0, ceilf(layout.label_width) + 1, layout.label_height};
         text.color = theme->text.primary;
         text.text_size = reach_context_menu_label_text_size * scale;
-        text.text_weight = REACH_TEXT_WEIGHT_NORMAL;
+        text.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
         text.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
         text.text_ellipsis = 1;
         reach_copy_utf16(text.text, REACH_MENU_TEXT_CAPACITY, menu->request.label);
         return reach_preview_push_grouped(out, &label, &text);
     }
 
-    reach_shadow_pad pill_pad = reach_theme_shadow_pad(&theme->shadow, card_scale);
     float thumb_radius =
-        reach_nested_radius(REACH_RADIUS_MEDIUM, REACH_BORDER_THICKNESS, REACH_RADIUS_MIN) *
+        reach_nested_radius(REACH_RADIUS_SMALL,
+                            REACH_BORDER_THICKNESS + reach_context_menu_preview_padding,
+                            REACH_RADIUS_MIN) *
         card_scale;
-    float pill_border = reach_border_thickness(card_scale);
+    float header_icon_size = 14.0f * card_scale;
+    float header_icon_gap = 6.0f * card_scale;
+    float header_close_gap = 4.0f * card_scale;
     for (size_t visible = 0; visible < layout.count; ++visible)
     {
         const auto &card = layout.cards[visible];
@@ -155,7 +158,8 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         const auto *path = reach_context_menu_preview_icon_path(menu, card.window);
         uint64_t icon =
             path && path[0] ? reach_icon_service_get(menu->icons, path, ctx->icon_size_px) : 0;
-        float icon_size = fminf(48.0f * card_scale, fminf(card.slot_width, card.height));
+        float icon_size = fminf(48.0f * card_scale, fminf(card.slot_width, card.thumb_height));
+        float thumb_top = card.height - card.thumb_height;
 
         reach_render_group frame = {};
         frame.id = card.render_id;
@@ -169,11 +173,45 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
         if (result != REACH_OK)
             return result;
 
-        if (!card.live)
+        float text_x = 0.0f;
+        if (icon != 0 && header_icon_size > 0.0f)
+        {
+            reach_render_command header_icon = {};
+            header_icon.type = REACH_RENDER_COMMAND_ICON;
+            header_icon.rect = {0.0f, (card.header_height - header_icon_size) * 0.5f,
+                                header_icon_size, header_icon_size};
+            header_icon.icon_id = icon;
+            header_icon.color = {1, 1, 1, 1};
+            result = reach_render_command_buffer_push(out, &header_icon);
+            text_x = header_icon_size + header_icon_gap;
+        }
+
+        int32_t card_hovered =
+            (state.hovered_index == card.index || state.close_hovered_index == card.index) &&
+            (menu->hover.to > 0.0f || reach_motion_active(&menu->hover));
+        float title_right =
+            card.close_local.width > 0.0f ? card.close_local.x - header_close_gap : card.slot_width;
+        float label_width = title_right - text_x;
+        if (result == REACH_OK && label_width > 0.0f)
+        {
+            reach_render_command text = {};
+            text.type = REACH_RENDER_COMMAND_TEXT;
+            text.rect = {text_x, 0.0f, label_width, card.header_height};
+            text.color = theme->text.primary;
+            text.text_color = text.color;
+            text.text_size = reach_context_menu_label_text_size * card_scale;
+            text.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+            text.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
+            text.text_ellipsis = 1;
+            reach_copy_utf16(text.text, REACH_MENU_TEXT_CAPACITY, label);
+            result = reach_render_command_buffer_push(out, &text);
+        }
+
+        if (result == REACH_OK && !card.live)
         {
             reach_render_command plate = {};
             plate.type = REACH_RENDER_COMMAND_RECT;
-            plate.rect = {0.0f, 0.0f, card.slot_width, card.height};
+            plate.rect = {0.0f, thumb_top, card.slot_width, card.thumb_height};
             plate.radius = thumb_radius;
             plate.color = theme->surface.item;
             result = reach_render_command_buffer_push(out, &plate);
@@ -182,7 +220,8 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
                 reach_render_command image = {};
                 image.type = REACH_RENDER_COMMAND_ICON;
                 image.rect = {(card.slot_width - icon_size) * 0.5f,
-                              (card.height - icon_size) * 0.5f, icon_size, icon_size};
+                              thumb_top + (card.thumb_height - icon_size) * 0.5f, icon_size,
+                              icon_size};
                 image.icon_id = icon;
                 image.color = {1, 1, 1, 1};
                 result = reach_render_command_buffer_push(out, &image);
@@ -214,84 +253,42 @@ reach_result reach_context_menu_render_previews(reach_context_menu *menu,
                 return result;
         }
 
-        if (card.pill_width <= 0.0f || card.pill_height <= 0.0f)
+        if (!card_hovered || card.close_local.width <= 0.0f)
             continue;
 
-        reach_render_group pill_group = {};
-        pill_group.id = card.render_id + 4;
-        pill_group.parent_id = frame.id;
-        pill_group.bounds = {-pill_pad.left, -pill_pad.top,
-                             ceilf(card.pill_width + pill_pad.left + pill_pad.right),
-                             ceilf(card.pill_height + pill_pad.top + pill_pad.bottom)};
-        reach_motion_set(&pill_group.x, card.pill_x);
-        reach_motion_set(&pill_group.y, card.pill_y);
-        result = reach_render_command_buffer_begin_group(out, &pill_group);
-        if (result != REACH_OK)
-            return result;
-
-        reach_render_command pill_shape = {};
-        pill_shape.type = REACH_RENDER_COMMAND_RECT;
-        pill_shape.rect = {0.0f, 0.0f, card.pill_width, card.pill_height};
-        pill_shape.radius = card.pill_height * 0.5f;
-        result = reach_render_push_bordered_background(out, &pill_shape, theme->surface.base,
-                                                       theme->border, pill_border, &theme->shadow,
-                                                       card_scale);
-
-        float left_inset = 10.0f * card_scale;
-        float text_gap = 4.0f * card_scale;
-        float label_width = card.close_local.x - left_inset - text_gap;
-        if (result == REACH_OK && label_width > 0.0f)
+        int32_t close_hovered =
+            state.close_hovered_index == card.index &&
+            (menu->close_hover.to > 0.0f || reach_motion_active(&menu->close_hover));
+        if (close_hovered)
         {
-            reach_render_command text = {};
-            text.type = REACH_RENDER_COMMAND_TEXT;
-            text.rect = {left_inset, 0.0f, label_width, card.pill_height};
-            text.color = theme->text.primary;
-            text.text_color = text.color;
-            text.text_size = reach_context_menu_label_text_size * card_scale;
-            text.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-            text.text_alignment = REACH_TEXT_ALIGNMENT_LEADING;
-            text.text_ellipsis = 1;
-            reach_copy_utf16(text.text, REACH_MENU_TEXT_CAPACITY, label);
-            result = reach_render_command_buffer_push(out, &text);
+            reach_render_group backing_group = {};
+            backing_group.id = card.render_id + 8;
+            backing_group.parent_id = frame.id;
+            backing_group.bounds = card.close_local;
+            backing_group.opacity = reach_motion_clamp(&menu->close_hover, 0.0f, 1.0f);
+            reach_render_command backing = {};
+            backing.type = REACH_RENDER_COMMAND_RECT;
+            backing.rect = card.close_local;
+            backing.radius = card.close_local.width * 0.5f;
+            backing.color = theme->fill.secondary;
+            result = reach_preview_push_grouped(out, &backing_group, &backing);
+            if (result != REACH_OK)
+                return result;
         }
 
         float glyph_size = fminf(9.0f * card_scale, card.close_local.width * 0.55f);
+        reach_render_group glyph_group = {};
+        glyph_group.id = card.render_id + 10;
+        glyph_group.parent_id = frame.id;
+        glyph_group.bounds = card.close_local;
+        glyph_group.opacity = reach_motion_clamp(&menu->hover, 0.0f, 1.0f);
         reach_render_command glyph = {};
         glyph.type = REACH_RENDER_COMMAND_VECTOR_ICON;
         glyph.icon_id = REACH_VECTOR_ICON_CLOSE;
         glyph.rect = {card.close_local.x + (card.close_local.width - glyph_size) * 0.5f,
                       card.close_local.y + (card.close_local.height - glyph_size) * 0.5f,
                       glyph_size, glyph_size};
-        glyph.color = theme->text.secondary;
-
-        int32_t close_hovered =
-            state.close_hovered_index == card.index &&
-            (menu->close_hover.to > 0.0f || reach_motion_active(&menu->close_hover));
-        if (result == REACH_OK && !close_hovered && card.close_local.width > 0.0f)
-            result = reach_render_command_buffer_push(out, &glyph);
-        reach_render_command_buffer_end_group(out);
-        if (result != REACH_OK || !close_hovered || card.close_local.width <= 0.0f)
-            continue;
-
-        reach_render_group backing_group = {};
-        backing_group.id = card.render_id + 8;
-        backing_group.parent_id = pill_group.id;
-        backing_group.bounds = card.close_local;
-        backing_group.opacity = reach_motion_clamp(&menu->close_hover, 0.0f, 1.0f);
-        reach_render_command backing = {};
-        backing.type = REACH_RENDER_COMMAND_RECT;
-        backing.rect = card.close_local;
-        backing.radius = card.close_local.width * 0.5f;
-        backing.color = theme->fill.secondary;
-        result = reach_preview_push_grouped(out, &backing_group, &backing);
-        if (result != REACH_OK)
-            return result;
-
-        reach_render_group glyph_group = {};
-        glyph_group.id = card.render_id + 10;
-        glyph_group.parent_id = pill_group.id;
-        glyph_group.bounds = card.close_local;
-        glyph.color = theme->text.primary;
+        glyph.color = close_hovered ? theme->text.primary : theme->text.secondary;
         result = reach_preview_push_grouped(out, &glyph_group, &glyph);
         if (result != REACH_OK)
             return result;
