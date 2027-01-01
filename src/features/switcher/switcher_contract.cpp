@@ -1,5 +1,5 @@
 #include "reach/features/feature_contract.h"
-#include "switcher_internal.h"
+#include "switcher_common.h"
 
 static int32_t reach_switcher_control_open(void *capsule, int32_t open,
                                            reach_feature_tick_result *out)
@@ -27,6 +27,7 @@ static void reach_switcher_notify(void *capsule, const reach_feature_notificatio
     if (notification->windows.icon_identity_changed && out != nullptr)
     {
         out->redraw = 1;
+        out->relayout = 1;
     }
 }
 
@@ -50,7 +51,25 @@ static int32_t reach_switcher_surface_arrange(void *capsule,
     arrange.dpi_scale = ctx->dpi_scale;
     arrange.transition_visible = ctx->transition_visible;
     arrange.bounds_valid = ctx->bounds_valid;
-    return reach_switcher_arrange(static_cast<reach_switcher *>(capsule), &arrange);
+    auto *switcher = static_cast<reach_switcher *>(capsule);
+    int32_t changed = reach_switcher_arrange(switcher, &arrange);
+    const auto *layout = reach_switcher_card_layout(switcher);
+    for (size_t i = 0; layout && i < layout->count; ++i)
+    {
+        auto *window = reach_window_tracking_window_by_id(reach_switcher_windows(switcher),
+                                                          layout->cards[i].window);
+        if (!window)
+            continue;
+        auto *icons = reach_switcher_icons(switcher);
+        reach_icon_service_prefetch(icons, window->window_icon_ref, ctx->icon_size_px);
+        reach_icon_service_prefetch(
+            icons,
+            window->icon_ref[0]
+                ? window->icon_ref
+                : reach_application_identity_primary_runtime_path(&window->identity),
+            ctx->icon_size_px);
+    }
+    return changed;
 }
 
 static reach_result reach_switcher_surface_render(void *capsule,

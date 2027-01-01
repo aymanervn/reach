@@ -110,10 +110,13 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
             const auto *runtime_path =
                 reach_application_identity_primary_runtime_path(&window->identity);
             const auto *path = window->icon_ref[0] != 0 ? window->icon_ref : runtime_path;
-            if (path != nullptr && path[0] != 0)
+            if (window->window_icon_ref[0])
+                app_icon = reach_icon_service_lookup(reach_switcher_icons(switcher),
+                                                     window->window_icon_ref, ctx->icon_size_px);
+            if (!app_icon && path != nullptr && path[0] != 0)
             {
-                app_icon =
-                    reach_icon_service_get(reach_switcher_icons(switcher), path, ctx->icon_size_px);
+                app_icon = reach_icon_service_lookup(reach_switcher_icons(switcher), path,
+                                                     ctx->icon_size_px);
             }
         }
         if (card.preview_visible && card.window != 0 && card.preview.width > 0.0f &&

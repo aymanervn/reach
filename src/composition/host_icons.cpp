@@ -50,11 +50,12 @@ void reach_host_drain_icon_evictions(reach_host *host)
     }
 
     const double now = reach_motion_now_seconds();
-    if (now < host->next_icon_trim_seconds)
-        return;
-    host->next_icon_trim_seconds = now + 1.0;
-    reach_host_notify_icons_retained(host);
-    reach_icon_service_trim(host->icon_service, REACH_HOST_ICON_TRIM_SECONDS);
+    if (now >= host->next_icon_trim_seconds)
+    {
+        host->next_icon_trim_seconds = now + 1.0;
+        reach_host_notify_icons_retained(host);
+        reach_icon_service_trim(host->icon_service, REACH_HOST_ICON_TRIM_SECONDS);
+    }
     for (;;)
     {
         uint64_t icon_ids[32] = {};

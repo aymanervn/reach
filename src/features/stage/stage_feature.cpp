@@ -1338,8 +1338,11 @@ static size_t reach_stage_collect_windows(reach_stage *stage, reach_stage_open_w
         entry->offscreen = snapshot->minimized || snapshot->behind_desktop ? 1 : 0;
         entry->frame = frame;
         entry->anchor = reach_stage_monitor_anchor(stage, frame);
-        entry->icon_id =
-            reach_icon_service_get(stage->icons, snapshot->icon_ref, stage->display.icon_size_px);
+        entry->icon_id = reach_icon_service_get(stage->icons, snapshot->window_icon_ref,
+                                                stage->display.icon_size_px);
+        if (!entry->icon_id)
+            entry->icon_id = reach_icon_service_get(stage->icons, snapshot->icon_ref,
+                                                    stage->display.icon_size_px);
         collected++;
     }
 

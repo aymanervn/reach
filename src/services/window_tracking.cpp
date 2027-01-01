@@ -1559,6 +1559,8 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                 !reach_application_identity_same(&old_windows[out_index].identity,
                                                  &snapshot.identity);
             int32_t icon_ref_changed =
+                !reach_utf16_equal(old_windows[out_index].window_icon_ref,
+                                   snapshot.window_icon_ref) ||
                 !reach_utf16_equal(reach_window_tracking_icon_ref(&old_windows[out_index]),
                                    reach_window_tracking_icon_ref(&snapshot));
 

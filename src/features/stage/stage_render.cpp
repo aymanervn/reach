@@ -546,8 +546,11 @@ static size_t reach_stage_collect_workspace_icons(const reach_stage *stage,
         {
             continue;
         }
-        uint64_t icon = reach_icon_service_lookup(stage->icons, snapshot->icon_ref,
+        uint64_t icon = reach_icon_service_lookup(stage->icons, snapshot->window_icon_ref,
                                                   stage->display.icon_size_px);
+        if (!icon)
+            icon = reach_icon_service_lookup(stage->icons, snapshot->icon_ref,
+                                             stage->display.icon_size_px);
         if (icon == 0)
         {
             continue;
@@ -678,6 +681,8 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
                 {
                     continue;
                 }
+                reach_icon_service_prefetch(stage->icons, snapshot->window_icon_ref,
+                                            stage->display.icon_size_px);
                 reach_icon_service_prefetch(stage->icons, snapshot->icon_ref,
                                             stage->display.icon_size_px);
             }

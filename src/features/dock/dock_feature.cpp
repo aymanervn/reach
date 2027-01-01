@@ -481,6 +481,8 @@ void reach_dock_touch_icons(reach_dock *dock, int32_t icon_size_px)
         {
             reach_icon_service_touch(dock->icons, icon_path, icon_size_px);
         }
+        if (item->window_icon_ref[0])
+            reach_icon_service_touch(dock->icons, item->window_icon_ref, icon_size_px);
     }
 
     reach_recycle_bin_snapshot recycle_bin = {};
@@ -514,6 +516,8 @@ void reach_dock_prefetch_icons(reach_dock *dock, int32_t icon_size_px)
         {
             reach_icon_service_prefetch(dock->icons, icon_path, icon_size_px);
         }
+        if (item->window_icon_ref[0])
+            reach_icon_service_prefetch(dock->icons, item->window_icon_ref, icon_size_px);
     }
 
     reach_recycle_bin_snapshot recycle_bin = {};
@@ -1215,6 +1219,14 @@ static void reach_dock_notify_item_hovered(reach_dock *dock, size_t item_index)
 
 static void reach_dock_hover_item(reach_dock *dock, size_t item_index)
 {
+    if (item_index < dock->state.model.item_count && dock->last_prefetch_icon_size_px > 0)
+    {
+        const auto &item = dock->state.model.items[item_index];
+        reach_icon_service_prefetch(dock->icons, item.application.icon_ref,
+                                    dock->last_prefetch_icon_size_px);
+        reach_icon_service_prefetch(dock->icons, item.window_icon_ref,
+                                    dock->last_prefetch_icon_size_px);
+    }
     dock->state.hovered_item = item_index;
     dock->hover_deadline = 0.0;
     dock->hover_yielding = 0;
@@ -2214,6 +2226,17 @@ static void reach_dock_feature_model_build_candidates(
         *item = {};
         item->key = groups[index].key;
         item->group_id = groups[index].group_id;
+        if (groups[index].window_count)
+        {
+            const auto &window = open_windows[groups[index].first_window];
+            reach_copy_utf16(item->window_icon_ref, 80, window.window_icon_ref);
+            const auto *source =
+                index < pins ? pinned_apps[index].application.icon_ref : window.icon_ref;
+            item->prefer_window_icon =
+                !source[0] ||
+                reach_path_equals(
+                    source, reach_application_identity_primary_runtime_path(&window.identity));
+        }
         item->pinned = groups[index].pinned;
         if (groups[index].window_count != 0)
         {

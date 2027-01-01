@@ -1,4 +1,5 @@
 #include "reach/adapters/windows/app_adapters.h"
+#include "reach/adapters/windows/render_adapters.h"
 #include "reach_service_client_win32.h"
 #include "reach/adapters/windows/reach_service_shared_state.h"
 #include "reach/adapters/windows/reach_service_task.h"
@@ -928,6 +929,9 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
         }
         else if (!reach_window_manager_is_store_frame_helper(helper))
         {
+            if (!helper.relaunch_icon[0])
+                reach_windows_window_icon_ref(helper.window, helper.process_id,
+                                              snapshot.window_icon_ref, 80);
             if (helper.relaunch_arguments[0] && helper.process_path[0])
             {
                 snapshot.relaunch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;

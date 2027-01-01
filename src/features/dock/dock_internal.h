@@ -107,6 +107,8 @@ extern "C"
         int32_t pinned;
         uint32_t pin_id;
         uint32_t group_id;
+        uint16_t window_icon_ref[80];
+        int32_t prefer_window_icon;
         reach_application application;
 
         uintptr_t *instances;

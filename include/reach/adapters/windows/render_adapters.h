@@ -59,6 +59,7 @@ extern "C"
     reach_result reach_windows_create_display_tint(reach_display_tint_port *out_port);
     reach_result reach_windows_create_image_loader(reach_image_loader_port *out_port);
     reach_result reach_windows_create_screen_capture(reach_screen_capture_port *out_port);
+    void reach_windows_window_icon_ref(uint64_t window, uint32_t pid, uint16_t *out, size_t count);
     reach_result reach_windows_create_icon_provider(reach_icon_provider_port *out_port);
     reach_result
     reach_windows_create_screen_hotspot_factory(reach_screen_hotspot_factory_port *out_port);

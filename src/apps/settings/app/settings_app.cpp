@@ -4204,6 +4204,12 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
     reach_settings_apply_picked_sound(app);
     if (reach_icon_service_take_loads_completed(app->icon_service))
     {
+        uint64_t retired[32] = {};
+        while (size_t count = reach_icon_service_take_evicted(app->icon_service, retired, 32))
+        {
+            for (size_t i = 0; i < count; ++i)
+                app->renderer.ops.release_icon(app->renderer.backend, retired[i]);
+        }
         reach_settings_refresh_startup_icons(app);
         reach_settings_refresh_installed_app_icons(app);
         reach_settings_refresh_bluetooth_icons(app);

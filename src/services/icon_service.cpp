@@ -23,6 +23,7 @@ typedef struct reach_icon_cache_entry
     uint64_t id = 0;
     reach_icon_handle handle = {};
     int32_t loading = 0;
+    bool refresh_pending = false;
     double last_used = 0.0;
     double failed_until = 0.0;
     int32_t failed = 0;
@@ -44,7 +45,7 @@ struct reach_icon_service
     std::condition_variable cv;
     std::vector<reach_icon_cache_entry> entries;
     std::deque<reach_icon_load_job> jobs;
-    std::vector<uint64_t> evicted;
+    std::deque<reach_icon_handle> evicted;
 
     std::thread thread;
     int32_t thread_started = 0;
@@ -154,6 +155,10 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
             double now = reach_icon_service_now();
             if (result == REACH_OK && handle.id != 0)
             {
+                if (entry->id)
+                {
+                    service->evicted.push_back(entry->handle);
+                }
                 entry->handle = handle;
                 entry->id = handle.id;
                 entry->last_used = now;
@@ -165,6 +170,12 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
                 entry->failed = 1;
                 entry->failed_until = now + REACH_ICON_FAILURE_COOLDOWN_SECONDS;
             }
+            if (entry->refresh_pending)
+            {
+                entry->refresh_pending = false;
+                entry->loading = 1;
+                service->jobs.push_back(job);
+            }
             service->loads_completed = 1;
             notify = service->notify;
             notify_user = service->notify_user;
@@ -175,6 +186,39 @@ static void reach_icon_service_thread_main(reach_icon_service *service)
             notify(notify_user);
         }
     }
+}
+
+static void reach_icon_service_refresh(void *user, const uint16_t *path)
+{
+    REACH_ASSERT_UI_THREAD();
+    auto *service = static_cast<reach_icon_service *>(user);
+    if (!service || !path || !path[0])
+        return;
+    std::lock_guard<std::mutex> lock(service->mutex);
+    if (!service->thread_started || service->stop)
+        return;
+    bool queued = false;
+    for (auto &entry : service->entries)
+    {
+        if (!reach_path_equals(reinterpret_cast<const uint16_t *>(entry.path.c_str()), path) &&
+            !reach_path_equals(entry.handle.debug_name, path))
+            continue;
+        if (entry.loading)
+        {
+            entry.refresh_pending = true;
+            continue;
+        }
+        reach_icon_load_job job = {};
+        reach_copy_utf16(job.path, 260, reinterpret_cast<const uint16_t *>(entry.path.c_str()));
+        job.size_px = entry.size_px;
+        job.monochrome = entry.monochrome;
+        service->jobs.push_back(job);
+        entry.loading = 1;
+        entry.failed_until = 0;
+        queued = true;
+    }
+    if (queued)
+        service->cv.notify_one();
 }
 
 reach_result reach_icon_service_create(reach_icon_provider_port provider,
@@ -196,6 +240,8 @@ reach_result reach_icon_service_create(reach_icon_provider_port provider,
 
     service->provider = provider;
     service->has_provider = REACH_PORT_PRESENT(service->provider);
+    if (service->has_provider)
+        provider.ops.watch(provider.provider, reach_icon_service_refresh, service);
     *out_service = service;
     return REACH_OK;
 }
@@ -243,6 +289,11 @@ static void reach_icon_service_clear(reach_icon_service *service)
     service->entries.clear();
     service->jobs.clear();
 
+    if (service->has_provider)
+    {
+        for (const auto &handle : service->evicted)
+            service->provider.ops.release(service->provider.provider, handle);
+    }
     service->evicted.clear();
 }
 
@@ -483,9 +534,7 @@ void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds
             return false;
         if (entry.id != 0)
         {
-            if (service->has_provider)
-                service->provider.ops.release(service->provider.provider, entry.handle);
-            service->evicted.push_back(entry.id);
+            service->evicted.push_back(entry.handle);
         }
         return true;
     };
@@ -508,10 +557,12 @@ size_t reach_icon_service_take_evicted(reach_icon_service *service, uint64_t *ou
     size_t taken = service->evicted.size() < capacity ? service->evicted.size() : capacity;
     for (size_t index = 0; index < taken; ++index)
     {
-        out_icon_ids[index] = service->evicted[index];
+        const auto &handle = service->evicted.front();
+        out_icon_ids[index] = handle.id;
+        if (service->has_provider)
+            service->provider.ops.release(service->provider.provider, handle);
+        service->evicted.pop_front();
     }
-    service->evicted.erase(service->evicted.begin(),
-                           service->evicted.begin() + static_cast<ptrdiff_t>(taken));
     return taken;
 }
 
