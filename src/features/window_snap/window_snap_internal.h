@@ -76,7 +76,6 @@ struct reach_window_snap_drag
 {
     int32_t active;
     int32_t showing;
-    int32_t left_handle;
     reach_window_manipulation last;
     int32_t has_target;
     reach_snap_target target;
