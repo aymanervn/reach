@@ -96,17 +96,6 @@ static void reach_window_snap_backing_capsule_notify(void *capsule,
     reach_window_snap_backing_sync(snap, out);
 }
 
-static void reach_window_snap_backing_capsule_tick(void *capsule, double delta_seconds,
-                                                   reach_feature_tick_result *out)
-{
-    (void)delta_seconds;
-    if (capsule == nullptr)
-    {
-        return;
-    }
-    reach_window_snap_backing_sync(static_cast<reach_window_snap *>(capsule), out);
-}
-
 const reach_feature_control_ops *reach_window_snap_backing_control_ops(void)
 {
     static const reach_feature_control_ops ops = []
@@ -142,7 +131,6 @@ const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void)
     static const reach_feature_capsule_ops ops = []
     {
         reach_feature_capsule_ops value = {};
-        value.tick = reach_window_snap_backing_capsule_tick;
         value.is_open = reach_window_snap_backing_is_open;
         value.presentation_visible = reach_window_snap_backing_is_open;
         value.surface_geometry = reach_window_snap_backing_geometry;

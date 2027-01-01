@@ -331,6 +331,7 @@ static void reach_window_snap_edges_end_drag(reach_window_snap *snap, int32_t ca
         snap->edges.dragged = 0;
         reach_window_layout_edge_end(snap->layout, cancelled);
         reach_window_snap_edge_view_hide(snap);
+        reach_window_snap_backing_sync(snap, nullptr);
     }
 }
 
@@ -688,6 +689,7 @@ static void reach_window_snap_edges_press(reach_window_snap *snap,
     }
     edges->dragged = pressed.id;
     edges->captured = 1;
+    reach_window_snap_backing_sync(snap, nullptr);
     reach_window_snap_edge_view_show(snap, &pressed);
     edges->grab =
         reach_window_snap_edge_along(&pressed, event) - snap->glass.edge.state.geometry.position;

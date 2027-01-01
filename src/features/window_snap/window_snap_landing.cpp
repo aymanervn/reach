@@ -145,6 +145,7 @@ int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
     if (!reach_window_snap_landing_add(snap, window, goal))
     {
         *landing = {};
+        reach_window_snap_backing_sync(snap, nullptr);
         return 0;
     }
     if (other != 0 && reach_rect_i32_empty(other_goal))
@@ -159,6 +160,7 @@ int32_t reach_window_snap_landing_begin(reach_window_snap *snap,
     landing->action = action;
     landing->target = target != nullptr ? *target : reach_snap_target{};
     reach_window_snap_landing_hold_presses(snap);
+    reach_window_snap_backing_sync(snap, nullptr);
     return 1;
 }
 
@@ -178,6 +180,7 @@ int32_t reach_window_snap_landing_begin_fill(reach_window_snap *snap, reach_wind
     if (!reach_window_snap_landing_hide_windows(snap))
     {
         snap->landing = {};
+        reach_window_snap_backing_sync(snap, nullptr);
         return 0;
     }
     reach_window_snap_tile *tile = &snap->landing.tiles[0];
@@ -239,6 +242,7 @@ int32_t reach_window_snap_landing_begin_swap(reach_window_snap *snap, uint32_t g
     landing->edge = edge;
     reach_window_snap_landing_hold_presses(snap);
     reach_window_snap_edges_sync(snap);
+    reach_window_snap_backing_sync(snap, nullptr);
     return 1;
 }
 
@@ -247,6 +251,7 @@ void reach_window_snap_landing_close(reach_window_snap *snap)
     reach_window_snap_landing_show_windows(snap);
     snap->landing = {};
     reach_window_snap_fill_release(snap);
+    reach_window_snap_backing_sync(snap, nullptr);
 }
 
 void reach_window_snap_landing_retarget(reach_window_snap *snap)
@@ -379,6 +384,7 @@ static void reach_window_snap_landing_clear(reach_window_snap *snap)
 {
     snap->landing.phase = REACH_WINDOW_SNAP_LANDING_CLEARING;
     reach_window_snap_landing_show_windows(snap);
+    reach_window_snap_backing_sync(snap, nullptr);
     if (!snap->drag.active)
     {
         reach_window_snap_glass_close(snap);
