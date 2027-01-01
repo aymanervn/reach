@@ -42,6 +42,7 @@ struct reach_notification_listener_delivery
     const reach_notification_change *change = nullptr;
     const reach_notification_list_read *read = nullptr;
     const int32_t *enabled = nullptr;
+    const reach_result *clear_result = nullptr;
     const uint32_t *remove_ids = nullptr;
     const reach_result *remove_results = nullptr;
     uint32_t remove_count = 0;
@@ -59,6 +60,7 @@ struct reach_notification_listener_session
     std::condition_variable commands_changed;
     bool closed = false;
     bool list_wanted = false;
+    bool clear_wanted = false;
     bool setting_changed = false;
     bool toast_pending = false;
     std::vector<uint32_t> remove_ids;
@@ -101,6 +103,10 @@ reach_notification_listener_deliver_any_thread(void *user,
     else if (delivery->enabled != nullptr)
     {
         callbacks->setting_changed_any_thread(callbacks->user, *delivery->enabled);
+    }
+    else if (delivery->clear_result != nullptr)
+    {
+        callbacks->clear_finished_any_thread(callbacks->user, *delivery->clear_result);
     }
     else
     {
@@ -518,6 +524,38 @@ static void reach_notification_listener_remove(reach_notification_listener_sessi
     log_result();
 }
 
+static void reach_notification_listener_clear(reach_notification_listener_session &session,
+                                              int32_t packaged)
+{
+    reach_result outcome = REACH_ERROR;
+    if (!packaged)
+    {
+        reach_notification_listener_log("clear failed",
+                                        HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE));
+    }
+    else
+    {
+        try
+        {
+            management::UserNotificationListener::Current().ClearNotifications();
+            outcome = REACH_OK;
+            reach_log_info("notifications: cleared");
+        }
+        catch (...)
+        {
+            reach_notification_listener_log("clear failed", winrt::to_hresult());
+        }
+    }
+    if (!reach_callback_gate_is_open(session.gate))
+    {
+        return;
+    }
+    reach_notification_listener_delivery delivery = {};
+    delivery.clear_result = &outcome;
+    std::lock_guard<std::mutex> lock(session.order);
+    reach_callback_gate_call(session.gate, &delivery);
+}
+
 struct reach_notification_listener_setting_watch
 {
     reach_notification_listener_session &session;
@@ -612,6 +650,7 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
     {
         std::vector<uint32_t> remove_ids;
         bool list_wanted = false;
+        bool clear_wanted = false;
         bool setting_changed = false;
         bool toast_pending = false;
         {
@@ -620,6 +659,7 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
                                           [&session]
                                           {
                                               return session.closed || session.list_wanted ||
+                                                     session.clear_wanted ||
                                                      session.setting_changed ||
                                                      session.toast_pending ||
                                                      !session.remove_ids.empty();
@@ -630,6 +670,7 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
             }
             remove_ids.swap(session.remove_ids);
             std::swap(list_wanted, session.list_wanted);
+            std::swap(clear_wanted, session.clear_wanted);
             std::swap(setting_changed, session.setting_changed);
             std::swap(toast_pending, session.toast_pending);
         }
@@ -658,6 +699,10 @@ static void reach_notification_listener_serve(reach_notification_listener_sessio
         if (!remove_ids.empty())
         {
             reach_notification_listener_remove(session, packaged, remove_ids);
+        }
+        if (clear_wanted)
+        {
+            reach_notification_listener_clear(session, packaged);
         }
         if (list_wanted)
         {
@@ -815,6 +860,7 @@ reach_notification_listener_start(void *userdata,
     if (adapter == nullptr || callbacks == nullptr || callbacks->changed_any_thread == nullptr ||
         callbacks->list_read_any_thread == nullptr ||
         callbacks->remove_finished_any_thread == nullptr ||
+        callbacks->clear_finished_any_thread == nullptr ||
         callbacks->setting_changed_any_thread == nullptr)
     {
         return REACH_INVALID_ARGUMENT;
@@ -898,6 +944,30 @@ static reach_result reach_notification_listener_request_remove(void *userdata, c
     return REACH_OK;
 }
 
+static reach_result reach_notification_listener_request_clear(void *userdata)
+{
+    reach_notification_listener_adapter *adapter =
+        static_cast<reach_notification_listener_adapter *>(userdata);
+    if (adapter == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    if (adapter->session == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    {
+        std::lock_guard<std::mutex> lock(adapter->session->commands_mutex);
+        if (adapter->session->closed)
+        {
+            return REACH_ERROR;
+        }
+        adapter->session->clear_wanted = true;
+    }
+    adapter->session->commands_changed.notify_one();
+    return REACH_OK;
+}
+
 static void reach_notification_listener_destroy(void *userdata)
 {
     reach_notification_listener_adapter *adapter =
@@ -964,6 +1034,7 @@ reach_result reach_windows_create_notification_listener(reach_notification_liste
     out_port->start = reach_notification_listener_start;
     out_port->request_list = reach_notification_listener_request_list;
     out_port->request_remove = reach_notification_listener_request_remove;
+    out_port->request_clear = reach_notification_listener_request_clear;
     out_port->stop = reach_notification_listener_stop;
     out_port->destroy = reach_notification_listener_destroy;
     return REACH_OK;

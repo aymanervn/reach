@@ -16,6 +16,7 @@ extern "C"
         void (*list_read_any_thread)(void *user, const reach_notification_list_read *read);
         void (*remove_finished_any_thread)(void *user, const uint32_t *ids,
                                            const reach_result *results, uint32_t count);
+        void (*clear_finished_any_thread)(void *user, reach_result result);
         void (*setting_changed_any_thread)(void *user, int32_t enabled);
     } reach_notification_listener_callbacks;
 
@@ -29,6 +30,8 @@ extern "C"
         reach_result (*request_list)(void *userdata);
 
         reach_result (*request_remove)(void *userdata, const uint32_t *ids, uint32_t count);
+
+        reach_result (*request_clear)(void *userdata);
 
         void (*stop)(void *userdata);
 

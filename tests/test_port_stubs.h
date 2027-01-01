@@ -672,6 +672,10 @@ reach_test_stub_notification_listener_request_remove(void *, const uint32_t *, u
 {
     return REACH_OK;
 }
+static inline reach_result reach_test_stub_notification_listener_request_clear(void *)
+{
+    return REACH_OK;
+}
 static inline void reach_test_stub_notification_listener_stop(void *)
 {
 }
@@ -684,6 +688,7 @@ static inline reach_notification_listener_port reach_test_stub_notification_list
     port.start = reach_test_stub_notification_listener_start;
     port.request_list = reach_test_stub_notification_listener_request_list;
     port.request_remove = reach_test_stub_notification_listener_request_remove;
+    port.request_clear = reach_test_stub_notification_listener_request_clear;
     port.stop = reach_test_stub_notification_listener_stop;
     port.destroy = reach_test_stub_notification_listener_destroy;
     return port;

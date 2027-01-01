@@ -218,13 +218,7 @@ static int32_t reach_notification_list_activate_clear(reach_notification_list_pa
     {
         return 0;
     }
-    const reach_notification_list &list = panel->data->list;
-    uint32_t ids[REACH_NOTIFICATION_LIST_CAPACITY];
-    for (uint32_t index = 0; index < list.count; ++index)
-    {
-        ids[index] = list.records[index].id;
-    }
-    reach_notification_service_remove(panel->notifications, ids, list.count);
+    reach_notification_service_clear(panel->notifications);
     return 1;
 }
 

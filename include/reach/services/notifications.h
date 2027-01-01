@@ -78,6 +78,7 @@ extern "C"
     int32_t reach_notification_service_has_missed(reach_notification_service *service);
     void reach_notification_service_remove(reach_notification_service *service, const uint32_t *ids,
                                            uint32_t count);
+    void reach_notification_service_clear(reach_notification_service *service);
 
 #ifdef __cplusplus
 }
