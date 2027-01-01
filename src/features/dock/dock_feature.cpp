@@ -2034,6 +2034,15 @@ const reach_bar_reveal_ops *reach_dock_reveal_ops(void)
     return &ops;
 }
 
+static int reach_dock_pin_rank(const reach_pinned_app_model &pin,
+                               const reach_window_snapshot &window)
+{
+    const auto &id = pin.application.identity;
+    if (id.app_user_model_id[0] && window.identity.app_user_model_id[0])
+        return reach_application_identity_matches(&id, &window.identity) ? 4 : 1;
+    return !id.app_user_model_id[0] && !window.identity.app_user_model_id[0] ? 3 : 2;
+}
+
 size_t reach_dock_find_pinned_for_window(const reach_pinned_app_model *pinned_apps,
                                          size_t pinned_app_count,
                                          const reach_window_snapshot *window,
@@ -2045,15 +2054,22 @@ size_t reach_dock_find_pinned_for_window(const reach_pinned_app_model *pinned_ap
         return SIZE_MAX;
     }
 
+    size_t best = SIZE_MAX;
+    int rank = 0;
     for (size_t index = 0; index < pinned_app_count; ++index)
     {
-        if (window_matches_pinned(match_user, &pinned_apps[index], window))
+        if (!window_matches_pinned(match_user, &pinned_apps[index], window))
+            continue;
+        int quality = reach_dock_pin_rank(pinned_apps[index], *window);
+        if (quality > rank)
         {
-            return index;
+            best = index;
+            rank = quality;
         }
+        else if (quality == rank)
+            best = SIZE_MAX;
     }
-
-    return SIZE_MAX;
+    return best;
 }
 
 static void reach_dock_item_set_application(reach_dock_item_model *item,
@@ -2083,10 +2099,6 @@ static void reach_dock_item_add_instance(reach_dock_item_model *item, uintptr_t 
         }
     }
     item->instances[item->instance_count++] = window;
-    if (item->window == 0)
-    {
-        item->window = window;
-    }
 }
 
 struct reach_dock_candidate
@@ -2098,7 +2110,20 @@ struct reach_dock_candidate
     size_t position;
     uint32_t key;
     int32_t pinned;
+    uint32_t pin_id;
+    size_t pin;
+    int rank;
 };
+
+static int reach_dock_representative_rank(const reach_window_snapshot &window)
+{
+    int rank = window.owner_window || window.dialog ? 0 : 4;
+    if (window.identity.app_user_model_id[0])
+        rank += 2;
+    if (window.relaunch.kind != REACH_APPLICATION_LAUNCH_NONE)
+        ++rank;
+    return rank;
+}
 
 static size_t reach_dock_group_windows(reach_dock_candidate *groups, uintptr_t *membership,
                                        const reach_pinned_app_model *pinned_apps, size_t pins,
@@ -2108,25 +2133,72 @@ static size_t reach_dock_group_windows(reach_dock_candidate *groups, uintptr_t *
                                        void *match_user)
 {
     size_t count = pins;
-    for (size_t index = 0; index < open_window_count; ++index)
+    for (size_t i = 0; i < open_window_count; ++i)
     {
-        size_t group = reach_dock_find_pinned_for_window(pinned_apps, pins, &open_windows[index],
-                                                         window_matches_pinned, match_user);
-        if (group == SIZE_MAX)
+        uint32_t id = window_group_ids ? window_group_ids[i] : 0;
+        size_t g = pins;
+        while (g < count && (!id || groups[g].group_id != id))
+            ++g;
+        auto &group = groups[g];
+        if (g == count)
         {
-            const uint32_t id = window_group_ids != nullptr ? window_group_ids[index] : 0;
-            group = pins;
-            while (group < count && (id == 0 || groups[group].group_id != id))
-                ++group;
-            if (group == count)
-            {
-                groups[count++] = {id, index, 0};
-            }
+            ++count;
+            group.group_id = id;
+            group.first_window = i;
+            group.pin = SIZE_MAX;
+            group.position = SIZE_MAX;
         }
-        membership[index] = group;
-        ++groups[group].window_count;
+        membership[i] = g;
+        ++group.window_count;
+        const auto &window = open_windows[i];
+        if (reach_dock_representative_rank(window) >
+            reach_dock_representative_rank(open_windows[group.first_window]))
+            group.first_window = i;
+        size_t pin = reach_dock_find_pinned_for_window(pinned_apps, pins, &window,
+                                                       window_matches_pinned, match_user);
+        if (pin == SIZE_MAX)
+            continue;
+        int rank = reach_dock_pin_rank(pinned_apps[pin], window);
+        if (rank > group.rank)
+        {
+            group.rank = rank;
+            group.pin = pin;
+        }
+        else if (rank == group.rank && pin != group.pin)
+            group.pin = SIZE_MAX;
     }
-    return count;
+    for (size_t p = 0; p < pins; ++p)
+    {
+        size_t best = SIZE_MAX;
+        int rank = 0;
+        for (size_t g = pins; g < count; ++g)
+        {
+            if (groups[g].pin != p)
+                continue;
+            if (groups[g].rank > rank)
+            {
+                rank = groups[g].rank;
+                best = g;
+            }
+            else if (groups[g].rank == rank)
+                best = SIZE_MAX;
+        }
+        if (best != SIZE_MAX)
+        {
+            groups[p] = groups[best];
+            groups[best].position = p;
+        }
+    }
+    size_t next = pins;
+    for (size_t g = pins; g < count; ++g)
+        if (groups[g].position == SIZE_MAX)
+            groups[g].position = next++;
+    for (size_t i = 0; i < open_window_count; ++i)
+        membership[i] = groups[membership[i]].position;
+    for (size_t g = pins; g < count; ++g)
+        if (groups[g].position >= pins)
+            groups[groups[g].position] = groups[g];
+    return next;
 }
 
 static void reach_dock_feature_model_build_candidates(
@@ -2141,9 +2213,13 @@ static void reach_dock_feature_model_build_candidates(
         reach_dock_item_model *item = &items[groups[index].position];
         *item = {};
         item->key = groups[index].key;
+        item->group_id = groups[index].group_id;
         item->pinned = groups[index].pinned;
         if (groups[index].window_count != 0)
+        {
             item->instances = instances + offset;
+            item->window = open_windows[groups[index].first_window].id;
+        }
         offset += groups[index].window_count;
         if (index < pins)
         {
@@ -2156,7 +2232,13 @@ static void reach_dock_feature_model_build_candidates(
         application.identity = window->identity;
         const uint16_t *runtime_path =
             reach_application_identity_primary_runtime_path(&application.identity);
-        if (runtime_path != nullptr && !window->system_prompt)
+        if (window->relaunch.kind != REACH_APPLICATION_LAUNCH_NONE && !window->system_prompt)
+        {
+            application.launch = window->relaunch;
+            if (application.launch.kind == REACH_APPLICATION_LAUNCH_PACKAGED)
+                reach_copy_utf16(application.display_name, 260, window->title);
+        }
+        else if (runtime_path != nullptr && !window->system_prompt)
         {
             application.launch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;
             reach_copy_utf16(application.launch.path, REACH_DOCK_TEXT_CAPACITY, runtime_path);
@@ -2234,18 +2316,35 @@ static void reach_dock_assign_keys(reach_dock *dock, reach_dock_feature_model *m
                                    reach_dock_candidate *candidates, size_t candidate_count,
                                    uint32_t *next_key)
 {
-    for (size_t index = 0; index < candidate_count; ++index)
+    std::vector<bool> claimed(model->item_count);
+    for (int pass = 0; pass < 3; ++pass)
     {
-        reach_dock_candidate *candidate = &candidates[index];
-        candidate->key = 0;
-        for (size_t at = 0; at < model->item_count; ++at)
+        for (size_t i = 0; i < candidate_count; ++i)
         {
-            if (reach_dock_item_identity_matches(&model->items[at], candidate->identity))
+            auto &candidate = candidates[i];
+            if (candidate.key)
+                continue;
+            for (size_t at = 0; at < model->item_count; ++at)
             {
-                candidate->key = model->items[at].key;
-                break;
+                const auto &old = model->items[at];
+                if (claimed[at])
+                    continue;
+                bool matches = pass == 0 ? candidate.pin_id && candidate.pin_id == old.pin_id
+                               : pass == 1
+                                   ? candidate.group_id && candidate.group_id == old.group_id
+                                   : reach_dock_item_identity_matches(&old, candidate.identity);
+                if (matches)
+                {
+                    candidate.key = old.key;
+                    claimed[at] = true;
+                    break;
+                }
             }
         }
+    }
+    for (size_t index = 0; index < candidate_count; ++index)
+    {
+        auto *candidate = &candidates[index];
         if (candidate->key == 0 && dock != nullptr)
         {
             for (size_t at = 0; at < dock->dying_identity_count; ++at)
@@ -2403,6 +2502,7 @@ static void reach_dock_feature_model_build_items_override(
     {
         auto &candidate = candidates[index];
         candidate.pinned = index < pins;
+        candidate.pin_id = index < pins ? pinned_apps[index].id : 0;
         candidate.identity = index < pins ? &pinned_apps[index].application.identity
                                           : &open_windows[candidate.first_window].identity;
         candidate.position = SIZE_MAX;
@@ -2528,6 +2628,7 @@ void reach_dock_apply_pinned_apps(reach_dock *dock, const reach_pinned_app_model
     {
         return;
     }
+    reach_dock_mark_icons_dirty(dock);
     dock->pinned_app_count = count;
     dock->last_build_pinned_apps = nullptr;
     dock->state.drag.pending_active = 0;

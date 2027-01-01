@@ -135,10 +135,11 @@ int main()
     reach_copy_ascii_to_utf16(duplicates.pinned_apps[1].application.launch.arguments, 260,
                               "--profile");
     failed += expect(reach_pin_config_ensure_defaults(&duplicates, &changed) == REACH_OK);
-    failed += expect(changed == 1);
-    failed += expect(duplicates.pinned_app_count == 1);
+    failed += expect(changed == 0);
+    failed += expect(duplicates.pinned_app_count == 2);
     failed += expect(duplicates.pinned_apps[0].id == 1);
-    failed += expect(duplicates.pinned_apps[0].application.launch.arguments[0] == '-');
+    failed += expect(duplicates.pinned_apps[0].application.launch.arguments[0] == 0);
+    failed += expect(duplicates.pinned_apps[1].application.launch.arguments[0] == '-');
 
     uint16_t first_path[260] = {};
     reach_copy_ascii_to_utf16(first_path, 260, "first.exe");

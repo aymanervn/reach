@@ -1,4 +1,5 @@
 #include "user_launch_win32.h"
+#include "shortcut_win32.h"
 #include "reach/adapters/windows/app_adapters.h"
 #include "reach/ports/app_launcher.h"
 #include "reach/ports/terminal_launcher.h"
@@ -52,6 +53,13 @@ static reach_result reach_app_launcher_launch(reach_app_launcher *launcher,
     launch.path = reinterpret_cast<const wchar_t *>(request->path);
     launch.arguments = reinterpret_cast<const wchar_t *>(request->arguments);
     launch.app_user_model_id = reinterpret_cast<const wchar_t *>(request->app_user_model_id);
+    if (request->launch_kind == REACH_APPLICATION_LAUNCH_SHORTCUT && launch.arguments[0])
+    {
+        reach_windows_shortcut_info shortcut = {};
+        if (reach_windows_read_shortcut(launch.path, &shortcut, false) &&
+            wcscmp(launch.arguments, shortcut.arguments) == 0)
+            launch.arguments = nullptr;
+    }
     launch.packaged = request->launch_kind == REACH_APPLICATION_LAUNCH_PACKAGED;
     launch.run_as_admin = request->run_as_admin;
     launch.foreground_granted = launcher != nullptr ? launcher->foreground_granted.exchange(0) : 0;

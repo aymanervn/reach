@@ -5,6 +5,8 @@
 #include <appmodel.h>
 #include <propvarutil.h>
 #include <wchar.h>
+#include <string>
+#include <vector>
 
 static const uint16_t *reach_window_path_filename(const uint16_t *path)
 {
@@ -302,6 +304,25 @@ int32_t reach_window_query_process_image_path(DWORD process_id, uint16_t *out_pa
     if (process != nullptr)
     {
         ok = QueryFullProcessImageNameW(process, 0, path, &path_count);
+        if (!ok && GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+        {
+            std::vector<wchar_t> full(32768);
+            DWORD length = static_cast<DWORD>(full.size());
+            if (QueryFullProcessImageNameW(process, 0, full.data(), &length))
+            {
+                std::wstring extended = full.data();
+                if (extended.compare(0, 2, L"\\\\") == 0 && extended.compare(0, 4, L"\\\\?\\") != 0)
+                    extended = L"\\\\?\\UNC\\" + extended.substr(2);
+                else if (extended.compare(0, 4, L"\\\\?\\") != 0)
+                    extended = L"\\\\?\\" + extended;
+                DWORD n = GetShortPathNameW(extended.c_str(), path, 260);
+                if (n && n < 260 && wcsncmp(path, L"\\\\?\\", 4) == 0 && path[5] == L':')
+                {
+                    memmove(path, path + 4, (n - 3) * sizeof(wchar_t));
+                    ok = TRUE;
+                }
+            }
+        }
         CloseHandle(process);
     }
     if (!ok || path[0] == 0)

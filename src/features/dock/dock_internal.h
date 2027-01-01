@@ -106,7 +106,7 @@ extern "C"
         uint32_t key;
         int32_t pinned;
         uint32_t pin_id;
-
+        uint32_t group_id;
         reach_application application;
 
         uintptr_t *instances;

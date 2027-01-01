@@ -122,8 +122,11 @@ static void reach_config_resolve_pinned_shortcut(reach_application *application)
 
     reach_windows_shortcut_info shortcut = {};
     const wchar_t *shortcut_path = reinterpret_cast<const wchar_t *>(application->launch.path);
-    if (reach_windows_read_shortcut(shortcut_path, &shortcut) && shortcut.target_path[0] != 0)
+    if (reach_windows_read_shortcut(shortcut_path, &shortcut))
     {
+        if (!application->identity.app_user_model_id[0] && shortcut.app_user_model_id[0])
+            reach_copy_utf16(application->identity.app_user_model_id, 260,
+                             reinterpret_cast<const uint16_t *>(shortcut.app_user_model_id));
         (void)reach_application_identity_add_runtime_path(
             &application->identity, reinterpret_cast<const uint16_t *>(shortcut.target_path));
         if (application->launch.arguments[0] == 0)

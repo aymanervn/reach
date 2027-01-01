@@ -493,7 +493,12 @@ int32_t reach_window_tracking_window_matches_app(const reach_pinned_app_model *a
     {
         return 0;
     }
-    return reach_application_identity_matches(&app->application.identity, &window->identity);
+    const auto &pin = app->application;
+    if (reach_application_identity_matches(&pin.identity, &window->identity))
+        return 1;
+    return pin.launch.kind == REACH_APPLICATION_LAUNCH_SHORTCUT && !pin.launch.arguments[0] &&
+           !window->relaunch.arguments[0] &&
+           reach_application_identity_shares_path(&pin.identity, &window->identity);
 }
 
 uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *service,
@@ -508,24 +513,35 @@ uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *ser
     const reach_window_snapshot *windows = reach_window_tracking_windows(service);
     const size_t count = reach_window_tracking_window_count(service);
     const reach_workspace_id active = reach_window_tracking_active_workspace(service);
-    uintptr_t elsewhere = 0;
+    uintptr_t best = 0;
+    uint32_t group = 0;
+    int rank = 0;
+    bool ambiguous = false;
     for (size_t index = 0; index < count; ++index)
     {
-        const reach_window_snapshot *window = &windows[index];
-        if (window->id == 0 || !reach_application_identity_matches(app, &window->identity))
-        {
+        const auto &window = windows[index];
+        if (!window.id || !reach_application_identity_matches(app, &window.identity))
             continue;
-        }
-        if (reach_window_tracking_window_workspace(service, window->id) == active)
+        int quality =
+            app->app_user_model_id[0] && window.identity.app_user_model_id[0]
+                ? 3
+                : (!app->app_user_model_id[0] && !window.identity.app_user_model_id[0] ? 2 : 1);
+        if (quality < rank)
+            continue;
+        if (quality > rank)
         {
-            return window->id;
+            rank = quality;
+            group = service->group_ids[index];
+            best = window.id;
+            ambiguous = false;
         }
-        if (elsewhere == 0)
-        {
-            elsewhere = window->id;
-        }
+        else if (group != service->group_ids[index])
+            ambiguous = true;
+        else if (reach_window_tracking_window_workspace(service, best) != active &&
+                 reach_window_tracking_window_workspace(service, window.id) == active)
+            best = window.id;
     }
-    return elsewhere;
+    return ambiguous ? 0 : best;
 }
 
 void reach_window_tracking_app_display_name(const reach_window_snapshot *window, uint16_t *out_name,
@@ -1216,45 +1232,86 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
         return;
     }
 
-    const size_t key_cap =
-        reach_tracking_table_size(open_count * (REACH_APPLICATION_RUNTIME_PATH_CAPACITY + 1));
+    size_t keys = open_count;
+    for (size_t i = 0; i < open_count; ++i)
+        keys += 2 * service->open_windows[i].identity.runtime_path_count;
+    const size_t key_cap = reach_tracking_table_size(keys);
     const size_t key_mask = key_cap - 1;
     std::vector<reach_tracking_key_entry> open_keys(key_cap);
-    auto bind_open_key = [&](const uint16_t *text, int32_t path, size_t index)
+    auto open_key = [&](const uint16_t *text, int32_t path) -> reach_tracking_key_entry &
     {
-        if (text[0] == 0)
-        {
-            return;
-        }
         const uint64_t hash = reach_window_tracking_hash_text(text, path);
         size_t slot = static_cast<size_t>(hash) & key_mask;
         for (;;)
         {
-            reach_tracking_key_entry &entry = open_keys[slot];
-            if (entry.text == nullptr)
+            auto &entry = open_keys[slot];
+            if (!entry.text)
             {
-                entry = {text, hash, path, static_cast<uint32_t>(index)};
-                return;
+                entry = {text, hash, path, UINT32_MAX};
+                return entry;
             }
             if (entry.hash == hash && entry.path == path &&
                 reach_window_tracking_text_equal(entry.text, text, path))
-            {
-                reach_window_tracking_group_union(parents, index, entry.value);
-                return;
-            }
+                return entry;
             slot = (slot + 1) & key_mask;
         }
     };
-
-    for (size_t index = 0; index < open_count; ++index)
+    const auto *windows = service->open_windows;
+    constexpr uint32_t ambiguous = UINT32_MAX - 1;
+    for (size_t i = 0; i < open_count; ++i)
     {
-        const reach_application_identity &identity = service->open_windows[index].identity;
-        bind_open_key(identity.app_user_model_id, 0, index);
-        for (size_t path = 0; path < identity.runtime_path_count; ++path)
+        const auto &id = windows[i].identity;
+        if (!id.app_user_model_id[0])
+            continue;
+        auto &app = open_key(id.app_user_model_id, 0).value;
+        if (app == UINT32_MAX)
+            app = static_cast<uint32_t>(i);
+        else
+            reach_window_tracking_group_union(parents, i, app);
+        for (size_t j = 0; j < id.runtime_path_count; ++j)
         {
-            bind_open_key(identity.runtime_paths[path], 1, index);
+            auto &owner = open_key(id.runtime_paths[j], 1).value;
+            if (owner == UINT32_MAX)
+                owner = app;
+            else if (owner != app)
+                owner = ambiguous;
         }
     }
+    for (size_t i = 0; i < open_count; ++i)
+    {
+        const auto &id = windows[i].identity;
+        if (id.app_user_model_id[0])
+            continue;
+        for (size_t j = 0; j < id.runtime_path_count; ++j)
+        {
+            auto &peer = open_key(id.runtime_paths[j], 2).value;
+            if (peer == UINT32_MAX)
+                peer = static_cast<uint32_t>(i);
+            else
+                reach_window_tracking_group_union(parents, i, peer);
+        }
+    }
+    std::vector<uint32_t> owners(open_count, UINT32_MAX);
+    for (size_t i = 0; i < open_count; ++i)
+    {
+        const auto &id = windows[i].identity;
+        if (id.app_user_model_id[0])
+            continue;
+        auto &owner = owners[reach_window_tracking_group_root(parents, i)];
+        for (size_t j = 0; j < id.runtime_path_count; ++j)
+        {
+            auto app = open_key(id.runtime_paths[j], 1).value;
+            if (app == UINT32_MAX)
+                continue;
+            if (owner == UINT32_MAX)
+                owner = app;
+            else if (owner != app)
+                owner = ambiguous;
+        }
+    }
+    for (size_t i = 0; i < open_count; ++i)
+        if (owners[i] < ambiguous)
+            reach_window_tracking_group_union(parents, i, owners[i]);
 
     if (old_count > 0 && old_windows != nullptr && old_group_ids != nullptr)
     {
@@ -1275,7 +1332,7 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
             }
             if (old_by_id[slot].key == 0)
             {
-                old_by_id[slot] = {id, old_group_ids[old_index]};
+                old_by_id[slot] = {id, static_cast<uint32_t>(old_index)};
             }
         }
         for (size_t index = 0; index < open_count; ++index)
@@ -1291,7 +1348,10 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
                 if (old_by_id[slot].key == id)
                 {
                     size_t root = reach_window_tracking_group_root(parents, index);
-                    uint32_t old_group_id = old_by_id[slot].value;
+                    const size_t previous = old_by_id[slot].value;
+                    if (old_windows[previous].process_id != windows[index].process_id)
+                        break;
+                    uint32_t old_group_id = old_group_ids[previous];
                     if (component_group_ids[root] == 0 || old_group_id < component_group_ids[root])
                     {
                         component_group_ids[root] = old_group_id;
@@ -1348,7 +1408,7 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
                 if (entry.hash == hash && entry.path == path &&
                     reach_window_tracking_text_equal(entry.text, text, path))
                 {
-                    if (component_group_ids[root] == 0 || entry.value < component_group_ids[root])
+                    if (component_group_ids[root] == 0)
                     {
                         component_group_ids[root] = entry.value;
                     }
@@ -1362,7 +1422,11 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
         {
             const reach_application_identity &identity = old_windows[old_index].identity;
             const uint32_t group_id = old_group_ids[old_index];
-            insert_old_key(identity.app_user_model_id, 0, group_id);
+            if (identity.app_user_model_id[0])
+            {
+                insert_old_key(identity.app_user_model_id, 0, group_id);
+                continue;
+            }
             for (size_t path = 0; path < identity.runtime_path_count; ++path)
             {
                 insert_old_key(identity.runtime_paths[path], 1, group_id);
@@ -1372,7 +1436,11 @@ static void reach_window_tracking_rebuild_groups(reach_window_tracking *service,
         {
             const size_t root = reach_window_tracking_group_root(parents, index);
             const reach_application_identity &identity = service->open_windows[index].identity;
-            lookup_old_key(identity.app_user_model_id, 0, root);
+            if (identity.app_user_model_id[0])
+            {
+                lookup_old_key(identity.app_user_model_id, 0, root);
+                continue;
+            }
             for (size_t path = 0; path < identity.runtime_path_count; ++path)
             {
                 lookup_old_key(identity.runtime_paths[path], 1, root);
@@ -1481,9 +1549,15 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
         service->frame_sets[next][out_index] = frame;
         if (out_index < old_count)
         {
-            int32_t item_changed = old_windows[out_index].id != snapshot.id ||
-                                   !reach_application_identity_same(
-                                       &old_windows[out_index].identity, &snapshot.identity);
+            int32_t item_changed =
+                old_windows[out_index].id != snapshot.id ||
+                old_windows[out_index].process_id != snapshot.process_id ||
+                old_windows[out_index].relaunch.kind != snapshot.relaunch.kind ||
+                !reach_utf16_equal(old_windows[out_index].relaunch.path, snapshot.relaunch.path) ||
+                !reach_utf16_equal(old_windows[out_index].relaunch.arguments,
+                                   snapshot.relaunch.arguments) ||
+                !reach_application_identity_same(&old_windows[out_index].identity,
+                                                 &snapshot.identity);
             int32_t icon_ref_changed =
                 !reach_utf16_equal(reach_window_tracking_icon_ref(&old_windows[out_index]),
                                    reach_window_tracking_icon_ref(&snapshot));
@@ -1498,7 +1572,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
                 icon_identity_changed = 1;
             }
 
-            if (item_changed ||
+            if (item_changed || icon_ref_changed ||
                 !reach_rect_equal(service->frame_sets[service->active_set][out_index], frame) ||
                 old_windows[out_index].minimized != snapshot.minimized ||
                 old_windows[out_index].maximized != snapshot.maximized ||

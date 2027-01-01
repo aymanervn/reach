@@ -22,7 +22,6 @@ Open items only.
 - An app that withdraws its attention request stays marked until visited, because the shell hook reports a stopped flash and a title change alike (measured 2026-12-21).
 - Renderer failures other than device loss are not logged (`reach_d2d_device_check`), so a failed frame's log line (`reach_host_recover_failed_frame`) gives only the surface slot and result.
 - `reach_frame_wait_tests` crashes in up to half of its runs, alone or in the suite: an access violation in `Windows.Devices.Radios.dll`, `WlanRadioManager.dll` after unload, or the test itself, so the system controls teardown (`test_power_notification_lifecycle`) is the suspect.
-- `reach_host_find_open_app_window` refreshes window tracking and drops the `changed` result, so a change first seen there sends no window-change notify (`host_app_control.cpp:788`).
 - The Dock's edge-reveal window reaches 1 px past the primary's bottom edge and takes the top row of a monitor stacked below (measured 2026-12-16).
 - The Top Bar's edge-reveal window starts 1 px above the primary and takes the bottom row of a monitor stacked above (`reach_bar_reveal_edge_bounds`).
 - When a full-screen game starts over a notification list that was clicked, the window that was in front before the click can jump to the front once, when game mode ends or on Alt+Tab out of the game: closing the list for the game arms the focus restore, and the host runs it only then.

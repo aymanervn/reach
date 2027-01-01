@@ -24,6 +24,9 @@ extern "C"
 {
 #endif
 
+    int32_t reach_windows_verified_launcher(uint32_t process_id, const uint16_t *runtime_path,
+                                            const uint16_t *app_user_model_id, uint16_t *out_path);
+    int32_t reach_windows_packaged_aumid(const uint16_t *app_user_model_id);
     reach_result reach_windows_create_window_manager(reach_window_manager_port *out_port);
     reach_result reach_windows_create_foreground_watcher(reach_foreground_watcher_port *out_port);
     reach_result reach_windows_create_attention_watcher(reach_attention_watcher_port *out_port);

@@ -6,6 +6,7 @@
 struct reach_windows_shortcut_info
 {
     wchar_t target_path[260];
+    wchar_t app_user_model_id[260];
     wchar_t arguments[260];
     wchar_t icon_path[260];
     int32_t icon_index;

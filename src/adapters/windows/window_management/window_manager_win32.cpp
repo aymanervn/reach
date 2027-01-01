@@ -16,13 +16,20 @@
 #include <algorithm>
 #include <condition_variable>
 #include <cstdio>
+#include <map>
 #include <mutex>
+#include <string>
+#include <tuple>
 #include <new>
 #include <thread>
 #include <vector>
 
+using reach_launcher_key = std::tuple<uint32_t, std::wstring, std::wstring>;
+using reach_launcher_cache = std::map<reach_launcher_key, std::wstring>;
+
 struct reach_window_manager
 {
+    reach_launcher_cache launchers;
     std::vector<reach_service_window_snapshot> helper_windows;
     int32_t dirty;
     CRITICAL_SECTION lock;
@@ -92,7 +99,14 @@ static void reach_window_manager_icon_ref_for_helper(const reach_service_window_
     {
         return;
     }
-    if (reach_window_manager_is_store_frame_helper(helper))
+    if (helper.relaunch_icon[0])
+    {
+        reach_copy_utf16(out_icon_ref, out_icon_ref_count,
+                         reinterpret_cast<const uint16_t *>(helper.relaunch_icon));
+        return;
+    }
+    if (reach_window_manager_is_store_frame_helper(helper) ||
+        reach_windows_packaged_aumid(reinterpret_cast<const uint16_t *>(helper.app_user_model_id)))
     {
         if (helper.app_user_model_id[0] != 0)
         {
@@ -487,6 +501,51 @@ static void reach_window_manager_privileged_control_thread(reach_window_manager 
     }
 }
 
+static bool reach_window_manager_launcher_candidate(const reach_service_window_snapshot &window)
+{
+    return (window.kind == REACH_SERVICE_WINDOW_APP ||
+            window.kind == REACH_SERVICE_WINDOW_MINIMIZED_APP) &&
+           !reach_window_manager_is_store_frame_helper(window) && !window.relaunch_arguments[0] &&
+           window.process_path[0] && window.app_user_model_id[0];
+}
+
+static reach_launcher_key
+reach_window_manager_launcher_key(const reach_service_window_snapshot &window)
+{
+    return {window.process_id, window.process_path, window.app_user_model_id};
+}
+
+static reach_launcher_cache
+reach_window_manager_resolve_launchers(reach_window_manager *manager,
+                                       const std::vector<reach_service_window_snapshot> &windows)
+{
+    reach_launcher_cache result;
+    for (const auto &window : windows)
+    {
+        if (!reach_window_manager_launcher_candidate(window))
+            continue;
+        auto inserted = result.try_emplace(reach_window_manager_launcher_key(window));
+        if (!inserted.second)
+            continue;
+        auto &entry = *inserted.first;
+        reach_window_manager_lock(manager);
+        auto cached = manager->launchers.find(entry.first);
+        bool found = cached != manager->launchers.end();
+        if (found)
+            entry.second = cached->second;
+        reach_window_manager_unlock(manager);
+        if (!found)
+        {
+            uint16_t path[REACH_APPLICATION_TEXT_CAPACITY] = {};
+            if (reach_windows_verified_launcher(
+                    window.process_id, reinterpret_cast<const uint16_t *>(window.process_path),
+                    reinterpret_cast<const uint16_t *>(window.app_user_model_id), path))
+                entry.second = reinterpret_cast<const wchar_t *>(path);
+        }
+    }
+    return result;
+}
+
 static void reach_window_manager_copy_shared_windows(reach_window_manager *manager,
                                                      int32_t mark_dirty)
 {
@@ -510,7 +569,12 @@ static void reach_window_manager_copy_shared_windows(reach_window_manager *manag
     windows.erase(std::remove_if(windows.begin(), windows.end(),
                                  [](const auto &window) { return !window.include_in_switcher; }),
                   windows.end());
+    reach_launcher_cache launchers;
+    if (mark_dirty)
+        launchers = reach_window_manager_resolve_launchers(manager, windows);
     reach_window_manager_lock(manager);
+    if (mark_dirty)
+        manager->launchers.swap(launchers);
     manager->helper_windows.swap(windows);
     manager->dirty = mark_dirty ? 1 : 0;
     reach_window_manager_unlock(manager);
@@ -564,6 +628,7 @@ static void reach_window_manager_shared_callback_on_worker(void *user,
     {
         reach_window_manager_lock(manager);
         manager->helper_windows.clear();
+        manager->launchers.clear();
         manager->game_mode_active = 0;
         manager->dirty = 1;
         reach_window_manager_unlock(manager);
@@ -743,6 +808,7 @@ static reach_result reach_window_manager_stop(reach_window_manager *manager)
 
     reach_window_manager_lock(manager);
     manager->helper_windows.clear();
+    manager->launchers.clear();
     manager->game_mode_active = 0;
     manager->dirty = 0;
     reach_window_manager_unlock(manager);
@@ -842,7 +908,36 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
                 &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
         }
     }
+    if (reach_window_manager_launcher_candidate(helper))
+    {
+        auto launcher = manager->launchers.find(reach_window_manager_launcher_key(helper));
+        if (launcher != manager->launchers.end() && !launcher->second.empty())
+            (void)reach_application_identity_add_runtime_path(
+                &snapshot.identity, reinterpret_cast<const uint16_t *>(launcher->second.c_str()));
+    }
     reach_window_manager_icon_ref_for_helper(helper, snapshot.icon_ref, 260);
+    if (helper.kind == REACH_SERVICE_WINDOW_APP ||
+        helper.kind == REACH_SERVICE_WINDOW_MINIMIZED_APP)
+    {
+        if (reach_windows_packaged_aumid(
+                reinterpret_cast<const uint16_t *>(helper.app_user_model_id)))
+        {
+            if (_snwprintf_s(reinterpret_cast<wchar_t *>(snapshot.relaunch.path), 260, _TRUNCATE,
+                             L"shell:AppsFolder\\%ls", helper.app_user_model_id) > 0)
+                snapshot.relaunch.kind = REACH_APPLICATION_LAUNCH_PACKAGED;
+        }
+        else if (!reach_window_manager_is_store_frame_helper(helper))
+        {
+            if (helper.relaunch_arguments[0] && helper.process_path[0])
+            {
+                snapshot.relaunch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;
+                reach_copy_utf16(snapshot.relaunch.path, 260,
+                                 reinterpret_cast<const uint16_t *>(helper.process_path));
+                reach_copy_utf16(snapshot.relaunch.arguments, 260,
+                                 reinterpret_cast<const uint16_t *>(helper.relaunch_arguments));
+            }
+        }
+    }
     snapshot.visible = helper.visible;
     snapshot.maximized = helper.maximized;
     snapshot.minimized = helper.iconic;

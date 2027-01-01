@@ -1,3 +1,4 @@
+#include "reach/adapters/windows/shell_resolver.h"
 #include "reach/adapters/windows/app_adapters.h"
 #include "application_resolver_internal.h"
 #include <windows.h>
@@ -30,8 +31,8 @@ struct reach_windows_aumid_association
 static std::once_flag reach_windows_aumid_once;
 static std::vector<reach_windows_aumid_association> reach_windows_aumid_associations;
 
-static int32_t reach_windows_query_process_path(DWORD process_id, wchar_t *out_path,
-                                                size_t capacity)
+static int32_t reach_windows_query_process_path(DWORD process_id, FILETIME *created,
+                                                wchar_t *out_path, size_t capacity)
 {
     if (process_id == 0 || out_path == nullptr || capacity == 0)
     {
@@ -41,6 +42,12 @@ static int32_t reach_windows_query_process_path(DWORD process_id, wchar_t *out_p
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
     if (process == nullptr)
     {
+        return 0;
+    }
+    FILETIME exit = {}, kernel = {}, user = {};
+    if (!GetProcessTimes(process, created, &exit, &kernel, &user))
+    {
+        CloseHandle(process);
         return 0;
     }
     DWORD count = (DWORD)capacity;
@@ -107,21 +114,27 @@ reach_windows_parent_process_id(const std::vector<reach_windows_process_entry> &
     return 0;
 }
 
-static int32_t reach_windows_process_launch_ancestor(DWORD process_id, const uint16_t *runtime_path,
-                                                     uint16_t *out_path)
+static DWORD reach_windows_process_launch_ancestor(DWORD process_id, const uint16_t *runtime_path,
+                                                   uint16_t *out_path)
 {
     if (process_id == 0 || runtime_path == nullptr || runtime_path[0] == 0 || out_path == nullptr)
     {
         return 0;
     }
+    FILETIME child = {};
+    wchar_t observed[260] = {};
+    if (!reach_windows_query_process_path(process_id, &child, observed, 260) ||
+        lstrcmpiW(observed, reinterpret_cast<const wchar_t *>(runtime_path)) != 0)
+        return 0;
     std::vector<reach_windows_process_entry> entries;
     reach_windows_collect_process_entries(&entries);
     DWORD parent_process_id = reach_windows_parent_process_id(entries, process_id);
-    int32_t found = 0;
     for (size_t depth = 0; parent_process_id != 0 && depth < 32; ++depth)
     {
         wchar_t candidate[260] = {};
-        if (!reach_windows_query_process_path(parent_process_id, candidate, 260) ||
+        FILETIME parent = {};
+        if (!reach_windows_query_process_path(parent_process_id, &parent, candidate, 260) ||
+            CompareFileTime(&parent, &child) > 0 ||
             !reach_windows_same_application_tree(candidate,
                                                  reinterpret_cast<const wchar_t *>(runtime_path)))
         {
@@ -131,8 +144,9 @@ static int32_t reach_windows_process_launch_ancestor(DWORD process_id, const uin
         {
             (void)reach_copy_utf16(out_path, REACH_APPLICATION_TEXT_CAPACITY,
                                    reinterpret_cast<const uint16_t *>(candidate));
-            found = 1;
+            return parent_process_id;
         }
+        child = parent;
         DWORD next = reach_windows_parent_process_id(entries, parent_process_id);
         if (next == parent_process_id)
         {
@@ -140,7 +154,40 @@ static int32_t reach_windows_process_launch_ancestor(DWORD process_id, const uin
         }
         parent_process_id = next;
     }
-    return found;
+    return 0;
+}
+
+int32_t reach_windows_verified_launcher(uint32_t process_id, const uint16_t *runtime_path,
+                                        const uint16_t *app_user_model_id, uint16_t *out_path)
+{
+    const wchar_t *id = reinterpret_cast<const wchar_t *>(app_user_model_id);
+    if (!out_path || !id || !id[0] || wcschr(id, L'\\') ||
+        reach_windows_packaged_aumid(app_user_model_id))
+        return 0;
+    uint16_t candidate[REACH_APPLICATION_TEXT_CAPACITY] = {};
+    DWORD parent = reach_windows_process_launch_ancestor(process_id, runtime_path, candidate);
+    if (!parent)
+        return 0;
+    HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
+        return 0;
+    reach_shell_resolver *resolver = nullptr;
+    int32_t verified = 0;
+    if (SUCCEEDED(CoCreateInstance(reach_resolver_class, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&resolver))))
+    {
+        PWSTR parent_id = nullptr;
+        BOOL pinned = FALSE, explicit_id = FALSE, embedded = FALSE;
+        if (SUCCEEDED(resolver->process_id(parent, &parent_id, &pinned, &explicit_id, &embedded)) &&
+            parent_id && lstrcmpiW(id, parent_id) == 0)
+            verified =
+                reach_copy_utf16(out_path, REACH_APPLICATION_TEXT_CAPACITY, candidate) == REACH_OK;
+        CoTaskMemFree(parent_id);
+        resolver->Release();
+    }
+    if (SUCCEEDED(initialized))
+        CoUninitialize();
+    return verified;
 }
 
 static int32_t reach_windows_read_registry_text(HKEY key, const wchar_t *value_name,
@@ -359,7 +406,7 @@ static void reach_windows_strip_frame_host_paths(reach_application_identity *ide
     identity->runtime_path_count = write;
 }
 
-static int32_t reach_windows_packaged_aumid(const uint16_t *app_user_model_id)
+int32_t reach_windows_packaged_aumid(const uint16_t *app_user_model_id)
 {
     if (app_user_model_id == nullptr)
     {
@@ -471,6 +518,7 @@ reach_windows_application_resolve(reach_application_resolver *resolver,
         (void)reach_copy_utf16(out_application->icon_ref, REACH_APPLICATION_TEXT_CAPACITY,
                                observation->icon_ref);
     }
+    out_application->launch = observation->relaunch;
     (void)reach_windows_enrich_application(out_application);
 
     if (out_application->launch.path[0] == 0 && observation->runtime_path[0] != 0 &&

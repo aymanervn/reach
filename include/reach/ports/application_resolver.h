@@ -20,6 +20,7 @@ extern "C"
         uint16_t runtime_path[REACH_APPLICATION_TEXT_CAPACITY];
         uint16_t app_user_model_id[REACH_APPLICATION_TEXT_CAPACITY];
         uint16_t icon_ref[REACH_APPLICATION_TEXT_CAPACITY];
+        reach_application_launch_target relaunch;
     } reach_application_observation;
 
     typedef struct reach_application_resolver_ops
