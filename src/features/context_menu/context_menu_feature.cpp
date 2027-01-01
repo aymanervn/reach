@@ -60,6 +60,7 @@ static const reach_context_menu_desktop_row *reach_context_menu_find_desktop_row
     static const reach_context_menu_desktop_row rows[] = {
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN, u"Open", u"Enter", 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN_WITH, u"Open with...", nullptr, 0},
+        {REACH_CONTEXT_MENU_COMMAND_DESKTOP_SET_WALLPAPER, u"Set as wallpaper", nullptr, 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_RECYCLE, u"Move to Recycle Bin", u"Del", 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_PROPERTIES, u"Properties", nullptr, 0},
         {REACH_CONTEXT_MENU_COMMAND_DESKTOP_RENAME, u"Rename", u"F2", 0},

@@ -101,6 +101,42 @@ static void reach_config_resolve_wallpaper_paths(reach_config_store *store,
     }
 }
 
+static reach_wallpaper_look reach_config_load_wallpaper_look(const wchar_t *section,
+                                                             const wchar_t *path)
+{
+    reach_wallpaper_look look = {REACH_WALLPAPER_FIT_FILL, REACH_WALLPAPER_COLOR_DEFAULT};
+    wchar_t text[16] = {};
+    (void)GetPrivateProfileStringW(section, L"size", L"fill", text, 16, path);
+    if (lstrcmpiW(text, L"fit") == 0)
+    {
+        look.fit = REACH_WALLPAPER_FIT_WHOLE;
+    }
+    else if (lstrcmpiW(text, L"center") == 0)
+    {
+        look.fit = REACH_WALLPAPER_FIT_CENTER;
+    }
+    (void)GetPrivateProfileStringW(section, L"color", L"", text, 16, path);
+    wchar_t *end = nullptr;
+    const unsigned long color = wcstoul(text, &end, 16);
+    if (end == text + 6 && *end == 0)
+    {
+        look.color = (uint32_t)color;
+    }
+    return look;
+}
+
+static void reach_config_append_wallpaper_look(std::wstring *text, const reach_wallpaper_look *look)
+{
+    wchar_t color[8] = {};
+    swprintf_s(color, L"%06X", (unsigned)(look->color & 0xFFFFFFu));
+    text->append(L"\r\nsize=");
+    text->append(look->fit == REACH_WALLPAPER_FIT_WHOLE    ? L"fit"
+                 : look->fit == REACH_WALLPAPER_FIT_CENTER ? L"center"
+                                                           : L"fill");
+    text->append(L"\r\ncolor=");
+    text->append(color);
+}
+
 static int32_t reach_config_path_has_extension(const uint16_t *path, const wchar_t *extension)
 {
     return path != nullptr && path[0] != 0 &&
@@ -533,6 +569,7 @@ static reach_result reach_config_store_load(reach_config_store *store,
         (int32_t)GetPrivateProfileIntW(L"stage", L"animation_ms", 300, path);
     GetPrivateProfileStringW(L"wallpaper", L"path", L"",
                              reinterpret_cast<wchar_t *>(out_snapshot->wallpaper_path), 260, path);
+    out_snapshot->wallpaper_look = reach_config_load_wallpaper_look(L"wallpaper", path);
     for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
     {
         wchar_t section[48] = {};
@@ -540,6 +577,8 @@ static reach_result reach_config_store_load(reach_config_store *store,
         GetPrivateProfileStringW(
             section, L"path", L"",
             reinterpret_cast<wchar_t *>(out_snapshot->monitor_wallpaper_paths[index]), 260, path);
+        out_snapshot->monitor_wallpaper_looks[index] =
+            reach_config_load_wallpaper_look(section, path);
     }
     reach_config_resolve_wallpaper_paths(store, out_snapshot);
 
@@ -765,6 +804,7 @@ static reach_result reach_config_store_save(reach_config_store *store,
     text.append(std::to_wstring(snapshot->stage_animation_ms));
     text.append(L"\r\n\r\n[wallpaper]\r\npath=");
     text.append(reinterpret_cast<const wchar_t *>(snapshot->wallpaper_path));
+    reach_config_append_wallpaper_look(&text, &snapshot->wallpaper_look);
     text.append(L"\r\n");
     for (size_t index = 0; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
     {
@@ -775,6 +815,7 @@ static reach_result reach_config_store_save(reach_config_store *store,
             text.append(L"]\r\npath=");
             text.append(
                 reinterpret_cast<const wchar_t *>(snapshot->monitor_wallpaper_paths[index]));
+            reach_config_append_wallpaper_look(&text, &snapshot->monitor_wallpaper_looks[index]);
             text.append(L"\r\n");
         }
     }

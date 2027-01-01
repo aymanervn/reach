@@ -26,7 +26,8 @@ extern "C"
     {
         REACH_ITEM_MENU_EXTRA_RUN_AS_ADMIN = 1u << 0,
         REACH_ITEM_MENU_EXTRA_OPEN_LOCATION = 1u << 1,
-        REACH_ITEM_MENU_EXTRA_PRINT = 1u << 2
+        REACH_ITEM_MENU_EXTRA_PRINT = 1u << 2,
+        REACH_ITEM_MENU_EXTRA_SET_WALLPAPER = 1u << 3
     } reach_item_menu_extra;
 
     typedef struct reach_desktop_item

@@ -27,6 +27,7 @@ extern "C"
         const uint16_t *filter_label;
         const uint16_t *filter_pattern;
         reach_file_picker_folder folder;
+        int32_t multiple;
     } reach_file_picker_request;
 
     typedef struct reach_file_picker_port

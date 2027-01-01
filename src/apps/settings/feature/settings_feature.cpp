@@ -7,6 +7,8 @@
 
 #include <string.h>
 
+#include <algorithm>
+
 #include "settings_pages_internal.h"
 #include "reach/core/motion_presets.h"
 
@@ -56,6 +58,7 @@ void reach_settings_model_init(reach_settings_model *model)
     reach_settings_scroll_init(&model->top_bar_now_playing_picker_scroll);
     reach_settings_scroll_init(&model->wifi_scroll);
     reach_settings_scroll_init(&model->bluetooth_scroll);
+    reach_settings_scroll_init(&model->wallpaper_scroll);
     reach_loader_model_init(&model->update_loader, 0.7f);
     reach_loader_model_init(&model->wifi_loader, 0.7f);
     reach_loader_model_init(&model->bluetooth_loader, 0.7f);
@@ -281,12 +284,12 @@ const reach_motion *reach_settings_model_button_press_motion(const reach_setting
                : nullptr;
 }
 
-const reach_motion *
-reach_settings_model_installed_app_button_press_motion(const reach_settings_model *model,
-                                                       int32_t hit_type, size_t installed_app_index)
+const reach_motion *reach_settings_model_item_button_press_motion(const reach_settings_model *model,
+                                                                  int32_t hit_type,
+                                                                  size_t item_index)
 {
     uint64_t target = (static_cast<uint64_t>(static_cast<uint32_t>(hit_type)) << 32) |
-                      static_cast<uint32_t>(installed_app_index);
+                      static_cast<uint32_t>(item_index);
     return model != nullptr && reach_pressable_feedback_index(&model->button_pressable) ==
                                    static_cast<size_t>(target)
                ? &model->button_press_feedback
@@ -318,6 +321,7 @@ const reach_settings_nav_item *reach_settings_nav_items(size_t *out_count)
         {REACH_SETTINGS_PAGE_THEME, REACH_VECTOR_ICON_BRIGHTNESS, (const uint16_t *)L"Theme"},
         {REACH_SETTINGS_PAGE_DISPLAY, REACH_VECTOR_ICON_RESIZE, (const uint16_t *)L"Display"},
         {REACH_SETTINGS_PAGE_DESKTOP, REACH_VECTOR_ICON_DESKTOP, (const uint16_t *)u"Desktop"},
+        {REACH_SETTINGS_PAGE_WALLPAPER, REACH_VECTOR_ICON_PICTURE, (const uint16_t *)u"Wallpaper"},
         {REACH_SETTINGS_PAGE_WIDGETS, REACH_VECTOR_ICON_WIDGETS, (const uint16_t *)u"Widgets"},
         {REACH_SETTINGS_PAGE_UPDATE, REACH_VECTOR_ICON_RESTART, (const uint16_t *)L"Updates"},
     };
@@ -353,6 +357,8 @@ const uint16_t *reach_settings_page_title(reach_settings_page page)
         return reach_settings_display_page_title();
     case REACH_SETTINGS_PAGE_DESKTOP:
         return (const uint16_t *)u"Desktop";
+    case REACH_SETTINGS_PAGE_WALLPAPER:
+        return reach_settings_wallpaper_page_title();
     case REACH_SETTINGS_PAGE_UPDATE:
         return reach_settings_update_page_title();
     default:
@@ -379,6 +385,7 @@ const uint16_t *reach_settings_page_placeholder(reach_settings_page page)
     case REACH_SETTINGS_PAGE_THEME:
     case REACH_SETTINGS_PAGE_DESKTOP:
     case REACH_SETTINGS_PAGE_DISPLAY:
+    case REACH_SETTINGS_PAGE_WALLPAPER:
         return (const uint16_t *)L"";
     case REACH_SETTINGS_PAGE_UPDATE:
         return (const uint16_t *)L"";
@@ -624,6 +631,190 @@ static void reach_settings_layout_night_light(reach_settings_layout *layout,
             to, x + padding, times_y + from->field.height + 10.0f * scale, label_width, scale);
     }
     layout->night_light_card.height = to->field.y + to->field.height + padding - y;
+}
+
+static reach_rect_f32 reach_settings_layout_wallpaper_monitors(reach_settings_layout *layout,
+                                                               const reach_settings_model *model,
+                                                               float x, float y, float width,
+                                                               float scale)
+{
+    const size_t count = model->wallpaper_monitor_count;
+    if (count == 0)
+    {
+        return reach_settings_rect(x, y, 0.0f, 0.0f);
+    }
+    reach_rect_i32 desk = model->wallpaper_monitors[0].bounds;
+    for (size_t index = 1; index < count; ++index)
+    {
+        const reach_rect_i32 bounds = model->wallpaper_monitors[index].bounds;
+        desk.left = std::min(desk.left, bounds.left);
+        desk.top = std::min(desk.top, bounds.top);
+        desk.right = std::max(desk.right, bounds.right);
+        desk.bottom = std::max(desk.bottom, bounds.bottom);
+    }
+    const float desk_width = fmaxf((float)(desk.right - desk.left), 1.0f);
+    const float desk_height = fmaxf((float)(desk.bottom - desk.top), 1.0f);
+    const float ratio =
+        fminf(fminf(width, REACH_SETTINGS_WALLPAPER_PREVIEW_WIDTH * scale) / desk_width,
+              REACH_SETTINGS_WALLPAPER_PREVIEW_HEIGHT * scale / desk_height);
+    const float inset = count > 1 ? REACH_SETTINGS_ACCENT_RING_INSET * scale : 0.0f;
+    layout->wallpaper_monitor_count = count;
+    for (size_t index = 0; index < count; ++index)
+    {
+        const reach_rect_i32 bounds = model->wallpaper_monitors[index].bounds;
+        layout->wallpaper_monitors[index] = reach_settings_rect(
+            x + (float)(bounds.left - desk.left) * ratio + inset,
+            y + (float)(bounds.top - desk.top) * ratio + inset,
+            fmaxf((float)(bounds.right - bounds.left) * ratio - inset * 2.0f, 1.0f),
+            fmaxf((float)(bounds.bottom - bounds.top) * ratio - inset * 2.0f, 1.0f));
+    }
+    return reach_settings_rect(x, y, desk_width * ratio, desk_height * ratio);
+}
+
+static float reach_settings_layout_wallpaper_look(reach_settings_layout *layout,
+                                                  const reach_settings_model *model, float x,
+                                                  float y, float width, float scale)
+{
+    if (reach_settings_model_wallpaper(model)[0] == 0)
+    {
+        return y;
+    }
+    const float label_height = 16.0f * scale;
+    y += 14.0f * scale;
+    layout->wallpaper_fit_label = reach_settings_rect(x, y, width, label_height);
+    y += label_height + 6.0f * scale;
+    layout->wallpaper_fit_selector =
+        reach_settings_rect(x, y, fminf(width, 240.0f * scale), 32.0f * scale);
+    y += layout->wallpaper_fit_selector.height;
+    if (reach_settings_model_wallpaper_look(model).fit == REACH_WALLPAPER_FIT_FILL)
+    {
+        return y;
+    }
+    y += 12.0f * scale;
+    layout->wallpaper_color_label = reach_settings_rect(x, y, width, label_height);
+    y += label_height + 8.0f * scale;
+    const float size = REACH_SETTINGS_ACCENT_SWATCH_SIZE * scale;
+    const float ring = REACH_SETTINGS_ACCENT_RING_INSET * scale;
+    for (size_t index = 0; index < REACH_WALLPAPER_COLOR_COUNT; ++index)
+    {
+        layout->wallpaper_color_swatches[index] = reach_settings_rect(
+            x + ring + REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale * (float)index, y, size, size);
+    }
+    return y + size + ring;
+}
+
+static float reach_settings_layout_wallpaper_shown(reach_settings_layout *layout,
+                                                   const reach_settings_model *model, float x,
+                                                   float y, float width, float scale)
+{
+    const float inset = 16.0f * scale;
+    const float inner_width = width - inset * 2.0f;
+    const reach_rect_f32 monitors = reach_settings_layout_wallpaper_monitors(
+        layout, model, x + inset, y + inset, inner_width, scale);
+
+    const float side_width = inner_width - monitors.width - inset;
+    const bool beside = side_width >= REACH_SETTINGS_ACCENT_SWATCH_PITCH * scale *
+                                          (float)REACH_WALLPAPER_COLOR_COUNT;
+    const float text_x = beside ? monitors.x + monitors.width + inset : x + inset;
+    const float text_y = beside ? y + inset : monitors.y + monitors.height + 12.0f * scale;
+    const float text_width = beside ? side_width : inner_width;
+    layout->wallpaper_shown_name = reach_settings_rect(text_x, text_y, text_width, 20.0f * scale);
+    layout->wallpaper_shown_size =
+        reach_settings_rect(text_x, text_y + 22.0f * scale, text_width, 16.0f * scale);
+    const float text_bottom = reach_settings_layout_wallpaper_look(
+        layout, model, text_x, text_y + 38.0f * scale, text_width, scale);
+    const float bottom = fmaxf(text_bottom, monitors.y + monitors.height) + inset;
+    layout->wallpaper_shown_card = reach_settings_rect(x, y, width, bottom - y);
+    return bottom;
+}
+
+static float reach_settings_layout_wallpaper_pictures(reach_settings_layout *layout,
+                                                      const reach_settings_model *model, float x,
+                                                      float y, float width, float header_height,
+                                                      float scale)
+{
+    const float inset = 16.0f * scale;
+    const float gap = 12.0f * scale;
+    reach_settings_layout_selector_card(
+        &layout->wallpaper_pictures_card, &layout->wallpaper_pictures_title,
+        &layout->wallpaper_pictures_subtitle, &layout->wallpaper_add_button, nullptr, x, y, width,
+        header_height, 132.0f, scale);
+    layout->wallpaper_pictures_title.x = x + inset;
+    layout->wallpaper_pictures_subtitle.x = x + inset;
+
+    const float inner_width = width - inset * 2.0f;
+    const size_t columns =
+        (size_t)fmaxf(2.0f, floorf((inner_width + gap) / (110.0f * scale + gap)));
+    const float picture_width = (inner_width - gap * (float)(columns - 1)) / (float)columns;
+    const float picture_height = picture_width * 2.0f / 3.0f;
+    const float remove_size = 18.0f * scale;
+    const float remove_inset = 6.0f * scale;
+    const float top = y + header_height;
+    layout->wallpaper_picture_count = model->wallpaper_picture_count;
+    for (size_t index = 0; index < model->wallpaper_picture_count; ++index)
+    {
+        const reach_rect_f32 picture = reach_settings_rect(
+            x + inset + (float)(index % columns) * (picture_width + gap),
+            top + (float)(index / columns) * (picture_height + gap), picture_width, picture_height);
+        layout->wallpaper_pictures[index] = picture;
+        if (!model->wallpaper_pictures[index].unkept &&
+            !reach_settings_model_uses_wallpaper(model, model->wallpaper_pictures[index].path))
+        {
+            layout->wallpaper_remove_buttons[index] =
+                reach_settings_rect(picture.x + picture.width - remove_inset - remove_size,
+                                    picture.y + remove_inset, remove_size, remove_size);
+        }
+    }
+    const size_t rows = (model->wallpaper_picture_count + columns - 1) / columns;
+    const float bottom = rows > 0 ? top + (float)rows * (picture_height + gap) - gap + inset : top;
+    layout->wallpaper_pictures_card.height = bottom - y;
+    return bottom;
+}
+
+static void reach_settings_layout_wallpaper(reach_settings_layout *layout,
+                                            reach_settings_model *model, float scale)
+{
+    const float scrollbar_width = 5.0f * scale;
+    const float gap = 12.0f * scale;
+    const float inset = 16.0f * scale;
+    const float x = layout->content_title.x;
+    const float top = layout->content_title.y + layout->content_title.height + 14.0f * scale;
+    const float bottom = layout->content.y + layout->content.height - 24.0f * scale;
+    const float width =
+        layout->content.x + layout->content.width - 28.0f * scale - x - scrollbar_width;
+    layout->wallpaper_viewport = reach_settings_rect(x, top, width, bottom - top);
+    layout->wallpaper_scrollbar_track = reach_settings_rect(
+        x + width + 8.0f * scale, top, scrollbar_width, layout->wallpaper_viewport.height);
+
+    const float header_height =
+        (width >= REACH_SETTINGS_SELECTOR_WIDE_WIDTH * scale ? 66.0f : 104.0f) * scale;
+    const float start =
+        top - reach_scroll_view_value_at(&model->wallpaper_scroll, layout->scroll_time);
+    float y = start;
+    if (model->wallpaper_problem != REACH_WALLPAPER_KEEP_OK)
+    {
+        reach_settings_layout_selector_card(
+            &layout->wallpaper_problem_card, &layout->wallpaper_problem_title,
+            &layout->wallpaper_problem_reason, &layout->wallpaper_dismiss_button, nullptr, x, y,
+            width, header_height, 92.0f, scale);
+        layout->wallpaper_problem_title.x = x + inset;
+        layout->wallpaper_problem_reason.x = x + inset;
+        y += header_height + gap;
+    }
+    y = reach_settings_layout_wallpaper_shown(layout, model, x, y, width, scale) + gap;
+    if (model->wallpaper_monitor_count > 1)
+    {
+        const reach_settings_toggle_card_rects same = {
+            &layout->wallpaper_same_card, nullptr, &layout->wallpaper_same_title,
+            &layout->wallpaper_same_subtitle, &layout->wallpaper_same_toggle};
+        const float same_height = 72.0f * scale;
+        reach_settings_layout_toggle_card(&same, x, y, width, same_height, scale);
+        y += same_height + gap;
+    }
+    y = reach_settings_layout_wallpaper_pictures(layout, model, x, y, width, header_height, scale);
+    reach_settings_layout_scroll(&model->wallpaper_scroll, layout->wallpaper_viewport,
+                                 layout->wallpaper_scrollbar_track, y - start, 34.0f * scale,
+                                 layout->scroll_time, &layout->wallpaper_scrollbar_thumb);
 }
 
 reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
@@ -1350,6 +1541,12 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
         return layout;
     }
 
+    if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_WALLPAPER)
+    {
+        reach_settings_layout_wallpaper(&layout, model, scale);
+        return layout;
+    }
+
     if (model != nullptr && model->selected_page == REACH_SETTINGS_PAGE_WIFI)
     {
         reach_settings_layout_wifi(&layout, model, scale);
@@ -1583,6 +1780,83 @@ static int32_t reach_settings_rect_contains(reach_rect_f32 rect, float x, float 
     return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
 }
 
+static int32_t reach_settings_hit_test_wallpaper(const reach_settings_layout *layout, float x,
+                                                 float y, reach_settings_hit_result *result)
+{
+    if (layout->wallpaper_scrollbar_thumb.height > 0.0f &&
+        reach_settings_rect_contains(layout->wallpaper_scrollbar_track, x, y))
+    {
+        result->type = reach_settings_rect_contains(layout->wallpaper_scrollbar_thumb, x, y)
+                           ? REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_THUMB
+                           : REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_TRACK;
+        return 1;
+    }
+    if (layout->wallpaper_viewport.width <= 0.0f ||
+        !reach_settings_rect_contains(layout->wallpaper_viewport, x, y))
+    {
+        return 0;
+    }
+    if (reach_settings_rect_contains(layout->wallpaper_dismiss_button, x, y))
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_DISMISS;
+        return 1;
+    }
+    if (reach_settings_rect_contains(layout->wallpaper_add_button, x, y))
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_BROWSE;
+        return 1;
+    }
+    if (layout->wallpaper_same_card.width > 0.0f &&
+        reach_settings_rect_contains(layout->wallpaper_same_card, x, y))
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE;
+        return 1;
+    }
+    const int32_t fit =
+        layout->wallpaper_fit_selector.width > 0.0f
+            ? reach_ui_segmented_control_index_at(layout->wallpaper_fit_selector,
+                                                  REACH_SETTINGS_WALLPAPER_FIT_COUNT, x, y)
+            : -1;
+    if (fit >= 0)
+    {
+        result->type = REACH_SETTINGS_HIT_WALLPAPER_FIT;
+        result->wallpaper_index = (size_t)fit;
+        return 1;
+    }
+    for (size_t index = 0; index < REACH_WALLPAPER_COLOR_COUNT; ++index)
+    {
+        const reach_rect_f32 swatch = layout->wallpaper_color_swatches[index];
+        if (swatch.width > 0.0f && reach_settings_rect_contains(swatch, x, y))
+        {
+            result->type = REACH_SETTINGS_HIT_WALLPAPER_COLOR;
+            result->wallpaper_index = index;
+            return 1;
+        }
+    }
+    for (size_t index = 0; index < layout->wallpaper_monitor_count; ++index)
+    {
+        if (reach_settings_rect_contains(layout->wallpaper_monitors[index], x, y))
+        {
+            result->type = REACH_SETTINGS_HIT_WALLPAPER_MONITOR;
+            result->wallpaper_index = index;
+            return 1;
+        }
+    }
+    for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
+    {
+        if (reach_settings_rect_contains(layout->wallpaper_pictures[index], x, y))
+        {
+            result->type =
+                reach_settings_rect_contains(layout->wallpaper_remove_buttons[index], x, y)
+                    ? REACH_SETTINGS_HIT_WALLPAPER_REMOVE
+                    : REACH_SETTINGS_HIT_WALLPAPER_PICTURE;
+            result->wallpaper_index = index;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *layout, float x,
                                                   float y)
 {
@@ -1623,6 +1897,11 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
                 return result;
             }
         }
+    }
+
+    if (reach_settings_hit_test_wallpaper(layout, x, y, &result))
+    {
+        return result;
     }
 
     if (layout->widget_reset.width > 0.0f)
@@ -2242,9 +2521,9 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
 static reach_scroll_view *reach_settings_model_scrolls(reach_settings_model *model, size_t index)
 {
     reach_scroll_view *scrolls[] = {
-        &model->update_scroll, &model->startup_scroll,  &model->installed_apps_scroll,
-        &model->theme_scroll,  &model->desktop_scroll,  &model->top_bar_now_playing_picker_scroll,
-        &model->wifi_scroll,   &model->bluetooth_scroll};
+        &model->update_scroll, &model->startup_scroll,   &model->installed_apps_scroll,
+        &model->theme_scroll,  &model->desktop_scroll,   &model->top_bar_now_playing_picker_scroll,
+        &model->wifi_scroll,   &model->bluetooth_scroll, &model->wallpaper_scroll};
     return index < sizeof(scrolls) / sizeof(scrolls[0]) ? scrolls[index] : nullptr;
 }
 
@@ -2296,6 +2575,9 @@ reach_scroll_view *reach_settings_model_scroll_for_hit(reach_settings_model *mod
     case REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_THUMB:
         return &model->bluetooth_scroll;
+    case REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_TRACK:
+    case REACH_SETTINGS_HIT_WALLPAPER_SCROLLBAR_THUMB:
+        return &model->wallpaper_scroll;
     default:
         return nullptr;
     }

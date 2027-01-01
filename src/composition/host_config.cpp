@@ -151,9 +151,10 @@ void reach_host_seed_or_apply_wallpaper(reach_host *host, reach_config_snapshot 
     }
     if (reach_wallpaper_apply_snapshot(host->wallpaper, snapshot))
     {
-        (void)reach_config_service_set_wallpapers(host->config_service, snapshot->wallpaper_path,
-                                                  snapshot->monitor_wallpaper_paths,
-                                                  REACH_MAX_WALLPAPER_MONITORS);
+        (void)reach_config_service_set_wallpapers(
+            host->config_service, snapshot->wallpaper_path, snapshot->monitor_wallpaper_paths,
+            &snapshot->wallpaper_look, snapshot->monitor_wallpaper_looks,
+            REACH_MAX_WALLPAPER_MONITORS);
     }
 }
 

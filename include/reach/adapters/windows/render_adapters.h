@@ -60,6 +60,7 @@ extern "C"
     reach_result reach_windows_create_image_loader(reach_image_loader_port *out_port);
     reach_result reach_windows_create_screen_capture(reach_screen_capture_port *out_port);
     reach_result reach_windows_create_icon_provider(reach_icon_provider_port *out_port);
+    reach_result reach_windows_create_picture_provider(reach_icon_provider_port *out_port);
     reach_result
     reach_windows_create_screen_hotspot_factory(reach_screen_hotspot_factory_port *out_port);
     reach_result reach_windows_create_surface_stack(reach_surface_stack_port *out_port);

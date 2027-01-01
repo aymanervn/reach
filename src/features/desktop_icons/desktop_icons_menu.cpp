@@ -106,6 +106,11 @@ static void reach_desktop_icons_show_first_menu(const reach_desktop_icons *icons
         {
             commands.push_back(REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN_WITH);
         }
+        if (!icons->menu_items[0].folder &&
+            (icons->menu_items[0].menu_extras & REACH_ITEM_MENU_EXTRA_SET_WALLPAPER) != 0)
+        {
+            commands.push_back(REACH_CONTEXT_MENU_COMMAND_DESKTOP_SET_WALLPAPER);
+        }
         commands.insert(commands.end(), {REACH_CONTEXT_MENU_COMMAND_DESKTOP_RECYCLE,
                                          REACH_CONTEXT_MENU_COMMAND_DESKTOP_PROPERTIES,
                                          REACH_CONTEXT_MENU_COMMAND_DESKTOP_RENAME,
@@ -299,7 +304,7 @@ static bool reach_desktop_icons_view_command(reach_desktop_icons *icons, uint32_
 bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t command)
 {
     if (!icons->enabled || command < REACH_CONTEXT_MENU_COMMAND_DESKTOP_OPEN ||
-        command > REACH_CONTEXT_MENU_COMMAND_DESKTOP_ALIGN_LEFT)
+        command > REACH_CONTEXT_MENU_COMMAND_DESKTOP_SET_WALLPAPER)
     {
         return false;
     }
@@ -380,6 +385,9 @@ bool reach_desktop_icons_menu_command(reach_desktop_icons *icons, uint32_t comma
         return true;
     case REACH_CONTEXT_MENU_COMMAND_DESKTOP_COPY_PATH:
         reach_desktop_icons_run_at_menu(icons, REACH_ITEM_MENU_ACTION_COPY_PATH, files);
+        return true;
+    case REACH_CONTEXT_MENU_COMMAND_DESKTOP_SET_WALLPAPER:
+        reach_desktop_icons_run_at_menu(icons, REACH_ITEM_MENU_ACTION_SET_WALLPAPER, files);
         return true;
     default:
         return reach_desktop_icons_view_command(icons, command);

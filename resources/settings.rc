@@ -36,6 +36,7 @@ IDI_RETRIEVER_ICON ICON DISCARDABLE "../third_party/retriever/resources/retrieve
 251 RCDATA "system/widgets.svg"
 252 RCDATA "top_bar/reach.svg"
 260 RCDATA "extra/desktop.svg"
+261 RCDATA "system/picture.svg"
 
 #include "fonts.rc"
 
