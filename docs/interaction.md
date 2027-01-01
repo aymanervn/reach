@@ -15,7 +15,7 @@
 
 ## Bar-owned popups
 
-- Top Bar dropdowns and Dock popups share one owner-activation contract keyed by `reach_feature_layout_anchor`. Direction (down or up) never forks toggle, dismissal, replacement or transitions.
+- Top Bar dropdowns and Dock popups share one owner-activation contract keyed by `reach_feature_layout_anchor`. Opening direction never forks toggle, dismissal, replacement or transitions.
 - Same owner toggled again closes the popup; a different owner replaces it; a repeated passive hover changes nothing. Payload-backed surfaces such as Context Menu set content only after activation allows presentation.
 - A control that can open a popup publishes `reach_feature_control.popup_trigger` on pointer down. Composition keeps that press alive until release; other outside presses dismiss without click-through.
 
