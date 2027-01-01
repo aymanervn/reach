@@ -21,6 +21,7 @@ static constexpr float reach_preview_pill_close_dp = 18.0f;
 static constexpr float reach_preview_pill_margin_dp = 12.0f;
 static constexpr float reach_preview_nav_size_dp = 28.0f;
 static constexpr float reach_preview_header_dp = reach_context_menu_label_height;
+static constexpr double reach_preview_reopen_close_grace_seconds = 1.5;
 
 static size_t reach_preview_pack_forward(const float *slot_widths, size_t count, size_t start,
                                          float gap, float room)
@@ -99,10 +100,85 @@ void reach_context_menu_touch_icons(reach_context_menu *menu, int32_t icon_size_
     }
 }
 
+static void reach_context_menu_prune_closing_windows(reach_context_menu *menu, int32_t expire)
+{
+    if (menu == nullptr || menu->closing_windows.empty())
+    {
+        return;
+    }
+    const double now = expire ? reach_motion_now_seconds() : 0.0;
+    size_t write = 0;
+    for (size_t index = 0; index < menu->closing_windows.size(); ++index)
+    {
+        const reach_context_menu_closing_window entry = menu->closing_windows[index];
+        if (entry.window == 0)
+        {
+            continue;
+        }
+        if (menu->windows != nullptr &&
+            reach_window_tracking_window_by_id(menu->windows, entry.window) == nullptr)
+        {
+            continue;
+        }
+        if (expire && now - entry.closed_seconds >= reach_preview_reopen_close_grace_seconds)
+        {
+            continue;
+        }
+        menu->closing_windows[write++] = entry;
+    }
+    menu->closing_windows.resize(write);
+}
+
+static int32_t reach_context_menu_window_is_closing(const reach_context_menu *menu,
+                                                    reach_window_id window)
+{
+    if (menu == nullptr || window == 0)
+    {
+        return 0;
+    }
+    for (const reach_context_menu_closing_window &entry : menu->closing_windows)
+    {
+        if (entry.window == window)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void reach_context_menu_mark_window_closing(reach_context_menu *menu, reach_window_id window)
+{
+    if (menu == nullptr || window == 0)
+    {
+        return;
+    }
+    const double now = reach_motion_now_seconds();
+    for (reach_context_menu_closing_window &entry : menu->closing_windows)
+    {
+        if (entry.window == window)
+        {
+            entry.closed_seconds = now;
+            return;
+        }
+    }
+    menu->closing_windows.push_back({window, now});
+}
+
 static void reach_context_menu_load_windows(reach_context_menu *menu,
-                                            const reach_menu_request *request)
+                                            const reach_menu_request *request,
+                                            int32_t expire_closing)
 {
     const size_t count = request->windows ? request->window_count : 0;
+    reach_window_id hovered_window = menu->state.open && menu->state.window_list_open &&
+                                             menu->state.hovered_index < menu->state.item_count
+                                         ? menu->state.item_windows[menu->state.hovered_index]
+                                         : 0;
+    reach_window_id close_hovered_window =
+        menu->state.open && menu->state.window_list_open &&
+                menu->state.close_hovered_index < menu->state.item_count
+            ? menu->state.item_windows[menu->state.close_hovered_index]
+            : 0;
+    reach_context_menu_prune_closing_windows(menu, expire_closing);
     menu->request = *request;
     menu->request.label[0] = reach_ascii_upper(menu->request.label[0]);
     menu->request.windows = nullptr;
@@ -124,11 +200,14 @@ static void reach_context_menu_load_windows(reach_context_menu *menu,
     menu->state.item_windows = menu->preview_windows.data();
     menu->state.item_titles = menu->titles.get();
     menu->state.item_count = 0;
+    menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
+    menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     for (size_t index = 0; index < count; ++index)
     {
         reach_window_id window = request->windows[index].window;
-        if (window == 0 || (menu->windows != nullptr &&
-                            reach_window_tracking_window_by_id(menu->windows, window) == nullptr))
+        if (window == 0 || reach_context_menu_window_is_closing(menu, window) ||
+            (menu->windows != nullptr &&
+             reach_window_tracking_window_by_id(menu->windows, window) == nullptr))
         {
             continue;
         }
@@ -136,9 +215,15 @@ static void reach_context_menu_load_windows(reach_context_menu *menu,
         menu->state.item_windows[out] = window;
         reach_copy_utf16(menu->state.item_titles[out], REACH_MENU_TEXT_CAPACITY,
                          request->windows[index].title);
+        if (window == hovered_window)
+        {
+            menu->state.hovered_index = out;
+        }
+        if (window == close_hovered_window)
+        {
+            menu->state.close_hovered_index = out;
+        }
     }
-    menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
-    menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
 }
 
 static int32_t reach_context_menu_arrange_previews_as(reach_context_menu *menu,
@@ -663,13 +748,14 @@ void reach_context_menu_open_window_list(reach_context_menu *menu, size_t target
     }
     if (!menu->state.open)
         reach_context_menu_reset_preview_layout(menu);
-    if (!menu->state.open || menu->state.target_index != target_index)
+    const int32_t switched_target = !menu->state.open || menu->state.target_index != target_index;
+    if (switched_target)
     {
         menu->preview_page_start = 0;
         menu->nav_hovered = 0;
     }
     menu->state.item_count = 0;
-    reach_context_menu_load_windows(menu, ctx->request);
+    reach_context_menu_load_windows(menu, ctx->request, switched_target);
     if (menu->state.item_count == 0 && menu->request.label[0] == 0)
     {
         return;
@@ -695,7 +781,7 @@ void reach_context_menu_refresh_window_list(reach_context_menu *menu,
     {
         return;
     }
-    reach_context_menu_load_windows(menu, request);
+    reach_context_menu_load_windows(menu, request, 0);
     menu->state.target_index = request->target_index;
     if (menu->state.item_count == 0 && menu->request.label[0] == 0)
     {
@@ -742,6 +828,12 @@ size_t reach_context_menu_window_list_remove(reach_context_menu *menu, uintptr_t
     return menu->state.item_count;
 }
 
+size_t reach_context_menu_window_list_close(reach_context_menu *menu, uintptr_t window)
+{
+    reach_context_menu_mark_window_closing(menu, window);
+    return reach_context_menu_window_list_remove(menu, window);
+}
+
 void reach_context_menu_notify_windows_changed(reach_context_menu *menu,
                                                reach_feature_tick_result *out)
 {
@@ -749,6 +841,7 @@ void reach_context_menu_notify_windows_changed(reach_context_menu *menu,
     {
         return;
     }
+    reach_context_menu_prune_closing_windows(menu, 0);
     for (size_t index = menu->state.item_count; index > 0; --index)
     {
         if (reach_window_tracking_window_by_id(menu->windows,

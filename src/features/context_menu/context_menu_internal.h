@@ -93,6 +93,7 @@ extern "C"
 #define REACH_CONTEXT_MENU_NO_ITEM ((size_t)-1)
 
     size_t reach_context_menu_window_list_remove(reach_context_menu *menu, uintptr_t window);
+    size_t reach_context_menu_window_list_close(reach_context_menu *menu, uintptr_t window);
     reach_rect_union reach_context_menu_hover_shape(reach_rect_f32 popup_bounds,
                                                     reach_rect_f32 anchor_slot, float bar_edge,
                                                     int32_t drop_direction, float margin);

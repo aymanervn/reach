@@ -117,6 +117,12 @@ typedef struct reach_context_menu_preview_origin
     float screen_x;
 } reach_context_menu_preview_origin;
 
+typedef struct reach_context_menu_closing_window
+{
+    reach_window_id window;
+    double closed_seconds;
+} reach_context_menu_closing_window;
+
 typedef struct reach_context_menu_aim_sample
 {
     float x;
@@ -171,6 +177,7 @@ struct reach_context_menu
     int32_t nav_hovered;
     std::vector<reach_context_menu_preview_origin> preview_origins;
     size_t preview_origin_count;
+    std::vector<reach_context_menu_closing_window> closing_windows;
 };
 
 reach_context_menu_preview_placement

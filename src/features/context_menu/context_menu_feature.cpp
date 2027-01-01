@@ -366,6 +366,7 @@ void reach_context_menu_reset(reach_context_menu *menu)
     menu->state.power_open = 0;
     menu->state.window_list_open = 0;
     menu->state.target_index = REACH_CONTEXT_MENU_NO_TARGET;
+    menu->closing_windows.clear();
     menu->state.hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     menu->state.close_hovered_index = REACH_CONTEXT_MENU_NO_ITEM;
     menu->state.item_count = 0;
@@ -1363,13 +1364,14 @@ static void reach_context_menu_capsule_handle_pointer(void *capsule,
             if (kind == REACH_CONTEXT_MENU_PRESSABLE_CLOSE)
             {
                 out->action.kind = REACH_FEATURE_ACTION_CLOSE_WINDOW;
-                if (reach_context_menu_window_list_remove(menu, out->action.window) == 0)
+                if (reach_context_menu_window_list_close(menu, out->action.window) == 0)
                 {
                     out->action.flags |= REACH_FEATURE_ACTION_FLAG_CLOSE_SELF_FIRST;
                 }
                 else
                 {
                     out->redraw = 1;
+                    out->relayout = 1;
                 }
             }
             else
