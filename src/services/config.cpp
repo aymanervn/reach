@@ -33,7 +33,6 @@ enum reach_config_operation_type
     REACH_CONFIG_OPERATION_SET_POWER,
     REACH_CONFIG_OPERATION_SET_DISPLAY,
     REACH_CONFIG_OPERATION_TOGGLE_GLASS,
-    REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY,
     REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT,
     REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT_SCHEDULE,
     REACH_CONFIG_OPERATION_FOLLOW_NIGHT_LIGHT_SCHEDULE,
@@ -69,7 +68,6 @@ struct reach_config_operation
     uint16_t monitor_wallpaper_paths[REACH_MAX_WALLPAPER_MONITORS][260];
     reach_config_power_settings power;
     reach_config_display_settings display;
-    int32_t glass_intensity;
     int32_t night_light;
     int32_t night_light_kelvin;
     reach_config_night_light_schedule night_light_schedule;
@@ -177,10 +175,6 @@ static reach_result reach_config_apply_operation(reach_config_snapshot *snapshot
     case REACH_CONFIG_OPERATION_TOGGLE_GLASS:
         snapshot->glass.enabled = !snapshot->glass.enabled;
         *out_changed = 1;
-        return REACH_OK;
-    case REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY:
-        *out_changed = snapshot->glass.intensity != operation->glass_intensity;
-        snapshot->glass.intensity = operation->glass_intensity;
         return REACH_OK;
     case REACH_CONFIG_OPERATION_SET_NIGHT_LIGHT:
         *out_changed = snapshot->night_light != operation->night_light ||
@@ -851,19 +845,6 @@ reach_result reach_config_service_toggle_glass(reach_config_service *service)
     REACH_ASSERT_UI_THREAD();
     reach_config_operation operation = {};
     operation.type = REACH_CONFIG_OPERATION_TOGGLE_GLASS;
-    return reach_config_service_commit(service, &operation);
-}
-
-reach_result reach_config_service_set_glass_intensity(reach_config_service *service,
-                                                      int32_t intensity)
-{
-    REACH_ASSERT_UI_THREAD();
-    if (intensity < 0 || intensity > REACH_GLASS_INTENSITY_MAX)
-        return REACH_INVALID_ARGUMENT;
-
-    reach_config_operation operation = {};
-    operation.type = REACH_CONFIG_OPERATION_SET_GLASS_INTENSITY;
-    operation.glass_intensity = intensity;
     return reach_config_service_commit(service, &operation);
 }
 

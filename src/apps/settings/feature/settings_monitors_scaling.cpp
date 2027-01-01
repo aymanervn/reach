@@ -91,15 +91,6 @@ void reach_settings_model_set_glass_enabled(reach_settings_model *model, int32_t
                            REACH_MOTION_PRESET_BOUNCY);
 }
 
-int32_t reach_settings_model_set_glass_intensity(reach_settings_model *model, int32_t intensity)
-{
-    if (model == nullptr || intensity < 0 || intensity > REACH_GLASS_INTENSITY_MAX ||
-        model->glass.intensity == intensity)
-        return 0;
-    model->glass.intensity = intensity;
-    return 1;
-}
-
 void reach_settings_model_set_light_theme(reach_settings_model *model, int32_t enabled)
 {
     if (model == nullptr)

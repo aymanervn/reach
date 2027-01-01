@@ -2467,7 +2467,6 @@ static uint64_t reach_settings_pressable_target(reach_settings_hit_result hit)
     case REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_TRACK:
     case REACH_SETTINGS_HIT_BLUETOOTH_SCROLLBAR_THUMB:
     case REACH_SETTINGS_HIT_DOCK_SIZE:
-    case REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY:
         return REACH_PRESSABLE_TARGET_NONE;
     default:
         break;
@@ -2692,12 +2691,6 @@ static void reach_settings_drag_slider(reach_settings_app *app, float x)
                              (int32_t)lroundf(ratio * (float)(REACH_CONFIG_DOCK_SIZE_MAX -
                                                               REACH_CONFIG_DOCK_SIZE_MIN)));
     }
-    else if (app->model.dragging_slider == REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY)
-    {
-        float ratio = reach_settings_slider_ratio_at(&app->layout.theme_glass_intensity, x);
-        changed = reach_settings_model_set_glass_intensity(
-            &app->model, (int32_t)lroundf(ratio * REACH_GLASS_INTENSITY_MAX));
-    }
     if (changed)
     {
         app->dirty = 1;
@@ -2711,12 +2704,6 @@ static void reach_settings_end_slider_drag(reach_settings_app *app)
     {
         (void)reach_config_service_set_dock_size(app->config_service,
                                                  reach_settings_model_dock_size(&app->model));
-    }
-    else if (app->model.dragging_slider == REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY &&
-             app->config_service != nullptr)
-    {
-        (void)reach_config_service_set_glass_intensity(app->config_service,
-                                                       app->model.glass.intensity);
     }
     app->model.dragging_slider = REACH_SETTINGS_HIT_NONE;
     if (app->window.ops.set_pointer_capture != nullptr)
@@ -3596,8 +3583,7 @@ static void reach_settings_handle_pointer_down(reach_settings_app *app, const re
     float x = (float)event->x - app->bounds.x;
     float y = (float)event->y - app->bounds.y;
     reach_settings_hit_result hit = reach_settings_hit_test(&app->layout, x, y);
-    if (hit.type == REACH_SETTINGS_HIT_DOCK_SIZE ||
-        hit.type == REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY)
+    if (hit.type == REACH_SETTINGS_HIT_DOCK_SIZE)
     {
         app->model.dragging_slider = hit.type;
         if (app->window.ops.set_pointer_capture != nullptr)

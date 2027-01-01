@@ -1227,12 +1227,9 @@ reach_settings_layout reach_settings_layout_for_bounds(reach_rect_f32 bounds,
             &layout.theme_glass_subtitle, &layout.theme_glass_toggle};
         float glass_y = accent_card_y + theme_card_height + card_spacing;
         reach_settings_layout_toggle_card(&glass, area_x, glass_y, area_width, card_height, scale);
-        reach_settings_layout_slider_card(&layout.theme_glass_intensity, area_x,
-                                          glass_y + card_height + card_spacing, area_width,
-                                          theme_card_height, scale);
 
-        float section_y = layout.theme_glass_intensity.card.y +
-                          layout.theme_glass_intensity.card.height + 18.0f * scale;
+        float section_y =
+            layout.theme_glass_card.y + layout.theme_glass_card.height + 18.0f * scale;
         layout.theme_windows_section_title =
             reach_settings_rect(area_x, section_y, area_width, 18.0f * scale);
         float appearance_y = section_y + 26.0f * scale;
@@ -1884,11 +1881,6 @@ reach_settings_hit_result reach_settings_hit_test(const reach_settings_layout *l
         return result;
     }
 
-    if (theme_pointer && reach_settings_rect_contains(layout->theme_glass_intensity.slider, x, y))
-    {
-        result.type = REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY;
-        return result;
-    }
     if (theme_pointer && reach_settings_rect_contains(layout->dock_size.slider, x, y))
     {
         result.type = REACH_SETTINGS_HIT_DOCK_SIZE;

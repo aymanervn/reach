@@ -88,8 +88,6 @@ extern "C"
     reach_result reach_config_service_set_display(reach_config_service *service,
                                                   const reach_config_display_settings *settings);
     reach_result reach_config_service_toggle_glass(reach_config_service *service);
-    reach_result reach_config_service_set_glass_intensity(reach_config_service *service,
-                                                          int32_t intensity);
     reach_result reach_config_service_set_night_light(reach_config_service *service,
                                                       int32_t enabled, int32_t kelvin);
     reach_result reach_config_service_set_night_light_schedule(

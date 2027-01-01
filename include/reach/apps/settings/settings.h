@@ -92,7 +92,6 @@ extern "C"
         REACH_SETTINGS_HIT_THEME_REACH,
         REACH_SETTINGS_HIT_THEME_ACCENT,
         REACH_SETTINGS_HIT_THEME_GLASS_TOGGLE,
-        REACH_SETTINGS_HIT_THEME_GLASS_INTENSITY,
         REACH_SETTINGS_HIT_NIGHT_LIGHT_SCHEDULE_TOGGLE,
         REACH_SETTINGS_HIT_NIGHT_LIGHT_PART,
         REACH_SETTINGS_HIT_NIGHT_LIGHT_STEP,
@@ -537,7 +536,6 @@ extern "C"
         reach_rect_f32 theme_glass_title;
         reach_rect_f32 theme_glass_subtitle;
         reach_rect_f32 theme_glass_toggle;
-        reach_settings_slider_card_layout theme_glass_intensity;
         reach_rect_f32 night_light_card;
         reach_rect_f32 night_light_toggle_row;
         reach_rect_f32 night_light_title;
@@ -868,8 +866,6 @@ extern "C"
     void reach_settings_model_set_glass(reach_settings_model *model,
                                         const reach_config_glass_settings *glass);
     void reach_settings_model_set_glass_enabled(reach_settings_model *model, int32_t enabled);
-    int32_t reach_settings_model_set_glass_intensity(reach_settings_model *model,
-                                                     int32_t intensity);
     void reach_settings_model_set_light_theme(reach_settings_model *model, int32_t enabled);
     int32_t reach_settings_model_light_theme(const reach_settings_model *model);
     int32_t reach_settings_model_select_light_theme(reach_settings_model *model, int32_t enabled);
