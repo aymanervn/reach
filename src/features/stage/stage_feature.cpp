@@ -369,6 +369,7 @@ void reach_stage_settle_reflow(reach_stage *stage)
     if (dropped)
     {
         state->tile_generation++;
+        stage->hover_pill_fade_at = 0.0;
         state->has_hover = 0;
         state->hover_index = 0;
         state->close_hover_index = 0;
@@ -544,6 +545,7 @@ void reach_stage_depart_tile(reach_stage *stage, size_t index)
     }
 
     tile->departing = 1;
+    stage->hover_pill_fade_at = 0.0;
     stage->state.has_hover = 0;
     reach_stage_start_reflow(stage);
     reach_stage_update_notice(stage, 0);
@@ -1050,6 +1052,10 @@ static void reach_stage_capsule_tick(void *capsule, double delta_seconds,
     if (!was_active && !state->closing)
     {
         double tick_now = reach_motion_now_seconds();
+        if (stage->hover_pill_fade_at > 0.0 && tick_now >= stage->hover_pill_fade_at)
+        {
+            out->redraw = 1;
+        }
         reach_stage_update_hover_pill(stage, tick_now);
         reach_stage_update_workspace_highlights(stage, tick_now);
         reach_stage_prepare_frame(stage, tick_now);
@@ -1222,6 +1228,10 @@ static void reach_stage_capsule_surface_geometry(const void *capsule,
         }
         if (stage->state.open && !stage->compositor_sampled)
             out->deadline_seconds = stage->compositor_event_seconds;
+        const double hover_fade = stage->hover_pill_fade_at;
+        if (stage->state.open && hover_fade > 0.0 &&
+            (out->deadline_seconds <= 0.0 || hover_fade < out->deadline_seconds))
+            out->deadline_seconds = hover_fade;
         double notice = stage->notice.completion_seconds;
         if (stage->state.open && notice > 0.0 &&
             (out->deadline_seconds <= 0.0 || notice < out->deadline_seconds))

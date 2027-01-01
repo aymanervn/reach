@@ -75,6 +75,7 @@ struct reach_stage
     reach_motion close_hover;
     reach_selection_pill hover_pill;
     reach_motion hover_pill_opacity;
+    double hover_pill_fade_at;
     reach_feature_transition notice;
     int32_t has_departed_notice;
     float departed_notice_offset;
@@ -346,6 +347,7 @@ static inline void reach_stage_reset_hover_arm(reach_stage *stage)
 {
     if (stage == nullptr)
         return;
+    stage->hover_pill_fade_at = 0.0;
     stage->hover_armed = 0;
     stage->has_hover_anchor = 0;
     stage->hover_anchor = {};

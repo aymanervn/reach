@@ -500,13 +500,24 @@ static int32_t reach_stage_drag_active(const reach_stage *stage)
            reach_draggable_moved(&stage->workspace_drag.gesture);
 }
 
-static int32_t reach_stage_update_tile_hover(reach_stage *stage, reach_point_f32 point)
+static int32_t reach_stage_update_tile_hover(reach_stage *stage, reach_point_f32 point, double now)
 {
     reach_stage_state *state = &stage->state;
     size_t index = 0;
     int32_t hit =
         stage->workspace_bar_hovered ? 0 : reach_stage_tile_in_rects(stage, point, 1, &index);
-    int32_t changed = hit != state->has_hover || (hit && index != state->hover_index);
+    const double previous_fade_at = stage->hover_pill_fade_at;
+    if (hit || stage->workspace_bar_hovered ||
+        !reach_rect_contains(state->bounds, point.x, point.y))
+    {
+        stage->hover_pill_fade_at = 0.0;
+    }
+    else if (state->has_hover)
+    {
+        stage->hover_pill_fade_at = now + 0.100;
+    }
+    const int32_t changed = hit != state->has_hover || (hit && index != state->hover_index) ||
+                            previous_fade_at != stage->hover_pill_fade_at;
     state->has_hover = hit;
     if (hit)
     {
@@ -550,6 +561,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
                 reach_pressable_result disarm = {};
                 reach_pressable_disarm(&stage->pressable, nullptr, &disarm);
                 reach_stage_apply_pressable_result(&disarm, out);
+                stage->hover_pill_fade_at = 0.0;
                 state->has_hover = 0;
                 reach_stage_begin_tile_drag(stage, (size_t)(stage->tile_drag.target & UINT32_MAX),
                                             point);
@@ -595,6 +607,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
             if (reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) ||
                 reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PAGE))
             {
+                stage->hover_pill_fade_at = 0.0;
                 stage->hover_armed = 0;
                 if (state->has_hover)
                 {
@@ -623,7 +636,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
 
             if (stage->hover_armed)
             {
-                changed |= reach_stage_update_tile_hover(stage, point);
+                changed |= reach_stage_update_tile_hover(stage, point, now);
                 close_hit = stage->workspace_bar_hovered
                                 ? 0
                                 : reach_stage_close_button_at_point(stage, point, &close_index);
@@ -651,8 +664,9 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
 
             out->redraw |= changed || close_changed;
         }
-        else if (state->has_hover)
+        else if (state->has_hover || stage->hover_pill_fade_at > 0.0)
         {
+            stage->hover_pill_fade_at = 0.0;
             state->has_hover = 0;
             out->redraw = 1;
         }
@@ -855,7 +869,8 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
         }
         reach_stage_apply_pressable_result(&result, out);
         out->handled = was_tracking;
-        out->redraw |= state->has_hover;
+        out->redraw |= state->has_hover || stage->hover_pill_fade_at > 0.0;
+        stage->hover_pill_fade_at = 0.0;
         state->has_hover = 0;
         out->redraw |= stage->close_hover.to != 0.0f || reach_motion_active(&stage->close_hover);
         reach_motion_animate_spec_to_at(&stage->close_hover, 0.0f,

@@ -432,6 +432,8 @@ void reach_stage_update_hover_pill(reach_stage *stage, double now)
 
     int32_t resting = !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PROGRESS) &&
                       !reach_stage_track_active(stage, REACH_STAGE_ANIMATION_PAGE);
+    if (!resting || now >= stage->hover_pill_fade_at)
+        stage->hover_pill_fade_at = 0.0;
     const reach_stage_tile *tile =
         resting && state->has_hover && state->hover_index < state->tile_count
             ? &state->tiles[state->hover_index]
@@ -456,7 +458,7 @@ void reach_stage_update_hover_pill(reach_stage *stage, double now)
                                             reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_IN),
                                             now);
     }
-    else if (stage->hover_pill_opacity.to != 0.0f)
+    else if (stage->hover_pill_fade_at <= 0.0 && stage->hover_pill_opacity.to != 0.0f)
     {
         reach_motion_animate_spec_to_at(&stage->hover_pill_opacity, 0.0f,
                                         reach_motion_preset_spec(REACH_MOTION_PRESET_FADE_OUT),
