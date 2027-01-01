@@ -25,6 +25,7 @@ extern "C"
                                                    reach_windows_config_watch **out_watch);
     void reach_windows_config_watch_destroy(reach_windows_config_watch *watch);
 
+    void reach_windows_resolve_pinned_shortcut(reach_application *application);
     reach_result reach_windows_collect_taskbar_pins(reach_pinned_app_model *out_pins,
                                                     size_t capacity, size_t *out_count);
 

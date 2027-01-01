@@ -1293,6 +1293,8 @@ static int32_t reach_shared_window_snapshot_equal(const reach_service_window_sna
            lstrcmpW(a->class_name, b->class_name) == 0 &&
            lstrcmpW(a->process_path, b->process_path) == 0 &&
            lstrcmpW(a->app_user_model_id, b->app_user_model_id) == 0 &&
+           a->pinning_prevented == b->pinning_prevented &&
+           lstrcmpW(a->relaunch_path, b->relaunch_path) == 0 &&
            lstrcmpW(a->relaunch_icon, b->relaunch_icon) == 0 &&
            lstrcmpW(a->relaunch_arguments, b->relaunch_arguments) == 0 &&
            lstrcmpW(a->integrity, b->integrity) == 0 &&

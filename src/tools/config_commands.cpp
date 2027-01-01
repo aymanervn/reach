@@ -168,7 +168,19 @@ reach_config_command_result reach_config_command_pin(const wchar_t *path)
         reach_config_command_destroy_store(&store);
         return REACH_CONFIG_COMMAND_UNCHANGED;
     }
-    reach_result pin_result = reach_config_service_pin_path(service, absolute_path);
+    reach_result pin_result;
+    if (lstrcmpiW(PathFindExtensionW(reinterpret_cast<const wchar_t *>(absolute_path)), L".lnk") ==
+        0)
+    {
+        reach_pinned_app_model pin = {};
+        pin.application.launch.kind = REACH_APPLICATION_LAUNCH_SHORTCUT;
+        reach_copy_utf16(pin.application.launch.path, REACH_APPLICATION_TEXT_CAPACITY,
+                         absolute_path);
+        reach_windows_resolve_pinned_shortcut(&pin.application);
+        pin_result = reach_config_service_pin_app_at(service, &pin, SIZE_MAX);
+    }
+    else
+        pin_result = reach_config_service_pin_path(service, absolute_path);
     if (pin_result == REACH_OK)
     {
         pin_result = reach_config_service_flush(service);

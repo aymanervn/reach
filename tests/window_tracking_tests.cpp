@@ -241,10 +241,10 @@ static void test_identity_rule(void)
     reach_copy_ascii_to_utf16(shortcut_pin.application.identity.app_user_model_id, 260,
                               "ZedIndustries.Zed");
     reach_window_snapshot zed = make_window(9, "c:\\APPS\\ZED.EXE", "Zed.Editor");
-    expect_true(reach_window_tracking_window_matches_app(&shortcut_pin, &zed),
-                "a shortcut pin falls back from a mismatched aumid to its resolved executable");
+    expect_true(!reach_window_tracking_window_matches_app(&shortcut_pin, &zed),
+                "conflicting app IDs stay separate even for the same shortcut target");
     expect_true(!reach_window_tracking_windows_same_app(&zed, &uwp_a),
-                "shortcut fallback does not weaken running-window grouping");
+                "distinct app IDs remain separate when grouping windows");
 }
 
 static void test_group_id_assignment_and_stability(void)

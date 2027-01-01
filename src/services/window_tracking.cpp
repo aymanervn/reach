@@ -485,24 +485,35 @@ reach_result reach_window_tracking_window_frame_bounds(const reach_window_tracki
     return out_bounds->width > 0.0f && out_bounds->height > 0.0f ? REACH_OK : REACH_ERROR;
 }
 
+static int32_t reach_window_tracking_match_rank(const reach_application &pin,
+                                                const reach_window_snapshot &window)
+{
+    const auto &id = pin.identity;
+    if (id.app_user_model_id[0] && window.identity.app_user_model_id[0])
+        return reach_application_identity_matches(&id, &window.identity) ? 4 : 0;
+
+    const auto &launch = pin.launch;
+    const auto &relaunch = window.relaunch;
+    if (launch.arguments[0] && !reach_utf16_equal(launch.arguments, relaunch.arguments))
+        return 0;
+    if (reach_application_identity_shares_path(&id, &window.identity))
+        return !id.app_user_model_id[0] && !window.identity.app_user_model_id[0] ? 3 : 2;
+
+    return !id.app_user_model_id[0] && launch.kind == REACH_APPLICATION_LAUNCH_EXECUTABLE &&
+           launch.path[0] && !launch.arguments[0] &&
+           relaunch.kind == REACH_APPLICATION_LAUNCH_EXECUTABLE && relaunch.path[0] &&
+           !relaunch.arguments[0] && reach_path_equals(launch.path, relaunch.path);
+}
+
 int32_t reach_window_tracking_window_matches_app(const reach_pinned_app_model *app,
                                                  const reach_window_snapshot *window)
 {
     REACH_ASSERT_UI_THREAD();
-    if (app == nullptr || window == nullptr)
-    {
-        return 0;
-    }
-    const auto &pin = app->application;
-    if (reach_application_identity_matches(&pin.identity, &window->identity))
-        return 1;
-    return pin.launch.kind == REACH_APPLICATION_LAUNCH_SHORTCUT && !pin.launch.arguments[0] &&
-           !window->relaunch.arguments[0] &&
-           reach_application_identity_shares_path(&pin.identity, &window->identity);
+    return app && window ? reach_window_tracking_match_rank(app->application, *window) : 0;
 }
 
 uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *service,
-                                                const reach_application_identity *app)
+                                                const reach_application *app)
 {
     REACH_ASSERT_UI_THREAD();
     if (service == nullptr || app == nullptr)
@@ -520,13 +531,8 @@ uintptr_t reach_window_tracking_find_app_window(const reach_window_tracking *ser
     for (size_t index = 0; index < count; ++index)
     {
         const auto &window = windows[index];
-        if (!window.id || !reach_application_identity_matches(app, &window.identity))
-            continue;
-        int quality =
-            app->app_user_model_id[0] && window.identity.app_user_model_id[0]
-                ? 3
-                : (!app->app_user_model_id[0] && !window.identity.app_user_model_id[0] ? 2 : 1);
-        if (quality < rank)
+        int quality = reach_window_tracking_match_rank(*app, window);
+        if (!window.id || !quality || quality < rank)
             continue;
         if (quality > rank)
         {
@@ -1552,6 +1558,7 @@ reach_result reach_window_tracking_refresh(reach_window_tracking *service,
             int32_t item_changed =
                 old_windows[out_index].id != snapshot.id ||
                 old_windows[out_index].process_id != snapshot.process_id ||
+                old_windows[out_index].pinning_prevented != snapshot.pinning_prevented ||
                 old_windows[out_index].relaunch.kind != snapshot.relaunch.kind ||
                 !reach_utf16_equal(old_windows[out_index].relaunch.path, snapshot.relaunch.path) ||
                 !reach_utf16_equal(old_windows[out_index].relaunch.arguments,

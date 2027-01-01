@@ -1,4 +1,5 @@
 #include "shortcut_win32.h"
+#include "reach/adapters/windows/shell_resolver.h"
 
 #include <windows.h>
 #include <shobjidl.h>
@@ -47,6 +48,25 @@ int32_t reach_windows_read_shortcut(const wchar_t *path, reach_windows_shortcut_
                     wcscpy_s(out_info->app_user_model_id, value.pwszVal);
                 PropVariantClear(&value);
                 properties->Release();
+            }
+            if (resolve && !out_info->app_user_model_id[0])
+            {
+                IShellItem *item = nullptr;
+                if (SUCCEEDED(SHCreateItemFromParsingName(path, nullptr, IID_PPV_ARGS(&item))))
+                {
+                    reach_shell_resolver *resolver = nullptr;
+                    if (SUCCEEDED(CoCreateInstance(reach_resolver_class, nullptr,
+                                                   CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&resolver))))
+                    {
+                        PWSTR id = nullptr;
+                        if (SUCCEEDED(resolver->shortcut(item, &id)) && id && wcslen(id) < 260 &&
+                            !wcspbrk(id, L"\r\n"))
+                            wcscpy_s(out_info->app_user_model_id, id);
+                        CoTaskMemFree(id);
+                        resolver->Release();
+                    }
+                    item->Release();
+                }
             }
             (void)link->GetPath(out_info->target_path, 260, nullptr, SLGP_UNCPRIORITY);
             (void)link->GetArguments(out_info->arguments, 260);

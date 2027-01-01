@@ -2046,15 +2046,6 @@ const reach_bar_reveal_ops *reach_dock_reveal_ops(void)
     return &ops;
 }
 
-static int reach_dock_pin_rank(const reach_pinned_app_model &pin,
-                               const reach_window_snapshot &window)
-{
-    const auto &id = pin.application.identity;
-    if (id.app_user_model_id[0] && window.identity.app_user_model_id[0])
-        return reach_application_identity_matches(&id, &window.identity) ? 4 : 1;
-    return !id.app_user_model_id[0] && !window.identity.app_user_model_id[0] ? 3 : 2;
-}
-
 size_t reach_dock_find_pinned_for_window(const reach_pinned_app_model *pinned_apps,
                                          size_t pinned_app_count,
                                          const reach_window_snapshot *window,
@@ -2070,9 +2061,7 @@ size_t reach_dock_find_pinned_for_window(const reach_pinned_app_model *pinned_ap
     int rank = 0;
     for (size_t index = 0; index < pinned_app_count; ++index)
     {
-        if (!window_matches_pinned(match_user, &pinned_apps[index], window))
-            continue;
-        int quality = reach_dock_pin_rank(pinned_apps[index], *window);
+        int quality = window_matches_pinned(match_user, &pinned_apps[index], window);
         if (quality > rank)
         {
             best = index;
@@ -2170,7 +2159,7 @@ static size_t reach_dock_group_windows(reach_dock_candidate *groups, uintptr_t *
                                                        window_matches_pinned, match_user);
         if (pin == SIZE_MAX)
             continue;
-        int rank = reach_dock_pin_rank(pinned_apps[pin], window);
+        int rank = window_matches_pinned(match_user, &pinned_apps[pin], &window);
         if (rank > group.rank)
         {
             group.rank = rank;
@@ -2229,6 +2218,7 @@ static void reach_dock_feature_model_build_candidates(
         if (groups[index].window_count)
         {
             const auto &window = open_windows[groups[index].first_window];
+            item->pinning_prevented = window.pinning_prevented;
             reach_copy_utf16(item->window_icon_ref, 80, window.window_icon_ref);
             const auto *source =
                 index < pins ? pinned_apps[index].application.icon_ref : window.icon_ref;
@@ -2610,7 +2600,7 @@ size_t reach_dock_build_item_context_commands(reach_dock *dock, size_t item_inde
     {
         out_commands[count++] = REACH_CONTEXT_MENU_COMMAND_UNPIN;
     }
-    if (!item->pinned && has_path && count < cap)
+    if (!item->pinned && !item->pinning_prevented && has_path && count < cap)
     {
         out_commands[count++] = REACH_CONTEXT_MENU_COMMAND_PIN;
     }

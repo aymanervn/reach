@@ -55,6 +55,8 @@ struct reach_helper_window_metadata
     wchar_t app_user_model_id[260];
     wchar_t integrity[32];
     bool resolved;
+    int32_t pinning_prevented;
+    wchar_t relaunch_path[260];
     wchar_t relaunch_icon[260];
     wchar_t relaunch_arguments[260];
 };
@@ -354,6 +356,8 @@ static void reach_helper_copy_metadata_to_snapshot(const reach_helper_window_met
     reach_helper_copy_wide(snapshot->class_name, 128, metadata->class_name);
     reach_helper_copy_wide(snapshot->process_path, 260, metadata->process_path);
     reach_helper_copy_wide(snapshot->app_user_model_id, 260, metadata->app_user_model_id);
+    snapshot->pinning_prevented = metadata->pinning_prevented;
+    reach_helper_copy_wide(snapshot->relaunch_path, 260, metadata->relaunch_path);
     reach_helper_copy_wide(snapshot->relaunch_icon, 260, metadata->relaunch_icon);
     reach_helper_copy_wide(snapshot->relaunch_arguments, 260, metadata->relaunch_arguments);
     reach_helper_copy_wide(snapshot->integrity, 32, metadata->integrity);
@@ -658,10 +662,51 @@ static void reach_helper_classify_window(reach_service_window_snapshot *snapshot
     reach_helper_copy_wide(snapshot->classification_reason, 160, L"accepted visible app");
 }
 
+static void reach_helper_relaunch_command(wchar_t *command, reach_service_window_snapshot &snapshot)
+{
+    command += wcsspn(command, L" \t");
+    const bool quoted = *command == L'"';
+    wchar_t *path = command + (quoted ? 1 : 0);
+    if (!iswalpha(path[0]) || path[1] != L':' || (path[2] != L'\\' && path[2] != L'/'))
+        return;
+    wchar_t root[] = {path[0], L':', L'\\', 0};
+    if (GetDriveTypeW(root) == DRIVE_REMOTE)
+        return;
+    wchar_t *end = nullptr;
+    if (quoted)
+    {
+        end = wcschr(path, L'"');
+        if (!end || (end[1] && end[1] != L' ' && end[1] != L'\t'))
+            return;
+    }
+    else
+    {
+        wchar_t *space = wcspbrk(path, L" \t");
+        if (space && space - path >= 4 && !_wcsnicmp(space - 4, L".exe", 4))
+            end = space;
+    }
+    const wchar_t *arguments = L"";
+    if (end)
+    {
+        *end++ = 0;
+        arguments = end + wcsspn(end, L" \t");
+    }
+    size_t length = wcslen(path);
+    if (length < 7 || length >= ARRAYSIZE(snapshot.relaunch_path) ||
+        _wcsicmp(path + length - 4, L".exe") ||
+        wcslen(arguments) >= ARRAYSIZE(snapshot.relaunch_arguments))
+        return;
+    DWORD attributes = GetFileAttributesW(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+        return;
+    wcscpy_s(snapshot.relaunch_path, path);
+    wcscpy_s(snapshot.relaunch_arguments, arguments);
+}
+
 static void reach_helper_resolve_identity(HWND hwnd, reach_service_window_snapshot &snapshot)
 {
     if (!snapshot.include_in_switcher || snapshot.kind == REACH_SERVICE_WINDOW_SYSTEM_PROMPT ||
-        snapshot.kind == REACH_SERVICE_WINDOW_DIALOG || reach_window_is_store_frame(hwnd) ||
+        snapshot.kind == REACH_SERVICE_WINDOW_DIALOG ||
         GetCurrentThreadId() != g_session.window_event_thread_id)
         return;
     reach_helper_lock_metadata_cache();
@@ -670,39 +715,46 @@ static void reach_helper_resolve_identity(HWND hwnd, reach_service_window_snapsh
     reach_helper_unlock_metadata_cache();
     if (done)
         return;
-    if (!snapshot.app_user_model_id[0] && g_resolver)
+    if (g_resolver)
     {
         PWSTR id = nullptr;
-        if (SUCCEEDED(g_resolver->window_id(hwnd, &id, nullptr, nullptr, nullptr)) && id &&
-            wcslen(id) < 260 && !wcschr(id, L'\\') && !wcspbrk(id, L"\r\n"))
-            wcscpy_s(snapshot.app_user_model_id, id);
+        BOOL prevented = FALSE;
+        BOOL explicit_id = FALSE;
+        if (SUCCEEDED(g_resolver->window_id(hwnd, &id, &prevented, &explicit_id, nullptr)))
+        {
+            snapshot.pinning_prevented = prevented != FALSE;
+            if (id && id[0] && !snapshot.app_user_model_id[0] &&
+                (explicit_id || !reach_window_is_store_frame(hwnd)) && wcslen(id) < 260 &&
+                !wcspbrk(id, L"\r\n"))
+                wcscpy_s(snapshot.app_user_model_id, id);
+        }
         CoTaskMemFree(id);
     }
     IPropertyStore *store = nullptr;
     if (SUCCEEDED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))))
     {
-        wchar_t command[1024] = {};
-        if (reach_window_property_string(store, PKEY_AppUserModel_RelaunchCommand,
-                                         reinterpret_cast<uint16_t *>(command), 1024) &&
-            !wcspbrk(command, L"\r\n"))
+        PROPVARIANT pin = {};
+        if (SUCCEEDED(store->GetValue(PKEY_AppUserModel_PreventPinning, &pin)) &&
+            pin.vt == VT_BOOL && pin.boolVal != VARIANT_FALSE)
+            snapshot.pinning_prevented = 1;
+        PropVariantClear(&pin);
+        wchar_t id[260] = {};
+        if (reach_window_property_string(store, PKEY_AppUserModel_ID,
+                                         reinterpret_cast<uint16_t *>(id), 260) &&
+            !wcspbrk(id, L"\r\n"))
         {
-            const bool quoted = command[0] == L'"';
-            wchar_t *path = command + (quoted ? 1 : 0);
-            wchar_t *end = wcspbrk(path, quoted ? L"\"" : L" \t");
-            if (end)
-            {
-                *end++ = 0;
-                end += wcsspn(end, L" \t");
-                if (snapshot.process_path[0] && !lstrcmpiW(path, snapshot.process_path) &&
-                    wcslen(end) < 260)
-                    wcscpy_s(snapshot.relaunch_arguments, end);
-            }
+            wcscpy_s(snapshot.app_user_model_id, id);
+            wchar_t command[1024] = {};
+            if (reach_window_property_string(store, PKEY_AppUserModel_RelaunchCommand,
+                                             reinterpret_cast<uint16_t *>(command), 1024) &&
+                !wcspbrk(command, L"\r\n"))
+                reach_helper_relaunch_command(command, snapshot);
+            wchar_t icon[260] = {};
+            if (reach_window_property_string(store, PKEY_AppUserModel_RelaunchIconResource,
+                                             reinterpret_cast<uint16_t *>(icon), 260) &&
+                !wcspbrk(icon, L"\r\n") && iswalpha(icon[0]) && icon[1] == L':' && icon[2] == L'\\')
+                wcscpy_s(snapshot.relaunch_icon, icon);
         }
-        wchar_t icon[260] = {};
-        if (reach_window_property_string(store, PKEY_AppUserModel_RelaunchIconResource,
-                                         reinterpret_cast<uint16_t *>(icon), 260) &&
-            !wcspbrk(icon, L"\r\n") && iswalpha(icon[0]) && icon[1] == L':' && icon[2] == L'\\')
-            wcscpy_s(snapshot.relaunch_icon, icon);
         store->Release();
     }
     reach_helper_lock_metadata_cache();
@@ -712,6 +764,8 @@ static void reach_helper_resolve_identity(HWND hwnd, reach_service_window_snapsh
         auto &metadata = it->second;
         metadata.resolved = true;
         wcscpy_s(metadata.app_user_model_id, snapshot.app_user_model_id);
+        metadata.pinning_prevented = snapshot.pinning_prevented;
+        wcscpy_s(metadata.relaunch_path, snapshot.relaunch_path);
         wcscpy_s(metadata.relaunch_icon, snapshot.relaunch_icon);
         wcscpy_s(metadata.relaunch_arguments, snapshot.relaunch_arguments);
     }
@@ -906,6 +960,8 @@ static int32_t reach_helper_publish_foreground_change(void)
             auto updated = reach_helper_inspect_window(hwnd);
             if (!updated.include_in_switcher ||
                 lstrcmpW(updated.app_user_model_id, state[index].app_user_model_id) ||
+                updated.pinning_prevented != state[index].pinning_prevented ||
+                lstrcmpW(updated.relaunch_path, state[index].relaunch_path) ||
                 lstrcmpW(updated.relaunch_icon, state[index].relaunch_icon) ||
                 lstrcmpW(updated.relaunch_arguments, state[index].relaunch_arguments))
                 return 0;

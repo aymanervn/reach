@@ -331,13 +331,13 @@ uintptr_t reach_notification_find_window(reach_notification_service *notificatio
     {
         return 0;
     }
-    reach_application_identity identity = {};
-    (void)reach_copy_utf16(identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY, aumid);
-    const uintptr_t window = reach_window_tracking_find_app_window(windows, &identity);
+    reach_application app = {};
+    (void)reach_copy_utf16(app.identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY, aumid);
+    const uintptr_t window = reach_window_tracking_find_app_window(windows, &app);
     if (window != 0)
     {
         return window;
     }
-    reach_notification_service_resolve_identity(notifications, aumid, &identity);
-    return reach_window_tracking_find_app_window(windows, &identity);
+    reach_notification_service_resolve_identity(notifications, aumid, &app.identity);
+    return reach_window_tracking_find_app_window(windows, &app);
 }

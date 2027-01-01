@@ -112,9 +112,9 @@ static int32_t reach_config_path_is_shell(const uint16_t *path)
     return path != nullptr && StrCmpNIW(reinterpret_cast<const wchar_t *>(path), L"shell:", 6) == 0;
 }
 
-static void reach_config_resolve_pinned_shortcut(reach_application *application)
+void reach_windows_resolve_pinned_shortcut(reach_application *application)
 {
-    if (application->launch.kind != REACH_APPLICATION_LAUNCH_SHORTCUT ||
+    if (!application || application->launch.kind != REACH_APPLICATION_LAUNCH_SHORTCUT ||
         application->launch.path[0] == 0)
     {
         return;
@@ -575,14 +575,13 @@ static reach_result reach_config_store_load(reach_config_store *store,
             section, L"launch_kind", REACH_APPLICATION_LAUNCH_NONE, path);
         reach_copy_utf16(application->launch.path, 260,
                          reinterpret_cast<const uint16_t *>(launch_path));
-        if (application->launch.kind == REACH_APPLICATION_LAUNCH_NONE)
+        if (reach_config_path_has_extension(application->launch.path, L".lnk"))
+            application->launch.kind = REACH_APPLICATION_LAUNCH_SHORTCUT;
+        else if (application->launch.kind == REACH_APPLICATION_LAUNCH_NONE)
         {
-            application->launch.kind =
-                reach_config_path_has_extension(application->launch.path, L".lnk")
-                    ? REACH_APPLICATION_LAUNCH_SHORTCUT
-                : reach_config_path_is_shell(application->launch.path)
-                    ? REACH_APPLICATION_LAUNCH_SHELL
-                    : REACH_APPLICATION_LAUNCH_EXECUTABLE;
+            application->launch.kind = reach_config_path_is_shell(application->launch.path)
+                                           ? REACH_APPLICATION_LAUNCH_SHELL
+                                           : REACH_APPLICATION_LAUNCH_EXECUTABLE;
         }
         GetPrivateProfileStringW(section, L"arguments", L"",
                                  reinterpret_cast<wchar_t *>(application->launch.arguments), 260,
@@ -599,7 +598,9 @@ static reach_result reach_config_store_load(reach_config_store *store,
             swprintf_s(key, L"runtime_path.%u", (unsigned)runtime_index);
             wchar_t runtime_path[260] = {};
             GetPrivateProfileStringW(section, key, L"", runtime_path, 260, path);
-            if (runtime_path[0] != 0)
+            if (runtime_path[0] != 0 &&
+                !reach_config_path_has_extension(reinterpret_cast<const uint16_t *>(runtime_path),
+                                                 L".lnk"))
             {
                 (void)reach_application_identity_add_runtime_path(
                     &application->identity, reinterpret_cast<const uint16_t *>(runtime_path));
@@ -613,7 +614,7 @@ static reach_result reach_config_store_load(reach_config_store *store,
             (void)reach_application_identity_add_runtime_path(
                 &application->identity, reinterpret_cast<const uint16_t *>(legacy_path));
         }
-        reach_config_resolve_pinned_shortcut(application);
+        reach_windows_resolve_pinned_shortcut(application);
         (void)reach_windows_enrich_application(application);
         if (application->icon_ref[0] == 0)
         {
