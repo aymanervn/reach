@@ -394,24 +394,65 @@ void reach_stage_settle_reflow(reach_stage *stage)
     reach_stage_clear_tile_hover(stage);
 }
 
+static float reach_stage_drag_target_scale(const reach_stage *stage, reach_point_f32 point)
+{
+    if (stage == nullptr || stage->drag_size.x <= 0.0f || stage->drag_size.y <= 0.0f)
+    {
+        return 1.0f;
+    }
+    const float dpi = reach_stage_dpi_scale(stage);
+    float card_w = stage->workspace_cards[0].width;
+    float card_h = stage->workspace_cards[0].height;
+    if (card_w <= 0.0f || card_h <= 0.0f)
+    {
+        card_w = REACH_STAGE_WORKSPACE_CARD_WIDTH * dpi;
+        card_h = card_w * REACH_STAGE_WORKSPACE_CARD_ASPECT;
+    }
+    const float fit_x = (card_w * REACH_STAGE_DRAG_WORKSPACE_FIT) / stage->drag_size.x;
+    const float fit_y = (card_h * REACH_STAGE_DRAG_WORKSPACE_FIT) / stage->drag_size.y;
+    const float min_scale = fminf(1.0f, fminf(fit_x, fit_y));
+
+    reach_rect_f32 area = stage->workspace_bar_expanded_rect.height > 0.0f
+                              ? stage->workspace_bar_expanded_rect
+                              : stage->workspace_bar_rect;
+    const float bar_bottom = area.y + area.height;
+    const float canvas_bottom = stage->state.bounds.y + stage->state.bounds.height;
+    const float span = fmaxf(1.0f, (canvas_bottom - bar_bottom) * REACH_STAGE_DRAG_DISTANCE_RATIO);
+    float t = (point.y - bar_bottom) / span;
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    const float smooth = t * t * (3.0f - 2.0f * t);
+    const float factor = 0.5f * t + 0.5f * smooth;
+    return min_scale + (1.0f - min_scale) * factor;
+}
+
+void reach_stage_update_tile_drag_scale(reach_stage *stage, reach_point_f32 point, double now)
+{
+    if (stage == nullptr || stage->drag_size.x <= 0.0f || stage->drag_size.y <= 0.0f)
+    {
+        return;
+    }
+    const float target = reach_stage_drag_target_scale(stage, point);
+    if (fabsf(stage->drag_scale.to - target) > 0.001f)
+    {
+        reach_motion_animate_spec_to_at(&stage->drag_scale, target,
+                                        reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);
+    }
+}
+
 reach_rect_f32 reach_stage_drag_rect_at(const reach_stage *stage, double now)
 {
     const reach_stage_tile *tile = stage->dragged_tile_index < stage->state.tile_count
                                        ? &stage->state.tiles[stage->dragged_tile_index]
                                        : nullptr;
-    if (tile == nullptr || tile->current_rect.width <= 0.0f || stage->drag_size.x <= 0.0f)
+    if (tile == nullptr || tile->current_rect.width <= 0.0f || stage->drag_size.x <= 0.0f ||
+        stage->drag_size.y <= 0.0f)
         return {};
-    const float lift = reach_motion_value_at(&stage->drag_lift, now);
-    const float start = tile->current_rect.width / stage->drag_size.x;
-    const float scale = start + (1.0f - start) * lift;
+    const float scale = reach_motion_value_at(&stage->drag_scale, now);
     const float width = stage->drag_size.x * scale;
     const float height = stage->drag_size.y * scale;
-    const reach_point_f32 grip = reach_stage_drag_grip(stage);
-    const float center_x =
-        stage->drag_cursor.x - stage->drag_offset.x + (stage->drag_offset.x + grip.x) * lift;
-    const float center_y =
-        stage->drag_cursor.y - stage->drag_offset.y + (stage->drag_offset.y + grip.y) * lift;
-    return {center_x - width * 0.5f, center_y - height * 0.5f, width, height};
+    const float x = stage->drag_cursor.x - stage->drag_anchor.x * width;
+    const float y = stage->drag_cursor.y - stage->drag_anchor.y * height;
+    return {x, y, width, height};
 }
 
 void reach_stage_begin_tile_drag(reach_stage *stage, size_t index, reach_point_f32 point)
@@ -420,21 +461,26 @@ void reach_stage_begin_tile_drag(reach_stage *stage, size_t index, reach_point_f
     if (index >= state->tile_count)
         return;
     reach_stage_tile *tile = &state->tiles[index];
+    if (tile->current_rect.width <= 0.0f || tile->current_rect.height <= 0.0f)
+        return;
     stage->dragged_tile_index = index;
     stage->dragged_window = tile->window;
     stage->drag_cursor = point;
-    stage->drag_offset = {point.x - (tile->current_rect.x + tile->current_rect.width * 0.5f),
-                          point.y - (tile->current_rect.y + tile->current_rect.height * 0.5f)};
+    stage->drag_anchor = {(point.x - tile->current_rect.x) / tile->current_rect.width,
+                          (point.y - tile->current_rect.y) / tile->current_rect.height};
     const float scale = state->dpi_scale > 0.0f ? state->dpi_scale : 1.0f;
-    const float width = fminf(tile->current_rect.width * REACH_STAGE_DRAG_SIZE_RATIO,
-                              REACH_STAGE_DRAG_MAX_WIDTH * scale);
-    stage->drag_size = {width, tile->current_rect.width > 0.0f
-                                   ? tile->current_rect.height * width / tile->current_rect.width
-                                   : 0.0f};
-    reach_motion_set(&stage->drag_lift, 0.0f);
-    reach_motion_start_spec_at(&stage->drag_lift, 0.0f, 1.0f, 0.0f,
-                               reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY),
-                               reach_motion_now_seconds());
+    const float fit_w = (REACH_STAGE_DRAG_MAX_WIDTH * scale) / tile->current_rect.width;
+    const float fit_h = (REACH_STAGE_DRAG_MAX_HEIGHT * scale) / tile->current_rect.height;
+    const float max_fit = fminf(REACH_STAGE_DRAG_SIZE_RATIO, fminf(fit_w, fit_h));
+    const float width = tile->current_rect.width * max_fit;
+    const float height = tile->current_rect.height * max_fit;
+    stage->drag_size = {width, height};
+    const float start_scale = width > 0.0f ? tile->current_rect.width / width : 1.0f;
+    const double now = reach_motion_now_seconds();
+    reach_motion_set(&stage->drag_scale, start_scale);
+    const float target_scale = reach_stage_drag_target_scale(stage, point);
+    reach_motion_animate_spec_to_at(&stage->drag_scale, target_scale,
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);
     if (tile->departing)
         return;
     tile->dragged = 1;
@@ -469,7 +515,8 @@ void reach_stage_end_tile_drag(reach_stage *stage)
     reach_stage_start_reflow(stage);
     if (!tile->departing || drop_slot.width <= 0.0f || drop_slot.height <= 0.0f)
         return;
-    const float fit = fminf(drop_slot.width / dropped.width, drop_slot.height / dropped.height);
+    const float fit =
+        fminf(1.0f, fminf(drop_slot.width / dropped.width, drop_slot.height / dropped.height));
     const float width = dropped.width * fit;
     const float height = dropped.height * fit;
     tile->dropping = 1;

@@ -560,6 +560,7 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
             if (reach_draggable_moved(&stage->tile_drag))
             {
                 stage->drag_cursor = point;
+                reach_stage_update_tile_drag_scale(stage, point, now);
                 if (reach_stage_update_drag_drop(stage, point, now))
                 {
                     out->redraw = 1;
@@ -687,8 +688,6 @@ static void reach_stage_handle_pointer_impl(reach_stage *stage, const reach_poin
             {
                 reach_draggable_begin(&stage->tile_drag, target, event->x, event->y);
                 stage->drag_cursor = point;
-                stage->drag_offset = {point.x - tile->current_rect.x,
-                                      point.y - tile->current_rect.y};
             }
         }
         return;

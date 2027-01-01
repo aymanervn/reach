@@ -1186,7 +1186,7 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
 }
 
 static reach_result reach_stage_push_dragged_tile(const reach_stage *stage,
-                                                  const reach_stage_render_context *ctx,
+                                                  const reach_stage_render_context *ctx, double now,
                                                   reach_render_command_buffer *commands)
 {
     const reach_stage_state *state = &stage->state;
@@ -1203,22 +1203,18 @@ static reach_result reach_stage_push_dragged_tile(const reach_stage *stage,
     }
     const reach_theme *theme = ctx->theme;
     const float scale = ctx->dpi_scale > 0.0f ? ctx->dpi_scale : 1.0f;
-    const float start = tile->current_rect.width / width;
     const reach_point_f32 cursor = {stage->drag_cursor.x - ctx->bounds.x,
                                     stage->drag_cursor.y - ctx->bounds.y};
-    const reach_point_f32 offset = stage->drag_offset;
-    const reach_point_f32 grip = reach_stage_drag_grip(stage);
+    const float anchor_x = stage->drag_anchor.x * width;
+    const float anchor_y = stage->drag_anchor.y * height;
+    const reach_motion drag_scale = reach_stage_presented_motion(stage, &stage->drag_scale, now);
     reach_render_group overlay = {};
     overlay.id = reach_stage_group_id(REACH_STAGE_GROUP_DRAGGED_TILE, tile->window);
     overlay.bounds = {0.0f, 0.0f, ceilf(width), ceilf(height)};
-    overlay.x =
-        reach_motion_affine(&stage->drag_lift, offset.x + grip.x - width * 0.5f * (1.0f - start),
-                            cursor.x - offset.x - width * 0.5f * start);
-    overlay.y =
-        reach_motion_affine(&stage->drag_lift, offset.y + grip.y - height * 0.5f * (1.0f - start),
-                            cursor.y - offset.y - height * 0.5f * start);
-    overlay.scale = reach_motion_affine(&stage->drag_lift, 1.0f - start, start);
-    overlay.scale_y = overlay.scale;
+    overlay.x = reach_motion_affine(&drag_scale, -anchor_x, cursor.x);
+    overlay.y = reach_motion_affine(&drag_scale, -anchor_y, cursor.y);
+    overlay.scale = drag_scale;
+    overlay.scale_y = drag_scale;
     reach_motion_set(&overlay.opacity, 1.0f);
     reach_result result = reach_render_command_buffer_begin_group(commands, &overlay);
     reach_render_command_buffer_end_group(commands);
@@ -1481,7 +1477,7 @@ static reach_result reach_stage_push_compositor_scene(const reach_stage *stage,
         result = reach_stage_push_compositor_thumbnail(ctx, tile, &motions[index], commands);
     }
     if (result == REACH_OK)
-        result = reach_stage_push_dragged_tile(stage, ctx, commands);
+        result = reach_stage_push_dragged_tile(stage, ctx, now, commands);
     return result;
 }
 

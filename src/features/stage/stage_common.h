@@ -35,8 +35,11 @@
 #define REACH_STAGE_WORKSPACE_MAX_ICONS 6
 #define REACH_STAGE_WORKSPACE_HOVER_TOLERANCE 6.0f
 #define REACH_STAGE_WORKSPACE_TRIGGER_PADDING 24.0f
-#define REACH_STAGE_DRAG_SIZE_RATIO 0.55f
-#define REACH_STAGE_DRAG_MAX_WIDTH 260.0f
+#define REACH_STAGE_DRAG_SIZE_RATIO 0.95f
+#define REACH_STAGE_DRAG_MAX_WIDTH 520.0f
+#define REACH_STAGE_DRAG_MAX_HEIGHT 340.0f
+#define REACH_STAGE_DRAG_WORKSPACE_FIT 0.78f
+#define REACH_STAGE_DRAG_DISTANCE_RATIO 0.75f
 #define REACH_STAGE_DROP_DURATION_FACTOR 0.6f
 
 static inline float reach_stage_animation_seconds_default(void)
@@ -110,9 +113,9 @@ struct reach_stage
     size_t dragged_tile_index;
     uintptr_t dragged_window;
     reach_point_f32 drag_cursor;
-    reach_point_f32 drag_offset;
+    reach_point_f32 drag_anchor;
     reach_point_f32 drag_size;
-    reach_motion drag_lift;
+    reach_motion drag_scale;
     size_t drag_drop_workspace_index;
     int32_t drag_drop_add;
 
@@ -257,6 +260,7 @@ static inline double reach_stage_workspace_bar_deadline(const reach_stage *stage
     double deadline = fmax(reach_motion_deadline(&stage->workspace_bar_expand),
                            reach_motion_deadline(&stage->workspace_drag.snap));
     deadline = fmax(deadline, reach_motion_deadline(&stage->workspace_add_highlight));
+    deadline = fmax(deadline, reach_motion_deadline(&stage->drag_scale));
     for (size_t index = 0; index < stage->workspace_feedback_count; ++index)
     {
         deadline = fmax(deadline, reach_motion_deadline(&stage->workspace_highlight[index]));
@@ -323,11 +327,6 @@ static inline int32_t reach_stage_tile_dropping(const reach_stage_tile *tile)
     return tile->departing && tile->dropping;
 }
 
-static inline reach_point_f32 reach_stage_drag_grip(const reach_stage *stage)
-{
-    return {-stage->drag_size.x * 0.5f, stage->drag_size.y * 0.5f};
-}
-
 static inline void reach_stage_reset_tile_drag(reach_stage *stage)
 {
     if (stage == nullptr)
@@ -336,11 +335,11 @@ static inline void reach_stage_reset_tile_drag(reach_stage *stage)
     for (size_t index = 0; index < stage->state.tile_count; ++index)
         stage->state.tiles[index].dragged = 0;
     stage->drag_size = {};
-    reach_motion_set(&stage->drag_lift, 0.0f);
+    reach_motion_set(&stage->drag_scale, 0.0f);
     stage->dragged_tile_index = SIZE_MAX;
     stage->dragged_window = 0;
     stage->drag_cursor = {};
-    stage->drag_offset = {};
+    stage->drag_anchor = {};
     stage->drag_drop_workspace_index = SIZE_MAX;
     stage->drag_drop_add = 0;
 }
@@ -388,6 +387,7 @@ static inline int32_t reach_stage_tracks_active(const reach_stage *stage)
 void reach_stage_apply_progress(reach_stage *stage);
 void reach_stage_start_reflow(reach_stage *stage);
 void reach_stage_begin_tile_drag(reach_stage *stage, size_t index, reach_point_f32 point);
+void reach_stage_update_tile_drag_scale(reach_stage *stage, reach_point_f32 point, double now);
 void reach_stage_end_tile_drag(reach_stage *stage);
 reach_rect_f32 reach_stage_drag_rect_at(const reach_stage *stage, double now);
 void reach_stage_settle_reflow(reach_stage *stage);
