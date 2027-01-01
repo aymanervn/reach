@@ -8,7 +8,6 @@
 #include "reach/core/metrics.h"
 #include "reach/core/motion_presets.h"
 
-static const float REACH_WINDOW_SNAP_FILL_INSET = 6.0f;
 static const float REACH_WINDOW_SNAP_FILL_RADIUS = 12.0f;
 static const float REACH_WINDOW_SNAP_FILL_PADDING = 20.0f;
 static const float REACH_WINDOW_SNAP_FILL_GAP = 12.0f;
@@ -205,15 +204,13 @@ static void reach_window_snap_fill_load(reach_window_snap *snap,
     reach_window_snap_fill_state *fill = &snap->fill;
     const reach_monitor_info *monitor = reach_window_layout_monitor(snap->layout, offer->monitor);
     const float scale = reach_window_snap_scale(monitor);
-    const float inset = roundf(REACH_WINDOW_SNAP_FILL_INSET * scale);
     const reach_rect_f32 spot = reach_rect_i32_to_f32(offer->bounds);
     fill->group = offer->group;
     fill->spot = offer->spot;
     fill->monitor = offer->monitor;
     fill->scale = scale;
     fill->goal = offer->bounds;
-    fill->bounds = {spot.x + inset, spot.y + inset, spot.width - inset * 2.0f,
-                    spot.height - inset * 2.0f};
+    fill->bounds = spot;
     if (offer->candidates != nullptr && offer->candidate_count > 0)
     {
         fill->windows.assign(offer->candidates, offer->candidates + offer->candidate_count);
@@ -454,6 +451,11 @@ static void reach_window_snap_fill_capsule_pointer(void *capsule, const reach_po
             reach_window_snap_fill_select(snap, index);
             reach_pressable_press(&fill->pressable, event->button, target,
                                   REACH_PRESSABLE_FEEDBACK_NONE, nullptr, &press);
+            out->redraw = 1;
+        }
+        else
+        {
+            out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
             out->redraw = 1;
         }
         return;
@@ -731,9 +733,8 @@ reach_window_snap_fill_append_render_commands(reach_window_snap *snap,
     reach_rect_motion panel = {};
     reach_window_snap_rect_set(&panel, {0.0f, 0.0f, fill->bounds.width, fill->bounds.height});
     reach_result result = reach_ui_motion_background_render(
-        out, &panel, REACH_WINDOW_SNAP_FILL_RADIUS * scale, reach_border_thickness(scale),
-        theme->surface.raised, theme->border, nullptr, scale,
-        REACH_WINDOW_SNAP_FILL_GROUP_BACKGROUND, 0, {});
+        out, &panel, 0.0f, reach_border_thickness(scale), theme->surface.raised, theme->border,
+        nullptr, scale, REACH_WINDOW_SNAP_FILL_GROUP_BACKGROUND, 0, {});
     reach_scroll_view_group viewport = {};
     viewport.id = REACH_WINDOW_SNAP_FILL_GROUP_VIEWPORT;
     viewport.bounds = fill->viewport;

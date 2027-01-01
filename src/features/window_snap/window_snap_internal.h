@@ -70,8 +70,6 @@ enum
     REACH_WINDOW_SNAP_PANE_COUNT = 2
 };
 
-static const float REACH_WINDOW_SNAP_PREVIEW_RADIUS = 12.0f;
-
 struct reach_window_snap_drag
 {
     int32_t active;
@@ -85,6 +83,8 @@ struct reach_window_snap_drag
     uint32_t pending_monitor;
     reach_snap_side pending_side;
     double pending_deadline;
+    int32_t glass_shown;
+    double glass_deadline;
 };
 
 struct reach_window_snap_spot_view

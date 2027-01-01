@@ -1,5 +1,6 @@
 #include "window_snap_internal.h"
 
+#include "reach/core/typography.h"
 #include "reach/features/common/ui_controls.h"
 
 #include <math.h>
@@ -13,12 +14,16 @@ static const float REACH_WINDOW_SNAP_PICKER_GAP = 14.0f;
 static const float REACH_WINDOW_SNAP_PICKER_SPLIT = 3.0f;
 static const float REACH_WINDOW_SNAP_PICKER_TOP = 8.0f;
 static const float REACH_WINDOW_SNAP_PICKER_ICON = 16.0f;
-static const float REACH_WINDOW_SNAP_PICKER_HANDLE_WIDTH = 80.0f;
-static const float REACH_WINDOW_SNAP_PICKER_HANDLE_HEIGHT = 21.0f;
-static const float REACH_WINDOW_SNAP_PICKER_GLYPH_HEIGHT = 9.0f;
-static const float REACH_WINDOW_SNAP_PICKER_GLYPH_GAP = 2.0f;
-static const float REACH_WINDOW_SNAP_PICKER_GLYPH_RADIUS = 2.0f;
-static const float REACH_WINDOW_SNAP_PICKER_GLYPH_CELLS[] = {7.0f, 14.0f, 7.0f};
+static const float REACH_WINDOW_SNAP_PICKER_HANDLE_WIDTH = 148.0f;
+static const float REACH_WINDOW_SNAP_PICKER_HANDLE_HEIGHT = 88.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_LEFT_WIDTH = 34.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_RIGHT_WIDTH = 24.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_HEIGHT = 38.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_GAP = 4.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_RADIUS = REACH_RADIUS_MIN;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_GAP = 10.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_HEIGHT = 18.0f;
+static const float REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_INSET = 10.0f;
 static const float REACH_WINDOW_SNAP_PICKER_REACH = 20.0f;
 static const float REACH_WINDOW_SNAP_PICKER_REACH_BELOW = 36.0f;
 static const float REACH_WINDOW_SNAP_PICKER_POINTER_ROOM = 8.0f;
@@ -348,13 +353,25 @@ static reach_result reach_window_snap_picker_glyph_render(const reach_window_sna
                                                           reach_render_command_buffer *out)
 {
     const float scale = picker->scale;
-    const float height = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_HEIGHT * scale);
+    const float left_w = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_LEFT_WIDTH * scale);
+    const float right_w = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_RIGHT_WIDTH * scale);
+    const float icon_h = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_HEIGHT * scale);
     const float gap = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_GAP * scale);
-    float width = -gap;
-    for (float cell : REACH_WINDOW_SNAP_PICKER_GLYPH_CELLS)
-    {
-        width += roundf(cell * scale) + gap;
-    }
+    const float icon_w = left_w + gap + right_w;
+    const float right_h = floorf((icon_h - gap) * 0.5f);
+    const float bottom_h = icon_h - right_h - gap;
+    const float radius = REACH_WINDOW_SNAP_PICKER_GLYPH_RADIUS * scale;
+    const float label_gap = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_GAP * scale);
+    const float label_h = roundf(REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_HEIGHT * scale);
+    const float width = roundf((REACH_WINDOW_SNAP_PICKER_HANDLE_WIDTH -
+                                REACH_WINDOW_SNAP_PICKER_GLYPH_LABEL_INSET * 2.0f) *
+                               scale);
+    const float height = icon_h + label_gap + label_h;
+    const float icon_x = roundf((width - icon_w) * 0.5f);
+    const float right_x = icon_x + left_w + gap;
+    const reach_color muted =
+        reach_window_snap_picker_solid(theme->surface.base, theme->fill.primary);
+
     reach_render_group glyph = {};
     glyph.id = REACH_WINDOW_SNAP_PICKER_GROUP_GLYPH;
     glyph.bounds = {0.0f, 0.0f, width, height};
@@ -366,16 +383,36 @@ static reach_result reach_window_snap_picker_glyph_render(const reach_window_sna
     }
     glyph.opacity = reach_window_snap_picker_fade(picker, 0.25f, 0.0f);
     reach_result result = reach_render_command_buffer_begin_group(out, &glyph);
-    float x = 0.0f;
-    for (float cell : REACH_WINDOW_SNAP_PICKER_GLYPH_CELLS)
+
+    const struct
+    {
+        reach_rect_f32 rect;
+        reach_color color;
+    } tiles[] = {
+        {{icon_x, 0.0f, left_w, icon_h}, theme->accent.fill},
+        {{right_x, 0.0f, right_w, right_h}, muted},
+        {{right_x, right_h + gap, right_w, bottom_h}, muted},
+    };
+    for (const auto &tile : tiles)
     {
         reach_render_command rect = {};
         rect.type = REACH_RENDER_COMMAND_RECT;
-        rect.rect = {x, 0.0f, roundf(cell * scale), height};
-        rect.radius = REACH_WINDOW_SNAP_PICKER_GLYPH_RADIUS * scale;
-        rect.color = theme->text.secondary;
+        rect.rect = tile.rect;
+        rect.radius = radius;
+        rect.color = tile.color;
         result = result == REACH_OK ? reach_render_command_buffer_push(out, &rect) : result;
-        x += rect.rect.width + gap;
+    }
+    if (result == REACH_OK)
+    {
+        reach_render_command label = {};
+        label.type = REACH_RENDER_COMMAND_TEXT;
+        label.rect = {0.0f, icon_h + label_gap, width, label_h};
+        label.color = theme->text.primary;
+        label.text_size = REACH_TEXT_SIZE_MEDIUM * scale;
+        label.text_weight = REACH_TEXT_WEIGHT_DEMIBOLD;
+        label.text_alignment = REACH_TEXT_ALIGNMENT_CENTER;
+        reach_copy_utf16(label.text, 260, (const uint16_t *)u"Drag here to snap");
+        result = reach_render_command_buffer_push(out, &label);
     }
     reach_render_command_buffer_end_group(out);
     return result;

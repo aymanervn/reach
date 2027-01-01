@@ -11,6 +11,7 @@ static const float REACH_WINDOW_SNAP_SHARED_EDGE = 18.0f;
 static const float REACH_WINDOW_SNAP_NO_OVERSHOOT = 6.0f;
 static const float REACH_WINDOW_SNAP_ARRIVED = 0.25f;
 static const double REACH_WINDOW_SNAP_SHARED_STABLE = 0.15;
+static const double REACH_WINDOW_SNAP_PICKER_DELAY = 0.14;
 static const float REACH_WINDOW_SNAP_EXIT_TOLERANCE = 4.0f;
 
 reach_rect_f32 reach_window_snap_rect_union(reach_rect_f32 a, reach_rect_f32 b)
@@ -231,8 +232,30 @@ static void reach_window_snap_set_target(reach_window_snap *snap, const reach_sn
     {
         if (drag->has_target)
         {
+            const int32_t in_picker =
+                drag->picked_layout >= 0 &&
+                reach_rect_contains(snap->picker.bounds, (float)drag->last.pointer.x,
+                                    (float)drag->last.pointer.y);
             reach_window_snap_clear_target(snap);
             reach_window_snap_picker_select(snap, -1, 0);
+            if (in_picker && drag->glass_shown)
+            {
+                drag->glass_deadline = reach_motion_now_seconds() + REACH_WINDOW_SNAP_PICKER_DELAY;
+            }
+            else
+            {
+                drag->glass_deadline = 0.0;
+                drag->glass_shown = 0;
+                reach_window_snap_glass_hide(snap);
+            }
+            reach_window_snap_request_redraw(out);
+        }
+        else if (drag->glass_deadline > 0.0 &&
+                 !reach_rect_contains(snap->picker.bounds, (float)drag->last.pointer.x,
+                                      (float)drag->last.pointer.y))
+        {
+            drag->glass_deadline = 0.0;
+            drag->glass_shown = 0;
             reach_window_snap_glass_hide(snap);
             reach_window_snap_request_redraw(out);
         }
@@ -253,7 +276,16 @@ static void reach_window_snap_set_target(reach_window_snap *snap, const reach_sn
     drag->preview = preview;
     drag->picked_layout = picked_layout;
     reach_window_snap_picker_select(snap, picked_layout, target->spot);
-    reach_window_snap_glass_show(snap, &preview);
+    if (picked_layout >= 0)
+    {
+        drag->glass_deadline = reach_motion_now_seconds() + REACH_WINDOW_SNAP_PICKER_DELAY;
+    }
+    else
+    {
+        drag->glass_deadline = 0.0;
+        drag->glass_shown = 1;
+        reach_window_snap_glass_show(snap, &preview);
+    }
     reach_window_snap_request_redraw(out);
 }
 
@@ -619,10 +651,27 @@ static void reach_window_snap_picker_capsule_tick(void *capsule, double delta_se
     {
         out->redraw = 1;
     }
+    const double now = reach_motion_now_seconds();
     if (snap->drag.active && snap->drag.showing && snap->drag.pending_deadline > 0.0 &&
-        reach_motion_now_seconds() >= snap->drag.pending_deadline)
+        now >= snap->drag.pending_deadline)
     {
         reach_window_snap_follow_pointer(snap, out);
+    }
+    if (snap->drag.active && snap->drag.showing && snap->drag.glass_deadline > 0.0 &&
+        now >= snap->drag.glass_deadline)
+    {
+        snap->drag.glass_deadline = 0.0;
+        if (snap->drag.has_target)
+        {
+            snap->drag.glass_shown = 1;
+            reach_window_snap_glass_show(snap, &snap->drag.preview);
+        }
+        else
+        {
+            snap->drag.glass_shown = 0;
+            reach_window_snap_glass_hide(snap);
+        }
+        reach_window_snap_request_redraw(out);
     }
 }
 
@@ -655,6 +704,11 @@ static void reach_window_snap_picker_capsule_geometry(const void *capsule,
     if (pending > 0.0 && (out->deadline_seconds <= 0.0 || pending < out->deadline_seconds))
     {
         out->deadline_seconds = pending;
+    }
+    const double glass = snap->drag.glass_deadline;
+    if (glass > 0.0 && (out->deadline_seconds <= 0.0 || glass < out->deadline_seconds))
+    {
+        out->deadline_seconds = glass;
     }
 }
 
