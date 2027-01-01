@@ -68,7 +68,12 @@ void reach_window_snap_backing_sync(reach_window_snap *snap, reach_feature_tick_
     backing.surface_bounds = surface;
     if (out != nullptr)
     {
+        backing.dirty = 0;
         reach_window_snap_request_redraw(out);
+    }
+    else
+    {
+        backing.dirty = !backing.bounds.empty() ? 1 : 0;
     }
 }
 
@@ -126,6 +131,12 @@ static void reach_window_snap_backing_geometry(const void *capsule,
     out->visible_bounds = backing.surface_bounds;
 }
 
+static int32_t reach_window_snap_backing_needs_frame(const void *capsule)
+{
+    return capsule != nullptr &&
+           static_cast<const reach_window_snap *>(capsule)->backing.dirty != 0;
+}
+
 const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void)
 {
     static const reach_feature_capsule_ops ops = []
@@ -134,6 +145,7 @@ const reach_feature_capsule_ops *reach_window_snap_backing_capsule_ops(void)
         value.is_open = reach_window_snap_backing_is_open;
         value.presentation_visible = reach_window_snap_backing_is_open;
         value.surface_geometry = reach_window_snap_backing_geometry;
+        value.needs_frame = reach_window_snap_backing_needs_frame;
         return value;
     }();
     return &ops;
@@ -158,6 +170,7 @@ reach_window_snap_backing_append_render_commands(reach_window_snap *snap,
     {
         return REACH_OK;
     }
+    snap->backing.dirty = 0;
     const reach_window_snap_backing_state &backing = snap->backing;
     for (size_t index = 0; index < backing.bounds.size(); ++index)
     {

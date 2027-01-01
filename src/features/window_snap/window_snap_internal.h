@@ -220,6 +220,7 @@ struct reach_window_snap_backing_state
     reach_rect_f32 surface_bounds;
     std::vector<reach_rect_f32> pending;
     reach_window_id moving;
+    int32_t dirty;
 };
 
 enum reach_window_snap_landing_phase
