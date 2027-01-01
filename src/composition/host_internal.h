@@ -957,6 +957,7 @@ void reach_host_refresh_input_language(reach_host *host);
 reach_result reach_host_cycle_input_language(reach_host *host);
 
 reach_result reach_host_refresh_monitor_layout(reach_host *host);
+void reach_host_clear_unclaimed_work_areas(reach_host *host);
 int32_t reach_host_can_move_bars_without_redraw(const reach_host *host);
 reach_result reach_host_move_bar_animation_frame(reach_host *host);
 

@@ -306,6 +306,16 @@ static reach_result reach_monitor_set_work_area(reach_monitor_list *list,
         return REACH_OK;
     }
 
+    if (list->controlled_device != target_device && reach_rect_i32_equal(monitor_bounds, work_area))
+    {
+        if (reach_monitor_apply_work_area(monitor_bounds, work_area) != REACH_OK)
+        {
+            return REACH_ERROR;
+        }
+        reach_monitor_update_cached_work_area(list, monitor_bounds, work_area);
+        return REACH_OK;
+    }
+
     if (list->work_area_changed && list->controlled_device != target_device)
     {
         for (size_t index = 0; index < list->devices.size(); ++index)

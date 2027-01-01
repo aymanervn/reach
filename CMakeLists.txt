@@ -850,6 +850,7 @@ add_executable(reach_service WIN32
     src/tools/reach_service/window_actions.cpp
     src/tools/reach_service/window_drag.cpp
     src/tools/reach_service/window_placement.cpp
+    src/tools/reach_service/sleep_restore.cpp
     src/tools/reach_service/touchpad.cpp
     src/tools/reach_service/touchpad_swipe.cpp
 )

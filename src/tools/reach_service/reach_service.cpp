@@ -8,6 +8,7 @@
 #include "window_actions.h"
 #include "window_drag.h"
 #include "window_placement.h"
+#include "sleep_restore.h"
 #include "hotkeys.h"
 #include "press_hold.h"
 
@@ -130,7 +131,8 @@ static int32_t reach_helper_is_reach_window_class(const wchar_t *class_name)
            lstrcmpiW(class_name, L"ReachInputMessageWindow") == 0 ||
            lstrcmpiW(class_name, L"ReachScreenHotspotWindow") == 0 ||
            lstrcmpiW(class_name, L"ReachDesktopSurface") == 0 ||
-           lstrcmpiW(class_name, L"ReachDesktopFocusBarrier") == 0;
+           lstrcmpiW(class_name, L"ReachDesktopFocusBarrier") == 0 ||
+           lstrcmpiW(class_name, L"ReachSleepRestoreWindow") == 0;
 }
 
 static int32_t reach_helper_window_cloaked(HWND hwnd)
@@ -926,6 +928,10 @@ static void CALLBACK reach_helper_window_event_proc(HWINEVENTHOOK hook, DWORD ev
     }
     if (object_id == OBJID_WINDOW && child_id == CHILDID_SELF)
     {
+        if (event == EVENT_OBJECT_DESTROY || event == EVENT_SYSTEM_MOVESIZESTART)
+        {
+            reach_sleep_restore_forget(hwnd);
+        }
         reach_window_management_note_window_event(hwnd);
         if (event == EVENT_OBJECT_DESTROY)
         {
@@ -1801,6 +1807,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     reach_helper_publish_window_state();
     reach_helper_start_window_events();
+    reach_sleep_restore_callbacks sleep_restore_callbacks = {};
+    sleep_restore_callbacks.list_tracked_any_thread = reach_helper_list_tracked_windows_any_thread;
+    sleep_restore_callbacks.manipulated_any_thread = reach_helper_manipulated_window_any_thread;
+    if (reach_sleep_restore_start(&sleep_restore_callbacks) != REACH_OK)
+    {
+        reach_log_error("sleep restore registration failed");
+    }
     reach_helper_start_move_worker();
     (void)reach_helper_start_hotkeys();
     reach_workload_record_phase("ready");
@@ -1835,6 +1848,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     reach_helper_stop_hotkeys();
     reach_helper_stop_move_worker();
     reach_press_hold_stop();
+    reach_sleep_restore_stop();
     reach_helper_stop_window_events();
     reach_window_placement_stop();
     reach_service_shared_writer_stop();

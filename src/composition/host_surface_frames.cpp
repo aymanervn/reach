@@ -202,16 +202,22 @@ void reach_host_commit_work_area(reach_host *host, reach_rect_f32 monitor_bounds
         }
     }
 
-    int32_t changed = !host->has_committed_work_area || os_mismatch ||
-                      !reach_rect_i32_equal(host->committed_work_area_monitor, monitor) ||
-                      !reach_rect_i32_equal(host->committed_work_area, work_area);
-    if (changed)
+    int32_t policy_changed = !host->has_committed_work_area ||
+                             !reach_rect_i32_equal(host->committed_work_area_monitor, monitor) ||
+                             !reach_rect_i32_equal(host->committed_work_area, work_area);
+    if (policy_changed || os_mismatch)
     {
-        (void)host->monitors.ops.set_work_area(host->monitors.list, monitor, work_area);
+        if (host->monitors.ops.set_work_area(host->monitors.list, monitor, work_area) != REACH_OK)
+        {
+            return;
+        }
         host->committed_work_area_monitor = monitor;
         host->committed_work_area = work_area;
         host->has_committed_work_area = 1;
-        host->work_area_refit_pending = 1;
+        if (policy_changed)
+        {
+            host->work_area_refit_pending = 1;
+        }
         reach_host_sync_window_layout(host);
     }
 

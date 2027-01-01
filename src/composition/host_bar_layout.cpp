@@ -378,6 +378,8 @@ reach_result reach_host_refresh_monitor_layout(reach_host *host)
         reach_host_invalidate_display_geometry(host);
     }
 
+    reach_host_clear_unclaimed_work_areas(host);
+
     reach_host_notify_display_changed(host);
 
     reach_monitor_info monitor = {};

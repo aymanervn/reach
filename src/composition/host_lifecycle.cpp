@@ -1159,7 +1159,7 @@ void reach_host_set_initial_foreground(reach_host *host, uintptr_t window)
     reach_window_tracking_note_foreground(host->window_tracking, window);
 }
 
-static void reach_host_clear_unclaimed_work_areas(reach_host *host)
+void reach_host_clear_unclaimed_work_areas(reach_host *host)
 {
     if (!host->owns_shell || !REACH_PORT_PRESENT(host->monitors))
     {

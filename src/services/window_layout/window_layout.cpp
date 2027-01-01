@@ -669,7 +669,7 @@ void reach_window_layout_set_monitors(reach_window_layout *service,
             entry.group.layout.rows_first = !entry.group.layout.rows_first;
             entry.portrait = portrait;
         }
-        if (before.dpi_x != monitor->dpi_x ||
+        if (before.id != monitor->id || before.dpi_x != monitor->dpi_x ||
             !reach_rect_i32_near(before.work_area, monitor->work_area, 0))
         {
             reach_window_layout_place_group(service, &entry.group, ~0u, 0, 0);
