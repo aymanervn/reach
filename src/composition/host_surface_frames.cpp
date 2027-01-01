@@ -263,10 +263,7 @@ void reach_host_commit_work_area(reach_host *host, reach_rect_f32 monitor_bounds
         host->committed_work_area_monitor = monitor;
         host->committed_work_area = work_area;
         host->has_committed_work_area = 1;
-        if (policy_changed)
-        {
-            host->work_area_refit_pending = 1;
-        }
+        host->work_area_refit_pending = 1;
         reach_host_sync_window_layout(host);
     }
 

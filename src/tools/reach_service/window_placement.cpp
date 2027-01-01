@@ -656,8 +656,7 @@ static void reach_placement_refit_work_area(const RECT *work_area)
         {
             continue;
         }
-        if (reach_window_management_is_fullscreen(hwnd) || reach_window_is_snapped(hwnd) ||
-            reach_window_placement_in_spot(hwnd))
+        if (reach_window_management_is_fullscreen(hwnd) || reach_window_placement_in_spot(hwnd))
         {
             continue;
         }
