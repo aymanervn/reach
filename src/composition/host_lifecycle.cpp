@@ -829,7 +829,7 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
 
     host->wallpaper = nullptr;
     if (result == REACH_OK &&
-        reach_wallpaper_create(host->wallpaper_service, host->wallpaper_surface, host->image_loader,
+        reach_wallpaper_create(host->wallpaper_service, host->wallpaper_surface,
                                &host->wallpaper) != REACH_OK)
     {
         result = REACH_ERROR;
@@ -1065,7 +1065,6 @@ reach_result reach_host_create_with_dependencies(const reach_host_desc *desc,
     feature_dependencies.file_open = host->file_open_service;
     feature_dependencies.window_layout = host->window_layout;
     feature_dependencies.notifications = host->notification_service;
-    feature_dependencies.wallpaper = host->wallpaper;
     if (result == REACH_OK)
     {
         result = reach_host_attach_registered_features(host, &feature_dependencies);

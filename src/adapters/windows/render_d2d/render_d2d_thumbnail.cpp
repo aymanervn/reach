@@ -50,10 +50,12 @@ int32_t reach_d2d_window_thumbnails_supported(const reach_render_backend *backen
            backend->dcomp_device != nullptr && reach_d2d_shared_thumbnail() != nullptr;
 }
 
-static bool reach_d2d_thumbnail_source(HWND source, RECT *out_crop)
+static bool reach_d2d_thumbnail_source(HWND source, const reach_render_command &command,
+                                       RECT *out_crop)
 {
     RECT window = {};
     RECT visible = {};
+    bool explicit_source = false;
     if (IsIconic(source))
     {
         reach_rect_f32 restored_window = {};
@@ -67,14 +69,36 @@ static bool reach_d2d_thumbnail_source(HWND source, RECT *out_crop)
                    (LONG)(restored_frame.x + restored_frame.width),
                    (LONG)(restored_frame.y + restored_frame.height)};
     }
-    else if (!GetWindowRect(source, &window) ||
-             FAILED(DwmGetWindowAttribute(source, DWMWA_EXTENDED_FRAME_BOUNDS, &visible,
+    else if (!GetWindowRect(source, &window))
+        return false;
+    else if (command.source_screen.width > 0.0f && command.source_screen.height > 0.0f)
+    {
+        explicit_source = true;
+        visible.left = (LONG)lroundf(command.source_screen.x);
+        visible.top = (LONG)lroundf(command.source_screen.y);
+        visible.right = (LONG)lroundf(command.source_screen.x + command.source_screen.width);
+        visible.bottom = (LONG)lroundf(command.source_screen.y + command.source_screen.height);
+    }
+    else if (FAILED(DwmGetWindowAttribute(source, DWMWA_EXTENDED_FRAME_BOUNDS, &visible,
                                           sizeof(visible))))
         return false;
+    LONG width = window.right - window.left;
+    LONG height = window.bottom - window.top;
     RECT crop = {visible.left - window.left, visible.top - window.top, visible.right - window.left,
                  visible.bottom - window.top};
+    if (explicit_source)
+    {
+        crop.left = std::clamp(crop.left, 0L, width);
+        crop.top = std::clamp(crop.top, 0L, height);
+        crop.right = std::clamp(crop.right, 0L, width);
+        crop.bottom = std::clamp(crop.bottom, 0L, height);
+        if (crop.right <= crop.left || crop.bottom <= crop.top)
+            return false;
+        *out_crop = crop;
+        return true;
+    }
     if (crop.left < 0 || crop.top < 0 || crop.right <= crop.left || crop.bottom <= crop.top ||
-        crop.right > window.right - window.left || crop.bottom > window.bottom - window.top)
+        crop.right > width || crop.bottom > height)
         return false;
     *out_crop = crop;
     return true;
@@ -94,8 +118,8 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
     UINT width = (UINT)std::max(1.0f, ceilf(command.rect.width));
     UINT height = (UINT)std::max(1.0f, ceilf(command.rect.height));
     RECT crop = {};
-    bool has_crop =
-        !command.source_whole && IsWindow(source) && reach_d2d_thumbnail_source(source, &crop);
+    bool has_crop = !command.source_whole && IsWindow(source) &&
+                    reach_d2d_thumbnail_source(source, command, &crop);
     auto *current = layer.thumbnail.get();
     bool reusable =
         current != nullptr && current->window == command.window_id && current->width == width &&

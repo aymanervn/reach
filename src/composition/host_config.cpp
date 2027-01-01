@@ -415,7 +415,6 @@ void reach_host_reload_wallpaper(reach_host *host, int32_t force)
         reach_wallpaper_reload(host->wallpaper, snapshot.get(), force);
         if (force)
         {
-            reach_host_drain_wallpaper_retired_thumbnails(host);
             reach_host_mark_all_surfaces_dirty(host);
         }
     }

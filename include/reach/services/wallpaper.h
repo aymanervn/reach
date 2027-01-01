@@ -5,7 +5,6 @@
 #include <stdint.h>
 
 #include "reach/core/config.h"
-#include "reach/ports/image_loader.h"
 #include "reach/ports/wallpaper_service.h"
 #include "reach/ports/wallpaper_surface.h"
 #include "reach/support/util.h"
@@ -27,7 +26,6 @@ extern "C"
 
     reach_result reach_wallpaper_create(reach_wallpaper_service_port service,
                                         reach_wallpaper_surface_port surface,
-                                        reach_image_loader_port image_loader,
                                         reach_wallpaper **out_wallpaper);
     void reach_wallpaper_destroy(reach_wallpaper *wallpaper);
 
@@ -40,16 +38,6 @@ extern "C"
     reach_result reach_wallpaper_set_bounds(reach_wallpaper *wallpaper, reach_rect_f32 bounds);
 
     void reach_wallpaper_recover_device(reach_wallpaper *wallpaper);
-
-    uint64_t reach_wallpaper_thumbnail(reach_wallpaper *wallpaper, int32_t target_width,
-                                       int32_t target_height);
-
-    int32_t reach_wallpaper_take_retired_thumbnail(reach_wallpaper *wallpaper,
-                                                   uint64_t *out_image_id);
-
-    void reach_wallpaper_release_thumbnail_source(reach_wallpaper *wallpaper, uint64_t image_id);
-
-    void reach_wallpaper_retire_thumbnails(reach_wallpaper *wallpaper);
 
 #ifdef __cplusplus
 }

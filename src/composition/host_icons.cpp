@@ -127,11 +127,6 @@ void reach_host_release_registered_render_resources(reach_host *host)
     }
 
     reach_host_drain_registered_render_resources(host);
-    if (host->wallpaper != nullptr)
-    {
-        reach_wallpaper_retire_thumbnails(host->wallpaper);
-        reach_host_drain_wallpaper_retired_thumbnails(host);
-    }
     for (size_t index = 0; index < host->surface_count; ++index)
     {
         reach_feature_runtime *runtime = &host->feature_runtimes[index];
@@ -170,19 +165,5 @@ void reach_host_drain_now_playing_retired_covers(reach_host *host)
     {
         reach_host_release_render_icon(host, cover_image_id);
         reach_now_playing_service_release_cover(host->now_playing_service, cover_image_id);
-    }
-}
-
-void reach_host_drain_wallpaper_retired_thumbnails(reach_host *host)
-{
-    if (host == nullptr || host->wallpaper == nullptr)
-    {
-        return;
-    }
-    uint64_t image_id = 0;
-    while (reach_wallpaper_take_retired_thumbnail(host->wallpaper, &image_id))
-    {
-        reach_host_release_render_icon(host, image_id);
-        reach_wallpaper_release_thumbnail_source(host->wallpaper, image_id);
     }
 }

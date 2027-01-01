@@ -274,7 +274,6 @@ static reach_result reach_host_update_game_mode_surfaces(reach_host *host, doubl
 
     reach_host_drain_registered_render_resources(host);
     reach_host_drain_now_playing_retired_covers(host);
-    reach_host_drain_wallpaper_retired_thumbnails(host);
     reach_host_apply_layout(host, 0);
 
     if (REACH_PORT_PRESENT(host->monitors))
@@ -362,7 +361,6 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     reach_host_tick_features(host, delta_seconds);
     reach_host_drain_registered_render_resources(host);
     reach_host_drain_now_playing_retired_covers(host);
-    reach_host_drain_wallpaper_retired_thumbnails(host);
     reach_host_process_deferred_launch(host);
     reach_host_sync_bar_layout_conditions(host);
     if (reach_host_can_move_bars_without_redraw(host))

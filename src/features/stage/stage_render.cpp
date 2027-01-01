@@ -133,6 +133,7 @@ enum
     REACH_STAGE_GROUP_WORKSPACE_BAR,
     REACH_STAGE_GROUP_WORKSPACE_SLOT,
     REACH_STAGE_GROUP_WORKSPACE_CARD,
+    REACH_STAGE_GROUP_WORKSPACE_THUMBNAIL,
     REACH_STAGE_GROUP_WORKSPACE_ADD,
     REACH_STAGE_GROUP_WORKSPACE_ADD_HIGHLIGHT,
     REACH_STAGE_GROUP_WORKSPACE_BORDER,
@@ -148,7 +149,7 @@ enum
 
 #define REACH_STAGE_COMPOSITOR_TILE_GROUPS 4
 #define REACH_STAGE_COMPOSITOR_TILE_COMMANDS 7
-#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (7 + REACH_MAX_WORKSPACES * 8)
+#define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS (7 + REACH_MAX_WORKSPACES * 9)
 #define REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_COMMANDS (5 + REACH_MAX_WORKSPACES * 13)
 static_assert(REACH_STAGE_MAX_TILES * REACH_STAGE_COMPOSITOR_TILE_GROUPS +
                       REACH_STAGE_COMPOSITOR_WORKSPACE_BAR_GROUPS + 13 <=
@@ -641,13 +642,6 @@ void reach_stage_prepare_surface(reach_stage *stage, float dpi_scale,
         return;
     }
     float scale = dpi_scale > 0.0f ? dpi_scale : reach_stage_dpi_scale(stage);
-    int32_t thumbnail_width = (int32_t)ceilf(REACH_STAGE_WORKSPACE_CARD_WIDTH * scale * 2.0f);
-    int32_t thumbnail_height = (int32_t)ceilf(REACH_STAGE_WORKSPACE_CARD_WIDTH *
-                                              REACH_STAGE_WORKSPACE_CARD_ASPECT * scale * 2.0f);
-    stage->wallpaper_image_id =
-        stage->wallpaper != nullptr
-            ? reach_wallpaper_thumbnail(stage->wallpaper, thumbnail_width, thumbnail_height)
-            : 0;
     reach_rect_f32 container = reach_stage_pill_container_bounds(&stage->state);
     for (size_t index = 0; index < stage->state.tile_count; ++index)
     {
@@ -772,6 +766,37 @@ static reach_render_command reach_stage_workspace_index_label(const reach_stage_
 
 static reach_motion reach_stage_progress_motion(const reach_stage *stage, double now);
 
+static reach_rect_f32 reach_stage_desktop_thumbnail_source(const reach_stage *stage,
+                                                           reach_rect_f32 card_rect)
+{
+    reach_rect_f32 primary =
+        stage->display.primary_bounds.width > 0.0f && stage->display.primary_bounds.height > 0.0f
+            ? stage->display.primary_bounds
+            : stage->state.bounds;
+    if (primary.width <= 0.0f || primary.height <= 0.0f || card_rect.width <= 0.0f ||
+        card_rect.height <= 0.0f)
+    {
+        return primary;
+    }
+    const float source_aspect = primary.width / primary.height;
+    const float target_aspect = card_rect.width / card_rect.height;
+    if (source_aspect > target_aspect)
+    {
+        const float width =
+            fminf(primary.width, fmaxf(1.0f, roundf(primary.height * target_aspect)));
+        return {primary.x + floorf((primary.width - width) * 0.5f), primary.y, width,
+                primary.height};
+    }
+    if (source_aspect < target_aspect)
+    {
+        const float height =
+            fminf(primary.height, fmaxf(1.0f, roundf(primary.width / target_aspect)));
+        return {primary.x, primary.y + floorf((primary.height - height) * 0.5f), primary.width,
+                height};
+    }
+    return primary;
+}
+
 static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                                                    const reach_stage_render_context *ctx,
                                                    double now,
@@ -799,6 +824,10 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
     reach_shadow_pad shadow_pad = theme->shadow.blur > 0.0f && theme->shadow.color.a > 0.0f
                                       ? reach_theme_shadow_pad(&theme->shadow, ctx->dpi_scale)
                                       : reach_shadow_pad{};
+    const float pad_l = ceilf(shadow_pad.left);
+    const float pad_t = ceilf(shadow_pad.top);
+    const float pad_r = ceilf(shadow_pad.right);
+    const float pad_b = ceilf(shadow_pad.bottom);
     float line_travel = reach_stage_workspace_bar_line_y(stage, 1.0f) -
                         reach_stage_workspace_bar_line_y(stage, 0.0f);
     float line_y = reach_stage_workspace_bar_line_y(stage, rest);
@@ -894,8 +923,8 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                 continue;
             }
             reach_rect_f32 card_local = reach_stage_local_rect_f32(card, ctx->bounds);
-            float bounds_width = ceilf(card_local.width + shadow_pad.left + shadow_pad.right);
-            float bounds_height = ceilf(card_local.height + shadow_pad.top + shadow_pad.bottom);
+            float bounds_width = ceilf(card_local.width + pad_l + pad_r);
+            float bounds_height = ceilf(card_local.height + pad_t + pad_b);
             if (bounds_width <= 0.0f || bounds_height <= 0.0f)
             {
                 continue;
@@ -909,8 +938,8 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
             float start_center_y = collapsed_local.y + collapsed_local.height * 0.5f;
             float end_center_x = card_local.x + card_local.width * 0.5f;
             float end_center_y = card_local.y + card_local.height * 0.5f;
-            float offset_x = shadow_pad.left + card_local.width * 0.5f;
-            float offset_y = shadow_pad.top + card_local.height * 0.5f;
+            float offset_x = pad_l + card_local.width * 0.5f;
+            float offset_y = pad_t + card_local.height * 0.5f;
 
             uint64_t key = stage->workspace_ids[index];
             reach_motion center =
@@ -961,34 +990,43 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                     ? card_local.width / (REACH_STAGE_WORKSPACE_CARD_WIDTH * scale)
                     : 1.0f;
             reach_rect_f32 card_rect = reach_render_pixel_aligned_rect(
-                {shadow_pad.left, shadow_pad.top, card_local.width, card_local.height});
+                {pad_l, pad_t, card_local.width, card_local.height});
             float card_radius = fminf(REACH_RADIUS_SMALL * scale, card_rect.height * 0.5f);
             reach_render_command shape = {};
             shape.type = REACH_RENDER_COMMAND_RECT;
             shape.rect = card_rect;
             shape.radius = card_radius;
             result = reach_render_push_shadow(commands, &shape, &theme->shadow, scale);
-            if (result == REACH_OK)
+            if (result == REACH_OK && stage->display.desktop_window == 0)
             {
-                if (stage->wallpaper_image_id != 0)
-                {
-                    reach_render_command thumbnail = {};
-                    thumbnail.type = REACH_RENDER_COMMAND_ICON;
-                    thumbnail.rect = card_rect;
-                    thumbnail.icon_id = stage->wallpaper_image_id;
-                    thumbnail.icon_crop_to_fill = 1;
-                    thumbnail.radius = card_radius;
-                    thumbnail.corner_mask = REACH_RENDER_CORNER_ALL;
-                    thumbnail.color = {1.0f, 1.0f, 1.0f, 1.0f};
-                    result = reach_render_command_buffer_push(commands, &thumbnail);
-                }
-                else
-                {
-                    reach_render_command fallback = shape;
-                    fallback.color = theme->surface.item;
-                    fallback.color.a = 1.0f;
-                    result = reach_render_command_buffer_push(commands, &fallback);
-                }
+                reach_render_command fallback = shape;
+                fallback.color = theme->surface.item;
+                fallback.color.a = 1.0f;
+                result = reach_render_command_buffer_push(commands, &fallback);
+            }
+            reach_render_command_buffer_end_group(commands);
+            if (result == REACH_OK && stage->display.desktop_window != 0 &&
+                card_rect.width > 0.0f && card_rect.height > 0.0f)
+            {
+                reach_render_group thumb = {};
+                thumb.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_THUMBNAIL,
+                                                stage->workspace_ids[index]);
+                thumb.parent_id = card_group.id;
+                thumb.bounds = {0.0f, 0.0f, fmaxf(1.0f, ceilf(card_rect.width)),
+                                fmaxf(1.0f, ceilf(card_rect.height))};
+                reach_motion_set(&thumb.x, card_rect.x);
+                reach_motion_set(&thumb.y, card_rect.y);
+                reach_motion_set(&thumb.opacity, 1.0f);
+                reach_motion_set(&thumb.scale, 1.0f);
+                thumb.has_clip = 1;
+                thumb.clip = card_rect;
+                thumb.clip_radius = card_radius;
+                reach_window_thumbnail thumbnail = {};
+                thumbnail.window = stage->display.desktop_window;
+                thumbnail.placeholder = theme->surface.item;
+                thumbnail.content = {0.0f, 0.0f, card_rect.width, card_rect.height};
+                thumbnail.source_screen = reach_stage_desktop_thumbnail_source(stage, card_rect);
+                result = reach_window_thumbnail_push(commands, &thumb, &thumbnail);
             }
             if (result == REACH_OK && reach_stage_motion_visible(&highlight))
             {
@@ -1003,22 +1041,27 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                 reach_render_group border_group = {};
                 border_group.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_BORDER,
                                                        stage->workspace_ids[index]);
+                border_group.parent_id = card_group.id;
                 border_group.bounds = card_group.bounds;
                 border_group.opacity = reach_motion_clamp(&highlight, 0.0f, 1.0f);
                 reach_motion_set(&border_group.scale, 1.0f);
-                result = reach_stage_push_child(commands, border_group, &border_ring, 1);
+                result = reach_stage_push_grouped(commands, &border_group, &border_ring);
             }
-            if (result == REACH_OK)
+            if (result != REACH_OK)
             {
-                reach_render_group content = {};
-                content.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CONTENT,
-                                                  stage->workspace_ids[index]);
-                content.parent_id = card_group.id;
-                content.bounds = card_group.bounds;
-                reach_motion_set(&content.opacity, 1.0f);
-                reach_motion_set(&content.scale, 1.0f);
-                reach_render_command_buffer_end_group(commands);
-                result = reach_render_command_buffer_begin_group(commands, &content);
+                return result;
+            }
+            reach_render_group content = {};
+            content.id = reach_stage_group_id(REACH_STAGE_GROUP_WORKSPACE_CONTENT,
+                                              stage->workspace_ids[index]);
+            content.parent_id = card_group.id;
+            content.bounds = card_group.bounds;
+            reach_motion_set(&content.opacity, 1.0f);
+            reach_motion_set(&content.scale, 1.0f);
+            result = reach_render_command_buffer_begin_group(commands, &content);
+            if (result != REACH_OK)
+            {
+                return result;
             }
             uint64_t icons[REACH_STAGE_WORKSPACE_MAX_ICONS] = {};
             size_t icon_count = reach_stage_collect_workspace_icons(
@@ -1033,10 +1076,9 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                 float icon_size = REACH_STAGE_WORKSPACE_ICON_SIZE * scale * content_scale;
                 float gap = icon_size * 0.25f;
                 float step = icon_size + gap;
-                float start_x =
-                    shadow_pad.left + (card_local.width - ((float)columns * step - gap)) * 0.5f;
+                float start_x = pad_l + (card_local.width - ((float)columns * step - gap)) * 0.5f;
                 float start_y =
-                    shadow_pad.top + card_local.height * 0.55f - ((float)rows * step - gap) * 0.5f;
+                    pad_t + card_local.height * 0.55f - ((float)rows * step - gap) * 0.5f;
                 for (size_t at = 0; at < icon_count && result == REACH_OK; ++at)
                 {
                     reach_render_command icon = {};
@@ -1051,8 +1093,7 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
             }
             float label_inset = 8.0f * scale * content_scale;
             float label_height = 18.0f * scale * content_scale;
-            reach_rect_f32 label_rect = {shadow_pad.left + label_inset,
-                                         shadow_pad.top + label_inset * 0.5f,
+            reach_rect_f32 label_rect = {pad_l + label_inset, pad_t + label_inset * 0.5f,
                                          card_local.width - label_inset * 2.0f, label_height};
             if (result == REACH_OK)
             {
@@ -1071,9 +1112,9 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
                 stage->workspace_close_buttons[index].width > 0.0f)
             {
                 reach_rect_f32 close_absolute = stage->workspace_close_buttons[index];
-                reach_rect_f32 close = {shadow_pad.left + close_absolute.x - card.x,
-                                        shadow_pad.top + close_absolute.y - card.y,
-                                        close_absolute.width, close_absolute.height};
+                reach_rect_f32 close = {pad_l + close_absolute.x - card.x,
+                                        pad_t + close_absolute.y - card.y, close_absolute.width,
+                                        close_absolute.height};
                 reach_motion close_highlight = reach_stage_presented_motion(
                     stage, &stage->workspace_close_highlight[index], now);
                 if (reach_stage_motion_visible(&close_highlight))

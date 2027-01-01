@@ -252,9 +252,10 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     float expanded_padding = REACH_STAGE_WORKSPACE_BAR_PADDING * scale;
     float plus_width = REACH_STAGE_WORKSPACE_COLLAPSED_PLUS_SIZE * scale;
     float plus_padding = REACH_STAGE_WORKSPACE_BAR_COLLAPSED_PADDING * scale;
-    float card_width = REACH_STAGE_WORKSPACE_CARD_WIDTH * scale;
-    float card_height = card_width * REACH_STAGE_WORKSPACE_CARD_ASPECT;
-    float gap = REACH_STAGE_WORKSPACE_BAR_GAP * scale;
+    float card_width = roundf(REACH_STAGE_WORKSPACE_CARD_WIDTH * scale);
+    float card_height =
+        roundf(REACH_STAGE_WORKSPACE_CARD_WIDTH * REACH_STAGE_WORKSPACE_CARD_ASPECT * scale);
+    float gap = roundf(REACH_STAGE_WORKSPACE_BAR_GAP * scale);
     float inner = (float)count * card_width + (float)(count > 1 ? count - 1 : 0) * gap;
     float right_reserved = can_add ? plus_width + expanded_padding + gap : expanded_padding;
 
@@ -286,9 +287,9 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     {
         float factor = available_inner / inner;
         factor = factor > 1.0f ? 1.0f : (factor < 0.0f ? 0.0f : factor);
-        card_width *= factor;
-        card_height *= factor;
-        gap *= factor;
+        card_width = fmaxf(1.0f, floorf(card_width * factor));
+        card_height = fmaxf(1.0f, floorf(card_height * factor));
+        gap = floorf(gap * factor);
         inner = (float)count * card_width + (float)(count > 1 ? count - 1 : 0) * gap;
     }
     float content_scale = REACH_STAGE_WORKSPACE_CARD_WIDTH * scale > 0.0f
@@ -296,9 +297,9 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
                               : 1.0f;
     float close_size = REACH_STAGE_WORKSPACE_CLOSE_SIZE * scale * content_scale;
     float close_inset = REACH_STAGE_WORKSPACE_CLOSE_INSET * scale * content_scale;
-    float start_x = expanded.x + (expanded.width - inner) * 0.5f;
-    float min_start_x = safe_left + expanded_padding;
-    float max_start_x = safe_right - right_reserved - inner;
+    float start_x = roundf(expanded.x + (expanded.width - inner) * 0.5f);
+    float min_start_x = ceilf(safe_left + expanded_padding);
+    float max_start_x = floorf(safe_right - right_reserved - inner);
     if (max_start_x < min_start_x)
     {
         start_x = min_start_x;
@@ -311,7 +312,7 @@ void reach_stage_layout_workspace_bar(reach_stage *stage)
     {
         start_x = min_start_x;
     }
-    float card_y = expanded.y + (expanded.height - card_height) * 0.5f;
+    float card_y = roundf(expanded.y + (expanded.height - card_height) * 0.5f);
     for (size_t index = 0; index < count; ++index)
     {
         reach_rect_f32 card = {};
