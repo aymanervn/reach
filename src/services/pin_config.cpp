@@ -216,6 +216,7 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     {
         return REACH_ERROR;
     }
+    const uint32_t new_id = reach_pin_next_available_id(snapshot);
     size_t target =
         insert_index < snapshot->pinned_app_count ? insert_index : snapshot->pinned_app_count;
     for (size_t index = snapshot->pinned_app_count; index > target; --index)
@@ -224,7 +225,7 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     }
     reach_pinned_app_model *pinned = &snapshot->pinned_apps[target];
     *pinned = *app;
-    pinned->id = reach_pin_next_available_id(snapshot);
+    pinned->id = new_id;
     if (pinned->application.icon_ref[0] == 0)
     {
         (void)reach_copy_utf16(pinned->application.icon_ref, 260, pinned->application.launch.path);
