@@ -1236,7 +1236,6 @@ size_t reach_render_bordered_background_shapes(const reach_render_command *shape
     outer.stroke_width = 0;
     if (outer.rect.width <= 0 || outer.rect.height <= 0)
         return 0;
-    background_color.a = 1;
     if (border_thickness <= 0 || border_color.a <= 0)
     {
         outer.color = background_color;
@@ -1252,6 +1251,7 @@ size_t reach_render_bordered_background_shapes(const reach_render_command *shape
         out_shapes[0] = outer;
         return 1;
     }
+    background_color.a = 1;
     border_color.a = 1;
     outer.color = border_color;
     outer.border_bevel = 0;

@@ -88,6 +88,7 @@ extern "C"
     typedef struct reach_theme_surfaces
     {
         reach_color base;
+        reach_color base_translucent;
         reach_color raised;
         reach_color card;
         reach_color item;

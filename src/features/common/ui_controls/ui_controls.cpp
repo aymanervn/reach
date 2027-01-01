@@ -221,7 +221,9 @@ static reach_result reach_ui_motion_background_render_impl(
     bool bordered = border > 0 && outline.a > 0;
     bool bevel_border = bordered && reach_theme_is_neutral_border(outline);
     bool glass_active = glass.intensity != 0;
-    background.a = outline.a = 1;
+    if (!bevel_border && bordered)
+        background.a = 1;
+    outline.a = 1;
     float pad_l = ceilf(pad.left), pad_t = ceilf(pad.top), pad_r = ceilf(pad.right),
           pad_b = ceilf(pad.bottom);
     float shadow_extent = casts ? reach_theme_shadow_extent(shadow, dpi_scale) : 0.0f;

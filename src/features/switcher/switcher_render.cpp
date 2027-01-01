@@ -53,9 +53,10 @@ reach_result reach_switcher_append_render_commands(reach_switcher *switcher,
     reach_motion_set(&chrome.x, 0);
     reach_motion_set(&chrome.y, 0);
     if (result == REACH_OK)
-        result = reach_ui_motion_background_render(
-            out_commands, &chrome, REACH_RADIUS_LARGE * scale, border, theme->surface.base,
-            theme->border, &theme->shadow, scale, 8, body.id, theme->glass);
+        result = reach_ui_motion_background_render(out_commands, &chrome,
+                                                   REACH_RADIUS_LARGE * scale, border,
+                                                   theme->surface.base_translucent, theme->border,
+                                                   &theme->shadow, scale, 8, body.id, theme->glass);
     if (result != REACH_OK)
         return result;
     float card_scale = layout.card_scale > 0 ? layout.card_scale : scale;

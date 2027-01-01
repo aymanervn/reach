@@ -52,6 +52,8 @@ FILL_STRENGTHS = [
     ("TERTIARY", 0.18, 0.08),
 ]
 
+SURFACE_TRANSLUCENT_OPACITY = 0.90
+
 HUE_FAMILIES = [
     ("BLUE", 258.0, (0.495, 0.175), (0.667, 0.178), (0.37, 0.12)),
     ("CYAN", 236.4, (0.571, 0.123), (0.7396, 0.1404), (0.37, 0.077)),
@@ -165,6 +167,7 @@ def render() -> str:
     for name, dark, light in FILL_STRENGTHS:
         lines.append(f"#define REACH_DARK_FILL_{name} {dark:.2f}f")
         lines.append(f"#define REACH_LIGHT_FILL_{name} {light:.2f}f")
+    lines.append(f"#define REACH_SURFACE_TRANSLUCENT_OPACITY {SURFACE_TRANSLUCENT_OPACITY:.2f}f")
     lines += ["", "#endif", ""]
     return "\n".join(lines)
 
