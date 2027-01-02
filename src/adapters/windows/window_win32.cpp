@@ -617,6 +617,14 @@ static LRESULT CALLBACK reach_window_proc(HWND hwnd, UINT message, WPARAM wparam
             {
                 event.type = REACH_UI_EVENT_ARROW_DOWN;
             }
+            else if (wparam == VK_LEFT && (window->window_flags & REACH_WINDOW_TEXT_INPUT) == 0)
+            {
+                event.type = REACH_UI_EVENT_ARROW_LEFT;
+            }
+            else if (wparam == VK_RIGHT && (window->window_flags & REACH_WINDOW_TEXT_INPUT) == 0)
+            {
+                event.type = REACH_UI_EVENT_ARROW_RIGHT;
+            }
             else if (wparam == VK_TAB && (window->window_flags & REACH_WINDOW_TEXT_INPUT) != 0)
             {
                 event.type = REACH_UI_EVENT_TAB;

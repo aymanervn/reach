@@ -390,7 +390,28 @@ static int32_t reach_placing_settled(const reach_placing_window *placing)
     }
     if (placing->goal == REACH_PLACING_SNAPPED)
     {
-        return reach_window_is_snapped(hwnd);
+        if (!reach_window_is_snapped(hwnd))
+        {
+            return 0;
+        }
+        RECT frame = {};
+        if (!reach_window_placement_frame(hwnd, &frame))
+        {
+            return 1;
+        }
+        if (reach_placement_rect_near(frame, placing->expected))
+        {
+            return 1;
+        }
+        RECT actual = {};
+        if (!GetWindowRect(hwnd, &actual))
+        {
+            return 1;
+        }
+        const RECT &before = placing->before;
+        const int32_t moved_rect = actual.left != before.left || actual.top != before.top ||
+                                   actual.right != before.right || actual.bottom != before.bottom;
+        return placing->moved && moved_rect;
     }
     RECT actual = {};
     if (!GetWindowRect(hwnd, &actual))
@@ -1016,7 +1037,11 @@ static void reach_placement_prepare_step(reach_placement_step *step)
         reach_placement_set_edges(hwnd, REACH_DWM_CORNER_SQUARE, placement->edge_color);
         if ((placement->flags & REACH_SERVICE_PLACE_SNAPPED) != 0 && !IsIconic(hwnd))
         {
-            reach_placing_begin(hwnd, REACH_PLACING_SNAPPED, nullptr);
+            reach_placing_begin(hwnd, REACH_PLACING_SNAPPED, &step->target);
+            return;
+        }
+        if (!IsZoomed(hwnd) && !IsIconic(hwnd) && reach_window_is_snapped(hwnd))
+        {
             return;
         }
     }

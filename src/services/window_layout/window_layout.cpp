@@ -1282,40 +1282,24 @@ int32_t reach_window_layout_snap_free(reach_window_layout *service, reach_window
            reach_window_layout_apply_plan(service, window, target, &plan, 0) == REACH_OK;
 }
 
-reach_result reach_window_layout_snap_side(reach_window_layout *service, reach_window_id window,
-                                           reach_snap_side side)
+reach_result reach_window_layout_snap_target(reach_window_layout *service, reach_window_id window,
+                                             const reach_snap_target *target)
 {
     REACH_ASSERT_UI_THREAD();
-    reach_rect_f32 frame = {};
-    if (service == nullptr || window == 0 ||
-        reach_app_control_window_frame_bounds(service->apps, window, &frame) != REACH_OK)
+    if (service == nullptr || window == 0 || target == nullptr ||
+        !reach_window_layout_can_snap(service, window))
     {
         return REACH_INVALID_ARGUMENT;
     }
-    const reach_monitor_info *monitor = reach_window_layout_monitor_at(
-        service, (int32_t)(frame.x + frame.width * 0.5f), (int32_t)(frame.y + frame.height * 0.5f));
-    if (monitor == nullptr)
-    {
-        return REACH_ERROR;
-    }
-    reach_snap_target target = reach_window_layout_side_target(monitor, side);
     uint32_t spot = 0;
     reach_window_layout_entry *from = reach_window_layout_find_member(service, window, &spot);
     reach_window_layout_plan plan = {};
-    if (!reach_window_layout_plan_drop(service, window, &target, &plan,
+    if (!reach_window_layout_plan_drop(service, window, target, &plan,
                                        from != nullptr ? from->group.id : 0, spot))
     {
         return REACH_ERROR;
     }
-    const reach_window_snapshot *snapshot =
-        reach_window_tracking_window_by_id(service->windows, window);
-    if (snapshot != nullptr && !snapshot->maximized &&
-        reach_rect_i32_near(reach_window_layout_rect(frame), plan.bounds,
-                            REACH_WINDOW_LAYOUT_SAME_SIDE_TOLERANCE))
-    {
-        return reach_window_layout_maximize(service, window, monitor->work_area);
-    }
-    return reach_window_layout_apply_plan(service, window, &target, &plan, 1);
+    return reach_window_layout_apply_plan(service, window, target, &plan, 1);
 }
 
 reach_snap_target reach_window_layout_side_target(const reach_monitor_info *monitor,
@@ -1504,6 +1488,87 @@ reach_result reach_window_layout_preview_drop(reach_window_layout *service,
         out_preview->displaced = plan.occupant;
         if (!(plan.occupant_free &&
               reach_window_layout_displaced_covered(service, &plan, target->spot)))
+        {
+            out_preview->displaced_bounds = plan.occupant_bounds;
+        }
+    }
+    return REACH_OK;
+}
+
+static int32_t reach_window_layout_window_bounds(const reach_window_layout *service,
+                                                 reach_window_id window,
+                                                 const reach_window_layout_entry *entry,
+                                                 uint32_t spot, reach_rect_i32 *out_bounds)
+{
+    if (entry != nullptr && reach_window_layout_placing(service, window) &&
+        reach_window_layout_member_bounds(service, entry->group.id, spot, out_bounds) == REACH_OK)
+    {
+        return 1;
+    }
+    reach_rect_f32 frame = {};
+    if (reach_app_control_window_frame_bounds(service->apps, window, &frame) != REACH_OK)
+    {
+        return 0;
+    }
+    *out_bounds = reach_window_layout_rect(frame);
+    return 1;
+}
+
+reach_result reach_window_layout_preview_side(const reach_window_layout *service,
+                                              reach_window_id window, reach_snap_side side,
+                                              int32_t maximized, reach_snap_target *out_target,
+                                              reach_window_layout_preview *out_preview)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || window == 0 || out_target == nullptr || out_preview == nullptr ||
+        !reach_window_layout_can_snap(service, window))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    uint32_t spot = 0;
+    const reach_window_layout_entry *from =
+        reach_window_layout_find_member(const_cast<reach_window_layout *>(service), window, &spot);
+    reach_rect_i32 bounds = {};
+    if (!reach_window_layout_window_bounds(service, window, from, spot, &bounds))
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    const reach_monitor_info *monitor = reach_window_layout_monitor_at(
+        service, (bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+    if (monitor == nullptr)
+    {
+        return REACH_ERROR;
+    }
+    reach_snap_target target = reach_window_layout_side_target(monitor, side);
+    reach_window_layout_plan plan = {};
+    if (!reach_window_layout_plan_drop(service, window, &target, &plan,
+                                       from != nullptr ? from->group.id : 0, spot))
+    {
+        return REACH_ERROR;
+    }
+    const reach_window_snapshot *snapshot =
+        reach_window_tracking_window_by_id(service->windows, window);
+    const int32_t in_spot = from != nullptr && reach_window_layout_placing(service, window);
+    const int32_t is_maximized =
+        maximized || (!in_spot && snapshot != nullptr && snapshot->maximized);
+    if (!is_maximized &&
+        reach_rect_i32_near(bounds, plan.bounds, REACH_WINDOW_LAYOUT_SAME_SIDE_TOLERANCE))
+    {
+        *out_target = {};
+        out_target->monitor = monitor->id;
+        out_target->fill_screen = 1;
+        *out_preview = {};
+        out_preview->bounds = monitor->work_area;
+        return REACH_OK;
+    }
+    *out_target = target;
+    *out_preview = {};
+    out_preview->bounds = plan.bounds;
+    if (plan.occupant_displaceable)
+    {
+        out_preview->displaced = plan.occupant;
+        if (!(plan.occupant_free &&
+              reach_window_layout_displaced_covered(service, &plan, target.spot)))
         {
             out_preview->displaced_bounds = plan.occupant_bounds;
         }

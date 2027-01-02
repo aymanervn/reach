@@ -60,28 +60,6 @@ void reach_host_show_key_volume(reach_host *host)
     }
 }
 
-reach_result reach_host_snap_foreground_window(reach_host *host, reach_snap_side side)
-{
-    if (host == nullptr)
-    {
-        return REACH_INVALID_ARGUMENT;
-    }
-
-    uintptr_t foreground = reach_host_foreground_window(host);
-    if (foreground == 0)
-    {
-        return REACH_OK;
-    }
-
-    reach_result result = reach_window_layout_snap_side(host->window_layout, foreground, side);
-    if (result == REACH_OK)
-    {
-        reach_host_begin_programmatic_window_manipulation(host, foreground);
-        reach_host_request_update(host);
-    }
-    return result;
-}
-
 void reach_host_show_brightness(reach_host *host, const reach_brightness_state *state)
 {
     if (host == nullptr || state == nullptr || !state->available)

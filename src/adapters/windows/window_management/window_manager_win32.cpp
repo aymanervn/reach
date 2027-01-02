@@ -1087,7 +1087,8 @@ static void reach_window_manager_mark_snapped(const reach_window_manager *manage
 {
     const HWND window = reinterpret_cast<HWND>(static_cast<uintptr_t>(placement->window));
     if (!manager->has_shell_access || (placement->flags & REACH_SERVICE_PLACE_SPOT) == 0 ||
-        IsIconic(window) || (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) == 0)
+        IsIconic(window) || (!IsZoomed(window) && reach_window_is_snapped(window)) ||
+        (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) == 0)
     {
         return;
     }

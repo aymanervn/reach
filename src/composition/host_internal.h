@@ -968,7 +968,6 @@ reach_result reach_host_move_bar_animation_frame(reach_host *host);
 reach_result reach_host_execute_media_action(reach_host *host, reach_now_playing_action action);
 void reach_host_show_key_volume(reach_host *host);
 void reach_host_show_brightness(reach_host *host, const reach_brightness_state *state);
-reach_result reach_host_snap_foreground_window(reach_host *host, reach_snap_side side);
 
 void reach_host_on_system_controls_changed_any_thread(void *user, uint32_t change_flags);
 void reach_host_on_audio_volume_changed_any_thread(void *user);

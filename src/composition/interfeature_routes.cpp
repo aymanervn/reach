@@ -237,6 +237,13 @@ static void reach_host_route_window_layout_saved(void *user)
     reach_host_show_hud_message(static_cast<reach_host *>(user), message);
 }
 
+static void reach_host_route_window_snap_started(void *user, reach_window_id window)
+{
+    auto *host = static_cast<reach_host *>(user);
+    reach_host_begin_programmatic_window_manipulation(host, window);
+    reach_host_request_update(host);
+}
+
 static void reach_host_route_desktop_menu_failed(void *user, reach_item_menu_action action)
 {
     static const char16_t *const messages[] = {u"Could not open the menu",
@@ -474,6 +481,7 @@ void reach_host_bind_interfeature_routes(reach_host *host)
     window_snap.user = host;
     window_snap.edge_menu = reach_host_route_window_snap_edge_menu;
     window_snap.layout_saved = reach_host_route_window_layout_saved;
+    window_snap.snap_started = reach_host_route_window_snap_started;
     reach_window_snap_set_routes(reach_host_feature_capsule<reach_window_snap>(
                                      host, reach_host_find_surface<reach_window_snap>(host)),
                                  &window_snap);

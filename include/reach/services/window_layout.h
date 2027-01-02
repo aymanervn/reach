@@ -115,8 +115,13 @@ extern "C"
     int32_t reach_window_layout_fits(const reach_window_layout *service, reach_window_id window,
                                      uint32_t monitor, const reach_snap_layout *layout,
                                      uint32_t spot);
-    reach_result reach_window_layout_snap_side(reach_window_layout *service, reach_window_id window,
-                                               reach_snap_side side);
+    reach_result reach_window_layout_preview_side(const reach_window_layout *service,
+                                                  reach_window_id window, reach_snap_side side,
+                                                  int32_t maximized, reach_snap_target *out_target,
+                                                  reach_window_layout_preview *out_preview);
+    reach_result reach_window_layout_snap_target(reach_window_layout *service,
+                                                 reach_window_id window,
+                                                 const reach_snap_target *target);
 
     void reach_window_layout_lift(reach_window_layout *service,
                                   const reach_window_manipulation *manipulation);

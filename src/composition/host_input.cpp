@@ -51,9 +51,13 @@ reach_result reach_host_dispatch_capsule_event(reach_host *host, reach_feature_r
             reach_host_surface_opening(host, runtime->definition->id,
                                        runtime->links->opening_origin);
         }
-        else
+        else if (result.action.kind == REACH_FEATURE_ACTION_NONE)
         {
             reach_host_arm_focus_restore(host, runtime->definition->id);
+        }
+        else
+        {
+            reach_host_cancel_focus_restore(host, runtime->definition->id);
         }
         reach_host_apply_surface_open_change(host, runtime, open);
     }
@@ -401,26 +405,6 @@ static reach_result reach_host_handle_surface_event(reach_host *host, const reac
     if (event->type == REACH_UI_EVENT_WORKSPACE_PREVIOUS)
     {
         return reach_host_step_workspace(host, -1);
-    }
-
-    if (event->type == REACH_UI_EVENT_SNAP_LEFT)
-    {
-        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_LEFT);
-    }
-
-    if (event->type == REACH_UI_EVENT_SNAP_RIGHT)
-    {
-        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_RIGHT);
-    }
-
-    if (event->type == REACH_UI_EVENT_SNAP_TOP)
-    {
-        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_TOP);
-    }
-
-    if (event->type == REACH_UI_EVENT_SNAP_BOTTOM)
-    {
-        return reach_host_snap_foreground_window(host, REACH_SNAP_SIDE_BOTTOM);
     }
 
     if (event->type == REACH_UI_EVENT_OPEN_TERMINAL)

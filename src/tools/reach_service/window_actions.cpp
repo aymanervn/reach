@@ -54,6 +54,13 @@ static int32_t reach_window_management_window_has_fullscreen_extent(HWND hwnd, R
     return reach_window_management_rect_has_monitor_extent(window_rect, info.rcMonitor);
 }
 
+static int32_t reach_window_management_is_reach_surface(HWND hwnd)
+{
+    wchar_t class_name[32] = {};
+    return hwnd != nullptr && GetClassNameW(hwnd, class_name, 32) > 0 &&
+           lstrcmpiW(class_name, L"ReachPlatformWindow") == 0;
+}
+
 static int32_t reach_window_management_is_windowed(HWND hwnd)
 {
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -559,8 +566,11 @@ reach_result reach_window_management_restack(HWND lower_reference, const HWND *l
         const int32_t keep_focus = (flags & REACH_SERVICE_RESTACK_KEEP_FOCUS) != 0;
         const int32_t reference_topmost =
             (GetWindowLongPtrW(lower_reference, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
-        if (keep_focus && GetForegroundWindow() == lower_reference && !reference_topmost &&
-            !IsHungAppWindow(lower_reference))
+        const HWND foreground = GetForegroundWindow();
+        if (keep_focus &&
+            (foreground == lower_reference ||
+             reach_window_management_is_reach_surface(foreground)) &&
+            !reference_topmost && !IsHungAppWindow(lower_reference))
         {
             (void)SetWindowPos(lower_reference, HWND_TOP, 0, 0, 0, 0,
                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING);

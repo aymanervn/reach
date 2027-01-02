@@ -346,8 +346,10 @@ void reach_host_surface_opening(reach_host *host, reach_surface_id opening, reac
 
         if (other_exclusive || ((self_exclusive || self_dismissable) && other_dismissable))
         {
-            reach_host_close_registered_surface(host, desc->definition->id,
-                                                REACH_SURFACE_CLOSE_SUPERSEDED);
+            const reach_surface_close_intent intent = self_exclusive || self_dismissable
+                                                          ? REACH_SURFACE_CLOSE_SUPERSEDED
+                                                          : REACH_SURFACE_CLOSE_DISMISS;
+            reach_host_close_registered_surface(host, desc->definition->id, intent);
         }
     }
 
@@ -409,6 +411,7 @@ void reach_host_apply_surface_open_change(reach_host *host, reach_feature_runtim
     reach_host_sync_popup_mouse_hook(host);
     if (!next)
     {
+        reach_host_flush_focus_restore(host, runtime->definition->id);
         runtime->popup_owner = {};
         reach_host_request_bar_visibility_update(host);
     }
@@ -728,7 +731,17 @@ void reach_host_notify_registered_features(reach_host *host,
         {
             if (!open)
             {
-                reach_host_cancel_focus_restore(host, runtime->definition->id);
+                const int32_t active =
+                    runtime->surface != nullptr && REACH_PORT_PRESENT(runtime->surface->window) &&
+                    runtime->surface->window.ops.is_active(runtime->surface->window.window);
+                if (active)
+                {
+                    reach_host_arm_focus_restore(host, runtime->definition->id);
+                }
+                else
+                {
+                    reach_host_cancel_focus_restore(host, runtime->definition->id);
+                }
             }
             reach_host_apply_surface_open_change(host, runtime, open);
         }

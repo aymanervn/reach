@@ -42,9 +42,14 @@ static int32_t reach_window_snap_landing_add(reach_window_snap *snap, reach_wind
     const reach_monitor_info *monitor =
         reach_window_layout_monitor_at(snap->layout, (int32_t)(frame.x + frame.width * 0.5f),
                                        (int32_t)(frame.y + frame.height * 0.5f));
+    const reach_window_snapshot *snapshot =
+        reach_window_tracking_window_by_id(snap->windows, window);
+    const int32_t square = (snapshot != nullptr && snapshot->maximized) ||
+                           reach_window_layout_group_of(snap->layout, window, nullptr) != nullptr;
     reach_motion_set(&tile->before, 1.0f);
     reach_motion_set(&tile->radius,
-                     REACH_WINDOW_SNAP_WINDOW_RADIUS * reach_window_snap_scale(monitor));
+                     square ? 0.0f
+                            : REACH_WINDOW_SNAP_WINDOW_RADIUS * reach_window_snap_scale(monitor));
     return 1;
 }
 
@@ -287,6 +292,140 @@ void reach_window_snap_landing_retarget(reach_window_snap *snap)
     }
 }
 
+static int32_t reach_window_snap_landing_side_from_event(reach_ui_event_type type,
+                                                         reach_snap_side *out_side)
+{
+    switch (type)
+    {
+    case REACH_UI_EVENT_SNAP_LEFT:
+        *out_side = REACH_SNAP_SIDE_LEFT;
+        return 1;
+    case REACH_UI_EVENT_SNAP_RIGHT:
+        *out_side = REACH_SNAP_SIDE_RIGHT;
+        return 1;
+    case REACH_UI_EVENT_SNAP_TOP:
+        *out_side = REACH_SNAP_SIDE_TOP;
+        return 1;
+    case REACH_UI_EVENT_SNAP_BOTTOM:
+        *out_side = REACH_SNAP_SIDE_BOTTOM;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static int32_t reach_window_snap_landing_targets_equal(const reach_snap_target *a,
+                                                       const reach_snap_target *b)
+{
+    return a->monitor == b->monitor && a->fill_screen == b->fill_screen &&
+           (a->fill_screen ||
+            (a->spot == b->spot && reach_snap_layout_equal(&a->layout, &b->layout)));
+}
+
+static void reach_window_snap_landing_update_tile(reach_window_snap *snap,
+                                                  reach_window_snap_tile *tile, reach_rect_i32 goal)
+{
+    const reach_rect_f32 local = reach_window_snap_landing_local(snap, reach_rect_i32_to_f32(goal));
+    const int32_t resized = fabsf(local.width - tile->goal.width) > 0.5f ||
+                            fabsf(local.height - tile->goal.height) > 0.5f;
+    tile->goal = local;
+    tile->area = reach_window_snap_rect_union(tile->area, local);
+    if (resized)
+    {
+        reach_motion_set(&tile->before, 1.0f);
+    }
+}
+
+static int32_t reach_window_snap_landing_begin_side(reach_window_snap *snap, reach_snap_side side)
+{
+    if (snap == nullptr || snap->layout == nullptr || snap->windows == nullptr || snap->game_mode ||
+        snap->drag.active)
+    {
+        return 0;
+    }
+    const reach_window_id window = reach_window_tracking_foreground(snap->windows);
+    if (window == 0 || !reach_window_snap_window_visible(snap, window) ||
+        !reach_window_layout_can_snap(snap->layout, window))
+    {
+        return 0;
+    }
+    reach_window_snap_landing_state *landing = &snap->landing;
+    const int32_t same_window = landing->phase != REACH_WINDOW_SNAP_LANDING_CLOSED &&
+                                landing->phase != REACH_WINDOW_SNAP_LANDING_CLEARING &&
+                                landing->tile_count > 0 && landing->tiles[0].window == window;
+    const int32_t already_maximized = same_window &&
+                                      landing->action == REACH_WINDOW_SNAP_LANDING_SIDE &&
+                                      landing->target.fill_screen != 0;
+    reach_snap_target target = {};
+    reach_window_layout_preview preview = {};
+    if (reach_window_layout_preview_side(snap->layout, window, side, already_maximized, &target,
+                                         &preview) != REACH_OK)
+    {
+        return 0;
+    }
+    if (same_window && landing->phase == REACH_WINDOW_SNAP_LANDING_COVERING &&
+        landing->action == REACH_WINDOW_SNAP_LANDING_SIDE && !landing->target.fill_screen &&
+        reach_window_snap_landing_targets_equal(&landing->target, &target))
+    {
+        const reach_monitor_info *monitor =
+            reach_window_layout_monitor(snap->layout, target.monitor);
+        if (monitor != nullptr)
+        {
+            target = {};
+            target.monitor = monitor->id;
+            target.fill_screen = 1;
+            preview = {};
+            preview.bounds = monitor->work_area;
+        }
+    }
+    reach_window_layout_fill_end(snap->layout);
+    if (!same_window)
+    {
+        if (!reach_window_snap_landing_begin(snap, REACH_WINDOW_SNAP_LANDING_SIDE, &target, window,
+                                             preview.bounds, preview.displaced,
+                                             preview.displaced_bounds))
+        {
+            if (reach_window_layout_snap_target(snap->layout, window, &target) == REACH_OK &&
+                snap->routes.snap_started != nullptr)
+            {
+                snap->routes.snap_started(snap->routes.user, window);
+            }
+        }
+        return 1;
+    }
+    landing->action = REACH_WINDOW_SNAP_LANDING_SIDE;
+    landing->target = target;
+    landing->press_waiting = 0;
+    reach_window_snap_landing_update_tile(snap, &landing->tiles[0], preview.bounds);
+    int32_t needs_cover = !landing->tiles[0].hidden;
+    if (preview.displaced != 0 && !reach_rect_i32_empty(preview.displaced_bounds))
+    {
+        reach_window_snap_tile *partner = nullptr;
+        for (size_t index = 1; index < landing->tile_count; ++index)
+        {
+            if (landing->tiles[index].window == preview.displaced)
+            {
+                partner = &landing->tiles[index];
+                break;
+            }
+        }
+        if (partner != nullptr)
+        {
+            reach_window_snap_landing_update_tile(snap, partner, preview.displaced_bounds);
+            needs_cover |= !partner->hidden;
+        }
+        else if (reach_window_snap_landing_add(snap, preview.displaced, preview.displaced_bounds))
+        {
+            needs_cover = 1;
+        }
+    }
+    landing->phase =
+        needs_cover ? REACH_WINDOW_SNAP_LANDING_COVERING : REACH_WINDOW_SNAP_LANDING_COVERED;
+    reach_window_snap_landing_hold_presses(snap);
+    reach_window_snap_backing_sync(snap, nullptr);
+    return 1;
+}
+
 static reach_result reach_window_snap_landing_perform(reach_window_snap *snap)
 {
     if (snap->landing.action == REACH_WINDOW_SNAP_LANDING_CANCEL)
@@ -302,6 +441,17 @@ static reach_result reach_window_snap_landing_perform(reach_window_snap *snap)
     {
         return reach_window_layout_swap_sides(snap->layout, snap->landing.group,
                                               snap->landing.edge);
+    }
+    if (snap->landing.action == REACH_WINDOW_SNAP_LANDING_SIDE)
+    {
+        const reach_window_id window = snap->landing.tiles[0].window;
+        const reach_result result =
+            reach_window_layout_snap_target(snap->layout, window, &snap->landing.target);
+        if (result == REACH_OK && snap->routes.snap_started != nullptr)
+        {
+            snap->routes.snap_started(snap->routes.user, window);
+        }
+        return result;
     }
     return reach_window_layout_drop(snap->layout, &snap->landing.target);
 }
@@ -426,6 +576,17 @@ static void reach_window_snap_landing_capsule_event(void *capsule, const reach_u
     }
     reach_window_snap *snap = static_cast<reach_window_snap *>(capsule);
     *out = {};
+    reach_snap_side side = REACH_SNAP_SIDE_LEFT;
+    if (reach_window_snap_landing_side_from_event(event->type, &side))
+    {
+        if (reach_window_snap_landing_begin_side(snap, side))
+        {
+            out->handled = 1;
+            out->redraw = 1;
+            out->request_update = 1;
+        }
+        return;
+    }
     if (event->type != REACH_UI_EVENT_PRESS_HELD ||
         snap->landing.phase == REACH_WINDOW_SNAP_LANDING_CLOSED)
     {
@@ -546,7 +707,7 @@ static void reach_window_snap_landing_capsule_geometry(const void *capsule,
     if (landing->phase == REACH_WINDOW_SNAP_LANDING_COVERING ||
         landing->phase == REACH_WINDOW_SNAP_LANDING_CLEARING)
     {
-        out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_RENDER;
+        out->presentation_sync = REACH_FEATURE_PRESENTATION_SYNC_AFTER_LAYOUT;
     }
     if (landing->phase == REACH_WINDOW_SNAP_LANDING_GLIDING)
     {
@@ -609,7 +770,9 @@ const reach_feature_capsule_ops *reach_window_snap_landing_capsule_ops(void)
 
 const reach_ui_event_type *reach_window_snap_landing_events(size_t *out_count)
 {
-    static const reach_ui_event_type events[] = {REACH_UI_EVENT_PRESS_HELD};
+    static const reach_ui_event_type events[] = {
+        REACH_UI_EVENT_PRESS_HELD, REACH_UI_EVENT_SNAP_LEFT, REACH_UI_EVENT_SNAP_RIGHT,
+        REACH_UI_EVENT_SNAP_TOP, REACH_UI_EVENT_SNAP_BOTTOM};
     *out_count = sizeof(events) / sizeof(events[0]);
     return events;
 }

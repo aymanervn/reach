@@ -394,9 +394,10 @@ static void reach_window_snap_fill_capsule_event(void *capsule, const reach_ui_e
     {
         reach_window_snap_fill_pick(snap, chosen ? fill->selected : 0, &out->action);
     }
-    else if (event->type == REACH_UI_EVENT_ARROW_DOWN || event->type == REACH_UI_EVENT_ARROW_UP)
+    else if (event->type == REACH_UI_EVENT_ARROW_RIGHT || event->type == REACH_UI_EVENT_ARROW_LEFT)
     {
-        const size_t step = event->type == REACH_UI_EVENT_ARROW_DOWN ? 1 : fill->windows.size() - 1;
+        const size_t step =
+            event->type == REACH_UI_EVENT_ARROW_RIGHT ? 1 : fill->windows.size() - 1;
         const size_t next = chosen ? (fill->selected + step) % fill->windows.size() : 0;
         reach_window_snap_fill_select(snap, next);
         reach_window_snap_fill_reveal(snap, next);
@@ -455,8 +456,7 @@ static void reach_window_snap_fill_capsule_pointer(void *capsule, const reach_po
         }
         else
         {
-            out->action.kind = REACH_FEATURE_ACTION_CLOSE_SELF;
-            out->redraw = 1;
+            out->handled = 0;
         }
         return;
     case REACH_POINTER_EVENT_MOVE:
@@ -609,8 +609,8 @@ const reach_feature_capsule_ops *reach_window_snap_fill_capsule_ops(void)
 
 const reach_ui_event_type *reach_window_snap_fill_events(size_t *out_count)
 {
-    static const reach_ui_event_type events[] = {REACH_UI_EVENT_ENTER, REACH_UI_EVENT_ARROW_UP,
-                                                 REACH_UI_EVENT_ARROW_DOWN};
+    static const reach_ui_event_type events[] = {REACH_UI_EVENT_ENTER, REACH_UI_EVENT_ARROW_LEFT,
+                                                 REACH_UI_EVENT_ARROW_RIGHT};
     *out_count = sizeof(events) / sizeof(events[0]);
     return events;
 }

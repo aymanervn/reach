@@ -32,6 +32,7 @@ extern "C"
         void *user;
         void (*edge_menu)(void *user, const reach_menu_request *request);
         void (*layout_saved)(void *user);
+        void (*snap_started)(void *user, reach_window_id window);
     } reach_window_snap_routes;
 
     reach_result reach_window_snap_create(reach_window_snap **out_snap);
