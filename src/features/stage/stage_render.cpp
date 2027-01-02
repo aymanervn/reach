@@ -868,7 +868,7 @@ static reach_result reach_stage_push_workspace_bar(const reach_stage *stage,
     result = reach_render_command_buffer_begin_group(commands, &line_group);
     if (result == REACH_OK)
     {
-        result = reach_ui_separator_render(commands, line_local, theme->text.primary);
+        result = reach_ui_separator_render(commands, line_local, theme->text.secondary);
     }
     reach_render_command_buffer_end_group(commands);
     if (result != REACH_OK)
