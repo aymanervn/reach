@@ -258,7 +258,8 @@ static void reach_host_route_desktop_menu_failed(void *user, reach_item_menu_act
                                                u"Could not print",
                                                u"Could not create the ZIP file",
                                                u"Could not create the shortcut",
-                                               u"Could not copy the path"};
+                                               u"Could not copy the path",
+                                               u"Could not set the wallpaper"};
     static_assert(std::size(messages) == REACH_ITEM_MENU_ACTION_COUNT,
                   "every action has a message");
     if (action < 0 || static_cast<size_t>(action) >= std::size(messages))

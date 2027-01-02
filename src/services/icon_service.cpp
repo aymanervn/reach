@@ -518,6 +518,48 @@ void reach_icon_service_touch_monochrome(reach_icon_service *service, const uint
     reach_icon_service_touch_internal(service, path, size_px, 1);
 }
 
+template <typename Predicate>
+static void reach_icon_service_evict(reach_icon_service *service, Predicate evicts)
+{
+    auto &entries = service->entries;
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [&](const reach_icon_cache_entry &entry)
+                                 {
+                                     if (!evicts(entry))
+                                         return false;
+                                     if (entry.id != 0)
+                                     {
+                                         service->evicted.push_back(entry.handle);
+                                     }
+                                     return true;
+                                 }),
+                  entries.end());
+    if (entries.size() <= entries.capacity() / 4)
+        entries.shrink_to_fit();
+}
+
+void reach_icon_service_forget(reach_icon_service *service, const uint16_t *path)
+{
+    REACH_ASSERT_UI_THREAD();
+    if (service == nullptr || path == nullptr || path[0] == 0)
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(service->mutex);
+    service->jobs.erase(std::remove_if(service->jobs.begin(), service->jobs.end(),
+                                       [&](const reach_icon_load_job &job)
+                                       { return reach_path_equals(job.path, path) != 0; }),
+                        service->jobs.end());
+    reach_icon_service_evict(service,
+                             [&](const reach_icon_cache_entry &entry)
+                             {
+                                 return reach_path_equals(
+                                            reinterpret_cast<const uint16_t *>(entry.path.c_str()),
+                                            path) != 0;
+                             });
+}
+
 void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds)
 {
     REACH_ASSERT_UI_THREAD();
@@ -528,20 +570,8 @@ void reach_icon_service_trim(reach_icon_service *service, double max_age_seconds
 
     std::lock_guard<std::mutex> lock(service->mutex);
     double now = reach_icon_service_now();
-    auto expired = [&](const reach_icon_cache_entry &entry)
-    {
-        if (entry.loading || now - entry.last_used <= max_age_seconds)
-            return false;
-        if (entry.id != 0)
-        {
-            service->evicted.push_back(entry.handle);
-        }
-        return true;
-    };
-    auto &entries = service->entries;
-    entries.erase(std::remove_if(entries.begin(), entries.end(), expired), entries.end());
-    if (entries.size() <= entries.capacity() / 4)
-        entries.shrink_to_fit();
+    reach_icon_service_evict(service, [&](const reach_icon_cache_entry &entry)
+                             { return !entry.loading && now - entry.last_used > max_age_seconds; });
 }
 
 size_t reach_icon_service_take_evicted(reach_icon_service *service, uint64_t *out_icon_ids,

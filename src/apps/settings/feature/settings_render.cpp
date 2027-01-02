@@ -1,4 +1,5 @@
 #include "reach/core/render_commands.h"
+#include "reach/core/search.h"
 #include "reach/core/typography.h"
 #include "reach/apps/settings/settings.h"
 #include "reach/features/common/loader_render.h"
@@ -440,7 +441,8 @@ static void render_card_header(const reach_settings_render_input *input,
                                reach_render_command_buffer *commands, reach_rect_f32 card,
                                reach_rect_f32 icon, reach_vector_icon_id icon_id,
                                reach_rect_f32 title, reach_rect_f32 subtitle,
-                               const uint16_t *title_text, const uint16_t *subtitle_text)
+                               const uint16_t *title_text, const uint16_t *subtitle_text,
+                               int32_t error = 0)
 {
     float radius = reach_settings_scale(input, REACH_RADIUS_SMALL);
     reach_settings_push_rect(commands, card, radius, input->theme->surface.card);
@@ -452,9 +454,28 @@ static void render_card_header(const reach_settings_render_input *input,
     reach_settings_push_text(
         commands, title, title_text, reach_settings_scale(input, REACH_TEXT_SIZE_MEDIUM),
         REACH_TEXT_WEIGHT_SEMIBOLD, input->text_alignment_leading, input->theme->text.primary, 1);
-    reach_settings_push_text(
-        commands, subtitle, subtitle_text, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
-        REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading, input->theme->text.secondary, 1);
+    reach_settings_push_text(commands, subtitle, subtitle_text,
+                             reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             error ? input->theme->status.error : input->theme->text.secondary, 1);
+}
+
+static void render_segmented_selector(const reach_settings_render_input *input,
+                                      reach_render_command_buffer *commands,
+                                      reach_rect_f32 selector, const uint16_t *const *labels,
+                                      size_t label_count, const reach_motion *selection,
+                                      int32_t hit)
+{
+    reach_ui_segmented_control_style style = {};
+    style.track = input->theme->fill.secondary;
+    style.selection = input->theme->accent.fill;
+    style.text = input->theme->text.secondary;
+    style.selected_text = input->theme->text.primary;
+    style.selection_inset = reach_settings_scale(input, 3.0f);
+    style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
+    style.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
+    reach_ui_segmented_control_motion_render(commands, selector, labels, label_count, &style,
+                                             reach_settings_control_group_id(hit, 0), selection);
 }
 
 static void render_theme_selector_card(const reach_settings_render_input *input,
@@ -468,16 +489,17 @@ static void render_theme_selector_card(const reach_settings_render_input *input,
 {
     render_card_header(input, commands, card, icon, icon_id, title, subtitle, title_text,
                        subtitle_text);
-    reach_ui_segmented_control_style style = {};
-    style.track = input->theme->fill.secondary;
-    style.selection = input->theme->accent.fill;
-    style.text = input->theme->text.secondary;
-    style.selected_text = input->theme->text.primary;
-    style.selection_inset = reach_settings_scale(input, 3.0f);
-    style.text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
-    style.text_weight = REACH_TEXT_WEIGHT_SEMIBOLD;
-    reach_ui_segmented_control_motion_render(commands, selector, labels, label_count, &style,
-                                             reach_settings_control_group_id(hit, 0), selection);
+    render_segmented_selector(input, commands, selector, labels, label_count, selection, hit);
+}
+
+static void render_pill_button(const reach_settings_render_input *input,
+                               reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                               const uint16_t *label, reach_settings_hit_type hit)
+{
+    reach_ui_button_style style = reach_settings_muted_button_style(input);
+    style.radius = bounds.height * 0.5f;
+    reach_ui_button_render(commands, bounds, label, &style, 1, 2,
+                           reach_settings_model_button_press_motion(input->model, hit));
 }
 
 static const uint16_t *notification_sound_subtitle(const reach_settings_model *model)
@@ -485,17 +507,7 @@ static const uint16_t *notification_sound_subtitle(const reach_settings_model *m
     switch (reach_settings_model_notification_sound(model))
     {
     case REACH_CONFIG_NOTIFICATION_SOUND_CUSTOM:
-    {
-        const uint16_t *name = reach_settings_model_notification_sound_path(model);
-        for (const uint16_t *at = name; *at != 0; ++at)
-        {
-            if (*at == '\\')
-            {
-                name = at + 1;
-            }
-        }
-        return name;
-    }
+        return reach_search_file_name(reach_settings_model_notification_sound_path(model));
     case REACH_CONFIG_NOTIFICATION_SOUND_NONE:
         return (const uint16_t *)u"Popup cards show without a sound";
     default:
@@ -526,14 +538,10 @@ static void render_notification_sound_card(const reach_settings_render_input *in
                     REACH_SETTINGS_HIT_NOTIFICATION_SOUND_BROWSE}};
     for (const auto &button : buttons)
     {
-        if (button.bounds.width <= 0.0f)
+        if (button.bounds.width > 0.0f)
         {
-            continue;
+            render_pill_button(input, commands, button.bounds, button.label, button.hit);
         }
-        reach_ui_button_style style = reach_settings_muted_button_style(input);
-        style.radius = button.bounds.height * 0.5f;
-        reach_ui_button_render(commands, button.bounds, button.label, &style, 1, 2,
-                               reach_settings_model_button_press_motion(input->model, button.hit));
     }
 }
 
@@ -561,6 +569,34 @@ static void render_accent_swatch(reach_render_command_buffer *commands, uint64_t
     reach_render_command_buffer_end_group(commands);
 }
 
+static void render_swatch_ring(const reach_settings_render_input *input,
+                               reach_render_command_buffer *commands,
+                               const reach_rect_f32 *swatches, const reach_motion *selection,
+                               int32_t hit)
+{
+    const reach_rect_f32 first = swatches[0];
+    if (first.width <= 0.0f)
+    {
+        return;
+    }
+    float pitch = swatches[1].x - first.x;
+    float ring_inset = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
+    float ring_width = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH);
+    reach_rect_f32 ring = {first.x - ring_inset, first.y - ring_inset,
+                           first.width + ring_inset * 2.0f, first.height + ring_inset * 2.0f};
+    reach_render_group group = {};
+    group.id = reach_settings_control_group_id(hit, 0);
+    group.bounds = ring;
+    group.x = reach_motion_affine(selection, pitch, 0.0f);
+    if (reach_render_command_buffer_begin_group(commands, &group) == REACH_OK)
+    {
+        reach_settings_push_bordered_background(commands, ring, ring.width * 0.5f, ring_width,
+                                                input->theme->surface.card,
+                                                input->theme->accent.text);
+        reach_render_command_buffer_end_group(commands);
+    }
+}
+
 static void render_accent_card(const reach_settings_render_input *input,
                                reach_render_command_buffer *commands)
 {
@@ -570,26 +606,11 @@ static void render_accent_card(const reach_settings_render_input *input,
                        layout->theme_accent_subtitle, (const uint16_t *)u"Accent color",
                        (const uint16_t *)u"Highlights selections, buttons, and toggles");
 
-    const reach_rect_f32 first = layout->theme_accent_swatches[0];
-    if (first.width <= 0.0f)
+    render_swatch_ring(input, commands, layout->theme_accent_swatches,
+                       &input->model->theme_accent_selection, REACH_SETTINGS_HIT_THEME_ACCENT);
+    if (layout->theme_accent_swatches[0].width <= 0.0f)
     {
         return;
-    }
-    float pitch = layout->theme_accent_swatches[1].x - first.x;
-    float ring_inset = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
-    float ring_width = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH);
-    reach_rect_f32 ring = {first.x - ring_inset, first.y - ring_inset,
-                           first.width + ring_inset * 2.0f, first.height + ring_inset * 2.0f};
-    reach_render_group group = {};
-    group.id = reach_settings_control_group_id(REACH_SETTINGS_HIT_THEME_ACCENT, 0);
-    group.bounds = ring;
-    group.x = reach_motion_affine(&input->model->theme_accent_selection, pitch, 0.0f);
-    if (reach_render_command_buffer_begin_group(commands, &group) == REACH_OK)
-    {
-        reach_settings_push_bordered_background(commands, ring, ring.width * 0.5f, ring_width,
-                                                input->theme->surface.card,
-                                                input->theme->accent.text);
-        reach_render_command_buffer_end_group(commands);
     }
 
     for (size_t index = 0; index < REACH_ACCENT_PRESET_COUNT; ++index)
@@ -806,7 +827,7 @@ static void render_now_playing_picker_view(const reach_settings_render_input *in
 
         int32_t selected = equals_utf16_ci(current_target, entry->app_user_model_id) ||
                            equals_utf16_ci(current_target, entry->launch_path);
-        const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
+        const reach_motion *press = reach_settings_model_item_button_press_motion(
             model, REACH_SETTINGS_HIT_TOP_BAR_NOW_PLAYING_PICKER_SELECT, app_index);
         reach_ui_button_style button_style = selected ? reach_settings_accent_button_style(input)
                                                       : reach_settings_muted_button_style(input);
@@ -1222,6 +1243,351 @@ static void render_display_page(const reach_settings_render_input *input,
     }
 }
 
+static void push_wallpaper_picture(reach_render_command_buffer *commands, reach_rect_f32 rect,
+                                   float radius, uint64_t image_id, int32_t crop_to_fill)
+{
+    reach_render_command command = {};
+    command.type = REACH_RENDER_COMMAND_ICON;
+    command.rect = rect;
+    command.radius = radius;
+    command.icon_id = image_id;
+    command.icon_crop_to_fill = crop_to_fill;
+    command.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    (void)reach_render_command_buffer_push(commands, &command);
+}
+
+static void render_wallpaper_problem(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    const uint16_t *outcome = (const uint16_t *)u" can't be shown";
+    const uint16_t *reason = (const uint16_t *)u"Windows can't read this picture";
+    if (model->wallpaper_problem == REACH_WALLPAPER_KEEP_NEEDS_CODEC)
+    {
+        reason = (const uint16_t *)u"Windows needs a codec from Microsoft Store to open it";
+    }
+    else if (model->wallpaper_problem == REACH_WALLPAPER_KEEP_COPY_FAILED)
+    {
+        outcome = (const uint16_t *)u" wasn't added";
+        reason = (const uint16_t *)u"Reach could not save a copy of it";
+    }
+    uint16_t title[260] = {};
+    append_text(title, 260, reach_search_file_name(model->wallpaper_problem_path));
+    append_text(title, 260, outcome);
+    render_card_header(input, commands, layout->wallpaper_problem_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_problem_title, layout->wallpaper_problem_reason, title,
+                       reason, 1);
+    render_pill_button(input, commands, layout->wallpaper_dismiss_button,
+                       (const uint16_t *)u"Dismiss", REACH_SETTINGS_HIT_WALLPAPER_DISMISS);
+}
+
+static void render_wallpaper_ring(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands, reach_rect_f32 bounds,
+                                  float radius)
+{
+    const float gap = reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_INSET);
+    reach_settings_push_bordered_background(
+        commands,
+        {bounds.x - gap, bounds.y - gap, bounds.width + gap * 2.0f, bounds.height + gap * 2.0f},
+        radius + gap, reach_settings_scale(input, REACH_SETTINGS_ACCENT_RING_WIDTH),
+        input->theme->surface.card, input->theme->accent.text);
+}
+
+static float reach_settings_wallpaper_nested_radius(const reach_settings_render_input *input,
+                                                    float inset_dp)
+{
+    const float outer = reach_settings_scale(input, REACH_RADIUS_MEDIUM);
+    const float gap = reach_settings_scale(input, inset_dp);
+    return reach_nested_radius(outer, gap, reach_settings_scale(input, REACH_RADIUS_MIN));
+}
+
+static void render_wallpaper_monitor_number(const reach_settings_render_input *input,
+                                            reach_render_command_buffer *commands,
+                                            reach_rect_f32 monitor, float monitor_radius,
+                                            size_t index)
+{
+    const float size = reach_settings_scale(input, 18.0f);
+    const float inset = reach_settings_scale(input, 6.0f);
+    if (monitor.width < size + inset * 2.0f || monitor.height < size + inset * 2.0f)
+    {
+        return;
+    }
+    const reach_rect_f32 badge = {monitor.x + inset, monitor.y + monitor.height - inset - size,
+                                  size, size};
+    uint16_t number[8] = {};
+    append_number(number, 8, index + 1);
+    const float badge_radius =
+        reach_nested_radius(monitor_radius, inset, reach_settings_scale(input, REACH_RADIUS_MIN));
+    reach_settings_push_rect(commands, badge, fminf(badge_radius, size * 0.5f),
+                             input->theme->artwork_scrim);
+    reach_settings_push_text(
+        commands, badge, number, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
+        REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER, input->theme->on_color, 0);
+}
+
+static void render_wallpaper_preview(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, size_t monitor_index,
+                                     const uint16_t *path, uint64_t image, float radius)
+{
+    const reach_rect_f32 monitor = input->layout->wallpaper_monitors[monitor_index];
+    const reach_wallpaper_look look =
+        reach_settings_model_monitor_wallpaper_look(input->model, monitor_index);
+    const reach_wallpaper_measure *measure =
+        reach_settings_model_wallpaper_measure(input->model, path);
+    if (look.fit == REACH_WALLPAPER_FIT_FILL || measure == nullptr)
+    {
+        push_wallpaper_picture(commands, monitor, radius, image, 1);
+        return;
+    }
+
+    const reach_rect_i32 bounds = input->model->wallpaper_monitors[monitor_index].bounds;
+    const float monitor_width = (float)(bounds.right - bounds.left);
+    const float monitor_height = (float)(bounds.bottom - bounds.top);
+    const reach_rect_f32 placed = reach_wallpaper_place(
+        look.fit, (float)measure->width, (float)measure->height, monitor_width, monitor_height);
+    const float across = monitor.width / fmaxf(monitor_width, 1.0f);
+    const float down = monitor.height / fmaxf(monitor_height, 1.0f);
+    reach_render_group group = {};
+    group.id = reach_settings_control_group_id(REACH_SETTINGS_HIT_WALLPAPER_MONITOR,
+                                               (int32_t)monitor_index + 1);
+    group.bounds = monitor;
+    group.has_clip = 1;
+    group.clip = monitor;
+    group.clip_radius = radius;
+    group.clip_uniform_radius = 1;
+    if (reach_render_command_buffer_begin_group(commands, &group) != REACH_OK)
+    {
+        return;
+    }
+    reach_settings_push_rect(commands, monitor, 0.0f, reach_wallpaper_color(look.color));
+    push_wallpaper_picture(commands,
+                           {monitor.x + placed.x * across, monitor.y + placed.y * down,
+                            placed.width * across, placed.height * down},
+                           0.0f, image, 0);
+    reach_render_command_buffer_end_group(commands);
+}
+
+static void render_wallpaper_monitor(const reach_settings_render_input *input,
+                                     reach_render_command_buffer *commands, size_t monitor_index)
+{
+    const reach_settings_model *model = input->model;
+    const reach_rect_f32 monitor = input->layout->wallpaper_monitors[monitor_index];
+    const uint16_t *path = reach_settings_model_monitor_wallpaper(model, monitor_index);
+    const float radius = reach_settings_wallpaper_nested_radius(input, 16.0f);
+    if (reach_settings_model_wallpaper_per_monitor(model) &&
+        monitor_index == model->wallpaper_monitor_index)
+    {
+        render_wallpaper_ring(input, commands, monitor, radius);
+    }
+    reach_settings_push_rect(commands, monitor, radius, input->theme->fill.secondary);
+    uint64_t image = model->wallpaper_monitors[monitor_index].preview;
+    for (size_t index = 0; image == 0 && index < model->wallpaper_picture_count; ++index)
+    {
+        if (reach_path_equals(model->wallpaper_pictures[index].path, path))
+        {
+            image = model->wallpaper_pictures[index].thumbnail;
+        }
+    }
+    if (image != 0)
+    {
+        render_wallpaper_preview(input, commands, monitor_index, path, image, radius);
+        const reach_color shell = input->theme->artwork_scrim;
+        const float bar_height = monitor.height * 0.045f;
+        const float dock_width = monitor.width * 0.32f;
+        const float dock_height = monitor.height * 0.068f;
+        reach_settings_push_masked_rect(
+            commands, {monitor.x, monitor.y, monitor.width, bar_height},
+            fminf(radius, bar_height * 0.5f),
+            REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
+        reach_settings_push_rect(commands,
+                                 {monitor.x + (monitor.width - dock_width) * 0.5f,
+                                  monitor.y + monitor.height - dock_height * 1.5f, dock_width,
+                                  dock_height},
+                                 fminf(radius, dock_height * 0.5f), shell);
+    }
+    if (model->wallpaper_monitor_count > 1)
+    {
+        render_wallpaper_monitor_number(input, commands, monitor, radius, monitor_index);
+    }
+}
+
+static void render_wallpaper_look(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    if (layout->wallpaper_fit_selector.width <= 0.0f)
+    {
+        return;
+    }
+    const uint16_t *labels[REACH_SETTINGS_WALLPAPER_FIT_COUNT] = {
+        (const uint16_t *)u"Fill", (const uint16_t *)u"Fit", (const uint16_t *)u"Center"};
+    const float text_size = reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL);
+    reach_settings_push_text(commands, layout->wallpaper_fit_label, (const uint16_t *)u"Size",
+                             text_size, REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             input->theme->text.secondary, 1);
+    render_segmented_selector(input, commands, layout->wallpaper_fit_selector, labels,
+                              REACH_SETTINGS_WALLPAPER_FIT_COUNT, &model->wallpaper_fit_selection,
+                              REACH_SETTINGS_HIT_WALLPAPER_FIT);
+    if (layout->wallpaper_color_label.width <= 0.0f)
+    {
+        return;
+    }
+    reach_settings_push_text(commands, layout->wallpaper_color_label,
+                             (const uint16_t *)u"Color behind the picture", text_size,
+                             REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
+                             input->theme->text.secondary, 1);
+    if (reach_settings_wallpaper_color_index(reach_settings_model_wallpaper_look(model).color) <
+        REACH_WALLPAPER_COLOR_COUNT)
+    {
+        render_swatch_ring(input, commands, layout->wallpaper_color_swatches,
+                           &model->wallpaper_color_selection, REACH_SETTINGS_HIT_WALLPAPER_COLOR);
+    }
+    for (size_t index = 0; index < REACH_WALLPAPER_COLOR_COUNT; ++index)
+    {
+        const reach_rect_f32 swatch = layout->wallpaper_color_swatches[index];
+        reach_settings_push_bordered_background(
+            commands, swatch, swatch.width * 0.5f, reach_border_thickness(input->dpi_scale),
+            reach_wallpaper_color(reach_wallpaper_color_preset(index)), input->theme->border);
+    }
+}
+
+static void render_wallpaper_shown(const reach_settings_render_input *input,
+                                   reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    const uint16_t *path = reach_settings_model_wallpaper(model);
+    uint16_t name[260] = {};
+    if (reach_settings_model_wallpaper_per_monitor(model))
+    {
+        append_text(name, 260, (const uint16_t *)u"Monitor ");
+        append_number(name, 260, model->wallpaper_monitor_index + 1);
+        append_text(name, 260, (const uint16_t *)u": ");
+    }
+    append_text(name, 260,
+                path[0] != 0 ? reach_search_file_name(path)
+                             : (const uint16_t *)u"No picture chosen");
+    uint16_t size[32] = {};
+    const reach_wallpaper_measure *measure = reach_settings_model_wallpaper_measure(model, path);
+    if (measure != nullptr)
+    {
+        append_number(size, 32, measure->width);
+        append_text(size, 32, (const uint16_t *)u" \u00D7 ");
+        append_number(size, 32, measure->height);
+    }
+    render_card_header(input, commands, layout->wallpaper_shown_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_shown_name, layout->wallpaper_shown_size, name, size);
+    for (size_t index = 0; index < layout->wallpaper_monitor_count; ++index)
+    {
+        render_wallpaper_monitor(input, commands, index);
+    }
+    render_wallpaper_look(input, commands);
+}
+
+static void render_wallpaper_same(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    reach_ui_toggle_style toggle_style = {};
+    toggle_style.track_off = input->theme->text.tertiary;
+    toggle_style.track_on = input->theme->accent.fill;
+    toggle_style.knob = input->theme->on_color;
+    const theme_toggle_card same = {layout->wallpaper_same_card,
+                                    {},
+                                    layout->wallpaper_same_title,
+                                    layout->wallpaper_same_subtitle,
+                                    layout->wallpaper_same_toggle,
+                                    REACH_VECTOR_ICON_NONE,
+                                    nullptr,
+                                    L"Same picture on all monitors",
+                                    model->wallpaper_same
+                                        ? L"Turn off to choose one for each monitor"
+                                        : L"Click a monitor above, then choose its picture",
+                                    &model->wallpaper_same_toggle,
+                                    REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE};
+    render_theme_toggle_card(input, commands, &toggle_style, &same);
+}
+
+static void render_wallpaper_pictures(const reach_settings_render_input *input,
+                                      reach_render_command_buffer *commands)
+{
+    const reach_settings_model *model = input->model;
+    const reach_settings_layout *layout = input->layout;
+    uint16_t newest[64] = {};
+    append_text(newest, 64, (const uint16_t *)u"Showing the newest ");
+    append_number(newest, 64, REACH_WALLPAPER_LIBRARY_CAPACITY);
+    append_text(newest, 64, (const uint16_t *)u" pictures");
+    render_card_header(input, commands, layout->wallpaper_pictures_card, {}, REACH_VECTOR_ICON_NONE,
+                       layout->wallpaper_pictures_title, layout->wallpaper_pictures_subtitle,
+                       (const uint16_t *)u"Your pictures",
+                       model->wallpaper_has_more
+                           ? newest
+                           : (const uint16_t *)u"Reach keeps a copy, so moving the file is safe");
+    render_pill_button(input, commands, layout->wallpaper_add_button,
+                       (const uint16_t *)u"Add pictures", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
+
+    const float radius = reach_settings_wallpaper_nested_radius(input, 16.0f);
+    const uint16_t *shown = reach_settings_model_wallpaper(model);
+    for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
+    {
+        const reach_settings_wallpaper_picture *picture = &model->wallpaper_pictures[index];
+        const reach_rect_f32 bounds = layout->wallpaper_pictures[index];
+        if (reach_path_equals(picture->path, shown))
+        {
+            render_wallpaper_ring(input, commands, bounds, radius);
+        }
+        reach_settings_push_rect(commands, bounds, radius, input->theme->fill.secondary);
+        if (picture->thumbnail != 0)
+        {
+            push_wallpaper_picture(commands, bounds, radius, picture->thumbnail, 1);
+        }
+        const reach_rect_f32 remove = layout->wallpaper_remove_buttons[index];
+        if (remove.width > 0.0f)
+        {
+            reach_ui_button_style style =
+                reach_settings_button_style(input, input->theme->surface.well);
+            style.radius = remove.width * 0.5f;
+            style.has_pressed_colors = 1;
+            style.pressed_background = input->theme->surface.raised;
+            style.text = input->theme->text.primary;
+            style.pressed_text = input->theme->text.primary;
+            reach_ui_button_render(commands, remove, (const uint16_t *)u"", &style, 1, 2,
+                                   reach_settings_model_item_button_press_motion(
+                                       model, REACH_SETTINGS_HIT_WALLPAPER_REMOVE, index));
+            reach_settings_push_icon(commands, remove, input->theme->text.primary,
+                                     REACH_VECTOR_ICON_CLOSE, 0.28f);
+        }
+    }
+}
+
+static void render_wallpaper_page(const reach_settings_render_input *input,
+                                  reach_render_command_buffer *commands)
+{
+    const reach_settings_layout *layout = input->layout;
+    reach_render_command_buffer_set_scissor(commands, layout->wallpaper_viewport);
+    if (layout->wallpaper_problem_card.width > 0.0f)
+    {
+        render_wallpaper_problem(input, commands);
+    }
+    render_wallpaper_shown(input, commands);
+    if (layout->wallpaper_same_card.width > 0.0f)
+    {
+        render_wallpaper_same(input, commands);
+    }
+    render_wallpaper_pictures(input, commands);
+    reach_render_command_buffer_clear_scissor(commands);
+    if (layout->wallpaper_scrollbar_thumb.height > 0.0f)
+    {
+        (void)reach_scroll_view_push_scrollbar(
+            &input->model->wallpaper_scroll, {0.0f, 0.0f, 0.0f, 0.0f},
+            {input->theme->fill.primary, input->theme->text.secondary}, nullptr,
+            layout->scroll_time, commands);
+    }
+}
+
 static void build_startup_summary(const reach_settings_model *model, uint16_t *text,
                                   size_t capacity)
 {
@@ -1487,7 +1853,7 @@ static void render_installed_apps_page(const reach_settings_render_input *input,
                                  REACH_TEXT_WEIGHT_NORMAL, input->text_alignment_leading,
                                  input->theme->text.secondary, 1);
 
-        const reach_motion *press = reach_settings_model_installed_app_button_press_motion(
+        const reach_motion *press = reach_settings_model_item_button_press_motion(
             model, REACH_SETTINGS_HIT_APPLICATION_UNINSTALL, index);
         reach_ui_button_style uninstall_style = reach_settings_muted_button_style(input);
         uninstall_style.has_pressed_colors = 1;
@@ -2314,6 +2680,8 @@ reach_result reach_settings_build_render_commands(const reach_settings_render_in
         render_theme_or_desktop_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_DISPLAY)
         render_display_page(input, commands);
+    else if (input->model->selected_page == REACH_SETTINGS_PAGE_WALLPAPER)
+        render_wallpaper_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_STARTUP_APPS)
         render_startup_apps_page(input, commands);
     else if (input->model->selected_page == REACH_SETTINGS_PAGE_APPLICATIONS)

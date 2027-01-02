@@ -62,6 +62,15 @@ int reachctl_wallpaper_monitor_command(const wchar_t *index_text, const wchar_t 
     case REACH_CONFIG_COMMAND_UNSUPPORTED_PATH:
         reachctl_print(L"Only image files can be set as Reach wallpaper.");
         return 1;
+    case REACH_CONFIG_COMMAND_NEEDS_CODEC:
+        reachctl_print(L"This picture needs a codec from Microsoft Store.");
+        return 1;
+    case REACH_CONFIG_COMMAND_UNREADABLE_PICTURE:
+        reachctl_print(L"Windows can't open this picture.");
+        return 1;
+    case REACH_CONFIG_COMMAND_COPY_FAILED:
+        reachctl_print(L"Could not save a copy of this picture.");
+        return 1;
     case REACH_CONFIG_COMMAND_OPEN_FAILED:
         reachctl_print(L"Could not open Reach config.");
         return 1;

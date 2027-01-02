@@ -36,7 +36,8 @@ extern "C"
         REACH_ITEM_MENU_ACTION_COMPRESS = 17,
         REACH_ITEM_MENU_ACTION_CREATE_SHORTCUT = 18,
         REACH_ITEM_MENU_ACTION_COPY_PATH = 19,
-        REACH_ITEM_MENU_ACTION_COUNT = 20
+        REACH_ITEM_MENU_ACTION_SET_WALLPAPER = 20,
+        REACH_ITEM_MENU_ACTION_COUNT = 21
     } reach_item_menu_action;
 
     typedef enum reach_item_menu_reply

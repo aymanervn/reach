@@ -47,6 +47,27 @@ static int32_t reach_arg_present(int argc, wchar_t **argv, const wchar_t *arg)
     return 0;
 }
 
+static void reach_show_wallpaper_problem(reach_config_command_result result)
+{
+    const wchar_t *message = nullptr;
+    if (result == REACH_CONFIG_COMMAND_NEEDS_CODEC)
+    {
+        message = L"This picture needs a codec from Microsoft Store.";
+    }
+    else if (result == REACH_CONFIG_COMMAND_UNREADABLE_PICTURE)
+    {
+        message = L"Windows can't open this picture.";
+    }
+    else if (result == REACH_CONFIG_COMMAND_COPY_FAILED)
+    {
+        message = L"Could not save a copy of this picture.";
+    }
+    if (message != nullptr)
+    {
+        MessageBoxW(nullptr, message, L"Reach", MB_OK | MB_ICONINFORMATION);
+    }
+}
+
 static int reach_config_command_exit_code(reach_config_command_result result)
 {
     if (result == REACH_CONFIG_COMMAND_OK || result == REACH_CONFIG_COMMAND_UNCHANGED)
@@ -136,6 +157,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
                 return reach_config_command_exit_code(result);
             }
 
+            if (lstrcmpiW(argv[index], L"--wallpaper") == 0)
+            {
+                reach_config_command_result result =
+                    index + 1 < argc ? reach_config_command_wallpaper(argv[index + 1])
+                                     : REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+                LocalFree(argv);
+                reach_show_wallpaper_problem(result);
+                return reach_config_command_exit_code(result);
+            }
+
             if (lstrcmpiW(argv[index], L"--wallpaper-monitor") == 0)
             {
                 reach_config_command_result result =
@@ -143,6 +174,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous_instance, PWSTR comma
                         ? reach_config_command_wallpaper_monitor(argv[index + 1], argv[index + 2])
                         : REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
                 LocalFree(argv);
+                reach_show_wallpaper_problem(result);
                 return reach_config_command_exit_code(result);
             }
         }

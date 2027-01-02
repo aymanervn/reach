@@ -22,24 +22,6 @@ static int32_t reach_config_command_is_supported_pin_path(const uint16_t *path)
     return lstrcmpiW(extension, L".exe") == 0 || lstrcmpiW(extension, L".lnk") == 0;
 }
 
-static int32_t reach_config_command_is_supported_wallpaper_path(const uint16_t *path)
-{
-    if (path == nullptr || path[0] == 0)
-    {
-        return 0;
-    }
-
-    const wchar_t *extension = PathFindExtensionW(reinterpret_cast<const wchar_t *>(path));
-
-    return lstrcmpiW(extension, L".jpg") == 0 || lstrcmpiW(extension, L".jpeg") == 0 ||
-           lstrcmpiW(extension, L".jfif") == 0 || lstrcmpiW(extension, L".png") == 0 ||
-           lstrcmpiW(extension, L".bmp") == 0 || lstrcmpiW(extension, L".webp") == 0 ||
-           lstrcmpiW(extension, L".tif") == 0 || lstrcmpiW(extension, L".tiff") == 0 ||
-           lstrcmpiW(extension, L".gif") == 0 || lstrcmpiW(extension, L".heic") == 0 ||
-           lstrcmpiW(extension, L".heif") == 0 || lstrcmpiW(extension, L".avif") == 0 ||
-           lstrcmpiW(extension, L".wdp") == 0 || lstrcmpiW(extension, L".jxr") == 0;
-}
-
 static reach_result reach_config_command_absolute_path(const uint16_t *path, uint16_t *out_path,
                                                        DWORD out_path_count)
 {
@@ -197,21 +179,51 @@ reach_config_command_result reach_config_command_pin(const wchar_t *path)
     return REACH_CONFIG_COMMAND_OK;
 }
 
-reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t *index_text,
-                                                                   const wchar_t *path)
+static reach_config_command_result reach_config_command_keep_wallpaper(uint16_t path[260])
 {
-    if (index_text == nullptr || index_text[0] == 0 || path == nullptr || path[0] == 0)
+    const reach_wallpaper_keep_result kept = reach_windows_keep_wallpaper(path);
+    switch (kept.status)
     {
-        return REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+    case REACH_WALLPAPER_KEEP_OK:
+        (void)reach_copy_utf16(path, 260, kept.path);
+        return REACH_CONFIG_COMMAND_OK;
+    case REACH_WALLPAPER_KEEP_NEEDS_CODEC:
+        return REACH_CONFIG_COMMAND_NEEDS_CODEC;
+    case REACH_WALLPAPER_KEEP_UNREADABLE:
+        return REACH_CONFIG_COMMAND_UNREADABLE_PICTURE;
+    default:
+        return REACH_CONFIG_COMMAND_COPY_FAILED;
     }
+}
 
-    wchar_t *end = nullptr;
-    unsigned long monitor_index = wcstoul(index_text, &end, 10);
-    if (end == index_text || *end != 0 || monitor_index >= REACH_MAX_WALLPAPER_MONITORS)
+static reach_result reach_config_command_share_wallpaper(reach_config_service *service,
+                                                         reach_config_snapshot *snapshot,
+                                                         const uint16_t *path)
+{
+    if (snapshot->monitor_wallpaper_paths[0][0] != 0)
     {
-        return REACH_CONFIG_COMMAND_INVALID_MONITOR_INDEX;
+        snapshot->wallpaper_look = snapshot->monitor_wallpaper_looks[0];
     }
+    if (snapshot->wallpaper_path[0] != 0)
+    {
+        (void)reach_windows_keep_wallpaper(snapshot->wallpaper_path);
+    }
+    for (auto &monitor_path : snapshot->monitor_wallpaper_paths)
+    {
+        if (monitor_path[0] != 0)
+        {
+            (void)reach_windows_keep_wallpaper(monitor_path);
+            monitor_path[0] = 0;
+        }
+    }
+    return reach_config_service_set_wallpapers(
+        service, path, snapshot->monitor_wallpaper_paths, &snapshot->wallpaper_look,
+        snapshot->monitor_wallpaper_looks, REACH_MAX_WALLPAPER_MONITORS);
+}
 
+static reach_config_command_result reach_config_command_set_wallpaper(const wchar_t *path,
+                                                                      const size_t *monitor_index)
+{
     uint16_t absolute_path[260] = {};
     reach_result path_result = reach_config_command_absolute_path(
         reinterpret_cast<const uint16_t *>(path), absolute_path, 260);
@@ -221,7 +233,7 @@ reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t
         return REACH_CONFIG_COMMAND_RESOLVE_FAILED;
     }
 
-    if (!reach_config_command_is_supported_wallpaper_path(absolute_path))
+    if (!reach_windows_is_wallpaper_file(absolute_path))
     {
         return REACH_CONFIG_COMMAND_UNSUPPORTED_PATH;
     }
@@ -250,9 +262,16 @@ reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t
         return REACH_CONFIG_COMMAND_READ_FAILED;
     }
 
-    uint16_t *target_path = snapshot->monitor_wallpaper_paths[monitor_index];
+    const reach_config_command_result kept = reach_config_command_keep_wallpaper(absolute_path);
+    if (kept != REACH_CONFIG_COMMAND_OK)
+    {
+        reach_config_service_destroy(service);
+        reach_config_command_destroy_store(&store);
+        return kept;
+    }
 
-    if (reach_path_equals(target_path, absolute_path))
+    if (monitor_index != nullptr &&
+        reach_path_equals(snapshot->monitor_wallpaper_paths[*monitor_index], absolute_path))
     {
         reach_config_service_destroy(service);
         reach_config_command_destroy_store(&store);
@@ -262,7 +281,9 @@ reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t
     }
 
     reach_result save_result =
-        reach_config_service_set_monitor_wallpaper(service, monitor_index, absolute_path);
+        monitor_index != nullptr
+            ? reach_config_service_set_monitor_wallpaper(service, *monitor_index, absolute_path)
+            : reach_config_command_share_wallpaper(service, snapshot.get(), absolute_path);
     if (save_result == REACH_OK)
     {
         save_result = reach_config_service_flush(service);
@@ -277,4 +298,30 @@ reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t
 
     (void)reach_windows_notify_config_changed();
     return REACH_CONFIG_COMMAND_OK;
+}
+
+reach_config_command_result reach_config_command_wallpaper(const wchar_t *path)
+{
+    if (path == nullptr || path[0] == 0)
+    {
+        return REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+    }
+    return reach_config_command_set_wallpaper(path, nullptr);
+}
+
+reach_config_command_result reach_config_command_wallpaper_monitor(const wchar_t *index_text,
+                                                                   const wchar_t *path)
+{
+    if (index_text == nullptr || index_text[0] == 0 || path == nullptr || path[0] == 0)
+    {
+        return REACH_CONFIG_COMMAND_INVALID_ARGUMENT;
+    }
+
+    wchar_t *end = nullptr;
+    const size_t monitor_index = wcstoul(index_text, &end, 10);
+    if (end == index_text || *end != 0 || monitor_index >= REACH_MAX_WALLPAPER_MONITORS)
+    {
+        return REACH_CONFIG_COMMAND_INVALID_MONITOR_INDEX;
+    }
+    return reach_config_command_set_wallpaper(path, &monitor_index);
 }

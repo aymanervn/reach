@@ -176,6 +176,7 @@ static reach_result reach_item_menu_wait(const reach_item_menu *menu, HANDLE rea
     case REACH_ITEM_MENU_ACTION_OPEN_LOCATION:
     case REACH_ITEM_MENU_ACTION_PRINT:
     case REACH_ITEM_MENU_ACTION_COPY_PATH:
+    case REACH_ITEM_MENU_ACTION_SET_WALLPAPER:
         return REACH_OK;
     case REACH_ITEM_MENU_ACTION_COMPRESS:
     case REACH_ITEM_MENU_ACTION_CREATE_SHORTCUT:

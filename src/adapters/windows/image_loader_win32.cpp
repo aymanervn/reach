@@ -1,13 +1,21 @@
 #include "reach/adapters/windows/render_adapters.h"
+#include "wic_orientation_win32.h"
 #include "windows_icon_handle_internal.h"
 
 #include <windows.h>
 
 #include <wincodec.h>
 
+#include <algorithm>
+#include <climits>
 #include <new>
+#include <utility>
 
 struct reach_image_loader
+{
+};
+
+struct reach_picture_provider
 {
 };
 
@@ -36,9 +44,29 @@ static void reach_image_loader_scaled_size(UINT source_width, UINT source_height
     *out_height = height > 0 ? height : 1;
 }
 
+static IWICBitmapSource *reach_image_loader_turn(IWICImagingFactory *factory,
+                                                 IWICBitmapSource *source,
+                                                 WICBitmapTransformOptions transform)
+{
+    IWICBitmap *cached = nullptr;
+    IWICBitmapFlipRotator *rotator = nullptr;
+    if (SUCCEEDED(factory->CreateBitmapFromSource(source, WICBitmapCacheOnLoad, &cached)) &&
+        SUCCEEDED(factory->CreateBitmapFlipRotator(&rotator)) &&
+        FAILED(rotator->Initialize(cached, transform)))
+    {
+        rotator->Release();
+        rotator = nullptr;
+    }
+    if (cached != nullptr)
+    {
+        cached->Release();
+    }
+    return rotator;
+}
+
 static reach_result reach_image_loader_decode(IWICImagingFactory *factory, const uint16_t *path,
                                               int32_t target_width, int32_t target_height,
-                                              uint64_t *out_image_id)
+                                              int32_t upright, uint64_t *out_image_id)
 {
 
     IWICBitmapDecoder *decoder = nullptr;
@@ -67,19 +95,39 @@ static reach_result reach_image_loader_decode(IWICImagingFactory *factory, const
         return REACH_ERROR;
     }
 
+    const WICBitmapTransformOptions transform =
+        upright ? reach_wic_exif_transform(frame) : WICBitmapTransformRotate0;
+    if (reach_wic_transform_swaps_size(transform))
+    {
+        std::swap(target_width, target_height);
+    }
+
     UINT width = 0;
     UINT height = 0;
     reach_image_loader_scaled_size(source_width, source_height, target_width, target_height, &width,
                                    &height);
 
     IWICBitmapSource *source = nullptr;
+    IWICFormatConverter *pre_converter = nullptr;
     IWICBitmapScaler *scaler = nullptr;
     if (width != source_width || height != source_height)
     {
-        if (SUCCEEDED(factory->CreateBitmapScaler(&scaler)) && scaler != nullptr &&
-            SUCCEEDED(scaler->Initialize(frame, width, height, WICBitmapInterpolationModeFant)))
+        if (SUCCEEDED(factory->CreateBitmapScaler(&scaler)) && scaler != nullptr)
         {
-            source = scaler;
+            if (SUCCEEDED(scaler->Initialize(frame, width, height, WICBitmapInterpolationModeFant)))
+            {
+                source = scaler;
+            }
+            else if (SUCCEEDED(factory->CreateFormatConverter(&pre_converter)) &&
+                     pre_converter != nullptr &&
+                     SUCCEEDED(pre_converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA,
+                                                         WICBitmapDitherTypeNone, nullptr, 0.0,
+                                                         WICBitmapPaletteTypeMedianCut)) &&
+                     SUCCEEDED(scaler->Initialize(pre_converter, width, height,
+                                                  WICBitmapInterpolationModeFant)))
+            {
+                source = scaler;
+            }
         }
     }
     if (source == nullptr)
@@ -102,6 +150,57 @@ static reach_result reach_image_loader_decode(IWICImagingFactory *factory, const
         {
             scaler->Release();
         }
+        if (pre_converter != nullptr)
+        {
+            pre_converter->Release();
+        }
+        frame->Release();
+        decoder->Release();
+        return REACH_ERROR;
+    }
+
+    IWICBitmapSource *pixels = converter;
+    IWICBitmapSource *turned = transform != WICBitmapTransformRotate0
+                                   ? reach_image_loader_turn(factory, converter, transform)
+                                   : nullptr;
+    if (transform != WICBitmapTransformRotate0 && turned == nullptr)
+    {
+        converter->Release();
+        if (scaler != nullptr)
+        {
+            scaler->Release();
+        }
+        if (pre_converter != nullptr)
+        {
+            pre_converter->Release();
+        }
+        frame->Release();
+        decoder->Release();
+        return REACH_ERROR;
+    }
+    if (turned != nullptr)
+    {
+        pixels = turned;
+        (void)turned->GetSize(&width, &height);
+    }
+
+    const uint64_t stride64 = (uint64_t)width * 4u;
+    const uint64_t size64 = stride64 * (uint64_t)height;
+    if (width == 0 || height == 0 || stride64 > UINT_MAX || size64 > UINT_MAX)
+    {
+        if (turned != nullptr)
+        {
+            turned->Release();
+        }
+        converter->Release();
+        if (scaler != nullptr)
+        {
+            scaler->Release();
+        }
+        if (pre_converter != nullptr)
+        {
+            pre_converter->Release();
+        }
         frame->Release();
         decoder->Release();
         return REACH_ERROR;
@@ -119,8 +218,8 @@ static reach_result reach_image_loader_decode(IWICImagingFactory *factory, const
     HBITMAP bitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     reach_result result = REACH_ERROR;
     if (bitmap != nullptr && bits != nullptr &&
-        SUCCEEDED(converter->CopyPixels(nullptr, width * 4, width * height * 4,
-                                        static_cast<BYTE *>(bits))))
+        SUCCEEDED(
+            pixels->CopyPixels(nullptr, (UINT)stride64, (UINT)size64, static_cast<BYTE *>(bits))))
     {
         uint64_t image_id = reach_windows_icon_id_from_hbitmap(bitmap);
         if (image_id != 0)
@@ -135,13 +234,45 @@ static reach_result reach_image_loader_decode(IWICImagingFactory *factory, const
         DeleteObject(bitmap);
     }
 
+    if (turned != nullptr)
+    {
+        turned->Release();
+    }
     converter->Release();
     if (scaler != nullptr)
     {
         scaler->Release();
     }
+    if (pre_converter != nullptr)
+    {
+        pre_converter->Release();
+    }
     frame->Release();
     decoder->Release();
+    return result;
+}
+
+static reach_result reach_image_loader_open(const uint16_t *path, int32_t target_width,
+                                            int32_t target_height, int32_t upright,
+                                            uint64_t *out_image_id)
+{
+    *out_image_id = 0;
+
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory *factory = nullptr;
+    reach_result result = REACH_ERROR;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&factory))) &&
+        factory != nullptr)
+    {
+        result = reach_image_loader_decode(factory, path, target_width, target_height, upright,
+                                           out_image_id);
+        factory->Release();
+    }
+    if (SUCCEEDED(com))
+    {
+        CoUninitialize();
+    }
     return result;
 }
 
@@ -153,24 +284,7 @@ static reach_result reach_image_loader_load(reach_image_loader *loader, const ui
     {
         return REACH_INVALID_ARGUMENT;
     }
-    *out_image_id = 0;
-
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    IWICImagingFactory *factory = nullptr;
-    reach_result result = REACH_ERROR;
-    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                   IID_PPV_ARGS(&factory))) &&
-        factory != nullptr)
-    {
-        result =
-            reach_image_loader_decode(factory, path, target_width, target_height, out_image_id);
-        factory->Release();
-    }
-    if (SUCCEEDED(com))
-    {
-        CoUninitialize();
-    }
-    return result;
+    return reach_image_loader_open(path, target_width, target_height, 0, out_image_id);
 }
 
 static void reach_image_loader_release(reach_image_loader *loader, uint64_t image_id)
@@ -210,5 +324,62 @@ reach_result reach_windows_create_image_loader(reach_image_loader_port *out_port
     out_port->ops.load = reach_image_loader_load;
     out_port->ops.release = reach_image_loader_release;
     out_port->ops.destroy = reach_image_loader_destroy;
+    return REACH_OK;
+}
+
+static reach_result reach_picture_provider_load(reach_icon_provider *provider,
+                                                const reach_icon_request *request,
+                                                reach_icon_handle *out_icon)
+{
+    if (provider == nullptr || request == nullptr || out_icon == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+    *out_icon = {};
+    const int32_t target_height = std::max(1, request->size_px * 2 / 3);
+    return reach_image_loader_open(request->path, request->size_px, target_height, 1,
+                                   &out_icon->id);
+}
+
+static reach_result reach_picture_provider_release(reach_icon_provider *provider,
+                                                   reach_icon_handle icon)
+{
+    (void)provider;
+    reach_windows_icon_id_release(icon.id);
+    return REACH_OK;
+}
+
+static void reach_picture_provider_watch(reach_icon_provider *provider,
+                                         reach_icon_changed_fn changed, void *user)
+{
+    (void)provider;
+    (void)changed;
+    (void)user;
+}
+
+static void reach_picture_provider_destroy(reach_icon_provider *provider)
+{
+    delete reinterpret_cast<reach_picture_provider *>(provider);
+}
+
+reach_result reach_windows_create_picture_provider(reach_icon_provider_port *out_port)
+{
+    if (out_port == nullptr)
+    {
+        return REACH_INVALID_ARGUMENT;
+    }
+
+    *out_port = {};
+    reach_picture_provider *provider = new (std::nothrow) reach_picture_provider();
+    if (provider == nullptr)
+    {
+        return REACH_ERROR;
+    }
+
+    out_port->provider = reinterpret_cast<reach_icon_provider *>(provider);
+    out_port->ops.load = reach_picture_provider_load;
+    out_port->ops.release = reach_picture_provider_release;
+    out_port->ops.watch = reach_picture_provider_watch;
+    out_port->ops.destroy = reach_picture_provider_destroy;
     return REACH_OK;
 }

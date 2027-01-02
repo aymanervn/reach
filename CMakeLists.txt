@@ -202,6 +202,7 @@ target_link_libraries(reach_services PUBLIC
 add_library(reach_core STATIC
     src/core/application.c
     src/core/app_update.c
+    src/core/wallpaper_look.c
     src/core/wallpaper_luminance.c
     src/core/bluetooth.c
     src/core/clipboard.c
@@ -431,6 +432,8 @@ add_library(reach_windows_config STATIC
     src/adapters/windows/taskbar_pins_win32.cpp
     src/adapters/windows/application_resolver_win32.cpp
     src/adapters/windows/shortcut_win32.cpp
+    src/adapters/windows/wallpaper_library_win32.cpp
+    src/adapters/windows/wic_orientation_win32.cpp
 )
 
 reach_configure_common(reach_windows_config)
@@ -445,6 +448,7 @@ target_link_libraries(reach_windows_config PUBLIC
     reach_windows_support
 )
 target_link_libraries(reach_windows_config PRIVATE
+    windowscodecs
     shell32
     shlwapi
     user32
@@ -747,6 +751,7 @@ add_library(reach_settings_feature STATIC
     src/apps/settings/feature/settings_startup_apps.cpp
     src/apps/settings/feature/settings_top_bar.cpp
     src/apps/settings/feature/settings_update.cpp
+    src/apps/settings/feature/settings_wallpaper.cpp
     src/apps/settings/feature/windows_update_policy.cpp
     src/apps/settings/feature/settings_wifi.cpp
     src/apps/settings/feature/settings_wifi_layout.cpp
