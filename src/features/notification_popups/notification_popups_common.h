@@ -20,7 +20,9 @@ struct reach_notification_popups
     uint64_t next_render_id;
     reach_pressable pressable;
     double pressed_seconds;
+    reach_point_i32 press_origin;
     reach_point_i32 pointer;
+    int32_t swiping;
     int32_t pointer_inside;
     double settle_seconds;
     reach_rect_f32 monitor_bounds;
@@ -37,6 +39,16 @@ static inline uint64_t reach_notification_card_target(const reach_notification_c
                                                       uint64_t part)
 {
     return card->render_id * 2 + part;
+}
+
+static inline reach_motion reach_notification_card_x(const reach_notification_card *card,
+                                                     float scale)
+{
+    const float slide = REACH_NOTIFICATION_POPUPS_SLIDE_DISTANCE * scale;
+    const reach_motion entry = reach_motion_affine(&card->enter_progress, -slide, slide);
+    reach_motion x = {};
+    (void)reach_motion_combine(&entry, 1.0f, &card->swipe_offset, 1.0f, 0.0f, &x);
+    return x;
 }
 
 int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,

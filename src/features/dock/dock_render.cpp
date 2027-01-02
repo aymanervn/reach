@@ -784,10 +784,13 @@ reach_result reach_dock_append_render_commands(reach_dock *dock,
             initial = window->title[0];
         }
         scratch->render_items[index].fallback_initial = initial;
+        auto live = item->window_icon_ref[0]
+                        ? reach_icon_service_lookup(reach_dock_icons(dock), item->window_icon_ref,
+                                                    ctx->icon_size_px)
+                        : 0;
+        auto icon = reach_icon_service_lookup(reach_dock_icons(dock), icon_path, ctx->icon_size_px);
         scratch->render_items[index].icon_id =
-            icon_path != nullptr && icon_path[0] != 0
-                ? reach_icon_service_lookup(reach_dock_icons(dock), icon_path, ctx->icon_size_px)
-                : 0;
+            live && (item->prefer_window_icon || !icon) ? live : icon;
     }
 
     float running_separator_reveal = reach_dock_running_separator_reveal(dock);

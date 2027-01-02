@@ -2095,11 +2095,11 @@ static void reach_widgets_render_body(const reach_widgets *widgets, size_t index
         reach_widgets_text(
             commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 0, scale),
             reinterpret_cast<const uint16_t *>(u"‹"), REACH_TEXT_SIZE_LARGE * scale,
-            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
+            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
         reach_widgets_text(
             commands, reach_widgets_control_bounds(chrome, reach_widgets_controls[index], 1, scale),
             reinterpret_cast<const uint16_t *>(u"›"), REACH_TEXT_SIZE_LARGE * scale,
-            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.tertiary, REACH_TEXT_ALIGNMENT_CENTER);
+            REACH_TEXT_WEIGHT_SEMIBOLD, actual->text.primary, REACH_TEXT_ALIGNMENT_CENTER);
         const char16_t *weekdays[7] = {u"S", u"M", u"T", u"W", u"T", u"F", u"S"};
         float cell_width = body.width / 7.0f;
         float cell_height = (body.height - grid_top) / 6.0f;

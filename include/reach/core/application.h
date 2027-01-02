@@ -46,6 +46,8 @@ extern "C"
 
     int32_t reach_application_identity_matches(const reach_application_identity *a,
                                                const reach_application_identity *b);
+    int32_t reach_application_identity_shares_path(const reach_application_identity *a,
+                                                   const reach_application_identity *b);
     int32_t reach_application_identity_same(const reach_application_identity *a,
                                             const reach_application_identity *b);
     int32_t reach_application_identity_add_runtime_path(reach_application_identity *identity,

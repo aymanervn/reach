@@ -1,4 +1,5 @@
 #include "reach/adapters/windows/app_adapters.h"
+#include "reach/adapters/windows/render_adapters.h"
 #include "reach_service_client_win32.h"
 #include "reach/adapters/windows/reach_service_shared_state.h"
 #include "reach/adapters/windows/reach_service_task.h"
@@ -92,7 +93,14 @@ static void reach_window_manager_icon_ref_for_helper(const reach_service_window_
     {
         return;
     }
-    if (reach_window_manager_is_store_frame_helper(helper))
+    if (helper.relaunch_icon[0])
+    {
+        reach_copy_utf16(out_icon_ref, out_icon_ref_count,
+                         reinterpret_cast<const uint16_t *>(helper.relaunch_icon));
+        return;
+    }
+    if (reach_window_manager_is_store_frame_helper(helper) ||
+        reach_windows_packaged_aumid(reinterpret_cast<const uint16_t *>(helper.app_user_model_id)))
     {
         if (helper.app_user_model_id[0] != 0)
         {
@@ -842,7 +850,33 @@ static reach_result reach_window_manager_window_at(const reach_window_manager *m
                 &snapshot.identity, reinterpret_cast<const uint16_t *>(helper.process_path));
         }
     }
+    snapshot.pinning_prevented = helper.pinning_prevented;
     reach_window_manager_icon_ref_for_helper(helper, snapshot.icon_ref, 260);
+    if (helper.kind == REACH_SERVICE_WINDOW_APP ||
+        helper.kind == REACH_SERVICE_WINDOW_MINIMIZED_APP)
+    {
+        if (reach_windows_packaged_aumid(
+                reinterpret_cast<const uint16_t *>(helper.app_user_model_id)))
+        {
+            if (_snwprintf_s(reinterpret_cast<wchar_t *>(snapshot.relaunch.path), 260, _TRUNCATE,
+                             L"shell:AppsFolder\\%ls", helper.app_user_model_id) > 0)
+                snapshot.relaunch.kind = REACH_APPLICATION_LAUNCH_PACKAGED;
+        }
+        else if (!reach_window_manager_is_store_frame_helper(helper))
+        {
+            if (!helper.relaunch_icon[0])
+                reach_windows_window_icon_ref(helper.window, helper.process_id,
+                                              snapshot.window_icon_ref, 80);
+            if (helper.relaunch_path[0])
+            {
+                snapshot.relaunch.kind = REACH_APPLICATION_LAUNCH_EXECUTABLE;
+                reach_copy_utf16(snapshot.relaunch.path, 260,
+                                 reinterpret_cast<const uint16_t *>(helper.relaunch_path));
+                reach_copy_utf16(snapshot.relaunch.arguments, 260,
+                                 reinterpret_cast<const uint16_t *>(helper.relaunch_arguments));
+            }
+        }
+    }
     snapshot.visible = helper.visible;
     snapshot.maximized = helper.maximized;
     snapshot.minimized = helper.iconic;

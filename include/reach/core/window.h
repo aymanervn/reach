@@ -19,6 +19,9 @@ extern "C"
         uint16_t title[260];
         reach_application_identity identity;
         uint16_t icon_ref[260];
+        uint16_t window_icon_ref[80];
+        reach_application_launch_target relaunch;
+        int32_t pinning_prevented;
         int32_t visible;
         int32_t maximized;
         int32_t minimized;

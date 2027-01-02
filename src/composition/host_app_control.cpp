@@ -727,10 +727,13 @@ reach_result reach_host_pin_feature_target(reach_host *host, const reach_feature
     const reach_window_snapshot *window =
         window_id != 0 ? reach_window_tracking_window_by_id(host->window_tracking, window_id)
                        : nullptr;
+    if (window != nullptr && window->pinning_prevented)
+        return REACH_ERROR;
     if (window != nullptr && REACH_PORT_PRESENT(host->application_resolver))
     {
         reach_application_observation observation = {};
         observation.process_id = window->process_id;
+        observation.relaunch = window->relaunch;
         const uint16_t *runtime_path =
             reach_application_identity_primary_runtime_path(&window->identity);
         (void)reach_copy_utf16(observation.runtime_path, REACH_APPLICATION_TEXT_CAPACITY,
@@ -825,25 +828,39 @@ reach_result reach_host_open_feature_target(reach_host *host, reach_surface_id s
 }
 
 static uintptr_t reach_host_find_open_app_window(reach_host *host, const uint16_t *path,
-                                                 const uint16_t *app_user_model_id)
+                                                 const uint16_t *arguments,
+                                                 const uint16_t *app_user_model_id,
+                                                 reach_application_launch_kind kind,
+                                                 uint32_t pin_id)
 {
+    reach_application app = {};
+    if (pin_id)
+    {
+        for (size_t index = 0; index < host->pinned_app_count; ++index)
+        {
+            if (host->pinned_apps[index].id == pin_id)
+            {
+                app = host->pinned_apps[index].application;
+                break;
+            }
+        }
+    }
+    if (!app.launch.path[0] && path)
+    {
+        app.launch.kind = kind;
+        reach_copy_utf16(app.launch.path, REACH_APPLICATION_TEXT_CAPACITY, path);
+        if (arguments)
+            reach_copy_utf16(app.launch.arguments, REACH_APPLICATION_TEXT_CAPACITY, arguments);
+    }
+    if (path &&
+        (kind == REACH_APPLICATION_LAUNCH_EXECUTABLE || kind == REACH_APPLICATION_LAUNCH_NONE))
+        reach_application_identity_add_runtime_path(&app.identity, path);
+    if (app_user_model_id && app_user_model_id[0])
+        reach_copy_utf16(app.identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
+                         app_user_model_id);
     if (REACH_PORT_PRESENT(host->window_manager))
-    {
-        (void)host->window_manager.ops.refresh(host->window_manager.manager);
-        (void)reach_host_refresh_open_windows(host, nullptr);
-    }
-
-    reach_application_identity identity = {};
-    if (path != nullptr)
-    {
-        (void)reach_application_identity_add_runtime_path(&identity, path);
-    }
-    if (app_user_model_id != nullptr)
-    {
-        (void)reach_copy_utf16(identity.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,
-                               app_user_model_id);
-    }
-    return reach_window_tracking_find_app_window(host->window_tracking, &identity);
+        reach_host_refresh_window_world(host);
+    return reach_window_tracking_find_app_window(host->window_tracking, &app);
 }
 
 static void reach_host_refresh_window_manager(reach_host *host)
@@ -950,7 +967,8 @@ reach_result reach_host_open_app(reach_host *host, const uint16_t *path, const u
 
     if (!force_new_instance)
     {
-        uintptr_t window = reach_host_find_open_app_window(host, path, app_user_model_id);
+        uintptr_t window = reach_host_find_open_app_window(host, path, arguments, app_user_model_id,
+                                                           launch_kind, pin_id);
         if (window != 0)
         {
             return reach_host_focus_window(host, window, 0);

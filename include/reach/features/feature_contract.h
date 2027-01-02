@@ -130,6 +130,7 @@ extern "C"
         void (*refresh_menu)(void *capsule, const reach_menu_request *request);
         reach_feature_pointer_hold (*pointer_hold)(void *capsule, const reach_point_i32 *point,
                                                    int32_t owner_sequence_active);
+        int32_t (*set_open_popups)(void *capsule, uint32_t slots);
     } reach_feature_control_ops;
 
     typedef struct reach_feature_surface_context

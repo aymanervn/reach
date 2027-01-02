@@ -25,11 +25,13 @@ extern "C"
         uint16_t debug_name[260];
     } reach_icon_handle;
 
+    typedef void (*reach_icon_changed_fn)(void *user, const uint16_t *source);
     typedef struct reach_icon_provider_ops
     {
         reach_result (*load)(reach_icon_provider *provider, const reach_icon_request *request,
                              reach_icon_handle *out_icon);
         reach_result (*release)(reach_icon_provider *provider, reach_icon_handle icon);
+        void (*watch)(reach_icon_provider *provider, reach_icon_changed_fn changed, void *user);
         void (*destroy)(reach_icon_provider *provider);
     } reach_icon_provider_ops;
 

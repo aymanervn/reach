@@ -50,28 +50,80 @@ int32_t reach_d2d_window_thumbnails_supported(const reach_render_backend *backen
            backend->dcomp_device != nullptr && reach_d2d_shared_thumbnail() != nullptr;
 }
 
+static bool reach_d2d_query_thumbnail_source_size(HWND destination, HWND source,
+                                                  HTHUMBNAIL existing, SIZE *out_size)
+{
+    if (out_size == nullptr || source == nullptr)
+        return false;
+    *out_size = {};
+    if (existing != nullptr && SUCCEEDED(DwmQueryThumbnailSourceSize(existing, out_size)) &&
+        out_size->cx > 0 && out_size->cy > 0)
+    {
+        return true;
+    }
+    if (destination == nullptr)
+        return false;
+    HTHUMBNAIL probe = nullptr;
+    if (FAILED(DwmRegisterThumbnail(destination, source, &probe)))
+        return false;
+    HRESULT hr = DwmQueryThumbnailSourceSize(probe, out_size);
+    (void)DwmUnregisterThumbnail(probe);
+    return SUCCEEDED(hr) && out_size->cx > 0 && out_size->cy > 0;
+}
+
+static bool reach_d2d_minimized_source_is_iconic(HWND source, SIZE source_size)
+{
+    RECT minimized = {};
+    if (!GetWindowRect(source, &minimized))
+        return false;
+    LONG minimized_w = minimized.right - minimized.left;
+    LONG minimized_h = minimized.bottom - minimized.top;
+    return minimized_w > 0 && minimized_h > 0 && source_size.cx <= minimized_w &&
+           source_size.cy <= minimized_h;
+}
+
+static bool reach_d2d_minimized_thumbnail_crop(HWND source, SIZE source_size, RECT *out_crop)
+{
+    reach_rect_f32 restored_window = {};
+    reach_rect_f32 restored_frame = {};
+    if (!reach_windows_restored_bounds((uintptr_t)source, &restored_window, &restored_frame))
+        return false;
+
+    LONG expected_w = (LONG)lroundf(restored_window.width);
+    LONG expected_h = (LONG)lroundf(restored_window.height);
+    LONG inset_left = (LONG)lroundf(restored_frame.x - restored_window.x);
+    LONG inset_top = (LONG)lroundf(restored_frame.y - restored_window.y);
+    LONG inset_right = (LONG)lroundf((restored_window.x + restored_window.width) -
+                                     (restored_frame.x + restored_frame.width));
+    LONG inset_bottom = (LONG)lroundf((restored_window.y + restored_window.height) -
+                                      (restored_frame.y + restored_frame.height));
+
+    if (source_size.cx != expected_w || source_size.cy != expected_h)
+    {
+        if (inset_top > 0 && source_size.cx != expected_w && source_size.cy != expected_h)
+            inset_top = 0;
+    }
+
+    RECT crop = {inset_left, inset_top, source_size.cx - inset_right,
+                 source_size.cy - inset_bottom};
+    if (crop.left < 0 || crop.top < 0 || crop.right <= crop.left || crop.bottom <= crop.top ||
+        crop.right > source_size.cx || crop.bottom > source_size.cy)
+    {
+        return false;
+    }
+    *out_crop = crop;
+    return true;
+}
+
 static bool reach_d2d_thumbnail_source(HWND source, const reach_render_command &command,
                                        RECT *out_crop)
 {
     RECT window = {};
     RECT visible = {};
     bool explicit_source = false;
-    if (IsIconic(source))
-    {
-        reach_rect_f32 restored_window = {};
-        reach_rect_f32 restored_frame = {};
-        if (!reach_windows_restored_bounds((uintptr_t)source, &restored_window, &restored_frame))
-            return false;
-        window = {(LONG)restored_window.x, (LONG)restored_window.y,
-                  (LONG)(restored_window.x + restored_window.width),
-                  (LONG)(restored_window.y + restored_window.height)};
-        visible = {(LONG)restored_frame.x, (LONG)restored_frame.y,
-                   (LONG)(restored_frame.x + restored_frame.width),
-                   (LONG)(restored_frame.y + restored_frame.height)};
-    }
-    else if (!GetWindowRect(source, &window))
+    if (!GetWindowRect(source, &window))
         return false;
-    else if (command.source_screen.width > 0.0f && command.source_screen.height > 0.0f)
+    if (command.source_screen.width > 0.0f && command.source_screen.height > 0.0f)
     {
         explicit_source = true;
         visible.left = (LONG)lroundf(command.source_screen.x);
@@ -115,12 +167,34 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
     HRESULT hr = layer.dcomp_visual->SetContent(nullptr);
     if (FAILED(hr))
         return hr;
+    if (!IsWindow(source))
+    {
+        layer.thumbnail.reset();
+        return S_OK;
+    }
     UINT width = (UINT)std::max(1.0f, ceilf(command.rect.width));
     UINT height = (UINT)std::max(1.0f, ceilf(command.rect.height));
-    RECT crop = {};
-    bool has_crop = !command.source_whole && IsWindow(source) &&
-                    reach_d2d_thumbnail_source(source, command, &crop);
     auto *current = layer.thumbnail.get();
+    HTHUMBNAIL existing =
+        current != nullptr && current->window == command.window_id ? current->handle : nullptr;
+    RECT crop = {};
+    bool has_crop = false;
+    if (IsIconic(source))
+    {
+        SIZE source_size = {};
+        if (!reach_d2d_query_thumbnail_source_size(backend->hwnd, source, existing, &source_size) ||
+            reach_d2d_minimized_source_is_iconic(source, source_size))
+        {
+            layer.thumbnail.reset();
+            return S_FALSE;
+        }
+        has_crop =
+            !command.source_whole && reach_d2d_minimized_thumbnail_crop(source, source_size, &crop);
+    }
+    else
+    {
+        has_crop = !command.source_whole && reach_d2d_thumbnail_source(source, command, &crop);
+    }
     bool reusable =
         current != nullptr && current->window == command.window_id && current->width == width &&
         current->height == height && current->frozen == (command.source_frozen != 0) &&
@@ -128,8 +202,6 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
     if (!reusable)
     {
         layer.thumbnail.reset();
-        if (!IsWindow(source))
-            return S_OK;
         DWM_THUMBNAIL_PROPERTIES properties = {};
         properties.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY |
                              DWM_TNP_SOURCECLIENTAREAONLY;
@@ -160,7 +232,7 @@ HRESULT reach_d2d_sync_window_thumbnail(reach_render_backend *backend,
         if (FAILED(hr))
         {
             reach_d2d_log_hresult(L"DwmpCreateSharedThumbnailVisual", hr);
-            return S_OK;
+            return S_FALSE;
         }
         reach_workload_add(REACH_WORKLOAD_VISUAL_TREE_MUTATIONS, 1);
         hr = layer.dcomp_visual->AddVisual(thumbnail->visual.Get(), FALSE, nullptr);

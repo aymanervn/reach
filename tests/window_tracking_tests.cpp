@@ -212,8 +212,8 @@ static void test_identity_rule(void)
                 "distinct aumids never match");
     expect_true(reach_window_tracking_windows_same_app(&pwa, &pwa_upper),
                 "matching aumids compare case-insensitively regardless of path");
-    expect_true(reach_window_tracking_windows_same_app(&uwp_a, &uwp_b),
-                "shared executable matches even when aumids differ");
+    expect_true(!reach_window_tracking_windows_same_app(&uwp_a, &uwp_b),
+                "distinct app IDs remain separate on a shared executable");
     expect_true(!reach_window_tracking_windows_same_app(&bare_a, &bare_b),
                 "empty identities never match each other");
 
@@ -241,10 +241,10 @@ static void test_identity_rule(void)
     reach_copy_ascii_to_utf16(shortcut_pin.application.identity.app_user_model_id, 260,
                               "ZedIndustries.Zed");
     reach_window_snapshot zed = make_window(9, "c:\\APPS\\ZED.EXE", "Zed.Editor");
-    expect_true(reach_window_tracking_window_matches_app(&shortcut_pin, &zed),
-                "a shortcut pin falls back from a mismatched aumid to its resolved executable");
+    expect_true(!reach_window_tracking_window_matches_app(&shortcut_pin, &zed),
+                "conflicting app IDs stay separate even for the same shortcut target");
     expect_true(!reach_window_tracking_windows_same_app(&zed, &uwp_a),
-                "shortcut fallback does not weaken running-window grouping");
+                "distinct app IDs remain separate when grouping windows");
 }
 
 static void test_group_id_assignment_and_stability(void)
@@ -314,8 +314,8 @@ static void test_empty_identity_and_shared_executable(void)
     uint32_t bare_two = group_of(service, 32);
     expect_true(bare_one != 0 && bare_two != 0 && bare_one != bare_two,
                 "empty-identity windows get distinct group ids");
-    expect_true(group_of(service, 33) == group_of(service, 34),
-                "same path with differing aumids shares one group");
+    expect_true(group_of(service, 33) != group_of(service, 34),
+                "installed web apps retain separate groups");
 
     (void)reach_window_tracking_refresh(service, nullptr);
     expect_true(group_of(service, 31) == bare_one && group_of(service, 32) == bare_two,
@@ -342,8 +342,9 @@ static void test_identity_groups_are_transitive(void)
     (void)reach_window_tracking_refresh(service, nullptr);
 
     uint32_t group = group_of(service, 51);
-    expect_true(group != 0 && group_of(service, 52) == group && group_of(service, 53) == group,
-                "path and aumid bridges produce one deterministic group");
+    expect_true(group != 0 && group_of(service, 52) != group &&
+                    group_of(service, 53) == group_of(service, 52),
+                "a shared path cannot bridge distinct app IDs");
 
     reach_window_tracking_destroy(service);
 }

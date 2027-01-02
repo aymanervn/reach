@@ -44,11 +44,18 @@ int32_t reach_application_identity_matches(const reach_application_identity *a,
     {
         return 0;
     }
-    if (a->app_user_model_id[0] != 0 && b->app_user_model_id[0] != 0 &&
-        reach_application_text_equal(a->app_user_model_id, b->app_user_model_id, 0))
+    if (a->app_user_model_id[0] != 0 && b->app_user_model_id[0] != 0)
     {
-        return 1;
+        return reach_application_text_equal(a->app_user_model_id, b->app_user_model_id, 0);
     }
+    return reach_application_identity_shares_path(a, b);
+}
+
+int32_t reach_application_identity_shares_path(const reach_application_identity *a,
+                                               const reach_application_identity *b)
+{
+    if (!a || !b)
+        return 0;
     for (size_t left = 0; left < a->runtime_path_count; ++left)
     {
         if (a->runtime_paths[left][0] == 0)

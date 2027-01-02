@@ -144,12 +144,18 @@ static const reach_feature_render_resource_ops reach_top_bar_tray_resource_ops =
     return value;
 }();
 
+static int32_t reach_top_bar_open_popups_changed(void *capsule, uint32_t slots)
+{
+    return reach_top_bar_set_open_menus(static_cast<reach_top_bar *>(capsule), slots);
+}
+
 const reach_feature_control_ops *reach_top_bar_control_ops(void)
 {
     static const reach_feature_control_ops ops = []
     {
         reach_feature_control_ops value = {};
         value.notify = reach_top_bar_notify;
+        value.set_open_popups = reach_top_bar_open_popups_changed;
         value.render_resources = &reach_top_bar_tray_resource_ops;
         return value;
     }();

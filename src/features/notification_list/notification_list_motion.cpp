@@ -204,6 +204,8 @@ static void reach_notification_list_start_exits(reach_notification_list_panel *p
         exit->record = before->shown[shown].record;
         exit->width = before->row_width;
         exit->opacity = before->opacities[index];
+        exit->start_x =
+            row->key == panel->swipe_key ? reach_motion_value_at(&panel->swipe_offset, now) : 0.0f;
         exit->slides = reach_notification_list_row_gone(panel, row);
         reach_motion_start_spec_at(&exit->progress, 0.0f, 1.0f, 0.0f,
                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SNAPPY), now);

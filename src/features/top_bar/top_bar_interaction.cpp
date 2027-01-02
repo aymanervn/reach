@@ -108,9 +108,109 @@ reach_pressable_feedback_style reach_top_bar_pressable_feedback(reach_top_bar *t
     if (top_bar != nullptr)
     {
         feedback.motion = &top_bar->press_feedback;
-        feedback.pressed_value = 0.50f;
+        feedback.pressed_value = 1.0f;
     }
     return feedback;
+}
+
+static size_t reach_top_bar_menu_feedback_index(size_t slot)
+{
+    switch (slot)
+    {
+    case REACH_TOP_BAR_CONTROL_TRAY:
+        return REACH_TOP_BAR_FEEDBACK_TRAY_OVERFLOW;
+    case REACH_TOP_BAR_CONTROL_QUICK_SETTINGS:
+        return REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON;
+    case REACH_TOP_BAR_CONTROL_BATTERY:
+        return REACH_TOP_BAR_FEEDBACK_BATTERY_BUTTON;
+    case REACH_TOP_BAR_CONTROL_POWER:
+        return REACH_TOP_BAR_FEEDBACK_POWER_BUTTON;
+    case REACH_TOP_BAR_CONTROL_NOTIFICATIONS:
+        return REACH_TOP_BAR_FEEDBACK_NOTIFICATIONS_BUTTON;
+    default:
+        return REACH_PRESSABLE_FEEDBACK_NONE;
+    }
+}
+
+int32_t reach_top_bar_set_open_menus(reach_top_bar *top_bar, uint32_t slots)
+{
+    if (top_bar == nullptr)
+    {
+        return 0;
+    }
+    const size_t pressed = reach_pressable_feedback_index(&top_bar->state.pressable);
+    int32_t changed = 0;
+    for (size_t slot = 0; slot < REACH_TOP_BAR_CONTROL_COUNT; ++slot)
+    {
+        const size_t feedback = reach_top_bar_menu_feedback_index(slot);
+        const float target = (slots & (1u << slot)) != 0 ? 1.0f : 0.0f;
+        reach_motion *background = &top_bar->menu_backgrounds[slot];
+        if (feedback == REACH_PRESSABLE_FEEDBACK_NONE || background->to == target)
+        {
+            continue;
+        }
+        if (target > 0.0f && pressed == feedback)
+        {
+            *background = top_bar->press_feedback;
+        }
+        reach_motion_animate_spec_to_at(background, target,
+                                        reach_motion_preset_spec(target > 0.0f
+                                                                     ? REACH_MOTION_PRESET_PRESS
+                                                                     : REACH_MOTION_PRESET_RELEASE),
+                                        reach_motion_now_seconds());
+        changed = 1;
+    }
+    return changed;
+}
+
+static_assert(REACH_TOP_BAR_CONTROL_COUNT <= 32, "top bar control slots fit in popup bitmask");
+
+void reach_top_bar_reset_menu_backgrounds(reach_top_bar *top_bar)
+{
+    for (reach_motion &background : top_bar->menu_backgrounds)
+    {
+        reach_motion_set(&background, 0.0f);
+    }
+}
+
+int32_t reach_top_bar_settle_menu_backgrounds(reach_top_bar *top_bar, double now_seconds)
+{
+    if (top_bar == nullptr)
+    {
+        return 0;
+    }
+    int32_t settled = 0;
+    for (reach_motion &background : top_bar->menu_backgrounds)
+    {
+        if (background.from != 0.0f && background.to <= 0.0f &&
+            !reach_motion_active_at(&background, now_seconds))
+        {
+            reach_motion_set(&background, 0.0f);
+            settled = 1;
+        }
+    }
+    return settled;
+}
+
+double reach_top_bar_menu_background_deadline(const reach_top_bar *top_bar)
+{
+    if (top_bar == nullptr)
+    {
+        return 0.0;
+    }
+    double deadline = 0.0;
+    for (const reach_motion &background : top_bar->menu_backgrounds)
+    {
+        if (background.from != 0.0f && background.to <= 0.0f && reach_motion_active(&background))
+        {
+            double end = reach_motion_deadline(&background);
+            if (end > 0.0 && (deadline <= 0.0 || end < deadline))
+            {
+                deadline = end;
+            }
+        }
+    }
+    return deadline;
 }
 
 static int32_t reach_top_bar_set_workspace_scale(reach_top_bar *top_bar, size_t slot, float target)

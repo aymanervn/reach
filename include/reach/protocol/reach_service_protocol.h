@@ -170,6 +170,10 @@ struct reach_service_window_snapshot
     wchar_t class_name[128];
     wchar_t process_path[260];
     wchar_t app_user_model_id[260];
+    int32_t pinning_prevented;
+    wchar_t relaunch_path[260];
+    wchar_t relaunch_icon[260];
+    wchar_t relaunch_arguments[260];
     wchar_t integrity[32];
     int32_t visible;
     int32_t iconic;

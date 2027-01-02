@@ -254,6 +254,10 @@ reach_notification_list_push_row(const reach_notification_list_panel *panel,
     group.id = REACH_NOTIFICATION_LIST_ROW_ID + index;
     group.parent_id = REACH_NOTIFICATION_LIST_VIEWPORT_ID + 1;
     group.bounds = reach_notification_list_row_rect(panel, row, 0.0f);
+    if (row->key == panel->swipe_key)
+    {
+        group.x = panel->swipe_offset;
+    }
     const reach_motion remaining = reach_notification_list_remaining(panel);
     if (data->offsets[index] != 0.0f)
     {
@@ -282,10 +286,9 @@ reach_notification_list_push_exits(const reach_notification_list_panel *panel,
         group.bounds = reach_notification_list_row_rect(panel, &exit->row, 0.0f);
         group.bounds.width = exit->width;
         group.opacity = reach_motion_affine(&exit->progress, -exit->opacity, exit->opacity);
-        if (exit->slides)
-        {
-            group.x = reach_motion_affine(&exit->progress, panel->state.viewport.width, 0.0f);
-        }
+        group.x = reach_motion_affine(
+            &exit->progress, exit->slides ? panel->state.viewport.width - exit->start_x : 0.0f,
+            exit->start_x);
         result = reach_notification_list_push_content(panel, ctx, &exit->row, &exit->record, 1,
                                                       &group, commands);
     }

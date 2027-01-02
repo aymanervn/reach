@@ -1,7 +1,13 @@
 #include "notification_list_common.h"
 
+#include "reach/core/motion_presets.h"
 #include "reach/core/typography.h"
 #include "reach/features/common/notification_text.h"
+
+#include <math.h>
+
+static const float REACH_NOTIFICATION_SWIPE_SLOP = 8.0f;
+static const float REACH_NOTIFICATION_SWIPE_DISMISS_DISTANCE = 64.0f;
 
 reach_rect_f32 reach_notification_list_row_rect(const reach_notification_list_panel *panel,
                                                 const reach_notification_list_row *row,
@@ -33,7 +39,7 @@ reach_rect_f32 reach_notification_list_close_rect(const reach_notification_list_
 int32_t reach_notification_list_close_shown(const reach_notification_list_panel *panel,
                                             const reach_notification_list_row *row)
 {
-    return row->kind == REACH_NOTIFICATION_LIST_ROW_ITEM &&
+    return !panel->swiping && row->kind == REACH_NOTIFICATION_LIST_ROW_ITEM &&
            (row->key == panel->state.hovered_key ||
             (reach_pressable_tracking(&panel->pressable) &&
              panel->pressable.target == (row->key | REACH_NOTIFICATION_LIST_CLOSE_TARGET_BIT)));
@@ -124,6 +130,10 @@ reach_notification_list_hit_test(const reach_notification_list_panel *panel, flo
         const reach_notification_list_row *row = &panel->data->rows[index];
         reach_rect_f32 bounds = reach_notification_list_row_rect(panel, row, scroll);
         bounds.y += panel->data->offsets[index] * left;
+        if (row->key == panel->swipe_key)
+        {
+            bounds.x += reach_motion_value(&panel->swipe_offset);
+        }
         const reach_motion opacity =
             reach_notification_list_fade_in(&remaining, panel->data->fades[index]);
         if (!reach_rect_contains(bounds, x, y) || reach_motion_value(&opacity) < 0.5f)
@@ -297,6 +307,59 @@ static void reach_notification_list_activate(reach_notification_list_panel *pane
     out->relayout |= reach_notification_list_refresh(panel);
 }
 
+static void reach_notification_list_update_swipe(reach_notification_list_panel *panel, float x,
+                                                 float y, reach_capsule_pointer_result *out)
+{
+    if (!reach_pressable_tracking(&panel->pressable) || panel->pressable.target > UINT32_MAX ||
+        (!panel->swiping && panel->pressable.activation_blocked))
+    {
+        return;
+    }
+    const float dx = x - panel->press_x;
+    if (!panel->swiping)
+    {
+        if (dx < REACH_NOTIFICATION_SWIPE_SLOP * panel->state.scale ||
+            dx <= fabsf(y - panel->press_y))
+        {
+            return;
+        }
+        panel->swipe_key = panel->pressable.target;
+        panel->swiping = 1;
+        reach_pressable_disarm(&panel->pressable, nullptr, nullptr);
+    }
+    reach_motion_set(&panel->swipe_offset, fminf(fmaxf(dx, 0.0f), panel->state.viewport.width));
+    out->redraw = 1;
+}
+
+static void reach_notification_list_finish_swipe(reach_notification_list_panel *panel,
+                                                 int32_t released, double now,
+                                                 reach_capsule_pointer_result *out)
+{
+    if (!panel->swiping)
+    {
+        return;
+    }
+    panel->swiping = 0;
+    if (released &&
+        panel->swipe_offset.to >= REACH_NOTIFICATION_SWIPE_DISMISS_DISTANCE * panel->state.scale)
+    {
+        for (uint32_t index = 0; index < panel->state.row_count; ++index)
+        {
+            const reach_notification_list_row *row = &panel->data->rows[index];
+            if (row->key == panel->swipe_key)
+            {
+                const uint32_t id = panel->data->list.records[row->record_index].id;
+                reach_notification_service_remove(panel->notifications, &id, 1);
+                out->relayout |= reach_notification_list_refresh(panel);
+                break;
+            }
+        }
+    }
+    reach_motion_animate_spec_to_at(&panel->swipe_offset, 0.0f,
+                                    reach_motion_preset_spec(REACH_MOTION_PRESET_SMOOTH), now);
+    out->redraw = 1;
+}
+
 static void reach_notification_list_scrolled(reach_notification_list_panel *panel,
                                              reach_capsule_pointer_result *out)
 {
@@ -349,6 +412,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             reach_pressable_result press = {};
             if (reach_pressable_tracking(&panel->pressable))
             {
+                reach_notification_list_finish_swipe(panel, 0, now, out);
                 reach_pressable_disarm(&panel->pressable, nullptr, &press);
             }
             panel->pointer_inside = 1;
@@ -366,6 +430,9 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             break;
         }
         out->action.kind = REACH_FEATURE_ACTION_TAKE_KEYBOARD_FOCUS;
+        reach_notification_list_finish_swipe(panel, 0, now, out);
+        panel->press_x = x;
+        panel->press_y = y;
         const int32_t had_press = reach_pressable_tracking(&panel->pressable);
         reach_pressable_reset(&panel->pressable, nullptr);
         if (had_press)
@@ -429,6 +496,8 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
         if (event->button == REACH_POINTER_BUTTON_PRIMARY)
         {
             reach_notification_list_release_ignored(panel);
+            reach_notification_list_update_swipe(panel, x, y, out);
+            reach_notification_list_finish_swipe(panel, 1, now, out);
         }
         if (reach_scroll_view_pointer_up(scroll) != 0)
         {
@@ -456,6 +525,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
     }
     case REACH_POINTER_EVENT_CANCEL:
     {
+        reach_notification_list_finish_swipe(panel, 0, now, out);
         if (reach_scroll_view_pointer_up(scroll) != 0)
         {
             out->handled = 1;
@@ -489,6 +559,7 @@ void reach_notification_list_capsule_handle_pointer(void *capsule, const reach_p
             }
             break;
         }
+        reach_notification_list_update_swipe(panel, x, y, out);
         panel->pointer_inside = event->surface_relation != REACH_POINTER_SURFACE_OUTSIDE;
         panel->pointer_x = x;
         panel->pointer_y = y;

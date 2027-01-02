@@ -352,7 +352,8 @@ void reach_dock_drag_update(reach_dock *dock, int32_t x, int32_t y,
     }
 
     const int32_t can_pin =
-        state->drag.started_pinned || state->model.items[current].application.launch.path[0] != 0;
+        state->drag.started_pinned || (!state->model.items[current].pinning_prevented &&
+                                       state->model.items[current].application.launch.path[0] != 0);
     int32_t target_pinned = state->drag.preview_pinned;
     size_t target = reach_dock_drag_reorder_target(&state->model, ctx->layout, current,
                                                    dragged_box_x, can_pin, &target_pinned);

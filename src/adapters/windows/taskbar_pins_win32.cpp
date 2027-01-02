@@ -68,8 +68,12 @@ static reach_result reach_taskbar_pin_from_item(IShellItem2 *item, reach_pinned_
             (void)reach_copy_utf16(application->launch.path, 260,
                                    reinterpret_cast<const uint16_t *>(file_path));
             reach_windows_shortcut_info shortcut = {};
-            if (reach_windows_read_shortcut(file_path, &shortcut) && shortcut.target_path[0] != 0)
+            if (reach_windows_read_shortcut(file_path, &shortcut))
             {
+                if (!application->identity.app_user_model_id[0] && shortcut.app_user_model_id[0])
+                    reach_copy_utf16(
+                        application->identity.app_user_model_id, 260,
+                        reinterpret_cast<const uint16_t *>(shortcut.app_user_model_id));
                 (void)reach_application_identity_add_runtime_path(
                     &application->identity,
                     reinterpret_cast<const uint16_t *>(shortcut.target_path));

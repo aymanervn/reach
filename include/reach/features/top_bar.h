@@ -31,7 +31,8 @@ extern "C"
         REACH_TOP_BAR_CONTROL_QUICK_SETTINGS = 2,
         REACH_TOP_BAR_CONTROL_BATTERY = 3,
         REACH_TOP_BAR_CONTROL_POWER = 4,
-        REACH_TOP_BAR_CONTROL_NOTIFICATIONS = 5
+        REACH_TOP_BAR_CONTROL_NOTIFICATIONS = 5,
+        REACH_TOP_BAR_CONTROL_COUNT = 6
     } reach_top_bar_control_slot;
 
     typedef struct reach_top_bar reach_top_bar;

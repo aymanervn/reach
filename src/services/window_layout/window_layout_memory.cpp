@@ -395,6 +395,7 @@ static void reach_window_layout_describe(const reach_window_layout *service,
     out->app = reach_window_layout_app(&window->identity);
     reach_application_observation observation = {};
     observation.process_id = window->process_id;
+    observation.relaunch = window->relaunch;
     (void)reach_copy_utf16(observation.runtime_path, REACH_APPLICATION_TEXT_CAPACITY,
                            out->app.runtime_path);
     (void)reach_copy_utf16(observation.app_user_model_id, REACH_APPLICATION_TEXT_CAPACITY,

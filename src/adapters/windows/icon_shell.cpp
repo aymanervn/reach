@@ -17,15 +17,96 @@
 
 #include <climits>
 #include <cstdlib>
-#include <mutex>
+#include <cstdio>
 #include <new>
 #include <vector>
 
 struct reach_icon_provider
 {
-    uint64_t next_id;
-    std::mutex mutex;
+    HWND listener;
+    UINT shell_hook;
+    ULONG subscription;
+    reach_icon_changed_fn changed;
+    void *user;
 };
+
+void reach_windows_window_icon_ref(uint64_t window, uint32_t pid, uint16_t *out, size_t count)
+{
+    _snwprintf_s(reinterpret_cast<wchar_t *>(out), count, _TRUNCATE, L"window-icon:%llu:%u",
+                 static_cast<unsigned long long>(window), static_cast<unsigned>(pid));
+}
+
+static constexpr UINT REACH_ICON_FILE_CHANGED = WM_APP + 1;
+
+static LRESULT CALLBACK reach_icon_listener(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+{
+    auto *provider =
+        reinterpret_cast<reach_icon_provider *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (!provider || !provider->changed)
+        return DefWindowProcW(hwnd, message, wp, lp);
+    if (message == provider->shell_hook && wp == HSHELL_REDRAW && lp)
+    {
+        DWORD pid = 0;
+        if (GetWindowThreadProcessId(reinterpret_cast<HWND>(lp), &pid) &&
+            pid != GetCurrentProcessId())
+        {
+            uint16_t ref[80] = {};
+            reach_windows_window_icon_ref(static_cast<uint64_t>(lp), pid, ref, 80);
+            provider->changed(provider->user, ref);
+        }
+        return 0;
+    }
+    if (message == REACH_ICON_FILE_CHANGED)
+    {
+        PIDLIST_ABSOLUTE *items = nullptr;
+        LONG event = 0;
+        HANDLE lock = SHChangeNotification_Lock(reinterpret_cast<HANDLE>(wp),
+                                                static_cast<DWORD>(lp), &items, &event);
+        if (lock)
+        {
+            wchar_t path[MAX_PATH] = {};
+            if (items)
+            {
+                auto item = items[(event & SHCNE_RENAMEITEM) ? 1 : 0];
+                if (item && !SHGetPathFromIDListW(item, path))
+                    path[0] = 0;
+            }
+            SHChangeNotification_Unlock(lock);
+            if (path[0])
+                provider->changed(provider->user, reinterpret_cast<const uint16_t *>(path));
+        }
+        return 0;
+    }
+    return DefWindowProcW(hwnd, message, wp, lp);
+}
+
+static void reach_icon_watch(reach_icon_provider *provider, reach_icon_changed_fn changed,
+                             void *user)
+{
+    provider->changed = changed;
+    provider->user = user;
+    if (!changed || provider->listener)
+        return;
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = reach_icon_listener;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"ReachIconListener";
+    if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return;
+    provider->listener =
+        CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP, 0, 0,
+                        0, 0, nullptr, nullptr, wc.hInstance, nullptr);
+    if (!provider->listener)
+        return;
+    SetWindowLongPtrW(provider->listener, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(provider));
+    provider->shell_hook = RegisterWindowMessageW(L"SHELLHOOK");
+    if (provider->shell_hook)
+        RegisterShellHookWindow(provider->listener);
+    SHChangeNotifyEntry target = {nullptr, TRUE};
+    provider->subscription = SHChangeNotifyRegister(
+        provider->listener, SHCNRF_NewDelivery | SHCNRF_ShellLevel,
+        SHCNE_CREATE | SHCNE_UPDATEITEM | SHCNE_RENAMEITEM, REACH_ICON_FILE_CHANGED, 1, &target);
+}
 
 struct reach_icon_com_scope
 {
@@ -488,6 +569,38 @@ static uint64_t reach_icon_make_monochrome(uint64_t source_id)
     return result_id;
 }
 
+static HICON reach_icon_copy_window(const wchar_t *source, int32_t size)
+{
+    unsigned long long value = 0;
+    unsigned pid = 0;
+    if (swscanf_s(source, L"window-icon:%llu:%u", &value, &pid) != 2 || !value || !pid ||
+        pid == GetCurrentProcessId())
+        return nullptr;
+    HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(value));
+    DWORD owner = 0;
+    if (!GetWindowThreadProcessId(hwnd, &owner) || owner != pid)
+        return nullptr;
+    const WPARAM kinds[] = {ICON_BIG, ICON_SMALL2, ICON_SMALL};
+    for (WPARAM kind : kinds)
+    {
+        DWORD_PTR icon = 0;
+        if (!SendMessageTimeoutW(hwnd, WM_GETICON, kind, GetDpiForWindow(hwnd),
+                                 SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 40, &icon))
+            break;
+        if (icon)
+        {
+            HICON copy = CopyIcon(reinterpret_cast<HICON>(icon));
+            if (copy)
+                return copy;
+        }
+    }
+    const int large = size <= 16 ? GCLP_HICONSM : GCLP_HICON;
+    auto icon = GetClassLongPtrW(hwnd, large);
+    if (!icon)
+        icon = GetClassLongPtrW(hwnd, large == GCLP_HICON ? GCLP_HICONSM : GCLP_HICON);
+    return icon ? CopyIcon(reinterpret_cast<HICON>(icon)) : nullptr;
+}
+
 static reach_result reach_icon_load(reach_icon_provider *provider,
                                     const reach_icon_request *request, reach_icon_handle *out_icon)
 {
@@ -500,9 +613,15 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     }
 
     reach_icon_com_scope com_scope;
-    std::lock_guard<std::mutex> lock(provider->mutex);
 
     const wchar_t *raw_path = reinterpret_cast<const wchar_t *>(request->path);
+    if (wcsncmp(raw_path, L"window-icon:", 12) == 0)
+    {
+        *out_icon = {};
+        out_icon->id =
+            reach_windows_icon_id_from_hicon(reach_icon_copy_window(raw_path, request->size_px));
+        return out_icon->id ? REACH_OK : REACH_ERROR;
+    }
     wchar_t expanded_path[512] = {};
     const wchar_t *requested_path = reach_icon_expand_env(
         raw_path, expanded_path, (DWORD)(sizeof(expanded_path) / sizeof(expanded_path[0])));
@@ -622,24 +741,28 @@ static reach_result reach_icon_load(reach_icon_provider *provider,
     *out_icon = {};
     out_icon->id = icon_id;
     reach_copy_utf16(out_icon->debug_name, 260, reinterpret_cast<const uint16_t *>(icon_path));
-    provider->next_id += 1;
     return REACH_OK;
 }
 
 static reach_result reach_icon_release(reach_icon_provider *provider, reach_icon_handle icon)
 {
-    if (provider != nullptr)
-    {
-        std::lock_guard<std::mutex> lock(provider->mutex);
-        reach_windows_icon_id_release(icon.id);
-        return REACH_OK;
-    }
+    (void)provider;
     reach_windows_icon_id_release(icon.id);
     return REACH_OK;
 }
 
 static void reach_icon_destroy(reach_icon_provider *provider)
 {
+    if (!provider)
+        return;
+    provider->changed = nullptr;
+    if (provider->subscription)
+        SHChangeNotifyDeregister(provider->subscription);
+    if (provider->listener)
+    {
+        DeregisterShellHookWindow(provider->listener);
+        DestroyWindow(provider->listener);
+    }
     delete provider;
 }
 
@@ -658,8 +781,8 @@ reach_result reach_windows_create_icon_provider(reach_icon_provider_port *out_po
         return REACH_ERROR;
     }
 
-    provider->next_id = 1;
     out_port->provider = provider;
+    out_port->ops.watch = reach_icon_watch;
     out_port->ops.load = reach_icon_load;
     out_port->ops.release = reach_icon_release;
     out_port->ops.destroy = reach_icon_destroy;

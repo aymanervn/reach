@@ -59,9 +59,16 @@ static void reach_notification_popups_remove_at(reach_notification_popups_state 
     }
 }
 
-static uint32_t
-reach_notification_popups_evicted_index(const reach_notification_popups_state *state)
+static int32_t reach_notification_popups_holds_card(const reach_notification_popups *popups,
+                                                    const reach_notification_card *card)
 {
+    return card->hovered ||
+           (popups->swiping && popups->pressable.target == reach_notification_card_target(card, 0));
+}
+
+static uint32_t reach_notification_popups_evicted_index(const reach_notification_popups *popups)
+{
+    const reach_notification_popups_state *state = &popups->state;
     uint32_t evicted = state->card_count - 1;
     int32_t found = 0;
     for (uint32_t index = state->card_count; index > 0; --index)
@@ -71,7 +78,7 @@ reach_notification_popups_evicted_index(const reach_notification_popups_state *s
         {
             return index - 1;
         }
-        if (!found && !card->hovered)
+        if (!found && !reach_notification_popups_holds_card(popups, card))
         {
             evicted = index - 1;
             found = 1;
@@ -86,7 +93,7 @@ static void reach_notification_popups_add(reach_notification_popups *popups,
     reach_notification_popups_state *state = &popups->state;
     if (state->card_count == REACH_NOTIFICATION_POPUPS_CARD_CAPACITY)
     {
-        uint32_t evicted = reach_notification_popups_evicted_index(state);
+        uint32_t evicted = reach_notification_popups_evicted_index(popups);
         if (!reach_notification_card_exiting(&state->cards[evicted]))
         {
             ++state->folded_count;
@@ -163,7 +170,7 @@ static int32_t reach_notification_popups_advance_cards(reach_notification_popups
             }
             continue;
         }
-        if (!card->hovered && now >= card->deadline_seconds)
+        if (!reach_notification_popups_holds_card(popups, card) && now >= card->deadline_seconds)
         {
             reach_notification_popups_dismiss(card, now);
             reach_notification_service_mark_missed(popups->notifications, &card->record);
@@ -192,6 +199,7 @@ void reach_notification_popups_reset(reach_notification_popups *popups)
         popups->state = {};
         reach_pressable_init(&popups->pressable);
         popups->pointer_inside = 0;
+        popups->swiping = 0;
         popups->settle_seconds = 0.0;
     }
 }
@@ -374,7 +382,7 @@ static void reach_notification_popups_capsule_surface_geometry(const void *capsu
         {
             deadline = reach_motion_deadline(&card->exit_progress);
         }
-        else if (card->hovered)
+        else if (reach_notification_popups_holds_card(popups, card))
         {
             deadline = card->time_refresh_seconds;
         }
@@ -554,6 +562,10 @@ int32_t reach_notification_popups_arrange(reach_notification_popups *popups,
         if (reach_motion_active_at(&card->enter_progress, now))
         {
             settle_seconds = fmax(settle_seconds, reach_motion_deadline(&card->enter_progress));
+        }
+        if (reach_motion_active_at(&card->swipe_offset, now))
+        {
+            settle_seconds = fmax(settle_seconds, reach_motion_deadline(&card->swipe_offset));
         }
         float minimum = 0.0f;
         float maximum = next_y;

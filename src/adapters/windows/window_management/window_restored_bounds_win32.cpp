@@ -38,7 +38,7 @@ int32_t reach_windows_restored_bounds(uintptr_t window, reach_rect_f32 *out_wind
         border = minimized_frame.left - minimized_window.left;
     }
 
-    HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    HMONITOR monitor = MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONEAREST);
     MONITORINFO monitor_info = {};
     monitor_info.cbSize = sizeof(monitor_info);
     if (!GetMonitorInfoW(monitor, &monitor_info))
@@ -48,7 +48,9 @@ int32_t reach_windows_restored_bounds(uintptr_t window, reach_rect_f32 *out_wind
 
     RECT restored_window = {};
     RECT restored_frame = {};
-    if (placement.showCmd == SW_SHOWMAXIMIZED || (placement.flags & WPF_RESTORETOMAXIMIZED) != 0)
+    const bool maximized =
+        placement.showCmd == SW_SHOWMAXIMIZED || (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+    if (maximized)
     {
         restored_frame = monitor_info.rcWork;
         restored_window = restored_frame;
@@ -64,8 +66,7 @@ int32_t reach_windows_restored_bounds(uintptr_t window, reach_rect_f32 *out_wind
         }
         restored_frame = {restored_window.left + border, restored_window.top,
                           restored_window.right - border, restored_window.bottom - border};
-        if (restored_frame.right <= restored_frame.left ||
-            restored_frame.bottom <= restored_frame.top)
+        if (IsRectEmpty(&restored_frame))
         {
             restored_frame = restored_window;
         }

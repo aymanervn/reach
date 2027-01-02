@@ -71,6 +71,18 @@ static void reach_pin_set_changed(int32_t *out_changed, int32_t changed)
     }
 }
 
+static bool reach_pin_same_application(const reach_application &a, const reach_application &b)
+{
+    if (a.identity.app_user_model_id[0] && b.identity.app_user_model_id[0])
+        return reach_application_identity_matches(&a.identity, &b.identity);
+    if (!a.launch.path[0] || !b.launch.path[0])
+        return reach_application_identity_matches(&a.identity, &b.identity);
+    return reach_path_equals(a.launch.path, b.launch.path) &&
+           (a.launch.kind == REACH_APPLICATION_LAUNCH_NONE ||
+            b.launch.kind == REACH_APPLICATION_LAUNCH_NONE ||
+            reach_utf16_equal(a.launch.arguments, b.launch.arguments));
+}
+
 static int32_t reach_pin_merge_missing(reach_pinned_app_model *target,
                                        const reach_pinned_app_model *source)
 {
@@ -91,7 +103,8 @@ static int32_t reach_pin_merge_missing(reach_pinned_app_model *target,
                                source_application->launch.path);
         changed = 1;
     }
-    if (target_application->launch.arguments[0] == 0 &&
+    if (reach_path_equals(target_application->launch.path, source_application->launch.path) &&
+        target_application->launch.arguments[0] == 0 &&
         source_application->launch.arguments[0] != 0)
     {
         (void)reach_copy_utf16(target_application->launch.arguments, 260,
@@ -118,9 +131,8 @@ static int32_t reach_pin_merge_duplicates(reach_config_snapshot *snapshot)
         size_t match = write;
         for (size_t index = 0; index < write; ++index)
         {
-            if (reach_application_identity_matches(
-                    &snapshot->pinned_apps[index].application.identity,
-                    &snapshot->pinned_apps[read].application.identity))
+            if (reach_pin_same_application(snapshot->pinned_apps[index].application,
+                                           snapshot->pinned_apps[read].application))
             {
                 match = index;
                 break;
@@ -203,8 +215,7 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     }
     for (size_t index = 0; index < snapshot->pinned_app_count; ++index)
     {
-        if (!reach_application_identity_matches(&snapshot->pinned_apps[index].application.identity,
-                                                &app->application.identity))
+        if (!reach_pin_same_application(snapshot->pinned_apps[index].application, app->application))
         {
             continue;
         }
@@ -216,6 +227,7 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     {
         return REACH_ERROR;
     }
+    const uint32_t new_id = reach_pin_next_available_id(snapshot);
     size_t target =
         insert_index < snapshot->pinned_app_count ? insert_index : snapshot->pinned_app_count;
     for (size_t index = snapshot->pinned_app_count; index > target; --index)
@@ -224,7 +236,7 @@ reach_result reach_pin_config_pin_app(reach_config_snapshot *snapshot,
     }
     reach_pinned_app_model *pinned = &snapshot->pinned_apps[target];
     *pinned = *app;
-    pinned->id = reach_pin_next_available_id(snapshot);
+    pinned->id = new_id;
     if (pinned->application.icon_ref[0] == 0)
     {
         (void)reach_copy_utf16(pinned->application.icon_ref, 260, pinned->application.launch.path);

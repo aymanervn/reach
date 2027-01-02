@@ -1,8 +1,12 @@
 #include "notification_popups_common.h"
 
+#include "reach/core/motion_presets.h"
 #include "reach/features/common/notification_text.h"
 
 #include <math.h>
+
+static const float REACH_NOTIFICATION_SWIPE_SLOP = 8.0f;
+static const float REACH_NOTIFICATION_SWIPE_DISMISS_DISTANCE = 64.0f;
 
 typedef struct reach_notification_hit
 {
@@ -15,8 +19,8 @@ reach_notification_popups_presented_rect(const reach_notification_popups *popups
                                          const reach_notification_card *card, reach_rect_f32 rect,
                                          double now)
 {
-    const float hidden = 1.0f - reach_motion_value_at(&card->enter_progress, now);
-    rect.x += REACH_NOTIFICATION_POPUPS_SLIDE_DISTANCE * popups->state.scale * hidden;
+    const reach_motion x = reach_notification_card_x(card, popups->state.scale);
+    rect.x += reach_motion_value_at(&x, now);
     rect.y += reach_motion_value_at(&card->y, now);
     return rect;
 }
@@ -24,7 +28,7 @@ reach_notification_popups_presented_rect(const reach_notification_popups *popups
 int32_t reach_notification_popups_close_active(const reach_notification_popups *popups,
                                                const reach_notification_card *card)
 {
-    return card->hovered ||
+    return (!popups->swiping && card->hovered) ||
            (reach_pressable_tracking(&popups->pressable) &&
             popups->pressable.target ==
                 reach_notification_card_target(card, REACH_NOTIFICATION_TARGET_CLOSE));
@@ -78,7 +82,8 @@ int32_t reach_notification_popups_refresh_hover(reach_notification_popups *popup
     for (uint32_t index = 0; index < popups->state.card_count; ++index)
     {
         changed |= reach_notification_popups_set_hovered(
-            popups, index, hit.target != REACH_PRESSABLE_TARGET_NONE && index == hit.index);
+            popups, index,
+            !popups->swiping && hit.target != REACH_PRESSABLE_TARGET_NONE && index == hit.index);
     }
     return changed;
 }
@@ -142,6 +147,81 @@ static void reach_notification_popups_activate(reach_notification_popups *popups
     out->redraw = 1;
 }
 
+static reach_notification_card *
+reach_notification_popups_swipe_card(reach_notification_popups *popups)
+{
+    if (!reach_pressable_tracking(&popups->pressable))
+    {
+        return nullptr;
+    }
+    for (uint32_t index = 0; index < popups->state.card_count; ++index)
+    {
+        reach_notification_card *card = &popups->state.cards[index];
+        if (!reach_notification_card_exiting(card) &&
+            popups->pressable.target == reach_notification_card_target(card, 0))
+        {
+            return card;
+        }
+    }
+    return nullptr;
+}
+
+static void reach_notification_popups_update_swipe(reach_notification_popups *popups,
+                                                   const reach_pointer_event *event, double now,
+                                                   reach_capsule_pointer_result *out)
+{
+    reach_notification_card *card = reach_notification_popups_swipe_card(popups);
+    if (card == nullptr)
+    {
+        return;
+    }
+    const float dx = (float)event->x - (float)popups->press_origin.x;
+    const float dy = (float)event->y - (float)popups->press_origin.y;
+    if (!popups->swiping)
+    {
+        if (reach_motion_active_at(&card->enter_progress, now) ||
+            dx < REACH_NOTIFICATION_SWIPE_SLOP * popups->state.scale || dx <= fabsf(dy))
+        {
+            return;
+        }
+        reach_motion_set(&card->enter_progress, 1.0f);
+        popups->swiping = 1;
+        reach_pressable_disarm(&popups->pressable, nullptr, nullptr);
+    }
+    reach_motion_set(&card->swipe_offset, fminf(fmaxf(dx, 0.0f), card->layout.bounds.width));
+    out->redraw = 1;
+}
+
+static void reach_notification_popups_finish_swipe(reach_notification_popups *popups,
+                                                   int32_t released, double now,
+                                                   reach_capsule_pointer_result *out)
+{
+    if (!popups->swiping)
+    {
+        return;
+    }
+    reach_notification_card *card = reach_notification_popups_swipe_card(popups);
+    popups->swiping = 0;
+    if (card != nullptr)
+    {
+        const int32_t dismiss =
+            released && card->swipe_offset.to >=
+                            REACH_NOTIFICATION_SWIPE_DISMISS_DISTANCE * popups->state.scale;
+        reach_motion_animate_spec_to_at(
+            &card->swipe_offset, dismiss ? popups->state.bounds.width : 0.0f,
+            reach_motion_preset_spec(dismiss ? REACH_MOTION_PRESET_CARD_FADE_OUT
+                                             : REACH_MOTION_PRESET_SMOOTH),
+            now);
+        if (dismiss)
+        {
+            reach_notification_popups_dismiss(card, now);
+            const uint32_t id = card->record.id;
+            reach_notification_service_remove(popups->notifications, &id, 1);
+        }
+    }
+    out->redraw = 1;
+}
+
 int32_t reach_notification_popups_capsule_wants_pointer_move(const void *capsule)
 {
     const reach_notification_popups *popups =
@@ -195,6 +275,7 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
             if (!tracking)
             {
                 popups->pressed_seconds = now;
+                popups->press_origin = popups->pointer;
             }
             reach_pressable_press(&popups->pressable, event->button, hit.target,
                                   REACH_PRESSABLE_FEEDBACK_NONE, nullptr, &pressable);
@@ -202,6 +283,11 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
         break;
     case REACH_POINTER_EVENT_UP:
         out->handled |= popups->pointer_inside;
+        if (event->button == REACH_POINTER_BUTTON_PRIMARY)
+        {
+            reach_notification_popups_update_swipe(popups, event, now, out);
+            reach_notification_popups_finish_swipe(popups, 1, now, out);
+        }
         reach_pressable_release(&popups->pressable, event->button, hit.target, nullptr, &pressable);
         if (pressable.activated)
         {
@@ -209,8 +295,12 @@ void reach_notification_popups_capsule_handle_pointer(void *capsule,
         }
         break;
     case REACH_POINTER_EVENT_CANCEL:
+        reach_notification_popups_finish_swipe(popups, 0, now, out);
         reach_pressable_cancel(&popups->pressable, nullptr, &pressable);
         break;
+    case REACH_POINTER_EVENT_MOVE:
+        reach_notification_popups_update_swipe(popups, event, now, out);
+        [[fallthrough]];
     default:
         reach_pressable_update(&popups->pressable, hit.target, &pressable);
         break;
