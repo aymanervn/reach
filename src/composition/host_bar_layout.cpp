@@ -44,7 +44,7 @@ void reach_host_sync_popup_owners(reach_host *host)
             if (popup->definition->surface.cls == REACH_SURFACE_CLASS_POPUP &&
                 reach_host_surface_is_open(popup) &&
                 reach_host_resolve_popup_owner(popup, &anchor) &&
-                anchor.surface == owner->definition->id)
+                anchor.surface == owner->definition->id && anchor.slot < 32u)
             {
                 slots |= 1u << anchor.slot;
             }

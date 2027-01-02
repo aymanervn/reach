@@ -2408,6 +2408,10 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
 
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_settle_feedback(&top_bar->state.pressable, &feedback);
+    if (reach_top_bar_settle_menu_backgrounds(top_bar, now_seconds))
+    {
+        redraw = 1;
+    }
 
     if (redraw && out != nullptr)
     {
@@ -2474,6 +2478,10 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
             top_bar->gpu.deadline_seconds > 0.0 &&
             (out->deadline_seconds <= 0.0 || top_bar->gpu.deadline_seconds < out->deadline_seconds))
             out->deadline_seconds = top_bar->gpu.deadline_seconds;
+        const double menu_deadline = reach_top_bar_menu_background_deadline(top_bar);
+        if (menu_deadline > 0.0 &&
+            (out->deadline_seconds <= 0.0 || menu_deadline < out->deadline_seconds))
+            out->deadline_seconds = menu_deadline;
         out->manage_monitor_work_area = 1;
         out->reserve_monitor_work_area = static_mode;
         out->work_area_clearance = top_bar->state.layout.app_clearance;

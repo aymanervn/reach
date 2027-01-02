@@ -163,12 +163,54 @@ int32_t reach_top_bar_set_open_menus(reach_top_bar *top_bar, uint32_t slots)
     return changed;
 }
 
+static_assert(REACH_TOP_BAR_CONTROL_COUNT <= 32, "top bar control slots fit in popup bitmask");
+
 void reach_top_bar_reset_menu_backgrounds(reach_top_bar *top_bar)
 {
     for (reach_motion &background : top_bar->menu_backgrounds)
     {
         reach_motion_set(&background, 0.0f);
     }
+}
+
+int32_t reach_top_bar_settle_menu_backgrounds(reach_top_bar *top_bar, double now_seconds)
+{
+    if (top_bar == nullptr)
+    {
+        return 0;
+    }
+    int32_t settled = 0;
+    for (reach_motion &background : top_bar->menu_backgrounds)
+    {
+        if (background.from != 0.0f && background.to <= 0.0f &&
+            !reach_motion_active_at(&background, now_seconds))
+        {
+            reach_motion_set(&background, 0.0f);
+            settled = 1;
+        }
+    }
+    return settled;
+}
+
+double reach_top_bar_menu_background_deadline(const reach_top_bar *top_bar)
+{
+    if (top_bar == nullptr)
+    {
+        return 0.0;
+    }
+    double deadline = 0.0;
+    for (const reach_motion &background : top_bar->menu_backgrounds)
+    {
+        if (background.from != 0.0f && background.to <= 0.0f && reach_motion_active(&background))
+        {
+            double end = reach_motion_deadline(&background);
+            if (end > 0.0 && (deadline <= 0.0 || end < deadline))
+            {
+                deadline = end;
+            }
+        }
+    }
+    return deadline;
 }
 
 static int32_t reach_top_bar_set_workspace_scale(reach_top_bar *top_bar, size_t slot, float target)

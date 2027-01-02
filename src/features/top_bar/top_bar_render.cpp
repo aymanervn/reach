@@ -25,6 +25,7 @@ static const uint64_t REACH_TOP_BAR_SHADOW_QS_POS_ID = UINT64_C(0x40000000000000
 static const uint64_t REACH_TOP_BAR_SHADOW_QS_CLIP_ID = UINT64_C(0x4000000000000073);
 static const uint64_t REACH_TOP_BAR_SHADE_GROUP_ID = UINT64_C(0x4000000000000080);
 static const uint64_t REACH_TOP_BAR_BUTTON_BACKGROUND_GROUP_ID = UINT64_C(0x4000000000000100);
+static const uint64_t REACH_TOP_BAR_QS_BUTTON_BG_MOTION_ID = UINT64_C(0x4000000000000200);
 
 typedef struct reach_top_bar_render_input
 {
@@ -515,8 +516,8 @@ static void reach_top_bar_push_workspaces(const reach_top_bar_render_input *inpu
 static reach_rect_f32 reach_top_bar_tray_button_background(const reach_top_bar_render_input *input,
                                                            reach_rect_f32 slot)
 {
-    return reach_top_bar_center_square(
-        slot, slot.height + reach_top_bar_metrics_values.tray_icon_gap * input->dpi_scale);
+    return reach_top_bar_center_square(slot, reach_top_bar_metrics_values.quick_settings_height *
+                                                 input->dpi_scale);
 }
 
 static void reach_top_bar_push_tray_item(const reach_top_bar_render_input *input,
@@ -1269,14 +1270,43 @@ reach_result reach_top_bar_append_render_commands(reach_top_bar *top_bar,
             group.clip_insets[REACH_RENDER_CLIP_RIGHT] =
                 reach_motion_affine(&gpu->qs_button_bounds.width, -1.0f, clip.width);
         }
-        reach_render_group placement = group;
-        if (!group.has_clip)
+        if (qs_animating && layout->quick_settings_button.width > 0.0f)
         {
-            placement.bounds = layout->quick_settings_button;
+            const reach_motion *opacity = reach_top_bar_button_background_opacity(
+                &input, REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON,
+                REACH_TOP_BAR_CONTROL_QUICK_SETTINGS);
+            if (opacity != nullptr)
+            {
+                reach_render_group bg_parent = {};
+                bg_parent.id = REACH_TOP_BAR_BUTTON_BACKGROUND_GROUP_ID +
+                               REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON;
+                bg_parent.bounds = bar_local;
+                bg_parent.opacity = *opacity;
+                if (bg_parent.opacity.generation == 0)
+                    reach_motion_set(&bg_parent.opacity, reach_motion_value(opacity));
+                if (reach_render_command_buffer_begin_group(out_commands, &bg_parent) == REACH_OK)
+                {
+                    reach_render_command_buffer_end_group(out_commands);
+                    const reach_color bg_color = transparent_bare ? effective_theme->surface.well
+                                                                  : effective_theme->fill.primary;
+                    (void)reach_ui_motion_background_render(
+                        out_commands, &gpu->qs_button_bounds,
+                        layout->quick_settings_button.height * 0.5f, 0.0f, bg_color, reach_color{},
+                        nullptr, dpi_scale, REACH_TOP_BAR_QS_BUTTON_BG_MOTION_ID, bg_parent.id,
+                        reach_glass{});
+                }
+            }
         }
-        reach_top_bar_push_button_background(&input, out_commands, layout->quick_settings_button,
-                                             REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON,
-                                             REACH_TOP_BAR_CONTROL_QUICK_SETTINGS, &placement);
+        else
+        {
+            reach_render_group placement = {};
+            placement.parent_id = qs_parent_id;
+            placement.bounds = layout->quick_settings_button;
+            reach_top_bar_push_button_background(&input, out_commands,
+                                                 layout->quick_settings_button,
+                                                 REACH_TOP_BAR_FEEDBACK_QUICK_SETTINGS_BUTTON,
+                                                 REACH_TOP_BAR_CONTROL_QUICK_SETTINGS, &placement);
+        }
         reach_render_command_buffer_begin_group(out_commands, &group);
         reach_top_bar_push_quick_settings(&input, out_commands);
         reach_render_command_buffer_end_group(out_commands);

@@ -109,6 +109,8 @@ reach_icon_service *reach_top_bar_icons(reach_top_bar *top_bar);
 reach_pressable_feedback_style reach_top_bar_pressable_feedback(reach_top_bar *top_bar);
 int32_t reach_top_bar_set_open_menus(reach_top_bar *top_bar, uint32_t slots);
 void reach_top_bar_reset_menu_backgrounds(reach_top_bar *top_bar);
+int32_t reach_top_bar_settle_menu_backgrounds(reach_top_bar *top_bar, double now_seconds);
+double reach_top_bar_menu_background_deadline(const reach_top_bar *top_bar);
 void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar);
 void reach_top_bar_sync_tray_items(reach_top_bar *top_bar);
 size_t reach_top_bar_ordered_tray_item_count(const reach_top_bar *top_bar);
