@@ -297,11 +297,11 @@ reach_glass_properties reach_glass_resolve_properties(reach_glass glass)
         props.backdrop_weight = 1.0f;
         return props;
     }
-    props.luma_scale = light ? 0.45f : 1.00f;
-    props.chroma_scale = light ? 1.65f : 1.70f;
-    props.offset = light ? 0.55f : 0.00f;
-    const float default_weight = light ? 0.26f : 0.20f;
-    const float maximum_weight = light ? 0.36f : 0.28f;
+    props.luma_scale = light ? 0.28f : 0.30f;
+    props.chroma_scale = light ? 1.60f : 1.55f;
+    props.offset = light ? 0.72f : 0.00f;
+    const float default_weight = light ? 0.52f : 0.58f;
+    const float maximum_weight = light ? 0.65f : 0.72f;
     const float default_intensity = (float)REACH_GLASS_INTENSITY_DEFAULT;
     const float intensity_span = (float)(REACH_GLASS_INTENSITY_MAX - REACH_GLASS_INTENSITY_DEFAULT);
     float intensity = (float)glass.intensity;

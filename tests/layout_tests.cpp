@@ -1780,9 +1780,9 @@ static void test_bevel_border_and_glass_presets(void)
     g.intensity = 0;
     expect_near(reach_glass_backdrop_weight(g), 0.0f, 0.0001f, "default glass weight at 0");
     g.intensity = 64;
-    expect_near(reach_glass_backdrop_weight(g), 0.20f, 0.0001f, "default glass weight at 64");
+    expect_near(reach_glass_backdrop_weight(g), 0.58f, 0.0001f, "default glass weight at 64");
     g.intensity = 100;
-    expect_near(reach_glass_backdrop_weight(g), 0.28f, 0.0001f, "default glass weight at 100");
+    expect_near(reach_glass_backdrop_weight(g), 0.72f, 0.0001f, "default glass weight at 100");
 
     reach_glass lg = dark.liquid_glass;
     lg.intensity = 0;
