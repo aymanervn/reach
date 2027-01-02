@@ -50,6 +50,8 @@ struct reach_wallpaper_library
     std::deque<reach_wallpaper_library_job> jobs;
     std::deque<reach_wallpaper_library_job> adds;
     uint64_t removals = 0;
+    int32_t closing = 0;
+    int32_t worker_com_initialized = 0;
     std::deque<reach_wallpaper_keep_result> kept;
     std::unique_ptr<reach_wallpaper_listing> listing;
 };
@@ -117,10 +119,51 @@ static std::wstring reach_wallpaper_library_folder(void)
     return path.substr(0, path.find_last_of(L'\\') + 1) + L"wallpapers\\";
 }
 
+static std::wstring reach_wallpaper_canonical_path(const std::wstring &path)
+{
+    if (path.empty())
+    {
+        return {};
+    }
+    DWORD needed = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
+    if (needed == 0)
+    {
+        return {};
+    }
+    std::wstring result(needed, L'\0');
+    DWORD written = GetFullPathNameW(path.c_str(), needed, result.data(), nullptr);
+    if (written == 0 || written >= needed)
+    {
+        return {};
+    }
+    result.resize(written);
+    return result;
+}
+
 static int32_t reach_wallpaper_library_holds(const std::wstring &folder, const std::wstring &path)
 {
-    return !folder.empty() &&
-           reach_wallpaper_same_path(path.substr(0, path.find_last_of(L'\\') + 1), folder);
+    const std::wstring canonical_folder = reach_wallpaper_canonical_path(folder);
+    const std::wstring canonical_path = reach_wallpaper_canonical_path(path);
+    if (canonical_folder.empty() || canonical_path.empty() || canonical_path.back() == L'\\')
+    {
+        return 0;
+    }
+    std::wstring expected_folder = canonical_folder;
+    if (expected_folder.back() != L'\\')
+    {
+        expected_folder.push_back(L'\\');
+    }
+    const DWORD attributes = GetFileAttributesW(canonical_path.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+        return 0;
+    }
+    const size_t slash = canonical_path.find_last_of(L'\\');
+    if (slash == std::wstring::npos)
+    {
+        return 0;
+    }
+    return reach_wallpaper_same_path(canonical_path.substr(0, slash + 1), expected_folder);
 }
 
 static int32_t reach_wallpaper_same_file(const WIN32_FILE_ATTRIBUTE_DATA &a,
@@ -159,8 +202,16 @@ static std::wstring reach_wallpaper_library_copy(const std::wstring &folder,
             }
             continue;
         }
-        if (target.size() >= MAX_PATH || !CopyFileW(source.c_str(), target.c_str(), TRUE))
+        if (target.size() >= MAX_PATH)
         {
+            return {};
+        }
+        if (!CopyFileW(source.c_str(), target.c_str(), TRUE))
+        {
+            if (GetLastError() == ERROR_FILE_EXISTS)
+            {
+                continue;
+            }
             return {};
         }
         (void)SetFileAttributesW(target.c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -183,9 +234,10 @@ reach_wallpaper_library_keep_blocking(const std::wstring &source,
         snprintf(line, sizeof(line), "wallpaper: the picture did not open hr=0x%08X",
                  (unsigned)probe);
         reach_log_error(line);
-        result.status = reach_wallpaper_format_needs_codec(source)
-                            ? REACH_WALLPAPER_KEEP_NEEDS_CODEC
-                            : REACH_WALLPAPER_KEEP_UNREADABLE;
+        result.status =
+            probe == WINCODEC_ERR_COMPONENTNOTFOUND && reach_wallpaper_format_needs_codec(source)
+                ? REACH_WALLPAPER_KEEP_NEEDS_CODEC
+                : REACH_WALLPAPER_KEEP_UNREADABLE;
         return result;
     }
 
@@ -194,16 +246,17 @@ reach_wallpaper_library_keep_blocking(const std::wstring &source,
     if (!folder.empty())
     {
         kept = reach_wallpaper_library_holds(folder, source)
-                   ? source
+                   ? reach_wallpaper_canonical_path(source)
                    : reach_wallpaper_library_copy(folder, source);
     }
-    if (kept.empty())
+    if (kept.empty() ||
+        reach_copy_utf16(result.path, 260, reinterpret_cast<const uint16_t *>(kept.c_str())) !=
+            REACH_OK)
     {
         reach_log_error("wallpaper: the picture could not be copied");
         result.status = REACH_WALLPAPER_KEEP_COPY_FAILED;
         return result;
     }
-    (void)reach_copy_utf16(result.path, 260, reinterpret_cast<const uint16_t *>(kept.c_str()));
     return result;
 }
 
@@ -227,6 +280,13 @@ int32_t reach_windows_is_wallpaper_file(const uint16_t *path)
 
 reach_wallpaper_keep_result reach_windows_keep_wallpaper(const uint16_t *source)
 {
+    if (source == nullptr || source[0] == 0)
+    {
+        reach_wallpaper_keep_result result = {};
+        result.reason = REACH_WALLPAPER_KEEP_TO_SHOW;
+        result.status = REACH_WALLPAPER_KEEP_UNREADABLE;
+        return result;
+    }
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const reach_wallpaper_keep_result result = reach_wallpaper_library_keep_blocking(
         reinterpret_cast<const wchar_t *>(source), REACH_WALLPAPER_KEEP_TO_SHOW);
@@ -239,22 +299,24 @@ reach_wallpaper_keep_result reach_windows_keep_wallpaper(const uint16_t *source)
 
 static void reach_wallpaper_library_recycle(const std::wstring &path)
 {
-    if (!reach_wallpaper_library_holds(reach_wallpaper_library_folder(), path))
+    const std::wstring canonical_path = reach_wallpaper_canonical_path(path);
+    if (!reach_wallpaper_library_holds(reach_wallpaper_library_folder(), canonical_path))
     {
         return;
     }
     ComPtr<IFileOperation> operation;
     ComPtr<IShellItem> item;
+    BOOL aborted = FALSE;
     HRESULT result = CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_INPROC_SERVER,
                                       IID_PPV_ARGS(&operation));
     if (SUCCEEDED(result))
     {
         result = operation->SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT |
-                                              FOF_WANTNUKEWARNING | FOFX_RECYCLEONDELETE);
+                                              FOF_NOERRORUI | FOFX_RECYCLEONDELETE);
     }
     if (SUCCEEDED(result))
     {
-        result = SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item));
+        result = SHCreateItemFromParsingName(canonical_path.c_str(), nullptr, IID_PPV_ARGS(&item));
     }
     if (SUCCEEDED(result))
     {
@@ -264,7 +326,12 @@ static void reach_wallpaper_library_recycle(const std::wstring &path)
     {
         result = operation->PerformOperations();
     }
-    if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
+    if (operation != nullptr)
+    {
+        (void)operation->GetAnyOperationsAborted(&aborted);
+    }
+    if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED) &&
+        result != static_cast<HRESULT>(0x80270000) && !aborted)
     {
         reach_log_error("wallpaper: the picture could not be removed");
     }
@@ -321,8 +388,10 @@ reach_wallpaper_library_list_blocking(const std::vector<std::wstring> &shown)
     do
     {
         std::wstring path = folder + found.cFileName;
-        if ((found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) == 0 &&
-            path.size() < MAX_PATH)
+        if ((found.dwFileAttributes &
+             (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) == 0 &&
+            path.size() < MAX_PATH &&
+            reach_windows_is_wallpaper_file(reinterpret_cast<const uint16_t *>(path.c_str())))
         {
             pictures.emplace_back(found.ftCreationTime, std::move(path));
         }
@@ -341,22 +410,31 @@ reach_wallpaper_library_list_blocking(const std::vector<std::wstring> &shown)
             listing->has_more = 1;
             break;
         }
-        (void)reach_copy_utf16(listing->paths[listing->count++], 260,
-                               reinterpret_cast<const uint16_t *>(picture.second.c_str()));
+        if (reach_copy_utf16(listing->paths[listing->count], 260,
+                             reinterpret_cast<const uint16_t *>(picture.second.c_str())) ==
+            REACH_OK)
+        {
+            ++listing->count;
+        }
     }
     return listing;
 }
 
 static void reach_wallpaper_library_attach_on_worker(void *user)
 {
-    (void)user;
-    (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    reach_wallpaper_library *library = static_cast<reach_wallpaper_library *>(user);
+    const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    library->worker_com_initialized = SUCCEEDED(hr) ? 1 : 0;
 }
 
 static void reach_wallpaper_library_detach_on_worker(void *user)
 {
-    (void)user;
-    CoUninitialize();
+    reach_wallpaper_library *library = static_cast<reach_wallpaper_library *>(user);
+    if (library->worker_com_initialized)
+    {
+        CoUninitialize();
+        library->worker_com_initialized = 0;
+    }
 }
 
 static void reach_wallpaper_library_run_on_worker(void *user)
@@ -367,6 +445,10 @@ static void reach_wallpaper_library_run_on_worker(void *user)
         reach_wallpaper_library_job job = {};
         {
             std::lock_guard<std::mutex> lock(library->mutex);
+            if (library->closing)
+            {
+                return;
+            }
             std::deque<reach_wallpaper_library_job> &next =
                 library->jobs.empty() ? library->adds : library->jobs;
             if (next.empty())
@@ -387,6 +469,10 @@ static void reach_wallpaper_library_run_on_worker(void *user)
                 reach_wallpaper_library_keep_blocking(job.path, job.reason);
             kept.monitor_index = job.monitor_index;
             std::lock_guard<std::mutex> lock(library->mutex);
+            if (library->closing)
+            {
+                return;
+            }
             library->kept.push_back(kept);
         }
         else
@@ -394,11 +480,22 @@ static void reach_wallpaper_library_run_on_worker(void *user)
             std::unique_ptr<reach_wallpaper_listing> listing =
                 reach_wallpaper_library_list_blocking(job.shown);
             std::lock_guard<std::mutex> lock(library->mutex);
+            if (library->closing)
+            {
+                return;
+            }
             if (job.removals != library->removals)
             {
                 continue;
             }
             library->listing = std::move(listing);
+        }
+        {
+            std::lock_guard<std::mutex> lock(library->mutex);
+            if (library->closing)
+            {
+                return;
+            }
         }
         library->notify(library->notify_user);
     }
@@ -469,13 +566,17 @@ static reach_result reach_wallpaper_library_remove(void *userdata, const uint16_
 static reach_result reach_wallpaper_library_list(void *userdata, const uint16_t *const *shown,
                                                  size_t shown_count)
 {
-    if (shown == nullptr || shown_count > REACH_MAX_WALLPAPER_MONITORS)
+    if ((shown == nullptr && shown_count > 0) || shown_count > REACH_MAX_WALLPAPER_MONITORS)
     {
         return REACH_INVALID_ARGUMENT;
     }
     reach_wallpaper_library_job job = {REACH_WALLPAPER_LIBRARY_LIST};
     for (size_t index = 0; index < shown_count; ++index)
     {
+        if (shown[index] == nullptr)
+        {
+            continue;
+        }
         const std::wstring path = reinterpret_cast<const wchar_t *>(shown[index]);
         if (!path.empty() && std::find(job.shown.begin(), job.shown.end(), path) == job.shown.end())
         {
@@ -529,6 +630,8 @@ static void reach_wallpaper_library_destroy(void *userdata)
     {
         {
             std::lock_guard<std::mutex> lock(library->mutex);
+            library->closing = 1;
+            library->jobs.clear();
             library->adds.clear();
         }
         reach_lazy_worker_destroy(library->worker);

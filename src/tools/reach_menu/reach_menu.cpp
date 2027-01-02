@@ -962,6 +962,34 @@ static bool reach_menu_open_location(const reach_item_menu_entry &entry)
     return true;
 }
 
+static std::wstring reach_menu_quote_argument(const wchar_t *value)
+{
+    std::wstring quoted = L"\"";
+    size_t backslashes = 0;
+    for (const wchar_t *cursor = value; cursor != nullptr && *cursor != L'\0'; ++cursor)
+    {
+        if (*cursor == L'\\')
+        {
+            ++backslashes;
+        }
+        else if (*cursor == L'"')
+        {
+            quoted.append(backslashes * 2u + 1u, L'\\');
+            quoted.push_back(L'"');
+            backslashes = 0;
+        }
+        else
+        {
+            quoted.append(backslashes, L'\\');
+            quoted.push_back(*cursor);
+            backslashes = 0;
+        }
+    }
+    quoted.append(backslashes * 2u, L'\\');
+    quoted.push_back(L'"');
+    return quoted;
+}
+
 static bool reach_menu_set_wallpaper(const reach_item_menu_entry &entry)
 {
     wchar_t program[MAX_PATH] = {};
@@ -971,8 +999,8 @@ static bool reach_menu_set_wallpaper(const reach_item_menu_entry &entry)
     {
         return false;
     }
-    std::wstring command =
-        L"\"" + std::wstring(program) + L"\" --wallpaper \"" + reach_menu_path(entry) + L"\"";
+    std::wstring command = reach_menu_quote_argument(program) + L" --wallpaper " +
+                           reach_menu_quote_argument(reach_menu_path(entry));
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process = {};

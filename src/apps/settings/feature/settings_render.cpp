@@ -1294,18 +1294,33 @@ static void render_wallpaper_ring(const reach_settings_render_input *input,
         input->theme->surface.card, input->theme->accent.text);
 }
 
+static float reach_settings_wallpaper_nested_radius(const reach_settings_render_input *input,
+                                                    float inset_dp)
+{
+    const float outer = reach_settings_scale(input, REACH_RADIUS_MEDIUM);
+    const float gap = reach_settings_scale(input, inset_dp);
+    return reach_nested_radius(outer, gap, reach_settings_scale(input, REACH_RADIUS_MIN));
+}
+
 static void render_wallpaper_monitor_number(const reach_settings_render_input *input,
                                             reach_render_command_buffer *commands,
-                                            reach_rect_f32 monitor, size_t index)
+                                            reach_rect_f32 monitor, float monitor_radius,
+                                            size_t index)
 {
     const float size = reach_settings_scale(input, 18.0f);
     const float inset = reach_settings_scale(input, 6.0f);
+    if (monitor.width < size + inset * 2.0f || monitor.height < size + inset * 2.0f)
+    {
+        return;
+    }
     const reach_rect_f32 badge = {monitor.x + inset, monitor.y + monitor.height - inset - size,
                                   size, size};
     uint16_t number[8] = {};
     append_number(number, 8, index + 1);
-    reach_settings_push_rect(commands, badge, reach_settings_scale(input, REACH_RADIUS_MIN),
-                             input->theme->screenshot_scrim);
+    const float badge_radius =
+        reach_nested_radius(monitor_radius, inset, reach_settings_scale(input, REACH_RADIUS_MIN));
+    reach_settings_push_rect(commands, badge, fminf(badge_radius, size * 0.5f),
+                             input->theme->artwork_scrim);
     reach_settings_push_text(
         commands, badge, number, reach_settings_scale(input, REACH_TEXT_SIZE_XSMALL),
         REACH_TEXT_WEIGHT_SEMIBOLD, REACH_TEXT_ALIGNMENT_CENTER, input->theme->on_color, 0);
@@ -1313,10 +1328,9 @@ static void render_wallpaper_monitor_number(const reach_settings_render_input *i
 
 static void render_wallpaper_preview(const reach_settings_render_input *input,
                                      reach_render_command_buffer *commands, size_t monitor_index,
-                                     const uint16_t *path, uint64_t image)
+                                     const uint16_t *path, uint64_t image, float radius)
 {
     const reach_rect_f32 monitor = input->layout->wallpaper_monitors[monitor_index];
-    const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
     const reach_wallpaper_look look =
         reach_settings_model_monitor_wallpaper_look(input->model, monitor_index);
     const reach_wallpaper_measure *measure =
@@ -1360,7 +1374,7 @@ static void render_wallpaper_monitor(const reach_settings_render_input *input,
     const reach_settings_model *model = input->model;
     const reach_rect_f32 monitor = input->layout->wallpaper_monitors[monitor_index];
     const uint16_t *path = reach_settings_model_monitor_wallpaper(model, monitor_index);
-    const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
+    const float radius = reach_settings_wallpaper_nested_radius(input, 16.0f);
     if (reach_settings_model_wallpaper_per_monitor(model) &&
         monitor_index == model->wallpaper_monitor_index)
     {
@@ -1377,13 +1391,14 @@ static void render_wallpaper_monitor(const reach_settings_render_input *input,
     }
     if (image != 0)
     {
-        render_wallpaper_preview(input, commands, monitor_index, path, image);
-        const reach_color shell = input->theme->top_bar_transparent_scrim;
+        render_wallpaper_preview(input, commands, monitor_index, path, image, radius);
+        const reach_color shell = input->theme->artwork_scrim;
         const float bar_height = monitor.height * 0.045f;
         const float dock_width = monitor.width * 0.32f;
         const float dock_height = monitor.height * 0.068f;
         reach_settings_push_masked_rect(
-            commands, {monitor.x, monitor.y, monitor.width, bar_height}, radius,
+            commands, {monitor.x, monitor.y, monitor.width, bar_height},
+            fminf(radius, bar_height * 0.5f),
             REACH_RENDER_CORNER_TOP_LEFT | REACH_RENDER_CORNER_TOP_RIGHT, shell);
         reach_settings_push_rect(commands,
                                  {monitor.x + (monitor.width - dock_width) * 0.5f,
@@ -1393,7 +1408,7 @@ static void render_wallpaper_monitor(const reach_settings_render_input *input,
     }
     if (model->wallpaper_monitor_count > 1)
     {
-        render_wallpaper_monitor_number(input, commands, monitor, monitor_index);
+        render_wallpaper_monitor_number(input, commands, monitor, radius, monitor_index);
     }
 }
 
@@ -1433,9 +1448,8 @@ static void render_wallpaper_look(const reach_settings_render_input *input,
     {
         const reach_rect_f32 swatch = layout->wallpaper_color_swatches[index];
         reach_settings_push_bordered_background(
-            commands, swatch, swatch.width * 0.5f, reach_settings_scale(input, 1.0f),
-            reach_wallpaper_color(reach_wallpaper_color_preset(index)),
-            input->theme->fill.secondary);
+            commands, swatch, swatch.width * 0.5f, reach_border_thickness(input->dpi_scale),
+            reach_wallpaper_color(reach_wallpaper_color_preset(index)), input->theme->border);
     }
 }
 
@@ -1515,7 +1529,7 @@ static void render_wallpaper_pictures(const reach_settings_render_input *input,
     render_pill_button(input, commands, layout->wallpaper_add_button,
                        (const uint16_t *)u"Add pictures", REACH_SETTINGS_HIT_WALLPAPER_BROWSE);
 
-    const float radius = reach_settings_scale(input, REACH_RADIUS_MIN);
+    const float radius = reach_settings_wallpaper_nested_radius(input, 16.0f);
     const uint16_t *shown = reach_settings_model_wallpaper(model);
     for (size_t index = 0; index < layout->wallpaper_picture_count; ++index)
     {
@@ -1534,12 +1548,16 @@ static void render_wallpaper_pictures(const reach_settings_render_input *input,
         if (remove.width > 0.0f)
         {
             reach_ui_button_style style =
-                reach_settings_button_style(input, input->theme->screenshot_scrim);
+                reach_settings_button_style(input, input->theme->surface.well);
             style.radius = remove.width * 0.5f;
+            style.has_pressed_colors = 1;
+            style.pressed_background = input->theme->surface.raised;
+            style.text = input->theme->text.primary;
+            style.pressed_text = input->theme->text.primary;
             reach_ui_button_render(commands, remove, (const uint16_t *)u"", &style, 1, 2,
                                    reach_settings_model_item_button_press_motion(
                                        model, REACH_SETTINGS_HIT_WALLPAPER_REMOVE, index));
-            reach_settings_push_icon(commands, remove, input->theme->on_color,
+            reach_settings_push_icon(commands, remove, input->theme->text.primary,
                                      REACH_VECTOR_ICON_CLOSE, 0.28f);
         }
     }

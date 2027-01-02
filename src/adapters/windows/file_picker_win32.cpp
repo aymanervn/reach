@@ -9,12 +9,12 @@
 #include <shobjidl_core.h>
 #include <wrl/client.h>
 
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
 #include <utility>
-#include <vector>
 
 using Microsoft::WRL::ComPtr;
 
@@ -42,7 +42,7 @@ struct reach_file_picker
     reach_file_picker_choice choice;
     int32_t open = 0;
     int32_t closing = 0;
-    std::vector<std::wstring> picked;
+    std::deque<std::wstring> picked;
 };
 
 static LRESULT CALLBACK reach_file_picker_close_proc(HWND window, UINT message, WPARAM wparam,
@@ -107,9 +107,9 @@ static void reach_file_picker_open_at(IFileOpenDialog *dialog, reach_file_picker
     }
 }
 
-static std::vector<std::wstring> reach_file_picker_results(IFileOpenDialog *dialog)
+static std::deque<std::wstring> reach_file_picker_results(IFileOpenDialog *dialog)
 {
-    std::vector<std::wstring> picked;
+    std::deque<std::wstring> picked;
     ComPtr<IShellItemArray> items;
     DWORD count = 0;
     if (FAILED(dialog->GetResults(&items)) || FAILED(items->GetCount(&count)))
@@ -136,8 +136,96 @@ static std::vector<std::wstring> reach_file_picker_results(IFileOpenDialog *dial
     return picked;
 }
 
-static std::vector<std::wstring> reach_file_picker_show(reach_file_picker *picker,
-                                                        const reach_file_picker_choice &choice)
+class reach_file_picker_events final : public IFileDialogEvents
+{
+  public:
+    explicit reach_file_picker_events(reach_file_picker *picker) : picker_(picker)
+    {
+    }
+
+    STDMETHODIMP QueryInterface(REFIID iid, void **out) override
+    {
+        if (out == nullptr)
+        {
+            return E_POINTER;
+        }
+        if (iid == IID_IUnknown || iid == IID_IFileDialogEvents)
+        {
+            *out = static_cast<IFileDialogEvents *>(this);
+            AddRef();
+            return S_OK;
+        }
+        *out = nullptr;
+        return E_NOINTERFACE;
+    }
+
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return static_cast<ULONG>(InterlockedIncrement(&refs_));
+    }
+
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        const LONG remaining = InterlockedDecrement(&refs_);
+        if (remaining == 0)
+        {
+            delete this;
+        }
+        return static_cast<ULONG>(remaining);
+    }
+
+    STDMETHODIMP OnFileOk(IFileDialog *) override
+    {
+        return S_OK;
+    }
+
+    STDMETHODIMP OnFolderChanging(IFileDialog *dialog, IShellItem *) override
+    {
+        if (dialog != nullptr && reach_file_picker_closing(picker_))
+        {
+            (void)dialog->Close(HRESULT_FROM_WIN32(ERROR_CANCELLED));
+            return S_FALSE;
+        }
+        return S_OK;
+    }
+
+    STDMETHODIMP OnFolderChange(IFileDialog *dialog) override
+    {
+        if (dialog != nullptr && reach_file_picker_closing(picker_))
+        {
+            (void)dialog->Close(HRESULT_FROM_WIN32(ERROR_CANCELLED));
+        }
+        return S_OK;
+    }
+
+    STDMETHODIMP OnSelectionChange(IFileDialog *) override
+    {
+        return S_OK;
+    }
+
+    STDMETHODIMP OnShareViolation(IFileDialog *, IShellItem *,
+                                  FDE_SHAREVIOLATION_RESPONSE *) override
+    {
+        return S_OK;
+    }
+
+    STDMETHODIMP OnTypeChange(IFileDialog *) override
+    {
+        return S_OK;
+    }
+
+    STDMETHODIMP OnOverwrite(IFileDialog *, IShellItem *, FDE_OVERWRITE_RESPONSE *) override
+    {
+        return S_OK;
+    }
+
+  private:
+    reach_file_picker *picker_;
+    LONG refs_ = 1;
+};
+
+static std::deque<std::wstring> reach_file_picker_show(reach_file_picker *picker,
+                                                       const reach_file_picker_choice &choice)
 {
     ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
@@ -154,28 +242,36 @@ static std::vector<std::wstring> reach_file_picker_show(reach_file_picker *picke
     (void)dialog->SetFileTypes(1, &filter);
     (void)dialog->SetTitle(choice.title.c_str());
     reach_file_picker_open_at(dialog.Get(), choice.folder);
+    ComPtr<reach_file_picker_events> events;
+    events.Attach(new (std::nothrow) reach_file_picker_events(picker));
+    DWORD cookie = 0;
+    const bool advised = events != nullptr && SUCCEEDED(dialog->Advise(events.Get(), &cookie));
     SetWindowLongPtrW(picker->close_window, GWLP_USERDATA,
                       reinterpret_cast<LONG_PTR>(dialog.Get()));
     const HRESULT shown = reach_file_picker_closing(picker) ? HRESULT_FROM_WIN32(ERROR_CANCELLED)
                                                             : dialog->Show(choice.owner);
     SetWindowLongPtrW(picker->close_window, GWLP_USERDATA, 0);
-    return SUCCEEDED(shown) ? reach_file_picker_results(dialog.Get()) : std::vector<std::wstring>();
+    if (advised)
+    {
+        (void)dialog->Unadvise(cookie);
+    }
+    return SUCCEEDED(shown) ? reach_file_picker_results(dialog.Get()) : std::deque<std::wstring>();
 }
 
-static std::vector<std::wstring>
+static std::deque<std::wstring>
 reach_file_picker_pick_on_worker(reach_file_picker *picker, const reach_file_picker_choice &choice)
 {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
     {
         return {};
     }
-    std::vector<std::wstring> picked;
+    std::deque<std::wstring> picked;
     HWND close_window = reach_file_picker_create_close_window();
     {
         std::lock_guard<std::mutex> lock(picker->mutex);
         picker->close_window = close_window;
     }
-    if (close_window != nullptr)
+    if (close_window != nullptr && !reach_file_picker_closing(picker))
     {
         picked = reach_file_picker_show(picker, choice);
     }
@@ -199,7 +295,7 @@ static void reach_file_picker_run_on_worker(void *user)
         std::lock_guard<std::mutex> lock(picker->mutex);
         choice = picker->choice;
     }
-    std::vector<std::wstring> picked = reach_file_picker_pick_on_worker(picker, choice);
+    std::deque<std::wstring> picked = reach_file_picker_pick_on_worker(picker, choice);
     reach_file_picker_callback_any_thread notify = nullptr;
     void *notify_user = nullptr;
     {
@@ -211,12 +307,13 @@ static void reach_file_picker_run_on_worker(void *user)
             notify = picker->notify;
             notify_user = picker->notify_user;
         }
-        SetEvent(picker->idle);
     }
     if (notify != nullptr)
     {
         notify(notify_user);
     }
+    std::lock_guard<std::mutex> lock(picker->mutex);
+    SetEvent(picker->idle);
 }
 
 static reach_result reach_file_picker_open(void *userdata, const reach_file_picker_request *request,
@@ -254,19 +351,24 @@ static reach_result reach_file_picker_open(void *userdata, const reach_file_pick
 static int32_t reach_file_picker_take(void *userdata, uint16_t *out_path, size_t capacity)
 {
     reach_file_picker *picker = static_cast<reach_file_picker *>(userdata);
-    if (picker == nullptr || out_path == nullptr)
+    if (picker == nullptr || out_path == nullptr || capacity == 0)
     {
         return 0;
     }
     std::lock_guard<std::mutex> lock(picker->mutex);
-    if (picker->picked.empty() || picker->picked.front().size() >= capacity)
+    while (!picker->picked.empty())
     {
-        return 0;
+        if (picker->picked.front().size() >= capacity)
+        {
+            picker->picked.pop_front();
+            continue;
+        }
+        reach_copy_utf16(out_path, capacity,
+                         reinterpret_cast<const uint16_t *>(picker->picked.front().c_str()));
+        picker->picked.pop_front();
+        return 1;
     }
-    reach_copy_utf16(out_path, capacity,
-                     reinterpret_cast<const uint16_t *>(picker->picked.front().c_str()));
-    picker->picked.erase(picker->picked.begin());
-    return 1;
+    return 0;
 }
 
 static void reach_file_picker_close_dialog(reach_file_picker *picker)
@@ -279,11 +381,27 @@ static void reach_file_picker_close_dialog(reach_file_picker *picker)
             PostMessageW(picker->close_window, REACH_FILE_PICKER_CLOSE, 0, 0);
         }
     }
-    while (MsgWaitForMultipleObjects(1, &picker->idle, FALSE, INFINITE, QS_SENDMESSAGE) ==
-           WAIT_OBJECT_0 + 1)
+    for (;;)
     {
-        MSG message = {};
-        (void)PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        const DWORD wait = MsgWaitForMultipleObjects(1, &picker->idle, FALSE, 50, QS_SENDMESSAGE);
+        if (wait == WAIT_OBJECT_0)
+        {
+            break;
+        }
+        if (wait == WAIT_OBJECT_0 + 1)
+        {
+            MSG message = {};
+            (void)PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+            continue;
+        }
+        if (wait == WAIT_TIMEOUT)
+        {
+            std::lock_guard<std::mutex> lock(picker->mutex);
+            if (picker->close_window != nullptr)
+            {
+                PostMessageW(picker->close_window, REACH_FILE_PICKER_CLOSE, 0, 0);
+            }
+        }
     }
 }
 

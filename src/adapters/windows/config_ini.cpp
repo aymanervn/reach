@@ -116,11 +116,19 @@ static reach_wallpaper_look reach_config_load_wallpaper_look(const wchar_t *sect
         look.fit = REACH_WALLPAPER_FIT_CENTER;
     }
     (void)GetPrivateProfileStringW(section, L"color", L"", text, 16, path);
-    wchar_t *end = nullptr;
-    const unsigned long color = wcstoul(text, &end, 16);
-    if (end == text + 6 && *end == 0)
+    bool valid_hex = text[6] == 0;
+    for (size_t index = 0; valid_hex && index < 6; ++index)
     {
-        look.color = (uint32_t)color;
+        valid_hex = iswxdigit(text[index]) != 0;
+    }
+    if (valid_hex)
+    {
+        wchar_t *end = nullptr;
+        const unsigned long color = wcstoul(text, &end, 16);
+        if (end == text + 6 && *end == 0)
+        {
+            look.color = (uint32_t)color;
+        }
     }
     return look;
 }

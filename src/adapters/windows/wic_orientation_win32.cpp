@@ -55,12 +55,12 @@ WICBitmapTransformOptions reach_wic_exif_transform(IWICBitmapFrameDecode *frame)
     case 4:
         return WICBitmapTransformFlipVertical;
     case 5:
-        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 |
+        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 |
                                                       WICBitmapTransformFlipHorizontal);
     case 6:
         return WICBitmapTransformRotate90;
     case 7:
-        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 |
+        return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 |
                                                       WICBitmapTransformFlipHorizontal);
     case 8:
         return WICBitmapTransformRotate270;

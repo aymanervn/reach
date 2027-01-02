@@ -28,12 +28,15 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <math.h>
 #include <memory>
 #include <mutex>
 #include <new>
+#include <string>
 #include <string.h>
 #include <thread>
+#include <vector>
 
 static const size_t REACH_SETTINGS_DIAGNOSTICS_READ_BYTES = 640u * 1024u;
 
@@ -168,7 +171,12 @@ struct reach_settings_app
     reach_wallpaper_library_port wallpaper_library;
     reach_wallpaper_listing wallpaper_listing;
     size_t wallpapers_to_show;
+    size_t wallpapers_to_add;
+    uint64_t wallpaper_show_generation;
+    std::deque<uint64_t> wallpaper_show_generations;
+    std::deque<uint64_t> wallpaper_add_generations;
     size_t wallpaper_picker_monitor;
+    float last_dpi_scale;
     reach_installed_apps_service *installed_apps_service;
     std::atomic<int32_t> async_notify;
     std::atomic<int32_t> config_refresh;
@@ -836,13 +844,18 @@ static void reach_settings_apply_config_refresh(reach_settings_app *app)
     }
     if (!reach_settings_model_shows_config(app, snapshot.get()))
     {
+        const int32_t wallpapers_changed =
+            !reach_settings_model_shows_wallpapers(&app->model, snapshot.get());
         reach_settings_load_power_config(app);
         reach_settings_load_theme_config(app);
         reach_settings_load_widget_config(app, 1);
         reach_settings_load_top_bar_config(app);
+        if (wallpapers_changed)
+        {
+            reach_settings_list_wallpapers(app);
+        }
         app->dirty = 1;
     }
-    reach_settings_list_wallpapers(app);
 }
 
 static void reach_settings_save_top_bar_config(reach_settings_app *app)
@@ -2407,14 +2420,30 @@ static void reach_settings_browse_wallpaper(reach_settings_app *app)
         reach_file_picker_request request = {};
         request.owner = app->window.ops.native_id(app->window.window);
         request.title = (const uint16_t *)u"Add wallpaper pictures";
-        app->wallpaper_picker_monitor = app->model.wallpaper_monitor_index;
+        const size_t monitor_index = app->model.wallpaper_monitor_index;
         request.filter_label = (const uint16_t *)u"Pictures";
         request.filter_pattern =
             (const uint16_t *)u"*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.webp;*.tif;*.tiff;*.gif;"
                               u"*.heic;*.heif;*.avif;*.wdp;*.jxr";
         request.multiple = 1;
-        (void)app->wallpaper_picker.open(app->wallpaper_picker.userdata, &request,
-                                         reach_settings_async_notify_any_thread, app);
+        if (app->wallpaper_picker.open(app->wallpaper_picker.userdata, &request,
+                                       reach_settings_async_notify_any_thread, app) == REACH_OK)
+        {
+            app->wallpaper_picker_monitor = monitor_index;
+        }
+    }
+}
+
+static void reach_settings_release_evicted_pictures(reach_settings_app *app)
+{
+    uint64_t image_ids[32] = {};
+    size_t count = 0;
+    while ((count = reach_icon_service_take_evicted(app->picture_service, image_ids, 32)) > 0)
+    {
+        for (size_t image = 0; image < count; ++image)
+        {
+            app->renderer.ops.release_icon(app->renderer.backend, image_ids[image]);
+        }
     }
 }
 
@@ -2439,7 +2468,7 @@ static void reach_settings_load_wallpaper_thumbnails(reach_settings_app *app)
 
 static void reach_settings_load_wallpaper_monitors(reach_settings_app *app)
 {
-    if (app->monitors.ops.get == nullptr)
+    if (!REACH_PORT_PRESENT(app->monitors))
     {
         return;
     }
@@ -2450,6 +2479,10 @@ static void reach_settings_load_wallpaper_monitors(reach_settings_app *app)
            app->monitors.ops.get(app->monitors.list, count, &monitor))
     {
         bounds[count++] = monitor.bounds;
+    }
+    if (app->model.wallpaper_monitor_count != count)
+    {
+        ++app->wallpaper_show_generation;
     }
     reach_settings_model_set_wallpaper_monitors(&app->model, bounds, count);
 }
@@ -2462,7 +2495,7 @@ static void reach_settings_list_wallpapers(reach_settings_app *app)
     }
     reach_settings_load_wallpaper_monitors(app);
     reach_settings_load_wallpaper_thumbnails(app);
-    if (REACH_FLAT_PORT_PRESENT(app->wallpaper_library, list))
+    if (REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep))
     {
         const uint16_t *shown[REACH_MAX_WALLPAPER_MONITORS] = {
             reach_settings_model_wallpaper(&app->model)};
@@ -2480,11 +2513,18 @@ static void reach_settings_cancel_press(reach_settings_app *app);
 
 static void reach_settings_apply_wallpaper_listing(reach_settings_app *app)
 {
-    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, take_listing) ||
+    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep) ||
         !app->wallpaper_library.take_listing(app->wallpaper_library.userdata,
                                              &app->wallpaper_listing))
     {
         return;
+    }
+    std::vector<std::u16string> prev_paths;
+    prev_paths.reserve(app->model.wallpaper_picture_count);
+    for (size_t index = 0; index < app->model.wallpaper_picture_count; ++index)
+    {
+        prev_paths.emplace_back(
+            reinterpret_cast<const char16_t *>(app->model.wallpaper_pictures[index].path));
     }
     const uint64_t target = app->model.button_pressable.target;
     const size_t pressed = (uint32_t)target;
@@ -2497,6 +2537,28 @@ static void reach_settings_apply_wallpaper_listing(reach_settings_app *app)
         (void)reach_copy_utf16(path, 260, app->model.wallpaper_pictures[pressed].path);
     }
     reach_settings_model_set_wallpaper_pictures(&app->model, &app->wallpaper_listing);
+    for (const std::u16string &prev_path : prev_paths)
+    {
+        const uint16_t *prev = reinterpret_cast<const uint16_t *>(prev_path.c_str());
+        if (reach_settings_model_uses_wallpaper(&app->model, prev))
+        {
+            continue;
+        }
+        int32_t still_listed = 0;
+        for (size_t cur = 0; cur < app->model.wallpaper_picture_count; ++cur)
+        {
+            if (reach_path_equals(app->model.wallpaper_pictures[cur].path, prev))
+            {
+                still_listed = 1;
+                break;
+            }
+        }
+        if (!still_listed)
+        {
+            reach_icon_service_forget(app->picture_service, prev);
+        }
+    }
+    reach_settings_release_evicted_pictures(app);
     if (path[0] != 0 && (pressed >= app->model.wallpaper_picture_count ||
                          !reach_path_equals(app->model.wallpaper_pictures[pressed].path, path)))
     {
@@ -2518,7 +2580,14 @@ static int32_t reach_settings_keep_wallpaper(reach_settings_app *app, const uint
     }
     if (reason == REACH_WALLPAPER_KEEP_TO_SHOW)
     {
+        ++app->wallpaper_show_generation;
+        app->wallpaper_show_generations.push_back(app->wallpaper_show_generation);
         ++app->wallpapers_to_show;
+    }
+    else if (reason == REACH_WALLPAPER_KEEP_TO_ADD)
+    {
+        app->wallpaper_add_generations.push_back(app->wallpaper_show_generation);
+        ++app->wallpapers_to_add;
     }
     return 1;
 }
@@ -2532,7 +2601,7 @@ static void reach_settings_keep_replaced_wallpaper(reach_settings_app *app, cons
     }
 }
 
-static void reach_settings_save_wallpapers(reach_settings_app *app)
+static void reach_settings_save_wallpapers(reach_settings_app *app, int32_t relist)
 {
     std::unique_ptr<reach_config_snapshot> replaced(new (std::nothrow) reach_config_snapshot());
     if (replaced != nullptr &&
@@ -2548,7 +2617,10 @@ static void reach_settings_save_wallpapers(reach_settings_app *app)
         app->config_service, app->model.wallpaper_path, app->model.monitor_wallpaper_paths,
         &app->model.wallpaper_look, app->model.monitor_wallpaper_looks,
         REACH_MAX_WALLPAPER_MONITORS);
-    reach_settings_list_wallpapers(app);
+    if (relist)
+    {
+        reach_settings_list_wallpapers(app);
+    }
     app->dirty = 1;
 }
 
@@ -2556,7 +2628,7 @@ static void reach_settings_remove_wallpaper(reach_settings_app *app, size_t inde
 {
     std::unique_ptr<reach_config_snapshot> snapshot(new (std::nothrow) reach_config_snapshot());
     if (index >= app->model.wallpaper_picture_count || app->wallpapers_to_show > 0 ||
-        !REACH_FLAT_PORT_PRESENT(app->wallpaper_library, remove) || snapshot == nullptr ||
+        !REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep) || snapshot == nullptr ||
         reach_config_service_snapshot(app->config_service, snapshot.get()) != REACH_OK ||
         reach_settings_wallpaper_in_use(snapshot.get(), app->model.wallpaper_pictures[index].path))
     {
@@ -2566,15 +2638,7 @@ static void reach_settings_remove_wallpaper(reach_settings_app *app, size_t inde
     reach_copy_utf16(path, 260, app->model.wallpaper_pictures[index].path);
     reach_settings_model_remove_wallpaper_picture(&app->model, index);
     reach_icon_service_forget(app->picture_service, path);
-    uint64_t image_ids[4] = {};
-    size_t count = 0;
-    while ((count = reach_icon_service_take_evicted(app->picture_service, image_ids, 4)) > 0)
-    {
-        for (size_t image = 0; image < count; ++image)
-        {
-            app->renderer.ops.release_icon(app->renderer.backend, image_ids[image]);
-        }
-    }
+    reach_settings_release_evicted_pictures(app);
     (void)app->wallpaper_library.remove(app->wallpaper_library.userdata, path);
     reach_settings_list_wallpapers(app);
     app->dirty = 1;
@@ -2582,7 +2646,7 @@ static void reach_settings_remove_wallpaper(reach_settings_app *app, size_t inde
 
 static void reach_settings_keep_picked_wallpapers(reach_settings_app *app)
 {
-    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, take))
+    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_picker, open))
     {
         return;
     }
@@ -2607,34 +2671,100 @@ static void reach_settings_keep_picked_wallpapers(reach_settings_app *app)
 
 static void reach_settings_apply_kept_wallpapers(reach_settings_app *app)
 {
-    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, take_kept))
+    if (!REACH_FLAT_PORT_PRESENT(app->wallpaper_library, keep))
     {
         return;
     }
-    int32_t taken = 0;
+    int32_t needs_list = 0;
+    int32_t dirty = 0;
     reach_wallpaper_keep_result kept = {};
     while (app->wallpaper_library.take_kept(app->wallpaper_library.userdata, &kept))
     {
-        taken = 1;
-        if (kept.reason == REACH_WALLPAPER_KEEP_TO_SHOW && app->wallpapers_to_show > 0)
+        dirty = 1;
+        int32_t show_current = 1;
+        int32_t add_current = 1;
+        if (kept.reason == REACH_WALLPAPER_KEEP_TO_SHOW)
         {
-            --app->wallpapers_to_show;
+            if (app->wallpapers_to_show > 0)
+            {
+                --app->wallpapers_to_show;
+            }
+            if (!app->wallpaper_show_generations.empty())
+            {
+                const uint64_t generation = app->wallpaper_show_generations.front();
+                app->wallpaper_show_generations.pop_front();
+                show_current = generation == app->wallpaper_show_generation;
+            }
+            else
+            {
+                show_current = 0;
+            }
         }
+        else if (kept.reason == REACH_WALLPAPER_KEEP_TO_ADD)
+        {
+            if (app->wallpapers_to_add > 0)
+            {
+                --app->wallpapers_to_add;
+            }
+            if (!app->wallpaper_add_generations.empty())
+            {
+                const uint64_t generation = app->wallpaper_add_generations.front();
+                app->wallpaper_add_generations.pop_front();
+                add_current = generation == app->wallpaper_show_generation;
+            }
+            else
+            {
+                add_current = 0;
+            }
+        }
+
+        const size_t monitor_limit =
+            app->model.wallpaper_monitor_count > 0 ? app->model.wallpaper_monitor_count : 1;
         if (kept.status == REACH_WALLPAPER_KEEP_OK && kept.reason == REACH_WALLPAPER_KEEP_TO_SHOW)
         {
-            reach_settings_model_replace_wallpaper(&app->model, kept.source, kept.path);
-            reach_settings_model_choose_wallpaper(&app->model, kept.monitor_index, kept.path);
-            reach_settings_save_wallpapers(app);
+            if (show_current && kept.monitor_index < monitor_limit)
+            {
+                reach_settings_model_replace_wallpaper(&app->model, kept.source, kept.path);
+                reach_settings_model_choose_wallpaper(&app->model, kept.monitor_index, kept.path);
+                reach_settings_save_wallpapers(app, 0);
+                needs_list = 1;
+            }
+        }
+        else if (kept.status == REACH_WALLPAPER_KEEP_OK &&
+                 kept.reason == REACH_WALLPAPER_KEEP_TO_ADD)
+        {
+            if (app->wallpapers_to_add == 0)
+            {
+                needs_list = 1;
+            }
         }
         else if (kept.status != REACH_WALLPAPER_KEEP_OK &&
                  kept.reason != REACH_WALLPAPER_KEEP_REPLACED)
         {
-            reach_settings_model_set_wallpaper_problem(&app->model, kept.status, kept.source);
+            if (kept.reason == REACH_WALLPAPER_KEEP_TO_SHOW)
+            {
+                if (show_current)
+                {
+                    reach_settings_model_set_wallpaper_problem(&app->model, kept.status,
+                                                               kept.source);
+                }
+            }
+            else if (add_current && app->wallpapers_to_show == 0)
+            {
+                reach_settings_model_set_wallpaper_problem(&app->model, kept.status, kept.source);
+            }
+            if (app->wallpapers_to_add == 0)
+            {
+                needs_list = 1;
+            }
         }
     }
-    if (taken)
+    if (needs_list)
     {
         reach_settings_list_wallpapers(app);
+    }
+    if (dirty)
+    {
         app->dirty = 1;
     }
 }
@@ -3438,20 +3568,26 @@ static void reach_settings_handle_pointer_up(reach_settings_app *app, const reac
         }
         else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_SAME_TOGGLE)
         {
+            ++app->wallpaper_show_generation;
             reach_settings_model_toggle_same_wallpaper(&app->model);
-            reach_settings_save_wallpapers(app);
+            reach_settings_save_wallpapers(app, 1);
         }
         else if ((hit.type == REACH_SETTINGS_HIT_WALLPAPER_FIT &&
                   reach_settings_model_select_wallpaper_fit(&app->model, hit.wallpaper_index)) ||
                  (hit.type == REACH_SETTINGS_HIT_WALLPAPER_COLOR &&
                   reach_settings_model_select_wallpaper_color(&app->model, hit.wallpaper_index)))
         {
-            reach_settings_save_wallpapers(app);
+            reach_settings_save_wallpapers(app, 1);
         }
         else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_MONITOR)
         {
+            const size_t previous = app->model.wallpaper_monitor_index;
             reach_settings_model_select_wallpaper_monitor(&app->model, hit.wallpaper_index);
-            reach_settings_list_wallpapers(app);
+            if (reach_settings_model_wallpaper_per_monitor(&app->model) &&
+                app->model.wallpaper_monitor_index != previous)
+            {
+                reach_settings_list_wallpapers(app);
+            }
         }
         else if (hit.type == REACH_SETTINGS_HIT_WALLPAPER_REMOVE)
         {
@@ -4228,6 +4364,21 @@ static void reach_settings_handle_event(void *user, const reach_ui_event *event)
             reach_settings_constrain_to_displays(app);
         }
         reach_settings_refresh_layout(app);
+        const float scale = reach_settings_app_scale(app);
+        if (fabsf(scale - app->last_dpi_scale) > 0.001f)
+        {
+            const float previous_scale = app->last_dpi_scale;
+            app->last_dpi_scale = scale;
+            if (previous_scale > 0.0f)
+            {
+                reach_icon_service_trim(app->picture_service, 0.0);
+                reach_settings_release_evicted_pictures(app);
+            }
+            if (app->model.selected_page == REACH_SETTINGS_PAGE_WALLPAPER)
+            {
+                reach_settings_load_wallpaper_thumbnails(app);
+            }
+        }
         app->dirty = 1;
         if (reach_settings_render(app) == REACH_OK)
         {
@@ -4546,6 +4697,7 @@ reach_result reach_settings_app_update(reach_settings_app *app, double delta_sec
     reach_settings_apply_wallpaper_listing(app);
     if (reach_icon_service_take_loads_completed(app->picture_service))
     {
+        reach_settings_release_evicted_pictures(app);
         reach_settings_load_wallpaper_thumbnails(app);
         app->dirty = 1;
     }

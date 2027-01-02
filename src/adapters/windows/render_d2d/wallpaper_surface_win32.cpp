@@ -13,6 +13,7 @@
 #include <wincodec.h>
 
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <condition_variable>
@@ -77,6 +78,10 @@ struct reach_wallpaper_picture_cache
     reach_wallpaper_fit fit;
     int target_width;
     int target_height;
+    DWORD file_size_low;
+    DWORD file_size_high;
+    FILETIME last_write_time;
+    int32_t file_info_valid;
     reach_wallpaper_prepared_frame picture;
 };
 
@@ -131,6 +136,9 @@ struct reach_wallpaper_surface
     std::condition_variable render_cv;
     std::vector<reach_wallpaper_render_job> render_jobs;
     std::vector<reach_wallpaper_render_result> render_results;
+    reach_wallpaper_render_job render_in_flight_job;
+    int32_t render_in_flight;
+    int32_t cache_clear_requested;
     int32_t render_thread_started;
     int32_t render_stop_requested;
     uint32_t last_render_generation;
@@ -301,17 +309,44 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
         reach_wallpaper_render_job job = {};
         {
             std::unique_lock<std::mutex> lock(surface->render_mutex);
-            surface->render_cv.wait(
-                lock, [surface]()
-                { return surface->render_stop_requested || !surface->render_jobs.empty(); });
+            auto wake = [surface]()
+            {
+                return surface->render_stop_requested || surface->cache_clear_requested ||
+                       !surface->render_jobs.empty();
+            };
+            if (!cache.picture.pixels.empty())
+            {
+                if (!surface->render_cv.wait_for(lock, std::chrono::seconds(10), wake))
+                {
+                    cache = {};
+                    continue;
+                }
+            }
+            else
+            {
+                surface->render_cv.wait(lock, wake);
+            }
 
             if (surface->render_stop_requested)
             {
                 break;
             }
 
+            if (surface->cache_clear_requested)
+            {
+                cache = {};
+                surface->cache_clear_requested = 0;
+            }
+
+            if (surface->render_jobs.empty())
+            {
+                continue;
+            }
+
             job = surface->render_jobs.front();
             surface->render_jobs.erase(surface->render_jobs.begin());
+            surface->render_in_flight = 1;
+            surface->render_in_flight_job = job;
         }
 
         reach_wallpaper_render_result result = {};
@@ -354,6 +389,8 @@ static void reach_wallpaper_render_thread_main(reach_wallpaper_surface *surface)
         int32_t queued_result = 0;
         {
             std::lock_guard<std::mutex> lock(surface->render_mutex);
+            surface->render_in_flight = 0;
+            surface->render_in_flight_job = {};
             if (!surface->render_stop_requested)
             {
                 surface->render_results.push_back(std::move(result));
@@ -843,21 +880,31 @@ static IWICColorContext *reach_wallpaper_find_source_color_context(IWICImagingFa
     return selected;
 }
 
-static IWICColorContext *reach_wallpaper_create_scrgb_context(IWICImagingFactory *wic_factory)
+static std::wstring reach_wallpaper_find_scrgb_profile(void)
 {
     wchar_t system_dir[MAX_PATH] = {};
     UINT length = GetSystemDirectoryW(system_dir, MAX_PATH);
     if (length == 0 || length >= MAX_PATH)
     {
-        return nullptr;
+        return {};
     }
 
     wchar_t profile_path[MAX_PATH] = {};
     if (swprintf_s(profile_path, L"%ls\\spool\\drivers\\color\\wscRGB.cdmp", system_dir) <= 0)
     {
-        return nullptr;
+        return {};
     }
     if (GetFileAttributesW(profile_path) == INVALID_FILE_ATTRIBUTES)
+    {
+        return {};
+    }
+    return profile_path;
+}
+
+static IWICColorContext *reach_wallpaper_create_scrgb_context(IWICImagingFactory *wic_factory,
+                                                              const wchar_t *profile_path)
+{
+    if (profile_path == nullptr || profile_path[0] == 0)
     {
         return nullptr;
     }
@@ -877,10 +924,12 @@ static IWICColorContext *reach_wallpaper_create_scrgb_context(IWICImagingFactory
 
 static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFactory *wic_factory,
                                                                   IWICColorContext *source_context,
-                                                                  IWICBitmapSource *source)
+                                                                  IWICBitmapSource *source,
+                                                                  const wchar_t *scrgb_profile_path)
 {
     IWICColorTransform *transform = nullptr;
-    IWICColorContext *scrgb_context = reach_wallpaper_create_scrgb_context(wic_factory);
+    IWICColorContext *scrgb_context =
+        reach_wallpaper_create_scrgb_context(wic_factory, scrgb_profile_path);
     if (scrgb_context != nullptr)
     {
         if (SUCCEEDED(wic_factory->CreateColorTransformer(&transform)) && transform != nullptr)
@@ -919,11 +968,12 @@ static IWICColorTransform *reach_wallpaper_create_color_transform(IWICImagingFac
 
 static HRESULT reach_wallpaper_convert_rows(IWICImagingFactory *wic_factory,
                                             IWICColorContext *source_context, IWICBitmap *source,
-                                            REFWICPixelFormatGUID format, WICRect rows, UINT stride,
-                                            BYTE *pixels)
+                                            REFWICPixelFormatGUID format,
+                                            const wchar_t *scrgb_profile_path, WICRect rows,
+                                            UINT stride, BYTE *pixels)
 {
-    IWICColorTransform *transform =
-        reach_wallpaper_create_color_transform(wic_factory, source_context, source);
+    IWICColorTransform *transform = reach_wallpaper_create_color_transform(
+        wic_factory, source_context, source, scrgb_profile_path);
     WICPixelFormatGUID actual_format = {};
     HRESULT hr = transform != nullptr ? transform->GetPixelFormat(&actual_format) : E_FAIL;
     if (SUCCEEDED(hr) && !IsEqualGUID(actual_format, format))
@@ -941,7 +991,8 @@ static HRESULT reach_wallpaper_convert_rows(IWICImagingFactory *wic_factory,
 static HRESULT reach_wallpaper_convert_all_rows(IWICImagingFactory *wic_factory,
                                                 IWICColorContext *source_context,
                                                 IWICBitmap *source, REFWICPixelFormatGUID format,
-                                                UINT width, UINT height, UINT stride, BYTE *pixels)
+                                                const wchar_t *scrgb_profile_path, UINT width,
+                                                UINT height, UINT stride, BYTE *pixels)
 {
     HRESULT results[REACH_WALLPAPER_COLOR_THREADS] = {};
     std::thread threads[REACH_WALLPAPER_COLOR_THREADS];
@@ -956,9 +1007,14 @@ static HRESULT reach_wallpaper_convert_all_rows(IWICImagingFactory *wic_factory,
         WICRect rows = {0, (INT)top, (INT)width, (INT)(bottom - top)};
         auto convert = [=, &results, &format]()
         {
-            results[index] =
-                reach_wallpaper_convert_rows(wic_factory, source_context, source, format, rows,
-                                             stride, pixels + (size_t)top * stride);
+            const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            results[index] = reach_wallpaper_convert_rows(wic_factory, source_context, source,
+                                                          format, scrgb_profile_path, rows, stride,
+                                                          pixels + (size_t)top * stride);
+            if (SUCCEEDED(com_hr))
+            {
+                CoUninitialize();
+            }
         };
         try
         {
@@ -987,15 +1043,16 @@ static HRESULT reach_wallpaper_convert_all_rows(IWICImagingFactory *wic_factory,
 
 static IWICBitmap *reach_wallpaper_convert_colors(IWICImagingFactory *wic_factory,
                                                   IWICColorContext *source_context,
-                                                  IWICBitmap *source)
+                                                  IWICBitmap *source,
+                                                  const wchar_t *scrgb_profile_path)
 {
     UINT width = 0;
     UINT height = 0;
     WICPixelFormatGUID format = {};
     IWICBitmap *converted = nullptr;
     IWICBitmapLock *lock = nullptr;
-    IWICColorTransform *transform =
-        reach_wallpaper_create_color_transform(wic_factory, source_context, source);
+    IWICColorTransform *transform = reach_wallpaper_create_color_transform(
+        wic_factory, source_context, source, scrgb_profile_path);
     HRESULT hr = transform != nullptr ? transform->GetPixelFormat(&format) : E_FAIL;
     reach_wallpaper_release(&transform);
     if (SUCCEEDED(hr))
@@ -1023,8 +1080,8 @@ static IWICBitmap *reach_wallpaper_convert_colors(IWICImagingFactory *wic_factor
     }
     if (SUCCEEDED(hr))
     {
-        hr = reach_wallpaper_convert_all_rows(wic_factory, source_context, source, format, width,
-                                              height, stride, pixels);
+        hr = reach_wallpaper_convert_all_rows(wic_factory, source_context, source, format,
+                                              scrgb_profile_path, width, height, stride, pixels);
     }
     reach_wallpaper_release(&lock);
     if (FAILED(hr))
@@ -1086,7 +1143,8 @@ static HRESULT reach_wallpaper_copy_fp16(IWICBitmapSource *source, int width, in
                 uint16_t *dst = pixels + ((size_t)y * (size_t)width * 4u);
                 for (size_t index = 0; index < strip_pixels; ++index)
                 {
-                    const float bare = 1.0f - src[3];
+                    const float alpha = std::clamp(src[3], 0.0f, 1.0f);
+                    const float bare = 1.0f - alpha;
                     dst[0] = reach_wallpaper_float_to_half(src[0] * gain + behind.r * bare);
                     dst[1] = reach_wallpaper_float_to_half(src[1] * gain + behind.g * bare);
                     dst[2] = reach_wallpaper_float_to_half(src[2] * gain + behind.b * bare);
@@ -1295,24 +1353,37 @@ static reach_result reach_wallpaper_prepare_frame(IWICImagingFactory *wic_factor
         source_context = reach_wallpaper_find_source_color_context(wic_factory, frame);
     }
 
-    if (source_context != nullptr && decoded != nullptr)
+    if (source_context != nullptr)
     {
-        IWICBitmap *converted =
-            reach_wallpaper_convert_colors(wic_factory, source_context, decoded);
-        if (converted != nullptr)
+        const std::wstring scrgb_profile_path = reach_wallpaper_find_scrgb_profile();
+        if (decoded != nullptr)
         {
-            decoded->Release();
-            decoded = converted;
-            current = decoded;
+            IWICBitmap *converted = reach_wallpaper_convert_colors(
+                wic_factory, source_context, decoded, scrgb_profile_path.c_str());
+            if (converted != nullptr)
+            {
+                decoded->Release();
+                decoded = converted;
+                current = decoded;
+            }
+            else
+            {
+                color_transform = reach_wallpaper_create_color_transform(
+                    wic_factory, source_context, current, scrgb_profile_path.c_str());
+                if (color_transform != nullptr)
+                {
+                    current = color_transform;
+                }
+            }
         }
-    }
-    else if (source_context != nullptr)
-    {
-        color_transform =
-            reach_wallpaper_create_color_transform(wic_factory, source_context, current);
-        if (color_transform != nullptr)
+        else
         {
-            current = color_transform;
+            color_transform = reach_wallpaper_create_color_transform(
+                wic_factory, source_context, current, scrgb_profile_path.c_str());
+            if (color_transform != nullptr)
+            {
+                current = color_transform;
+            }
         }
     }
 
@@ -1576,6 +1647,19 @@ static reach_result reach_wallpaper_place_on_color(const reach_wallpaper_prepare
     return REACH_OK;
 }
 
+static void reach_wallpaper_request_cache_clear(reach_wallpaper_surface *surface)
+{
+    if (surface == nullptr)
+    {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(surface->render_mutex);
+        surface->cache_clear_requested = 1;
+    }
+    surface->render_cv.notify_one();
+}
+
 static reach_result reach_wallpaper_prepare_job(IWICImagingFactory *wic_factory,
                                                 const reach_wallpaper_render_job *job,
                                                 reach_wallpaper_picture_cache *cache,
@@ -1589,9 +1673,18 @@ static reach_result reach_wallpaper_prepare_job(IWICImagingFactory *wic_factory,
                                              job->look, out_frame);
     }
 
+    WIN32_FILE_ATTRIBUTE_DATA file_info = {};
+    const int32_t file_info_valid =
+        GetFileAttributesExW(reinterpret_cast<const wchar_t *>(job->path), GetFileExInfoStandard,
+                             &file_info) != FALSE;
+
     const int32_t cached =
         !job->hdr_enabled && !cache->picture.pixels.empty() && cache->fit == job->look.fit &&
         cache->target_width == job->target_width && cache->target_height == job->target_height &&
+        cache->file_info_valid && file_info_valid &&
+        cache->file_size_low == file_info.nFileSizeLow &&
+        cache->file_size_high == file_info.nFileSizeHigh &&
+        CompareFileTime(&cache->last_write_time, &file_info.ftLastWriteTime) == 0 &&
         reach_path_equals(cache->path, job->path);
     if (!cached)
     {
@@ -1606,6 +1699,13 @@ static reach_result reach_wallpaper_prepare_job(IWICImagingFactory *wic_factory,
         cache->fit = job->look.fit;
         cache->target_width = job->target_width;
         cache->target_height = job->target_height;
+        cache->file_info_valid = file_info_valid;
+        if (file_info_valid)
+        {
+            cache->file_size_low = file_info.nFileSizeLow;
+            cache->file_size_high = file_info.nFileSizeHigh;
+            cache->last_write_time = file_info.ftLastWriteTime;
+        }
         (void)reach_copy_utf16(cache->path, 260, job->path);
     }
     const reach_result placed = reach_wallpaper_place_on_color(&cache->picture, job, out_frame);
@@ -1695,13 +1795,26 @@ static reach_result reach_wallpaper_schedule_render(reach_wallpaper_surface *sur
     {
         std::lock_guard<std::mutex> lock(surface->render_mutex);
 
+        auto same_job = [monitor, monitor_index, target_width, target_height, &look,
+                         path](const reach_wallpaper_render_job &job)
+        {
+            return job.monitor == monitor && job.monitor_index == monitor_index &&
+                   job.generation == monitor->render_generation &&
+                   job.target_width == target_width && job.target_height == target_height &&
+                   job.hdr_enabled == monitor->hdr_enabled &&
+                   reach_wallpaper_scale_equal(job.sdr_scale, monitor->sdr_scale) &&
+                   reach_wallpaper_look_equal(&job.look, &look) &&
+                   reach_path_equals(job.path, path);
+        };
+
+        if (surface->render_in_flight && same_job(surface->render_in_flight_job))
+        {
+            return REACH_OK;
+        }
+
         for (const reach_wallpaper_render_job &job : surface->render_jobs)
         {
-            if (job.monitor == monitor && job.monitor_index == monitor_index &&
-                job.generation == monitor->render_generation && job.target_width == target_width &&
-                job.target_height == target_height && job.hdr_enabled == monitor->hdr_enabled &&
-                reach_wallpaper_scale_equal(job.sdr_scale, monitor->sdr_scale) &&
-                reach_wallpaper_look_equal(&job.look, &look) && reach_path_equals(job.path, path))
+            if (same_job(job))
             {
                 return REACH_OK;
             }
@@ -2074,6 +2187,7 @@ static reach_result reach_wallpaper_surface_hide(reach_wallpaper_surface *surfac
     }
 
     surface->visible = 0;
+    reach_wallpaper_request_cache_clear(surface);
     reach_wallpaper_sync_visual_tree(surface);
     return REACH_OK;
 }
@@ -2154,6 +2268,12 @@ static reach_result reach_wallpaper_surface_set_looks(reach_wallpaper_surface *s
     }
     surface->look = *shared;
     std::copy_n(monitors, monitor_count, surface->monitor_looks);
+    const reach_wallpaper_look default_look = {REACH_WALLPAPER_FIT_FILL,
+                                               REACH_WALLPAPER_COLOR_DEFAULT};
+    for (size_t index = monitor_count; index < REACH_MAX_WALLPAPER_MONITORS; ++index)
+    {
+        surface->monitor_looks[index] = default_look;
+    }
     return REACH_OK;
 }
 
@@ -2223,6 +2343,13 @@ static reach_result reach_wallpaper_surface_clear(reach_wallpaper_surface *surfa
     {
         return REACH_INVALID_ARGUMENT;
     }
+    {
+        std::lock_guard<std::mutex> lock(surface->render_mutex);
+        surface->render_jobs.clear();
+        surface->cache_clear_requested = 1;
+    }
+    surface->render_cv.notify_one();
+
     for (reach_wallpaper_monitor *monitor : surface->monitors)
     {
         reach_wallpaper_unload_surface(surface, monitor);
@@ -2245,6 +2372,7 @@ static void reach_wallpaper_surface_recover_device(reach_wallpaper_surface *surf
         return;
     }
 
+    reach_wallpaper_request_cache_clear(surface);
     reach_wallpaper_release_dcomp(surface);
     for (reach_wallpaper_monitor *monitor : surface->monitors)
     {

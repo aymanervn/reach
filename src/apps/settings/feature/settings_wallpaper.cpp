@@ -402,7 +402,8 @@ static int32_t reach_settings_model_lists_wallpaper(const reach_settings_model *
 static int32_t reach_settings_wallpaper_listing_holds(const reach_wallpaper_listing *listing,
                                                       const uint16_t *path)
 {
-    for (size_t index = 0; index < listing->count; ++index)
+    const size_t count = std::min(listing->count, (size_t)REACH_WALLPAPER_LIBRARY_CAPACITY);
+    for (size_t index = 0; index < count; ++index)
     {
         if (reach_path_equals(listing->paths[index], path))
         {
@@ -419,20 +420,25 @@ void reach_settings_model_set_wallpaper_pictures(reach_settings_model *model,
     {
         return;
     }
+    const size_t shown_count = std::min(listing->shown_count, (size_t)REACH_MAX_WALLPAPER_MONITORS);
+    const size_t count = std::min(listing->count, (size_t)REACH_WALLPAPER_LIBRARY_CAPACITY);
     model->wallpaper_has_more = listing->has_more;
-    model->wallpaper_measure_count = listing->shown_count;
-    std::copy_n(listing->shown, listing->shown_count, model->wallpaper_measures);
+    model->wallpaper_measure_count = shown_count;
+    std::copy_n(listing->shown, shown_count, model->wallpaper_measures);
     model->wallpaper_picture_count = 0;
     for (size_t index = 0; index < reach_settings_wallpaper_connected_count(model); ++index)
     {
         const uint16_t *path = reach_settings_model_monitor_wallpaper(model, index);
         if (path[0] != 0 && !reach_settings_wallpaper_listing_holds(listing, path) &&
-            !reach_settings_model_lists_wallpaper(model, path))
+            !reach_settings_model_lists_wallpaper(model, path) &&
+            model->wallpaper_picture_count < REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY)
         {
             reach_settings_model_add_wallpaper_picture(model, path, 1);
         }
     }
-    for (size_t index = 0; index < listing->count; ++index)
+    for (size_t index = 0; index < count && model->wallpaper_picture_count <
+                                                REACH_SETTINGS_WALLPAPER_PICTURE_CAPACITY;
+         ++index)
     {
         reach_settings_model_add_wallpaper_picture(model, listing->paths[index], 0);
     }
