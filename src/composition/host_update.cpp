@@ -362,6 +362,7 @@ static reach_result reach_host_update_pass(reach_host *host, double delta_second
     reach_host_drain_registered_render_resources(host);
     reach_host_drain_now_playing_retired_covers(host);
     reach_host_process_deferred_launch(host);
+    reach_host_sync_popup_owners(host);
     reach_host_sync_bar_layout_conditions(host);
     if (reach_host_can_move_bars_without_redraw(host))
     {

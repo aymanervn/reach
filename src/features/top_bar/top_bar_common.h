@@ -56,6 +56,7 @@ struct reach_top_bar
     reach_top_bar_gpu_motion gpu;
     reach_motion shade_opacity;
     reach_motion press_feedback;
+    reach_motion menu_backgrounds[REACH_TOP_BAR_CONTROL_COUNT];
     reach_motion workspace_scale[REACH_MAX_WORKSPACES];
     reach_motion workspace_openings[REACH_MAX_WORKSPACES];
     reach_reorder_slide workspace_slides[REACH_MAX_WORKSPACES];
@@ -106,6 +107,10 @@ reach_top_bar_state *reach_top_bar_state_mut(reach_top_bar *top_bar);
 reach_top_bar_now_playing *reach_top_bar_now_playing_subfeature(reach_top_bar *top_bar);
 reach_icon_service *reach_top_bar_icons(reach_top_bar *top_bar);
 reach_pressable_feedback_style reach_top_bar_pressable_feedback(reach_top_bar *top_bar);
+int32_t reach_top_bar_set_open_menus(reach_top_bar *top_bar, uint32_t slots);
+void reach_top_bar_reset_menu_backgrounds(reach_top_bar *top_bar);
+int32_t reach_top_bar_settle_menu_backgrounds(reach_top_bar *top_bar, double now_seconds);
+double reach_top_bar_menu_background_deadline(const reach_top_bar *top_bar);
 void reach_top_bar_reconcile_tray_order(reach_top_bar *top_bar);
 void reach_top_bar_sync_tray_items(reach_top_bar *top_bar);
 size_t reach_top_bar_ordered_tray_item_count(const reach_top_bar *top_bar);

@@ -230,6 +230,7 @@ reach_result reach_top_bar_create(reach_top_bar **out_top_bar)
     reach_pressable_init(&top_bar->state.pressable);
     reach_motion_set(&top_bar->shade_opacity, 1.0f);
     reach_motion_set(&top_bar->press_feedback, 0.0f);
+    reach_top_bar_reset_menu_backgrounds(top_bar);
     reach_reorder_slides_reset(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS);
     reach_reorder_drag_reset(&top_bar->tray_drag);
     *out_top_bar = top_bar;
@@ -2277,6 +2278,7 @@ static void reach_top_bar_capsule_reset(void *capsule)
     reach_top_bar_now_playing_reset(top_bar->now_playing_subfeature);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
+    reach_top_bar_reset_menu_backgrounds(top_bar);
     reach_reorder_drag_reset(&top_bar->tray_drag);
     reach_reorder_slides_reset(top_bar->tray_slides, REACH_TOP_BAR_MAX_TRAY_ICONS);
     for (reach_motion &motion : top_bar->workspace_scale)
@@ -2303,6 +2305,7 @@ static void reach_top_bar_capsule_on_game_mode(void *capsule, int32_t enabled)
     reach_top_bar_invalidate_trespass(top_bar);
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_reset(&top_bar->state.pressable, &feedback);
+    reach_top_bar_reset_menu_backgrounds(top_bar);
     reach_reorder_drag_reset(&top_bar->tray_drag);
     for (reach_motion &motion : top_bar->workspace_scale)
     {
@@ -2407,6 +2410,10 @@ static void reach_top_bar_capsule_tick(void *capsule, double delta_seconds,
 
     reach_pressable_feedback_style feedback = reach_top_bar_pressable_feedback(top_bar);
     reach_pressable_settle_feedback(&top_bar->state.pressable, &feedback);
+    if (reach_top_bar_settle_menu_backgrounds(top_bar, now_seconds))
+    {
+        redraw = 1;
+    }
 
     if (redraw && out != nullptr)
     {
@@ -2473,6 +2480,10 @@ static void reach_top_bar_capsule_surface_geometry(const void *capsule,
             top_bar->gpu.deadline_seconds > 0.0 &&
             (out->deadline_seconds <= 0.0 || top_bar->gpu.deadline_seconds < out->deadline_seconds))
             out->deadline_seconds = top_bar->gpu.deadline_seconds;
+        const double menu_deadline = reach_top_bar_menu_background_deadline(top_bar);
+        if (menu_deadline > 0.0 &&
+            (out->deadline_seconds <= 0.0 || menu_deadline < out->deadline_seconds))
+            out->deadline_seconds = menu_deadline;
         out->manage_monitor_work_area = 1;
         out->reserve_monitor_work_area = static_mode;
         out->work_area_clearance = top_bar->state.layout.app_clearance;

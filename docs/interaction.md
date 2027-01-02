@@ -11,6 +11,7 @@
 
 - Ordinary action buttons must be recognizable at rest through shape, spacing, labels or icons. Passing the pointer over them leaves their appearance unchanged (`reach_ui_button_render`).
 - Show press feedback on pointer down and keep it for the press sequence defined above, even while disarmed. See [Rendering](rendering.md#theme) for colors.
+- A Top Bar button shows press feedback as a background behind its content, and keeps it while the popup it owns is open.
 - Use a hover highlight only when it helps identify the target, as in closely spaced menu rows (`hovered_index` in `context_menu_render.cpp`). Keep hover tracking for hit testing, previews and [scroll settling](rendering.md#scrolling).
 
 ## Bar-owned popups
