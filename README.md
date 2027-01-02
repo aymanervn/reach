@@ -2,7 +2,7 @@
 
 A native Windows 11 desktop shell replacement built from scratch in C++, Direct2D, and `Windows.UI.Composition`. the entire desktop environment is a **~7 MB** binary designed to be calmer, faster, lighter, and more cohesive than `explorer.exe`.
 
-![Reach desktop with transparent widgets, desktop icon, Top Bar, and Liquid Glass Dock](./resources/readme/reach-desktop.png)
+![Reach desktop with transparent widgets, desktop icon, Top Bar, and Frosted Glass Dock](./resources/readme/reach-desktop.png)
 
 Windows 11's default shell spans decades of mismatched toolkits, background WebView2 hosts, ads, and inconsistent motion. Reach does not skin, hook, or patch Explorer. Instead, it replaces the Windows shell cleanly through the `Winlogon\Shell` registry value without touching or deleting system files. **File Explorer windows still open normally** for browsing folders, Microsoft Store / UWP apps (including **Windows Settings** and **Windows Security**) work out of the box, and you can switch back to Explorer in one click at any time.
 
@@ -23,7 +23,7 @@ And there is more...
 | Area | Windows 11 Explorer | Reach |
 |---|---|---|
 | **Shell architecture** | `explorer.exe` + `StartMenuExperienceHost` + `SearchHost` (WebView2) + `ShellExperienceHost` + `Widgets` (WebView2) | 3 small native C++ processes (`reach.exe`, `reachService.exe`, `reachUwp.exe`) and **zero memory hungry WebViews** |
-| **Desktop & Taskbar** | Taskbar, System Tray, Desktop Icons, Recycle Bin | Adaptive Top Bar (Split / Unified / Transparent), resizable Liquid Glass Dock (auto-imports your Explorer taskbar pins on install), Tray, Desktop Icons, Recycle Bin |
+| **Desktop & Taskbar** | Taskbar, System Tray, Desktop Icons, Recycle Bin | Adaptive Top Bar (Split / Unified / Transparent), resizable Frosted Glass Dock (auto-imports your Explorer taskbar pins on install), Tray, Desktop Icons, Recycle Bin |
 | **File browsing** | File Explorer windows | **Still uses File Explorer windows** (replacing the shell only replaces the desktop/taskbar host, not folder windows) |
 | **Start & Search** | Start menu + Windows Search (`SearchIndexer` + Bing web results) | Instant keyboard Launcher (`Win`) + optional [retriever](https://github.com/aymanervn/retriever) NTFS MFT/USN engine (**< 1 ms** across 840k+ files, zero web ads) |
 | **Workspaces & Overview** | Task View + Virtual Desktops | **8 workspaces** with animated slide, **Stage** live-thumbnail overview, drag windows between workspaces, 3/4-finger gestures (even over admin windows) |
@@ -65,7 +65,7 @@ Measured live on a Release x64 dual-monitor desktop with 5 active widgets (inclu
 | **Rendering Pipeline** | **Retained GPU composition** (Direct2D + DirectComposition + `Windows.UI.Composition`) | Mixed Win32 GDI, XAML Islands, WinUI 3, and Chromium WebView2 |
 | **Download / Install Size** | **3.96 MiB** download (`installer.exe`: 4.12 MiB) · **~7.4 MiB** total installed across all binaries | Built into Windows (+ hundreds of MB for Edge WebView2 runtime) |
 
-### Why ~100 MB for a native C++ shell?
+### The entire desktop experience in 100 MB of RAM
 A bare Win32 window takes 5 MB, so ~100 MB can look surprising at first glance. Reach spends that memory intentionally so nothing ever stutters:
 - **Retained GPU surfaces**: Direct2D, DirectComposition, and `Windows.UI.Composition` swap chains and backdrop-blur visual trees stay resident on the GPU/compositor rather than re-allocating on every open/close.
 - **High-DPI multi-monitor wallpapers, icon caches, live DWM thumbnails, and clipboard images**: Pre-decoded and cached so opening Stage, Switcher, Dock previews, or Clipboard is instantaneous.
@@ -118,7 +118,7 @@ Measured live against **3 NTFS volumes containing 689,569 files and 153,586 dire
 
 ### Desktop, Bars & Widgets
 - **Adaptive Top Bar**: Choose Split, Unified, or Transparent styles with automatic wallpaper contrast adaptation (including animated Wallpaper Engine scenes), auto-hide with smooth window push over fullscreen apps, Now Playing controls, live System Monitor readouts, keyboard language switcher, notification bell, and full System Tray support.
-- **Liquid Glass Dock**: Auto-imports your pinned Windows taskbar apps on first install, supports dragging the top rim to resize, auto-hide, live hover window previews, and attention bounce across workspaces.
+- **Frosted Glass Dock**: Auto-imports your pinned Windows taskbar apps on first install, supports dragging the top rim to resize, auto-hide, live hover window previews, and attention bounce across workspaces.
 - **8 Native Desktop Widgets**: Clock & Date, System Monitor (CPU load/clock, RAM usage/MT/s, GPU load/temp/clock, VRAM, network up/down), Now Playing, Calendar, Stopwatch, Pomodoro, Analog Time, and Square Time are freely resizable, optionally transparent, and automatically avoided by desktop icons.
 - **Desktop Icons & Wallpaper Engine**: Full drag-and-drop, keyboard navigation, inline rename, `Ctrl+Z` undo, Recycle Bin, and animated Wallpaper Engine scenes out of the box alongside per-monitor static wallpapers, chosen on the Wallpaper settings page or by right-clicking a picture.
 
